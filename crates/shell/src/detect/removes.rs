@@ -32,13 +32,15 @@ impl Checker<'_> {
         self.delete_matching(unit, targets, verb, false);
     }
 
-    /// [`Checker::delete`] by a program that deletes a link it is given, not
-    /// what the link points to (`rm`, `unlink`, `rd /s`): a path that ends
-    /// at a link the caller named is the link, unless a trailing separator
-    /// says to go through it. Every other delete is judged through the link:
-    /// one that overwrites first (`shred`), one that empties a folder it is
-    /// given (`del`), and one that may follow a junction (`Remove-Item` in
-    /// Windows PowerShell 5.1, which the line does not tell from 7).
+    /// [`Checker::delete`] by a program that deletes a link, not what it points to.
+    ///
+    /// Such programs are `rm`, `unlink` and `rd /s`. A path that ends at a
+    /// link the caller named is the link, unless a trailing separator says to
+    /// go through it. Every other delete is judged through the link:
+    /// - one that overwrites first (`shred`);
+    /// - one that empties a folder it is given (`del`);
+    /// - one that may follow a junction (`Remove-Item` in Windows PowerShell
+    ///   5.1, which the line does not tell from 7).
     pub(super) fn delete_link(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
         for target in targets {
             self.judging(target, |checker| {

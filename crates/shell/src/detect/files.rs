@@ -22,11 +22,13 @@ pub(super) use items::{item_paths, named_lists, positionals, splatted, MAX_ITEM_
 pub(super) use outputs::saved_to;
 
 impl Checker<'_> {
-    /// A write to a key, a credential or a file a tool runs on its own below
-    /// a folder only known when it runs (`of=$X/.ssh/authorized_keys`) is a
-    /// write to that file in the home directory, which the folder may be: the
-    /// finding says so, in the words of the place, as a read of the key does.
-    /// Whether it found one. A name that is no such file (`of=$X/out`) is not.
+    /// Judges a write to a sensitive file below a folder only known when it runs.
+    ///
+    /// The file is a key, a credential or a file a tool runs on its own
+    /// (`of=$X/.ssh/authorized_keys`). The write is a write to that file in
+    /// the home directory, which the folder may be. The finding says so, in
+    /// the words of the place, as a read of the key does. The answer is
+    /// whether it found one. A name that is no such file (`of=$X/out`) is not.
     pub(super) fn written_in_home(&mut self, shell: Shell, scope: Scope<'_>, file: &Arg) -> bool {
         let windows = shell != Shell::Posix || self.split.platform.on_windows();
         for home in Self::home_places(file, shell, windows) {
@@ -101,11 +103,12 @@ impl Checker<'_> {
                     self.delete(unit, &operands(args, &[]), "deletes");
                 }
             }
-            // An argument only known when it runs that may be the option
-            // that deletes (`-delete`, `--delete`, `/MIR`) or edits in place
-            // (`-i`) is taken as given, and the finding says it may: one
-            // that may split into words, one that starts with `-`, and in
-            // find's expression any that is not a test's value.
+            // An argument only known when it runs may be the option that
+            // deletes (`-delete`, `--delete`, `/MIR`) or edits in place
+            // (`-i`). Such an argument is taken as given, and the finding says
+            // it may. These are one that may split into words, one that starts
+            // with `-`, and in find's expression any that is not a test's
+            // value.
             "find" if shell == Shell::Posix => self.find_deletes(unit),
             "del" | "erase" if shell == Shell::Cmd => self.cmd_delete(unit, key),
             "rd" | "rmdir" if shell == Shell::Cmd && has_switch(args, "s") => {
@@ -285,9 +288,9 @@ impl Checker<'_> {
                 self.export_files(unit, key);
             }
             // The file or folder a few programs write that their line names:
-            // `sort -o` (Windows' `sort /o`: in PowerShell a bare `sort` is
-            // `Sort-Object`, only `sort.exe` is the program), git's
-            // `archive -o` and `clone`, a copy out of a bucket or a pod.
+            // `sort -o`, and Windows' `sort /o`. In PowerShell a bare `sort`
+            // is `Sort-Object`, and only `sort.exe` is the program. Also git's
+            // `archive -o` and `clone`, and a copy out of a bucket or a pod.
             "sort" | "git" | "s3cmd" | "mc" | "s5cmd" | "az" | "kubectl" | "oc" | "gh"
                 if key != "sort" || shell != Shell::PowerShell || names_exe(unit) =>
             {

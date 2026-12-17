@@ -8,11 +8,14 @@ use crate::located::Source;
 use crate::unit::Arg;
 use crate::Shell;
 
-/// What fish is given to run, in the order it runs it: the commands of
-/// `-C` (`--init-command`), then those of `-c` (`--command`), each by where
-/// it is (a long option by any prefix of its name that no other starts
-/// with, a value as the word after it or attached), and a word only known
-/// when it runs among the options, which may be one.
+/// What fish is given to run, in the order it runs it.
+///
+/// - The commands of `-C` (`--init-command`), then those of `-c`
+///   (`--command`), each by where it is.
+/// - A word only known when it runs among the options, which may be one.
+///
+/// A long option is read by any prefix of its name that no other starts
+/// with. Its value is the word after it, or attached.
 pub(crate) struct FishCodes {
     pub codes: Vec<(Arg, Source)>,
     /// How many of them are `-c`'s: with none, fish goes on to run what it
@@ -145,17 +148,19 @@ pub(crate) fn fish_codes(args: &[Arg]) -> FishCodes {
     }
 }
 
-/// What fish does with what it is given to run: all of it is one script, as
-/// fish reads every command in one parser, so a `cd` or a `set` carries to
-/// the next, and each is read on its own besides, as fish parses each alone,
-/// so that no construct that the shell grammar reads across the joins of
-/// them (a heredoc, a quote, a backtick, a backslash) hides the next: a line
-/// with many (see `MAX_FISH_CODES`) is not read. A command only known when
-/// it runs is another, and a word only known when it runs among the options
-/// makes the line unknown. With no `-c`, fish runs what it is handed
-/// besides, or reads its input, which is unknown for a script named by a
-/// relative path, since the `-C` commands may have changed the folder.
-/// `None` when it is given no command.
+/// What fish does with what it is given to run.
+///
+/// All of it is one script, as fish reads every command in one parser. So a
+/// `cd` or a `set` carries to the next. Each is also read on its own, as
+/// fish parses each alone. That way no construct that the shell grammar
+/// reads across the joins (a heredoc, a quote, a backtick, a backslash)
+/// hides the next. A line with many (see `MAX_FISH_CODES`) is not read.
+///
+/// A command only known when it runs is another. A word only known when it
+/// runs among the options makes the line unknown. With no `-c`, fish runs
+/// what it is handed besides, or reads its input. That is unknown for a
+/// script named by a relative path, since the `-C` commands may have
+/// changed the folder. `None` when it is given no command.
 pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     let FishCodes {
         codes,

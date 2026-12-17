@@ -12,11 +12,12 @@ use crate::{Rule, Shell};
 use std::collections::BTreeMap;
 
 impl Checker<'_> {
-    /// The config `git clone -c` (`--config`, also `--config=…`, and any start
-    /// of its name, see [`git_long`]) gives the new repository, read as
-    /// `git -c` is: one whose value git runs is `unknown`, "runs a command
-    /// through git config", and one only known when it runs is unless its key
-    /// is one git only records.
+    /// Judges the config `git clone -c` gives the new repository, as `git -c` is.
+    ///
+    /// `-c` is also `--config`, `--config=…`, and any start of its name (see
+    /// [`git_long`]). One whose value git runs is `unknown`, "runs a command
+    /// through git config". One only known when it runs is too, unless its
+    /// key is one git only records.
     pub(super) fn clone_config(&mut self, rest: &[Arg], shell: Shell) {
         let mut iter = rest.iter();
         while let Some(arg) = iter.next() {
@@ -54,18 +55,22 @@ impl Checker<'_> {
         }
     }
 
-    /// The folder `git clone` or `git init` copies into the new repository,
-    /// its hooks with it: git runs them at the end of a clone and at a later
-    /// commit. It is the `--template` the line gives, else the
-    /// `GIT_TEMPLATE_DIR` it gives, else the `init.templateDir` of `git -c`
-    /// (the last one) and of git's environment config (each value it may
-    /// hold, see [`environment_config`]); clone's own `-c` is read after the
-    /// copy, so it is no template. A variable holds any value the line may
-    /// have given it (see [`template_variable`]), and, when none is sure, may
-    /// be unset, so the config is read too. A folder in a workspace is the
-    /// workspace's own, as a script there is; one outside, or only known when
-    /// it runs, is `unknown`. None, written as an empty value, copies
-    /// nothing.
+    /// The folder `git clone` or `git init` copies into the new repository.
+    ///
+    /// Its hooks come with it, and git runs them at the end of a clone and at
+    /// a later commit. The folder is the first of these:
+    /// - the `--template` the line gives;
+    /// - the `GIT_TEMPLATE_DIR` it gives;
+    /// - the `init.templateDir` of `git -c` (the last one) and of git's
+    ///   environment config (each value it may hold, see
+    ///   [`environment_config`]).
+    ///
+    /// clone's own `-c` is read after the copy, so it is no template. A
+    /// variable holds any value the line may have given it (see
+    /// [`template_variable`]). When none is sure, it may be unset, so the
+    /// config is read too. A folder in a workspace is the workspace's own, as
+    /// a script there is. One outside, or only known when it runs, is
+    /// `unknown`. None, written as an empty value, copies nothing.
     pub(super) fn template_hooks(
         &mut self,
         unit: &Unit,
@@ -195,14 +200,15 @@ pub(super) fn config_executes(config: &str) -> bool {
     EXEC_CONFIG_KEYS.contains(&key.as_str())
 }
 
-/// What a `git config KEY VALUE` (or `git config set KEY VALUE`, git 2.46)
-/// is when it sets a key whose value git runs: an alias that runs a command,
-/// or a program git calls. The other subcommands, the options that read,
-/// and a key alone only read. An argument only known when it runs keeps its
-/// place: a key so is any key, and a value so is judged by its key, as the
-/// known form is for a key git runs the value of, and as `-c` is for any
-/// other (see [`harmless_key`]). An option only known when it runs may be
-/// one that reads, and is read as none.
+/// What a `git config KEY VALUE` is when it sets a key whose value git runs.
+///
+/// `git config set KEY VALUE` (git 2.46) counts too. Such a key is an alias
+/// that runs a command, or a program git calls. The other subcommands, the
+/// options that read, and a key alone only read. An argument only known when
+/// it runs keeps its place. Such a key may be any key. Such a value is judged
+/// by its key, as the known form is for a key git runs the value of, and as
+/// `-c` is for any other (see [`harmless_key`]). An option only known when it runs
+/// may be one that reads, and is read as none.
 pub(super) fn config_set(rest: &[Arg], shell: Shell) -> Option<(Rule, &'static str)> {
     let reads = rest.iter().filter_map(Arg::known).any(|text| {
         matches!(
@@ -278,12 +284,15 @@ pub(super) struct Environment {
     /// The `key=value` settings, as `-c` takes them: one for each value a
     /// variable may hold, the alternatives of a branch among them.
     pub(super) configs: Vec<String>,
-    /// A value only known when it runs, or one the guard does not read,
-    /// that may set any key: `GIT_CONFIG_PARAMETERS`, a `GIT_CONFIG_COUNT`
-    /// or `GIT_CONFIG_KEY_<n>`, a `GIT_CONFIG_VALUE_<n>` of a key that is
-    /// not sure to be harmless, the variable itself for a pair the line
-    /// does not set, or the line's more values than are read one by one
-    /// ([`MOST_PAIRS`]).
+    /// A value that may set any key and that the guard cannot read.
+    ///
+    /// It is only known when it runs, or one the guard does not read. It is
+    /// one of these:
+    /// - `GIT_CONFIG_PARAMETERS`;
+    /// - a `GIT_CONFIG_COUNT` or `GIT_CONFIG_KEY_<n>`;
+    /// - a `GIT_CONFIG_VALUE_<n>` of a key that is not sure to be harmless;
+    /// - the variable itself, for a pair the line does not set;
+    /// - the line's values past those read one by one ([`MOST_PAIRS`]).
     pub(super) unread: Option<Arg>,
 }
 
@@ -302,16 +311,20 @@ pub(super) struct Held<'a> {
     past: bool,
 }
 
-/// Read what the line sets of the variables git takes config from, for the
-/// git `unit` runs: `GIT_CONFIG_PARAMETERS` as git writes it for `-c`, and
-/// the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs below
-/// `GIT_CONFIG_COUNT`, or every pair the line sets when it sets no count,
-/// which may then be in the environment. Each variable holds any value the
-/// line may have given it, as `GIT_SSH_COMMAND` does (a value in a branch, a
-/// subshell, after `||` or a command's own does not hide the one before
-/// it): every count it may hold, and for each pair every key with every
-/// value, at most [`MOST_PAIRS`] pairs. A pair whose key the line does not
-/// give may be any key the environment holds.
+/// Read what the line sets of the variables git takes config from.
+///
+/// This is for the git `unit` runs. The variables are:
+/// - `GIT_CONFIG_PARAMETERS`, as git writes it for `-c`;
+/// - the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs below
+///   `GIT_CONFIG_COUNT`, or every pair the line sets when it sets no count,
+///   which may then be in the environment.
+///
+/// Each variable holds any value the line may have given it, as
+/// `GIT_SSH_COMMAND` does. A value in a branch, a subshell, after `||` or a
+/// command's own does not hide the one before it. So each holds every count
+/// it may hold, and for each pair every key with every value, at most
+/// [`MOST_PAIRS`] pairs. A pair whose key the line does not give may be any
+/// key the environment holds.
 pub(super) fn environment_config(unit: &Unit) -> Environment {
     let mut found = Environment {
         configs: Vec::new(),
@@ -511,10 +524,11 @@ fn pair_count(text: &str) -> Option<usize> {
     text.parse().ok()
 }
 
-/// The settings `GIT_CONFIG_PARAMETERS` holds, as git writes them: each a
-/// single-quoted `'key=value'`, or `'key'='value'`, set apart by spaces, a
-/// quote inside written `'\''` (and `!` as `'\!'`). `None` for text git
-/// would not read so, which the guard does not read either.
+/// The settings `GIT_CONFIG_PARAMETERS` holds, as git writes them.
+///
+/// Each is a single-quoted `'key=value'`, or `'key'='value'`, set apart by
+/// spaces. A quote inside is written `'\''`, and `!` as `'\!'`. `None` for
+/// text git would not read so, which the guard does not read either.
 fn parameters(text: &str) -> Option<Vec<String>> {
     let mut configs = Vec::new();
     let mut rest = text;
@@ -558,13 +572,16 @@ fn quoted(text: &str) -> Option<(String, &str)> {
     }
 }
 
-/// Whether a setting whose value is only known when it runs is sure to set
-/// a key whose value git never runs, reads a file from or takes a command
-/// from (see [`harmless_key`]): the key is written out in full before the
-/// `=`, as in `-c "user.name=$NAME"` or `--config-env user.email=EMAIL`,
-/// and the word stays one word when it runs: one that splits (`-c
-/// user.name=$NAME`, cmd's `%NAME%`) may hand git more of its own options
-/// (`-c alias.st=!cmd`), or another subcommand.
+/// Whether a setting only known when it runs surely sets a key git never runs.
+///
+/// Such a key is one whose value git never runs, reads a file from or takes
+/// a command from (see [`harmless_key`]). Two things must hold:
+/// - the key is written out in full before the `=`, as in `-c
+///   "user.name=$NAME"` or `--config-env user.email=EMAIL`;
+/// - the word stays one word when it runs.
+///
+/// One that splits (`-c user.name=$NAME`, cmd's `%NAME%`) may hand git more
+/// of its own options (`-c alias.st=!cmd`), or another subcommand.
 pub(super) fn harmless_setting(setting: &Unread<'_>, shell: Shell) -> bool {
     if may_split(setting.arg, shell) {
         return false;

@@ -34,12 +34,12 @@ pub(crate) fn command<'a>(args: &'a [Arg], values: &[&str]) -> Option<(&'a Arg, 
     None
 }
 
-/// The arguments an option or flag can be read from, and the index of the
-/// `--` that ends them, if there is one. pflag and Go's flag package give an
-/// option that takes a value the next word even when it starts with `-`, so
-/// the value of each option in `values` is left out (`--cache-dir
-/// --dry-run=server` is a directory, not a rehearsal), and nothing after `--`
-/// is a flag.
+/// The arguments flags can be read from, and the index of any ending `--`.
+///
+/// pflag and Go's flag package give an option that takes a value the next
+/// word, even when it starts with `-`. So the value of each option in
+/// `values` is left out: `--cache-dir --dry-run=server` is a directory, not
+/// a rehearsal. Nothing after `--` is a flag.
 pub(super) fn walk<'a>(args: &'a [Arg], values: &[&str]) -> (Vec<&'a Arg>, Option<usize>) {
     let mut found = Vec::new();
     let mut at = 0;
@@ -84,21 +84,26 @@ pub(super) fn is_one_of(arg: Option<&Arg>, names: &[&str]) -> bool {
         .is_some_and(|text| names.contains(&text))
 }
 
-/// Whether an operand names more than one thing, or something only known
-/// when it runs and not as one value: a substitution, a pipe's input, a
-/// variable the shell splits into words. In a POSIX shell that is an unquoted
-/// variable, and a quoted one that holds an array (`"$@"`, `"${ids[@]}"`)
-/// since it expands to one word per element. PowerShell passes an array to a
-/// program as one argument per element, so a variable (not `$env:`) and a
-/// splat (`@ids`) are computed; a quoted one is a string. cmd expands
-/// `%VAR%` and `!VAR!` as text, so an unquoted one is several words.
+/// Whether an operand names more than one thing, or an unknown set of things.
 ///
-/// A quoted variable that a loop sets (a `for` or `read` in a POSIX shell, a
-/// `foreach` or the `$_` of a pipeline in PowerShell) holds one item of what
-/// the loop walks, so it names every one of them and counts as computed.
+/// Such an operand is only known when it runs, and not as one value: a
+/// substitution, a pipe's input, a variable the shell splits into words.
+/// - In a POSIX shell, that is an unquoted variable, and a quoted one that
+///   holds an array (`"$@"`, `"${ids[@]}"`), since it expands to one word
+///   per element.
+/// - PowerShell passes an array to a program as one argument per element. So
+///   a variable (not `$env:`) and a splat (`@ids`) are computed, and a quoted
+///   one is a string.
+/// - cmd expands `%VAR%` and `!VAR!` as text, so an unquoted one is several
+///   words.
+///
+/// A quoted variable that a loop sets holds one item of what the loop walks.
+/// Such a loop is a `for` or `read` in a POSIX shell, or a `foreach` or the
+/// `$_` of a pipeline in PowerShell. So the variable names every one of them
+/// and counts as computed.
 ///
 /// The same goes for anything that holds an expansion in a command that
-/// `repeated` says runs in a loop or a function body, in any shell: the
+/// `repeated` says runs in a loop or a function body, in any shell. The
 /// variable need not be the loop's own (`id="$c"`, `name=$(…)`, `shift`,
 /// `%%i`), since the body runs again with other values.
 pub(super) fn computed(arg: &Arg, unit: &Unit, split: &Split) -> bool {
@@ -165,10 +170,12 @@ fn names_variable(text: &str, is: impl Fn(&str) -> bool) -> bool {
     })
 }
 
-/// Whether a word of a POSIX shell is read as several words when it runs
-/// though it is not a variable that is only known then: it holds an unquoted
-/// `$` (`"$a"$b` splits at what `$b` holds, not at the quoted head) or a
-/// brace list outside quotes (`web{1,2}`, `{a,b}`, `x{1..3}`).
+/// Whether a POSIX word splits into several words when it runs.
+///
+/// This is for a word that is not a variable only known then. It splits when
+/// it holds an unquoted `$`: `"$a"$b` splits at what `$b` holds, not at the
+/// quoted head. It also splits with a brace list outside quotes (`web{1,2}`,
+/// `{a,b}`, `x{1..3}`).
 fn splits(text: &str) -> bool {
     let mut quote = None;
     let mut chars = text.char_indices().peekable();
@@ -229,11 +236,12 @@ pub(super) fn given(arg: &Arg, name: &str) -> Option<Given> {
     })
 }
 
-/// Whether a flag that makes a line destroy (`terraform apply -destroy`) is
-/// turned on anywhere before `--`. Not the last one written: Go's flag
-/// package takes the word after an option that takes a value as its value
-/// (`-backup -destroy=false`), so a later `=false` may not be one, and a
-/// value only known when it runs counts as on.
+/// Whether a flag that makes a line destroy is turned on anywhere before `--`.
+///
+/// An example is `terraform apply -destroy`. It is not only the last one
+/// written that counts. Go's flag package takes the word after an option that
+/// takes a value as its value (`-backup -destroy=false`), so a later
+/// `=false` may not be one. A value only known when it runs counts as on.
 pub(super) fn turned_on(args: &[Arg], name: &str) -> bool {
     flags(args, &[])
         .into_iter()
@@ -241,10 +249,11 @@ pub(super) fn turned_on(args: &[Arg], name: &str) -> bool {
         .any(|given| given != Given::Off)
 }
 
-/// Whether a flag that makes a line only rehearse (`helm uninstall
-/// --dry-run`, `pulumi destroy --preview-only`) is turned on: the last one
-/// written, and only a value that is known to say yes counts, since a value
-/// only known when it runs may be `false`.
+/// Whether a flag that makes a line only rehearse is turned on.
+///
+/// Examples are `helm uninstall --dry-run` and `pulumi destroy
+/// --preview-only`. The last one written counts. Only a value that is known
+/// to say yes counts, since a value only known when it runs may be `false`.
 pub(super) fn rehearsal(args: &[Arg], values: &[&str], name: &str) -> bool {
     flags(args, values)
         .into_iter()

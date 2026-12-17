@@ -10,12 +10,14 @@ use milo_guards_core::Flavour;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// `del /s` from the workspace folder: it deletes the files of every folder
-    /// below it that its name pattern matches, and takes `.git`'s own files
-    /// (`HEAD`, `config`, `index`, ...) when the pattern can match one. cmd
-    /// is taken to search hidden folders too: not checked on Windows, and a
-    /// false safe is the worse mistake. A pattern deeper in the workspace is
-    /// the agent's, as `.git` there is not the model's to protect.
+    /// `del /s` from the workspace folder.
+    ///
+    /// It deletes the files of every folder below it that its name pattern
+    /// matches. It takes `.git`'s own files (`HEAD`, `config`, `index`, ...)
+    /// when the pattern can match one. cmd is taken to search hidden folders
+    /// too: that is not checked on Windows, and a false safe is the worse
+    /// mistake. A pattern deeper in the workspace is the agent's, as `.git`
+    /// there is not the model's to protect.
     pub(super) fn search_deletes(&mut self, unit: &Unit, targets: &[Arg]) {
         for target in targets {
             let Arg::Known(text) = target else {
@@ -94,10 +96,12 @@ pub(super) fn valued(arg: &Arg, names: &[&str]) -> bool {
     written(arg).is_some_and(|text| switch_value(&text, names).is_some())
 }
 
-/// The text of `arg` as the program reads a switch: its value, or, for one
-/// known only when it runs, its text with each expansion as written and
-/// without the quotes a program never sees (`/LOG:%X%`, `"/LOG:%X%"`).
-/// `None` for the input of a pipeline and `$null`.
+/// The text of `arg` as the program reads a switch.
+///
+/// It is its value. For one known only when it runs, it is its text with
+/// each expansion as written and without the quotes a program never sees
+/// (`/LOG:%X%`, `"/LOG:%X%"`). `None` for the input of a pipeline and
+/// `$null`.
 pub(super) fn written(arg: &Arg) -> Option<Cow<'_, str>> {
     match arg {
         Arg::Known(text) => Some(Cow::Borrowed(text)),
@@ -106,12 +110,14 @@ pub(super) fn written(arg: &Arg) -> Option<Cow<'_, str>> {
     }
 }
 
-/// Whether `text` is a switch `program`, one of cmd's built-in commands or
-/// `xcopy`, takes: a switch by its shape (see [`crate::unit::is_switch`]) whose every name
-/// is one of the program's. cmd's built-ins never read a quoted word as a
-/// switch, and the quotes are gone by here, so `rd /s /q "/Users"` names the
-/// folder `\Users`: a name the program does not take is a path, judged
-/// where it lands (`del /Users` is no switch either, only an error).
+/// Whether `text` is a switch that `program` takes.
+///
+/// `program` is one of cmd's built-in commands, or `xcopy`. A switch has its
+/// shape (see [`crate::unit::is_switch`]), and its every name is one of the
+/// program's. cmd's built-ins never read a quoted word as a switch, and the
+/// quotes are gone by here. So `rd /s /q "/Users"` names the folder
+/// `\Users`. A name the program does not take is a path, judged where it
+/// lands (`del /Users` is no switch either, only an error).
 pub(super) fn takes(program: &str, text: &str) -> bool {
     let names: &[&str] = match program {
         "del" | "erase" => &["p", "f", "s", "q"],

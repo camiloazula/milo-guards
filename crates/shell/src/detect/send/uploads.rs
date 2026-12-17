@@ -10,15 +10,18 @@ use crate::Shell;
 /// A file a unit uploads: `-` stands for its input.
 pub(super) struct Upload {
     pub(super) arg: Arg,
-    /// Whether it is a word of its own, which the shell expands when it is a
-    /// pattern (`-T .env*`), and not a part of one (`-d @.env*`, where the
-    /// pattern is the whole word and the program reads the name as written).
+    /// Whether it is a word of its own, which the shell expands as a pattern.
+    ///
+    /// An example is `-T .env*`. It is not a part of one (`-d @.env*`), where
+    /// the pattern is the whole word and the program reads the name as
+    /// written.
     pub(super) word: bool,
 }
 
-/// The program a bare `curl` or `wget` in PowerShell may be besides
-/// `Invoke-WebRequest`, whose alias it is in Windows PowerShell: pwsh has no
-/// such alias and runs the program itself, so the word is read as both, and
+/// The program a bare `curl` or `wget` in PowerShell may be besides `Invoke-WebRequest`.
+///
+/// It is an alias of `Invoke-WebRequest` in Windows PowerShell. pwsh has no
+/// such alias and runs the program itself. So the word is read as both, and
 /// what either sends counts.
 pub(crate) fn native_web(unit: &Unit, key: &str) -> Option<&'static str> {
     if unit.shell != Shell::PowerShell || key != "invoke-webrequest" {
@@ -201,12 +204,16 @@ fn gist_edit_files(args: &[Arg]) -> Option<Vec<Upload>> {
     Some(files)
 }
 
-/// The files `gh` sends to GitHub besides a gist's: the assets of `release
-/// upload TAG FILE…` and `release create TAG FILE…` (a `#label` after a name
-/// is its label), the notes or body read from a file (`-F`, `--notes-file`,
-/// `--body-file`) of a release, an issue or a pull request and their
-/// comments and reviews, and `api`'s `--input FILE` and `-F key=@FILE`
-/// (`--field`). `None` for any other command.
+/// The files `gh` sends to GitHub besides a gist's.
+///
+/// - the assets of `release upload TAG FILE…` and `release create TAG
+///   FILE…`, where a `#label` after a name is its label;
+/// - the notes or body read from a file (`-F`, `--notes-file`,
+///   `--body-file`) of a release, an issue or a pull request, and of their
+///   comments and reviews;
+/// - `api`'s `--input FILE` and `-F key=@FILE` (`--field`).
+///
+/// `None` for any other command.
 fn gh_files(args: &[Arg]) -> Option<Vec<Upload>> {
     const VALUED: [&str; 29] = [
         "-F",
@@ -245,12 +252,12 @@ fn gh_files(args: &[Arg]) -> Option<Vec<Upload>> {
         arg: arg.clone(),
         word: true,
     };
-    // A file named after an option, after `=` in it, attached to it (`-F/path`,
-    // `-F=/path`) or at the end of a cluster of flags (`-Ff=@file`). The
-    // letters are those that take a value in every command of `gh` that has
-    // them: `-a`, `-f` and `-m` are flags in `pr review`, `pr create` and
-    // `pr merge`, so they take no word, and a word that starts with `-`
-    // is never one's value.
+    // A file named after an option, after `=` in it, attached to it
+    // (`-F/path`, `-F=/path`) or at the end of a cluster of flags
+    // (`-Ff=@file`). The letters are those that take a value in every command
+    // of `gh` that has them. The letters `-a`, `-f` and `-m` are flags in `pr
+    // review`, `pr create` and `pr merge`, so they take no word. A word that
+    // starts with `-` is never one's value.
     const SHORT_VALUED: &str = "FRtnbBHlX";
     // `gh` reads `-F=value` as the value, as its flag parser does.
     let values = |short: &str, long: &[&str]| -> Vec<Arg> {

@@ -18,10 +18,11 @@ use std::rc::Rc;
 /// A stage of a pipeline: the pipeline and the stage's index in it.
 pub(super) type StageKey = (usize, usize);
 
-/// What the line says to its clients, worked out once for each stage and
-/// reused for every client of the stage after it: a line may hold thousands
-/// of clients, and each one reading again what every program of the stage
-/// before says would be the clients times the programs.
+/// What the line says to its clients, worked out once for each stage.
+///
+/// It is reused for every client of the stage after it. A line may hold
+/// thousands of clients. Each one reading again what every program of the
+/// stage before says would cost the clients times the programs.
 #[derive(Default)]
 pub(crate) struct Cache {
     /// What each stage says, as texts.
@@ -190,10 +191,11 @@ pub(super) fn is_stdin(arg: &Arg) -> bool {
 enum Producer {
     /// It says a text of its own: `echo`, `printf`, `Write-Output`.
     Says,
-    /// It hands on what it is given (`cat`, `tee`, `Out-String`); `changes`
-    /// when it leaves some of it out or changes it (`grep`, `sed`), so that
-    /// the client gets a text the line does not show; `files` when it also
-    /// hands on files.
+    /// It hands on what it is given (`cat`, `tee`, `Out-String`).
+    ///
+    /// `changes` is set when it leaves some of it out or changes it (`grep`,
+    /// `sed`), so that the client gets a text the line does not show. `files`
+    /// is set when it also hands on files.
     Passes { changes: bool, files: bool },
     /// It prints nothing: `true`, `test`, `sleep`.
     Silent,
@@ -290,12 +292,13 @@ fn cat_reads(unit: &Unit) -> (bool, bool) {
 }
 
 impl Checker<'_> {
-    /// The text a stage says to the stage after it: what the `echo`,
-    /// `printf` and `Write-Output` of every program of the stage say,
-    /// `{ echo 'BEGIN;'; echo 'DELETE FROM t;'; } | psql`, and what a `cat`,
-    /// `tee` or `Out-String` hands on. Also whether it hands on what the line
-    /// does not show: a file, or the output of a program the rule does not
-    /// read.
+    /// The text a stage says to the stage after it.
+    ///
+    /// It is what the `echo`, `printf` and `Write-Output` of every program of
+    /// the stage say (`{ echo 'BEGIN;'; echo 'DELETE FROM t;'; } | psql`). It
+    /// is also what a `cat`, `tee` or `Out-String` hands on. The second answer
+    /// is whether it hands on what the line does not show: a file, or the
+    /// output of a program the rule does not read.
     fn stage_texts(&mut self, key: StageKey) -> (Vec<Arg>, bool) {
         let producers = self.stages.get(&key).cloned().unwrap_or_default();
         // A group too large to read is not read.
@@ -562,12 +565,17 @@ impl Checker<'_> {
         }
     }
 
-    /// Where the input of the unit at `at` comes from: the stage before it,
-    /// or, for the first stage of a pipeline, the stage the pipeline runs
-    /// in, or the input of the command it runs for (`echo … | sh -c psql`),
-    /// or of each call of the function it runs in (`echo … | f`), or else
-    /// the line's own input. A file redirected onto it, or onto a command it
-    /// runs for, is not shown by the line.
+    /// Where the input of the unit at `at` comes from.
+    ///
+    /// It is one of these, in order:
+    /// - the stage before it;
+    /// - for the first stage of a pipeline, the stage the pipeline runs in;
+    /// - the input of the command it runs for (`echo … | sh -c psql`);
+    /// - the input of each call of the function it runs in (`echo … | f`);
+    /// - the line's own input.
+    ///
+    /// A file redirected onto it, or onto a command it runs for, is not shown
+    /// by the line.
     pub(super) fn upstream(&mut self, at: usize) -> Upstream {
         let mut up = Upstream::default();
         let mut todo = vec![at];

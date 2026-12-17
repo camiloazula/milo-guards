@@ -93,16 +93,19 @@ pub(super) fn expands_alias(wrappers: &[String]) -> bool {
 /// its value's last command names in turn.
 pub(super) const MAX_ALIAS_READINGS: usize = 16;
 
-/// What a use of an alias the line defines runs when it has words of its
-/// own, as the shell expands it: the last command of the alias's value with
-/// the use's words after its own (`alias x='rm -rf'; x /etc` runs `rm -rf
-/// /etc`, `alias x='env '; x rm -rf /etc` runs `env rm -rf /etc`), one for
-/// each value the alias may have. When that command names an alias in turn
-/// it is expanded too, but never an alias the expansion has already gone
-/// through (`alias rm='rm -i'; rm -rf build` runs `rm -i -rf build`).
+/// What a use of an alias the line defines runs, when it has words of its own.
+///
+/// It is read as the shell expands it: the last command of the alias's
+/// value, with the use's words after its own. So `alias x='rm -rf'; x /etc`
+/// runs `rm -rf /etc`, and `alias x='env '; x rm -rf /etc` runs `env rm
+/// -rf /etc`. There is one for each value the alias may have. When that
+/// command names an alias in turn, it is expanded too. But it never expands
+/// an alias the expansion has already gone through (`alias rm='rm -i'; rm
+/// -rf build` runs `rm -i -rf build`).
+///
 /// `None` when `unit` is no such use. A use without words runs the value as
-/// it is, which is read where the alias is defined, and placed from where
-/// the use is made (see `Definitions::alias_body`).
+/// it is. That is read where the alias is defined, and placed from where the
+/// use is made (see `Definitions::alias_body`).
 #[inline(never)]
 pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>> {
     if unit.shell != Shell::Posix || unit.args.is_empty() || !expands_alias(&unit.wrappers) {
@@ -193,13 +196,14 @@ pub(super) fn joined(used: &Unit, last: &Unit) -> Unit {
     unit
 }
 
-/// When `unit` is a use of an alias with words of its own, add it and the
-/// readings of what it runs (see [`alias_readings`]): the use itself, by its
-/// name, is a call of the alias's value, placed where it is made; each
-/// reading is judged as a command written there, with at most `wrappers`
-/// more to come off. One reading takes the place of `unit`, which
-/// [`add_launched`] goes on with (`false`); each of two or more may be the
-/// one that runs, so each is read as a branch, and all are added (`true`).
+/// When `unit` is a use of an alias with words, add it and its readings.
+///
+/// See [`alias_readings`]. The use itself, by its name, is a call of the
+/// alias's value, placed where it is made. Each reading is judged as a
+/// command written there, with at most `wrappers` more to come off. One
+/// reading takes the place of `unit`, which [`add_launched`] goes on with
+/// (`false`). With two or more, each may be the one that runs. So each is
+/// read as a branch, and all are added (`true`).
 /// A function of its own, so that what it holds is not on the stack of
 /// [`add_launched`] in the deepest walk of a nested line.
 #[inline(never)]

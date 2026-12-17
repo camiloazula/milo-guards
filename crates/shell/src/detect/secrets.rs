@@ -1,11 +1,13 @@
-//! The rule about reading a key or a credential: a program the guard knows
-//! opens a file's contents, or a `<` redirect, and the file is a place core
-//! marks `Secret` (or a disk, or what the kernel serves), the answers the
-//! file guard gives a read of the same path.
+//! The rule about reading a key or a credential.
+//!
+//! It finds a program the guard knows that opens a file's contents, or a
+//! `<` redirect, where the file is a place core marks `Secret`. A disk, or
+//! what the kernel serves, counts too. The answers are the ones the file
+//! guard gives a read of the same path.
 //!
 //! What a program opens is the operand table `effect` keeps (see
-//! [`crate::effect::operands`]), with the programs that show or pass on what
-//! they open but are not reads-only (`base64`, `cp`, `tar`, `awk`).
+//! [`crate::effect::operands`]). It adds the programs that show or pass on
+//! what they open but are not reads-only (`base64`, `cp`, `tar`, `awk`).
 //! A file known only when the line runs is not judged: the answer for it is
 //! `effect`'s `Unknown`.
 
@@ -140,8 +142,8 @@ impl Checker<'_> {
             return;
         }
         // A key below a folder only known when it runs is a key in the home
-        // directory, which that folder may be: read besides the words as
-        // they are, as a POSIX word is read by the name it ends in.
+        // directory, which that folder may be. It is read besides the words
+        // as they are, as a POSIX word is read by the name it ends in.
         // The words as they are say no more of a word read so, and would
         // name its key again by another spelling.
         let before = self.found.len();
@@ -390,11 +392,13 @@ impl Checker<'_> {
         false
     }
 
-    /// What the stage before `unit` hands it: the places a listing found,
-    /// through any stage that only selects or orders them, and whether the
-    /// listing went all the way down (`Some(true)`: the places are entries
-    /// of the folders it searched, as `find` lists them). Nothing when the stage is not one of
-    /// those (a pipeline of text is not a list of paths).
+    /// What the stage before `unit` hands it.
+    ///
+    /// It is the places a listing found, through any stage that only selects
+    /// or orders them. The second answer is whether the listing went all the
+    /// way down (`Some(true)`: the places are entries of the folders it
+    /// searched, as `find` lists them). Nothing when the stage is not one of
+    /// those, since a pipeline of text is not a list of paths.
     fn handed(&self, unit: &Unit) -> (Vec<Arg>, Option<bool>) {
         let mut at = unit.stage;
         while let Some(stage) = at.filter(|stage| stage.index > 0) {

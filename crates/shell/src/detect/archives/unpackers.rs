@@ -1,13 +1,23 @@
-//! The archivers other than `tar`, `zip`, `unzip`, `7z`, `Expand-Archive`
-//! and `Compress-Archive`, read for the folder they fill: `cpio -i` (`-D`)
-//! and `cpio -p`, `ditto -x`, `pax -r` and `pax -rw`, `unrar x` and `rar
-//! x`, `unar -o`, `jar x` (`-C`), `aunpack -X`, and Python's `zipfile` and
-//! `tarfile` modules (`python -m zipfile -e`); and for the archive they
-//! write: `cpio -o -F`, `pax -w -f`, `rar a`, `jar cf`, `ditto -c`,
-//! `apack` and `python -m zipfile -c`. Each gives the folders as written,
-//! with `.` for the working directory, which the caller judges as the
-//! destination of `cp`, and the archives as written, judged as any file
-//! written.
+//! The other archivers, read for the folder they fill and the archive they write.
+//!
+//! They are the archivers other than `tar`, `zip`, `unzip`, `7z`,
+//! `Expand-Archive` and `Compress-Archive`. These are read for the folder
+//! they fill:
+//! - `cpio -i` (`-D`) and `cpio -p`;
+//! - `ditto -x`;
+//! - `pax -r` and `pax -rw`;
+//! - `unrar x` and `rar x`;
+//! - `unar -o`;
+//! - `jar x` (`-C`);
+//! - `aunpack -X`;
+//! - Python's `zipfile` and `tarfile` modules (`python -m zipfile -e`).
+//!
+//! These are read for the archive they write: `cpio -o -F`, `pax -w -f`,
+//! `rar a`, `jar cf`, `ditto -c`, `apack` and `python -m zipfile -c`.
+//!
+//! Each gives the folders as written, with `.` for the working directory.
+//! The caller judges them as the destination of `cp`. Each gives the
+//! archives as written, judged as any file written.
 
 use super::packers::rar_written;
 use super::tar::unknown_long;
@@ -259,10 +269,11 @@ fn cpio(args: &[Arg], shell: Shell, key: &str) -> Archiving {
 }
 
 /// The folder `ditto -x` unpacks into: its last operand, after the archives.
-/// `ditto` with neither `-x` nor `-c` copies its sources into the last
-/// operand, which is judged as the destination of `cp`. `ditto -c` writes
-/// the archive its last operand names; a mode only known when it runs may
-/// be `-x`.
+///
+/// With neither `-x` nor `-c`, `ditto` copies its sources into the last
+/// operand, which is judged as the destination of `cp`. `ditto -c` writes the
+/// archive its last operand names. A mode only known when it runs may be
+/// `-x`.
 fn ditto(args: &[Arg]) -> Archiving {
     const VALUES: [&str; 3] = ["--arch", "--bom", "--zlibCompressionLevel"];
     let mut extract = false;
@@ -307,12 +318,17 @@ fn ditto(args: &[Arg]) -> Archiving {
     }))
 }
 
-/// What `pax` is asked to do: `-r` unpacks into the working directory, and
-/// restores a stored absolute path as it is; `-r -w` copies its operands
-/// into the folder of the last one, `-w` alone writes the archive `-f`
-/// names (or its output) and neither lists. `-s` renames each path by a
-/// rule the archive's names meet only when it runs, so they land anywhere.
-/// A mode only known when it runs may be `-r`, `-rw` or `-w`.
+/// What `pax` is asked to do.
+///
+/// - `-r` unpacks into the working directory, and restores a stored absolute
+///   path as it is.
+/// - `-r -w` copies its operands into the folder of the last one.
+/// - `-w` alone writes the archive `-f` names, or its output.
+/// - Neither lists.
+///
+/// `-s` renames each path by a rule the archive's names meet only when it
+/// runs, so they land anywhere. A mode only known when it runs may be `-r`,
+/// `-rw` or `-w`.
 fn pax(args: &[Arg]) -> Archiving {
     // The letters that take a value, which ends the bundle.
     const VALUES: &str = "bfopsxBEGTU";
@@ -396,14 +412,16 @@ fn pax(args: &[Arg]) -> Archiving {
     }
 }
 
-/// The folders `unrar`, `rar` and `WinRAR.exe` unpack into with `x` and `e`: an operand
-/// after the archive's name that ends with a separator is the folder, and
-/// any other may be one that exists, which the line does not show, so each
-/// is a folder; with none that ends with a separator, and no `-op`, the
-/// working directory too. `-op<path>` names it as well, and `-ep3` restores
-/// the full paths stored in the archive. Switches are single words, not
-/// case-sensitive, anywhere before `--`; a command only known when it runs
-/// may be `x`, and a switch only known when it runs may be `-op`.
+/// The folders `unrar`, `rar` and `WinRAR.exe` unpack into with `x` and `e`.
+///
+/// An operand after the archive's name that ends with a separator is the
+/// folder. Any other may be a folder that exists, which the line does not
+/// show, so each is a folder. With none that ends with a separator, and no
+/// `-op`, the working directory is one too. `-op<path>` names it as well, and
+/// `-ep3` restores the full paths stored in the archive. Switches are single
+/// words, not case-sensitive, anywhere before `--`. A command only known
+/// when it runs may be `x`, and a switch only known when it runs may be
+/// `-op`.
 fn rar(args: &[Arg]) -> Option<Unpack> {
     let mut positional: Vec<&Arg> = Vec::new();
     let mut folders = Vec::new();
@@ -460,12 +478,13 @@ fn rar(args: &[Arg]) -> Option<Unpack> {
     Some(Unpack::filling(folders).absolute(absolute))
 }
 
-/// The folder `unar` unpacks into: `-o` (`-output-directory`), or the
-/// working directory; `-o -` writes to the screen. Its options take one
-/// dash or two. A word only known when it runs that may be `-o` takes the
-/// word after it as the folder (`unar "$o" ~ a.zip`), and one that may split
-/// into words (`unar $OPTS a.zip`) may hold `-o` and a folder only known
-/// when it runs.
+/// The folder `unar` unpacks into.
+///
+/// It is the value of `-o` (`-output-directory`), or the working directory.
+/// `-o -` writes to the screen. Its options take one dash or two. A word only
+/// known when it runs that may be `-o` takes the word after it as the folder
+/// (`unar "$o" ~ a.zip`). One that may split into words (`unar $OPTS a.zip`)
+/// may hold `-o` and a folder only known when it runs.
 fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
     const VALUES: [&str; 8] = [
         "p",
@@ -527,15 +546,20 @@ fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
     Some(Unpack::filling(folders))
 }
 
-/// What `jar` is asked to do. `x` (`-x`, `--extract`) unpacks into the
-/// working directory, and into the folder `-C` (`--dir`) names, which a JDK
-/// from 21 on unpacks into instead; `P` keeps the stored paths as they are.
-/// `c` and `u` (`--create`, `--update`) write the archive `f` (`--file`)
-/// names, or its output. The first argument may be a bundle without a dash
-/// (`jar xf a.jar`), and its letters that take a value (`f`, `m`, `e`) take
-/// the arguments after it, in order. A mode only known when it runs may be
-/// `x`, or `c`. An argument that starts with `@` names a file of more
-/// arguments, which the line does not show.
+/// What `jar` is asked to do.
+///
+/// - `x` (`-x`, `--extract`) unpacks into the working directory, and into
+///   the folder `-C` (`--dir`) names. A JDK from 21 on unpacks into that
+///   folder instead.
+/// - `P` keeps the stored paths as they are.
+/// - `c` and `u` (`--create`, `--update`) write the archive `f` (`--file`)
+///   names, or its output.
+///
+/// The first argument may be a bundle without a dash (`jar xf a.jar`). Its
+/// letters that take a value (`f`, `m`, `e`) take the arguments after it, in
+/// order. A mode only known when it runs may be `x`, or `c`. An argument
+/// that starts with `@` names a file of more arguments, which the line does
+/// not show.
 fn jar(args: &[Arg]) -> Archiving {
     const LONG_VALUES: [&str; 9] = [
         "--file",
@@ -638,10 +662,12 @@ fn jar(args: &[Arg]) -> Archiving {
     }
 }
 
-/// What the arguments of `python -m zipfile` or `python -m tarfile` ask
-/// for, read as `argparse` reads them: a long option may be a unique prefix
-/// (`--ext`), a single-dash word is a bundle of letters (`-ve` is `-v -e`),
-/// and the rest of the word after `-e` is the archive (`-ea.tar`).
+/// What the arguments of `python -m zipfile` or `python -m tarfile` ask for.
+///
+/// They are read as `argparse` reads them:
+/// - a long option may be a unique prefix (`--ext`);
+/// - a single-dash word is a bundle of letters (`-ve` is `-v -e`);
+/// - the rest of the word after `-e` is the archive (`-ea.tar`).
 struct ModuleArgs {
     /// What `-e` or `--extract` is given: the archive attached to it
     /// (`--extract=a.tar`, `-ea.tar`), if any, then every word up to the
@@ -772,14 +798,15 @@ fn zipfile(read: ModuleArgs) -> Option<Unpack> {
     }
 }
 
-/// The folder `python -m tarfile -e ARCHIVE [FOLDER]` (`--extract`) unpacks
-/// into: the one named, or the working directory. A value attached to the
-/// option (`--extract=a.tar`, `-ea.tar`) is the archive, and argparse then
-/// takes no other, so it unpacks into the working directory; a word after
-/// it is judged too. `--filter fully_trusted` keeps the stored paths as
-/// they are, and so may a filter only known when it runs; with no
-/// `--filter`, a Python before 3.14 keeps a stored absolute path. A mode
-/// only known when it runs may be `-e`.
+/// The folder `python -m tarfile -e ARCHIVE [FOLDER]` (`--extract`) unpacks into.
+///
+/// It is the one named, or the working directory. A value attached to the
+/// option (`--extract=a.tar`, `-ea.tar`) is the archive. Then argparse takes
+/// no other, so it unpacks into the working directory, and a word after it
+/// is judged too. The filter `--filter fully_trusted` keeps the stored paths
+/// as they are, and so may a filter only known when it runs. With no `--filter`, a
+/// Python before 3.14 keeps a stored absolute path. A mode only known when it
+/// runs may be `-e`.
 fn tarfile(read: ModuleArgs) -> Option<Unpack> {
     let folders = match read.extract {
         Some((true, values)) => {

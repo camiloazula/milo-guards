@@ -51,9 +51,11 @@ const ARIA2C_READ: [&str; 6] = [
     "rpc-certificate",
 ];
 
-/// The options of aria2c the guard reads, in the order they are looked up
-/// when a name is the start of more than one: an option that runs a program
-/// before the files it takes options from, those before the ones that write.
+/// The options of aria2c the guard reads, in the order they are looked up.
+///
+/// The order matters when a name is the start of more than one. An option
+/// that runs a program comes before the files it takes options from. Those
+/// come before the ones that write.
 fn aria2c_names() -> Vec<&'static str> {
     [
         ARIA2C_HOOKS.as_slice(),
@@ -65,12 +67,14 @@ fn aria2c_names() -> Vec<&'static str> {
     .concat()
 }
 
-/// The options of aria2c with each long option written as the start of the
-/// name of one the guard reads, as `getopt_long` reads it, read as the whole
-/// name. The guard has not the table of every option of aria2c, so a start
-/// of the name of more than one that it reads is the first of them, in the
-/// order of [`aria2c_names`], the riskier reading: a name that is the start
-/// of an option it does not read too is one aria2c refuses.
+/// The options of aria2c, each shortened long name read as the whole name.
+///
+/// This holds for each long option written as the start of the name of one
+/// the guard reads, as `getopt_long` reads it. The guard has not the table
+/// of every option of aria2c. So a start of the name of more than one that
+/// it reads is the first of them, in the order of [`aria2c_names`], the
+/// riskier reading. A name that is the start of an option it does not read
+/// too is one aria2c refuses.
 pub(super) fn aria2c_expanded(args: &[Arg]) -> Vec<Arg> {
     let names = aria2c_names();
     let mut out = Vec::with_capacity(args.len());
@@ -164,9 +168,14 @@ pub(crate) fn aria2c_no_conf(args: &[Arg]) -> bool {
     })
 }
 
-/// The files `aria2c` writes besides the download: its log (`-l`), the
-/// cookies (`--save-cookies`) and the session (`--save-session`) it saves,
-/// the statistics of its servers and the file of its DHT routing table.
+/// The files `aria2c` writes besides the download.
+///
+/// - its log (`-l`);
+/// - the cookies (`--save-cookies`) and the session (`--save-session`) it
+///   saves;
+/// - the statistics of its servers;
+/// - the file of its DHT routing table.
+///
 /// `-`, the output a program writes to, is no file.
 pub(crate) fn aria2c_logged_to(args: &[Arg]) -> Vec<Arg> {
     let args = aria2c_expanded(args);

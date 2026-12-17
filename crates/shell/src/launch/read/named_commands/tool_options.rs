@@ -6,15 +6,20 @@ use super::{git_global, git_long, read_value, shell_word, values_of, Launch, Val
 use crate::unit;
 use crate::unit::{Arg, Unit};
 
-/// The commands git's own subcommands are told to run by their options:
-/// `rebase -x CMD` (`--exec`), `bisect run CMD ARGS…`, `grep
-/// -O[CMD]` (`--open-files-in-pager`), `difftool -x CMD` (`--extcmd`),
-/// `clone -u CMD`, `fetch`, `pull`, `ls-remote` and `archive`'s
-/// `--upload-pack` (also `--exec`), `push`'s and `send-pack`'s
-/// `--receive-pack` (also `--exec`), and `send-email`'s `--sendmail-cmd`
-/// `--to-cmd`, `--cc-cmd` and `--header-cmd`, and a `--smtp-server` that is
-/// a program's path. git runs each through a
-/// shell; a long option may be any prefix of its name.
+/// The commands git's own subcommands are told to run by their options.
+///
+/// - `rebase -x CMD` (`--exec`);
+/// - `bisect run CMD ARGS…`;
+/// - `grep -O[CMD]` (`--open-files-in-pager`);
+/// - `difftool -x CMD` (`--extcmd`);
+/// - `clone -u CMD`, and the `--upload-pack` (also `--exec`) of `fetch`,
+///   `pull`, `ls-remote` and `archive`;
+/// - `push`'s and `send-pack`'s `--receive-pack` (also `--exec`);
+/// - `send-email`'s `--sendmail-cmd`, `--to-cmd`, `--cc-cmd` and
+///   `--header-cmd`, and a `--smtp-server` that is a program's path.
+///
+/// git runs each through a shell. A long option may be any prefix of its
+/// name.
 pub(super) fn git_options(args: &[Arg]) -> Vec<Arg> {
     let global = git_global(args);
     let Some(sub) = args.get(global.at).and_then(Arg::known) else {
@@ -93,11 +98,12 @@ pub(super) const GREP_LONG_VALUED: [&str; 7] = [
     "parent-basename",
 ];
 
-/// The commands `git grep -O` and `--open-files-in-pager` give: they take
-/// their command only joined to them, alone they run the pager. git reads
-/// options up to the first word that is not one, and skips the value of one
-/// that takes the next word (`-e -Oless` searches for `-Oless`). `(` and `)`
-/// are options of it, written with no dash.
+/// The commands `git grep -O` and `--open-files-in-pager` give.
+///
+/// They take their command only joined to them. Alone, they run the pager.
+/// git reads options up to the first word that is not one. It skips the
+/// value of one that takes the next word (`-e -Oless` searches for
+/// `-Oless`). `(` and `)` are options of it, written with no dash.
 pub(super) fn git_grep_pager(rest: &[Arg]) -> Vec<Arg> {
     let mut commands = Vec::new();
     // Whether the word is the value of the option before it.
@@ -146,9 +152,11 @@ pub(super) fn git_grep_pager(rest: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// The command `git bisect run CMD ARGS…` runs at each step: the first word
-/// as written, a shell line, and the others handed to it as words, as git
-/// runs it (`sh -c 'CMD "$@"' CMD ARGS…`), so each is read quoted.
+/// The command `git bisect run CMD ARGS…` runs at each step.
+///
+/// The first word is a shell line, as written. The others are handed to it
+/// as words, as git runs it (`sh -c 'CMD "$@"' CMD ARGS…`), so each is read
+/// quoted.
 pub(super) fn bisect_run(rest: &[Arg]) -> Option<Arg> {
     let (first, words) = match rest {
         [run, first, words @ ..] if run.known() == Some("run") => (first, words),
@@ -175,12 +183,12 @@ pub(super) fn bisect_run(rest: &[Arg]) -> Option<Arg> {
     )
 }
 
-/// The program GNU `sort --compress-program=PROG` compresses its temporary
-/// files with, also given as any prefix of the name that no other option
-/// starts (`--co`), and with its value as the next word. `sort` runs it by
-/// its name with no shell, but the value is read as a command line, as
-/// `tar -I` reads its own: a value with spaces (`'rm -rf ~'`) is the command
-/// it says.
+/// The program GNU `sort --compress-program=PROG` compresses its temporary files with.
+///
+/// The option may also be any prefix of the name that no other option starts
+/// (`--co`), with its value as the next word. `sort` runs it by its name
+/// with no shell. But the value is read as a command line, as `tar -I` reads
+/// its own. So a value with spaces (`'rm -rf ~'`) is the command it says.
 pub(super) fn sort_options(args: &[Arg]) -> Vec<Arg> {
     values_of(
         args,
@@ -217,11 +225,13 @@ pub(super) fn with_cargo_arguments(line: Arg) -> Arg {
     }
 }
 
-/// What a setting of cargo's `--config KEY=VALUE` runs, by its key: the
-/// compiler and the programs that wrap it, the documentation tool and the
-/// browser it opens, the linker of a target, which are one program
-/// ([`Value::Program`]); the runner of a target and the credential providers,
-/// a command line or the words of one.
+/// What a setting of cargo's `--config KEY=VALUE` runs, by its key.
+///
+/// - One program ([`Value::Program`]): the compiler and the programs that
+///   wrap it, the documentation tool and the browser it opens, the linker of
+///   a target.
+/// - A command line or the words of one: the runner of a target and the
+///   credential providers.
 pub(super) fn cargo_setting(key: &str) -> Option<Value> {
     let key: String = key
         .chars()
@@ -383,13 +393,14 @@ pub(super) fn less_options(args: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// What `fd` (Debian's `fdfind`) does: it reads, and with `-x CMD…`
-/// (`--exec`) it runs the command for each path it finds, with `-X CMD…`
-/// (`--exec-batch`) once with them all. The command is the words after the
-/// option up to a `;`, fd starts it itself with no shell, and each
-/// placeholder in it (`{}`, `{/}`, `{//}`, `{.}`, `{/.}`) is a path only known
-/// when it runs, put after the words when none is written. Both are judged:
-/// fd itself, and the command.
+/// What `fd` (Debian's `fdfind`) does.
+///
+/// It reads. With `-x CMD…` (`--exec`) it runs the command for each path it
+/// finds, and with `-X CMD…` (`--exec-batch`) once with them all. The
+/// command is the words after the option up to a `;`. fd starts it itself,
+/// with no shell. Each placeholder in it (`{}`, `{/}`, `{//}`, `{.}`,
+/// `{/.}`) is a path only known when it runs. They are put after the words
+/// when none is written. Both are judged: fd itself, and the command.
 pub(crate) fn fd(unit: &Unit, key: &str) -> Launch {
     let args = &unit.args;
     let mut at = 0;
@@ -474,10 +485,11 @@ pub(super) fn fd_unknown(arg: &Arg) -> Option<Arg> {
     })
 }
 
-/// What a bundle of fd's short options (`-Hx`, `-HIxrm`, `-X=rm`) says
-/// of `-x` or `-X`, read as clap reads one: `None` when it holds neither
+/// What a bundle of fd's short options says of `-x` or `-X`, read as clap does.
+///
+/// Examples are `-Hx`, `-HIxrm` and `-X=rm`. `None` when it holds neither
 /// before a letter that takes a value of its own (`-dx` gives `-d` the value
-/// `x`); otherwise the command's first word when it is attached, after an
+/// `x`). Otherwise, the command's first word when it is attached, after an
 /// optional `=`, and an empty text when none is.
 pub(super) fn fd_bundle(text: &str) -> Option<&str> {
     let bundle = text

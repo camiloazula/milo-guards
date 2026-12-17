@@ -31,13 +31,14 @@ use valued::{networksetup_valued, scutil_valued};
 const FIREWALL_UNKNOWN: &str = "may change the firewall with an option only known when it runs";
 
 impl Checker<'_> {
-    /// Machine settings of macOS and Linux. An argument of one of these
-    /// programs that may split into words when it runs (`iptables $flag`)
-    /// may be the option that changes a setting, so a line the program's
-    /// own reading finds nothing in is a change all the same. `service`,
-    /// `launchctl` and the other service managers take no option that
-    /// changes what their words do, which their own reading judges one by
-    /// one, an unknown one included.
+    /// Machine settings of macOS and Linux.
+    ///
+    /// An argument of one of these programs that may split into words when it
+    /// runs (`iptables $flag`) may be the option that changes a setting. So a
+    /// line the program's own reading finds nothing in is a change all the
+    /// same. `service`, `launchctl` and the other service managers take no
+    /// option that changes what their words do. Their own reading judges their
+    /// words one by one, an unknown one included.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn settings(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();

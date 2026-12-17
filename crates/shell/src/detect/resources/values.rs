@@ -62,9 +62,10 @@ pub(super) fn values_of(key: &str) -> Vec<&'static str> {
 }
 
 // What each program takes a value for, before its command. A value that is
-// missed would be read as the command, so a missing one is a false safe: each
-// list holds the global options the program has that take one, as far as its
-// help, manual and docs show them, and a new one is added when it turns up.
+// missed would be read as the command, so a missing one is a false safe.
+// Each list holds the global options the program has that take one, as far
+// as its help, manual and docs show them. A new one is added when it turns
+// up.
 
 /// Options of docker, podman and nerdctl that take a value.
 pub(crate) const ENGINE_VALUES: &[&str] = &[

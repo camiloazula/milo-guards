@@ -1,18 +1,23 @@
-//! The rule about data in a database: a statement a database client is
-//! given that drops, truncates or empties something.
+//! The rule about data in a database.
 //!
-//! The statement is where the client takes it: an option (`psql -c`,
-//! `mysql -e`), an operand (`sqlite3 file 'stmt'`, `redis-cli FLUSHALL`), or
-//! text on the line that is fed to it (a here-document, a here-string, an
-//! `echo` piped in, through a `cat` or a `tee`). Statements the line does not
-//! show (a file, `psql -f`, `< seed.sql`, a stage the rule does not read) may
-//! drop anything, and are risky. A client in a container or on another
-//! machine (`docker exec`, `kubectl exec`, `ssh`) is read as the client.
+//! It finds a statement a database client is given that drops, truncates or
+//! empties something.
+//!
+//! The statement is where the client takes it:
+//! - an option (`psql -c`, `mysql -e`);
+//! - an operand (`sqlite3 file 'stmt'`, `redis-cli FLUSHALL`);
+//! - text on the line that is fed to it: a here-document, a here-string, an
+//!   `echo` piped in, through a `cat` or a `tee`.
+//!
+//! Statements the line does not show may drop anything, and are risky: a
+//! file, `psql -f`, `< seed.sql`, a stage the rule does not read. A client
+//! in a container or on another machine (`docker exec`, `kubectl exec`,
+//! `ssh`) is read as the client.
 //!
 //! A client also writes the files its commands name (`\o FILE`, `.output
-//! FILE`, `COPY … TO 'FILE'`), judged as any write, and runs programs (`\!
-//! ls`, `.shell ls`): a command line the text shows is read as a line of its
-//! own and judged by every rule, and one it does not show is `unknown`.
+//! FILE`, `COPY … TO 'FILE'`), judged as any write. It also runs programs
+//! (`\! ls`, `.shell ls`). A command line the text shows is read as a line
+//! of its own and judged by every rule. One it does not show is `unknown`.
 
 use super::{resources, Checker};
 use crate::unit::{Arg, Unit};
@@ -232,15 +237,17 @@ impl Checker<'_> {
         Some(asked)
     }
 
-    /// The files the database client of the unit at `at` writes on this
-    /// machine beside its database, for a script the line then runs: those
-    /// its options name (`psql -o`, `mysql --tee`), and those its statements
-    /// do (`\o`, `.output`, `.backup`), read from the same statements
-    /// [`Self::data`] judges. Each comes with whether the client moved to a
-    /// folder the line does not say first (`\cd`), which puts every file its
-    /// statements write somewhere only known when it runs. What the programs
-    /// it runs write is noted as the line's own ([`Self::program_writes`]).
-    /// A client in a container or on another machine writes nothing here.
+    /// The files the database client of the unit at `at` writes on this machine.
+    ///
+    /// They are written beside its database, and are kept for a script the
+    /// line then runs. They are those its options name (`psql -o`, `mysql
+    /// --tee`), and those its statements do (`\o`, `.output`, `.backup`). The
+    /// statements are the same ones [`Self::data`] judges. Each file comes
+    /// with whether the client first moved to a folder the line does not say
+    /// (`\cd`). That puts every file its statements write somewhere only known
+    /// when it runs. What the programs it runs write is noted as the line's
+    /// own ([`Self::program_writes`]). A client in a container or on another
+    /// machine writes nothing here.
     pub(super) fn client_writes(&mut self, at: usize, unit: &Unit) -> Vec<(Arg, bool)> {
         if self.data.behind > 0 {
             return Vec::new();
@@ -373,13 +380,14 @@ impl Checker<'_> {
         self.judge_acts(unit, &acts);
     }
 
-    /// Judge what a client's statements write and run beside the database,
-    /// gathered in `acts`: each file is a write, judged as any write from
-    /// where the client runs (after a `\cd`, from a folder only known when
-    /// it runs), and each program is read as a line of its own (see
+    /// Judge what a client's statements write and run beside the database.
+    ///
+    /// They are gathered in `acts`. Each file is a write, judged as any write
+    /// from where the client runs: after a `\cd`, from a folder only known
+    /// when it runs. Each program is read as a line of its own (see
     /// [`Self::run_program`]). A file a client in a container or on another
-    /// machine writes is not on this machine, but a database it replaces
-    /// there is not the agent's own.
+    /// machine writes is not on this machine. But a database it replaces there
+    /// is not the agent's own.
     fn judge_acts(&mut self, unit: &Unit, acts: &Reading) {
         if acts.program {
             self.add(Rule::Unknown, PROGRAM, Some(&unit.program));
@@ -418,13 +426,18 @@ impl Checker<'_> {
         }
     }
 
-    /// A program a client runs, as its text shows it: read as a line of its
-    /// own (a command line split by the POSIX grammar, or a program and its
-    /// words), and judged by every rule, as `sh -c` is. It runs where the
-    /// client runs, so only a client on this machine, in a POSIX shell, that
-    /// runs where the line started, has not moved (`\cd`) and has not set the
-    /// environment (`\setenv`) has its program read; any other, and one past
-    /// the line's budget, is `unknown`.
+    /// A program a client runs, as its text shows it, judged by every rule.
+    ///
+    /// It is read as a line of its own: a command line split by the POSIX
+    /// grammar, or a program and its words. It is judged as `sh -c` is. It
+    /// runs where the client runs. So its program is read only when the
+    /// client:
+    /// - is on this machine, in a POSIX shell;
+    /// - runs where the line started;
+    /// - has not moved (`\cd`);
+    /// - has not set the environment (`\setenv`).
+    ///
+    /// Any other, and one past the line's budget, is `unknown`.
     fn run_program(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
         let here = self.reads_program(unit, acts);
         if here && self.data.ran.contains(program) {

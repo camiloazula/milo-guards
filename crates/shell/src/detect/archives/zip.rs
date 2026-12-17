@@ -451,8 +451,9 @@ fn members_of(operands: Vec<Arg>, included: Vec<Arg>, shell: Shell) -> Vec<Arg> 
     }
 }
 
-/// The most pairs of an operand and a pattern of `zip -i` judged one by
-/// one, and the most bytes they come to: each pair is a path, so a line of
+/// The most pairs of an operand and a `zip -i` pattern judged one by one.
+///
+/// It also bounds the bytes they come to. Each pair is a path, so a line of
 /// many of both would make a number of paths that grows as their product.
 const ZIP_PAIRS_LIMIT: usize = 1024;
 

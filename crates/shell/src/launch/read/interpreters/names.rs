@@ -23,10 +23,11 @@ pub(crate) enum ShellFamily {
     Tcsh,
 }
 
-/// The POSIX shells, which run a script with `-c` or read one from their
-/// input, and the shell each other name is read as: a version of one (`bash5`,
-/// `zsh-5.9`, `ksh93`) is that shell, and so are `rbash`, `lksh`, `oksh`,
-/// `pdksh` and `posh` of the one they are made of.
+/// The POSIX shells, and the shell each other name is read as.
+///
+/// They run a script with `-c` or read one from their input. A version of
+/// one (`bash5`, `zsh-5.9`, `ksh93`) is that shell. So are `rbash`, `lksh`,
+/// `oksh`, `pdksh` and `posh` of the one they are made of.
 const SHELLS: [(&str, ShellFamily); 17] = [
     ("sh", ShellFamily::Sh),
     ("bash", ShellFamily::Bash),
@@ -96,29 +97,36 @@ pub(crate) fn is_shell(key: &str) -> bool {
     ShellFamily::of(key).is_some()
 }
 
-/// Language interpreters that read code from their input when given no
-/// script: besides python (and the other names of a Python, by
-/// [`is_interpreter`]) and node, the Python launcher `py`, `pypy`, `ipython`,
-/// the TypeScript runners `tsx` and `ts-node`, which take node's options,
-/// and `xonsh`, a shell whose language is Python and its own, so that what
-/// it runs is code the guard does not read, as another interpreter's is;
-/// and Ruby's REPL `irb` and `erb`, which runs the Ruby of the template it
-/// reads; and `mruby` and `mirb`, the embedded Ruby, whose code is not read
-/// as Ruby (it is not `CRuby`: another standard library); and `pry`, a REPL
-/// that runs the Ruby it is given (`-e`) or reads, with a `.pryrc` first.
+/// Language interpreters that read code from their input when given no script.
+///
+/// Besides python (and the other names of a Python, by [`is_interpreter`])
+/// and node, they are:
+/// - the Python launcher `py`, `pypy` and `ipython`;
+/// - the TypeScript runners `tsx` and `ts-node`, which take node's options;
+/// - `xonsh`, a shell whose language is Python and its own, so what it runs
+///   is code the guard does not read, as another interpreter's is;
+/// - Ruby's REPL `irb`;
+/// - `erb`, which runs the Ruby of the template it reads;
+/// - `mruby` and `mirb`, the embedded Ruby, whose code is not read as Ruby
+///   (it is not `CRuby`: another standard library);
+/// - `pry`, a REPL that runs the Ruby it is given (`-e`) or reads, with a
+///   `.pryrc` first.
 pub(crate) const INTERPRETERS: [&str; 26] = [
     "python", "python2", "python3", "py", "pyw", "pythonw", "pypy", "pypy3", "ipython", "perl",
     "ruby", "irb", "erb", "node", "nodejs", "tsx", "ts-node", "php", "lua", "bun", "deno", "xonsh",
     "mruby", "mirb", "jirb", "pry",
 ];
 
-/// Whether `key` is the interpreter named in [`INTERPRETERS`] or one of its
-/// other names: a Python of a version (`python3.12`, `pypy3.10`,
-/// `ipython3`), one for Windows that has no console (`pythonw`,
-/// `python3.12w`, `pythonw3`, `pyw`) or a build of another kind
-/// (`python3.13t`, `python3.12d`, `python_d`, `python3-dbg`), `graalpy` and
-/// `micropython`, and the other programs of ts-node (`ts-node-esm`,
-/// `ts-node-script`).
+/// Whether `key` is an interpreter of [`INTERPRETERS`] or one of its other names.
+///
+/// The other names are:
+/// - a Python of a version (`python3.12`, `pypy3.10`, `ipython3`);
+/// - one for Windows that has no console (`pythonw`, `python3.12w`,
+///   `pythonw3`, `pyw`);
+/// - a build of another kind (`python3.13t`, `python3.12d`, `python_d`,
+///   `python3-dbg`);
+/// - `graalpy` and `micropython`;
+/// - the other programs of ts-node (`ts-node-esm`, `ts-node-script`).
 pub(crate) fn is_interpreter(key: &str) -> bool {
     INTERPRETERS.contains(&key)
         || is_ruby(key)
@@ -130,13 +138,18 @@ pub(crate) fn is_interpreter(key: &str) -> bool {
         || is_ts_node(key)
 }
 
-/// Whether `key` is `name` and a version, and the letters of the kind of
-/// build a Python has: `w` for the one of Windows with no console, `t` for
-/// the one without the global lock, `d` for a debug build and `m` for one
-/// with `pymalloc` (`python3.12w`, `python3.13t`, `pypy3w`); the `w` may be
-/// before the version (the framework build of macOS, `pythonw3.12`), and a
-/// debug build may be named by its suffix (`python_d` of Windows,
-/// `python3-dbg` of Debian), and so may the Intel-only program of the
+/// Whether `key` is `name` with a version and a Python's build letters.
+///
+/// The letters are:
+/// - `w` for the one of Windows with no console;
+/// - `t` for the one without the global lock;
+/// - `d` for a debug build;
+/// - `m` for one with `pymalloc`.
+///
+/// Examples are `python3.12w`, `python3.13t` and `pypy3w`. The `w` may be
+/// before the version, as in the framework build of macOS (`pythonw3.12`).
+/// A debug build may be named by its suffix (`python_d` of Windows,
+/// `python3-dbg` of Debian). So may the Intel-only program of the
 /// universal2 Python of macOS (`python3-intel64`, `python3.12-intel64`).
 pub(super) fn versioned_build(key: &str, name: &str) -> bool {
     let key = key

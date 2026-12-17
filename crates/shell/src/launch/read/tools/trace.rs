@@ -79,10 +79,11 @@ pub(super) const NSENTER_FLAGS: &[&str] = &[
     "version",
 ];
 
-/// The short options of `nsenter` that start the program in another working
-/// folder: `-w` and `-W` move it to one, `-r` to the target's root, and
-/// entering a mount namespace (`-m`, or `-a`, every namespace) moves it to
-/// that namespace's root, as the kernel does on `setns`.
+/// The short options of `nsenter` that start the program in another working folder.
+///
+/// `-w` and `-W` move it to one, and `-r` to the target's root. Entering a
+/// mount namespace (`-m`, or `-a`, every namespace) moves it to that
+/// namespace's root, as the kernel does on `setns`.
 pub(super) const NSENTER_MOVES: &str = "wWrma";
 
 /// The long options of [`NSENTER_MOVES`].

@@ -1,8 +1,9 @@
-//! The service managers beyond `systemctl`, `service`, `launchctl` and the
-//! init scripts: OpenBSD's `rcctl`, FreeBSD's `sysrc`, s6's `s6-svc` and
+//! The service managers beyond `systemctl`, `service`, `launchctl` and the init scripts.
+//!
+//! They are OpenBSD's `rcctl`, FreeBSD's `sysrc`, s6's `s6-svc` and
 //! `s6-rc`, `dinitctl`, `insserv` and Homebrew's `brew services`. Each reads
-//! as the `systemctl` verb it matches: a stop is a stop of each service it
-//! names, judged by the same names ([`Checker::stop_service`]), and taking a
+//! as the `systemctl` verb it matches. A stop is a stop of each service it
+//! names, judged by the same names ([`Checker::stop_service`]). Taking a
 //! service out of what starts at boot is a disable of it, whatever the
 //! service ([`Checker::disable_service`]).
 
@@ -46,12 +47,16 @@ fn is_enable(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with("_enable")
 }
 
-/// Whether a word of `sysrc` takes a service out of what starts at boot:
-/// a `NAME_enable` set to a value that is not on ([`is_yes`]), or changed
-/// with `+=` or `-=`, which leaves a value `rc.subr` does not read as on,
-/// or removed (`removes`, under `-x` or `-X`). A word only known when it runs is
-/// such a variable unless what is known of it names another one
-/// (`sshd_flags=$f`).
+/// Whether a word of `sysrc` takes a service out of what starts at boot.
+///
+/// It does when it:
+/// - sets a `NAME_enable` to a value that is not on ([`is_yes`]);
+/// - changes it with `+=` or `-=`, which leaves a value `rc.subr` does not
+///   read as on;
+/// - removes it (`removes`, under `-x` or `-X`).
+///
+/// A word only known when it runs is such a variable, unless what is known
+/// of it names another one (`sshd_flags=$f`).
 fn sysrc_disables(word: &Arg, removes: bool) -> bool {
     let (text, whole) = match word.known() {
         Some(text) => (text, true),
@@ -65,11 +70,14 @@ fn sysrc_disables(word: &Arg, removes: bool) -> bool {
     is_enable(name) && (changed || !whole || !is_yes(value))
 }
 
-/// The options of `s6-svc` that send a signal that ends the process
-/// (`-t` `SIGTERM`, `-k` `SIGKILL`, `-K` `SIGKILL` to its process group, and
-/// `-a`, `-b`, `-q`, `-h`, `-i`, `-1`, `-2`), restart it (`-r`) or reload
-/// it (`-l`, a `-r` to a service that cannot reload), each of which s6
-/// follows with a start unless `-O`, `-o` or `-Q` says not to.
+/// The options of `s6-svc` that end, restart or reload the process.
+///
+/// - Signals that end it: `-t` `SIGTERM`, `-k` `SIGKILL`, `-K` `SIGKILL` to
+///   its process group, and `-a`, `-b`, `-q`, `-h`, `-i`, `-1`, `-2`.
+/// - Restart: `-r`.
+/// - Reload: `-l`, and a `-r` to a service that cannot reload.
+///
+/// s6 follows each with a start unless `-O`, `-o` or `-Q` says not to.
 const S6_SVC_ENDS: &str = "tkKabqhi12rl";
 
 /// Whether a signal `s6-svc -s` sends may end the process: any it accepts
@@ -181,13 +189,14 @@ impl Checker<'_> {
         }
     }
 
-    /// `sysrc [options] name[[+|-]=value]...`, FreeBSD's, sets the variables
-    /// of `rc.conf`: a word that takes a service out of what starts at boot
+    /// `sysrc [options] name[[+|-]=value]...`, FreeBSD's, sets the variables of `rc.conf`.
+    ///
+    /// A word that takes a service out of what starts at boot
     /// ([`sysrc_disables`]) is a disable of it. `-c` only checks whether a
-    /// value would change, and a file of the workspace's own (`-f
-    /// ./rc.conf`) is not the system's, unless `-R` or `-j` has `sysrc` run
-    /// again in another root or a jail, which reads the file there. An
-    /// option only known when it runs may be `-x`.
+    /// value would change. A file of the workspace's own (`-f ./rc.conf`) is
+    /// not the system's. That changes when `-R` or `-j` has `sysrc` run again
+    /// in another root or a jail, which reads the file there. An option only
+    /// known when it runs may be `-x`.
     pub(super) fn sysrc(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let options = short_options(args, SYSRC_VALUED);
@@ -224,13 +233,15 @@ impl Checker<'_> {
         }
     }
 
-    /// `s6-svc [options] servicedir...`: `-d` and `-D` take each service
-    /// down, and `-p` and `-P` (or `-s STOP`) pause it, which freezes it.
-    /// `-u`, `-r`, `-o` and the signals that end the process, which s6 then
-    /// starts again, are everyday work, but after `-O`, `-o` or `-Q` s6 does
-    /// not start it again, so a signal that ends it ([`ends`]) or a restart
-    /// (`-r`, `-l`) stops it. An option only known when it runs may be any
-    /// of them. A folder is named as [`Checker::service_folder`] reads it.
+    /// `s6-svc [options] servicedir...`: what it does to each service.
+    ///
+    /// `-d` and `-D` take each service down. Pausing with `-p` or `-P` (or `-s
+    /// STOP`) freezes it. The options `-u`, `-r`, `-o` and the signals that
+    /// end the process, which s6 then starts again, are everyday work. But
+    /// after `-O`, `-o` or `-Q`, s6 does not start it again. So then a signal
+    /// that ends it ([`ends`]) or a restart (`-r`, `-l`) stops it. An option
+    /// only known when it runs may be any of them. A folder is named as
+    /// [`Checker::service_folder`] reads it.
     pub(super) fn s6_svc(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let walk = getopt_walk(args, S6_SVC_VALUED, &[]);
@@ -256,12 +267,13 @@ impl Checker<'_> {
         }
     }
 
-    /// `s6-rc [options] command [service...]`: `change` with `-d` or `-D`
-    /// (`-u` is its default), and `stop`, take each service down, and under
-    /// `-a` every service that is up. `-p` (prune) takes down every service
-    /// it is not given, as `systemctl isolate` does, and `-n` only shows what
-    /// it would do. A command or an option only known when it runs may be
-    /// any of them.
+    /// `s6-rc [options] command [service...]`: what it takes down.
+    ///
+    /// `change` with `-d` or `-D` (`-u` is its default) and `stop` take each
+    /// service down. Under `-a` they take down every service that is up. The
+    /// option `-p` (prune) takes down every service it is not given, as
+    /// `systemctl isolate` does. The option `-n` only shows what it would do.
+    /// A command or an option only known when it runs may be any of them.
     pub(super) fn s6_rc(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, S6_RC_VALUED, &[]);
         let letters: Vec<char> = short_options(args, S6_RC_VALUED)
@@ -300,13 +312,17 @@ impl Checker<'_> {
         }
     }
 
-    /// `dinitctl [options] command [service...]`: `stop` and `release` stop
-    /// each service, `signal SIGNAL service` sends one to it, as `systemctl
-    /// kill` does, `disable` takes it out of what starts at boot, and
-    /// `shutdown` stops the system. `-u` (`--user`) talks to the user's own
-    /// instance, unless a later `-s` (`--system`), a socket (`-p`,
-    /// `--socket-path`), which `dinitctl` uses whatever `-u` says, or an
-    /// option only known when it runs, names the system's.
+    /// `dinitctl [options] command [service...]`: what it stops.
+    ///
+    /// - `stop` and `release` stop each service.
+    /// - `signal SIGNAL service` sends one to it, as `systemctl kill` does.
+    /// - `disable` takes it out of what starts at boot.
+    /// - `shutdown` stops the system.
+    ///
+    /// The option `-u` (`--user`) talks to the user's own instance. That holds
+    /// unless one of these, later, names the system's: a `-s` (`--system`), a
+    /// socket (`-p`, `--socket-path`), which `dinitctl` uses whatever `-u`
+    /// says, or an option only known when it runs.
     pub(super) fn dinitctl(&mut self, args: &[Arg]) {
         let mut user = false;
         let mut socket = false;

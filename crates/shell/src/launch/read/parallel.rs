@@ -264,17 +264,19 @@ struct Options {
     semaphore: bool,
 }
 
-/// `parallel`: its options, the command, and the values after `:::` (or
-/// the files after `::::`), or, with neither, its input. With no command
-/// each value is a line of its own. A line that runs too many jobs, or that
-/// builds them in a way the guard does not follow (`--colsep`, a `{= … =}`
-/// expression, an option it does not know), is not read.
+/// `parallel`: its options, the command, and the values it runs it with.
 ///
-/// With values from `:::`, `::::` or `-a`, `parallel` hands its own input,
-/// when it is `input`, a pipe or a file, to the job: a job whose program is
-/// a shell or an interpreter that is not given its code (`sh`, `python3
-/// x.py`, not `sh -c '…'`) may run what it reads there ([`job_reads`]), and
-/// that reading is judged beside the jobs.
+/// The values come after `:::`, or the files after `::::`. With neither,
+/// they come from its input. With no command, each value is a line of its
+/// own. A line that runs too many jobs is not read. Nor is one that builds
+/// them in a way the guard does not follow: `--colsep`, a `{= … =}`
+/// expression, an option it does not know.
+///
+/// With values from `:::`, `::::` or `-a`, `parallel` hands its own input
+/// to the job, when it is `input`, a pipe or a file. A job's program may run
+/// what it reads there ([`job_reads`]): a shell or an interpreter that is
+/// not given its code (`sh`, `python3 x.py`, not `sh -c '…'`). That reading
+/// is judged beside the jobs.
 pub(super) fn parallel(args: &[Arg], input: bool) -> Launch {
     read(args, Mode::Parallel { input })
 }
@@ -359,15 +361,18 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
     }
 }
 
-/// What a job of `command` reads from the input it is handed, when its
-/// program, read with its own words, reads what to run from its input or
-/// cannot be read: a shell its commands, an interpreter its code (`sh`,
-/// `python3`, not `sh -c '…'`, `sh build.sh` or `python3 x.py`). The program
-/// is the first word as the job's shell splits it (with `-q`, the whole
-/// first word); one a replacement string makes is a value, and each known
-/// value is read as the program, one only known when it runs or read from
-/// a file as any. A word after it that holds a replacement string, or that
-/// is only known when it runs, may be any ([`reads_input`]).
+/// What a job of `command` reads from the input it is handed.
+///
+/// This is when its program, read with its own words, reads what to run
+/// from its input or cannot be read. A shell reads its commands, and an
+/// interpreter its code (`sh`, `python3`, not `sh -c '…'`, `sh build.sh` or
+/// `python3 x.py`).
+///
+/// The program is the first word as the job's shell splits it, or with `-q`
+/// the whole first word. One a replacement string makes is a value. Each
+/// known value is read as the program. One only known when it runs, or read
+/// from a file, is read as any. A word after it that holds a replacement
+/// string, or that is only known when it runs, may be any ([`reads_input`]).
 fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<Value>]) -> Option<Reads> {
     // A program only known when it runs may be any.
     if command.first()?.known().is_none() {

@@ -156,11 +156,12 @@ fn joined_option(text: &str) -> bool {
 /// (not `--to-cmd` and `--cc-cmd`).
 const WHOLE: [&str; 2] = ["to", "cc"];
 
-/// Whether a git long option `--name` or `--name=value`, as written, is
-/// `long`: git takes any prefix of a long option that names only one, and
-/// refuses a prefix that names several, so a prefix of `long` is `long`
-/// whenever the line runs at all. The whole name of another option is not a
-/// start of `long` (`--to` is `--to`, not `--to-cmd`).
+/// Whether a git long option `--name` or `--name=value`, as written, is `long`.
+///
+/// git takes any prefix of a long option that names only one, and refuses a
+/// prefix that names several. So a prefix of `long` is `long` whenever the
+/// line runs at all. The whole name of another option is not a start of
+/// `long` (`--to` is `--to`, not `--to-cmd`).
 pub(crate) fn is_long(text: &str, long: &str) -> bool {
     text.strip_prefix("--")
         .map(|name| name.split_once('=').map_or(name, |(name, _)| name))
@@ -176,12 +177,13 @@ pub(crate) fn is_submodule(sub: &str) -> bool {
     matches!(sub, "submodule" | "submodule--helper")
 }
 
-/// `git submodule foreach`: git runs its command in each submodule, with a
-/// shell. One argument is a shell line (`git submodule foreach 'rm -rf ~'`);
-/// with several, the first is put in a shell line as written and the others
-/// are handed to it as words (`sh -c 'FIRST "$@"' FIRST REST…`), so the
-/// line read is the first as it is and each other quoted. Its options
-/// (`--recursive`, `--quiet`) come before the command; any other word that
+/// `git submodule foreach`: git runs its command in each submodule, with a shell.
+///
+/// One argument is a shell line (`git submodule foreach 'rm -rf ~'`). With
+/// several, the first is put in a shell line as written, and the others are
+/// handed to it as words (`sh -c 'FIRST "$@"' FIRST REST…`). So the line
+/// read is the first as it is, and each other quoted. Its options
+/// (`--recursive`, `--quiet`) come before the command. Any other word that
 /// starts with a dash is taken as one too, so what follows is still read.
 pub(super) fn launch(args: &[Arg]) -> Launch {
     let global = global(args);

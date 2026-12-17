@@ -12,10 +12,11 @@ pub(super) struct Scope<'a> {
     pub(super) hidden: bool,
 }
 
-/// How far down a place reaches: a program that goes through every folder
-/// below the one it is given, and what `find` found (`found`: the place is
-/// one of the files it walked to, so the folder it started from is
-/// the place's parent).
+/// How far down a place reaches.
+///
+/// It is for a program that goes through every folder below the one it is
+/// given, and for what `find` found. With `found`, the place is one of the
+/// files it walked to, so the folder it started from is the place's parent.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Reach {
     pub(super) recursive: bool,
@@ -72,10 +73,12 @@ fn findstr_recursive(args: &[Arg]) -> bool {
     })
 }
 
-/// Whether a listing goes through every folder below the places it is given:
-/// `Some(true)` when what it hands on is entries of those folders, as `find`
-/// does (the folder it started from is the place's parent), `Some(false)`
-/// when it hands on the folders themselves; `None` when it lists one level.
+/// Whether a listing goes through every folder below the places it is given.
+///
+/// - `Some(true)` when what it hands on is entries of those folders, as
+///   `find` does. The folder it started from is the place's parent.
+/// - `Some(false)` when it hands on the folders themselves.
+/// - `None` when it lists one level.
 pub(super) fn lists_down(unit: &Unit) -> Option<bool> {
     let args = unit.args.as_slice();
     let down = match (unit.shell, unit.key().as_deref()) {

@@ -9,17 +9,20 @@ use crate::unit::{operands, Arg, Unit};
 use milo_guards_core::spelling::glob;
 
 impl Checker<'_> {
-    /// git's commands that write files in the work tree from data the line
-    /// does not show: `apply` the files a patch names, below the folder git
-    /// runs in; `am`, `cherry-pick`, `revert`, `stash apply` and `pop`,
-    /// `read-tree -u` and `checkout-index` the files a patch, a commit or
-    /// the index holds, anywhere in the work tree, and so does a branch move
-    /// (see [`moves_branch`]); `checkout` and `restore` given paths the
-    /// files a revision holds below them. Each may change a
-    /// protected path the folder holds (see [`Checker::changes_in`]). The
-    /// folder git runs in is `-C`'s, or the one the line is in; the top of
-    /// the work tree is the workspace folder that holds it, and is only
-    /// known when it runs outside every workspace folder.
+    /// git's commands that write files in the work tree from data the line does not show.
+    ///
+    /// - `apply` writes the files a patch names, below the folder git runs in.
+    /// - `am`, `cherry-pick`, `revert`, `stash apply` and `pop`, `read-tree
+    ///   -u` and `checkout-index` write the files a patch, a commit or the
+    ///   index holds, anywhere in the work tree. So does a branch move (see
+    ///   [`moves_branch`]).
+    /// - `checkout` and `restore` given paths write the files a revision
+    ///   holds below them.
+    ///
+    /// Each may change a protected path the folder holds (see
+    /// [`Checker::changes_in`]). The folder git runs in is `-C`'s, or the one
+    /// the line is in. The top of the work tree is the workspace folder that
+    /// holds it. It is only known when it runs outside every workspace folder.
     pub(super) fn git_work_tree(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -110,19 +113,26 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a git subcommand moves the work tree to another commit or
-/// branch, rewriting what it holds from history the line does not show:
-/// `pull` but a dry run, `merge` and `rebase` but those options that only
-/// end or show one in progress (`--abort` moves back), `switch` given a
-/// branch or a start point, or `--orphan`, which empties the work tree,
-/// `checkout` given one operand that may name a revision and no paths after
-/// `--`, `reset --merge`, and `reset --keep` given a commit, and `bisect`
-/// but the subcommands that only show (`log`, `view`, `visualize`, `terms`,
-/// `help`) and a `start` that checks nothing out (`--no-checkout`, or no
-/// revision). A word only known when it runs may be one or none, or several,
-/// so a `checkout` with one is read as a move. Only an option as written
-/// stops a move; `-h` and `--help` stop every one, since git then only
-/// shows how to use it.
+/// Whether a git subcommand moves the work tree to another commit or branch.
+///
+/// That rewrites what it holds from history the line does not show. These
+/// move it:
+/// - `pull`, but not a dry run;
+/// - `merge` and `rebase`, but not with the options that only end or show
+///   one in progress (`--abort` moves back);
+/// - `switch` given a branch or a start point, or `--orphan`, which empties
+///   the work tree;
+/// - `checkout` given one operand that may name a revision and no paths
+///   after `--`;
+/// - `reset --merge`, and `reset --keep` given a commit;
+/// - `bisect`, but not the subcommands that only show (`log`, `view`,
+///   `visualize`, `terms`, `help`), nor a `start` that checks nothing out
+///   (`--no-checkout`, or no revision).
+///
+/// A word only known when it runs may be one or none, or several. So a
+/// `checkout` with one is read as a move. Only an option as written stops a
+/// move. `-h` and `--help` stop every one, since git then only shows how to
+/// use it.
 fn moves_branch(sub: &str, rest: &[Arg]) -> bool {
     let flag = |long: &str| git_flag(rest, None, Some(long));
     let help = rest
@@ -203,13 +213,14 @@ fn may_be_revision(text: &str) -> bool {
         || text.split('/').any(|part| part.starts_with('.')))
 }
 
-/// The paths `git checkout` or `git restore` is given, each as the folder
-/// it reaches below and whether it starts at the top of the work tree:
-/// what follows `--`, or every operand (a revision among them is a name
-/// that holds nothing). A pathspec with a wildcard matches at any depth
-/// below the folder it starts in, since git's `*` matches `/` too; magic is
-/// read as the whole folder, the top of the work tree for `:/` and
-/// `:(top)`.
+/// The paths `git checkout` or `git restore` is given.
+///
+/// Each comes as the folder it reaches below, and whether it starts at the
+/// top of the work tree. The paths are what follows `--`, or every operand.
+/// A revision among them is a name that holds nothing. A pathspec with a
+/// wildcard matches at any depth below the folder it starts in, since git's
+/// `*` matches `/` too. Magic is read as the whole folder, the top of the
+/// work tree for `:/` and `:(top)`.
 fn pathspecs(sub: &str, rest: &[Arg]) -> Vec<(Arg, bool)> {
     let valued: &[&str] = if sub == "checkout" {
         &["-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"]

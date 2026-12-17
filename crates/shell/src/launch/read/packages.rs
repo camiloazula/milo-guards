@@ -193,11 +193,12 @@ pub(super) fn corepack_runs(args: &[Arg]) -> bool {
     })
 }
 
-/// The commands of `yarn` (version 1 and later) and their aliases. `yarn
-/// NAME` for any other name runs the script NAME of the project or, when
-/// there is none, the program of that name the project has (`yarn cdk
-/// destroy`): it is read as that program. `node` is not among them: `yarn
-/// node` runs node.
+/// The commands of `yarn` (version 1 and later) and their aliases.
+///
+/// `yarn NAME` for any other name runs the script NAME of the project. When
+/// there is none, it runs the program of that name the project has (`yarn
+/// cdk destroy`), so it is read as that program. `node` is not among them:
+/// `yarn node` runs node.
 const YARN_COMMANDS: &[&str] = &[
     "access",
     "add",
@@ -271,10 +272,12 @@ const FOREACH_VALUES: [&str; 6] = [
     "--since",
 ];
 
-/// `yarn workspace NAME CMD…` runs `yarn CMD…` in the workspace NAME, and
-/// `yarn workspaces foreach [options] CMD…` runs it in each workspace: the
-/// words of yarn with those taken off, each time they stand in front of the
-/// command, its own options (`values`) kept. `None` when there are none.
+/// The words of yarn with `workspace NAME` or `workspaces foreach` taken off.
+///
+/// `yarn workspace NAME CMD…` runs `yarn CMD…` in the workspace NAME. `yarn
+/// workspaces foreach [options] CMD…` runs it in each workspace. They are
+/// taken off each time they stand in front of the command, and yarn's own
+/// options (`values`) are kept. `None` when there are none.
 pub(super) fn yarn_workspace(args: &[Arg], values: &[&str]) -> Option<Vec<Arg>> {
     let mut kept = Vec::new();
     let mut at = 0;
@@ -319,9 +322,10 @@ const PACKAGE_PROGRAMS: [(&str, &str); 7] = [
     ("npm-run-all2", "npm-run-all"),
 ];
 
-/// The program a runner runs for the package `program` names, without its
-/// version: the program the package installs under another name, and for
-/// a Python runner (`uvx`, `uv`, `pipx`) the name in front of a version
+/// The program a runner runs for the package `program` names, without its version.
+///
+/// It is the program the package installs under another name. For a Python
+/// runner (`uvx`, `uv`, `pipx`), it is the name in front of a version
 /// specifier or extras (`rimraf==1.0`, `black[jupyter]`).
 pub(super) fn package_program(key: &str, program: Arg) -> Arg {
     let Arg::Known(mut text) = program else {
@@ -341,10 +345,11 @@ pub(super) fn package_program(key: &str, program: Arg) -> Arg {
     Arg::Known(name.unwrap_or(text))
 }
 
-/// The packages that run a command given as words, from where the command
-/// starts: `shx` runs a command of the `shelljs` package by its name (`shx
-/// rm -rf dist` is `rm -rf dist`), past its options, which take no value;
-/// `cross-env` the command after its `NAME=value` words.
+/// The packages that run a command given as words, from where the command starts.
+///
+/// - `shx` runs a command of the `shelljs` package by its name, past its
+///   options, which take no value (`shx rm -rf dist` is `rm -rf dist`).
+/// - `cross-env` runs the command after its `NAME=value` words.
 pub(super) fn command_runner(key: &str, args: &[Arg]) -> Option<Launch> {
     let start = match key {
         "shx" => after_options(args, &[])?,
@@ -354,12 +359,16 @@ pub(super) fn command_runner(key: &str, args: &[Arg]) -> Option<Launch> {
     Some(super::option_readers::runs(args, Some(start)))
 }
 
-/// The packages that run shell lines given as strings: `cross-env-shell`
-/// runs the words after its `NAME=value` words as one line; `concurrently`
-/// each of its arguments (and its `--teardown`); `npm-run-all`, `run-s` and
-/// `run-p` each of theirs, as the scripts they name with their arguments.
-/// A line runs in the system shell: cmd where the line is for Windows.
-/// Each line is read, and the riskiest counts.
+/// The packages that run shell lines given as strings.
+///
+/// - `cross-env-shell` runs the words after its `NAME=value` words as one
+///   line.
+/// - `concurrently` runs each of its arguments, and its `--teardown`.
+/// - `npm-run-all`, `run-s` and `run-p` run each of theirs, as the scripts
+///   they name with their arguments.
+///
+/// A line runs in the system shell: cmd where the line is for Windows. Each
+/// line is read, and the riskiest counts.
 pub(super) fn line_runner(key: &str, unit: &Unit) -> Option<Launch> {
     let args = unit.args.as_slice();
     let shell = if unit.shell == Shell::Posix {
@@ -590,11 +599,13 @@ fn shortcut(line: Arg) -> Arg {
         .unwrap_or(line)
 }
 
-/// The line `npm-run-all` runs for `line`: it runs `npm run` with the
-/// script the line names, so a name alone (`format`, `reboot`) or a first
-/// word with a wildcard (`watch:*`), a pattern of the project's script
-/// names, is a script, not a program. A line with words after its first
-/// (`'rimraf ~'`) is also read as it is written, as the program it names.
+/// The line `npm-run-all` runs for `line`.
+///
+/// It runs `npm run` with the script the line names. So a name alone
+/// (`format`, `reboot`) is a script, not a program. So is a first word with
+/// a wildcard (`watch:*`), a pattern of the project's script names. A line
+/// with words after its first (`'rimraf ~'`) is also read as it is written,
+/// as the program it names.
 fn script_pattern(line: Arg) -> Arg {
     let Arg::Known(text) = &line else {
         return line;

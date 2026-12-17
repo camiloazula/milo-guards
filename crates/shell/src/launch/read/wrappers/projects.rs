@@ -68,11 +68,15 @@ pub(crate) fn without_version(program: &Arg) -> Arg {
     }
 }
 
-/// The folder of the project a runner sets up from its file, whose code the
-/// runner runs (a `Gemfile` is Ruby; uv builds a project, running its build
-/// backend): `bundle exec`, `install` and the like with `--gemfile
-/// DIR/Gemfile` (`bundler`, and `BUNDLE_GEMFILE`), `uv run
-/// --project DIR` and `uv --directory DIR`, which finds the project there.
+/// The folder of the project a runner sets up from its file.
+///
+/// The runner runs the project's code: a `Gemfile` is Ruby, and uv builds a
+/// project, running its build backend. The runners are:
+/// - `bundle exec`, `install` and the like with `--gemfile DIR/Gemfile`
+///   (`bundler`, and `BUNDLE_GEMFILE`);
+/// - `uv run --project DIR` and `uv --directory DIR`, which finds the
+///   project there.
+///
 /// Where the line names none, the folder is `.`, the one the line runs in:
 /// that runner finds its project there. `None` for a runner that sets none
 /// up.
@@ -131,10 +135,11 @@ pub(super) fn joined(moved: Option<&Arg>, path: Arg, shell: Shell) -> Arg {
     }
 }
 
-/// The folders of the projects a runner sets up (see [`project_folder`]'s
-/// reading), each with whether it is only so when the machine reads the
-/// names of variables in any case (a Windows one): a variable named in
-/// another case than the one Ruby's tools read on a POSIX machine.
+/// The folders of the projects a runner sets up (see [`project_folder`]'s reading).
+///
+/// Each comes with whether it is only so when the machine reads the names
+/// of variables in any case, as a Windows one does. That is a variable
+/// named in another case than the one Ruby's tools read on a POSIX machine.
 pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     // `gem install -g FILE` and `gem build FILE.gemspec` evaluate the file.
     if super::super::interpreters::is_gem(key) {
@@ -143,9 +148,9 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         }
     }
     // Any other program may start a Ruby that evaluates the `Gemfile` the
-    // variable names, a binstub or a script that requires `bundler` or its
-    // `bundler/setup` among them; that evaluates the one of the folder the
-    // Ruby runs in (after `-C`) when none is named.
+    // variable names. A binstub or a script that requires `bundler` or its
+    // `bundler/setup` is among them. That Ruby evaluates the one of the
+    // folder it runs in (after `-C`) when none is named.
     if !matches!(key, "uv" | "bundle" | "bundler") {
         let moved = ruby_moved(key, unit);
         let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
@@ -200,10 +205,10 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         return folder.map(|folder| (folder, false)).into_iter().collect();
     }
     // `bundle exec CMD` and every other subcommand but `version`, `help`,
-    // `config` and `init`, and none (`install`), set up the bundle the
-    // `Gemfile` names, past the version RubyGems lets a gem's program be
-    // started at (`bundle _2.4.0_ exec`). `bundle init --gemspec FILE`
-    // evaluates the gemspec.
+    // `config` and `init` set up the bundle the `Gemfile` names. So does no
+    // subcommand (`install`). This holds past the version RubyGems lets a
+    // gem's program be started at (`bundle _2.4.0_ exec`). `bundle init
+    // --gemspec FILE` evaluates the gemspec.
     let values_list = packages::run_values(key).unwrap_or_default();
     let (rest, word) = bundle_word(args, values_list);
     let help = rest

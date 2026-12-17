@@ -22,13 +22,17 @@ use crate::unit::{has_flag, operands, Arg, Unit};
 use crate::{Rule, Shell};
 
 impl Checker<'_> {
-    /// `systemctl disable` and `mask` change which services the system runs,
-    /// and `stop` of a unit that protects the machine turns that protection
-    /// off. `isolate`, `set-default` to a target that is not an everyday one
-    /// and `preset-all` change many units at once, and `edit`, `revert` and
-    /// `preset` of a protecting unit change how it runs. Stopping any other
-    /// unit is everyday work (`stop docker`), and `--user` units are the
-    /// user's own.
+    /// Judges what `systemctl` changes about the services the system runs.
+    ///
+    /// - `disable` and `mask` change which services the system runs.
+    /// - `stop` of a unit that protects the machine turns that protection off.
+    /// - `isolate`, `set-default` to a target that is not an everyday one,
+    ///   and `preset-all` change many units at once.
+    /// - `edit`, `revert` and `preset` of a protecting unit change how it
+    ///   runs.
+    ///
+    /// Stopping any other unit is everyday work (`stop docker`), and `--user`
+    /// units are the user's own.
     pub(super) fn systemctl(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, SYSTEMCTL_SHORT, &SYSTEMCTL_LONG);
         let mut user = false;
@@ -127,15 +131,18 @@ impl Checker<'_> {
         }
     }
 
-    /// One service a stop names: the unit that runs a process the system
-    /// needs (`systemd-logind`), and a unit the sessions or systemd run in
-    /// (`user.slice`, `session-3.scope`), end what they serve, and stopping
-    /// one that protects the machine, a slice that holds every system
-    /// service (`system.slice`), or one only known when it runs, turns that
-    /// protection off. A pattern (`firewall*`, `*.slice`, `/etc/service/*`)
-    /// is tested against the names of them all: `systemctl` matches it
-    /// against the loaded units, and the shell expands it against the
-    /// files. Any other is everyday work (`docker*`).
+    /// One service a stop names.
+    ///
+    /// Some stops end what a unit serves: a unit that runs a process the
+    /// system needs (`systemd-logind`), and a unit the sessions or systemd
+    /// run in (`user.slice`, `session-3.scope`). Some turn a protection off:
+    /// stopping a unit that protects the machine, a slice that holds every
+    /// system service (`system.slice`), or one only known when it runs.
+    ///
+    /// A pattern (`firewall*`, `*.slice`, `/etc/service/*`) is tested against
+    /// the names of them all. `systemctl` matches it against the loaded
+    /// units, and the shell expands it against the files. Any other is
+    /// everyday work (`docker*`).
     pub(super) fn stop_service(&mut self, verb: &str, unit: &Arg) {
         match unit.known() {
             Some(name) if is_pattern(name) => {
@@ -236,11 +243,12 @@ impl Checker<'_> {
         }
     }
 
-    /// The service a folder of runit or s6 names (`/etc/service/sshd`): the
-    /// word as written, unless it names the folder from inside it (`.`,
-    /// `..`, `sshd/.`), when it is the last part of the folder that lands
-    /// in from where the line is. A folder whose place is only known when
-    /// it runs is a service only known when it runs.
+    /// The service a folder of runit or s6 names (`/etc/service/sshd`).
+    ///
+    /// It is the word as written, unless it names the folder from inside it
+    /// (`.`, `..`, `sshd/.`). Then it is the last part of the folder that
+    /// lands in from where the line is. A folder whose place is only known
+    /// when it runs is a service only known when it runs.
     pub(super) fn service_folder(&self, unit: &Unit, folder: &Arg) -> Arg {
         let Some(text) = folder.known() else {
             return folder.clone();
@@ -290,12 +298,13 @@ impl Checker<'_> {
         }
     }
 
-    /// A program run from an init script folder (`/etc/init.d/ufw stop`,
-    /// `/etc/rc.d/pf stop`) is the service of its name, and its first
-    /// operand the action, as `service ufw stop`; one run from a runlevel
-    /// folder is the service its link names (`/etc/rc2.d/K01ufw stop`). The
-    /// program is placed where it lands, so `cd /etc/init.d && ./ufw stop`
-    /// is the same.
+    /// A program run from an init script folder is the service of its name.
+    ///
+    /// Examples are `/etc/init.d/ufw stop` and `/etc/rc.d/pf stop`. Its first
+    /// operand is the action, as in `service ufw stop`. One run from a
+    /// runlevel folder is the service its link names (`/etc/rc2.d/K01ufw
+    /// stop`). The program is placed where it lands, so `cd /etc/init.d &&
+    /// ./ufw stop` is the same.
     /// `bare` says a name without a folder is a file in the working folder,
     /// as it is to a shell given a script.
     pub(super) fn init_script(&mut self, unit: &Unit, program: &Arg, args: &[Arg], bare: bool) {

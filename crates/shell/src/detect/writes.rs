@@ -115,11 +115,12 @@ fn unread_target(arg: &Arg, shell: Shell) -> Option<Arg> {
     Some(Arg::Unknown(value.to_string()))
 }
 
-/// The files a unit writes, for matching a script the line then runs. Only
-/// the files it names: whether it also writes files it does not name (a
-/// copy past [`MAX_LANDING_BYTES`], an item handed on) is read for every
-/// unit of the line by [`Checker::note_writes`], from [`written_with`], and
-/// makes a later run of any file risky, wherever the line may be.
+/// The files a unit writes, for matching a script the line then runs.
+///
+/// Only the files it names count. Whether it also writes files it does not
+/// name (a copy past [`MAX_LANDING_BYTES`], an item handed on) is read for
+/// every unit of the line by [`Checker::note_writes`], from [`written_with`].
+/// That makes a later run of any file risky, wherever the line may be.
 pub(crate) fn written_by(unit: &Unit) -> Vec<Arg> {
     written_with(unit, None).0
 }
@@ -206,15 +207,19 @@ fn copy_written(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> (Vec<Arg>
     (written, unnamed || unlisted)
 }
 
-/// The files `dd` writes: the value of each `of=` operand, and a file only
-/// known when it runs for each operand that may be one: an `of=` whose value
-/// is only known then (`of=$DISK`, `of="$(…)"`), an operand wholly only known
-/// then (`"$OUT"`), and one that may split into words when it runs
-/// (`bs=$B`, see [`may_split`]), any of which may be an `of=`. An `of=` whose
-/// value is a string with an expansion in it stays one in a POSIX shell, so
-/// that a name below a folder only known when it runs is read as a name there
-/// (`of=$X/.ssh/authorized_keys`); the other shells' words are read from
-/// their source text.
+/// The files `dd` writes.
+///
+/// These are the value of each `of=` operand, and a file only known when it
+/// runs for each operand that may be an `of=`:
+/// - an `of=` whose value is only known then (`of=$DISK`, `of="$(…)"`);
+/// - an operand wholly only known then (`"$OUT"`);
+/// - one that may split into words when it runs (`bs=$B`, see
+///   [`may_split`]).
+///
+/// An `of=` whose value is a string with an expansion in it stays one in a
+/// POSIX shell. So a name below a folder only known when it runs is read as a
+/// name there (`of=$X/.ssh/authorized_keys`). The other shells' words are
+/// read from their source text.
 pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
     args.iter()
         .filter_map(|arg| {
@@ -251,15 +256,16 @@ pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
         .collect()
 }
 
-/// The files `Set-Content`, `Add-Content`, `Out-File` and `Tee-Object`
-/// write: the one `-Path`, `-LiteralPath` or `-FilePath` names, or, with none
-/// given, the first operand (`Set-Content i.ps1 x`). The parser hands a list
-/// of paths (`a.ps1,b.ps1`) over as separate words, which cannot be told from
-/// a file and its value (`a.txt x.ps1`): so any other operand is a file too
-/// (one only known when it runs as well: `Set-Content a.txt,$x y` names a
-/// file that cannot be placed, see [`writes_by_cmdlet`]), and so is any
-/// operand when a parameter the guard cannot tell takes a value or not may
-/// have taken the first.
+/// The files `Set-Content`, `Add-Content`, `Out-File` and `Tee-Object` write.
+///
+/// That is the one `-Path`, `-LiteralPath` or `-FilePath` names. With none
+/// given, it is the first operand (`Set-Content i.ps1 x`). The parser hands a
+/// list of paths (`a.ps1,b.ps1`) over as separate words. These cannot be
+/// told from a file and its value (`a.txt x.ps1`), so any other operand is a
+/// file too. That holds for one only known when it runs as well:
+/// `Set-Content a.txt,$x y` names a file that cannot be placed (see
+/// [`writes_by_cmdlet`]). Any operand is also a file when a parameter may
+/// have taken the first, and the guard cannot tell whether it takes a value.
 fn content_files(args: &[Arg]) -> Vec<Arg> {
     let params = Params::read(args);
     let mut files: Vec<Arg> = params
@@ -394,15 +400,16 @@ fn landings_in_bound(folder: &str, names: &[&str]) -> bool {
         .is_some()
 }
 
-/// The most bytes the paths the files of one copy, move or link land at may
-/// add up to, each the folder they go into and a name, before they are not
-/// read one by one: each is placed whole, so a line of thousands of names
-/// into a folder thousands of bytes long (well inside the longest line)
-/// would place gigabytes, and take seconds. A real copy names a few files
-/// into a short folder; past the bound a copy is `unreadable`, `names too
-/// many paths to read`, and what it writes may be any file of the folder.
-/// The copies followed for a secret the line sends are held to it too (see
-/// `copied_by` in `send/copies.rs`).
+/// The most bytes the landing paths of one copy, move or link may add up to.
+///
+/// Each landing path is the folder the files go into and a name. Past this
+/// bound, they are not read one by one. Each is placed whole, so a line of
+/// thousands of names into a folder thousands of bytes long would place
+/// gigabytes, and take seconds. Such a line is well inside the longest line.
+/// A real copy names a few files into a short folder. Past the bound, a copy
+/// is `unreadable`, `names too many paths to read`, and what it writes may
+/// be any file of the folder. The copies followed for a secret the line
+/// sends are held to it too (see `copied_by` in `send/copies.rs`).
 pub(super) const MAX_LANDING_BYTES: usize = 256 * 1024;
 
 /// The words of a reason for a write: what it does, and what it does it to.
@@ -504,13 +511,14 @@ impl Checker<'_> {
         }
     }
 
-    /// A copy, move or link of files named `leaves` to `destination`. The
-    /// destination is a file or a folder the files go into, and a line cannot
-    /// say which, so both are read: it is written as a file, and each file
-    /// lands at its own name in it, which is judged as the path it replaces
-    /// (a wildcard name is a pattern). A recursive copy can replace anything
-    /// below the folder it copies into, so there a folder that holds a
-    /// protected path is not safe to copy into.
+    /// A copy, move or link of files named `leaves` to `destination`.
+    ///
+    /// The destination is a file or a folder the files go into, and a line
+    /// cannot say which, so both are read. It is written as a file. Each file
+    /// also lands at its own name in it, which is judged as the path it
+    /// replaces (a wildcard name is a pattern). A recursive copy can replace
+    /// anything below the folder it copies into. So there, a folder that
+    /// holds a protected path is not safe to copy into.
     pub(super) fn copy_to(
         &mut self,
         shell: Shell,
@@ -528,10 +536,11 @@ impl Checker<'_> {
         );
     }
 
-    /// As [`copy_to`](Self::copy_to) for each of `destinations`, which a
-    /// copy that does not know which operand is the destination has many
-    /// of: the names of the files are made distinct once, not once for each
-    /// destination, so the work is the names plus the destinations, not their
+    /// As [`copy_to`](Self::copy_to), for each of `destinations`.
+    ///
+    /// A copy that does not know which operand is the destination has many.
+    /// The names of the files are made distinct once, not once for each
+    /// destination. So the work is the names plus the destinations, not their
     /// product. The pairs of a different destination and a name are bound
     /// ([`files::MAX_ITEM_PAIRS`]), as `Copy-Item`'s are.
     pub(super) fn copy_to_each(
@@ -650,11 +659,11 @@ impl Checker<'_> {
             if let Some(words) = protected(place) {
                 self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
-            // The file lands at its own name, which can be one a tool runs
-            // on its own (`cp lefthook.yml sub/`). A destination that may be
-            // a file as well as a folder (`cp .envrc .envrc.bak`) is not read
-            // as a folder here, nor is a source that is a pattern read as a
-            // name: only a destination that is a folder for certain is.
+            // The file lands at its own name, which can be one a tool runs on
+            // its own (`cp lefthook.yml sub/`). Only a destination that is a
+            // folder for certain is read here. A destination that may be a
+            // file as well as a folder (`cp .envrc .envrc.bak`) is not read as
+            // a folder, nor is a source that is a pattern read as a name.
             let started = self
                 .startup(
                     shell,

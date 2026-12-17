@@ -8,17 +8,21 @@ use crate::finding_message::Message;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 impl Checker<'_> {
-    /// `pre-commit` (and `prek`, which reads the same commands): `install`
-    /// writes the git hook of each `-t` (`--hook-type`), `pre-commit` when
-    /// none is given, as a write of `.git/hooks/<type>` is judged, since the
-    /// hook runs code at every later commit; `init-templatedir DIR` writes
-    /// the hooks of the repositories git makes from `DIR`; `autoupdate` and
-    /// `migrate-config` rewrite the config (`-c`, `--config`, or
-    /// `.pre-commit-config.yaml`), the first from the network, as a write of
-    /// it is judged. `run` and the others write neither.
-    /// `try-repo REPO` clones a repository of hooks and runs them: a script
-    /// it downloads when the repository is remote, code the guard does not
-    /// read when it is a folder.
+    /// `pre-commit`, and `prek`, which reads the same commands.
+    ///
+    /// - `install` writes the git hook of each `-t` (`--hook-type`), or
+    ///   `pre-commit` when none is given. It is judged as a write of
+    ///   `.git/hooks/<type>` is, since the hook runs code at every later
+    ///   commit.
+    /// - `init-templatedir DIR` writes the hooks of the repositories git
+    ///   makes from `DIR`.
+    /// - `autoupdate` and `migrate-config` rewrite the config (`-c`,
+    ///   `--config`, or `.pre-commit-config.yaml`), the first from the
+    ///   network. That is judged as a write of it is.
+    /// - `run` and the others write neither.
+    /// - `try-repo REPO` clones a repository of hooks and runs them: a script
+    ///   it downloads when the repository is remote, code the guard does not
+    ///   read when it is a folder.
     pub(super) fn pre_commit(&mut self, unit: &Unit, args: &[Arg]) {
         let values = |names: &[&str]| -> Vec<Arg> {
             let mut found = Vec::new();
@@ -130,9 +134,9 @@ impl Checker<'_> {
     /// folder of them, from where it runs), as a write there is judged.
     ///
     /// The program finds the repository's `.git` by going up from where it
-    /// runs, so from inside a workspace folder the hooks are the
-    /// workspace's own, at its top (`cd src && pre-commit install`);
-    /// anywhere else they are read from where it runs.
+    /// runs. So from inside a workspace folder, the hooks are the
+    /// workspace's own, at its top (`cd src && pre-commit install`).
+    /// Anywhere else they are read from where it runs.
     pub(super) fn installs_hooks(&mut self, unit: &Unit, hooks: &str) {
         let here = Arg::Known(".".to_string());
         let hooks = match self

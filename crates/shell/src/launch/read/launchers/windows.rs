@@ -49,12 +49,14 @@ pub(crate) fn conhost(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
-/// Windows Terminal, `wt [OPTIONS] [SUBCOMMAND [OPTIONS] [COMMAND…]] [; …]`:
-/// each `new-tab` (`nt`) and `split-pane` (`sp`), and the commands written
-/// with neither (a new tab), runs the command line after its options, in
-/// the folder `-d` (`--startingDirectory`) names; the commands are set
-/// apart by a `;` word. The subcommands that only move the focus or a pane
-/// run nothing. Every command is judged, so the riskiest counts.
+/// Windows Terminal, `wt [OPTIONS] [SUBCOMMAND [OPTIONS] [COMMAND…]] [; …]`.
+///
+/// Each `new-tab` (`nt`) and `split-pane` (`sp`) runs the command line
+/// after its options. So do the commands written with neither, as a new
+/// tab. Each runs in the folder `-d` (`--startingDirectory`) names. The
+/// commands are set apart by a `;` word. The subcommands that only move the
+/// focus or a pane run nothing. Every command is judged, so the riskiest
+/// counts.
 pub(crate) fn wt(unit: &Unit) -> Launch {
     const GLOBAL: Table = Table {
         values: &["-w", "--window", "--pos", "--size"],
@@ -275,11 +277,16 @@ pub(crate) fn gsudo(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
-/// `nircmd` (also `nircmdc`), the command runner of `NirSoft`: `exec SHOW PROGRAM
-/// ARGS…`, `exec2 SHOW FOLDER PROGRAM ARGS…` (started in `FOLDER`),
-/// `elevate PROGRAM ARGS…` and `runassystem PROGRAM ARGS…` run a program;
-/// `execmd COMMAND…` runs a line of cmd; `elevatecmd COMMAND…` and
-/// `cmdwait MS COMMAND…` run one of its own commands. Its others run none.
+/// `nircmd` (also `nircmdc`), the command runner of `NirSoft`.
+///
+/// - `exec SHOW PROGRAM ARGS…`, `exec2 SHOW FOLDER PROGRAM ARGS…` (started
+///   in `FOLDER`), `elevate PROGRAM ARGS…` and `runassystem PROGRAM ARGS…`
+///   run a program.
+/// - `execmd COMMAND…` runs a line of cmd.
+/// - `elevatecmd COMMAND…` and `cmdwait MS COMMAND…` run one of its own
+///   commands.
+///
+/// Its others run none.
 pub(crate) fn nircmd(unit: &Unit, key: &str) -> Launch {
     let args = &unit.args;
     let Some(command) = args
@@ -399,13 +406,15 @@ pub(crate) fn rundll32(args: &[Arg]) -> Launch {
     }
 }
 
-/// `mshta`, the HTML application host: given a file (`app.hta`, a path on
-/// this machine's disk) it runs the workspace's own application, as a
-/// script file is. Any other target is code the line does not show: one on
-/// another machine (`http:`, `https:`, `ftp:`, a share, `\\server\x.hta`) a
-/// script it downloads, and any other scheme (`vbscript:`, `javascript:`,
-/// `about:` with a script in it, `file:`, `res:`, `mhtml:`) code the guard
-/// does not read.
+/// `mshta`, the HTML application host.
+///
+/// Given a file (`app.hta`, a path on this machine's disk), it runs the
+/// workspace's own application, as a script file is. Any other target is
+/// code the line does not show:
+/// - one on another machine (`http:`, `https:`, `ftp:`, a share,
+///   `\\server\x.hta`) is a script it downloads;
+/// - any other scheme (`vbscript:`, `javascript:`, `about:` with a script
+///   in it, `file:`, `res:`, `mhtml:`) is code the guard does not read.
 pub(crate) fn mshta(args: &[Arg]) -> Launch {
     let Some(first) = args.first() else {
         return Launch::Itself;

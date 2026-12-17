@@ -123,12 +123,13 @@ pub(super) enum Launch {
     /// script handed to a `sh`, which may be dash (see `both_readings`, in
     /// `add/scripts.rs`).
     Plain(Box<Launch>),
-    /// It does what the inner launch says, started in the folder its own
-    /// option names (`env -C DIR`, `pnpm --dir DIR`, `start /d DIR`): what
-    /// it runs has its relative paths judged from there, and the rest of
-    /// the line from where it was. The folder is read as a path of the
-    /// shell given, or of the line's own shell when none is (`wsl --cd`
-    /// names a folder of its Linux shell).
+    /// It does what the inner launch says, started in the folder its own option names.
+    ///
+    /// Examples are `env -C DIR`, `pnpm --dir DIR` and `start /d DIR`. What
+    /// it runs has its relative paths judged from there, and the rest of the
+    /// line from where it was. The folder is read as a path of the shell
+    /// given, or of the line's own shell when none is. `wsl --cd` names a
+    /// folder of its Linux shell.
     In(Arg, Option<Shell>, Box<Launch>),
 }
 
@@ -153,14 +154,19 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     split.options.unscope_hidden(outer);
 }
 
-/// Whether the program the `Start-Process` unit `unit` starts may start node,
-/// so that a `NODE_OPTIONS` among the variables it is given reaches a node:
-/// node itself, a runner of its packages, a shell (`cmd`, `powershell`,
-/// `pwsh`, `bash`, `sh` and the rest, by name or path, with or without
-/// `.exe`), a wrapper that runs the program after it (`env`, `sudo`, `wsl`,
-/// `timeout`, `xargs` and the others [`launch`] reads) and a program only
-/// known when it runs. Any other program is the program the rules judge, and
-/// starts nothing the guard reads.
+/// Whether the program a `Start-Process` unit starts may start node.
+///
+/// If so, a `NODE_OPTIONS` among the variables it is given reaches a node.
+/// Such programs are:
+/// - node itself, and a runner of its packages;
+/// - a shell (`cmd`, `powershell`, `pwsh`, `bash`, `sh` and the rest), by
+///   name or path, with or without `.exe`;
+/// - a wrapper that runs the program after it (`env`, `sudo`, `wsl`,
+///   `timeout`, `xargs` and the others [`launch`] reads);
+/// - a program only known when it runs.
+///
+/// Any other program is the program the rules judge, and starts nothing the
+/// guard reads.
 pub(crate) fn starts_node(unit: &Unit) -> bool {
     let Launch::Replace(started) = start_process(unit) else {
         return true;

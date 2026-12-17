@@ -212,11 +212,12 @@ const NIX_SHELL: Options = Options {
     short_flags: NIX_SHELL_SHORT_FLAGS,
 };
 
-/// How many words the option `text` takes, itself among them, as Nix reads
-/// it; `None` for one the guard does not know. A setting turned off
-/// (`--no-NAME`) takes none and one added to (`--extra-NAME`) takes one, as
-/// any setting does. Short letters may be bundled (`-vvL`), and Nix splits a
-/// bundle into its letters up to the first that is not one: a letter that
+/// How many words the option `text` takes, itself among them, as Nix reads it.
+///
+/// `None` for one the guard does not know. A setting turned off
+/// (`--no-NAME`) takes none, and one added to (`--extra-NAME`) takes one, as
+/// any setting does. Short letters may be bundled (`-vvL`). Nix splits a
+/// bundle into its letters up to the first that is not one. A letter that
 /// takes a value takes what follows it in the bundle (`-j4`), or the next
 /// word at the end of it.
 fn option(text: &str, options: &Options) -> Option<usize> {
@@ -258,22 +259,24 @@ fn is_option(text: &str) -> bool {
     text.len() > 1 && text.starts_with('-')
 }
 
+/// What `nix run`, `nix shell` and `nix develop` run.
+///
 /// `nix run INSTALLABLE [-- ARGS]` runs the package's program with the
-/// arguments: the program is named by the attribute after `#`
-/// (`nixpkgs#hello` runs `hello`), and a flake's own app (`nix run .`, or
-/// `nix run -- ARGS` with none named) is the user's. The package sets which
-/// of its programs runs, which need not be its name, and may be one that
-/// runs its arguments; so the words after `--` are also read as a command,
-/// and the riskier reading counts.
+/// arguments. The program is named by the attribute after `#`
+/// (`nixpkgs#hello` runs `hello`). A flake's own app (`nix run .`, or `nix
+/// run -- ARGS` with none named) is the user's. The package sets which of
+/// its programs runs. That need not be its name, and may be one that runs
+/// its arguments. So the words after `--` are also read as a command, and
+/// the riskier reading counts.
 ///
 /// `nix shell INSTALLABLES… -c CMD…` and `nix develop [INSTALLABLE] -c
 /// CMD…` (`--command`) run the command, every word after `-c`, with the
-/// packages on its path; without `-c` they start a shell.
+/// packages on its path. Without `-c` they start a shell.
 ///
-/// A word only known when it runs may be an option, `-c` or the
-/// subcommand: among the options and installables, with a word after it,
-/// the command is not read, and where the subcommand stands, it is not
-/// read when a word that starts a command follows.
+/// A word only known when it runs may be an option, `-c` or the subcommand.
+/// Among the options and installables, with a word after it, the command is
+/// not read. Where the subcommand stands, it is not read when a word that
+/// starts a command follows.
 pub(super) fn nix(unit: &Unit) -> Launch {
     let args = &unit.args;
     let mut at = 0;
@@ -352,17 +355,18 @@ fn attribute(installable: &str) -> Option<&str> {
     (!name.is_empty()).then_some(name)
 }
 
-/// `nix-shell [OPTIONS] [PATH | -p PACKAGES…]` runs the shell line `--run`
-/// or `--command` gives in bash, the last one when there are several, as
-/// Nix keeps the last; without one it starts a shell. Its other words are
-/// files, expressions or packages, and the options stand among them. A word
-/// only known when it runs, with a word after it, may be `--run` or an
-/// option, so the line is not read.
+/// `nix-shell [OPTIONS] [PATH | -p PACKAGES…]` runs a shell line in bash.
+///
+/// The line is what `--run` or `--command` gives, the last one when there
+/// are several, as Nix keeps the last. Without one it starts a shell. Its
+/// other words are files, expressions or packages, and the options stand
+/// among them. A word only known when it runs, with a word after it, may be
+/// `--run` or an option, so the line is not read.
 ///
 /// Given a script whose first lines are `#!` and `#! nix-shell` as its
-/// first word, nix-shell runs that script (shebang mode), with the words
-/// after it as the script's: a first word that may be a file other than a
-/// Nix expression ([`may_be_script`]) runs code the guard does not read,
+/// first word, nix-shell runs that script (shebang mode). The words after it
+/// are the script's. A first word that may be a file other than a Nix
+/// expression ([`may_be_script`]) runs code the guard does not read. That is
 /// beside the reading of its words as nix-shell's own.
 pub(super) fn nix_shell(args: &[Arg]) -> Launch {
     let options = nix_shell_options(args);
@@ -378,12 +382,15 @@ pub(super) fn nix_shell(args: &[Arg]) -> Launch {
     }
 }
 
-/// Whether `word`, the first word of `nix-shell`, may name a script it runs
-/// in shebang mode: not an option, and not what names a Nix expression
-/// instead, which nix-shell reads as one: a `.nix` file, a folder (`.`,
-/// `..`, a path that ends in `/`), a path Nix looks up (`<nixpkgs>`), or a
-/// URL, `channel:` name or `flake:` reference, which Nix fetches as it
-/// fetches a URL.
+/// Whether the first word of `nix-shell` may name a script for shebang mode.
+///
+/// It is not an option. It is also not what names a Nix expression instead,
+/// which nix-shell reads as one:
+/// - a `.nix` file;
+/// - a folder (`.`, `..`, a path that ends in `/`);
+/// - a path Nix looks up (`<nixpkgs>`);
+/// - a URL, `channel:` name or `flake:` reference, which Nix fetches as it
+///   fetches a URL.
 fn may_be_script(word: &str) -> bool {
     // Nix reads the name as it is written: `x.NIX` is a file of its own.
     let expression = word.rsplit_once('.').is_some_and(|(_, ext)| ext == "nix");

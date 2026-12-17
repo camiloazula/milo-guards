@@ -8,10 +8,11 @@
 /// like the AWS prefix `act`, and is read here before it.
 pub(super) const EXCHANGE_DEVICES: &[&str] = &["activesyncdevice", "mobiledevice"];
 
-/// The AWS cmdlets that destroy beyond `Remove-` and `Unregister-`, by key
-/// (lower case, sorted, so a search finds one), with the reason each gives,
-/// checked against the cmdlet reference of AWS Tools for PowerShell v5 and
-/// the API operation each calls:
+/// The AWS cmdlets that destroy beyond `Remove-` and `Unregister-`, by key.
+///
+/// Keys are in lower case and sorted, so a search finds one. Each has the
+/// reason it gives. The list is checked against the cmdlet reference of AWS
+/// Tools for PowerShell v5 and the API operation each calls.
 ///
 /// - The `Clear-` cmdlets that wipe data: a queue purged (`PurgeQueue`), a
 ///   connection's stored authorization taken off (`DeauthorizeConnection`)
@@ -19,31 +20,36 @@ pub(super) const EXCHANGE_DEVICES: &[&str] = &["activesyncdevice", "mobiledevice
 ///   cache of responses (`Clear-AGStageCache`, `Clear-ASYNApiCache`), unset
 ///   a default (`Clear-IOTDefaultAuthorizer`) or release locks.
 /// - The `Reset-` cmdlets that wipe data or a credential, or set a set of
-///   values tuned by hand back: a graph emptied, a database backtracked
-///   (`Reset-RDSDBCluster`), a workspace rebuilt, a channel's content, a
-///   storage gateway's cache disks, a job's bookmark, a group's deployments,
-///   a password, PIN, service credential or a token vault's key, a parameter
-///   group, a landing zone, a baseline or a control, and the two named after
-///   disassociate and unlabel operations. Its other `Reset-` cmdlets set one
-///   attribute or setting back (`Reset-EC2ImageAttribute`,
-///   `Reset-EC2EbsDefaultKmsKeyId`, `Reset-SSMServiceSetting`, log levels),
-///   invalidate a cache of builds or responses, log devices out or roll back
-///   the caller's own transaction.
+///   values tuned by hand back. They are a graph emptied, a database
+///   backtracked (`Reset-RDSDBCluster`), a workspace rebuilt, a channel's
+///   content, a storage gateway's cache disks, a job's bookmark and a group's
+///   deployments. They are also a password, PIN, service credential or a
+///   token vault's key, a parameter group, a landing zone, a baseline or a
+///   control. The two named after disassociate and unlabel operations count
+///   too. Its other `Reset-` cmdlets set one attribute or setting back
+///   (`Reset-EC2ImageAttribute`, `Reset-EC2EbsDefaultKmsKeyId`,
+///   `Reset-SSMServiceSetting`, log levels). Others invalidate a cache of
+///   builds or responses, log devices out or roll back the caller's own
+///   transaction.
 /// - The `Stop-` cmdlets AWS's terminate operations are named (`Terminate*`):
 ///   an Elastic Beanstalk environment, an EMR cluster, an instance of an Auto
 ///   Scaling group, a workflow execution, a job, a recovery instance, a
 ///   microVM, a session, a connection. The other `Stop-` cmdlets stop what
 ///   can start again, or cancel (`Stop-KMSKeyDeletion` cancels a deletion).
 /// - `Close-ORGAccount`, which closes a member account of an organization.
-/// - The deletes AWS names with another verb: `Uninstall-` (a workflow or
-///   activity type), `Dismount-FSXAndDeleteS3AccessPoint`,
-///   `Unlock-BAKRecoveryPoint` (which deletes a continuous backup's recovery
-///   point), `Start-` (a remote file, configuration items, a monitor, an
-///   approval team), `New-PERSDataDeletionJob`, the batch deletes named
-///   `New-` (the `BCMPC` modifications and usage of a bill scenario or a
-///   workload estimate), `Set-` and `Group-`, `Start-EBEnvironmentRebuild`,
-///   which deletes and recreates an environment's resources, and
-///   `Invoke-NEPTFastReset`, which removes a Neptune graph's data.
+/// - The deletes AWS names with another verb:
+///   - `Uninstall-` (a workflow or activity type);
+///   - `Dismount-FSXAndDeleteS3AccessPoint`;
+///   - `Unlock-BAKRecoveryPoint`, which deletes a continuous backup's
+///     recovery point;
+///   - `Start-` (a remote file, configuration items, a monitor, an approval
+///     team);
+///   - `New-PERSDataDeletionJob`;
+///   - the batch deletes named `New-` (the `BCMPC` modifications and usage
+///     of a bill scenario or a workload estimate), `Set-` and `Group-`;
+///   - `Start-EBEnvironmentRebuild`, which deletes and recreates an
+///     environment's resources;
+///   - `Invoke-NEPTFastReset`, which removes a Neptune graph's data.
 /// - `Request-KMSKeyDeletion`, which schedules a key's deletion.
 pub(super) const AWS_DESTROYS: &[(&str, &str)] = &[
     ("clear-cweconnection", "clears data in AWS"),
@@ -141,20 +147,28 @@ pub(super) const AWS_DESTROYS: &[(&str, &str)] = &[
     ("unlock-bakrecoverypoint", "deletes AWS resources"),
 ];
 
-/// The `Clear-` and `Reset-` cmdlets of the Az modules (and their `AzureRM`
-/// and `AzureAD` names) that destroy nothing, by verb and the noun after the
-/// prefix, checked against the Az 16.5.0 reference and the `AzureAD`
-/// module's: a cache of responses purged from a CDN, a gateway, connection
-/// or router reset (rebooted), a rule's counter, a Spark session's timeout,
-/// and a group renewed (`Reset-AzureADMSLifeCycleGroup`). Every other
-/// `Clear-` and `Reset-` of Azure destroys: a soft-deleted store purged, a
-/// cache wiped, a node reimaged, a password, key, shared key, certificate or
-/// publishing profile reset, and a server's, database's, workspace's or
-/// pool's auditing, threat protection or vulnerability assessment settings
-/// removed, or a rule baseline tuned by hand
-/// (`Reset-AzSynapseSqlAuditSetting`,
-/// `Clear-AzSqlDatabaseVulnerabilityAssessmentRuleBaseline`), as
-/// `Remove-AzSqlServerAudit` removes them.
+/// The `Clear-` and `Reset-` cmdlets of the Az modules that destroy nothing.
+///
+/// Their `AzureRM` and `AzureAD` names count too. Each is keyed by verb and
+/// the noun after the prefix. The list is checked against the Az 16.5.0
+/// reference and the `AzureAD` module's. They are:
+/// - a cache of responses purged from a CDN;
+/// - a gateway, connection or router reset (rebooted);
+/// - a rule's counter;
+/// - a Spark session's timeout;
+/// - a group renewed (`Reset-AzureADMSLifeCycleGroup`).
+///
+/// Every other `Clear-` and `Reset-` of Azure destroys:
+/// - a soft-deleted store purged;
+/// - a cache wiped;
+/// - a node reimaged;
+/// - a password, key, shared key, certificate or publishing profile reset;
+/// - a server's, database's, workspace's or pool's auditing, threat
+///   protection or vulnerability assessment settings removed
+///   (`Reset-AzSynapseSqlAuditSetting`), as `Remove-AzSqlServerAudit`
+///   removes them;
+/// - a rule baseline tuned by hand removed
+///   (`Clear-AzSqlDatabaseVulnerabilityAssessmentRuleBaseline`).
 pub(super) const AZURE_KEEPS: &[(&str, &str)] = &[
     ("clear", "cdnendpointcontent"),
     ("clear", "frontdoorcdnendpointcontent"),
@@ -169,18 +183,28 @@ pub(super) const AZURE_KEEPS: &[(&str, &str)] = &[
     ("reset", "vpnsitelinkconnection"),
 ];
 
-/// The `Clear-` and `Reset-` cmdlets of Microsoft Graph (`Mg`, and `MgBeta`
-/// for its beta module), Entra PowerShell (`Entra`, `EntraBeta`) and
-/// `MSOnline` that destroy nothing, by verb and the noun after the prefix
-/// (and `Beta`), checked against Graph's command metadata and the Entra
-/// module's cmdlets: a reaction to a message taken off, a presence or its
-/// location cleared, a verified publisher unset, a workflow's quarantine
-/// lifted, a membership target cleared, an unseen count, a printer's
-/// defaults or an eDiscovery case's settings set back, and a group renewed.
-/// Every other `Clear-` and `Reset-` of these modules destroys: a device or
-/// an app's data wiped, eDiscovery data purged, a password, passcode or
-/// sign-in method reset, review decisions reset, a policy set back to the
-/// system's default.
+/// The `Clear-` and `Reset-` cmdlets of Graph, Entra and `MSOnline` that destroy nothing.
+///
+/// The modules are Microsoft Graph (`Mg`, and `MgBeta` for its beta module),
+/// Entra PowerShell (`Entra`, `EntraBeta`) and `MSOnline`. Each cmdlet is
+/// keyed by verb and the noun after the prefix (and `Beta`). The list is
+/// checked against Graph's command metadata and the Entra module's cmdlets.
+/// They are:
+/// - a reaction to a message taken off;
+/// - a presence or its location cleared;
+/// - a verified publisher unset;
+/// - a workflow's quarantine lifted;
+/// - a membership target cleared;
+/// - an unseen count, a printer's defaults or an eDiscovery case's settings
+///   set back;
+/// - a group renewed.
+///
+/// Every other `Clear-` and `Reset-` of these modules destroys:
+/// - a device or an app's data wiped;
+/// - eDiscovery data purged;
+/// - a password, passcode or sign-in method reset;
+/// - review decisions reset;
+/// - a policy set back to the system's default.
 pub(super) const ENTRA_KEEPS: &[(&str, &str)] = &[
     ("clear", "applicationverifiedpublisher"),
     ("clear", "chatmessagereaction"),
@@ -260,22 +284,25 @@ pub(super) const ENTRA_KEEPS: &[(&str, &str)] = &[
     ("reset", "securitycaseediscoverycasesettingtodefault"),
 ];
 
-/// The nouns the Azure modules' cmdlets take after their prefix when they
-/// change only what this machine is signed in to or set up with, not the
-/// cloud: the sign-in cmdlets (`Remove-AzContext`, `Clear-AzContext`,
-/// `Remove-AzureRmAccount`, an alias of `Disconnect-AzureRmAccount`), and
-/// the module's defaults and configuration (`Clear-AzDefault`,
-/// `Clear-AzConfig`).
+/// The nouns of Azure cmdlets that change only this machine's sign-in or setup.
+///
+/// They change what this machine is signed in to or set up with, not the
+/// cloud. They are the nouns after the prefix of:
+/// - the sign-in cmdlets (`Remove-AzContext`, `Clear-AzContext`,
+///   `Remove-AzureRmAccount`, an alias of `Disconnect-AzureRmAccount`);
+/// - the module's defaults and configuration (`Clear-AzDefault`,
+///   `Clear-AzConfig`).
 pub(super) const AZURE_LOCAL: &[&str] = &["context", "account", "environment", "default", "config"];
 
-/// The noun prefixes of the AWS Tools for PowerShell, one to a service, in
-/// lower case and sorted: the `ServiceNounPrefix` of every service in the
-/// generator's configuration of AWS Tools 5.0.327
-/// (`generator/AWSPSGeneratorLib/Config/ServiceConfig`), with those of the
-/// services earlier versions shipped and later ones dropped (`AT`, `CWEVD`,
-/// `ETS`, `FINSP`, `FNSP`, `IOTE`, `IOTED`, `IOTFH`, `LFV`, `LOM`, `PAN`,
-/// `QLDB`, `QLDBS`, `ROBO`, `SSW`, `TNB`) and `SimpleDB`'s `SDB`. A longer
-/// prefix that starts with a shorter one (`EC2` and `ECS` with
+/// The noun prefixes of the AWS Tools for PowerShell, one to a service.
+///
+/// They are in lower case and sorted. The list is the `ServiceNounPrefix` of
+/// every service in the generator's configuration of AWS Tools 5.0.327
+/// (`generator/AWSPSGeneratorLib/Config/ServiceConfig`). It adds those of
+/// the services earlier versions shipped and later ones dropped (`AT`,
+/// `CWEVD`, `ETS`, `FINSP`, `FNSP`, `IOTE`, `IOTED`, `IOTFH`, `LFV`, `LOM`,
+/// `PAN`, `QLDB`, `QLDBS`, `ROBO`, `SSW`, `TNB`), and `SimpleDB`'s `SDB`. A
+/// longer prefix that starts with a shorter one (`EC2` and `ECS` with
 /// `ElastiCache`'s `EC`) is kept, so the list can be checked against AWS's.
 pub(super) const AWS_PREFIXES: &[&str] = &[
     "a2ir",
@@ -727,18 +754,30 @@ pub(super) const AWS_PREFIXES: &[&str] = &[
     "xr",
 ];
 
-/// The nouns of other modules' `Remove-` cmdlets that start like a cloud
-/// prefix: SMB shares, DSC configurations, Remote Desktop collections and
-/// servers, assigned access, OS configuration, Exchange organization
-/// relationships and virtual directories, security and session settings,
-/// this computer and its local users and groups, WMI objects, Active
-/// Directory computers, claims, access policies and service accounts,
-/// certificate enrollment, ODBC data sources, storage masking sets, the
-/// secrets of a local vault, provisioned Appx packages, `VMware`'s CD drives,
-/// customization specs and ESX depots, Reporting Services' catalog, a file's
-/// content (`Clear-Content`), scheduled tasks and jobs
-/// (`Unregister-ScheduledTask`), a smart card's device log
-/// (`Clear-PcsvDeviceLog`), none of them AWS's.
+/// The nouns of other modules' `Remove-` cmdlets that start like a cloud prefix.
+///
+/// None of them is AWS's. They are:
+/// - SMB shares;
+/// - DSC configurations;
+/// - Remote Desktop collections and servers;
+/// - assigned access;
+/// - OS configuration;
+/// - Exchange organization relationships and virtual directories;
+/// - security and session settings;
+/// - this computer and its local users and groups;
+/// - WMI objects;
+/// - Active Directory computers, claims, access policies and service
+///   accounts;
+/// - certificate enrollment;
+/// - ODBC data sources;
+/// - storage masking sets;
+/// - the secrets of a local vault;
+/// - provisioned Appx packages;
+/// - `VMware`'s CD drives, customization specs and ESX depots;
+/// - Reporting Services' catalog;
+/// - a file's content (`Clear-Content`);
+/// - scheduled tasks and jobs (`Unregister-ScheduledTask`);
+/// - a smart card's device log (`Clear-PcsvDeviceLog`).
 pub(super) const NOT_CLOUD_NOUNS: &[&str] = &[
     "smb",
     "dscconfiguration",

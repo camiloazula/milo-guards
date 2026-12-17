@@ -214,9 +214,11 @@ pub(super) fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl
     split.push(unit);
 }
 
-/// Read `unit`, the use of an alias the line defines, as what the alias runs
-/// (`alias g=git; g clean -fdx` runs `git clean -fdx`), and say whether that
-/// added the unit: it did when the alias has more than one reading.
+/// Read `unit`, a use of an alias the line defines, as what the alias runs.
+///
+/// An example is `alias g=git; g clean -fdx`, which runs `git clean -fdx`.
+/// The answer is whether that added the unit. It did when the alias has more
+/// than one reading.
 fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -> bool {
     !unit.read_as.aliased
         && unit.shell == Shell::Posix
@@ -260,10 +262,12 @@ fn named_program(split: &mut Split, mut unit: Unit) -> Option<(Unit, String)> {
     Some((unit, key))
 }
 
-/// Whether `unit` is a reading to leave out: a reading with the words a
-/// brace list makes, for a command whose own change to the line they would
-/// make again or undo (an option it sets, a variable, a folder, a name it
-/// defines). It is read as written, and a list in it is unknown.
+/// Whether `unit` is a reading to leave out.
+///
+/// It is a reading with the words a brace list makes, for a command whose
+/// own change to the line they would make again or undo. Such a change is
+/// an option it sets, a variable, a folder, or a name it defines. It is read
+/// as written, and a list in it is unknown.
 fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
     // A move to a folder a variable holds is read with each value, as one
     // the line may make.
@@ -387,11 +391,12 @@ fn next_launch(
     both_readings(key, with_commands(split, key, unit, launched))
 }
 
-/// Git Bash's `start`, which runs `cmd //c start`: cmd's `start`, which runs
-/// the program after its title and options, a `//d` of them the `/d` the
-/// shell hands it where the walk did not read it so (a host that only names
-/// the mount, where the line without the mount does not know `start`, so its
-/// effect is not known).
+/// Git Bash's `start`, which runs `cmd //c start`.
+///
+/// cmd's `start` runs the program after its title and options. A `//d`
+/// among them is the `/d` the shell hands it, where the walk did not read it
+/// so. That happens on a host that only names the mount. There the line
+/// without the mount does not know `start`, so its effect is not known.
 fn git_bash_start(platform: &mut Platform, unit: &Unit) -> Launch {
     if !platform.on_windows() {
         platform.note_mounted_start();

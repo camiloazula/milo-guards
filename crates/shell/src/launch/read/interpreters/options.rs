@@ -728,10 +728,11 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// What ruby's `-0`, `-T`, `-W` and `-K` take of the rest of their word
-/// (`-0777`, `-T3`, `-W2`, `-W:no-deprecated`, `-Ku`), in bytes: `None` for
-/// any other letter. `CRuby` reads the switches after them in the word, so
-/// the bundle goes on past what they take (`-We`, `-0r./x`).
+/// What ruby's `-0`, `-T`, `-W` and `-K` take of the rest of their word, in bytes.
+///
+/// Examples are `-0777`, `-T3`, `-W2`, `-W:no-deprecated` and `-Ku`. `None`
+/// for any other letter. `CRuby` reads the switches after them in the word,
+/// so the bundle goes on past what they take (`-We`, `-0r./x`).
 pub(crate) fn ruby_tail(letter: char, rest: &str) -> Option<usize> {
     let digits = || rest.bytes().take_while(u8::is_ascii_digit).count();
     match letter {

@@ -3,10 +3,12 @@
 use super::copies::leaves_out_secrets;
 use crate::unit::{Arg, Unit};
 
-/// What `tar` (creating) or `zip` packs: the files it writes the archive to
-/// (`-` for its output), the members, each under the folder a `-C` before
-/// it moves to, whether it packs folders whole, and whether its exclude
-/// patterns leave every secret name out.
+/// What `tar` (creating) or `zip` packs.
+///
+/// - the files it writes the archive to (`-` for its output);
+/// - the members, each under the folder a `-C` before it moves to;
+/// - whether it packs folders whole;
+/// - whether its exclude patterns leave every secret name out.
 pub(super) struct Archive {
     pub(super) to: Vec<String>,
     pub(super) members: Vec<Arg>,

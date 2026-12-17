@@ -196,9 +196,10 @@ fn asdf_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     })
 }
 
-/// Where the program of `rvm 3.3 do CMD` and `rvm all exec CMD` is: they run
-/// CMD with the Ruby they pick, and `chruby-exec 3.3 -- CMD` does the same.
-/// `rvm 3.3 ruby ARGS` runs the ruby of the version, as itself.
+/// Where the program of `rvm 3.3 do CMD` and `rvm all exec CMD` is.
+///
+/// They run CMD with the Ruby they pick, and `chruby-exec 3.3 -- CMD` does
+/// the same. `rvm 3.3 ruby ARGS` runs the ruby of the version, as itself.
 fn rvm_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     let at = args.iter().position(|arg| match arg.known() {
         Some("do" | "exec") => true,
@@ -235,10 +236,11 @@ fn mise_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     Some((from, program))
 }
 
-/// The table of options a runner whose own options are listed reads in
-/// front of its program, which starts at `from` in `args`: `None` for npm
-/// and pnpm, whose option parsers are read as they are, and for `mise
-/// exec`, whose command follows `--`.
+/// The listed options a runner reads in front of its program.
+///
+/// The program starts at `from` in `args`. `None` for npm and pnpm, whose
+/// option parsers are read as they are. `None` too for `mise exec`, whose
+/// command follows `--`.
 pub(super) fn list_values(key: &str, args: &[Arg], from: usize) -> Option<&'static [&'static str]> {
     let subcommand = from
         .checked_sub(1)
@@ -257,9 +259,10 @@ pub(super) fn list_values(key: &str, args: &[Arg], from: usize) -> Option<&'stat
     }
 }
 
-/// Every word from `from` on that may be the program after the options:
-/// an option `values` lists takes the next word, and one it does not may
-/// take it or not (a word that looks like an option is never taken).
+/// Every word from `from` on that may be the program after the options.
+///
+/// An option `values` lists takes the next word. One it does not list may
+/// take it or not. A word that looks like an option is never taken.
 pub(super) fn programs(args: &[Arg], from: usize, values: &[&str]) -> Vec<usize> {
     let mut found = Vec::new();
     // Where the reading may go on: each word is reached once.
@@ -352,10 +355,12 @@ pub(crate) fn uv_script(args: &[Arg], shell: Shell) -> Option<&Arg> {
     (file || own.iter().filter_map(Arg::known).any(is_flag)).then_some(program)
 }
 
-/// `pnpm NAME args` where NAME is no command of pnpm: it runs the script
-/// NAME of the project and, with none by that name, the program (pnpm's
-/// own words: "pnpm will execute the command as a shell script"), so it is
-/// read as `pnpm exec NAME args`. A command of pnpm is its own business.
+/// `pnpm NAME args`, where NAME is no command of pnpm, read as `pnpm exec`.
+///
+/// It runs the script NAME of the project. With none by that name, it runs
+/// the program. In pnpm's own words: "pnpm will execute the command as a
+/// shell script". So it is read as `pnpm exec NAME args`. A command of pnpm
+/// is its own business.
 pub(super) fn pnpm_direct(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     let mut at = Opts::Pnpm.after(args)?;
     // `pnpm recursive NAME` is `pnpm -r NAME`.

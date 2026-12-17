@@ -76,14 +76,19 @@ pub(crate) fn positionals<'a>(unit: &'a Unit, params: &Params<'a>) -> Vec<Vec<&'
         .collect()
 }
 
-/// The items a cmdlet that takes a list of paths by its parameters `names`
-/// or by its first position works on: each value given by name, with the
-/// rest of its list (`Set-Content -Path src\a,~\.bashrc -Value x`), or
-/// with none, the first positional and the rest of its list (`Set-Content
-/// x,~\.bashrc x`). Every positional when the guard cannot tell which is
-/// the path: the unit does not know its lists, or a name that is none of
-/// the cmdlet's may have taken a value. A splat (`@p`) may bind the path,
-/// so it is a path only known when it runs.
+/// The items a cmdlet that takes a list of paths works on.
+///
+/// The paths come by its parameters `names` or by its first position:
+/// - each value given by name, with the rest of its list (`Set-Content -Path
+///   src\a,~\.bashrc -Value x`);
+/// - with none, the first positional and the rest of its list (`Set-Content
+///   x,~\.bashrc x`);
+/// - every positional, when the guard cannot tell which is the path. The
+///   unit does not know its lists, or a name that is none of the cmdlet's may
+///   have taken a value.
+///
+/// A splat (`@p`) may bind the path, so it is a path only known when it
+/// runs.
 pub(crate) fn item_paths<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]) -> Vec<&'a Arg> {
     let mut items = named_lists(unit, params, names);
     let mut positionals = positionals(unit, params).into_iter();
@@ -97,14 +102,15 @@ pub(crate) fn item_paths<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]
     dedup(items)
 }
 
-/// The paths a `Remove-Item` given `targets` deletes, its own `-Include`
-/// and `-Filter` read: a wildcard at the end of a path (`*`, `src\*`)
-/// takes only what a pattern picks, so `Remove-Item * -Include *.tmp
-/// -Recurse` deletes `*.tmp`, not the whole workspace. Each pattern is read
-/// in the folder as a hidden listing's is (see [`hidden_matches`]), so one
-/// that can match `.git`, or a name it holds when the delete recurses, still
-/// takes it. A path whose last part holds no wildcard, or that ends in a
-/// drive or provider (`C:*`, `FileSystem::*`), is judged as written.
+/// The paths a `Remove-Item` given `targets` deletes, its `-Include` and `-Filter` read.
+///
+/// A wildcard at the end of a path (`*`, `src\*`) takes only what a pattern
+/// picks. So `Remove-Item * -Include *.tmp -Recurse` deletes `*.tmp`, not
+/// the whole workspace. Each pattern is read in the folder as a hidden
+/// listing's is (see [`hidden_matches`]). So one that can match `.git`, or a
+/// name it holds when the delete recurses, still takes it. A path whose last
+/// part holds no wildcard is judged as written. So is one that ends in a
+/// drive or provider (`C:*`, `FileSystem::*`).
 pub(super) fn narrowed<'a>(
     unit: &Unit,
     params: &Params<'_>,
@@ -173,10 +179,11 @@ pub(super) fn dedup(items: Vec<&Arg>) -> Vec<&Arg> {
 /// read for: the length of a line.
 pub(super) const MAX_ITEM_TEXT: usize = 64 * 1024;
 
-/// The one name a `[string]` parameter is given by `value`: the value, or
-/// the items of the list it starts joined by a space, as PowerShell makes a
-/// list into text (`-Name a,b` is `a b`); only known when it runs when an
-/// item is.
+/// The one name a `[string]` parameter is given by `value`.
+///
+/// It is the value, or the items of the list it starts joined by a space, as
+/// PowerShell makes a list into text (`-Name a,b` is `a b`). It is only
+/// known when it runs when an item is.
 pub(super) fn one_name(unit: &Unit, value: &Arg) -> Arg {
     match unit.list(value) {
         Some(items) if items.len() > 1 => {
@@ -221,18 +228,22 @@ struct Readings<'a> {
 }
 
 impl Checker<'_> {
-    /// `Copy-Item` and `Move-Item`. `-Path` is position 0 and `-Destination`
-    /// position 1. A comma list of sources is flattened into the arguments,
-    /// so an operand after the first destination may be one more source:
-    /// each is read as the destination in turn, with the rest as sources,
-    /// and a risky reading wins.
+    /// Judges `Copy-Item` and `Move-Item`.
     ///
-    /// The work is linear in the operands, not in the readings: readings
-    /// whose destinations are spelt the same have the same sources, so each
-    /// is read once; the names of the sources are taken once each; and the
-    /// files moved are every operand. What is left is each destination with
-    /// each name: a line that gives more than [`MAX_ITEM_PAIRS`] of those is
-    /// unreadable.
+    /// `-Path` is position 0 and `-Destination` position 1. A comma list of
+    /// sources is flattened into the arguments. So an operand after the first
+    /// destination may be one more source. Each operand is read as the
+    /// destination in turn, with the rest as sources, and a risky reading
+    /// wins.
+    ///
+    /// The work is linear in the operands, not in the readings:
+    /// - readings whose destinations are spelt the same have the same
+    ///   sources, so each is read once;
+    /// - the names of the sources are taken once each;
+    /// - the files moved are every operand.
+    ///
+    /// What is left is each destination with each name. A line that gives
+    /// more than [`MAX_ITEM_PAIRS`] of those is unreadable.
     pub(super) fn copy_item(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -386,12 +397,14 @@ impl Checker<'_> {
         }
     }
 
-    /// A method of a file that `ForEach-Object` calls on each item it is
-    /// handed, by name (`% CopyTo C:\x`, `-MemberName Open`): `CopyTo` and
-    /// `MoveTo` write to the file their first argument names, and `Open` and
-    /// `OpenWrite` may write each item, which is judged where it lands, as a
-    /// write cmdlet given no path is. `Delete` and `MoveTo` are judged where
-    /// the member is read.
+    /// A file method that `ForEach-Object` calls by name on each item it is handed.
+    ///
+    /// Examples are `% CopyTo C:\x` and `-MemberName Open`.
+    ///
+    /// - `CopyTo` and `MoveTo` write to the file their first argument names.
+    /// - `Open` and `OpenWrite` may write each item, which is judged where it
+    ///   lands, as a write cmdlet given no path is.
+    /// - `Delete` and `MoveTo` are judged where the member is read.
     pub(super) fn file_method(&mut self, unit: &Unit) {
         let params = Params::cmdlet(&unit.args, &FOREACH_OBJECT);
         let mut words = params.positional.iter().copied();
@@ -433,12 +446,13 @@ impl Checker<'_> {
     }
 }
 
-/// The most pairs of a destination and a name that a `Copy-Item` or
-/// `Move-Item` is read for (see [`Checker::copy_item`]): 64 different paths,
-/// each the destination of the 63 others. A real comma list of sources gives
-/// a few; a line that names thousands of different ones is noise, and
-/// reading each with each would take seconds. A copy that does not know
-/// which of its operands is the destination (`aws s3 cp --zz a --zz b x y`,
-/// where each may have taken the next word) is read for the same pairs of
-/// the different words that may be one and the names of its files.
+/// The most destination and name pairs a `Copy-Item` or `Move-Item` is read for.
+///
+/// See [`Checker::copy_item`]. The bound is 64 different paths, each the
+/// destination of the 63 others. A real comma list of sources gives a few.
+/// A line that names thousands of different ones is noise, and reading each
+/// with each would take seconds. Some copies do not know which of their
+/// operands is the destination (`aws s3 cp --zz a --zz b x y`, where each
+/// may have taken the next word). Such a copy is read for the same pairs:
+/// the different words that may be one, with the names of its files.
 pub(crate) const MAX_ITEM_PAIRS: usize = 64 * 64;

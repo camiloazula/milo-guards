@@ -4,12 +4,16 @@
 use super::lexical::is_word_char;
 use super::{Dialect, Program, Reading, Written};
 
-/// The words of a client command's arguments, as the client reads them, and
-/// for each whether the client changes it before it uses it, so that what it
-/// says is not what the client gets: a `psql` variable filled in (`:f`,
-/// `:'f'`, `:"f"`, `:{?f}`) or an escape decoded in `'…'` (`'\176'`), a
-/// `sqlcmd` variable (`$(F)`), or a `sqlite3` escape in `"…"`. Also whether a
-/// backtick runs a program in them.
+/// The words of a client command's arguments, as the client reads them.
+///
+/// Each comes with whether the client changes it before it uses it, so what
+/// it says is not what the client gets:
+/// - a `psql` variable filled in (`:f`, `:'f'`, `:"f"`, `:{?f}`);
+/// - an escape decoded in `'…'` (`'\176'`);
+/// - a `sqlcmd` variable (`$(F)`);
+/// - a `sqlite3` escape in `"…"`.
+///
+/// It also holds whether a backtick runs a program in them.
 pub(super) struct Words {
     pub(super) words: Vec<String>,
     unsure: Vec<bool>,
@@ -317,12 +321,14 @@ fn meta_command(name: &str, command: &Command<'_>) -> Reading {
     reading
 }
 
-/// The program a client command runs with the command line it shows: `\!`,
-/// `mysql`'s `system` and `pager`, `.shell` and `.system`, and the editor or
-/// pager `\setenv` sets. With no command line it runs one the line does not
-/// show (a bare `\!` starts a shell), and a line with a shell expansion in
-/// it, or one the client fills in (a `sqlcmd` `$(NAME)`, a `psql` variable, a
-/// decoded escape), is only known when it runs.
+/// The program a client command runs with the command line it shows.
+///
+/// The commands are `\!`, `mysql`'s `system` and `pager`, `.shell` and
+/// `.system`, and the editor or pager `\setenv` sets. With no command line,
+/// it runs one the line does not show: a bare `\!` starts a shell. Some
+/// lines are only known when it runs: one with a shell expansion in it, or
+/// one the client fills in (a `sqlcmd` `$(NAME)`, a `psql` variable, a
+/// decoded escape).
 fn run_shown(reading: &mut Reading, name: &str, command: &Command<'_>) {
     let words = command.words;
     let line = match name {

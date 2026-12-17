@@ -114,10 +114,12 @@ pub(super) fn linked_name(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-/// Whether an action of an init script, `service`, `invoke-rc.d` or
-/// `rc-service` stops the service or takes its protection down: `stop` and
-/// the BSD spellings of it, and the actions of the firewall and `AppArmor`
-/// scripts that empty the rules or unload the profiles.
+/// Whether an init script action stops the service or takes its protection down.
+///
+/// The action is one of an init script, `service`, `invoke-rc.d` or
+/// `rc-service`. It does with `stop` and the BSD spellings of it. It also
+/// does with the actions of the firewall and `AppArmor` scripts that empty
+/// the rules or unload the profiles.
 pub(super) fn stops(action: &str) -> bool {
     matches!(
         action.to_ascii_lowercase().as_str(),
@@ -133,10 +135,11 @@ pub(super) fn stops(action: &str) -> bool {
     )
 }
 
-/// Whether an action of `service` or an init script takes the service out
-/// of what starts at boot: FreeBSD's `disable` and `delete`, which write
-/// `rc.conf` as `sysrc NAME_enable=NO` and `sysrc -x NAME_enable` do, alone
-/// or after a prefix `rc.subr` reads (`one`, `force`, `fast`, `quiet`).
+/// Whether a `service` or init script action takes the service out of boot.
+///
+/// These are FreeBSD's `disable` and `delete`, alone or after a prefix
+/// `rc.subr` reads (`one`, `force`, `fast`, `quiet`). They write `rc.conf`
+/// as `sysrc NAME_enable=NO` and `sysrc -x NAME_enable` do.
 pub(super) fn disables(action: &str) -> bool {
     let lower = action.to_ascii_lowercase();
     let verb = ["one", "force", "fast", "quiet"]
@@ -146,11 +149,16 @@ pub(super) fn disables(action: &str) -> bool {
     matches!(verb, "disable" | "delete")
 }
 
-/// Whether a command of runit's `sv` takes the service down. `sv` reads
-/// most commands by their first letter: `d` (down), `x` and `e` (exit), `p`
-/// (pause, which freezes it), and `D`, `X` and `E` (the same, killing it if
-/// it does not stop); `stop`, `shutdown`, `force-stop` and `force-shutdown`
-/// are its spelled-out ones.
+/// Whether a command of runit's `sv` takes the service down.
+///
+/// `sv` reads most commands by their first letter:
+/// - `d` (down);
+/// - `x` and `e` (exit);
+/// - `p` (pause, which freezes it);
+/// - `D`, `X` and `E`, the same, killing it if it does not stop.
+///
+/// `stop`, `shutdown`, `force-stop` and `force-shutdown` are its spelled-out
+/// ones.
 pub(super) fn sv_stops(command: &str) -> bool {
     matches!(
         command,
@@ -240,11 +248,16 @@ pub(super) fn holds_system(name: &str) -> bool {
     SYSTEM_SLICES.contains(&lower.as_str())
 }
 
-/// Whether `name`, a unit as written, is one the users' sessions, the
-/// virtual machines and containers, or systemd itself run in (see
-/// [`SESSION_UNITS`]): `user.slice`, a user's slice (`user-1000.slice`), a
-/// user's manager (`user@1000.service`, `user@1000`), a session
-/// (`session-3.scope`), a machine's scope, and `init.scope`.
+/// Whether the unit `name` is one that sessions, machines or systemd run in.
+///
+/// That covers the users' sessions, the virtual machines and containers,
+/// and systemd itself (see [`SESSION_UNITS`]). `name` is as written. Such
+/// units are:
+/// - `user.slice`, and a user's slice (`user-1000.slice`);
+/// - a user's manager (`user@1000.service`, `user@1000`);
+/// - a session (`session-3.scope`);
+/// - a machine's scope;
+/// - `init.scope`.
 pub(super) fn holds_sessions(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let instance = |start: &str, end: &str| {

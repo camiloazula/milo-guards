@@ -7,10 +7,13 @@ use super::{fetched, is_ruby, ruby_script, Launch};
 use crate::inline_code;
 use crate::unit::{Arg, Reads};
 
-/// The `rails` or `rake` that `key` and `args` start, with the arguments it is
-/// given: `rails` and `rake` themselves, `spring rails …` and `spring rake …`
-/// (a word of `spring` only known when it runs may be either, `Err`), and a
-/// Ruby that runs their file (`ruby bin/rails …`).
+/// The `rails` or `rake` that `key` and `args` start, with its arguments.
+///
+/// These start one:
+/// - `rails` and `rake` themselves;
+/// - `spring rails …` and `spring rake …`, where a word of `spring` only
+///   known when it runs may be either (`Err`);
+/// - a Ruby that runs their file (`ruby bin/rails …`).
 pub(crate) fn rails_or_rake<'a>(
     key: &str,
     args: &'a [Arg],
@@ -57,10 +60,11 @@ pub(crate) fn runs_rake(key: &str, args: &[Arg]) -> bool {
     }
 }
 
-/// Whether the program `key` runs a `rake` or a `rails` that loads the code
-/// of the project of the folder it runs in: rake's `Rakefile` and `rakelib`,
-/// the application of `rails` for each command but the ones that load none
-/// (`new`, `plugin`, `version`, `help`, with no command, `-h`).
+/// Whether `key` runs a `rake` or `rails` that loads the project of its folder.
+///
+/// rake loads its `Rakefile` and `rakelib`. `rails` loads the application
+/// for each command but the ones that load none: `new`, `plugin`,
+/// `version`, `help`, no command, and `-h`.
 pub(crate) fn loads_rake_project(key: &str, args: &[Arg]) -> bool {
     match rails_or_rake(key, args) {
         Some(Ok((false, _))) => true,
@@ -119,10 +123,11 @@ pub(super) const RAKE_FLAG: [&str; 18] = [
     "help",
 ];
 
-/// The long option of rake that `name`, as written or by the start of its
-/// name only one option has, stands for (`--execute-p` is `--execute-print`,
-/// as `OptionParser` reads it); `None` for a name that no option or more than
-/// one starts with.
+/// The long option of rake that `name` stands for.
+///
+/// `name` may be written whole, or as a start of a name only one option has
+/// (`--execute-p` is `--execute-print`), as `OptionParser` reads it. `None`
+/// for a name that no option or more than one starts with.
 pub(super) fn rake_long(name: &str) -> Option<&'static str> {
     let all = || {
         RAKE_CODE
@@ -140,10 +145,13 @@ pub(super) fn rake_long(name: &str) -> Option<&'static str> {
     starts.next().is_none().then_some(first)
 }
 
-/// What rake's options say: the code `-e` and its kin run, the files,
-/// folders and libraries its options name (`-f`, `-C`, `-R`, `-I`), and
-/// whether the line has an option the guard cannot place, a word only known
-/// when it runs, or a library to load (`-r`).
+/// What rake's options say.
+///
+/// - The code `-e` and its kin run.
+/// - The files, folders and libraries its options name (`-f`, `-C`, `-R`,
+///   `-I`).
+/// - Whether the line has an option the guard cannot place, a word only
+///   known when it runs, or a library to load (`-r`).
 #[derive(Default)]
 pub(crate) struct RakeOptions {
     pub(crate) pieces: Vec<Arg>,
@@ -158,15 +166,17 @@ pub(crate) struct RakeOptions {
     pub(crate) variables: Vec<(String, Arg)>,
 }
 
-/// Read the options of rake in `args`. They are read as `OptionParser` reads
-/// them: a short one in a bundle (`-qe CODE`), taking the rest of its word,
-/// or the next word, as its value when it needs one (`e`, `p`, `E`, `I`,
-/// `R`, `r`); one that may have a value (`D`, `C`, `j`, `f`, `T`, `W`, and
-/// `--describe`, `--directory`, `--jobs`, `--job-stats`, `--rakefile`,
-/// `--tasks`, `--where`: those written `-f [FILE]`) takes the rest of its
-/// word, or the next word when that does not start with a dash, while
-/// `--trace=[OUT]` and `--backtrace=[OUT]` take only what follows an `=`; a
-/// long one is read by any start of its name only it has.
+/// Read the options of rake in `args`, as `OptionParser` reads them.
+///
+/// - A short one is read in a bundle (`-qe CODE`). When it needs a value
+///   (`e`, `p`, `E`, `I`, `R`, `r`), it takes the rest of its word, or the
+///   next word.
+/// - One that may have a value takes the rest of its word, or the next word
+///   when that does not start with a dash. These are `D`, `C`, `j`, `f`,
+///   `T`, `W`, and `--describe`, `--directory`, `--jobs`, `--job-stats`,
+///   `--rakefile`, `--tasks`, `--where`: those written `-f [FILE]`.
+/// - `--trace=[OUT]` and `--backtrace=[OUT]` take only what follows an `=`.
+/// - A long one is read by any start of its name only it has.
 pub(crate) fn rake_options(args: &[Arg]) -> RakeOptions {
     let mut reading = RakeReading {
         words: args.iter().peekable(),
@@ -327,14 +337,18 @@ impl RakeReading<'_> {
     }
 }
 
-/// `rake -e CODE` (`--execute`, and `-p`, `--execute-print`, `-E`,
-/// `--execute-continue`, with the code joined or after `=`) runs Ruby code,
-/// read as `ruby -e` reads it but never whole: rake loads its own libraries
-/// first, and `-E` goes on to the Rakefile. Any other rake line runs the
-/// workspace's Rakefile, its own business, and the files, folders and
-/// libraries its options name are judged by where they are (see
-/// [`rake_options`]). An option the guard cannot place, a word only known
-/// when it runs, and a library to load (`-r`) are code it does not read.
+/// What `rake` runs.
+///
+/// `rake -e CODE` runs Ruby code. Its kin are `--execute`, `-p`,
+/// `--execute-print`, `-E` and `--execute-continue`, with the code joined or
+/// after `=`. The code is read as `ruby -e` reads it, but never whole: rake
+/// loads its own libraries first, and `-E` goes on to the Rakefile.
+///
+/// Any other rake line runs the workspace's Rakefile, its own business. The
+/// files, folders and libraries its options name are judged by where they
+/// are (see [`rake_options`]). An option the guard cannot place, a word only
+/// known when it runs, and a library to load (`-r`) are code it does not
+/// read.
 pub(crate) fn rake(args: &[Arg]) -> Launch {
     let read = rake_options(args);
     if read.unplaced {

@@ -155,9 +155,11 @@ fn percent_decoded(path: &str) -> Option<String> {
     (!text.contains('\0')).then_some(text)
 }
 
-/// The database a name given to `sqlite3` or `duckdb` opens. `sqlite3` reads
-/// `file:` names as URIs, and `duckdb` opens `md:` and the like remotely; a
-/// name with a scheme is read from its path, or else is not the agent's own.
+/// The database a name given to `sqlite3` or `duckdb` opens.
+///
+/// `sqlite3` reads `file:` names as URIs, and `duckdb` opens `md:` and the
+/// like remotely. A name with a scheme is read from its path, or else is not
+/// the agent's own.
 pub(super) fn database(name: &str) -> Database {
     if name.is_empty() || name == ":memory:" {
         return Database::Memory;

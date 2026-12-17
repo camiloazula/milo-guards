@@ -158,11 +158,11 @@ pub(super) fn scutil_valued(text: &str) -> bool {
     matches!(text, "--get" | "-r" | "-w" | "-t")
 }
 
-/// Whether a `networksetup` option, as written, takes the next argument as
-/// its value: the `-get` options (but `-getcomputername` and
-/// `-getcurrentlocation`) read the setting of the service or port named
-/// next, as a few `-list` and `-show` options do. `systemsetup`'s `-get`
-/// options take none.
+/// Whether a `networksetup` option, as written, takes the next argument as its value.
+///
+/// The `-get` options read the setting of the service or port named next,
+/// but not `-getcomputername` and `-getcurrentlocation`. A few `-list` and
+/// `-show` options do the same. `systemsetup`'s `-get` options take none.
 pub(super) fn networksetup_valued(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     (lower.starts_with("-get")

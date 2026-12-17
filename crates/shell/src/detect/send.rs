@@ -1,13 +1,18 @@
-//! The rule about secrets leaving the machine: a key, a credential, an
-//! `.env` file or the environment sent to another machine, by an upload, a
-//! copy to a remote destination, or a pipeline that ends in a program that
-//! sends its input.
+//! The rule about secrets leaving the machine.
 //!
-//! A secret is a file the path model calls sensitive (`~/.ssh`, `~/.aws`),
-//! an `.env` or `.envrc` file or a shell's history anywhere, the whole
-//! environment, the GPG secret keys `gpg` exports, or a file the line wrote
-//! from one of them. Reading one on this machine is nothing; only sending it
-//! is.
+//! A secret leaves when it is sent to another machine: a key, a credential,
+//! an `.env` file or the environment. It is sent by an upload, a copy to a
+//! remote destination, or a pipeline that ends in a program that sends its
+//! input.
+//!
+//! A secret is one of these:
+//! - a file the path model calls sensitive (`~/.ssh`, `~/.aws`);
+//! - an `.env` or `.envrc` file or a shell's history, anywhere;
+//! - the whole environment;
+//! - the GPG secret keys `gpg` exports;
+//! - a file the line wrote from one of them.
+//!
+//! Reading one on this machine is nothing; only sending it is.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -49,12 +54,14 @@ const WORKSPACE: &str = "your workspace";
 /// with the code: `.env.example`.
 const TEMPLATES: [&str; 4] = ["example", "sample", "template", "dist"];
 
-/// The most times the line is followed again for the files it wrote from a
-/// secret through what a command prints (see [`Checker::trace`]): `k=$(cat
-/// a); echo "$k" > b` needs the line followed again once `a` is known to hold
-/// a secret. A copy, a link, an archive and a redirect of a file's contents
-/// are followed apart, to any depth, in each pass. A line that still writes
-/// a new one after this many passes is unreadable.
+/// The most times the line is followed again for files it wrote from a secret.
+///
+/// These files are written through what a command prints (see
+/// [`Checker::trace`]). `k=$(cat a); echo "$k" > b` needs the line followed
+/// again once `a` is known to hold a secret. A copy, a link, an archive and a
+/// redirect of a file's contents are followed apart, to any depth, in each
+/// pass. A line that still writes a new one after this many passes is
+/// unreadable.
 const MAX_PASSES: usize = 4;
 
 /// The most names one `curl -T` value is expanded into by curl's own `{a,b}`
@@ -70,9 +77,10 @@ const LOST: &str = "a path only known when it runs";
 struct Hit {
     words: Cow<'static, str>,
     target: String,
-    /// The argument of the line that names it, told by where it is in
-    /// memory while the argument is there to be told (see
-    /// [`Checker::add_from`]); none when no argument of the line does, or
+    /// The argument of the line that names it, told by where it is in memory.
+    ///
+    /// It is told while the argument is there to be told (see
+    /// [`Checker::add_from`]). None when no argument of the line names it, or
     /// the one that does is a copy made to judge it.
     from: Option<Owned>,
 }
@@ -187,12 +195,13 @@ impl Flow {
 }
 
 impl Checker<'_> {
-    /// Follow every secret the line reads: which units read one, and which
-    /// are handed one. A file the line writes from a secret holds it too:
-    /// what it copies, links or packs from one is found from the copies the
-    /// line makes, to any depth, and the line is followed again with the
-    /// files it wrote from what a command printed, until no new one is
-    /// written. Past [`MAX_PASSES`] the flow is marked unfollowed.
+    /// Follow every secret the line reads, to the units that read or are handed one.
+    ///
+    /// A file the line writes from a secret holds it too. What it copies,
+    /// links or packs from one is found from the copies the line makes, to
+    /// any depth. The line is followed again with the files it wrote from what
+    /// a command printed, until no new one is written. Past [`MAX_PASSES`]
+    /// the flow is marked unfollowed.
     pub(super) fn trace(&self) -> Flow {
         if !self.can_send() {
             return Flow::default();
@@ -276,9 +285,9 @@ impl Checker<'_> {
         }
         self.say_flow_limits();
         // A call of a function or an alias sends what it is given when its
-        // body sends. (A use of an alias with words of its own is followed
-        // by the command it runs, the alias's last command with the words
-        // after its own, which is judged as such.)
+        // body sends. A use of an alias with words of its own is followed by
+        // the command it runs: the alias's last command with the words after
+        // its own, which is judged as such.
         self.call(at);
         // A file named under a folder only known when it runs is sent by
         // its name (`curl -T "$PWD/.env"`).
@@ -385,11 +394,13 @@ impl Checker<'_> {
         }
     }
 
-    /// A call of a function or an alias whose body sends (see
-    /// [`Self::follow_calls`]): a secret it names in its words (`f .env`,
-    /// which the body reads as `$1`), is handed by a substitution or a
-    /// variable, is piped (`cat .env | f`) or has redirected onto its input
-    /// (`f < .env`) may leave.
+    /// A call of a function or an alias whose body sends (see [`Self::follow_calls`]).
+    ///
+    /// A secret may leave when the call:
+    /// - names it in its words (`f .env`, which the body reads as `$1`);
+    /// - is handed it by a substitution or a variable;
+    /// - has it piped in (`cat .env | f`);
+    /// - has it redirected onto its input (`f < .env`).
     fn call(&mut self, at: usize) {
         let Some(call) = self.flow.calls.get(&at).filter(|call| call.sends) else {
             return;

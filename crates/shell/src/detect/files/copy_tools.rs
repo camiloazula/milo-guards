@@ -6,14 +6,20 @@ use crate::unit::{has_flag, operands, Arg, Unit};
 use crate::Shell;
 
 /// An rsync `host:path` operand, which is not on this machine.
-/// What a copy that may come from another machine lands as on this one:
-/// the names of its sources as the file system reads them (a remote one's
-/// path, without its host or bucket), the destination, and whether it goes
-/// down into folders. `scp` and `sftp` take `host:path`, `rclone` a
-/// remote's `name:path` (`copy`, `copyto`, `sync`, `move`, `moveto`,
-/// `copyurl`), and `aws s3`, `gsutil` and `gcloud storage` a `s3://` or
-/// `gs://` URL (`cp`, `mv`, `sync`, `rsync`). `None` when the destination is
-/// on another machine (a send, the send rule's) or not given.
+/// What a copy that may come from another machine lands as on this one.
+///
+/// It holds the names of its sources as the file system reads them: a
+/// remote one's path, without its host or bucket. It also holds the
+/// destination, and whether it goes down into folders.
+///
+/// - `scp` and `sftp` take `host:path`.
+/// - `rclone` takes a remote's `name:path` (`copy`, `copyto`, `sync`,
+///   `move`, `moveto`, `copyurl`).
+/// - `aws s3`, `gsutil` and `gcloud storage` take a `s3://` or `gs://` URL
+///   (`cp`, `mv`, `sync`, `rsync`).
+///
+/// `None` when the destination is on another machine (a send, the send
+/// rule's) or not given.
 pub(super) struct Fetched {
     pub(super) sources: Vec<Arg>,
     /// Where it lands: the last operand, or, when an option the guard does
@@ -548,11 +554,12 @@ pub(crate) fn remote(arg: &Arg) -> bool {
     })
 }
 
-/// The name each source lands as inside a folder it is copied into: its last
-/// part. A source that is not known, what a pipeline hands on, or what `find`
-/// found (`-exec cp {} dest \;`) lands as a name that could be anything (`*`),
-/// and `.` or `..` (the contents of a folder), `~` and the root have no name
-/// of their own the line shows: each is [`CONTENTS`].
+/// The name each source lands as inside a folder it is copied into: its last part.
+///
+/// Some sources land as a name that could be anything (`*`): one that is not
+/// known, what a pipeline hands on, or what `find` found (`-exec cp {} dest
+/// \;`). Others have no name of their own the line shows, and each is
+/// [`CONTENTS`]: `.` or `..` (the contents of a folder), `~` and the root.
 pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
     let shell = unit.shell;
     let found = unit.wrappers.iter().any(|wrapper| wrapper == "find");

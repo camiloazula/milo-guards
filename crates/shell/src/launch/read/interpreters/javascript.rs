@@ -11,13 +11,15 @@ use crate::located::Source;
 use crate::unit::{Arg, Reads, Unit};
 use crate::{inline_code, Shell};
 
-/// The options of `bun` before its subcommand that take the next argument:
-/// the ones `bun --help` lists as `--option=<val>` that bun also gives the
-/// next word as their value. `-c` and `--config` and `--inspect` are left
-/// out, their value only follows `=` (`bun -c rimraf a` runs `rimraf`).
+/// The options of `bun` before its subcommand that take the next argument.
 ///
-/// This is the guard's reading of the options, and bun's own is different:
-/// bun takes the first word that does not start with a dash as its
+/// They are the ones `bun --help` lists as `--option=<val>` that bun also
+/// gives the next word as their value. `-c`, `--config` and `--inspect` are
+/// left out, since their value only follows `=` (`bun -c rimraf a` runs
+/// `rimraf`).
+///
+/// This is the guard's reading of the options, and bun's own is different.
+/// Bun takes the first word that does not start with a dash as its
 /// subcommand, before any option reads its value (`bun -F x echo` runs
 /// `bunx echo`). [`bun_launch`] judges that subcommand as well.
 pub(crate) const BUN_VALUES: [&str; 44] = [
@@ -114,12 +116,14 @@ pub(crate) fn after_run<'a>(key: &str, args: &'a [Arg]) -> &'a [Arg] {
     }
 }
 
-/// Whether a short word before bun's subcommand carries inline code: `-e`
-/// or `-p` with the code next or attached (`-e'code'`), also in a bundle of
-/// short options (`-pe`, `-bp`). A short option that takes a value ends the
-/// bundle: the rest of the word is its value (`-dNODE_ENV=x`, and `-ce` takes
-/// `e` as the config file: `-c` and `--config` stand out of [`BUN_VALUES`]
-/// because bun finds its subcommand before it reads a value).
+/// Whether a short word before bun's subcommand carries inline code.
+///
+/// It does with `-e` or `-p` with the code next or attached (`-e'code'`),
+/// also in a bundle of short options (`-pe`, `-bp`). A short option that
+/// takes a value ends the bundle: the rest of the word is its value
+/// (`-dNODE_ENV=x`). So `-ce` takes `e` as the config file. `-c` and
+/// `--config` stand out of [`BUN_VALUES`] because bun finds its subcommand
+/// before it reads a value.
 pub(super) fn bun_inline(text: &str) -> bool {
     let Some(bundle) = text
         .strip_prefix('-')
@@ -137,11 +141,14 @@ pub(super) fn bun_inline(text: &str) -> bool {
     false
 }
 
-/// `bun`: `-e`, `--eval`, `-p` and `--print` before the subcommand run code
-/// given inline (also in a bundle, `-pe`, or with the code attached,
-/// `-e'code'`), as does `bun repl` and a script read from its input
-/// (`bun run -`); `bun x` is a package runner; `bun exec` runs its
-/// arguments as a shell script; a file or a subcommand is its own business.
+/// What `bun` launches.
+///
+/// - `-e`, `--eval`, `-p` and `--print` before the subcommand run code given
+///   inline, also in a bundle (`-pe`) or with the code attached (`-e'code'`).
+/// - `bun repl` and a script read from its input (`bun run -`) run code too.
+/// - `bun x` is a package runner.
+/// - `bun exec` runs its arguments as a shell script.
+/// - A file or a subcommand is its own business.
 pub(crate) fn bun(unit: &Unit, input: bool) -> Launch {
     let evals = unit.args.iter().filter_map(Arg::known).any(bun_evals);
     // `bun run -e CODE` is `bun -e CODE`: the code is read without the
@@ -168,11 +175,12 @@ pub(crate) fn bun(unit: &Unit, input: bool) -> Launch {
     only_runs(unit, evals || input, launch)
 }
 
-/// A `bun` or `deno` line that reads inline code (`bun -e CODE`, `deno eval
-/// CODE`) runs the code the guard reads, as it does for node and python;
-/// when the arguments do not say where the code is, the line reads its
-/// input as it did. `args` are the line's, with the code where `key` reads
-/// it.
+/// A `bun` or `deno` line that reads inline code runs the code the guard reads.
+///
+/// This holds for `bun -e CODE` and `deno eval CODE`, as it does for node and
+/// python. When the arguments do not say where the code is, the line reads
+/// its input as it did. `args` are the line's, with the code where `key`
+/// reads it.
 pub(super) fn with_code(key: &str, args: &[Arg], launch: Launch) -> Launch {
     match (&launch, inline_code::code(key, args)) {
         (Launch::Reads(Reads::Interpreter), Some(code)) => {
@@ -182,9 +190,11 @@ pub(super) fn with_code(key: &str, args: &[Arg], launch: Launch) -> Launch {
     }
 }
 
-/// The REPL of `bun repl`, `deno repl` and a bare `deno`: it reads its input
-/// under a POSIX shell, and under cmd and PowerShell only when it is handed
-/// one (`input`): something piped into it or a file redirected onto it.
+/// The REPL of `bun repl`, `deno repl` and a bare `deno`.
+///
+/// It reads its input under a POSIX shell. Under cmd and PowerShell it does
+/// only when it is handed one (`input`): something piped into it or a file
+/// redirected onto it.
 pub(super) fn repl(unit: &Unit, input: bool) -> Launch {
     if unit.shell == Shell::Posix || input {
         Launch::Reads(Reads::Interpreter)
@@ -193,14 +203,16 @@ pub(super) fn repl(unit: &Unit, input: bool) -> Launch {
     }
 }
 
-/// A line for cmd reads what `bun` and `deno` start (a package runner, a
+/// What `bun` and `deno` start, as a line for cmd reads it.
+///
+/// cmd reads what they start as the other shells do: a package runner, a
 /// delete tool, an npm specifier, `bun run name`, the shell script of `bun
-/// exec`) as the other shells do. A script read from the input is read only
-/// when the program is handed one, as for any interpreter in cmd: `reads` is
-/// whether it is (something piped into it, a file redirected onto it), or
-/// whether the line carries a flag that runs inline code: when the code
-/// itself cannot be told (a module the options load, a subcommand in
-/// between), the line still runs code the guard does not read, and stays
+/// exec`. A script read from the input is read only when the program is
+/// handed one, as for any interpreter in cmd. `reads` is whether it is
+/// handed one (something piped into it, a file redirected onto it). It is
+/// also true when the line carries a flag that runs inline code. When the
+/// code itself cannot be told (a module the options load, a subcommand in
+/// between), the line still runs code the guard does not read. It stays
 /// `unknown` in cmd as it is in the others. Inline code is not read in cmd.
 pub(super) fn only_runs(unit: &Unit, reads: bool, launch: Launch) -> Launch {
     match launch {
@@ -337,12 +349,16 @@ pub(super) fn is_file(arg: &Arg, shell: Shell) -> bool {
     })
 }
 
-/// `deno`: `deno eval` and `deno repl` run code given inline or read from
-/// the input, as does `deno` alone and a script read from its input
-/// (`deno run -`); `deno run npm:pkg` runs the package's program, and so do
-/// `deno watch` (which is `run --hmr`) and `deno` with no subcommand (its
-/// default is `run`: `deno npm:pkg`); `deno x` is a package runner; a file or
-/// another subcommand is its own business.
+/// What `deno` launches.
+///
+/// - `deno eval` and `deno repl` run code given inline or read from the
+///   input. So do `deno` alone and a script read from its input
+///   (`deno run -`).
+/// - `deno run npm:pkg` runs the package's program. So do `deno watch`,
+///   which is `run --hmr`, and `deno` with no subcommand, whose default is
+///   `run` (`deno npm:pkg`).
+/// - `deno x` is a package runner.
+/// - A file or another subcommand is its own business.
 pub(crate) fn deno(unit: &Unit, input: bool) -> Launch {
     only_runs(
         unit,
@@ -456,12 +472,15 @@ pub(super) fn deno_modules(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
-/// What deno's options in `args` load before the script, when that is code
-/// the line does not show: a module `--preload` (`--import`, `--require`)
-/// or `--eval-file` names that deno fetches (`https:`, `jsr:`), or an import
-/// map it fetches, which may point any import anywhere, is a download; a
-/// `data:` URL is code the guard does not read; a module only known when it
-/// runs is not read. Read up to a `--`.
+/// What deno's options load before the script, when the line does not show it.
+///
+/// The options in `args` are read up to a `--`:
+/// - a module that `--preload` (`--import`, `--require`) or `--eval-file`
+///   names and deno fetches (`https:`, `jsr:`) is a download;
+/// - an import map it fetches, which may point any import anywhere, is a
+///   download too;
+/// - a `data:` URL is code the guard does not read;
+/// - a module only known when it runs is not read.
 pub(super) fn deno_loads(args: &[Arg]) -> Option<Launch> {
     const LOADS: [&str; 5] = [
         "--preload",
@@ -508,10 +527,14 @@ pub(super) fn deno_loads(args: &[Arg]) -> Option<Launch> {
 /// The options of `deno task` that take the next word.
 pub(super) const DENO_TASK_VALUES: [&str; 5] = ["--cwd", "-c", "--config", "-f", "--filter"];
 
-/// What `deno run` does with the script at `at`: its input is read as code,
-/// an npm specifier is a package whose program runs, a script it fetches
-/// from the network (`https:`, `http:`, a `jsr:` package) is a download, a
-/// script only known when it runs is not read, a file is its own business.
+/// What `deno run` does with the script at `at`.
+///
+/// - Its input is read as code.
+/// - An npm specifier is a package whose program runs.
+/// - A script it fetches from the network (`https:`, `http:`, a `jsr:`
+///   package) is a download.
+/// - A script only known when it runs is not read.
+/// - A file is its own business.
 pub(super) fn deno_target(unit: &Unit, at: usize) -> Launch {
     let arg = &unit.args[at];
     match arg.known() {

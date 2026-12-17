@@ -247,10 +247,10 @@ impl<'a> Call<'a> {
             // does not show, and so may `load` named as a value.
             "load" if called || (named && self.free) => reading.unseen = true,
             // A module may write files or run programs from what the script
-            // builds, which is not read (`child_process`, `fs`, `vm`): only
-            // the few that cannot are read past, and a module only known
-            // when it runs may be any. `require` or `import` named but not
-            // called may load any module.
+            // builds, which is not read (`child_process`, `fs`, `vm`). Only
+            // the few that cannot are read past. A module only known when it
+            // runs may be any. A `require` or `import` named but not called
+            // may load any module.
             "require" | "import" if named => match script.literals(args) {
                 Some(names) if called && names.iter().all(|name| is_harmless_module(name)) => {}
                 _ => reading.program = true,
@@ -302,12 +302,15 @@ fn is_harmless_module(name: &str) -> bool {
     )
 }
 
-/// Whether a script that names `name`, called or not, may reach the files
-/// and programs of the machine in a way the reader does not follow: Node's
-/// `process` (`process.binding`, `process.dlopen`), code run from text
-/// (`eval`, `Function`, a `constructor`), the global object (`globalThis`,
-/// `global`), and the legacy shell's file functions (`removeFile`,
-/// `copyFile`, `writeFile`, `mkdir`, `cd`, `resetDbpath`, `copyDbpath`).
+/// Whether a script that names `name` may reach the machine in a way not followed.
+///
+/// The name counts whether it is called or not. It may reach the files and
+/// programs of the machine in a way the reader does not follow:
+/// - Node's `process` (`process.binding`, `process.dlopen`);
+/// - code run from text (`eval`, `Function`, a `constructor`);
+/// - the global object (`globalThis`, `global`);
+/// - the legacy shell's file functions (`removeFile`, `copyFile`,
+///   `writeFile`, `mkdir`, `cd`, `resetDbpath`, `copyDbpath`).
 fn reaches_machine(name: &str) -> bool {
     matches!(
         name,
@@ -539,10 +542,12 @@ impl Script {
             .is_some_and(|filter| self.picks(filter))
     }
 
-    /// Whether the key `delete` at `at` names the `delete` command, not a
-    /// field: its object is what `runCommand` or `adminCommand` is given, or,
-    /// in an object no other call is given, it is the first key, as a
-    /// command's name is, and its value can be a collection's name.
+    /// Whether the key `delete` at `at` names the `delete` command, not a field.
+    ///
+    /// It does when its object is what `runCommand` or `adminCommand` is
+    /// given. It also does in an object no other call is given, when it is
+    /// the first key, as a command's name is, and its value can be a
+    /// collection's name.
     fn is_command(&self, at: usize) -> bool {
         let Some(open) = self.parent.get(at).copied().flatten() else {
             return false;

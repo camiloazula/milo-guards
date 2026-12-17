@@ -117,13 +117,15 @@ pub(super) fn or_else<'a>(said: Say<'a>, next: impl FnOnce() -> Say<'a>) -> Say<
     }
 }
 
-/// terragrunt: terraform's commands, also run over every module (`run-all
-/// destroy`, `run --all -- state rm x`, the old `destroy-all`). `run-all`,
-/// `run` and `exec` come before the command, which is read like terraform
-/// reads it: terragrunt's own word, or else the first word after a `--`,
-/// which is handed to terraform (or to the program `exec` runs). A
-/// `-destroy` given to terragrunt counts for the `apply` it runs, and
-/// terraform gets terragrunt's own arguments and its environment.
+/// terragrunt: terraform's commands, also run over every module.
+///
+/// Examples are `run-all destroy`, `run --all -- state rm x` and the old
+/// `destroy-all`. `run-all`, `run` and `exec` come before the command. The
+/// command is read like terraform reads it: terragrunt's own word, or else
+/// the first word after a `--`, which is handed to terraform (or to the
+/// program `exec` runs). A `-destroy` given to terragrunt counts for the
+/// `apply` it runs. terraform gets terragrunt's own arguments and its
+/// environment.
 pub(super) fn terragrunt<'a>(args: &'a [Arg], unit: &Unit) -> Say<'a> {
     let (own, passed) = match walk(args, TERRAGRUNT_VALUES).1 {
         Some(at) => (

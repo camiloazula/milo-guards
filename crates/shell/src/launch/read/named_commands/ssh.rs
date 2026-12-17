@@ -18,11 +18,16 @@ pub(super) fn ssh_valued(key: &str) -> &'static str {
     }
 }
 
-/// The words of OpenSSH's programs (and `sshfs`) that are read as their own
-/// options, each stretch of them apart: those of `ssh` are read before the
-/// host and then again after it, up to the command (`ssh -- host -F f` reads
-/// `-F f` afresh, as `ssh host -F f` does), those of `sshfs` anywhere, and
-/// the others' before their operands. `None` for any other program.
+/// The words of OpenSSH's programs and `sshfs` read as their own options, by stretch.
+///
+/// Each stretch of them is read apart:
+/// - those of `ssh` are read before the host, and then again after it, up
+///   to the command (`ssh -- host -F f` reads `-F f` afresh, as `ssh host
+///   -F f` does);
+/// - those of `sshfs` anywhere;
+/// - the others' before their operands.
+///
+/// `None` for any other program.
 pub(super) fn ssh_stretches<'a>(key: &str, args: &'a [Arg]) -> Option<Vec<&'a [Arg]>> {
     let valued = ssh_valued(key);
     match key {
@@ -41,9 +46,11 @@ pub(super) fn ssh_stretches<'a>(key: &str, args: &'a [Arg]) -> Option<Vec<&'a [A
     }
 }
 
-/// The place after the options OpenSSH's programs read as `getopt` does, where a word only known when it
-/// runs that starts as an option (`-F$X`, `-oInclude="$X"`) is an option,
-/// whose value is attached to it, not the host or an operand.
+/// The place after the options OpenSSH's programs read as `getopt` does.
+///
+/// There a word only known when it runs that starts as an option (`-F$X`,
+/// `-oInclude="$X"`) is an option, whose value is attached to it. It is not
+/// the host or an operand.
 pub(super) fn after_ssh_options(args: &[Arg], valued: &str) -> Option<usize> {
     // Whether the word is the value of the option before it.
     let mut value = false;

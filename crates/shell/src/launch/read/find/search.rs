@@ -43,12 +43,14 @@ const MAX_NESTING: usize = 64;
 /// is not read.
 const MAX_PATTERN_BYTES: usize = 4096;
 
-/// The most work the tests that depend on the folder searched may take, in
-/// the steps [`glob::path_reach_work`] counts: for each distinct folder, each
-/// way the search spells its `.git` and each path pattern, the pattern's
-/// tokens times the names it is asked of, and [`NODE_WORK`] for each node of
-/// the expression, which is walked again for each folder. Past it the
-/// expression is not read. It keeps the worst line to tens of milliseconds.
+/// The most work the tests that depend on the folder searched may take.
+///
+/// Work is counted in the steps [`glob::path_reach_work`] counts. For each
+/// distinct folder, each way the search spells its `.git` and each path
+/// pattern, it is the pattern's tokens times the names it is asked of. Each
+/// node of the expression adds [`NODE_WORK`], as it is walked again for
+/// each folder. Past this, the expression is not read. It keeps the worst
+/// line to tens of milliseconds.
 const MAX_PATH_WORK: usize = 1 << 23;
 
 /// The work of walking one node of the expression for one place, in the steps
@@ -289,12 +291,13 @@ impl Search {
             .collect()
     }
 
-    /// Whether the search may act on a file named `name` at any depth below
-    /// a folder it searches, whatever its path and kind: only its name tests
+    /// Whether the search may act on a file named `name` below a folder it searches.
+    ///
+    /// That is at any depth, whatever its path and kind. Only its name tests
     /// can say it does not. The file may be stored with its name in any case,
-    /// as a file system that ignores case finds it (see [`named_answer`]),
-    /// and a name that is not ASCII may be stored in another form, so only
-    /// an ASCII one is read.
+    /// as a file system that ignores case finds it (see [`named_answer`]). A
+    /// name that is not ASCII may be stored in another form, so only an ASCII
+    /// one is read.
     pub(super) fn may_act_on_named(&self, name: &str) -> bool {
         if self.whole || !name.is_ascii() {
             return true;
@@ -524,13 +527,15 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
     }
 }
 
-/// The answer of a name test for a file known by its name alone, which a
-/// file system that ignores case may store in any case. `-iname` compares
-/// without case, as `find` does, and is sure when it is read exactly. `-name`
-/// compares with case: it may match when it takes some case of each of the
-/// name's characters ([`glob::matches_in_any_case`]: `[!R]ules.md` takes
-/// `rules.md`), and is never sure, since the file may be stored in a case it
-/// does not take (`! -name RULES.MD` may delete `rules.md`).
+/// The answer of a name test for a file known by its name alone.
+///
+/// A file system that ignores case may store the file in any case. The
+/// `-iname` test compares without case, as `find` does, and is sure when it
+/// is read exactly. The `-name` test compares with case. It may match when
+/// it takes some case of each of the name's characters
+/// ([`glob::matches_in_any_case`]: `[!R]ules.md` takes `rules.md`). It is
+/// never sure, since the file may be stored in a case it does not take
+/// (`! -name RULES.MD` may delete `rules.md`).
 fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     if fold {
         matching(raw, read, name, true)
@@ -858,11 +863,13 @@ impl Parser<'_> {
     }
 }
 
-/// A test of a name (`-name`, `-iname`, and `-lname`, `-ilname`, read alike,
-/// since a link may be named anything): for `.git`, whether the pattern
-/// matches its name; for an entry inside it, whether it can match one of the
-/// names `.git` holds. `tested` says whether it tests what a link points to,
-/// which a file asked about by its name alone may be.
+/// A test of a name: `-name`, `-iname`, and `-lname`, `-ilname`, read alike.
+///
+/// The link tests are read alike, since a link may be named anything. For
+/// `.git`, the test says whether the pattern matches its name. For an entry
+/// inside it, it says whether it can match one of the names `.git` holds.
+/// `tested` says whether it tests what a link points to, which a file asked
+/// about by its name alone may be.
 fn name_test(raw: &str, fold: bool, tested: Tested) -> Node {
     let Some(read) = fnmatch(raw) else {
         return Node::Fixed([Tri::Maybe; PLACES]);

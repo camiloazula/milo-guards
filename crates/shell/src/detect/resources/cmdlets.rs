@@ -7,56 +7,58 @@ use super::cmdlet_tables::{
 };
 use crate::unit::{Arg, Flagged, Unit};
 
-/// What a cmdlet of a cloud's PowerShell modules destroys, by its name (the
-/// key: lower case, without a module's qualifier) and, for a stop, its
-/// `-Terminate` switch: the reason a prompt shows, and whether the cmdlet
-/// is sure to destroy, may, or does not. A cmdlet is a cloud's when its noun
-/// starts with one of the cloud's prefixes (see [`cloud_of`]), and it
-/// destroys by its verb:
+/// What a cmdlet of a cloud's PowerShell modules destroys.
+///
+/// The cmdlet is found by its name and, for a stop, its `-Terminate` switch.
+/// The name is the key: lower case, without a module's qualifier. The answer
+/// is the reason a prompt shows, and whether the cmdlet is sure to destroy,
+/// may, or does not. A cmdlet is a cloud's when its noun starts with one of
+/// the cloud's prefixes (see [`cloud_of`]). It destroys by its verb:
 ///
 /// - `Remove-`, in every cloud: `Remove-AzVM`, `Remove-AzureRmResourceGroup`,
 ///   `Remove-EC2Instance`, `Remove-S3Bucket`, `Remove-GcsBucket`,
 ///   `Remove-GkeCluster` and `Remove-MgUser` delete what they name.
 /// - `Clear-` and `Reset-` of Azure, Google Cloud, Microsoft Entra and
-///   Microsoft 365: they wipe what a resource holds or set it back
-///   (`Clear-AzRedisCache` flushes a cache, `Reset-AzRedisCache` reboots it
-///   and may lose its data, `Reset-GcSqlSslConfig` deletes an instance's
-///   client certificates, `Clear-MgDeviceManagementManagedDevice` wipes a
-///   device), but for the nouns of those modules that only set a setting
-///   back, flush a cache of responses, reset a counter or reboot a gateway
+///   Microsoft 365. They wipe what a resource holds or set it back. For
+///   example, `Clear-AzRedisCache` flushes a cache, and `Reset-AzRedisCache`
+///   reboots it and may lose its data. Also, `Reset-GcSqlSslConfig` deletes
+///   an instance's client certificates, and
+///   `Clear-MgDeviceManagementManagedDevice` wipes a device. The exceptions
+///   are the nouns of those modules that only set a setting back, flush a
+///   cache of responses, reset a counter or reboot a gateway
 ///   ([`AZURE_KEEPS`], [`ENTRA_KEEPS`]). A noun of such a prefix that no list
 ///   names stays read as one that wipes.
-/// - `Clear-` and `Reset-` of AWS, by the whole noun: the AWS prefixes are
+/// - `Clear-` and `Reset-` of AWS, by the whole noun. The AWS prefixes are
 ///   short, so other modules' nouns start like them (`Clear-SPLogLevel`, of
-///   the `SharePoint` module, like `SP`), and AWS's own `Reset-` cmdlets
-///   mostly set one attribute back (`Reset-EC2ImageAttribute`). Only the
-///   cmdlets of [`AWS_DESTROYS`] destroy (`Clear-SQSQueue` purges a queue,
+///   the `SharePoint` module, like `SP`). AWS's own `Reset-` cmdlets mostly
+///   set one attribute back (`Reset-EC2ImageAttribute`). Only the cmdlets of
+///   [`AWS_DESTROYS`] destroy (`Clear-SQSQueue` purges a queue,
 ///   `Reset-RDSDBParameterGroup` sets a database's parameters back).
-/// - `Unregister-`, for AWS and Azure: AWS names its deregister and
+/// - `Unregister-`, for AWS and Azure. AWS names its deregister and
 ///   disassociate verbs so (`Unregister-EC2Image` deregisters an image,
-///   `Unregister-ELB2Target` takes targets off a load balancer), and Azure's
-///   take a provider or a server off a subscription. Google Cloud's and
-///   Microsoft Graph's modules have no `Unregister-` cmdlet.
+///   `Unregister-ELB2Target` takes targets off a load balancer). Azure's take
+///   a provider or a server off a subscription. Google Cloud's and Microsoft
+///   Graph's modules have no `Unregister-` cmdlet.
 /// - `Disable-` of a key or a backup, in every cloud: a noun that ends in
 ///   `key` or `keys`, or names a backup or a retention (`Disable-KMSKey`,
 ///   `Disable-AzRecoveryServicesBackupProtection`,
 ///   `Disable-AzStorageDeleteRetentionPolicy`). Other `Disable-` cmdlets
 ///   (`Disable-KMSKeyRotation`) are left to the rules that read them.
-/// - For AWS, `Stop-EC2Instance` with `-Terminate` (see [`terminates`]), or on
-///   a line that sets `$PSDefaultParameterValues` (`defaults`, see
-///   [`PowerShellState::sets_defaults`]), which may give it the switch; and
-///   the cmdlets of [`AWS_DESTROYS`] of other verbs: the `Stop-` cmdlets AWS's terminate
-///   operations are named, `Close-ORGAccount`, the deletes AWS names with
-///   another verb, and `Request-KMSKeyDeletion`, which schedules a key's
-///   deletion.
+/// - For AWS, `Stop-EC2Instance` with `-Terminate` (see [`terminates`]). It
+///   counts too on a line that sets `$PSDefaultParameterValues` (`defaults`,
+///   see [`PowerShellState::sets_defaults`]), which may give it the switch.
+/// - For AWS, the cmdlets of [`AWS_DESTROYS`] of other verbs: the `Stop-`
+///   cmdlets AWS's terminate operations are named, `Close-ORGAccount`, the
+///   deletes AWS names with another verb, and `Request-KMSKeyDeletion`,
+///   which schedules a key's deletion.
 /// - Exchange's mobile devices ([`EXCHANGE_DEVICES`]), in Exchange and
-///   Microsoft 365: `Clear-` wipes the phone (`Clear-ActiveSyncDevice`,
-///   `Clear-MobileDevice`), and `Remove-` takes the device, or a rule for
+///   Microsoft 365. `Clear-` wipes the phone (`Clear-ActiveSyncDevice`,
+///   `Clear-MobileDevice`). `Remove-` takes the device, or a rule for
 ///   devices, off the organization.
 ///
-/// The guard cannot tell a scratch resource from one that matters, so each
-/// destroys whatever its other parameters (`-WhatIf` among them: a quoted
-/// `'-WhatIf'` is a value, and the guard reads both as the same word). A
+/// The guard cannot tell a scratch resource from one that matters. So each
+/// destroys whatever its other parameters, `-WhatIf` among them. A quoted
+/// `'-WhatIf'` is a value, and the guard reads both as the same word. A
 /// program whose name has an extension is no cmdlet (see [`has_extension`]).
 pub(super) fn cloud_cmdlet(
     key: &str,
@@ -119,19 +121,22 @@ pub(super) fn cloud_cmdlet(
     Some((Flagged::Written, reason))
 }
 
-/// The cloud whose modules a cmdlet's noun is of (the key's part after the
-/// verb's dash), and what is left of the noun after the cloud's prefix:
-/// `Az` (with `AzureRM`, `Azure` and `AzureAD`) for Azure; every service
-/// prefix of the AWS Tools ([`AWS_PREFIXES`], the longest that starts it)
-/// for AWS; `Gc`, `Gke` and `Bq` for Google Cloud; `Mg`, `Entra` and `Msol`
-/// for Microsoft Entra and Microsoft 365. A prefix with nothing after it
-/// names no cmdlet of the cloud.
+/// The cloud a cmdlet's noun is of, and what is left after the cloud's prefix.
+///
+/// The noun is the key's part after the verb's dash. The prefixes are:
+/// - `Az` (with `AzureRM`, `Azure` and `AzureAD`) for Azure;
+/// - every service prefix of the AWS Tools ([`AWS_PREFIXES`], the longest
+///   that starts it) for AWS;
+/// - `Gc`, `Gke` and `Bq` for Google Cloud;
+/// - `Mg`, `Entra` and `Msol` for Microsoft Entra and Microsoft 365.
+///
+/// A prefix with nothing after it names no cmdlet of the cloud.
 ///
 /// PowerShell reads a cmdlet's name in any case, so the prefix is read in
-/// lower case too, and a noun of another module that starts like one
-/// (`Remove-SmbShare`, `Remove-LocalUser`, `Clear-Content`,
-/// `Unregister-ScheduledTask`) is told apart by [`NOT_CLOUD_NOUNS`], unless
-/// a longer AWS prefix starts it too (`Remove-SecurityIRResourceTag` against
+/// lower case too. A noun of another module that starts like one is told
+/// apart by [`NOT_CLOUD_NOUNS`] (`Remove-SmbShare`, `Remove-LocalUser`,
+/// `Clear-Content`, `Unregister-ScheduledTask`). That holds unless a longer
+/// AWS prefix starts it too (`Remove-SecurityIRResourceTag` against
 /// `secur`). The cmdlets that only change the module's own settings on this
 /// machine (`Remove-AzContext`, `Clear-AzDefault`) are of no cloud.
 fn cloud_of(noun: &str) -> Option<(Cloud, &str)> {
@@ -189,17 +194,23 @@ fn keeps(rest: &str) -> bool {
         || rest.contains("retention")
 }
 
-/// Whether `Stop-EC2Instance` terminates: its `-Terminate` switch, by any
-/// prefix of its name in any case (`-Term`; none of the cmdlet's other
-/// parameters starts with a `t`), is written, or may be; and whether the
-/// switch is named at all, which a default parameter value for it then does
-/// not change. A value bound with a colon says which: `$false` or `0` is
-/// off, `$true` or `1` on, and one only known when it runs may be either. A
-/// splat (`@p`) may hold the switch. A variable given as an argument
-/// (`-InstanceId $id`) cannot: its value is a value whatever it holds. Of
-/// what the line does not write for the cmdlet, PowerShell binds a default
-/// parameter value, which the caller reads (see [`cloud_cmdlet`]), and the
-/// properties of the objects piped to it, which the guard does not read.
+/// Whether `Stop-EC2Instance` terminates, and whether its switch is named.
+///
+/// It terminates when its `-Terminate` switch is written, or may be. The
+/// switch is read by any prefix of its name in any case (`-Term`). None of
+/// the cmdlet's other parameters starts with a `t`. The second answer is
+/// whether the switch is named at all, which a default parameter value for
+/// it then does not change.
+///
+/// A value bound with a colon says which: `$false` or `0` is off, `$true` or
+/// `1` on, and one only known when it runs may be either. A splat (`@p`) may
+/// hold the switch. A variable given as an argument (`-InstanceId $id`)
+/// cannot: its value is a value whatever it holds.
+///
+/// PowerShell also binds what the line does not write for the cmdlet. It
+/// binds a default parameter value, which the caller reads (see
+/// [`cloud_cmdlet`]). It also binds the properties of the objects piped to
+/// it, which the guard does not read.
 fn terminates(args: &[Arg]) -> (Flagged, bool) {
     let mut unread = crate::detect::files::splatted(args);
     let mut named = false;

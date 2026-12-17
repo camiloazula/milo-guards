@@ -1,15 +1,19 @@
-//! The rule about compressors: `gzip x` writes `x.gz` and deletes `x`, so a
-//! compressor run on a file deletes that file and writes the one it makes,
-//! and both are judged where they land, as `rm` judges what it deletes and
-//! any write what it writes. `-c` (`--stdout`) writes to the screen and
-//! deletes nothing, `-k` (`--keep`) keeps the file, and `zstd`, `lz4`,
-//! `lzop` and `brotli` keep it unless told not to (`--rm`). Decompressing
-//! (`-d`, `gunzip`) deletes `x.gz` and writes `x`. The last mode given wins
-//! (`xz -t -z x` compresses), and a file `-o` names is written whatever
-//! else the line says, even with no file given (`zstd -o x < y`). Each
-//! program's own ways are in its [`Spec`]: `pixz` ignores `-c`, `bzip3`
-//! keeps the file and writes a second operand, and `zopfli` reads only whole
-//! options. Windows' own `compress` writes its last operand
+//! The rule about compressors.
+//!
+//! `gzip x` writes `x.gz` and deletes `x`. So a compressor run on a file
+//! deletes that file and writes the one it makes. Both are judged where they
+//! land, as `rm` judges what it deletes and any write what it writes.
+//!
+//! - `-c` (`--stdout`) writes to the screen and deletes nothing.
+//! - `-k` (`--keep`) keeps the file.
+//! - `zstd`, `lz4`, `lzop` and `brotli` keep it unless told not to (`--rm`).
+//! - Decompressing (`-d`, `gunzip`) deletes `x.gz` and writes `x`.
+//!
+//! The last mode given wins (`xz -t -z x` compresses). A file `-o` names is
+//! written whatever else the line says, even with no file given
+//! (`zstd -o x < y`). Each program's own ways are in its [`Spec`]: `pixz`
+//! ignores `-c`, `bzip3` keeps the file and writes a second operand, and
+//! `zopfli` reads only whole options. Windows' own `compress` writes its last operand
 //! ([`Checker::windows_compress`]).
 
 use super::Checker;
@@ -372,11 +376,12 @@ pub(super) fn spec(key: &str, shell: Shell) -> Option<Spec> {
     })
 }
 
-/// Whether `name`, a long option as written, is `full`, or a prefix of it
-/// of three letters or more when `prefix`: the programs that read long
-/// options with `getopt_long` take a unique prefix, so one that may raise
-/// what the line does is read from a prefix, and one that may lower it only
-/// from the whole name.
+/// Whether `name`, a long option as written, is `full`, or a prefix of it.
+///
+/// A prefix counts only when `prefix` is set, and only of three letters or
+/// more. The programs that read long options with `getopt_long` take a
+/// unique prefix. So one that may raise what the line does is read from a
+/// prefix, and one that may lower it only from the whole name.
 fn long_is(name: &str, fulls: &[&str], prefix: bool) -> bool {
     fulls
         .iter()
@@ -704,10 +709,10 @@ impl Checker<'_> {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
-        // A file `-o` names is written whatever else the line says: `zstd -c
-        // -o x` and `brotli -o x -c` write `x`, and so does one that reads
-        // its input (`zstd -o x < y`). `-c` then deletes nothing only when
-        // no `-o` names a file.
+        // A file `-o` names is written whatever else the line says. So `zstd
+        // -c -o x` and `brotli -o x -c` write `x`, and so does one that reads
+        // its input (`zstd -o x < y`). Then `-c` deletes nothing only when no
+        // `-o` names a file.
         let named = !run.outputs.is_empty();
         for output in run.outputs.iter().filter(|arg| !stdin(arg)) {
             self.write(shell, scope, output, "writes to");
@@ -810,10 +815,13 @@ impl Checker<'_> {
     }
 }
 
-/// The name Windows' `compress -r` gives the file it writes for `name`, in
-/// the same folder: the last letter of an extension of three letters or
-/// more made `_` (`x.dll` is `x.dl_`), `_` added to a shorter one, and `._`
-/// to a name with none.
+/// The name Windows' `compress -r` gives the file it writes for `name`.
+///
+/// It is in the same folder:
+/// - the last letter of an extension of three letters or more is made `_`
+///   (`x.dll` is `x.dl_`);
+/// - a shorter extension gets `_` added;
+/// - a name with none gets `._`.
 fn renamed(name: &Arg) -> Arg {
     let Some(text) = name.known() else {
         return Arg::Unknown(name.text().to_string());

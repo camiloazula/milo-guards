@@ -37,14 +37,19 @@ pub(super) fn aws_files(args: &[Arg]) -> Vec<Upload> {
         .collect()
 }
 
-/// The options of the `aws` command line that take the path of a file it
-/// uploads as it is written, with no `file://` (a streaming blob), by service
-/// and operation: the object of `s3api put-object`, the part of `s3api
-/// upload-part`, the archive or the part of `glacier`, the documents of
-/// `cloudsearchdomain upload-documents` and the object of `mediastore-data
-/// put-object`. A blob that is not streamed (`lambda update-function-code
-/// --zip-file`, `kms encrypt --plaintext`, `apigateway import-rest-api
-/// --body`) is text unless it is written `fileb://`, read by [`aws_file`].
+/// The `aws` options that take the plain path of a file it uploads.
+///
+/// The path is written as it is, with no `file://`: a streaming blob. They
+/// are keyed by service and operation:
+/// - the object of `s3api put-object`;
+/// - the part of `s3api upload-part`;
+/// - the archive or the part of `glacier`;
+/// - the documents of `cloudsearchdomain upload-documents`;
+/// - the object of `mediastore-data put-object`.
+///
+/// A blob that is not streamed is text unless it is written `fileb://`, read
+/// by [`aws_file`]. Examples are `lambda update-function-code --zip-file`,
+/// `kms encrypt --plaintext` and `apigateway import-rest-api --body`.
 const AWS_BODIES: [(&str, &str, &str); 6] = [
     ("s3api", "put-object", "body"),
     ("s3api", "upload-part", "body"),
@@ -69,14 +74,15 @@ const AWS_GLOBALS: [&str; 10] = [
     "--cli-binary-format",
 ];
 
-/// The files an `aws` operation in [`AWS_BODIES`] reads from the plain path
-/// its option is given (`--body ~/.ssh/id_rsa`) and sends to the service,
-/// as the next word or after `=`. The path is judged as `aws s3 cp`'s is. The
-/// operation is the operand after its service, wherever they stand among
-/// the operands: an option of `aws` that is not in [`AWS_GLOBALS`] puts its
-/// value among them before the service (`aws --new-opt v s3api put-object`),
-/// and a word that is the name of a service but another option's value is
-/// not followed by its operation.
+/// The files an `aws` operation in [`AWS_BODIES`] reads from a plain path and sends.
+///
+/// The path is its option's value (`--body ~/.ssh/id_rsa`), as the next word
+/// or after `=`. It is judged as `aws s3 cp`'s is. The operation is the
+/// operand after its service, wherever they stand among the operands. An
+/// option of `aws` that is not in [`AWS_GLOBALS`] puts its value among them
+/// before the service (`aws --new-opt v s3api put-object`). A word that is
+/// the name of a service but another option's value is not followed by its
+/// operation.
 fn aws_bodies(args: &[Arg]) -> Vec<Upload> {
     let all = operands(args, &AWS_GLOBALS);
     let options: Vec<&str> = all
@@ -95,14 +101,15 @@ fn aws_bodies(args: &[Arg]) -> Vec<Upload> {
         .collect()
 }
 
-/// The path a word of the AWS command line names when its value is written
-/// `file://PATH` (read as text) or `fileb://PATH` (read as bytes), the scheme
-/// in any case, as an operand, as the value of an option or after the `=` of
-/// one (`--payload=fileb://f`): the CLI sends what the file holds as the
-/// parameter. The path is what follows the scheme, read as a path is (`~`, a
-/// folder only known when it runs, relative to where the line is): the CLI
-/// opens it as written, with no `localhost` host and no wildcard. A scheme
-/// later in a value (`'{"a":"file://f"}'`) is text, not a file.
+/// The path a word of the AWS command line names with `file://` or `fileb://`.
+///
+/// `file://PATH` is read as text and `fileb://PATH` as bytes, the scheme in
+/// any case. The word may be an operand, the value of an option, or after
+/// the `=` of one (`--payload=fileb://f`). The CLI sends what the file holds
+/// as the parameter. The path is what follows the scheme, read as a path is:
+/// `~`, a folder only known when it runs, relative to where the line is. The
+/// CLI opens it as written, with no `localhost` host and no wildcard. A
+/// scheme later in a value (`'{"a":"file://f"}'`) is text, not a file.
 pub(super) fn aws_file(arg: &Arg) -> Option<Arg> {
     let path = |text: &str| {
         let value = crate::unit::attached(text).map_or(text, |(_, value)| value);
@@ -124,11 +131,12 @@ pub(super) fn aws_file(arg: &Arg) -> Option<Arg> {
     }
 }
 
-/// What `Start-BitsTransfer` uploads: its `-Source` files, when `-TransferType`
-/// is `Upload`. Without `-Source`, any word that is not a parameter or the
-/// value of one may be a source given by position: a word after a switch
-/// (`-Asynchronous`, `-Dynamic`), or after a parameter the guard does not
-/// know, is one (see [`bits_takes_value`]).
+/// What `Start-BitsTransfer` uploads when `-TransferType` is `Upload`.
+///
+/// It uploads its `-Source` files. Without `-Source`, any word that is not a
+/// parameter or the value of one may be a source given by position. A word
+/// after a switch (`-Asynchronous`, `-Dynamic`), or after a parameter the
+/// guard does not know, is one (see [`bits_takes_value`]).
 pub(super) fn bits_files(args: &[Arg]) -> Vec<Upload> {
     let upload = parameter(args, "transfertype").iter().any(|kind| {
         kind.known()
@@ -224,11 +232,12 @@ const BITS_SWITCHES: [&str; 12] = [
     "db",
 ];
 
-/// Whether `word` is a parameter of `Start-BitsTransfer` that takes the next
-/// word as its value: one of [`BITS_VALUES`] by its name, or by an
-/// abbreviation that no switch also begins with, or any parameter bound to
-/// the next word by a colon (`-Asynchronous:$true`). A parameter the guard
-/// does not know is not one, so the word after it is read as a source.
+/// Whether `word` is a `Start-BitsTransfer` parameter that takes the next word.
+///
+/// That is one of [`BITS_VALUES`] by its name, or by an abbreviation that no
+/// switch also begins with. It is also any parameter bound to the next word
+/// by a colon (`-Asynchronous:$true`). A parameter the guard does not know is
+/// not one, so the word after it is read as a source.
 fn bits_takes_value(word: &str) -> bool {
     let Some(param) = word.strip_prefix('-') else {
         return false;

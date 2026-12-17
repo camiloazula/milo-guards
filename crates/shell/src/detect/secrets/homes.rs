@@ -7,14 +7,16 @@ use crate::Shell;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// `arg` as the path in the home directory it may be, when it is a name
-    /// below a folder only known when it runs and that path is a key or a
-    /// credential (see [`crate::path::below_unknown_folder`]): the folder is
-    /// any folder, the home directory or one that holds it or sits below it
-    /// among them. What stands before the file in the word, an option's name
-    /// and `=` and what curl puts before the name of a file in a value (see
-    /// [`Via`]), stays. Nothing when the word names no file, as a value of a
-    /// curl option that reads none does not.
+    /// `arg` as the path in the home directory it may be.
+    ///
+    /// This is when it is a name below a folder only known when it runs, and
+    /// that path is a key or a credential (see
+    /// [`crate::path::below_unknown_folder`]). The folder is any folder, the
+    /// home directory or one that holds it or sits below it among them. What
+    /// stands before the file in the word stays. That is an option's name and
+    /// `=`, and what curl puts before the name of a file in a value (see
+    /// [`Via`]). Nothing when the word names no file, as a value of a curl
+    /// option that reads none does not.
     pub(crate) fn homed(&self, arg: &Arg, shell: Shell, hidden: bool, via: Via) -> Option<Arg> {
         let (prefix, value) = before_file(arg, via, shell)?;
         // An option with its value attached (`-i$d/.ssh/id_rsa`) that is no
@@ -32,9 +34,9 @@ impl Checker<'_> {
                 .partition(|home| !home.contains(crate::posix::OPAQUE));
         // A field whose file is a name only partly known, in a folder of the
         // home directory that holds keys (`f=@$X/.ssh/id_$U`), is a name in
-        // that folder, as the read rule reads it (see [`Self::home_places`]):
-        // the word is that path, with its name as written, which names a
-        // file in that folder.
+        // that folder. That is how the read rule reads it (see
+        // [`Self::home_places`]). The word is that path, with its name as
+        // written, which names a file in that folder.
         if matches!(via, Via::Plain) {
             if let Some(home) = self.partly_homed(arg, &partly, shell, hidden) {
                 return Some(Arg::Known(format!("{prefix}{home}")));
@@ -48,9 +50,9 @@ impl Checker<'_> {
             })
             .cloned()
             // Or one the system keeps, below the root of its disk or a folder
-            // on the way to it: a POSIX word is read as that path, as the
-            // name it ends in would otherwise be read from the folder the
-            // line is in (`cat "$X"/etc/shadow`).
+            // on the way to it. A POSIX word is read as that path. Otherwise
+            // the name it ends in would be read from the folder the line is in
+            // (`cat "$X"/etc/shadow`).
             .or_else(|| {
                 homes
                     .iter()
@@ -59,9 +61,10 @@ impl Checker<'_> {
         Some(Arg::Known(format!("{prefix}{home}")))
     }
 
-    /// The first of `partly`, the paths in the home directory `arg` may be
-    /// whose name is only partly known (see [`Self::homed`]), that is a name
-    /// in a folder holding keys or credentials, with each expansion in it as
+    /// The first of `partly` that is a name in a folder holding keys or credentials.
+    ///
+    /// `partly` are the paths in the home directory `arg` may be whose name
+    /// is only partly known (see [`Self::homed`]). Each expansion in it is as
     /// `arg` spells it (`~/.ssh/id_$U`).
     fn partly_homed(
         &self,

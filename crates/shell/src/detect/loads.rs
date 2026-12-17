@@ -12,11 +12,15 @@ use crate::launch::{is_node, loads_ruby_libraries, options, Options};
 use crate::unit::{Arg, Unit};
 use crate::{path, Rule, Shell};
 
-/// The files the interpreter `key` loads before its script: node's (and
-/// `tsx`'s and `ts-node`'s) `-r`, `--require`, `--import`, `--loader` and
-/// `--experimental-loader` before the script, php's `auto_prepend_file`, the
-/// libraries ruby's `-r` and perl's `-M` load, and bun's and deno's
-/// `--preload`, `-r`, `--require` and `--import` anywhere before a `--`.
+/// The files the interpreter `key` loads before its script.
+///
+/// These are:
+/// - node's (and `tsx`'s and `ts-node`'s) `-r`, `--require`, `--import`,
+///   `--loader` and `--experimental-loader` before the script;
+/// - php's `auto_prepend_file`;
+/// - the libraries ruby's `-r` and perl's `-M` load;
+/// - bun's and deno's `--preload`, `-r`, `--require` and `--import` anywhere
+///   before a `--`.
 pub(super) fn preloaded(key: &str, args: &[Arg], shell: Shell, semicolon: bool) -> Vec<Arg> {
     if is_node(key) || key == "php" {
         return options(key, args).preloads;
@@ -234,21 +238,27 @@ fn has_shell_syntax(text: &str) -> bool {
     ])
 }
 
-/// What an option list of rspec (`SPEC_OPTS`) loads, as [`rubyopt_loads`]
-/// gives it: the libraries its `-r` and `--require` name (and the starts of
-/// the long names, and a bundle of flags that ends in one), the folders of
-/// `-I` and the file of options `-O` and `--options` read, and the spec
-/// files it is given. rspec has many options that load nothing, so any other
-/// word is let be, as the `-f` of a format is. `None` for a value a shell or
-/// `Shellwords` would split differently.
+/// What an option list of rspec (`SPEC_OPTS`) loads.
+///
+/// It is given as [`rubyopt_loads`] gives it. It holds:
+/// - the libraries its `-r` and `--require` name, with the starts of the long
+///   names, and a bundle of flags that ends in one;
+/// - the folders of `-I`;
+/// - the file of options `-O` and `--options` read;
+/// - the spec files it is given.
+///
+/// rspec has many options that load nothing, so any other word is let be, as
+/// the `-f` of a format is. `None` for a value a shell or `Shellwords` would
+/// split differently.
 pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
     option_loads("rspec", text)
 }
 
-/// What an option list of the tool `key` (`rspec`, or `rubocop` for its
-/// `RUBOCOP_OPTS`, which it reads as more arguments) loads, as
-/// [`spec_loads`] says; `None` too for a word the options of the tool make
-/// only known when it runs (a pattern whose braces are not read).
+/// What an option list of the tool `key` loads, as [`spec_loads`] says.
+///
+/// `key` is `rspec`, or `rubocop` for its `RUBOCOP_OPTS`, which it reads as
+/// more arguments. `None` too for a word the options of the tool make only
+/// known when it runs, such as a pattern whose braces are not read.
 pub(crate) fn option_loads(key: &str, text: &str) -> Option<Vec<(Load, String)>> {
     if has_shell_syntax(text) {
         return None;
@@ -284,16 +294,20 @@ pub(crate) fn testopts_loads(text: &str) -> Option<Vec<(Load, String)>> {
     Some(found)
 }
 
-/// What an option list of the JVM (`JAVA_TOOL_OPTIONS`, `JAVA_OPTS`, ...)
-/// loads, as [`rubyopt_loads`] gives it: the agents (`-javaagent:`,
-/// `-agentpath:`) and the folders and files of the class path, the module
-/// path, the boot class path and a file of options. Any other option loads
-/// nothing the guard reads, but the ones that load code from a place it
-/// cannot read (`None`): a file of options (`@FILE`), an agent or a native
-/// library by name (`-agentlib:`, `-Xrun`), the modules patched or upgraded
-/// by a path list (`--patch-module`, `--upgrade-module-path`), a boot class
-/// path of a form it does not read, and a word a launcher script may hand to
-/// a shell (`$`, a backtick, a list or a redirect).
+/// What an option list of the JVM loads, as [`rubyopt_loads`] gives it.
+///
+/// The lists are `JAVA_TOOL_OPTIONS`, `JAVA_OPTS` and the like. They load the
+/// agents (`-javaagent:`, `-agentpath:`). They also load the folders and
+/// files of the class path, the module path, the boot class path and a file
+/// of options. Any other option loads nothing the guard reads, except these,
+/// which load code from a place it cannot read (`None`):
+/// - a file of options (`@FILE`);
+/// - an agent or a native library by name (`-agentlib:`, `-Xrun`);
+/// - the modules patched or upgraded by a path list (`--patch-module`,
+///   `--upgrade-module-path`);
+/// - a boot class path of a form it does not read;
+/// - a word a launcher script may hand to a shell (`$`, a backtick, a list
+///   or a redirect).
 pub(crate) fn java_loads(text: &str) -> Option<Vec<(Load, String)>> {
     // The JVM reads quotes itself, and runs the command of the options that
     // name one when it fails; the launchers (JRuby's among them) read the
@@ -355,10 +369,11 @@ fn is_fetched(location: &str) -> bool {
         .is_some_and(|(scheme, _)| matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https"))
 }
 
-/// Whether `name`, a library of Ruby, is a path (Ruby's `require` expands a
-/// `~` and reads an absolute one as it is): rooted, home-relative or
-/// `./`-relative, with a drive or as a share, or one a `..` leaves the
-/// folder it is looked up in.
+/// Whether `name`, a library of Ruby, is a path.
+///
+/// Ruby's `require` expands a `~` and reads an absolute name as it is. A path
+/// is rooted, home-relative or `./`-relative, has a drive or is a share. It
+/// is also one a `..` leaves the folder it is looked up in.
 pub(super) fn ruby_path(name: &str) -> bool {
     // A `..` that cancels a folder before it is no path (`net/../json`), one
     // that leaves the folder a library is looked up in is
@@ -381,13 +396,15 @@ pub(super) fn ruby_path(name: &str) -> bool {
 }
 
 impl Checker<'_> {
-    /// The variables Ruby and its tools, and Perl, load code through, which any
-    /// program may hand to a Ruby or a Perl it starts: `RUBYOPT` for the libraries and load
-    /// paths it names (`-r`, `-I`, `--require`; its other options that
-    /// change nothing about what is loaded are let be), the others for the
-    /// folders and files they name. A path outside the workspace, an option
-    /// the guard cannot place and a value only known when it runs are code it
-    /// does not read; `RAKEOPT` is rake's options, which it does not place.
+    /// Judges the variables Ruby and its tools, and Perl, load code through.
+    ///
+    /// Any program may hand them to a Ruby or a Perl it starts. `RUBYOPT` is
+    /// read for the libraries and load paths it names (`-r`, `-I`,
+    /// `--require`). Its other options change nothing about what is loaded,
+    /// so they are let be. The others are read for the folders and files they
+    /// name. A path outside the workspace, an option the guard cannot place
+    /// and a value only known when it runs are code it does not read.
+    /// `RAKEOPT` is rake's options, which it does not place.
     pub(super) fn ruby_loaders(&mut self, unit: &Unit, key: &str) {
         // Windows reads the names of variables in any case, a POSIX machine
         // as written.
@@ -423,10 +440,12 @@ impl Checker<'_> {
         })
     }
 
-    /// The template `LOCATION`, which `value` is, runs where the line has a
-    /// template task: a download when it is a URL, code the guard does not
-    /// read otherwise (as `rails app:template` is judged where it starts, for
-    /// a function that holds it or an action that runs later).
+    /// The template `LOCATION` runs where the line has a template task.
+    ///
+    /// `value` is that `LOCATION`. It is a download when it is a URL, and code
+    /// the guard does not read otherwise. This matches how `rails
+    /// app:template` is judged where it starts, for a function that holds it
+    /// or an action that runs later.
     fn location_template(&mut self, value: &Arg) {
         match value.known() {
             Some(text) if text.trim().is_empty() => {}
@@ -438,10 +457,12 @@ impl Checker<'_> {
         }
     }
 
-    /// One value `value` of the variable `name`, which a line gives a program
-    /// (by setting it, or for rake as an argument, `rake NAME=VALUE`), read as
-    /// [`Self::ruby_loaders`] reads every value; `windows` is whether the
-    /// machine reads the names of variables in any case.
+    /// Reads one value of a Ruby loader variable, as [`Self::ruby_loaders`] does.
+    ///
+    /// The line gives the value `value` of the variable `name` to a program,
+    /// by setting it, or for rake as an argument (`rake NAME=VALUE`).
+    /// `windows` is whether the machine reads the names of variables in any
+    /// case.
     pub(super) fn ruby_loader_value(
         &mut self,
         unit: &Unit,
@@ -550,13 +571,15 @@ impl Checker<'_> {
         }
     }
 
-    /// What the options `text` of the loader `loader` (`SPEC_OPTS`,
-    /// `RUBOCOP_OPTS`, or one of rake's test task) load, as [`spec_loads`]
-    /// and the like give it, worked out once for the value: every command
-    /// after it sees it, and a pattern in it is expanded to as many as
-    /// [`MOST_OPTION_VALUES`] paths. The values kept are the last few: a line
-    /// sees at most as many as it notes at once, so one that is dropped is
-    /// worked out again only after as many other values were.
+    /// What the options `text` of the loader `loader` load, worked out once.
+    ///
+    /// `loader` is `SPEC_OPTS`, `RUBOCOP_OPTS`, or one of rake's test task.
+    /// The answer is as [`spec_loads`] and the like give it. It is worked out
+    /// once for the value, since every command after it sees it. A pattern in
+    /// it is expanded to as many as [`MOST_OPTION_VALUES`] paths. The values
+    /// kept are the last few. A line sees at most as many as it notes at once.
+    /// So one that is dropped is worked out again only after as many other
+    /// values were.
     fn option_loads(
         &mut self,
         loader: &'static str,
@@ -578,11 +601,13 @@ impl Checker<'_> {
         loads
     }
 
-    /// The libraries, folders and files an option list loads, each as its
-    /// [`Load`] and text: a library by name is one of the installed ones, a
-    /// path or a folder outside the workspace is code the guard does not read
-    /// (a temporary folder too), and a file or a folder is judged by where it
-    /// is, whatever its spelling.
+    /// Judges the libraries, folders and files an option list loads.
+    ///
+    /// Each comes as its [`Load`] and text:
+    /// - a library by name is one of the installed ones;
+    /// - a path or a folder outside the workspace is code the guard does not
+    ///   read, a temporary folder too;
+    /// - a file or a folder is judged by where it is, whatever its spelling.
     fn runs_loads(&mut self, unit: &Unit, loads: &[(Load, String)], separator: char) {
         for (kind, load) in loads {
             // A library by name is one of the installed ones.

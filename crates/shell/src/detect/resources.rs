@@ -330,13 +330,16 @@ fn article(program: &str) -> &'static str {
     }
 }
 
-/// The program a front end, a build of another name or a second copy of a
-/// program is read as: each takes the same commands as the program it
-/// stands for. `kubecolor` colours kubectl's output, `microk8s.kubectl` is
-/// the kubectl a snap installs (and `microk8s.helm` and `microk8s.helm3` its
-/// helm), `helm3` a second helm; `podman-remote`, `finch` (a nerdctl in a
-/// virtual machine) and `nerdctl.lima` take the commands of docker's own
-/// line. `mcli` is the `MinIO` client where `mc` is Midnight Commander.
+/// The program a front end, a build of another name or a second copy is read as.
+///
+/// Each takes the same commands as the program it stands for:
+/// - `kubecolor` colours kubectl's output;
+/// - `microk8s.kubectl` is the kubectl a snap installs, and `microk8s.helm`
+///   and `microk8s.helm3` its helm;
+/// - `helm3` is a second helm;
+/// - `podman-remote`, `finch` (a nerdctl in a virtual machine) and
+///   `nerdctl.lima` take the commands of docker's own line;
+/// - `mcli` is the `MinIO` client, where `mc` is Midnight Commander.
 pub(super) fn read_as(key: &str) -> &str {
     match key {
         "kubecolor" | "microk8s.kubectl" => "kubectl",

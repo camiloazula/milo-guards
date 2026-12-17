@@ -409,10 +409,11 @@ fn multi_call(call: &Call<'_>) -> Option<Launch> {
     (call.not_cmd() && MULTI_CALL.contains(&call.key)).then(|| runs(call.args, Some(0)))
 }
 
-/// The words that start a command of their own, which the grammar does not
-/// read as it does a program: fish's `and`, zsh's `noglob` and `repeat`,
-/// `coproc`, a group or a negation, and the words of a compound command cut
-/// into pieces.
+/// The words that start a command of their own, which the grammar reads apart.
+///
+/// The grammar does not read them as it does a program. They are fish's
+/// `and`, zsh's `noglob` and `repeat`, `coproc`, a group or a negation, and
+/// the words of a compound command cut into pieces.
 fn command_starts(call: &Call<'_>) -> Option<Launch> {
     if !call.posix() {
         return None;
@@ -440,7 +441,7 @@ fn command_starts(call: &Call<'_>) -> Option<Launch> {
         "coproc" => coproc(call.operands()),
         // The grammar does not read a group or a negation after a word that
         // starts a command of its own (`time`, `!`, `coproc`, zsh's
-        // `repeat`): `{` and `!` are then programs, and the command after
+        // `repeat`). There `{` and `!` are programs, and the command after
         // them is what runs (`! { cmd; }`).
         key if key == "!" || opens_group(key) => command_after(call.operands(), 0, false),
         // zsh's `repeat N` runs the command or group after the count N

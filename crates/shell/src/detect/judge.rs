@@ -129,10 +129,12 @@ impl<'s> WriteKey<'s> {
     }
 }
 
-/// What the redirects judged so far remember: each judged once from each
-/// folder, and what the redirect being read found from the folders the walk
-/// has the line in (the writes of one redirect come together, those first):
-/// from another folder the line may be in, the same finding is that one.
+/// What the redirects judged so far remember.
+///
+/// Each is judged once from each folder. It also keeps what the redirect
+/// being read found from the folders the walk has the line in. The writes of
+/// one redirect come together, those first. From another folder the line may
+/// be in, the same finding is that one.
 #[derive(Default)]
 struct WriteMemo<'s> {
     judged: HashMap<WriteKey<'s>, Vec<Finding>>,
@@ -207,10 +209,10 @@ impl<'a> Judging<'a> {
         // there too. A run of a file the line wrote is judged from each of
         // them already.
         let own = self.checker.found.len();
-        // The other folder the line may be in only because the command as
-        // written leads somewhere a reading with a value leads to as well is
-        // not one a `cd` that failed left it in: what is found there is
-        // said as it is.
+        // Some other folders the line may be in are not ones a failed `cd`
+        // left it in. The line is only there because the command as written
+        // leads somewhere a reading with a value leads to as well. What is
+        // found there is said as it is.
         let valued = self.split.readings.valued_others.contains(&at);
         let (quiet, moved): (Vec<_>, Vec<_>) = unit
             .moved_off()
@@ -240,10 +242,11 @@ impl<'a> Judging<'a> {
         self.line.extend_from_slice(&self.checker.found[before..]);
     }
 
-    /// Judge each redirect. It is written from each folder the line may be
-    /// in, and a folder a `cd` that may have failed left the line in stays
-    /// one of them for the units after it: the same file from the same
-    /// folder is judged once.
+    /// Judge each redirect, from each folder the line may be in.
+    ///
+    /// A folder a `cd` that may have failed left the line in stays one of
+    /// them for the units after it. The same file from the same folder is
+    /// judged once.
     fn judge_writes(&mut self) {
         let split = self.split;
         let mut memo = WriteMemo::default();
@@ -407,10 +410,11 @@ impl Origins {
 }
 
 impl Checker<'_> {
-    /// Note every file the line writes, for a script it then runs: what its
-    /// units write (a download, a copy, `tee`, a write cmdlet), what a
-    /// database client writes and what the programs it runs do, and what
-    /// its redirects write.
+    /// Note every file the line writes, for a script it then runs.
+    ///
+    /// - What its units write: a download, a copy, `tee`, a write cmdlet.
+    /// - What a database client writes, and what the programs it runs do.
+    /// - What its redirects write.
     pub(super) fn note_writes(&mut self) {
         let split = self.split;
         for unit in &split.output.units {

@@ -72,12 +72,13 @@ fn count(value: Option<&Arg>) -> Replicas {
     }
 }
 
-/// What a count written out says. kubectl reads it as Go's
-/// `strconv.ParseInt` with base 0 does: a sign, then `0x`, `0o` or `0b`, or
-/// a leading `0` for octal, with `_` between digits (`0x0`, `0b0`, `0o0`,
-/// `0_0` and `00` are all zero). A plain decimal is read as it is; any other
-/// value is one the guard does not read, which is not a count it can call
-/// safe.
+/// What a count written out says.
+///
+/// kubectl reads it as Go's `strconv.ParseInt` with base 0 does: a sign,
+/// then `0x`, `0o` or `0b`, or a leading `0` for octal, with `_` between
+/// digits. So `0x0`, `0b0`, `0o0`, `0_0` and `00` are all zero. A plain
+/// decimal is read as it is. Any other value is one the guard does not
+/// read, which is not a count it can call safe.
 fn number(text: &str) -> Replicas {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
