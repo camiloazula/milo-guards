@@ -1,5 +1,7 @@
 //! How `ex`, `vim` and the other editors of [`EDITORS`] read their command
-//! line: the files they edit, the ex commands they are given, and the options
+//! line.
+//!
+//! That is the files they edit, the ex commands they are given, and the options
 //! that write a file or run what the guard does not read.
 //!
 //! What those commands write is judged in `detect/editors.rs`.
@@ -47,10 +49,13 @@ pub(crate) struct Line<'a> {
     /// The ex commands it runs (`-c`, `+cmd`, `--cmd`): the text, or the
     /// argument when it is only known when it runs.
     pub(crate) commands: Vec<Result<&'a str, &'a Arg>>,
-    /// The first argument that runs what the guard does not read: a script
-    /// `-S` or `-s` reads, a vimrc `-u` names, keys `--remote-send` sends,
-    /// an argument only known when it runs that may be an option, nvim's
-    /// `-l` Lua script.
+    /// The first argument that runs what the guard does not read:
+    ///
+    /// - a script `-S` or `-s` reads
+    /// - a vimrc `-u` names
+    /// - keys `--remote-send` sends
+    /// - an argument only known when it runs that may be an option
+    /// - nvim's `-l` Lua script
     pub(crate) unread: Option<&'a Arg>,
     /// Whether it starts in ex mode (`ex`, `-e`, `-E`), where its input is
     /// read as ex commands.
@@ -63,11 +68,12 @@ pub(crate) struct Line<'a> {
     pub(crate) input_not_commands: bool,
 }
 
-/// Whether an editor reads what it runs from the input it is handed (a pipe,
-/// a file, a here-document): ex commands in ex mode, typed keys otherwise.
-/// Not when that input is the text it edits (`vim -`) or `-s` gives the keys,
-/// nor in ex mode from a here-document of plain text, whose commands are
-/// read as `-c`'s are (see `Checker::editor` in `detect/editors.rs`).
+/// Whether an editor reads what it runs from the input it is handed (a pipe, a
+/// file, a here-document). That is ex commands in ex mode, and typed keys
+/// otherwise. Not when that input is the text it edits (`vim -`), or when `-s`
+/// gives the keys. Nor in ex mode from a here-document of plain text, whose
+/// commands are read as `-c`'s are (see `Checker::editor` in
+/// `detect/editors.rs`).
 pub(crate) fn reads_input(unit: &Unit, key: &str) -> bool {
     let line = editor_line(unit, key);
     if line.ex {

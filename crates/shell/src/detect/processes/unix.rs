@@ -13,10 +13,9 @@ use crate::Rule;
 impl Checker<'_> {
     /// `killall`: names as written, or regular expressions with `-r`.
     pub(crate) fn killall(&mut self, args: &[Arg]) {
-        // psmisc's `killall` also takes its long options with one dash
-        // (`-user me`, `-ignore-case`, `-context x`), which the BSD one
-        // reads as letters, so a line is read both ways and the riskier
-        // counts.
+        // psmisc's `killall` also takes its long options with one dash (`-user
+        // me`, `-ignore-case`, `-context x`). The BSD one reads those as
+        // letters, so a line is read both ways and the riskier counts.
         let letters = Options::read(args, "suyoZctn", &KILLALL_LONGS, false);
         let words = Options::read(args, "suyoZctn", &KILLALL_LONGS, true);
         self.killall_options(&letters);
@@ -57,9 +56,9 @@ impl Checker<'_> {
     pub(crate) fn pkill(&mut self, args: &[Arg]) {
         let options = Options::read(args, "uUGgPstFjMNqrO", &PKILL_LONGS, false);
         if options.has("v") || options.has("inverse") {
-            // Everything but what matches: what a pattern or a selection
-            // (`-P 1234`, `-F pids.txt`, `-t tty`) names is the only thing
-            // left running, and with neither the program is an error.
+            // Everything but what matches. What a pattern or a selection names
+            // (`-P 1234`, `-F pids.txt`, `-t tty`) is the only thing left
+            // running. With neither, the program is an error.
             self.add(
                 Rule::StopSystem,
                 "stops every process but the ones it names",
@@ -223,9 +222,12 @@ impl Long {
     }
 }
 
-/// The options and operands of `killall` or `pkill`, read as they read
-/// them: bundled letters, `-u me` or `-ume`, `--user me` or `--user=me`,
-/// a signal (`-9`, `-HUP`), and long options that may be abbreviated.
+/// The options and operands of `killall` or `pkill`, read as they read them:
+///
+/// - bundled letters
+/// - `-u me` or `-ume`, `--user me` or `--user=me`
+/// - a signal (`-9`, `-HUP`)
+/// - long options that may be abbreviated
 #[derive(PartialEq)]
 struct Options<'a> {
     operands: Vec<&'a Arg>,

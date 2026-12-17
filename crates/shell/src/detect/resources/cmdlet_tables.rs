@@ -1,8 +1,8 @@
 //! The tables the cmdlet rule reads: the AWS cmdlets that destroy, the Azure and Microsoft
 //! Entra nouns that only set something back, and the nouns each cloud's module starts with.
 
-/// The nouns of Exchange's cmdlets for mobile devices (Exchange Server and
-/// Exchange Online, in Microsoft 365): `ActiveSyncDevice` and its newer
+/// The nouns of Exchange's cmdlets for mobile devices, in Exchange Server and
+/// Exchange Online (Microsoft 365). They are `ActiveSyncDevice` and its newer
 /// name `MobileDevice`, with the nouns that start with them
 /// (`ActiveSyncDeviceAccessRule`, `ActiveSyncDeviceClass`). The first starts
 /// like the AWS prefix `act`, and is read here before it.
@@ -31,11 +31,11 @@ pub(super) const EXCHANGE_DEVICES: &[&str] = &["activesyncdevice", "mobiledevice
 ///   `Reset-SSMServiceSetting`, log levels). Others invalidate a cache of
 ///   builds or responses, log devices out or roll back the caller's own
 ///   transaction.
-/// - The `Stop-` cmdlets AWS's terminate operations are named (`Terminate*`):
-///   an Elastic Beanstalk environment, an EMR cluster, an instance of an Auto
-///   Scaling group, a workflow execution, a job, a recovery instance, a
-///   microVM, a session, a connection. The other `Stop-` cmdlets stop what
-///   can start again, or cancel (`Stop-KMSKeyDeletion` cancels a deletion).
+/// - The `Stop-` cmdlets AWS's terminate operations are named (`Terminate*`).
+///   They stop an Elastic Beanstalk environment, an EMR cluster, an instance of
+///   an Auto Scaling group, a workflow execution, a job, a recovery instance, a
+///   microVM, a session, a connection. The other `Stop-` cmdlets stop what can
+///   start again, or cancel (`Stop-KMSKeyDeletion` cancels a deletion).
 /// - `Close-ORGAccount`, which closes a member account of an organization.
 /// - The deletes AWS names with another verb:
 ///   - `Uninstall-` (a workflow or activity type);
@@ -298,11 +298,11 @@ pub(super) const AZURE_LOCAL: &[&str] = &["context", "account", "environment", "
 ///
 /// They are in lower case and sorted. The list is the `ServiceNounPrefix` of
 /// every service in the generator's configuration of AWS Tools 5.0.327
-/// (`generator/AWSPSGeneratorLib/Config/ServiceConfig`). It adds those of
-/// the services earlier versions shipped and later ones dropped (`AT`,
+/// (`generator/AWSPSGeneratorLib/Config/ServiceConfig`). It adds the prefixes
+/// of services that earlier versions shipped and later ones dropped: `AT`,
 /// `CWEVD`, `ETS`, `FINSP`, `FNSP`, `IOTE`, `IOTED`, `IOTFH`, `LFV`, `LOM`,
-/// `PAN`, `QLDB`, `QLDBS`, `ROBO`, `SSW`, `TNB`), and `SimpleDB`'s `SDB`. A
-/// longer prefix that starts with a shorter one (`EC2` and `ECS` with
+/// `PAN`, `QLDB`, `QLDBS`, `ROBO`, `SSW`, `TNB`. It also adds `SimpleDB`'s
+/// `SDB`. A longer prefix that starts with a shorter one (`EC2` and `ECS` with
 /// `ElastiCache`'s `EC`) is kept, so the list can be checked against AWS's.
 pub(super) const AWS_PREFIXES: &[&str] = &[
     "a2ir",

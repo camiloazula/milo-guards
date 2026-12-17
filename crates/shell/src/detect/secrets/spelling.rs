@@ -16,9 +16,9 @@ pub(super) fn lister(unit: &Unit) -> Option<Vec<Arg>> {
     }
     let key = unit.key()?;
     let places = match key.as_str() {
-        // What a line writes out as words is a list of paths when a reader
-        // is handed it (`echo ~/.ssh/id_rsa | xargs cat`); a word the guard
-        // cannot place is no finding.
+        // What a line writes out as words is a list of paths when a reader is
+        // handed it (`echo ~/.ssh/id_rsa | xargs cat`). A word the guard cannot
+        // place is no finding.
         "echo" if unit.shell == Shell::Posix => {
             let words = unit.args.iter().skip_while(|arg| {
                 arg.known().is_some_and(|text| {
@@ -92,8 +92,8 @@ pub(super) fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
 /// The folder a word is a name in, when the name is only partly known.
 ///
 /// The name is only partly known when the line runs. The folder is what is
-/// written up to the last separator before the part that is not. `None` for
-/// any other word, and for one whose name is wholly unknown, which
+/// written up to the last separator before the part that is not. It is `None`
+/// for any other word, and for one whose name is wholly unknown, which
 /// [`candidates`] reads.
 pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
     let Arg::Template { text, .. } = arg else {
@@ -112,9 +112,9 @@ pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
 }
 
 /// The arguments of a unit in a POSIX shell with each brace list spelled out
-/// into the words it makes, which is what the program is given (`cp
-/// ~/.ssh/id_rsa{,.bak} /tmp` has three operands, not two); `None` when none
-/// has one.
+/// into the words it makes. That is what the program is given: `cp
+/// ~/.ssh/id_rsa{,.bak} /tmp` has three operands, not two. It is `None` when
+/// none has one.
 pub(super) fn spelled_args(unit: &Unit, split: &Split, literal: bool) -> Option<Vec<Arg>> {
     let braced = |arg: &Arg| match arg {
         Arg::Known(text) => text.contains('{'),

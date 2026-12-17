@@ -186,9 +186,9 @@ pub(super) fn bisect_run(rest: &[Arg]) -> Option<Arg> {
 /// The program GNU `sort --compress-program=PROG` compresses its temporary files with.
 ///
 /// The option may also be any prefix of the name that no other option starts
-/// (`--co`), with its value as the next word. `sort` runs it by its name
-/// with no shell. But the value is read as a command line, as `tar -I` reads
-/// its own. So a value with spaces (`'rm -rf ~'`) is the command it says.
+/// (`--co`), with its value as the next word. The `sort` program runs it by its
+/// name with no shell. But the value is read as a command line, as `tar -I`
+/// reads its own. So a value with spaces (`'rm -rf ~'`) is the command it says.
 pub(super) fn sort_options(args: &[Arg]) -> Vec<Arg> {
     values_of(
         args,
@@ -256,9 +256,9 @@ pub(super) fn cargo_setting(key: &str) -> Option<Value> {
     }
 }
 
-/// The words of a TOML value of a setting that names a program: a string
-/// (basic or literal, or the bare word cargo accepts) is one, an array of
-/// strings is each of its elements.
+/// The words of a TOML value of a setting that names a program. A string (basic
+/// or literal, or the bare word cargo accepts) is one word. An array of strings
+/// is each of its elements.
 pub(super) fn toml_words(value: &str) -> Vec<String> {
     let value = value.trim();
     let unquote = |text: &str| -> String {
@@ -308,9 +308,9 @@ pub(super) fn toml_words(value: &str) -> Vec<String> {
 }
 
 /// The programs `cargo` is told to run by `--config KEY=VALUE`, read as the
-/// setting is: each as a command line that runs it with what cargo gives it
-/// (`$CARGO_ARGS`, only known when it runs). A
-/// setting only known when it runs (`--config "$C"`) may be any of them.
+/// setting is. Each is a command line that runs it with what cargo gives it
+/// (`$CARGO_ARGS`, only known when it runs). A setting only known when it runs
+/// (`--config "$C"`) may be any of them.
 pub(super) fn cargo_options(args: &[Arg]) -> Vec<Arg> {
     let mut found = Vec::new();
     for setting in values_of(args, None, |text| text == "--config", "CZ", &["--color"]) {

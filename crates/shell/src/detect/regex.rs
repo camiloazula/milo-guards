@@ -467,12 +467,12 @@ enum MatchReach {
     CommandLine,
 }
 
-/// Which of `tables` hold a name the regular expression can match: searched
-/// for in the name, or all of it when `exact`. The expression is read once
-/// for every table. An expression that cannot be read counts as matching. A
-/// `/` in it ends a folder, as a command line's program starts where its
-/// folder does, unless the expression is .NET's (`dotnet`): a process name
-/// there is never a path, so a `/` is a plain character.
+/// Which of `tables` hold a name the regular expression can match. It is
+/// searched for in the name, or must match all of it when `exact`. The
+/// expression is read once for every table. An expression that cannot be read
+/// counts as matching. A `/` in it ends a folder, as a command line's program
+/// starts where its folder does. The exception is .NET's expression (`dotnet`):
+/// a process name there is never a path, so a `/` is a plain character.
 pub(super) fn matches_any<const N: usize>(
     pattern: &str,
     tables: [&[&str]; N],
@@ -551,9 +551,9 @@ fn search<const N: usize>(
     })
 }
 
-/// A character every match of the expression holds, where one is spelled
-/// out on the way every match takes: the first such of a sequence, the one
-/// of a run, and the one all branches of an alternation share.
+/// A character every match of the expression holds, where one is spelled out on
+/// the way every match takes. It is the first such of a sequence, the one of a
+/// run, or the one all branches of an alternation share.
 fn required(re: &Re) -> Option<char> {
     match re {
         Re::Char(c) => Some(*c),
@@ -585,12 +585,11 @@ struct Scratch {
     stack: Vec<usize>,
 }
 
-/// Run the program over `scratch.name`, in time proportional to the
-/// program's size times the name's length: the places it can be at after
-/// each character are kept as a set, never followed one by one. With
-/// [`MatchReach::CommandLine`], the name is only the start of what is
-/// searched: a match that began in it and can go on into a space and what
-/// follows counts.
+/// Run the program over `scratch.name`, in time proportional to the program's
+/// size times the name's length. The places it can be at after each character
+/// are kept as a set, never followed one by one. With
+/// [`MatchReach::CommandLine`], the name is only the start of what is searched.
+/// A match that began in it and can go on into a space and what follows counts.
 fn run(
     program: &[Inst<'_>],
     comparison: Comparison,

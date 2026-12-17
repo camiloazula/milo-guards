@@ -49,8 +49,8 @@ pub(super) fn view(arg: &Arg) -> Option<(&str, bool)> {
 }
 
 /// Whether `text`, the source of a word only known when it runs, is a quoted
-/// option (`"-c…"`, `"--execute=…"`, and `"/Q…"` for a client whose options
-/// may start with `/`), which the client reads as one whatever it holds.
+/// option. The client reads it as one whatever it holds. Examples are `"-c…"`,
+/// `"--execute=…"`, and `"/Q…"` for a client whose options may start with `/`.
 fn quoted_option(text: &str, slash: bool) -> bool {
     let inner = text
         .strip_prefix("@\"")
@@ -214,8 +214,8 @@ impl Client {
     }
 
     /// Takes the statement an option is given. Where a word that starts with
-    /// `-` is no value, it is read as the statement too, and then as the
-    /// option it may be: neither reading hides it from the other.
+    /// `-` is no value, it is read as the statement too. It is then read as the
+    /// option it may be, and neither reading hides it from the other.
     fn statement_value(&self, iter: &mut std::slice::Iter<'_, Arg>, found: &mut Vec<Arg>) {
         let loose = matches!(self.loose, Loose::Every);
         match Self::value(iter, loose) {
@@ -409,9 +409,9 @@ pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
     reading
 }
 
-/// Note the command line `value` a client runs: the line when it is
-/// written out, and a program the line does not show when it is not, or is
-/// `None` (the one the environment names).
+/// Note the command line `value` a client runs. When it is written out, that is
+/// the line. When it is not, or is `None` (the one the environment names), it
+/// is a program the line does not show.
 fn run_value(acts: &mut SqlFindings, value: Option<&Arg>) {
     match value.and_then(Arg::known) {
         Some(line) if !line.trim().is_empty() => acts.run(Program::Line(line.to_string())),

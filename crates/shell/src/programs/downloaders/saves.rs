@@ -8,9 +8,11 @@ use crate::powershell::Params;
 use crate::unit::{option_values, Arg};
 use crate::Shell;
 
-/// The files `curl` or `wget` downloads into: `curl -o FILE` (also at the
-/// end of a bundle, `-fsSLo FILE`), `curl -O` and plain `wget` (the URL's
-/// last part), `wget -O FILE` (`-qO FILE`) and `-P DIR`.
+/// The files `curl` or `wget` downloads into:
+///
+/// - `curl -o FILE`, also at the end of a bundle (`-fsSLo FILE`)
+/// - `curl -O` and plain `wget`, which take the URL's last part
+/// - `wget -O FILE` (`-qO FILE`) and `-P DIR`
 pub(crate) fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     // curl's `--expand-output` is `--output`, its value as it is where it runs.
     let args = &expanded(key, args);
@@ -203,8 +205,9 @@ fn addresses(key: &str, args: &[Arg]) -> Vec<Option<String>> {
     found
 }
 
-/// The long options of wget that take their value as the next word, so that
-/// the value is not read as an address (any start of one that is no other's).
+/// The long options of wget that take their value as the next word, so the
+/// value is not read as an address. Each may be written as any start of it that
+/// is no other option's.
 const WGET_VALUED_LONG: [&str; 33] = [
     "output-document",
     "output-file",
@@ -373,9 +376,9 @@ pub(crate) fn separators(shell: Shell) -> &'static [char] {
 pub(crate) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     match key {
         // Its `-d` folder, and in it its `-o` name, the names `-O` gives the
-        // files of a torrent, or the last part of each address it fetches;
-        // past what the guard can name, the folder. And the files it logs to
-        // and keeps state in.
+        // files of a torrent, or the last part of each address it fetches. Past
+        // what the guard can name, the folder. And the files it logs to and
+        // keeps state in.
         "aria2c" => {
             let (dir, out, indexed) = super::aria2c_where(args);
             let mut names: Vec<Arg> = out.into_iter().chain(indexed).collect();

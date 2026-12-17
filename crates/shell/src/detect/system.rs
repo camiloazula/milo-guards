@@ -93,11 +93,11 @@ impl Checker<'_> {
                     None,
                 );
             }
-            // Any other `setx` but its help (`setx` alone, `setx /?`, `-?`,
-            // and Git Bash's `//?`) writes a variable of `HKCU\Environment`,
-            // `/F` and `/K` forms too, as `reg add` does: every later session
-            // starts with it. Every argument is a help switch, or it is not
-            // help.
+            // Any other `setx` but its help writes a variable of
+            // `HKCU\Environment`, as `reg add` does, and every later session
+            // starts with it. Its help is `setx` alone, `setx /?`, `-?`, and
+            // Git Bash's `//?`. The `/F` and `/K` forms write too. Every
+            // argument is a help switch, or it is not help.
             "setx" if !args.iter().all(|arg| is_setx_help(arg, shell)) => {
                 self.add(
                     Rule::SystemSettings,
@@ -177,13 +177,19 @@ impl Checker<'_> {
         self.permissions(unit, &targets, CHANGES_PERMISSIONS);
     }
 
-    /// `kill [-s SIG | -n SIG | -SIG] [--] ID...`. A signal to process 0
-    /// goes to every process in the caller's own group, the program that ran
-    /// the line included, and one to a negative id goes to a whole group
-    /// (`-1`: every process). An id only known when it runs may be any of
-    /// them, so it is judged the same way. A job (`%1`), an ordinary
-    /// process, and a line that is plainly signal 0 (which sends nothing:
-    /// `kill -0 $pid` asks whether a process is there) are everyday work.
+    /// `kill [-s SIG | -n SIG | -SIG] [--] ID...`.
+    ///
+    /// A signal to process 0 goes to every process in the caller's own group,
+    /// the program that ran the line included. One to a negative id goes to a
+    /// whole group (`-1`: every process). An id only known when it runs may be
+    /// any of them, so it is judged the same way.
+    ///
+    /// These are everyday work:
+    ///
+    /// - a job (`%1`)
+    /// - an ordinary process
+    /// - a line that is plainly signal 0, which sends nothing (`kill -0 $pid`
+    ///   asks whether a process is there)
     fn kill(&mut self, args: &[Arg]) {
         // The `kill` program reorders its words and reads a signal option
         // after an id. So how a line is read is not modelled. It is signal 0
@@ -401,8 +407,8 @@ fn process_id(text: &str) -> Option<Id> {
     })
 }
 
-/// Whether an id only known when it runs is always a process: `$!` (the
-/// last background job) and `$$`, quoted or not. `$PPID` is not: it is the
+/// Whether an id only known when it runs is always a process: `$!` (the last
+/// background job) and `$$`, quoted or not. The id `$PPID` is not: it is the
 /// program that ran the line, usually the caller itself.
 fn is_positive_expansion(text: &str) -> bool {
     let text = text.trim_matches(['"', '\'']);
