@@ -23,7 +23,7 @@ Package names start with `milo-guards-`. Folder names drop the prefix.
 
 Beside the crates, `tools/grammar-check` is a tool of the repository: it holds
 the shell guard's grammars to how the real shells parse each line of its case
-files ([Shell](shell.md#the-grammars-beside-the-real-shells)). It starts
+files ([Shell](shell/grammars.md#the-grammars-beside-the-real-shells)). It starts
 processes, which no crate under `crates/` may, so it lives outside them, is
 never published, and is a package of its own that the workspace excludes,
 with its own `Cargo.lock`: no gate of the workspace builds it, and no release

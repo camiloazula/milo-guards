@@ -256,7 +256,7 @@ jobs:
   # tests, run first, show that on canary lines. bash comes with the runner
   # (bash 5), and `--require bash` fails the job, rather than passing it
   # green, if it is not there. PowerShell is not run here until its half has
-  # been run and read on a machine of a maintainer's (docs/design/shell.md),
+  # been run and read on a machine of a maintainer's (docs/design/shell/grammars.md),
   # and zsh is not used: its no-exec mode still expands words. Not part of
   # the gate and not a required check: its answer depends on bash's version,
   # and a difference it finds is a time to look; `--entries` prints each new

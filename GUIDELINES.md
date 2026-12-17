@@ -89,7 +89,7 @@ crates depend on each other and how that is enforced is in
 - **A finding's range is what its rule judged, never a search**: the word of
   the argument the rule was handed, told by where it is in memory, or else
   the part of the line it was found in; no word is found by what it reads
-  as. [Shell](docs/design/shell.md#where-a-finding-is)
+  as. [Shell](docs/design/shell/finding-ranges.md#where-a-finding-is)
 - **The secrets guard judges the value, never the spelling, and never shows
   it.** Escapes are read before the table runs, a shape that is common never
   decides alone, and a finding carries a masked target and offsets, not the
@@ -133,7 +133,7 @@ crates depend on each other and how that is enforced is in
   only PowerShell (or .NET) can call; they are embedded in its Rust, take
   every line as data and run none. No other workflow and no file of the
   repository holds a script. [Releasing](CONTRIBUTING.md#releasing),
-  [Shell](docs/design/shell.md#the-grammars-beside-the-real-shells)
+  [Shell](docs/design/shell/grammars.md#the-grammars-beside-the-real-shells)
 
 ### Tests
 
