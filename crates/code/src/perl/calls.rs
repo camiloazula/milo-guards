@@ -2,10 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
-use crate::unit::Arg;
+use crate::parse_budget::Arg;
+use crate::ruby_perl_shared::ScriptReader;
 use crate::{kill, mode, named_path, Act};
 
+use super::node_kinds;
 use super::shape::Shape;
 use super::tables::{is_file_test, COPY, LISTS, MOVE, PATH_MAKE, PATH_REMOVE, POSIX_PURE, PURE};
 use super::Reader;
@@ -97,7 +98,9 @@ impl Reader<'_, '_> {
     /// ones after it.
     fn write_at(&mut self, args: &[Node<'_>], at: usize, many: bool) {
         // A file handle (`truncate FH, 0`) is no path.
-        let given = args.get(at).filter(|arg| arg.kind() != "bareword");
+        let given = args
+            .get(at)
+            .filter(|arg| arg.kind() != node_kinds::BAREWORD);
         if let Some(given) = given {
             for path in self.paths(*given, false) {
                 self.act(Act::Write(path));
@@ -235,7 +238,9 @@ impl Reader<'_, '_> {
     /// left out.
     pub(super) fn tree_paths(&mut self, args: &[Node<'_>], act: fn(Arg) -> Act) {
         for (at, arg) in args.iter().enumerate() {
-            if arg.kind() == "number" || (at > 0 && arg.kind() == "anonymous_hash_expression") {
+            if arg.kind() == node_kinds::NUMBER
+                || (at > 0 && arg.kind() == node_kinds::ANONYMOUS_HASH_EXPRESSION)
+            {
                 continue;
             }
             for path in self.paths(*arg, false) {
@@ -248,10 +253,10 @@ impl Reader<'_, '_> {
     /// reference to one.
     pub(super) fn handle(&self, node: Node<'_>) -> bool {
         match node.kind() {
-            "bareword" | "glob" | "filehandle" => true,
-            "refgen_expression" => node
+            node_kinds::BAREWORD | node_kinds::GLOB | node_kinds::FILEHANDLE => true,
+            node_kinds::REFGEN_EXPRESSION => node
                 .named_child(0)
-                .is_some_and(|inner| matches!(inner.kind(), "glob" | "scalar")),
+                .is_some_and(|inner| matches!(inner.kind(), node_kinds::GLOB | node_kinds::SCALAR)),
             _ => false,
         }
     }
@@ -273,7 +278,7 @@ impl Reader<'_, '_> {
     /// The mode `chmod` is given: octal for a number literal.
     pub(super) fn mode_of(&mut self, node: Node<'_>) -> Arg {
         let text = self.text(node).to_string();
-        if node.kind() == "number" {
+        if node.kind() == node_kinds::NUMBER {
             if let Some(octal) = mode(&text) {
                 return Arg::Known(octal);
             }

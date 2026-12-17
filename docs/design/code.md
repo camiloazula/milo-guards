@@ -460,7 +460,7 @@ understood only when all of these hold:
    Perl's lexer decides whether `/` divides or starts a pattern, whether `<`
    is less-than or a glob or a heredoc, and whether `{` is a block or a hash
    from the tokens before it, and no grammar reproduces that; so the check
-   is a pass over the bytes (`strict/perl_subset.rs`) that keeps the state
+   is a pass over the bytes (`read_whole/perl.rs`) that keeps the state
    Perl does (a term or an operator comes next), after the grammar has read
    the code with no error. What it does not name is not understood. The code
    is ASCII with no control character but a line feed and a tab, no first
@@ -919,11 +919,12 @@ scan only ever refuses code, which is then not parsed:
 | in Perl, a heredoc's word (`<<WORD`, `<<~WORD`, `<<\WORD`, `<<"WORD"`) in characters; a quoted word a line's end or the code's end cuts | 8 (`MAX_HEREDOC_WORD`): past it, not read | the scanner keeps a word's length and its first 8 characters and compares a body's line by them, so a longer word ends at a line that merely starts as it does; a quoted word with a line's end in it is one the grammar reads and Perl does not |
 | in Perl, a blank past ASCII (Unicode's white space, U+180E, U+200B to U+200D, U+2060, U+FEFF, and a character past U+FFFF whose low 16 bits are one) or a control U+001C to U+001F, anywhere in the code | any: not read, and `refusal` says why | the scanner asks `iswspace` (`scanner.c:1036`) of the character after a sigil or an arrow in a string, a pattern or a heredoc that interpolates (`"a@ b"`), and the libraries disagree (see JavaScript's above). It is the only call into the host's C library in ts-parser-perl 2.1.2; every other class of a character is read by its own tables (`tsp_unicode.h`). The scan does not tell a string from code, so it counts them everywhere |
 
-Python's grammar asks the C library nothing. The pass over JavaScript for a
-blank past ASCII (`scan/host.rs`) is one of its own over the text, with a
-stack and no recursion: a string, a template's text, a regular expression and
-a comment hold such a character as text, and any other place, or one the pass
-cannot tell from them, counts. A string, a template and a regular expression
+Python's grammar asks the C library nothing. JavaScript has a pass of its
+own over the text for a blank past ASCII
+(`pre_parse_scan/host_chars_javascript.rs`), with a stack and no recursion. A
+string, a template's text, a regular expression and a comment hold such a
+character as text. Any other place counts, and so does one the pass cannot
+tell from them. A string, a template and a regular expression
 end where the grammar ends them (a backslash and a carriage return and a line
 feed is one escape in a string, a regular expression ends at a line feed and
 no other line break), a tag named past ASCII is JSX, and a hashbang is a
@@ -932,13 +933,14 @@ them leaves the pass reading code as text. A byte-order mark that starts the
 code is read, as the grammar passes over it, unless an HTML-like comment
 follows it after white space, where the scanner asks of it.
 
-The Ruby scan (`scan/ruby.rs`, with the places in `scan/host_ruby.rs`) counts
-the same in the pass it makes for the openers, since it already reads where a
-string, a `%` literal, a regular expression, a comment, a document and a
-heredoc's body are: a character past ASCII there is text, except a space in a
-`%w` and the character after a `#$` or a `#@` and after a regular expression's
-flags, where the scanner asks, and in code the characters that follow the
-operators and a name that ends at a `:` or a `!`. Where the scan is unsure of
+The Ruby scan counts the same in the pass it makes for the openers
+(`pre_parse_scan/ruby.rs`, with the places in
+`pre_parse_scan/host_chars_ruby.rs`). That pass already reads where a string,
+a `%` literal, a regular expression, a comment, a document and a heredoc's body
+are. A character past ASCII there is text, with three exceptions where the
+scanner asks: a space in a `%w`, the character after a `#$` or a `#@`, and the
+character after a regular expression's flags. In code, the characters that
+follow the operators and a name that ends at a `:` or a `!` count. Where the scan is unsure of
 what the text is (see below), every character past ASCII counts to where it is
 unsure to. A short interpolation in a heredoc's body (`#@name`, `#$x`) leaves the
 scan sure unless the rest of its line is the heredoc's word, where the grammar
@@ -1211,7 +1213,7 @@ may start pod (`$x = 1;` in lines of 8 bytes costs 200 times its length in
 bytes handed to the lexer, which the budget counts: code as dense with `=` as
 that is stopped, not read: 32 KiB of it is read, 64 KiB is not). No abort was found by 40,000 runs
 of random noise of quotes, openers and heredocs through the grammar, and none
-is claimed impossible. The scan of Perl (`scan/perl.rs`) counts on the
+is claimed impossible. The scan of Perl (`pre_parse_scan/perl.rs`) counts on the
 bytes alone, so the pod text, `__END__` and what follows, and the strings
 are counted as code is: it only ever counts more than the scanner holds, and
 real code that holds more of them than the limits above is not read.
@@ -1290,3 +1292,10 @@ it and the rest) judge whole lines through the reader and hold the verdicts:
 the reader moved out of the shell guard with none of them changing, and the
 one whose code has a syntax error beside a line's other code (a nested
 `eval` of the endless recovery) now reads as code that does not parse.
+
+The readers name each node kind they compare with as a constant, never as a
+bare string. Each language keeps its kinds in its own `node_kinds.rs` (for
+example `src/python/node_kinds.rs`), since the grammars differ. A unit test
+beside each list asks the grammar for every kind on it. A kind the grammar
+renames or drops then fails a test, where a bare string would quietly match
+nothing.

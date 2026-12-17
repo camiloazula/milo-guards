@@ -1,6 +1,6 @@
 //! The lists of names the Python reader knows: methods, builtins and classes.
 
-use super::kinds::{rebase, PATHS};
+use super::call_kinds::{rebase, PATHS};
 
 /// The calls that give a method of a `pathlib.Path` away when named without
 /// being called (`map(Path.unlink, paths)`).

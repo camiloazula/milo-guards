@@ -2,19 +2,21 @@
 
 use tree_sitter::Node;
 
-use crate::unit::MAX_TREE_DEPTH;
+use crate::parse_budget::MAX_TREE_DEPTH;
 use crate::{environment, Act};
 
 use super::args::Args;
-use super::kinds::BUILTIN_CLASSES;
+use super::call_kinds::BUILTIN_CLASSES;
+use super::node_kinds;
 use super::Reader;
 
 impl Reader<'_> {
-    /// An assignment (also augmented) to a member of a module, of a name
-    /// bound to one, of `process`, `Deno` or `Bun`, of a builtin class or its
-    /// `prototype`, or of any `__proto__` (`path.resolve = f`,
-    /// `String.prototype.concat = f`) changes what the calls the reader
-    /// models do: code the reader does not follow.
+    /// Some assignments change what the calls the reader models do, so the
+    /// reader does not follow the code. They are an assignment, also augmented,
+    /// to a member of a module or of a name bound to one. Members of `process`,
+    /// `Deno` or `Bun`, of a builtin class or its `prototype`, and any
+    /// `__proto__` count too (`path.resolve = f`, `String.prototype.concat =
+    /// f`).
     pub(super) fn member_assignment(&mut self, node: Node<'_>) {
         if let Some(left) = node.child_by_field_name("left") {
             if self.assigns_to_global_member(left, 0) {
@@ -38,7 +40,9 @@ impl Reader<'_> {
             return;
         };
         let object = match left.kind() {
-            "member_expression" | "subscript_expression" => left.child_by_field_name("object"),
+            node_kinds::MEMBER_EXPRESSION | node_kinds::SUBSCRIPT_EXPRESSION => {
+                left.child_by_field_name("object")
+            }
             _ => None,
         };
         if self.is_environment(left) || object.is_some_and(|object| self.is_environment(object)) {
@@ -54,12 +58,13 @@ impl Reader<'_> {
         for options in args
             .positional
             .iter()
-            .filter(|node| node.kind() == "object")
+            .filter(|node| node.kind() == node_kinds::OBJECT)
         {
             let mut cursor = options.walk();
             let members: Vec<Node<'_>> = options.named_children(&mut cursor).collect();
             if members.iter().any(|member| {
-                member.kind() == "shorthand_property_identifier" && self.text(*member) == "env"
+                member.kind() == node_kinds::SHORTHAND_PROPERTY_IDENTIFIER
+                    && self.text(*member) == "env"
             }) {
                 judged = true;
             }
@@ -77,22 +82,22 @@ impl Reader<'_> {
     /// judges, or is not written out whole.
     pub(super) fn sets_judged_environment(&mut self, node: Node<'_>) -> bool {
         match node.kind() {
-            "null" | "undefined" => false,
-            "object" => {
+            node_kinds::NULL | node_kinds::UNDEFINED => false,
+            node_kinds::OBJECT => {
                 let mut cursor = node.walk();
                 let members: Vec<Node<'_>> = node
                     .named_children(&mut cursor)
-                    .filter(|member| member.kind() != "comment")
+                    .filter(|member| member.kind() != node_kinds::COMMENT)
                     .collect();
                 members.into_iter().any(|member| {
-                    if member.kind() != "pair" {
+                    if member.kind() != node_kinds::PAIR {
                         return true;
                     }
                     let name = member
                         .child_by_field_name("key")
                         .and_then(|key| match key.kind() {
-                            "property_identifier" => Some(self.text(key).to_string()),
-                            "string" => self.literal(key),
+                            node_kinds::PROPERTY_IDENTIFIER => Some(self.text(key).to_string()),
+                            node_kinds::STRING => self.literal(key),
                             _ => None,
                         });
                     let value = member
@@ -118,18 +123,18 @@ impl Reader<'_> {
             return false;
         }
         let (object, member) = match target.kind() {
-            "parenthesized_expression" => {
+            node_kinds::PARENTHESIZED_EXPRESSION => {
                 return target
                     .named_child(0)
                     .is_some_and(|inner| self.assigns_to_global_member(inner, level + 1));
             }
-            "member_expression" => (
+            node_kinds::MEMBER_EXPRESSION => (
                 target.child_by_field_name("object"),
                 target
                     .child_by_field_name("property")
                     .map(|property| self.text(property).to_string()),
             ),
-            "subscript_expression" => {
+            node_kinds::SUBSCRIPT_EXPRESSION => {
                 let index = target
                     .child_by_field_name("index")
                     .and_then(|index| self.literal(index));
@@ -163,7 +168,7 @@ impl Reader<'_> {
         let mut at = object;
         for _ in 0..MAX_TREE_DEPTH {
             let next = match at.kind() {
-                "member_expression" => {
+                node_kinds::MEMBER_EXPRESSION => {
                     if at
                         .child_by_field_name("property")
                         .is_some_and(|property| self.text(property) == "__proto__")
@@ -172,7 +177,7 @@ impl Reader<'_> {
                     }
                     at.child_by_field_name("object")
                 }
-                "subscript_expression" => {
+                node_kinds::SUBSCRIPT_EXPRESSION => {
                     let index = at
                         .child_by_field_name("index")
                         .and_then(|index| self.literal(index));
@@ -181,7 +186,7 @@ impl Reader<'_> {
                     }
                     at.child_by_field_name("object")
                 }
-                "parenthesized_expression" => at.named_child(0),
+                node_kinds::PARENTHESIZED_EXPRESSION => at.named_child(0),
                 _ => None,
             };
             match next {
@@ -195,7 +200,7 @@ impl Reader<'_> {
                 || self.is_module(root)
                 || BUILTIN_CLASSES.contains(&root);
         }
-        object.kind() == "call_expression"
+        object.kind() == node_kinds::CALL_EXPRESSION
             && object
                 .child_by_field_name("function")
                 .and_then(|function| self.qualified(function, level))

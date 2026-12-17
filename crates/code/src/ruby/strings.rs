@@ -2,7 +2,9 @@
 
 use tree_sitter::Node;
 
-use crate::unit;
+use crate::parse_budget;
+
+use super::node_kinds;
 
 /// The arguments of `call`, as the grammar gives them.
 pub(super) fn arguments(call: Node<'_>) -> Vec<Node<'_>> {
@@ -12,14 +14,14 @@ pub(super) fn arguments(call: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = list.walk();
     let found: Vec<Node<'_>> = list
         .named_children(&mut cursor)
-        .filter(|node| node.kind() != "comment")
+        .filter(|node| node.kind() != node_kinds::COMMENT)
         .collect();
     found
 }
 
 /// The name a hash's key gives (`chdir:`, `:chdir`, `"chdir"`).
 pub(super) fn key_name<'s>(key: Node<'_>, code: &'s str) -> &'s str {
-    let text = unit::text(&key, code);
+    let text = parse_budget::text(&key, code);
     text.trim_start_matches(':')
         .trim_end_matches(':')
         .trim_matches(['"', '\''])
@@ -64,10 +66,10 @@ pub(super) enum Escape {
     Dropped,
 }
 
-/// The character an escape of a double-quoted string stands for, where it
-/// is one character the reader knows, or none for a backslash before a
-/// line's end, which Ruby drops with it; `None` for a code (`\x41`,
-/// `\u{…}`, `\101`, `\C-a`), which the reader does not work out.
+/// The character an escape of a double-quoted string stands for, where it is
+/// one character the reader knows. It is none for a backslash before a line's
+/// end, which Ruby drops with it. It is `None` for a code (`\x41`, `\u{…}`,
+/// `\101`, `\C-a`), which the reader does not work out.
 pub(super) fn unescape(escape: &str) -> Option<Escape> {
     let mut chars = escape.chars();
     if chars.next() != Some('\\') {
