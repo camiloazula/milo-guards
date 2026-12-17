@@ -14,13 +14,13 @@ use crate::unit::cd_target::Dir;
 pub(crate) struct LocationStacks {
     /// Each stack the line saved a folder on, by name in lower case, with
     /// the folders saved, the last on top.
-    pub(super) stacks: Vec<(String, Vec<Saved>)>,
+    pub(in crate::unit::split) stacks: Vec<(String, Vec<Saved>)>,
     /// The stack `Push-Location` and `Pop-Location` use when not given one,
     /// which `Set-Location -StackName` picks.
-    pub(super) default: Stack,
+    pub(in crate::unit::split) default: Stack,
     /// Whether a step the line may or may not have taken came before: no
     /// stack can be read then.
-    pub(super) lost: bool,
+    pub(in crate::unit::split) lost: bool,
 }
 
 /// The stack the location cmdlets use when not given one.
@@ -39,8 +39,8 @@ pub(crate) enum Stack {
 /// goes back to.
 #[derive(Debug, Clone)]
 pub(crate) struct Saved {
-    pub(super) dir: Dir,
-    pub(super) dir_code: bool,
-    pub(super) elsewhere: Vec<Dir>,
-    pub(super) stayed: Vec<Dir>,
+    pub(in crate::unit::split) dir: Dir,
+    pub(in crate::unit::split) dir_code: bool,
+    pub(in crate::unit::split) elsewhere: Vec<Dir>,
+    pub(in crate::unit::split) stayed: Vec<Dir>,
 }

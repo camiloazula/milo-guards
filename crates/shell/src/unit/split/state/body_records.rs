@@ -9,15 +9,15 @@ use crate::unit::variables::RubyValue;
 /// Where the walk was when an action that runs later began.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Began {
-    pub(super) units: usize,
-    pub(super) writes: usize,
-    pub(super) reads: usize,
-    pub(super) findings: usize,
-    pub(super) importing: usize,
-    pub(super) moved: usize,
-    pub(super) location_steps: usize,
+    pub(in crate::unit::split) units: usize,
+    pub(in crate::unit::split) writes: usize,
+    pub(in crate::unit::split) reads: usize,
+    pub(in crate::unit::split) findings: usize,
+    pub(in crate::unit::split) importing: usize,
+    pub(in crate::unit::split) moved: usize,
+    pub(in crate::unit::split) location_steps: usize,
     /// How many values of [`ProgramEnv::argument_variables`] there were.
-    pub(super) variables: usize,
+    pub(in crate::unit::split) variables: usize,
 }
 
 impl Began {
@@ -32,22 +32,22 @@ impl Began {
 /// had read, and every folder the line may have been in.
 #[derive(Debug)]
 pub(crate) struct BodyStart {
-    pub(super) units: usize,
-    pub(super) writes: usize,
-    pub(super) reads: usize,
-    pub(super) moves: usize,
-    pub(super) moved: usize,
+    pub(in crate::unit::split) units: usize,
+    pub(in crate::unit::split) writes: usize,
+    pub(in crate::unit::split) reads: usize,
+    pub(in crate::unit::split) moves: usize,
+    pub(in crate::unit::split) moved: usize,
     /// Where the body's own redirects end and the ones written on a
     /// function's definition begin, once the walk is there.
-    pub(super) redirects: Option<(usize, usize)>,
+    pub(in crate::unit::split) redirects: Option<(usize, usize)>,
     /// Where the walk had the line, then each other folder it may have
     /// been in ([`Locations::elsewhere`], [`Locations::stayed`]).
-    pub(super) places: Vec<Dir>,
-    pub(super) adrift: bool,
+    pub(in crate::unit::split) places: Vec<Dir>,
+    pub(in crate::unit::split) adrift: bool,
     /// [`Cds::relative`] then.
-    pub(super) relative_moves: usize,
+    pub(in crate::unit::split) relative_moves: usize,
     /// How many values of [`ProgramEnv::argument_variables`] there were.
-    pub(super) variables: usize,
+    pub(in crate::unit::split) variables: usize,
 }
 
 /// What the walk added while it read a loop or a function body that may
@@ -56,21 +56,21 @@ pub(crate) struct BodyStart {
 /// [`Unit::rerun`]).
 #[derive(Debug)]
 pub(crate) struct Body {
-    pub(super) units: Range<usize>,
-    pub(super) writes: Range<usize>,
-    pub(super) reads: Range<usize>,
-    pub(super) from: Vec<Dir>,
+    pub(in crate::unit::split) units: Range<usize>,
+    pub(in crate::unit::split) writes: Range<usize>,
+    pub(in crate::unit::split) reads: Range<usize>,
+    pub(in crate::unit::split) from: Vec<Dir>,
     /// Whether it may also run again from a folder only known when it runs.
-    pub(super) again: bool,
+    pub(in crate::unit::split) again: bool,
 }
 
 /// A function body read (see [`Split::end_body`]): how many `cd`s the walk
 /// had read when it began, and the function's name as a call names it.
 #[derive(Debug)]
 pub(crate) struct FunctionRun {
-    pub(super) body: Body,
-    pub(super) moved: usize,
-    pub(super) name: String,
+    pub(in crate::unit::split) body: Body,
+    pub(in crate::unit::split) moved: usize,
+    pub(in crate::unit::split) name: String,
 }
 
 /// An action that runs later, in this shell, from wherever the line has
@@ -79,28 +79,28 @@ pub(crate) struct FunctionRun {
 /// ended.
 #[derive(Debug)]
 pub(crate) struct Later {
-    pub(super) units: Range<usize>,
-    pub(super) writes: Range<usize>,
-    pub(super) reads: Range<usize>,
-    pub(super) importing: Range<usize>,
+    pub(in crate::unit::split) units: Range<usize>,
+    pub(in crate::unit::split) writes: Range<usize>,
+    pub(in crate::unit::split) reads: Range<usize>,
+    pub(in crate::unit::split) importing: Range<usize>,
     /// The `cd`s this shell had run, and all the `cd`s read, when it ended.
-    pub(super) moves: usize,
-    pub(super) moved: usize,
+    pub(in crate::unit::split) moves: usize,
+    pub(in crate::unit::split) moved: usize,
     /// Whether a subshell copies it (`ERR`, `DEBUG`, `RETURN`): then it also
     /// runs from where a subshell moved to, so any `cd` counts.
-    pub(super) inherited: bool,
+    pub(in crate::unit::split) inherited: bool,
     /// The values the variables Ruby loads code through were given in the
     /// action, and how many values the line had when it ended: the action
     /// runs after the ones the line gives later, and a `DEBUG` trap's runs
     /// before each command.
-    pub(super) own: Vec<RubyValue>,
-    pub(super) after: usize,
+    pub(in crate::unit::split) own: Vec<RubyValue>,
+    pub(in crate::unit::split) after: usize,
 }
 
 impl Later {
     /// Whether a `cd` has come since, given how many the shell has run and
     /// how many the walk has read.
-    pub(super) fn moved_since(&self, moves: usize, moved: usize) -> bool {
+    pub(in crate::unit::split) fn moved_since(&self, moves: usize, moved: usize) -> bool {
         if self.inherited {
             self.moved != moved
         } else {

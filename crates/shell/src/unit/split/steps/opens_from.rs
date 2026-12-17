@@ -4,9 +4,9 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Moved, Split};
 use crate::unit::cd_target::{moves_to, others, Dir};
 use crate::unit::limits::MAX_CALL_STARTS;
+use crate::unit::split::{Moved, Split};
 use crate::unit::walk_types::{referenced, Assigned, OpensFrom, Start, Went};
 use crate::unit::Arg;
 use crate::{Rule, Shell};

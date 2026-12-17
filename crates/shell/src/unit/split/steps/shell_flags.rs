@@ -1,8 +1,8 @@
 //! The flags the walk latches as it goes: hidden commands, extended globbing,
 //! `autocd` and renamed builtins.
 
-use super::Split;
 use crate::unit::cd_target::ZSH_BUILTINS;
+use crate::unit::split::Split;
 use crate::unit::walk_types::{Flag, Hidden};
 use crate::unit::Unit;
 use crate::Shell;

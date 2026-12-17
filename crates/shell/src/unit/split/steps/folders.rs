@@ -3,13 +3,13 @@
 
 use std::rc::Rc;
 
-use super::{Later, LocationStacks, Place, Saved, Split, Stack};
 use crate::unit::args::is_switch;
 use crate::unit::cd_target::{
     cmd_drive_switch, fold_dots, folder_key, holds_code, names_after_dots, renames_location,
     steps_up, too_long, whole_path, Dir,
 };
 use crate::unit::limits::MAX_ELSEWHERE;
+use crate::unit::split::{Later, LocationStacks, Place, Saved, Split, Stack};
 use crate::unit::{Arg, Unit, Write};
 use crate::{Rule, Shell};
 

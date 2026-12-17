@@ -1,9 +1,9 @@
 //! The values a unit takes, and the problems the walk reports about a line.
 
-use super::work_counts::{MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
-use super::{Binding, Notice, Split};
 use crate::finding_message::Message;
 use crate::located::Worded;
+use crate::unit::split::state::{MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
+use crate::unit::split::{Binding, Notice, Split};
 use crate::unit::Unit;
 use crate::{Finding, Rule, Shell};
 

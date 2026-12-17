@@ -3,9 +3,9 @@
 /// The `repeat` bodies, `do` lists and waits a script read in the middle
 /// of them sets aside (see [`Split::take_repeats`]).
 pub(crate) struct Repeats {
-    pub(super) repeating: Vec<Repeating>,
-    pub(super) dos: usize,
-    pub(super) waits: Vec<(usize, usize)>,
+    pub(in crate::unit::split) repeating: Vec<Repeating>,
+    pub(in crate::unit::split) dos: usize,
+    pub(in crate::unit::split) waits: Vec<(usize, usize)>,
 }
 
 /// A zsh `repeat` whose body the walk is reading as a loop's (see
@@ -18,11 +18,11 @@ pub(crate) struct Repeats {
 /// list after `do`.
 #[derive(Debug)]
 pub(crate) struct Repeating {
-    pub(super) groups: usize,
-    pub(super) dos: usize,
-    pub(super) body: usize,
-    pub(super) read: bool,
-    pub(super) short: bool,
+    pub(in crate::unit::split) groups: usize,
+    pub(in crate::unit::split) dos: usize,
+    pub(in crate::unit::split) body: usize,
+    pub(in crate::unit::split) read: bool,
+    pub(in crate::unit::split) short: bool,
 }
 
 /// What the walk keeps of zsh's `repeat` bodies and the groups and lists the

@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use milo_guards_core::reasons::UNREAD_FULLY;
 
-use super::{Importing, Runs, Split};
+use crate::unit::split::{Importing, Runs, Split};
 use crate::unit::variables::{
     matters_to_ruby, writes_folder, RubyValue, MOST_GRANTED, MOST_LOOKED_AT, MOST_RUBY_VALUES,
     OVERFLOW_MAIN,

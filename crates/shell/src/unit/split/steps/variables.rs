@@ -1,8 +1,8 @@
 //! What the walk notes of variables: assigning, appending, locking and
 //! forgetting them, and carrying them out of a branch.
 
-use super::Split;
 use crate::shell_startup;
+use crate::unit::split::Split;
 use crate::unit::variables::{
     argument_variable, holds_command_line, is_ruby_name, literal_settings_tilde, matters_to_ruby,
     names_one_path, read_as_arguments, ruby_parts, unread, Attributes, Carried, VariablesMark,

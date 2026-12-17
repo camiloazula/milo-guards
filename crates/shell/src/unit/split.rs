@@ -8,65 +8,18 @@ use crate::located::Placing;
 use crate::shell_startup::Startup;
 use crate::{shell_startup, Rule};
 
-mod adding;
-mod and_or_lists;
-mod assignments;
-pub(crate) use assignments::Added;
-mod bodies;
-mod body_records;
-mod cds;
-mod cmd_state;
-mod definitions;
-mod depth;
-mod effect_only;
-mod flags;
-mod folders;
-mod functions;
-mod inline_code_notes;
-mod limit_notices;
-mod lists_and_pipes;
-mod location_stacks;
-mod locations;
 mod notes;
-mod opens_from;
-pub(crate) use opens_from::OpensBefore;
-mod output;
-mod platform;
-mod powershell_state;
-mod problems;
-mod program_env;
-mod reading_shell;
-mod readings;
-mod redirections;
-mod redirects;
-mod saved_places;
-mod shell_options;
-mod variables;
-mod work_counts;
-mod zsh_repeat;
+mod state;
+mod steps;
 
-pub(crate) use and_or_lists::{Link, List, Lists};
-pub(crate) use body_records::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
-pub(crate) use cds::Cds;
-pub(crate) use cmd_state::CmdState;
-pub(crate) use definitions::Definitions;
-pub(crate) use depth::Depth;
-pub(crate) use effect_only::EffectOnly;
-pub(crate) use limit_notices::{Notice, Notices};
-pub(crate) use location_stacks::{LocationStacks, Saved, Stack};
-pub(crate) use locations::Locations;
-pub(crate) use output::{Binding, Importing, Output, Read, Runs};
-pub(crate) use platform::Platform;
-pub(crate) use powershell_state::PowerShellState;
-pub(crate) use program_env::ProgramEnv;
-pub(crate) use reading_shell::ReadingShell;
-pub(crate) use readings::Readings;
-pub(crate) use redirections::Redirections;
-pub(crate) use saved_places::{Exit, Moved, Place, Pwd};
-pub(crate) use shell_options::{Autocd, ExtendedGlob, ShellOptions};
-pub(crate) use variables::Variables;
-pub(crate) use work_counts::Work;
-pub(crate) use zsh_repeat::{RepeatBody, Repeating, Repeats, ZshRepeat};
+pub(crate) use state::{
+    Autocd, Began, Binding, Bodies, Body, BodyStart, Cds, CmdState, Definitions, Depth, EffectOnly,
+    Exit, ExtendedGlob, FunctionRun, Importing, Later, Link, List, Lists, LocationStacks,
+    Locations, Moved, Notice, Notices, Output, Place, Platform, PowerShellState, ProgramEnv, Pwd,
+    Read, ReadingShell, Readings, Redirections, RepeatBody, Repeating, Repeats, Runs, Saved,
+    ShellOptions, Stack, Variables, Work, ZshRepeat,
+};
+pub(crate) use steps::{Added, OpensBefore};
 
 /// Everything the walk learns of a line, unit by unit, and the state it keeps
 /// of folders, bodies and repeats, in groups of what belongs together.

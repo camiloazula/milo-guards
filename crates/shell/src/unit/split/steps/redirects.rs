@@ -3,8 +3,8 @@
 
 use std::ops::Range;
 
-use super::{Binding, Read, Split};
 use crate::unit::cd_target::Dir;
+use crate::unit::split::{Binding, Read, Split};
 use crate::unit::walk_types::{Nested, Opening, OpensFrom, Redirect, Written};
 use crate::unit::{Arg, Write};
 use crate::Shell;
