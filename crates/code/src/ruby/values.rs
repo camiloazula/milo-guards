@@ -2,10 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
-use crate::unit::{Arg, Budget};
+use crate::parse_budget::{Arg, Budget};
+use crate::ruby_perl_shared::ScriptReader;
 use crate::{environment, Parts, Reading};
 
+use super::node_kinds;
 use super::strings::{arguments, closing, unescape, unescape_single, Escape};
 use super::tables::MAX_PATH_CHAIN;
 use super::Reader;
@@ -22,13 +23,18 @@ impl Reader<'_, '_> {
             return Some(Parts::unknown());
         }
         match node.kind() {
-            "call" => {
+            node_kinds::CALL => {
                 let method = node.child_by_field_name("method")?;
                 let name = self.text(method);
                 let receiver = node.child_by_field_name("receiver");
                 let args = arguments(node);
                 let constant = receiver
-                    .filter(|receiver| matches!(receiver.kind(), "constant" | "scope_resolution"))
+                    .filter(|receiver| {
+                        matches!(
+                            receiver.kind(),
+                            node_kinds::CONSTANT | node_kinds::SCOPE_RESOLUTION
+                        )
+                    })
                     .map(|receiver| self.text(receiver).trim_start_matches("::"));
                 match (constant, name) {
                     (Some("Pathname"), "new") | (None, "Pathname")
@@ -46,7 +52,7 @@ impl Reader<'_, '_> {
                     _ => None,
                 }
             }
-            "binary" => {
+            node_kinds::BINARY => {
                 let operator = node.child_by_field_name("operator")?;
                 if !matches!(self.text(operator), "/" | "+") {
                     return None;
@@ -55,7 +61,7 @@ impl Reader<'_, '_> {
                 let right = node.child_by_field_name("right")?;
                 Some(self.joined(base, &[right]))
             }
-            "parenthesized_statements" if node.named_child_count() == 1 => {
+            node_kinds::PARENTHESIZED_STATEMENTS if node.named_child_count() == 1 => {
                 self.pathname(node.named_child(0)?, depth + 1)
             }
             _ => None,
@@ -103,7 +109,12 @@ impl Reader<'_, '_> {
         }
         let receiver = call.child_by_field_name("receiver");
         let constant = receiver
-            .filter(|receiver| matches!(receiver.kind(), "constant" | "scope_resolution"))
+            .filter(|receiver| {
+                matches!(
+                    receiver.kind(),
+                    node_kinds::CONSTANT | node_kinds::SCOPE_RESOLUTION
+                )
+            })
             .map(|receiver| self.text(receiver).trim_start_matches("::"));
         match (constant, name.as_str()) {
             (Some("Dir"), "home") if args.is_empty() => Parts::whole("~".to_string()),
@@ -168,7 +179,7 @@ impl Reader<'_, '_> {
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         for child in children {
             match child.kind() {
-                "string_content" => {
+                node_kinds::STRING_CONTENT => {
                     let content = self.text(child);
                     if single {
                         let open = opening.chars().last().unwrap_or('\'');
@@ -177,13 +188,13 @@ impl Reader<'_, '_> {
                         text.push_str(content);
                     }
                 }
-                "escape_sequence" => match unescape(self.text(child)) {
+                node_kinds::ESCAPE_SEQUENCE => match unescape(self.text(child)) {
                     Some(Escape::Char(c)) => text.push(c),
                     // A backslash before a line's end is dropped with it.
                     Some(Escape::Dropped) => {}
                     None => return Parts::partial(text),
                 },
-                "interpolation" => {
+                node_kinds::INTERPOLATION => {
                     let mut inner = child.walk();
                     let expressions: Vec<Node<'_>> = child.named_children(&mut inner).collect();
                     let [expression] = expressions.as_slice() else {
@@ -202,7 +213,7 @@ impl Reader<'_, '_> {
     }
 
     pub(super) fn path_of(&mut self, node: Node<'_>, read: bool) -> Arg {
-        if node.kind() == "splat_argument" {
+        if node.kind() == node_kinds::SPLAT_ARGUMENT {
             return Arg::Unknown(crate::shorten(self.text(node)));
         }
         if read {
@@ -232,8 +243,8 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
 
     fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts {
         match node.kind() {
-            "string" => self.literal(node, level),
-            "chained_string" => {
+            node_kinds::STRING => self.literal(node, level),
+            node_kinds::CHAINED_STRING => {
                 let mut cursor = node.walk();
                 let pieces: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
                 let mut joined = Parts::whole(String::new());
@@ -247,10 +258,10 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                 }
                 joined
             }
-            "parenthesized_statements" if node.named_child_count() == 1 => node
+            node_kinds::PARENTHESIZED_STATEMENTS if node.named_child_count() == 1 => node
                 .named_child(0)
                 .map_or_else(Parts::unknown, |inner| self.parts(inner, level + 1)),
-            "binary" => {
+            node_kinds::BINARY => {
                 let (Some(left), Some(operator), Some(right)) = (
                     node.child_by_field_name("left"),
                     node.child_by_field_name("operator"),
@@ -273,10 +284,10 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                 joined.whole = next.whole;
                 joined
             }
-            "element_reference" => self
+            node_kinds::ELEMENT_REFERENCE => self
                 .environment(node)
                 .map_or_else(Parts::unknown, Parts::whole),
-            "call" => self.parts_of_call(node, level),
+            node_kinds::CALL => self.parts_of_call(node, level),
             _ => Parts::unknown(),
         }
     }
@@ -284,7 +295,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
     /// Each path `node` names: the elements of an array (`%w[a b]` too), or
     /// the one path.
     fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
-        if node.kind() == "string_array" {
+        if node.kind() == node_kinds::STRING_ARRAY {
             let mut cursor = node.walk();
             let words: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
             return words
@@ -293,7 +304,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                     let mut inner = word.walk();
                     let plain = word
                         .named_children(&mut inner)
-                        .all(|part| part.kind() == "string_content");
+                        .all(|part| part.kind() == node_kinds::STRING_CONTENT);
                     let text = self.text(word);
                     if plain && !text.contains('\\') {
                         Arg::Known(text.to_string())
@@ -303,7 +314,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                 })
                 .collect();
         }
-        if node.kind() == "array" {
+        if node.kind() == node_kinds::ARRAY {
             let mut cursor = node.walk();
             let elements: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
             return elements

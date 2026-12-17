@@ -5,7 +5,8 @@ use tree_sitter::Node;
 use crate::{walk, writes, Ancestor};
 
 use super::args::Args;
-use super::kinds::{kind, Kind, MODULES};
+use super::call_kinds::{kind, Kind, MODULES};
+use super::node_kinds;
 use super::tables::{DUNDERS, HOLDERS, METHODS};
 use super::Reader;
 
@@ -120,31 +121,38 @@ impl Reader<'_> {
             // Python reads a name in its NFKC form (`ｒｅｍｏｖｅ` is `remove`),
             // which the reader does not compute: a name that is not ASCII is
             // a name it does not follow.
-            if node.kind() == "identifier" && !self.text(node).is_ascii() {
+            if node.kind() == node_kinds::IDENTIFIER && !self.text(node).is_ascii() {
                 self.reading.unread(self.text(node));
             }
             match node.kind() {
-                "import_statement" | "import_from_statement" | "assignment" => {
+                node_kinds::IMPORT_STATEMENT
+                | node_kinds::IMPORT_FROM_STATEMENT
+                | node_kinds::ASSIGNMENT => {
                     self.class_binding(node, above);
                 }
-                "call" => self.call(node, field, above),
-                "attribute" | "identifier" => self.reference(node, field, above),
-                "subscript" => self.subscript(node),
-                "decorator" => self.decorator(node),
-                "exec_statement" => self.exec_statement(node),
+                node_kinds::CALL => self.call(node, field, above),
+                node_kinds::ATTRIBUTE | node_kinds::IDENTIFIER => {
+                    self.reference(node, field, above);
+                }
+                node_kinds::SUBSCRIPT => self.subscript(node),
+                node_kinds::DECORATOR => self.decorator(node),
+                node_kinds::EXEC_STATEMENT => self.exec_statement(node),
                 _ => {}
             }
-            if matches!(node.kind(), "assignment" | "augmented_assignment") {
+            if matches!(
+                node.kind(),
+                node_kinds::ASSIGNMENT | node_kinds::AUGMENTED_ASSIGNMENT
+            ) {
                 self.sys_path_assignment(node);
                 self.environment_assignment(node);
             }
             if matches!(
                 node.kind(),
-                "assignment"
-                    | "augmented_assignment"
-                    | "for_statement"
-                    | "for_in_clause"
-                    | "as_pattern"
+                node_kinds::ASSIGNMENT
+                    | node_kinds::AUGMENTED_ASSIGNMENT
+                    | node_kinds::FOR_STATEMENT
+                    | node_kinds::FOR_IN_CLAUSE
+                    | node_kinds::AS_PATTERN
             ) {
                 self.member_assignment(node);
             }
@@ -161,7 +169,7 @@ impl Reader<'_> {
         above: &[Ancestor<'t>],
     ) {
         // A name that reaches what the reader cannot follow, called or not.
-        if node.kind() == "attribute"
+        if node.kind() == node_kinds::ATTRIBUTE
             && node
                 .child_by_field_name("attribute")
                 .is_some_and(|attribute| DUNDERS.contains(&self.text(attribute)))
@@ -173,32 +181,32 @@ impl Reader<'_> {
     }
 
     /// A name, attribute or call that is a name (`__import__('os')`) in the
-    /// place `field` of the last of `above`: unread when it is a call the
-    /// reader cannot follow handed on, or a module put where its attributes
-    /// are not looked up by name.
+    /// place `field` of the last of `above`. It is unread when it is a call the
+    /// reader cannot follow handed on. It is also unread when it is a module
+    /// put where its attributes are not looked up by name.
     pub(super) fn used<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let Some(parent) = above.last() else {
             return;
         };
         let is = |name: &str| field == Some(name);
         let skipped = match parent.node.kind() {
-            "call" => is("function"),
-            "attribute" => is("attribute"),
-            "keyword_argument" => is("name"),
-            "function_definition" | "class_definition" => is("name"),
+            node_kinds::CALL => is("function"),
+            node_kinds::ATTRIBUTE => is("attribute"),
+            node_kinds::KEYWORD_ARGUMENT => is("name"),
+            node_kinds::FUNCTION_DEFINITION | node_kinds::CLASS_DEFINITION => is("name"),
             // A name in a parameter list is the parameter's, and what it is
             // given when none is passed (`r=os.remove`) is read.
-            "default_parameter" | "typed_default_parameter" => is("name"),
-            "dotted_name"
-            | "aliased_import"
-            | "import_statement"
-            | "import_from_statement"
-            | "parameters"
-            | "lambda_parameters"
-            | "typed_parameter"
-            | "global_statement"
-            | "nonlocal_statement"
-            | "relative_import" => true,
+            node_kinds::DEFAULT_PARAMETER | node_kinds::TYPED_DEFAULT_PARAMETER => is("name"),
+            node_kinds::DOTTED_NAME
+            | node_kinds::ALIASED_IMPORT
+            | node_kinds::IMPORT_STATEMENT
+            | node_kinds::IMPORT_FROM_STATEMENT
+            | node_kinds::PARAMETERS
+            | node_kinds::LAMBDA_PARAMETERS
+            | node_kinds::TYPED_PARAMETER
+            | node_kinds::GLOBAL_STATEMENT
+            | node_kinds::NONLOCAL_STATEMENT
+            | node_kinds::RELATIVE_IMPORT => true,
             _ => false,
         };
         if skipped {
@@ -208,9 +216,9 @@ impl Reader<'_> {
             return;
         };
         let unfollowable = kind(&name).is_some_and(|kind| {
-            !matches!(kind, Kind::Import | Kind::Getattr) || node.kind() == "identifier"
+            !matches!(kind, Kind::Import | Kind::Getattr) || node.kind() == node_kinds::IDENTIFIER
         });
-        let method = node.kind() == "attribute"
+        let method = node.kind() == node_kinds::ATTRIBUTE
             && node
                 .child_by_field_name("attribute")
                 .is_some_and(|attribute| {
@@ -229,7 +237,10 @@ impl Reader<'_> {
         let Some(expression) = node.named_child(0) else {
             return;
         };
-        if !matches!(expression.kind(), "identifier" | "attribute") {
+        if !matches!(
+            expression.kind(),
+            node_kinds::IDENTIFIER | node_kinds::ATTRIBUTE
+        ) {
             return;
         }
         let name = self.qualified(expression, 0);
@@ -248,10 +259,10 @@ impl Reader<'_> {
         }
     }
 
-    /// A name bound in the body of a class is an attribute of the class
-    /// (`class C: o = os`, `C.o.remove(…)`), not a name of its own: an import
-    /// there, or an assignment of a module or of a call the reader knows, is
-    /// one it does not follow.
+    /// A name bound in the body of a class is an attribute of the class (`class
+    /// C: o = os`, `C.o.remove(…)`), not a name of its own. So the reader does
+    /// not follow an import there, or an assignment of a module or of a call it
+    /// knows.
     pub(super) fn class_binding<'t>(&mut self, node: Node<'t>, above: &[Ancestor<'t>]) {
         // The nodes above are looked through: units of the reader's work.
         if !self.budget.walk(above.len()) {
@@ -263,15 +274,17 @@ impl Reader<'_> {
             .find(|ancestor| {
                 matches!(
                     ancestor.node.kind(),
-                    "class_definition" | "function_definition" | "lambda"
+                    node_kinds::CLASS_DEFINITION
+                        | node_kinds::FUNCTION_DEFINITION
+                        | node_kinds::LAMBDA
                 )
             })
-            .is_some_and(|ancestor| ancestor.node.kind() == "class_definition");
+            .is_some_and(|ancestor| ancestor.node.kind() == node_kinds::CLASS_DEFINITION);
         if !in_class {
             return;
         }
         let binds = match node.kind() {
-            "assignment" => node
+            node_kinds::ASSIGNMENT => node
                 .child_by_field_name("right")
                 .and_then(|right| self.qualified(right, 0))
                 .is_some_and(|name| kind(&name).is_some() || self.is_module(&name)),
@@ -288,12 +301,13 @@ impl Reader<'_> {
         MODULES.contains(&name) || HOLDERS.contains(&name) || self.modules.contains(name)
     }
 
-    /// Whether a module is put where the reader loses it: anywhere but as the
-    /// object of an attribute (`os.remove`), the value of a name it records
-    /// (`o = os`, also in a chain), a name being set, or a statement of its
-    /// own. Handed to a call, held in a list, a dict or a loop, returned or
-    /// given as a default it may come back under a name the reader does not
-    /// follow (`f(os)` with `def f(o): o.remove(...)`).
+    /// Whether a module is put where the reader loses it. The reader keeps a
+    /// module that is the object of an attribute (`os.remove`), the value of a
+    /// name it records (`o = os`, also in a chain), a name being set, or a
+    /// statement of its own. Anywhere else loses it. Handed to a call, held in
+    /// a list, a dict or a loop, returned or given as a default it may come
+    /// back under a name the reader does not follow (`f(os)` with `def f(o):
+    /// o.remove(...)`).
     pub(super) fn escapes<'t>(
         &mut self,
         node: Node<'t>,
@@ -305,26 +319,26 @@ impl Reader<'_> {
         while let Some(parent) = at.checked_sub(1).and_then(|index| above.get(index)) {
             let is = |name: &str| field == Some(name);
             match parent.node.kind() {
-                "parenthesized_expression" => {
+                node_kinds::PARENTHESIZED_EXPRESSION => {
                     field = parent.field;
                     at -= 1;
                 }
-                "attribute" => return !is("object"),
-                "expression_statement" => return false,
-                "assignment" => {
+                node_kinds::ATTRIBUTE => return !is("object"),
+                node_kinds::EXPRESSION_STATEMENT => return false,
+                node_kinds::ASSIGNMENT => {
                     let named = parent
                         .node
                         .child_by_field_name("left")
-                        .is_some_and(|left| left.kind() == "identifier");
+                        .is_some_and(|left| left.kind() == node_kinds::IDENTIFIER);
                     return !(is("left") || (is("right") && named));
                 }
-                "argument_list" => {
+                node_kinds::ARGUMENT_LIST => {
                     // `getattr(os, 'remove')` with a literal name is followed.
                     let first =
                         parent.node.named_child(0).map(|first| first.id()) == Some(node.id());
                     let call = at.checked_sub(2).and_then(|index| above.get(index));
                     let getattr = call
-                        .filter(|call| call.node.kind() == "call")
+                        .filter(|call| call.node.kind() == node_kinds::CALL)
                         .and_then(|call| call.node.child_by_field_name("function"))
                         .and_then(|function| self.qualified(function, 0))
                         .as_deref()
@@ -343,7 +357,7 @@ impl Reader<'_> {
     pub(super) fn exec_statement(&mut self, node: Node<'_>) {
         let code = node.child_by_field_name("code");
         let text = code
-            .filter(|code| code.kind() == "string")
+            .filter(|code| code.kind() == node_kinds::STRING)
             .and_then(|code| self.value(code, 0));
         match text {
             Some(text) => self.literal_code(text, node),

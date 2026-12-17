@@ -133,7 +133,7 @@ impl Walker<'_> {
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
     pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
-        self.split.spot_in(self.source, range, arg, whole)
+        self.split.placing.spot_in(self.source, range, arg, whole)
     }
 
     /// Keep the words of a command: its first word, `word`, as the program

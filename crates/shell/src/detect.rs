@@ -431,7 +431,9 @@ impl<'a> Checker<'a> {
             pipelines: HashMap::new(),
             flow: send::Flow::default(),
             respelled: split.variables.declares_unread
-                || split.reassigned_any(|name| !leaves_programs(name))
+                || split
+                    .variables
+                    .reassigned_any(|name| !leaves_programs(name))
                 || split.output.units.iter().any(respells),
             whole: Vec::new(),
             owners: Owners::default(),
@@ -510,7 +512,7 @@ impl Checker<'_> {
             return true;
         }
         let moved = Arg::Unknown("where the line moves to".to_string());
-        let dir = if code.runs.repeated && self.split.ever_moves() {
+        let dir = if code.runs.repeated && self.split.cds.ever_moves() {
             Some(&moved)
         } else {
             code.dir.as_deref()
@@ -628,7 +630,7 @@ impl Checker<'_> {
         // it, on the words the program is given (see [`crate::git_bash`]),
         // in place of the POSIX rules; what one reading finds that another
         // found too is said once.
-        if self.split.on_windows() || self.resolver.mounted() {
+        if self.split.platform.on_windows() || self.resolver.mounted() {
             let views = crate::git_bash::views(unit, &self.split.platform.slashed, self.resolver);
             if !views.is_empty() {
                 let before = self.found.len();
@@ -649,7 +651,7 @@ impl Checker<'_> {
         // A host that names the mount judges the line as spelled too, by the
         // POSIX rules, which read a word `//E` of such a program as the
         // option it is to the program (and not as a folder of a share).
-        if self.split.mounted() {
+        if self.split.platform.mounted() {
             if let Some(read) = crate::git_bash::switches(unit) {
                 self.unit_as_read(at, &read, runs);
                 return;

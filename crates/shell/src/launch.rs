@@ -1,89 +1,56 @@
-//! Adding a unit to a split: the wrappers in front of a program come off
-//! (`sudo rm` is `rm`, run as root), and a program started with a script
-//! (`bash -c`, `cmd /c`, `powershell -Command`, `eval`, `trap`,
-//! `Invoke-Expression`) has that script split in its own grammar. A package
-//! runner (`npx`, `uvx`, `bunx`) is a wrapper for the program it names.
+//! Taking the wrappers off a program, and reading the scripts it runs.
+//!
+//! `sudo rm` is `rm`, run as root. A program started with a script (`bash -c`,
+//! `cmd /c`, `powershell -Command`, `eval`, `trap`, `Invoke-Expression`) has
+//! that script split in its own grammar. A package runner (`npx`, `uvx`,
+//! `bunx`) is a wrapper for the program it names.
+//!
+//! The work is in two layers. `read/` says what a program does with its
+//! arguments, as a [`Launch`], and never touches the split. `add/` is the
+//! driver: it takes `&mut Split` and applies each `Launch`. This file holds the
+//! entry points, `Launch`, the limits, and the names the rest of the crate
+//! reads.
 
-use crate::inline_code::{self, Code, Language};
+use crate::inline_code::{Code, Language};
 use crate::located::Source;
-use crate::unit::{self, Arg, Reads, Split, Unit};
+use crate::unit::{Arg, Reads, Split, Unit};
 use crate::{Rule, Shell};
 
-mod adding;
-mod alias;
-mod commands;
-mod dispatch;
-mod find;
-mod fish_files;
-mod git;
-mod interpreters;
-mod launchers;
-mod named;
-mod nix;
-mod npm;
-mod packages;
-mod parallel;
-mod programs;
-mod readers;
-mod scripts;
-mod simple;
-mod split_output_files;
-mod sudo;
-mod tools;
-mod wrappers;
+mod add;
+mod read;
 
-use adding::{add_launched, unread_script};
-use alias::{add_aliased, aliases, define_aliases, unread_alias};
-use commands::{
-    assigned_before, assignment_at, command_after, coproc_groups, coproc_opens_only, fed,
-    note_stepped_assignments, repeat_opens_only, starts_command, BODY, COMPOUND,
-};
-pub(super) use commands::{coproc, is_stdin, sourced};
-pub(crate) use commands::{coproc_name, is_assignment, is_assignment_word, opens_group, Operands};
-use dispatch::{inner, launch, started_in, Hands, Launched};
-pub(crate) use programs::expression_script;
-use programs::{
-    archiver, aria2c, bwrap, emulated, faketime, fzf, man_commands, mapfile, mapped, proot,
-    strip_program, zip_options,
-};
-pub(crate) use readers::after_getopt;
-use readers::{after_assignments, applet, runs_users_shell, MULTI_CALL};
-pub(super) use readers::{
-    after_options, after_options_by, each_script, getopt_script, getopt_subcommand, getopt_word,
-    join, runs, shell_word, shell_words, Word,
-};
-use scripts::{
-    add_plain, add_script, both_readings, enter_shell, fish_aliases, fish_launch, Launching,
-};
-use simple::SimpleWrapper;
-use split_output_files::split_filter;
-pub(crate) use split_output_files::{pieces_names, split_input};
-pub(crate) use sudo::sudo_edits;
-use sudo::{sudo, RUN0_VALUES};
+use add::wrapper_loop::add_launched;
+use read::families::{launch, Launched};
+use read::wrappers::start_process;
 
-use find::find_exec;
-pub(crate) use find::{
+// What the rules and the walkers read of a program's arguments. Each name is
+// defined in `read/`; this list is the only way in from outside `launch`.
+pub(super) use read::commands::{coproc, is_stdin, sourced};
+pub(crate) use read::commands::{coproc_name, is_assignment, opens_group, Operands};
+pub(crate) use read::find::{
     find_may_act_on, find_outputs, find_starts, find_targets, find_unread_primary, FIND_VALUED,
 };
-pub(crate) use git::{global as git_global, is_long as git_long, is_submodule, Global, Unread};
-pub(crate) use interpreters::{
+pub(crate) use read::git::{
+    global as git_global, is_long as git_long, is_submodule, Global, Unread,
+};
+pub(crate) use read::interpreters::{
     after_run, cluster, code_options, dashed_options, fish_codes, is_gem, is_interpreter,
     is_ipython, is_irb, is_node, is_py_launcher, is_python, is_ruby, is_shell, is_ts_node,
-    loads_rake_project, loads_ruby_libraries, long_option, options, own_args, pattern_places,
-    perl_edits, py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail, runs_rake,
-    runs_template, single_dash, tool_loads, valued_options, Dashed, FishCodes, Options,
-    ShellFamily, BUN_VALUES, DENO_VALUES,
+    loads_ruby_libraries, long_option, options, own_args, pattern_places, perl_edits,
+    py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail, runs_rake, runs_template,
+    single_dash, tool_loads, valued_options, Dashed, FishCodes, Options, ShellFamily, BUN_VALUES,
+    DENO_VALUES,
 };
-use interpreters::{bun, deno, interpreter, shell, trap, trap_inherited, Input};
-pub(crate) use named::{
+pub(crate) use read::named_commands::{
     cargo_config_file, command_variable, is_command_variable, loads_library, ssh_config_file,
     ssh_written_files,
 };
-use wrappers::{
-    cmd, env, env_sets, folder_option, getopt, in_folder, powershell, rsh, runner, start,
-    start_process, tmux, xargs, Getopt,
-};
-pub(crate) use wrappers::{
+pub(crate) use read::option_readers::after_getopt;
+pub(super) use read::option_readers::{after_options, join};
+pub(crate) use read::programs::expression_script;
+pub(crate) use read::split_output_files::{pieces_names, split_input};
+pub(crate) use read::sudo::sudo_edits;
+pub(crate) use read::wrappers::{
     gem_config_files, gem_local_files, powershell_file, rbenv_definition, ruby_moved, rvm_in,
     uv_script, MOST_MOVES, RUNNERS,
 };
@@ -153,7 +120,8 @@ pub(super) enum Launch {
     Either(Box<Launch>, Box<Launch>),
     /// It does what the inner launch says, with the `time` of the script it
     /// runs the program and not the shell's word: the second reading of a
-    /// script handed to a `sh`, which may be dash (see [`both_readings`]).
+    /// script handed to a `sh`, which may be dash (see `both_readings`, in
+    /// `add/scripts.rs`).
     Plain(Box<Launch>),
     /// It does what the inner launch says, started in the folder its own
     /// option names (`env -C DIR`, `pnpm --dir DIR`, `start /d DIR`): what
@@ -165,7 +133,7 @@ pub(super) enum Launch {
 }
 
 pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
-    let outer = split.scope_hidden(false);
+    let outer = split.options.scope_hidden(false);
     // What a wrapper in front of the program sets is the program's only,
     // and so is the folder it starts the program in.
     let options = split.program_env.node_options.len();
@@ -173,16 +141,16 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     let zip = split.program_env.zip_env.clone();
     let variables = split.program_env.argument_variables.len();
     let environment = split.program_env.own_environments;
-    let folders = split.folders_mark();
+    let folders = split.locations.folders_mark();
     add_unit(split, unit, depth);
     split.leave_folders(folders);
     split.program_env.node_options.truncate(options);
     split.program_env.python_path.truncate(paths);
     split.program_env.zip_env = zip;
-    split.truncate_argument_variables(variables);
+    split.program_env.truncate_argument_variables(variables);
     split.restore_carried();
     split.program_env.own_environments = environment;
-    split.unscope_hidden(outer);
+    split.options.unscope_hidden(outer);
 }
 
 /// Whether the program the `Start-Process` unit `unit` starts may start node,
@@ -220,16 +188,6 @@ pub(crate) fn starts_node(unit: &Unit) -> bool {
         )
 }
 
-/// Whether `script`, which the runner `key` of `unit` runs, is the value of
-/// a variable the line sets (`npm_config_call`), not text of its own.
-fn runs_variable(key: &str, unit: &Unit, script: &Arg) -> bool {
-    matches!(key, "npx" | "npm")
-        && unit
-            .argument_variables
-            .iter()
-            .any(|(name, value)| unit::npm_call(name) && value == script)
-}
-
 /// Add `units`, the readings of one command (cmd's `echo\x.exe` may run
 /// `echo` or the file): each is judged, so the riskier one counts. Each of
 /// two or more may be the one that does not run, so each is read as a
@@ -245,7 +203,7 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
         add(split, first, depth);
         return;
     }
-    if !rest.iter().all(|_| split.fork(MAX_FORKS)) {
+    if !rest.iter().all(|_| split.work.fork(MAX_FORKS)) {
         first.depth = depth;
         split.problem(
             Rule::Unreadable,
@@ -263,63 +221,6 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
     split.depth.branches -= 1;
 }
 
-/// Whether the wrapper `key` may hand the program it runs an environment of
-/// its own (`env FOO=1`, `sudo FOO=1`, `xargs`): every wrapper but the few
-/// that only change how the program runs (`nice`, `timeout`). The words
-/// that start a command of their own (`time`, `!`, `{`, zsh's `repeat`)
-/// hand it the assignments among `own`, the words before it (`time FOO=1
-/// cmd`).
-fn sets_environment(key: &str, unit: &Unit, start: usize, dialect: Option<ShellFamily>) -> bool {
-    if starts_command(key, dialect) {
-        return (0..start).any(|at| assignment_at(unit, at, dialect == Some(ShellFamily::Fish)));
-    }
-    !matches!(
-        key,
-        "nice"
-            | "ionice"
-            | "nohup"
-            | "builtin"
-            | "timeout"
-            | "gtimeout"
-            | "gtime"
-            | "command"
-            | "exec"
-            | "setsid"
-            | "unbuffer"
-            | "winpty"
-            | "stdbuf"
-            | "caffeinate"
-            | "and"
-            | "or"
-            | "not"
-            | "noglob"
-            | "-"
-    )
-}
-
-/// Whether node, given code inline or from its input, is told to run code
-/// from a `data:` URL that is not read: by its own options, or by the
-/// `NODE_OPTIONS` it is given. Python is the same when `PYTHONPATH` puts a
-/// folder outside the workspace where its imports look.
-fn loads_foreign(key: &str, unit: &Unit, split: &Split) -> bool {
-    match inline_code::language(key) {
-        Some(Language::JavaScript) if is_node(key) => {
-            inline_code::loads_foreign_code(&unit.args)
-                || inline_code::options_load_foreign_code(split.program_env.node_options.values())
-        }
-        Some(Language::Python) => {
-            inline_code::path_loads_foreign_code(&split.program_env.python_path)
-        }
-        // `ruby -r lib`, `-I dir`, `-x`: code it loads first, or reads
-        // otherwise, which the guard does not read.
-        Some(Language::Ruby) => !inline_code::ruby_reads_input(key, &unit.args),
-        // `perl -M Mod`, `-I dir`, `-x`, `-d`: code it loads first, or finds
-        // elsewhere.
-        Some(Language::Perl) => !inline_code::perl_reads_input(&unit.args),
-        _ => false,
-    }
-}
-
 /// Add `unit`, and each of `others` as another reading of it: the same
 /// command with its words read as zsh reads them with `extendedglob` on.
 /// Each is judged, so the riskier counts; each is a fork, as
@@ -329,7 +230,7 @@ pub(crate) fn add_either(split: &mut Split, unit: Unit, others: Vec<Unit>, depth
     let program = unit.program.text().to_string();
     add(split, unit, depth);
     for other in others {
-        if !split.fork(MAX_FORKS) {
+        if !split.work.fork(MAX_FORKS) {
             split.problem(
                 Rule::Unreadable,
                 "reads in too many ways to judge each",
@@ -341,31 +242,6 @@ pub(crate) fn add_either(split: &mut Split, unit: Unit, others: Vec<Unit>, depth
     }
 }
 
-/// Whether `key`, the program a command runs once its wrappers are off, is
-/// one the words of a brace list are not read for: it changes how the shell
-/// reads the rest of the line (an option, a variable, a name, the folder), or
-/// reads its words again as code (`eval`). Its second reading would make the
-/// change twice, or undo what the first made.
-fn keeps_its_words(key: &str, unit: &Unit) -> bool {
-    match key {
-        "shopt" | "setopt" | "unsetopt" | "emulate" | "export" | "declare" | "typeset"
-        | "local" | "readonly" | "read" | "mapfile" | "readarray" | "alias" | "unalias"
-        | "hash" | "enable" | "unset" | "let" | "eval" | "cd" | "chdir" | "pushd" | "popd" => true,
-        // The words after `set --` are only the positional parameters.
-        "set" => unit.args.first().and_then(Arg::known) != Some("--"),
-        "printf" => unit
-            .args
-            .iter()
-            .filter_map(Arg::known)
-            .any(|arg| arg.starts_with("-v")),
-        _ => false,
-    }
-}
-
 fn add_unit(split: &mut Split, unit: Unit, depth: usize) {
     add_launched(split, unit, depth, MAX_WRAPPERS, None);
 }
-
-/// An alias's name and value, and the argument of the `alias` the value is
-/// in, with where in it the value starts.
-type Definition = (String, String, Option<(usize, usize)>);

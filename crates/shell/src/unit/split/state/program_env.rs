@@ -1,0 +1,333 @@
+//! What the programs the line starts are given in their environment, which the
+//! code they run does not show.
+
+use std::rc::Rc;
+
+use crate::shell_startup::Startup;
+use crate::unit::variables::{
+    is_ruby_name, matters_to_ruby, ruby_parts, writes_folder, Carried, NodeOptions, Noted,
+    RubyValue, VariablesMark, MOST_LOOKED_AT, MOST_OTHER_BYTES, MOST_OTHER_VALUES, MOST_RUBY_BYTES,
+    MOST_RUBY_PARTS, MOST_RUBY_PARTS_IN_ALL, MOST_RUBY_PROJECTS, MOST_RUBY_VALUES, OVERFLOW_MAIN,
+    OVERFLOW_OTHER,
+};
+use crate::unit::Arg;
+use crate::zip_env_options::Names;
+
+/// What the programs the line starts are given in their environment, which the
+/// code they run does not show.
+#[derive(Debug, Default)]
+pub(crate) struct ProgramEnv {
+    /// The values `NODE_OPTIONS` is given for the program being added: a
+    /// prefix assignment, `env NODE_OPTIONS=…`, an `export` earlier in the
+    /// line. Node reads them as its own options, and a script it starts gets
+    /// them too.
+    pub(crate) node_options: NodeOptions,
+    /// The values `PYTHONPATH` is given for the program being added, noted
+    /// as `node_options` is. Python puts each folder in it where an import
+    /// looks, and runs its `sitecustomize` before any code it is given.
+    pub(crate) python_path: Vec<Arg>,
+    /// What `ZIPOPT` and `ZIP` hold for the program being added: `zip`
+    /// reads them as options before its own. Each value the line may give
+    /// either (see [`crate::zip_env_options::ZipEnv`]).
+    pub(crate) zip_env: crate::zip_env_options::ZipEnv,
+    /// What a script that runs in this shell (`eval`) set of the variables
+    /// above, for the unit that ran it to hand on: its own wrappers' values
+    /// are put back off after it, and these stay for the rest of the line.
+    pub(in crate::unit) carried: Option<Carried>,
+    /// The values the variables of [`read_as_arguments`] are given for the
+    /// program being added, by name, noted as `node_options` is: terraform
+    /// reads `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>` as arguments of its
+    /// command, npm reads `npm_config_call` as the command `npx` and `npm
+    /// exec` run, and `psql` runs `PAGER`, `EDITOR` and the like as command
+    /// lines. Each unit shares the list (see
+    /// [`Split::note_argument_variable`]).
+    pub(crate) argument_variables: Noted,
+    /// How many assignments and wrappers hand the program being added an
+    /// environment of its own (`FOO=1 python3 -c …`, `env`, `sudo`): the
+    /// interpreter loads what that environment tells it to, which the code
+    /// does not show.
+    pub(crate) own_environments: usize,
+    /// Whether an earlier part of the line assigned, read into or unset a
+    /// variable on a line of its own (`NODE_OPTIONS=x; node -e …`): if the
+    /// variable is already exported, which `PATH` and `HOME` always are, the
+    /// assignment changes what the interpreter is given.
+    pub(crate) assigned_earlier: bool,
+    /// Whether any part of the line assigned, read into or unset a variable
+    /// on a line of its own, set a loop's variable (`for` and `select`,
+    /// whatever its name: zsh ties `path` to `PATH`) or put an assignment in
+    /// front of a call to a function it defines, wherever it stands:
+    /// [`ProgramEnv::assigned_earlier`] without the definition of a function,
+    /// for
+    /// code that runs later than where it stands (a loop's body, a trap, a
+    /// function).
+    pub(in crate::unit) assigned_anywhere: bool,
+    /// Whether a unit pushed so far sets the environment (see
+    /// [`sets_environment`]): asked once for every unit that reads inline
+    /// code, so noted as each is pushed, not found by a scan of them all.
+    pub(crate) sets_environment: bool,
+    /// The files `BASH_ENV` has been set to anywhere in the line, as a
+    /// statement or after `export`, for each shell the line starts: wherever
+    /// the shell sits, since a trap action, the next pass of a loop or a
+    /// function body may run after the assignment.
+    pub(crate) startup: Rc<Vec<Startup>>,
+    /// The first value of a variable Ruby's tools read that holds the folder
+    /// the line is in (see [`Self::note_ruby_pwd`]), and how many programs
+    /// the line starts in a folder of their own.
+    pub(in crate::unit) ruby_pwd: Option<String>,
+    pub(in crate::unit) elsewhere_starts: usize,
+}
+
+impl ProgramEnv {
+    /// Whether the environment of a program started now may differ from the
+    /// one the line shows: an assignment or a wrapper hands it one, or an
+    /// earlier unit exported a variable, turned them all on (`set -a`) or
+    /// read a file that may set them.
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code asks")
+    )]
+    pub(crate) fn environment_set(&self) -> bool {
+        self.own_environments > 0 || self.assigned_earlier || self.sets_environment
+    }
+
+    /// Note that a part of the line assigns, reads into or unsets a variable
+    /// (`assigned`), for what comes after it and for code that runs later.
+    pub(crate) fn note_assigned(&mut self, assigned: bool) {
+        self.assigned_earlier |= assigned;
+        self.assigned_anywhere |= assigned;
+    }
+
+    /// The values of the variables Ruby loads code through that the line
+    /// gave after its first `from` values, in order, with a value only
+    /// known when it runs in place of those past what is looked through.
+    pub(crate) fn ruby_values_since(&self, from: usize) -> Vec<RubyValue> {
+        let count = self.argument_variables.len().saturating_sub(from);
+        let mut found: Vec<RubyValue> = self
+            .argument_variables
+            .newest_marked_first()
+            .take(count.min(MOST_LOOKED_AT))
+            // An entry with no name is the mark of a value the line set past
+            // what is noted ([`Noted::mark_ruby_overflow`]): the value is not
+            // held, so it is a value only known when it runs, named as the
+            // class of names that overflowed (the lower case is one a
+            // POSIX machine does not read).
+            .filter(|(name, _, _)| name.is_empty() || matters_to_ruby(name))
+            .map(|(name, value, overflow)| {
+                if name.is_empty() {
+                    let name = if overflow & OVERFLOW_MAIN == 0 {
+                        "rubyopt"
+                    } else {
+                        "RUBYOPT"
+                    };
+                    (
+                        name.to_string(),
+                        Arg::Unknown("variables set past what is read".to_string()),
+                    )
+                } else {
+                    (name.clone(), value.clone())
+                }
+            })
+            .collect();
+        found.reverse();
+        if count > MOST_LOOKED_AT || found.len() > MOST_RUBY_VALUES {
+            found.truncate(MOST_RUBY_VALUES);
+            found.push((
+                "RUBYOPT".to_string(),
+                Arg::Unknown("variables set past what is read".to_string()),
+            ));
+        }
+        found
+    }
+
+    /// Note the value of the variable `name`, written as `source`, when it is
+    /// one Ruby's tools read and holds the folder the line is in (`$PWD`,
+    /// `${PWD}`, `~+`, `$(pwd)`, cmd's `%CD%`, `%^CD%`): a value the commands
+    /// after it read is the folder it was written in, not where they run, so
+    /// when the line moves its folder anywhere, which is only known once the
+    /// line is read, it is only known when it runs (see
+    /// `Split::settle_ruby_pwd`).
+    pub(crate) fn note_ruby_pwd(&mut self, name: &str, source: &str) {
+        if self.ruby_pwd.is_none() && matters_to_ruby(name) && writes_folder(source) {
+            self.ruby_pwd = Some(source.to_string());
+        }
+    }
+
+    /// [`Self::note_ruby_pwd`] for a word of a command (`env RUBYLIB=$PWD`,
+    /// `export RUBYOPT=-r$PWD/x`), `value` as the shell reads it and `source`
+    /// as it was written: its name is the one it is read as (`R\UBYOPT`,
+    /// `"RUBYLIB"`), and a name only known when it runs (`RUBY$X`) may be any.
+    pub(crate) fn note_ruby_pwd_word(&mut self, value: &Arg, source: &str) {
+        if !writes_folder(source) || !source.contains('=') {
+            return;
+        }
+        match value.known() {
+            Some(text) => {
+                if let Some((name, _)) = text.split_once('=') {
+                    self.note_ruby_pwd(name.trim_end_matches('+'), source);
+                }
+            }
+            None => {
+                if self.ruby_pwd.is_none() {
+                    self.ruby_pwd = Some(source.to_string());
+                }
+            }
+        }
+    }
+
+    /// Note that a program starts in a folder of its own (`env -C`, `ruby -C`,
+    /// `find -execdir`), which moves the folder its commands run in.
+    pub(crate) fn starts_elsewhere(&mut self) {
+        self.elsewhere_starts += 1;
+    }
+
+    /// Note a value of a variable Ruby's tools read for every program, when
+    /// the list can still hold it for them to judge one by one: `false`.
+    /// A value the list holds already adds nothing. Past what it holds (more
+    /// values, more bytes, a value of more parts or words than are judged,
+    /// more values of a project's file) the list is marked, and no more is
+    /// noted: every reader of them answers `unknown`. The names in another
+    /// case than they are read in on every machine (`location`: a shell
+    /// variable of that name is not Ruby's, but a Windows machine reads it so)
+    /// have limits of their own, so a plain variable cannot make the others
+    /// unknown.
+    pub(in crate::unit::split) fn note_ruby_value(&mut self, name: &str, value: &Arg) -> bool {
+        let main = is_ruby_name(name);
+        let (main_over, other_over) = self.argument_variables.ruby_overflow();
+        if main_over || (!main && other_over) {
+            return true;
+        }
+        let held = self.argument_variables.ruby_values();
+        if held
+            .iter()
+            .any(|(noted, last)| *noted == name && *last == value)
+        {
+            return true;
+        }
+        let class: Vec<(&String, &Arg)> = held
+            .iter()
+            .copied()
+            .filter(|(noted, _)| is_ruby_name(noted) == main)
+            .collect();
+        let bytes: usize = class.iter().map(|(_, noted)| noted.text().len()).sum();
+        let projects = class
+            .iter()
+            .filter(|(noted, _)| {
+                ["BUNDLE_GEMFILE", "RUBYGEMS_GEMDEPS", "LOCATION"]
+                    .iter()
+                    .any(|project| noted.eq_ignore_ascii_case(project))
+            })
+            .count();
+        let text = value.known().unwrap_or_default();
+        let parts = ruby_parts(name, text);
+        // The parts all the held values come to, for each is judged for every
+        // command.
+        let held_parts: usize = class
+            .iter()
+            .map(|(noted, last)| ruby_parts(noted, last.known().unwrap_or_default()))
+            .sum();
+        let (values, bytes_most) = if main {
+            (MOST_RUBY_VALUES, MOST_RUBY_BYTES)
+        } else {
+            (MOST_OTHER_VALUES, MOST_OTHER_BYTES)
+        };
+        let over = class.len() >= values
+            || bytes + text.len() > bytes_most
+            || parts > MOST_RUBY_PARTS
+            || held_parts + parts > MOST_RUBY_PARTS_IN_ALL
+            || (main && projects >= MOST_RUBY_PROJECTS);
+        if over {
+            self.argument_variables.mark_ruby_overflow(if main {
+                OVERFLOW_MAIN
+            } else {
+                OVERFLOW_OTHER
+            });
+        }
+        over
+    }
+
+    /// The variable `name` is no longer what the line set it to, or no longer
+    /// given to programs (`unset`, `export -n`, `env -u`): `zip` reads `ZIP`
+    /// instead of an unset `ZIPOPT`, so what either holds is only known when
+    /// it runs, and a name only known when it runs (`None`) may be one. `sure`
+    /// when the line surely does it, for the program only.
+    pub(crate) fn forget(&mut self, name: Option<&str>, sure: bool) {
+        for zip in ["ZIPOPT", "ZIP"] {
+            if name.is_none_or(|name| name == zip) {
+                let value = Arg::Unknown(format!("unset {zip}"));
+                self.zip_env.set(zip, &value, Names::Exact, sure);
+            }
+        }
+    }
+
+    /// How many values each of the lists above holds now, to tell the ones a
+    /// script sets (see [`Self::carry_since`]).
+    pub(crate) fn variables_mark(&self) -> VariablesMark {
+        VariablesMark {
+            variables: self.argument_variables.len(),
+            overflow: self.argument_variables.ruby_overflow(),
+            node_options: self.node_options.len(),
+            python_path: self.python_path.len(),
+            zip: self.zip_env.clone(),
+        }
+    }
+
+    /// Keep what the script that runs in this shell set since `mark`: its
+    /// values stay for the rest of the line, past the wrappers of the
+    /// command that ran it (see `Split::restore_carried`).
+    pub(crate) fn carry_since(&mut self, mark: &VariablesMark) {
+        let set = self.argument_variables.len().saturating_sub(mark.variables);
+        let mut variables: Vec<(String, Arg, bool)> = self
+            .argument_variables
+            .newest_sure_first()
+            .take(set)
+            .map(|(name, value, sure)| (name.clone(), value.clone(), sure))
+            .collect();
+        variables.reverse();
+        let node_options = self
+            .node_options
+            .values()
+            .get(mark.node_options..)
+            .unwrap_or_default()
+            .to_vec();
+        let python_path = self
+            .python_path
+            .get(mark.python_path..)
+            .unwrap_or_default()
+            .to_vec();
+        let zip = (self.zip_env != mark.zip).then(|| self.zip_env.clone());
+        let (main, other) = self.argument_variables.ruby_overflow();
+        let (was_main, was_other) = mark.overflow;
+        let kept = self.carried.get_or_insert_with(Carried::default);
+        kept.variables.extend(variables);
+        kept.overflow = (
+            kept.overflow.0 || (main && !was_main),
+            kept.overflow.1 || (other && !was_other),
+        );
+        kept.node_options.extend(node_options);
+        kept.python_path.extend(python_path);
+        if let Some(zip) = zip {
+            match &mut kept.zip {
+                Some(held) => held.merge(&zip),
+                none => *none = Some(zip),
+            }
+        }
+        if kept.is_empty() {
+            self.carried = None;
+        }
+    }
+
+    /// Take off the values noted since `mark`: those a command was handed
+    /// for itself.
+    pub(crate) fn leave_variables(&mut self, mark: &VariablesMark) {
+        self.truncate_argument_variables(mark.variables);
+        self.node_options.truncate(mark.node_options);
+        self.python_path.truncate(mark.python_path);
+        self.zip_env = mark.zip.clone();
+    }
+
+    /// Keep the first `len` of [`ProgramEnv::argument_variables`]: those noted
+    /// after are the program's that was added.
+    pub(crate) fn truncate_argument_variables(&mut self, len: usize) {
+        self.argument_variables.truncate(len);
+    }
+}

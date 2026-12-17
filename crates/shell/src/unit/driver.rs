@@ -13,7 +13,7 @@ use super::split::{
     Autocd, CmdState, ExtendedGlob, Platform, PowerShellState, ShellOptions, Split,
 };
 use super::{Arg, Unit};
-use crate::located::Placing;
+use crate::located::{Placing, Ranges};
 use crate::{Purpose, Rule, Shell};
 
 /// Where a line runs: the drive its working directory is on, the drive its
@@ -37,7 +37,7 @@ pub(crate) fn split(
 pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
     let mut split = Split::default();
     if purpose == Purpose::Locate {
-        split.placing = Some(Box::new(Placing::new(command.len())));
+        split.placing = Ranges(Some(Box::new(Placing::new(command.len()))));
     }
     start(&mut split, false, host);
     split.work.line_len = command.len();
@@ -81,16 +81,6 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
 }
 
 impl Split {
-    /// The bytes the grammars' lexers were handed for the line, and the
-    /// bytes of text the grammars parsed for it, in its last read: what
-    /// [`MAX_LEXED`] holds a line to. Only the shell guard's tests read it
-    /// (the `__testing` feature): the guard keeps these counts whatever the
-    /// feature, and this changes nothing it does.
-    #[cfg(feature = "__testing")]
-    pub(crate) fn lexed(&self) -> (usize, usize) {
-        (self.work.lexed_bytes, self.work.parsed_bytes)
-    }
-
     /// Keep whether `tree`, the grammar's first reading of a script `depth`
     /// levels deep, has an error, when it is the line itself (depth 0) and
     /// the first reading of it. Only the `__testing` feature keeps it, for
@@ -194,7 +184,7 @@ pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounte
             psdrive,
             ..PowerShellState::default()
         },
-        placing,
+        placing: Ranges(placing),
         ..Split::default()
     };
 }
@@ -242,7 +232,7 @@ fn start_again_extended(split: &mut Split) {
         .map(|placing| Box::new(placing.again()));
     *split = fresh;
     split.effect_only.on = effect;
-    split.placing = placing;
+    split.placing = Ranges(placing);
 }
 
 /// Whether `text`, a script or inline code `depth` levels deep, may be read:
@@ -364,7 +354,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
         split.problem(Rule::Unreadable, why, None);
         return;
     }
-    if shell == Shell::PowerShell && split.splits_script(text) {
+    if shell == Shell::PowerShell && split.powershell.splits_script(text) {
         split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(text));
         return;
     }
@@ -375,7 +365,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     // Its location stacks are its own, and empty: a `Pop-Location` there
     // does not take what the line saved.
     if !here {
-        split.take_locations();
+        split.powershell.take_locations();
     }
     // (The line itself, at depth 0, is the shell whose functions these are.)
     let apart = !here && depth > 0;
@@ -384,7 +374,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     // script.
     let groups = std::mem::take(&mut split.zsh_repeat.open_groups);
     // So does the body of a `repeat`, and a list its `do` opens.
-    let repeats = split.take_repeats();
+    let repeats = split.zsh_repeat.take_repeats();
     // A new process has none of the session's default parameter values;
     // `Invoke-Expression` runs its text with them.
     let defaults = (!here).then(|| std::mem::take(&mut split.powershell.defaults));
@@ -413,7 +403,7 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
         split.powershell.defaults = defaults;
     }
     if depth == 0 {
-        split.note_end();
+        split.locations.note_end();
     }
     if !here {
         split.restore_dir(outer);

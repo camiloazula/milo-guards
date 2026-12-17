@@ -641,7 +641,7 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
     unit::for_each_node(root, |node| match node.kind() {
         node_kinds::VARIABLE_ASSIGNMENT => {
             if let Some(name) = node.child_by_field_name("name") {
-                split.set(unit::text(&name, source));
+                split.effect_only.set(unit::text(&name, source));
             }
         }
         // `export "PATH=."`: a quoted assignment is a string, not an
@@ -652,7 +652,7 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
                 if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {
                     let text = unit::text(&child, source).trim_matches(['"', '\'']);
                     if let Some((name, _)) = text.split_once('=') {
-                        split.set(name);
+                        split.effect_only.set(name);
                     }
                 }
             }
@@ -662,13 +662,13 @@ pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
             for name in node.named_children(&mut cursor) {
                 let name = unit::text(&name, source);
                 if !name.starts_with('-') {
-                    split.set(name);
+                    split.effect_only.set(name);
                 }
             }
         }
         node_kinds::FOR_STATEMENT => {
             if let Some(name) = node.child_by_field_name("variable") {
-                split.kept_loop(unit::text(&name, source));
+                split.effect_only.kept_loop(unit::text(&name, source));
             }
         }
         _ => {}
@@ -727,7 +727,7 @@ pub(super) const CHAINS: [&str; 4] = [
 
 /// The kinds of node that are a statement of their own: the right side of
 /// an `&&` after one runs when it succeeded, whatever a `cd` before it did
-/// (see [`Split::statement`]).
+/// (see `Locations::statement`).
 pub(super) const STATEMENTS: [&str; 18] = [
     node_kinds::COMMAND,
     node_kinds::REDIRECTED_STATEMENT,

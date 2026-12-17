@@ -1,0 +1,132 @@
+//! The functions and aliases the line defines, and the calls of them.
+
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+
+use crate::unit::limits::MAX_BODIES;
+use crate::unit::walk_types::{AliasCommands, Reaching};
+use crate::unit::Names;
+
+/// The functions and aliases the line defines, and the calls of them.
+#[derive(Debug, Default)]
+pub(crate) struct Definitions {
+    /// Each function the line defines, by name, with the units of its body:
+    /// a call runs them, handed the call's input.
+    pub(crate) function_bodies: Vec<(String, Range<usize>)>,
+    /// The functions the line defines, for a `GLOBIGNORE=x f` in front of a
+    /// call.
+    pub(in crate::unit) functions: Vec<String>,
+    /// The units of each function body and alias the line defines, by name:
+    /// what a call of the name runs (see [`Self::bodies_of`]).
+    pub(in crate::unit) called_bodies: HashMap<String, Vec<Range<usize>>>,
+    /// The names among [`Definitions::bodies`] an `alias` defines, whose
+    /// call is its value followed by the call's words (see
+    /// [`Self::is_alias`]).
+    pub(in crate::unit) aliases: HashSet<String>,
+    /// For each name an `alias` defines, the last command of each value,
+    /// by its unit, which a use of the name with words of its own runs with
+    /// them after its own; `None` once the name is defined more times than
+    /// [`MAX_BODIES`] (see [`Split::alias_command`]).
+    pub(in crate::unit) alias_commands: HashMap<String, Option<Vec<usize>>>,
+    /// How many words the uses of aliases have taken from the aliases'
+    /// commands so far (see [`MAX_ALIAS_WORDS`]).
+    pub(crate) alias_words: usize,
+    /// The units of the last command the last POSIX script read ran, its
+    /// own and not those of its substitutions: an alias's value's last
+    /// command (see [`Split::alias_command`]).
+    pub(crate) last_read: Range<usize>,
+    /// The functions whose body moves the line, or whose definition is
+    /// redirected, which a call reaches from a folder the walk cannot always
+    /// name.
+    pub(in crate::unit) reaching: Vec<Reaching>,
+    /// Where each of them is by name, and where each name is first called.
+    pub(in crate::unit) names: Names,
+    /// How many definitions of them have a body that moves the line.
+    pub(in crate::unit) moving_definitions: usize,
+    /// Whether a unit added so far may change what a builtin's name stands
+    /// for (see [`Self::renames_builtins`]), noted as each is added.
+    pub(in crate::unit) renaming: bool,
+    /// The first words (the program, and the words after a wrapper) of each
+    /// command that has an assignment in front of it: one of them may be a
+    /// function the line defines further on, which the assignment is set
+    /// for.
+    pub(in crate::unit) prefix_words: Vec<String>,
+    /// Whether one of [`Definitions::prefix_words`] is a function the line
+    /// defines,
+    /// worked out once the line is read.
+    pub(in crate::unit) prefix_calls_function: std::cell::Cell<Option<bool>>,
+}
+
+impl Definitions {
+    /// Note that `units` are the body of the function or alias `name`: a
+    /// call may run any body of its name the line defines. Past
+    /// [`MAX_BODIES`] for one name, the two first are kept as one range from
+    /// the start of the first to the end of the second, which holds both
+    /// and whatever the line runs between them.
+    pub(crate) fn body(&mut self, name: &str, units: Range<usize>) {
+        if units.is_empty() {
+            return;
+        }
+        let bodies = self.called_bodies.entry(name.to_string()).or_default();
+        if bodies.len() >= MAX_BODIES {
+            let first = bodies.remove(0);
+            if let Some(second) = bodies.first_mut() {
+                *second = first.start.min(second.start)..first.end.max(second.end);
+            }
+        }
+        bodies.push(units);
+    }
+
+    /// Note that `units` are the value of `alias name=…`: a call of `name`
+    /// runs it, with the call's words after its last command.
+    pub(crate) fn alias_body(&mut self, name: &str, units: Range<usize>) {
+        self.body(name, units);
+        self.aliases.insert(name.to_string());
+    }
+
+    /// The units of the last commands of the values an `alias` gives
+    /// `name`, or `None` when no `alias` on the line defines it.
+    pub(crate) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
+        self.alias_commands
+            .get(name)
+            .map(|commands| match commands {
+                Some(known) => AliasCommands::Known(known),
+                None => AliasCommands::Unread,
+            })
+    }
+
+    /// Whether an `alias` on the line defines `name`.
+    pub(crate) fn is_alias(&self, name: &str) -> bool {
+        self.aliases.contains(name)
+    }
+
+    /// The units of the bodies a unit that runs the program `name` may run:
+    /// the functions and aliases of that name the line defines.
+    pub(crate) fn bodies_of(&self, name: &str) -> &[Range<usize>] {
+        self.called_bodies.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// Note that the line defines the function `name`.
+    pub(crate) fn define_function(&mut self, name: &str) {
+        self.functions.push(name.to_string());
+    }
+
+    /// Whether the line defines the function `name`.
+    pub(crate) fn defines_function(&self, name: &str) -> bool {
+        self.functions.iter().any(|known| known == name)
+    }
+
+    /// Whether a command read so far may change what a builtin's name
+    /// stands for: an alias (`alias true=false`), or `enable` and `disable`
+    /// (`enable -n true` turns the builtin off, so a program of that name
+    /// from `PATH` runs).
+    ///
+    /// It is noted as each unit is added, not read from the units: asked at
+    /// every `||` whose right side is `exit`, a read of every unit so far
+    /// made `cd a || exit; ` repeated to the length limit take half a second.
+    /// A unit's program only turns unknown after it is added, never known,
+    /// so what was noted still holds or says more than the units do.
+    pub(crate) fn renames_builtins(&self) -> bool {
+        self.renaming
+    }
+}

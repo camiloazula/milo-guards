@@ -131,7 +131,7 @@ impl Walker<'_> {
         let pipeline = parts
             .iter()
             .any(|part| piped_heredoc(*part))
-            .then(|| self.split.pipeline(stage));
+            .then(|| self.split.output.pipeline(stage));
         let mut run = RedirectedRun {
             body,
             body_id: body_node.map(|body| body.id()),
@@ -140,8 +140,8 @@ impl Walker<'_> {
             own: 0..0,
             placed: 0..0,
             here: self.split.opens_here(),
-            moved_before: self.split.moved_so_far(),
-            moves_before: self.split.moves_so_far(),
+            moved_before: self.split.cds.moved_so_far(),
+            moves_before: self.split.cds.moves_so_far(),
             tail: None,
             after: Vec::new(),
         };
@@ -333,10 +333,10 @@ impl Walker<'_> {
                 self.split.opens_text(redirected.clone(), written);
             }
             if let Some(text) = self.fed_literal(child) {
-                self.split.text_fed(own.clone(), text);
+                self.split.redirections.text_fed(own.clone(), text);
             }
             for inside in inside {
-                self.split.nest(own.clone(), inside);
+                self.split.output.nest(own.clone(), inside);
             }
         }
     }

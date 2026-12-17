@@ -4,11 +4,12 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
-use crate::unit::Parsed;
-use crate::{unit, MAX_ROUNDS};
+use crate::parse_budget::Parsed;
+use crate::{parse_budget, MAX_ROUNDS};
 
 use super::args::{is_function, record, Args};
-use super::kinds::{kind, Kind, GLOBAL, THIS};
+use super::call_kinds::{kind, Kind, GLOBAL, THIS};
+use super::node_kinds;
 use super::{end_hashbang, parse, Reader};
 
 /// The names one node binds, for [`Reader::bindings`].
@@ -22,13 +23,13 @@ struct Bound {
 }
 
 impl Reader<'_> {
-    /// Note each string a name is set to anywhere in the code, for the reads
-    /// of files ([`Self::read_target`]): by an assignment, or by a loop over
+    /// Note each string a name is set to anywhere in the code, for the reads of
+    /// files ([`Self::read_target`]): by an assignment, or by a loop over
     /// strings written out. Every string is noted, up to a number of bytes in
-    /// all and a length for each ([`Constants`]): a name set to more, or to a
-    /// string built from one of those, is dropped, and a read of it is code
-    /// the reader does not follow. A name grown in place (`k += …`) is
-    /// dropped too. Whatever else the name is set to adds none.
+    /// all and a length for each ([`Constants`]). A name set to more, or to a
+    /// string built from one of those, is dropped. A read of it is code the
+    /// reader does not follow. A name grown in place (`k += …`) is dropped too.
+    /// Whatever else the name is set to adds none.
     pub(super) fn collect_constants(&mut self, root: Node<'_>) {
         // Every way a name is bound other than the ones read below as a
         // string it is set to: those names are not worked out whole.
@@ -42,16 +43,16 @@ impl Reader<'_> {
             self.constants.mark(&name);
         }
         let mut found = Vec::new();
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
-            "variable_declarator"
-            | "assignment_expression"
-            | "augmented_assignment_expression"
-            | "for_in_statement" => {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
+            node_kinds::VARIABLE_DECLARATOR
+            | node_kinds::ASSIGNMENT_EXPRESSION
+            | node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION
+            | node_kinds::FOR_IN_STATEMENT => {
                 found.push(node);
             }
             _ => {}
         });
-        let ends = unit::chain_ends(&found, "assignment_expression");
+        let ends = parse_budget::chain_ends(&found, node_kinds::ASSIGNMENT_EXPRESSION);
         // A name found to be unresolved after a value was worked out from it
         // makes that value stale: the strings are noted again, with it
         // unresolved. Each round marks one more name, so they settle; if they
@@ -75,8 +76,8 @@ impl Reader<'_> {
     pub(super) fn note_round<'t>(&mut self, found: &[Node<'t>], ends: &HashMap<usize, Node<'t>>) {
         self.cache.constants_on = true;
         for &node in found {
-            let looped = node.kind() == "for_in_statement";
-            let (name, value) = if node.kind() == "variable_declarator" {
+            let looped = node.kind() == node_kinds::FOR_IN_STATEMENT;
+            let (name, value) = if node.kind() == node_kinds::VARIABLE_DECLARATOR {
                 (
                     node.child_by_field_name("name"),
                     node.child_by_field_name("value"),
@@ -91,24 +92,24 @@ impl Reader<'_> {
                 continue;
             };
             // `(x) = …`
-            while name.kind() == "parenthesized_expression" {
+            while name.kind() == node_kinds::PARENTHESIZED_EXPRESSION {
                 let Some(inner) = name.named_child(0) else {
                     break;
                 };
                 name = inner;
             }
-            if name.kind() != "identifier" {
+            if name.kind() != node_kinds::IDENTIFIER {
                 continue;
             }
             let name = self.text(name);
-            if node.kind() == "augmented_assignment_expression" {
+            if node.kind() == node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION {
                 // `k += '/id_rsa'`: a string the reader does not work out.
                 self.constants.mark(name);
                 self.constants.drop_name(name);
                 continue;
             }
             // `a = b = 'x'` sets `a` to the string too.
-            value = unit::chain_end(value, "assignment_expression", ends);
+            value = parse_budget::chain_end(value, node_kinds::ASSIGNMENT_EXPRESSION, ends);
             self.constants.lost = false;
             let mut values = Vec::new();
             // Whether every value the name is set to is a string the reader
@@ -119,12 +120,12 @@ impl Reader<'_> {
                     whole &= parts.whole;
                     values.extend(parts.value());
                 }
-            } else if value.kind() == "array" {
+            } else if value.kind() == node_kinds::ARRAY {
                 // `for (const f of ['a', 'b'])`: each in turn.
                 let mut cursor = value.walk();
                 let items: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
                 for item in items {
-                    if item.kind() == "comment" {
+                    if item.kind() == node_kinds::COMMENT {
                         continue;
                     }
                     for parts in self.all_parts(item) {
@@ -155,24 +156,24 @@ impl Reader<'_> {
     /// property or an element binds no name.
     pub(super) fn pattern_names(&self, node: Node<'_>, out: &mut Vec<String>) {
         match node.kind() {
-            "identifier" | "shorthand_property_identifier_pattern" => {
+            node_kinds::IDENTIFIER | node_kinds::SHORTHAND_PROPERTY_IDENTIFIER_PATTERN => {
                 out.push(self.text(node).to_string());
             }
-            "pair_pattern" => {
+            node_kinds::PAIR_PATTERN => {
                 if let Some(value) = node.child_by_field_name("value") {
                     self.pattern_names(value, out);
                 }
             }
-            "assignment_pattern" | "object_assignment_pattern" => {
+            node_kinds::ASSIGNMENT_PATTERN | node_kinds::OBJECT_ASSIGNMENT_PATTERN => {
                 if let Some(left) = node.child_by_field_name("left") {
                     self.pattern_names(left, out);
                 }
             }
-            "object_pattern"
-            | "array_pattern"
-            | "rest_pattern"
-            | "parenthesized_expression"
-            | "formal_parameters" => {
+            node_kinds::OBJECT_PATTERN
+            | node_kinds::ARRAY_PATTERN
+            | node_kinds::REST_PATTERN
+            | node_kinds::PARENTHESIZED_EXPRESSION
+            | node_kinds::FORMAL_PARAMETERS => {
                 let mut cursor = node.walk();
                 for child in node.named_children(&mut cursor) {
                     self.pattern_names(child, out);
@@ -182,15 +183,15 @@ impl Reader<'_> {
         }
     }
 
-    /// Every name `root` binds, and, of those, the ones that are not set to
-    /// a string the reader can work out whole (`loose`): an unpacking, a
-    /// parameter, a `catch`, a function or a class, an increment, a property
-    /// of the global object, and everything the literal code that `eval` runs
-    /// binds, at any depth, since it runs in this code's scope. A name set by
-    /// a plain declaration, assignment, `for` or augmented assignment is left
-    /// to [`Self::note_round`], which reads what it is set to. `nested` is
-    /// set for code inside `eval`: there every name is loose. Whether the
-    /// code nests too deeply to list them.
+    /// Every name `root` binds, and, of those, the ones that are not set to a
+    /// string the reader can work out whole (`loose`). The loose ones are an
+    /// unpacking, a parameter, a `catch`, a function or a class, an increment,
+    /// and a property of the global object. Everything the literal code that
+    /// `eval` runs binds is loose too, at any depth, since it runs in this
+    /// code's scope. A name set by a plain declaration, assignment, `for` or
+    /// augmented assignment is left to [`Self::note_round`], which reads what
+    /// it is set to. `nested` is set for code inside `eval`: there every name
+    /// is loose. Whether the code nests too deeply to list them.
     pub(super) fn bindings(
         &mut self,
         root: Node<'_>,
@@ -199,24 +200,24 @@ impl Reader<'_> {
         loose: &mut Vec<String>,
     ) -> bool {
         let mut found = Vec::new();
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
-            "variable_declarator"
-            | "assignment_expression"
-            | "augmented_assignment_expression"
-            | "for_in_statement"
-            | "update_expression"
-            | "formal_parameters"
-            | "arrow_function"
-            | "catch_clause"
-            | "function_declaration"
-            | "generator_function_declaration"
-            | "function_expression"
-            | "generator_function"
-            | "class_declaration"
-            | "class"
-            | "method_definition"
-            | "pair"
-            | "call_expression" => {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
+            node_kinds::VARIABLE_DECLARATOR
+            | node_kinds::ASSIGNMENT_EXPRESSION
+            | node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION
+            | node_kinds::FOR_IN_STATEMENT
+            | node_kinds::UPDATE_EXPRESSION
+            | node_kinds::FORMAL_PARAMETERS
+            | node_kinds::ARROW_FUNCTION
+            | node_kinds::CATCH_CLAUSE
+            | node_kinds::FUNCTION_DECLARATION
+            | node_kinds::GENERATOR_FUNCTION_DECLARATION
+            | node_kinds::FUNCTION_EXPRESSION
+            | node_kinds::GENERATOR_FUNCTION
+            | node_kinds::CLASS_DECLARATION
+            | node_kinds::CLASS
+            | node_kinds::METHOD_DEFINITION
+            | node_kinds::PAIR
+            | node_kinds::CALL_EXPRESSION => {
                 found.push(node);
             }
             _ => {}
@@ -246,38 +247,38 @@ impl Reader<'_> {
     ) -> Option<Bound> {
         let mut bound = Bound::default();
         match node.kind() {
-            "variable_declarator" => self.declarator_bound(node, &mut bound)?,
-            "assignment_expression" | "augmented_assignment_expression" => {
+            node_kinds::VARIABLE_DECLARATOR => self.declarator_bound(node, &mut bound)?,
+            node_kinds::ASSIGNMENT_EXPRESSION | node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION => {
                 self.assignment_bound(node, &mut bound, deep);
             }
-            "for_in_statement" => {
+            node_kinds::FOR_IN_STATEMENT => {
                 if let Some(left) = node.child_by_field_name("left") {
                     self.pattern_names(left, &mut bound.names);
-                    bound.read = left.kind() == "identifier";
+                    bound.read = left.kind() == node_kinds::IDENTIFIER;
                 }
             }
-            "update_expression" => {
+            node_kinds::UPDATE_EXPRESSION => {
                 if let Some(argument) = node.child_by_field_name("argument") {
                     self.pattern_names(argument, &mut bound.names);
                 }
             }
-            "formal_parameters" => self.pattern_names(node, &mut bound.names),
-            "arrow_function" | "catch_clause" => {
+            node_kinds::FORMAL_PARAMETERS => self.pattern_names(node, &mut bound.names),
+            node_kinds::ARROW_FUNCTION | node_kinds::CATCH_CLAUSE => {
                 if let Some(parameter) = node.child_by_field_name("parameter") {
                     self.pattern_names(parameter, &mut bound.names);
                 }
             }
-            "function_declaration"
-            | "generator_function_declaration"
-            | "function_expression"
-            | "generator_function"
-            | "class_declaration"
-            | "class" => self.declared_bound(node, &mut bound),
-            "method_definition" | "pair" => {
+            node_kinds::FUNCTION_DECLARATION
+            | node_kinds::GENERATOR_FUNCTION_DECLARATION
+            | node_kinds::FUNCTION_EXPRESSION
+            | node_kinds::GENERATOR_FUNCTION
+            | node_kinds::CLASS_DECLARATION
+            | node_kinds::CLASS => self.declared_bound(node, &mut bound),
+            node_kinds::METHOD_DEFINITION | node_kinds::PAIR => {
                 self.note_method(node);
                 return None;
             }
-            "call_expression" => {
+            node_kinds::CALL_EXPRESSION => {
                 *deep |= self.call_bindings(node, all, loose);
                 return None;
             }
@@ -292,7 +293,7 @@ impl Reader<'_> {
         node.child_by_field_name("value")?;
         if let Some(name) = node.child_by_field_name("name") {
             self.pattern_names(name, &mut bound.names);
-            bound.read = name.kind() == "identifier";
+            bound.read = name.kind() == node_kinds::IDENTIFIER;
         }
         bound.callable = node
             .child_by_field_name("value")
@@ -304,24 +305,27 @@ impl Reader<'_> {
     fn assignment_bound(&mut self, node: Node<'_>, bound: &mut Bound, deep: &mut bool) {
         if let Some(left) = node.child_by_field_name("left") {
             let mut plain = left;
-            while plain.kind() == "parenthesized_expression" {
+            while plain.kind() == node_kinds::PARENTHESIZED_EXPRESSION {
                 let Some(inner) = plain.named_child(0) else {
                     break;
                 };
                 plain = inner;
             }
             self.pattern_names(left, &mut bound.names);
-            bound.read = plain.kind() == "identifier";
+            bound.read = plain.kind() == node_kinds::IDENTIFIER;
             // `globalThis.x = …`, `this.x = …`: the global `x`;
             // `globalThis[k] = …` is any name.
             if let (Some(object), true) = (
                 left.child_by_field_name("object"),
-                matches!(left.kind(), "member_expression" | "subscript_expression"),
+                matches!(
+                    left.kind(),
+                    node_kinds::MEMBER_EXPRESSION | node_kinds::SUBSCRIPT_EXPRESSION
+                ),
             ) {
                 let global = self
                     .qualified(object, 0)
                     .is_some_and(|name| name == GLOBAL || name == THIS);
-                if global && left.kind() == "subscript_expression" {
+                if global && left.kind() == node_kinds::SUBSCRIPT_EXPRESSION {
                     *deep = true;
                 } else if let (true, Some(property)) =
                     (global, left.child_by_field_name("property"))
@@ -349,7 +353,7 @@ impl Reader<'_> {
 
     /// Note the name of `{ run() {} }`, a class's method, or `{ run: () => 1 }`.
     fn note_method(&mut self, node: Node<'_>) {
-        let function = node.kind() == "method_definition"
+        let function = node.kind() == node_kinds::METHOD_DEFINITION
             || node
                 .child_by_field_name("value")
                 .is_some_and(|value| is_function(value.kind()));
@@ -398,13 +402,16 @@ impl Reader<'_> {
             return false;
         }
         let args = Args::read(node);
-        let Some(piece) = args.get(0).filter(|piece| piece.kind() == "string") else {
+        let Some(piece) = args
+            .get(0)
+            .filter(|piece| piece.kind() == node_kinds::STRING)
+        else {
             return false;
         };
         let Some(text) = self.value(piece, 0) else {
             return false;
         };
-        if self.nesting + 1 >= unit::MAX_DEPTH {
+        if self.nesting + 1 >= parse_budget::MAX_DEPTH {
             return true;
         }
         let ended = end_hashbang(&text);

@@ -44,10 +44,12 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
         format!("{text}\n")
     };
     if split.placing.is_some() {
-        split.begin_text(text, &[(&ended, ended_at(text, &ended))]);
+        split
+            .placing
+            .begin_text(text, &[(&ended, ended_at(text, &ended))]);
     }
     read(split, &ended, depth);
-    split.end_text();
+    split.placing.end_text();
 }
 
 /// The edit that put a line break at the end of `text`, to make `ended`.
@@ -83,7 +85,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
         return;
     };
     split.note_grammar(depth, &tree);
-    split.text_read(!tree.root_node().has_error());
+    split.placing.text_read(!tree.root_node().has_error());
     assigned(split, tree.root_node(), text);
     phase_problems(split, &phase);
     let mut walker = Walker {
@@ -176,8 +178,8 @@ fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
         }
     });
     for name in names {
-        split.reassign(&name);
-        split.set(&name);
+        split.variables.reassign(&name);
+        split.effect_only.set(&name);
     }
 }
 
@@ -259,7 +261,7 @@ impl Walker<'_> {
     fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // The right side of an `&&` after a statement runs when it
         // succeeded, whatever a `cd` before it did (see
-        // [`Split::statement`]).
+        // `Locations::statement`).
         if matches!(
             node.kind(),
             node_kinds::PIPE_STMT
@@ -269,12 +271,12 @@ impl Walker<'_> {
                 | node_kinds::FOR_STMT
                 | node_kinds::IF_STMT
         ) {
-            self.split.statement();
+            self.split.locations.statement();
         }
         match node.kind() {
             node_kinds::CMD | node_kinds::CALL_STMT => self.command_node(node, stage, level),
             node_kinds::PIPE_STMT => {
-                let pipeline = self.split.pipeline(stage);
+                let pipeline = self.split.output.pipeline(stage);
                 self.pipe_in(node, pipeline, 0, level);
             }
             // The right side of `&&` and `||` may not run, and the right
@@ -322,7 +324,7 @@ impl Walker<'_> {
             Some((id, range)) if *id == node.id() => range.clone(),
             _ => node.byte_range(),
         };
-        self.split.enter_command(range);
+        self.split.placing.enter_command(range);
         if node.kind() == node_kinds::CALL_STMT {
             self.called_set(unit::text(&node, self.source));
         }
@@ -330,7 +332,7 @@ impl Walker<'_> {
             self.command(node, stage, level);
             self.children(node, None, level);
         }
-        self.split.leave_command();
+        self.split.placing.leave_command();
     }
 
     /// Commands joined by `&&` and `||`. An arm of [`Self::walk`], kept out of
@@ -369,9 +371,11 @@ impl Walker<'_> {
                     self.split.exited(exit);
                 }
             } else {
-                self.split.list_head(child.kind() == node_kinds::COND_EXEC);
+                self.split
+                    .lists
+                    .list_head(child.kind() == node_kinds::COND_EXEC);
                 self.walk(child, stage, level + 1);
-                self.split.list_head(false);
+                self.split.lists.list_head(false);
             }
             at += 1;
         }
@@ -397,7 +401,7 @@ impl Walker<'_> {
                 self.redirected = Some((only.id(), node.byte_range()));
             }
         }
-        self.split.enter_command(node.byte_range());
+        self.split.placing.enter_command(node.byte_range());
         // What the commands read from their input is the file: an
         // interpreter runs it (`python < x.py`).
         let outer = self.input;
@@ -420,20 +424,20 @@ impl Walker<'_> {
         let from = own
             .clone()
             .map_or(OpensFrom::Line, |own| self.split.starts_in(own, true));
-        let before = self.split.open_from(from);
+        let before = self.split.redirections.open_from(from);
         for child in children
             .iter()
             .filter(|child| child.kind() == node_kinds::REDIRECTION)
         {
             inputs.extend(self.redirect(*child));
         }
-        self.split.open_from(before);
+        self.split.redirections.open_from(before);
         if let Some(own) = own {
             for (target, file) in inputs {
                 self.split.redirect_at(own.clone(), target, true, file);
             }
         }
-        self.split.leave_command();
+        self.split.placing.leave_command();
         self.redirected = outer_redirected;
     }
 

@@ -227,7 +227,7 @@ impl Checker<'_> {
                 None => reading.merge(Reading::UNREADABLE),
             }
         }
-        for text in self.split.fed_to(at) {
+        for text in self.split.redirections.fed_to(at) {
             reading.merge(read_text(Language::Redis, text));
         }
         let up = self.upstream(at);

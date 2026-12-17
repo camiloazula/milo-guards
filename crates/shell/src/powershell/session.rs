@@ -14,7 +14,7 @@ use super::Walker;
 use crate::launch;
 use crate::powershell::node_kinds;
 use crate::shell_startup;
-use crate::unit::{self, Arg, Split, Unit};
+use crate::unit::{self, Arg, Split, Unit, Variables};
 use crate::zip_env_options::Names;
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -76,7 +76,7 @@ impl SessionChanges {
         if !self.all[drive as usize] {
             self.all[drive as usize] = true;
             for place in drive.places() {
-                reassign(split, drive, place);
+                reassign(&mut split.variables, drive, place);
             }
         }
     }
@@ -97,7 +97,7 @@ impl SessionChanges {
         let pattern = glob::has_wildcard(name);
         for place in drive.places() {
             if *place == name || (pattern && glob::matches(name, place, Flavour::Windows, true)) {
-                reassign(split, drive, place);
+                reassign(&mut split.variables, drive, place);
             }
         }
     }
@@ -105,10 +105,10 @@ impl SessionChanges {
 
 /// Note that the line changes the item `name` of `drive`, by the name its
 /// reads ask for (`env:temp`, `home`).
-fn reassign(split: &mut Split, drive: Session, name: &str) {
+fn reassign(variables: &mut Variables, drive: Session, name: &str) {
     match drive {
-        Session::Environment => split.reassign(&format!("env:{name}")),
-        Session::Variables => split.reassign(name),
+        Session::Environment => variables.reassign(&format!("env:{name}")),
+        Session::Variables => variables.reassign(name),
     }
 }
 
@@ -282,6 +282,7 @@ impl Walker<'_> {
         };
         if let Some(name) = &terraform {
             self.split
+                .program_env
                 .note_ruby_pwd(name, unit::text(&node, self.source));
         }
         // `$env:BASH_ENV = 'x.sh'`: a bash the line starts runs the file
@@ -296,7 +297,7 @@ impl Walker<'_> {
             // program starts loads it first.
             None if node_options => self.split.program_env.node_options.push(value),
             None => {
-                let sure = self.split.sure();
+                let sure = self.split.depth.sure();
                 self.split
                     .program_env
                     .zip_env
@@ -421,7 +422,7 @@ impl Walker<'_> {
         }
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
-                let sure = self.split.sure();
+                let sure = self.split.depth.sure();
                 self.split
                     .program_env
                     .zip_env
@@ -530,7 +531,7 @@ impl Walker<'_> {
     /// Env:TEMP ~`, `Remove-Item Env:TEMP` and `cd Env:; Set-Item TEMP ~`
     /// change `$env:TEMP`, and `Set-Item Variable:HOME C:\x` changes
     /// `$HOME`, so each is then only known when it runs (see
-    /// [`Split::reassign`]), here and in a cmd the line starts.
+    /// `Variables::reassign`), here and in a cmd the line starts.
     ///
     /// Each word is read as the walk reads it, its escapes and quotes taken
     /// off (`` Env`:TEMP ``, a here-string), and only where a cmdlet changes

@@ -719,7 +719,8 @@ read in code known to be another shell's: `zsh -c`, `bash -c`, `sh -c`,
 guard reads what such a shell is given; `fish -c` inside it is fish's again,
 and so is what a program that runs the user's own shell is given there,
 `script -c`, `su -c` and `parallel`: `bash -c 'script -c "set -U x 1"'` is a
-write, as the user's shell may be fish, `launch::runs_users_shell`).
+write, as the user's shell may be fish,
+`launch::read::option_readers::runs_users_shell`).
 `zsh -c 'set -U x'` and `bash -c 'alias -s txt=vim'` are Safe. At the top of
 a line, where the shell is not known, `set -U` is read as fish's (zsh's `set
 -U` is rare), and so is `alias` by its form: see below.

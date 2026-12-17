@@ -403,7 +403,7 @@ impl Checker<'_> {
             // it calls.
             if name.eq_ignore_ascii_case("LOCATION")
                 && (crate::launch::runs_template(key, &unit.args)
-                    || (self.has_templates() && self.split.defines_function(key)))
+                    || (self.has_templates() && self.split.definitions.defines_function(key)))
             {
                 self.location_template(value);
             }
@@ -493,7 +493,7 @@ impl Checker<'_> {
                 }
             }
             // The file RubyGems evaluates is a project (see
-            // `launch::project_folders`).
+            // `launch::read::wrappers::project_folders`).
             "RUBYGEMS_GEMDEPS" => {}
             // JRuby's and TruffleRuby's are read as `RUBYOPT` is: a
             // switch of theirs the guard cannot place (`-J…`) is unknown.

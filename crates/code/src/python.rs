@@ -5,22 +5,23 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use crate::fileop::PathArgs;
-use crate::names::NameCache;
-use crate::scan;
-use crate::sink::ActSink;
-use crate::unit::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::act_sink::ActSink;
+use crate::file_ops::PathArgs;
+use crate::parse_budget::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::pre_parse_scan;
+use crate::resolved_names::NameCache;
 
 use super::{Act, Collapsed, Constants, Reading};
 
 mod args;
+mod call_kinds;
 mod calls;
 mod constants;
 mod encoding;
 mod environment;
 mod imports;
-mod kinds;
 mod methods;
+pub(crate) mod node_kinds;
 mod tables;
 mod values;
 mod walk;
@@ -77,22 +78,25 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let name = match node.kind() {
-            "keyword_argument" => node.child_by_field_name("name"),
-            "attribute" => node.child_by_field_name("attribute"),
+            node_kinds::KEYWORD_ARGUMENT => node.child_by_field_name("name"),
+            node_kinds::ATTRIBUTE => node.child_by_field_name("attribute"),
             _ => None,
         };
         found |= name.is_some_and(|name| {
-            matches!(unit::text(&name, &code), "input" | "stdin" | "communicate")
+            matches!(
+                parse_budget::text(&name, &code),
+                "input" | "stdin" | "communicate"
+            )
         });
         // `os.popen(command, 'w')` writes to the program's input: a `popen`
         // given more than its command may.
-        found |= node.kind() == "call" && popen_given_more(node, &code);
+        found |= node.kind() == node_kinds::CALL && popen_given_more(node, &code);
         // `p['stdin']`, a member by a string.
-        found |= node.kind() == "subscript"
+        found |= node.kind() == node_kinds::SUBSCRIPT
             && node.child_by_field_name("subscript").is_some_and(|key| {
-                let text = unit::text(&key, &code).trim_matches(['\'', '"']);
+                let text = parse_budget::text(&key, &code).trim_matches(['\'', '"']);
                 matches!(text, "stdin" | "input")
             });
     });
@@ -106,7 +110,7 @@ fn popen_given_more(call: Node<'_>, code: &str) -> bool {
     let named = call
         .child_by_field_name("function")
         .is_some_and(|function| {
-            let text = unit::text(&function, code);
+            let text = parse_budget::text(&function, code);
             text == "popen" || text.rsplit('.').next() == Some("popen")
         });
     named
@@ -115,11 +119,11 @@ fn popen_given_more(call: Node<'_>, code: &str) -> bool {
             .is_some_and(|arguments| arguments.named_child_count() > 1)
 }
 
-/// Whether `code` may hand a shell a list of words: a call whose first
-/// argument, or `args=`, is a list or a tuple, and that is given `shell=`
-/// with anything but `False` (`subprocess.run(['del', 'x'], shell=True)`) or
-/// arguments that may carry it (`**kw`, `*rest`, positional arguments past
-/// the list). Code that does not parse may.
+/// Whether `code` may hand a shell a list of words. That is a call whose first
+/// argument, or `args=`, is a list or a tuple. The call is also given `shell=`
+/// with anything but `False` (`subprocess.run(['del', 'x'], shell=True)`), or
+/// arguments that may carry it (`**kw`, `*rest`, positional arguments past the
+/// list). Code that does not parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let code = translate_newlines(code);
     // Code not read, as code that does not parse, may.
@@ -127,8 +131,8 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
-        if node.kind() != "call" {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
+        if node.kind() != node_kinds::CALL {
             return;
         }
         let Some(arguments) = node.child_by_field_name("arguments") else {
@@ -137,30 +141,38 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         let mut cursor = arguments.walk();
         let given: Vec<Node<'_>> = arguments.named_children(&mut cursor).collect();
         let keyword = |argument: &Node<'_>, wanted: &str| {
-            argument.kind() == "keyword_argument"
+            argument.kind() == node_kinds::KEYWORD_ARGUMENT
                 && argument
                     .child_by_field_name("name")
-                    .is_some_and(|name| unit::text(&name, &code) == wanted)
+                    .is_some_and(|name| parse_budget::text(&name, &code) == wanted)
         };
         // `shell=` given anything but `False`, or arguments that may carry
         // it: a `**` mapping, a `*` list, or positional arguments past the
         // list (`Popen(args, bufsize, …, shell)`).
         let positional = given
             .iter()
-            .filter(|argument| !matches!(argument.kind(), "keyword_argument" | "dictionary_splat"))
+            .filter(|argument| {
+                !matches!(
+                    argument.kind(),
+                    node_kinds::KEYWORD_ARGUMENT | node_kinds::DICTIONARY_SPLAT
+                )
+            })
             .count();
         let shell = positional > 1
-            || given
-                .iter()
-                .any(|argument| matches!(argument.kind(), "dictionary_splat" | "list_splat"))
+            || given.iter().any(|argument| {
+                matches!(
+                    argument.kind(),
+                    node_kinds::DICTIONARY_SPLAT | node_kinds::LIST_SPLAT
+                )
+            })
             || given.iter().any(|argument| {
                 keyword(argument, "shell")
                     && argument.child_by_field_name("value").is_none_or(|value| {
-                        !matches!(unit::text(&value, &code), "False" | "0" | "None")
+                        !matches!(parse_budget::text(&value, &code), "False" | "0" | "None")
                     })
             });
         let list = |node: Option<Node<'_>>| {
-            node.is_some_and(|node| matches!(node.kind(), "list" | "tuple"))
+            node.is_some_and(|node| matches!(node.kind(), node_kinds::LIST | node_kinds::TUPLE))
         };
         let listed = list(given.first().copied())
             || given.iter().any(|argument| {
@@ -172,29 +184,31 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as Python, within what is left of `budget`. Code whose
-/// brackets nest deeper than [`MAX_TREE_DEPTH`], or with more than
-/// [`scan::MAX_ODD_SPACES`] spaces of [`scan::odd_space`] outside its
-/// strings and comments, is not read; and code with a backtick outside them,
-/// or more than [`scan::MAX_STARS_AFTER_OPERATORS`] stars where Python allows
-/// none (see [`scan::python`]), is not parsed: Python refuses it, and it is
-/// code that does not parse.
+/// Parse `code` as Python, within what is left of `budget`. Some code is not
+/// read: code whose brackets nest deeper than [`MAX_TREE_DEPTH`], or with more
+/// than [`pre_parse_scan::MAX_ODD_SPACES`] spaces of
+/// [`pre_parse_scan::odd_space`] outside its strings and comments. Some code is
+/// not parsed: code with a backtick outside them, or more than
+/// [`pre_parse_scan::MAX_STARS_AFTER_OPERATORS`] stars where Python allows none
+/// (see [`pre_parse_scan::python`]). Python refuses such code, and it is code
+/// that does not parse.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
-    unit::parse(budget, &tree_sitter_python::LANGUAGE.into(), code, |code| {
-        let scanned = scan::python(code);
+    parse_budget::parse(budget, &tree_sitter_python::LANGUAGE.into(), code, |code| {
+        let scanned = pre_parse_scan::python(code);
         // What Python itself refuses is code that does not parse, before
         // anything else past a bound.
-        let refusal = if scanned.backticks > 0 || scanned.marks > scan::MAX_STARS_AFTER_OPERATORS {
-            Some(Refusal::Error)
-        } else if scanned.depth > MAX_TREE_DEPTH
-            || scanned.raw_depth > scan::MAX_RAW_DEPTH
-            || scanned.raw_marks > scan::MAX_RAW_STARS
-            || scanned.odd > scan::MAX_ODD_SPACES
-        {
-            Some(Refusal::Stopped)
-        } else {
-            None
-        };
+        let refusal =
+            if scanned.backticks > 0 || scanned.marks > pre_parse_scan::MAX_STARS_AFTER_OPERATORS {
+                Some(Refusal::Error)
+            } else if scanned.depth > MAX_TREE_DEPTH
+                || scanned.raw_depth > pre_parse_scan::MAX_RAW_DEPTH
+                || scanned.raw_marks > pre_parse_scan::MAX_RAW_STARS
+                || scanned.odd > pre_parse_scan::MAX_ODD_SPACES
+            {
+                Some(Refusal::Stopped)
+            } else {
+                None
+            };
         (scanned, refusal)
     })
 }

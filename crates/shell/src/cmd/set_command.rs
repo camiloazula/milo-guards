@@ -121,7 +121,7 @@ impl Walker<'_> {
         };
         let value = self.written_value(&children, source, target.terraform.as_deref());
         if let Some(name) = &target.terraform {
-            self.split.note_ruby_pwd(name, source);
+            self.split.program_env.note_ruby_pwd(name, source);
         }
         self.store(&target, written_name, source, value);
     }
@@ -233,7 +233,7 @@ impl Walker<'_> {
             // command starts loads it first.
             None if target.node_options => self.split.program_env.node_options.push(value),
             None => {
-                let sure = self.split.sure();
+                let sure = self.split.depth.sure();
                 self.split
                     .program_env
                     .zip_env

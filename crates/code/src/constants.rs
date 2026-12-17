@@ -2,9 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::parse_budget::Arg;
 use crate::source::{shorten, under};
-use crate::unit::Arg;
-use crate::{unit, Act};
+use crate::{parse_budget, Act};
 
 /// The longest string worked out from names the code sets: a longer one is
 /// no string the reader knows. A name set to a string built from itself, or
@@ -18,7 +18,7 @@ pub(crate) const MAX_STRING: usize = 4 * 1024;
 /// that went over is dropped, not read as any string. A few times the
 /// longest code the budget was measured to, so the strings a line writes out
 /// are all noted.
-pub(crate) const MAX_NOTED: usize = 4 * unit::MEASURED_LEN;
+pub(crate) const MAX_NOTED: usize = 4 * parse_budget::MEASURED_LEN;
 
 /// The most paths one piece of code reads out of names: past it the read is
 /// of code the reader does not follow. A name read with every string it holds
@@ -62,14 +62,14 @@ pub(crate) enum Expansion {
     Lost,
 }
 
-/// The paths a bound made words only known when the code runs (the strings
-/// a name holds past the paths read out of names, [`MAX_EXPANDED`], or the
-/// words of a call past the bounds of its lists), kept as paths handed to a
-/// call the reader does not know ([`Act::Opaque`]): the reading is not
-/// understood either way, but a key among them is judged as `cat PATH` is,
-/// not lost. Each path is kept once for a reading, and all of them hold at
-/// most [`MAX_NOTED`] bytes, so a name read thousands of times past the
-/// bound is not thousands of acts.
+/// The paths a bound made words only known when the code runs. They are the
+/// strings a name holds past the paths read out of names ([`MAX_EXPANDED`]), or
+/// the words of a call past the bounds of its lists. They are kept as paths
+/// handed to a call the reader does not know ([`Act::Opaque`]). The reading is
+/// not understood either way, but a key among them is judged as `cat PATH` is,
+/// not lost. Each path is kept once for a reading, and all of them hold at most
+/// [`MAX_NOTED`] bytes, so a name read thousands of times past the bound is not
+/// thousands of acts.
 #[derive(Debug, Default)]
 pub(crate) struct Collapsed {
     /// The paths kept, each as whether it is a folder, and its text.
@@ -79,11 +79,10 @@ pub(crate) struct Collapsed {
     pub(super) bytes: usize,
 }
 
-/// The strings each name is set to in the code, as the reader knows them,
-/// for the reads of files. Every string is kept, up to a number of bytes in
-/// all; a name that went over it, or was set to a string longer than
-/// [`MAX_STRING`], is dropped, and a read of it is code the reader does not
-/// follow.
+/// The strings each name is set to in the code, as the reader knows them, for
+/// the reads of files. Every string is kept, up to a number of bytes in all. A
+/// name that went over it, or was set to a string longer than [`MAX_STRING`],
+/// is dropped. A read of it is code the reader does not follow.
 #[derive(Debug, Default)]
 pub(crate) struct Constants {
     pub(super) names: HashMap<String, Noted>,
@@ -100,10 +99,11 @@ pub(crate) struct Constants {
     /// Set when what was just worked out used a string that was dropped, or
     /// was cut at [`MAX_STRING`]: a read of it is then not read in full.
     pub(crate) lost: bool,
-    /// The names bound in a way the reader does not work out whole (set to a
-    /// value it cannot give, unpacked, looped over, a parameter, `del`eted,
-    /// bound by nested code): whatever strings it noted for one, the name may
-    /// stand for another, so a read of it is a path that is not fully known.
+    /// The names bound in a way the reader does not work out whole. Such a name
+    /// is set to a value it cannot give, unpacked, looped over, a parameter,
+    /// `del`eted, or bound by nested code. Whatever strings it noted for one,
+    /// the name may stand for another. So a read of it is a path that is not
+    /// fully known.
     pub(super) unresolved: HashSet<String>,
     /// The names a value was worked out from in this round: one marked
     /// unresolved after that makes the round stale.
@@ -116,8 +116,8 @@ pub(crate) struct Constants {
     pub(super) everything: bool,
 }
 
-/// The most rounds of noting strings: one more is only needed when a name is
-/// found to be unresolved after a value was worked out from it, and each round
+/// The most rounds of noting strings. One more is only needed when a name is
+/// found to be unresolved after a value was worked out from it. Each round
 /// marks one more name, so past this every name is taken as unresolved.
 pub(crate) const MAX_ROUNDS: usize = 6;
 

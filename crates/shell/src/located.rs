@@ -19,20 +19,23 @@
 //! the script or code it was found in. No word is ever found by what it
 //! reads as.
 //!
-//! None of it is kept when no range is asked for ([`Split::placing`] is
-//! `None`): `judge`, `effect` and `explain` read the line as before, and a
-//! finding never depends on it, so `locate` gives `judge`'s findings.
+//! None of it is kept when no range is asked for (the split's `placing`,
+//! a [`Ranges`], holds `None`): `judge`, `effect` and `explain` read the
+//! line as before, and a finding never depends on it, so `locate` gives
+//! `judge`'s findings.
 
 use std::ops::Range;
 use std::rc::Rc;
 
 mod map;
+mod ranges;
 mod resolve;
 mod split_ranges;
 mod words;
 
 use self::map::Piece;
 pub(crate) use self::map::{diffed, verified, Edit, Fit, Map};
+pub(crate) use self::ranges::Ranges;
 #[cfg(feature = "__testing")]
 pub(crate) use self::resolve::counted;
 pub use self::resolve::Covers;
@@ -74,7 +77,7 @@ pub(crate) struct Placing {
     pub(crate) unread: Vec<Rc<Here>>,
     launcher: Option<Launcher>,
     /// Each run of units that holds a redirect, and the part of the line
-    /// the redirect is read in (see [`Split::hold_redirect`]).
+    /// the redirect is read in (see `Ranges::hold_redirect`).
     holds: Vec<(Range<usize>, Range<usize>)>,
     /// The work done to place the line, in steps: spots kept, pieces of
     /// maps made, arguments read for where a script comes from. What
