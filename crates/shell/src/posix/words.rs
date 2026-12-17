@@ -553,7 +553,7 @@ impl Walker<'_> {
     fn plain_arg(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            node_kinds::WORD | node_kinds::NUMBER => self.plain_word(source),
+            node_kinds::WORD | node_kinds::NUMBER => self.written_word(source),
             node_kinds::RAW_STRING => Arg::Known(
                 source
                     .strip_prefix('\'')
@@ -576,7 +576,7 @@ impl Walker<'_> {
     }
 
     /// A word or number as written: `~+` read as `$PWD`, and `~` as `$HOME`.
-    fn plain_word(&self, source: &str) -> Arg {
+    fn written_word(&self, source: &str) -> Arg {
         // `~+` is `$PWD`, and read as `$PWD` is (see `variable`).
         if let Some(rest) = source
             .strip_prefix("~+")
