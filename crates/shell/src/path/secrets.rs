@@ -19,8 +19,8 @@ impl ShellResolver {
     /// What reading `arg`, written from `dir`, exposes when it is a secret.
     ///
     /// A secret is a key or a credential, and the answer is the words for it
-    /// (`your SSH keys`). These are secrets, as the file guard answers a read
-    /// of the same path:
+    /// (`your SSH keys`). These are secrets, and the file guard gives the
+    /// same answers for a read of the same path:
     ///
     /// - a place core marks as holding one;
     /// - a disk, as its bytes hold every key on it;

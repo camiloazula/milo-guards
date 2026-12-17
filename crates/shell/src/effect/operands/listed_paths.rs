@@ -172,9 +172,9 @@ pub(super) enum Switch<'a> {
 /// A `findstr` argument read as the switches it is.
 ///
 /// It is `/` or `-`, then letters of `findstr`'s switches. They are
-/// `B E L R S I X V N M O P`, `OFF`, `OFFLINE`, and `A C D F G`. The last
-/// five take `:value`, the last letter only. A `/` also separates runs
-/// (`/s/b`).
+/// `B E L R S I X V N M O P`, `OFF`, `OFFLINE`, and `A C D F G`. Of these,
+/// `A C D F G` take `:value`, and only as the last letter. A `/` also
+/// separates runs (`/s/b`).
 pub(super) fn findstr_switch(text: &str) -> Switch<'_> {
     let slash = text.starts_with('/');
     let Some(body) = text
