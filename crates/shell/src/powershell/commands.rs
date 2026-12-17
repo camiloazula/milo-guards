@@ -178,7 +178,9 @@ impl Walker<'_> {
     pub(super) fn hold(&mut self, names: &[String], first: usize, uses: Vec<String>) {
         let inside = first..self.split.output.units.len();
         for name in names {
-            self.split.assign_uses(name, inside.clone(), uses.clone());
+            self.split
+                .output
+                .assign_uses(name, inside.clone(), uses.clone());
         }
     }
 

@@ -149,7 +149,7 @@ pub(super) const MAX_MOVING_FUNCTIONS: usize = 256;
 pub(crate) const MAX_ALIAS_WORDS: usize = MAX_LEN / 2;
 
 /// The most bodies kept apart for one function or alias name (see
-/// [`Split::body`]): a name defined again runs the last definition, or one of
+/// `Definitions::body`): a name defined again runs the last definition, or one of
 /// those before it when a later one may not have run. Each body a call may
 /// run is followed for the secrets it reads and sends, so the work a line
 /// can make stays bounded however often it defines one name; the ones before

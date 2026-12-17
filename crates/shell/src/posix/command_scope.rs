@@ -12,7 +12,7 @@ use crate::unit::{OpensFrom, Split, VariablesMark};
 /// back, at one place, so that none is missed.
 pub(super) struct CommandScope {
     /// Whether the command handed its shell the option that shows hidden
-    /// files, before this one (see [`Split::scope_hidden`]).
+    /// files, before this one (see `ShellOptions::scope_hidden`).
     hidden: bool,
     /// The values noted before the command's own (what its assignments and
     /// the builtin it runs note), which are taken off at the end.
@@ -37,8 +37,8 @@ impl CommandScope {
     /// it, which hands its shell the option that shows hidden files when
     /// `hides`. The assignments are in its environment until [`Self::close`].
     pub(super) fn open(split: &mut Split, hides: bool, environed: usize) -> Self {
-        let hidden = split.scope_hidden(hides);
-        let values = split.variables_mark();
+        let hidden = split.options.scope_hidden(hides);
+        let values = split.program_env.variables_mark();
         // Inline code is not read whole by a program given an environment.
         split.program_env.own_environments += environed;
         Self {
@@ -54,10 +54,10 @@ impl CommandScope {
     pub(super) fn enter_words(&mut self, split: &mut Split, qualified: bool) {
         // What a script this command runs in this shell (`eval`) sets stays
         // set past the assignments in front of the command.
-        let boundary = split.variables_mark();
+        let boundary = split.program_env.variables_mark();
         self.words = Some(WordsScope {
             boundary,
-            qualified: split.qualify(qualified),
+            qualified: split.options.qualify(qualified),
         });
     }
 
@@ -65,12 +65,12 @@ impl CommandScope {
     pub(super) fn close(self, split: &mut Split) {
         split.program_env.own_environments -= self.environed;
         if let Some(words) = &self.words {
-            split.restore_qualified(words.qualified);
-            split.carry_since(&words.boundary);
+            split.options.restore_qualified(words.qualified);
+            split.program_env.carry_since(&words.boundary);
         }
-        split.leave_variables(&self.values);
+        split.program_env.leave_variables(&self.values);
         split.restore_carried();
-        split.unscope_hidden(self.hidden);
+        split.options.unscope_hidden(self.hidden);
     }
 }
 

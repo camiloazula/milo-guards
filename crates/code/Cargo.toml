@@ -29,7 +29,7 @@ ruby = ["dep:tree-sitter-ruby"]
 # not understood, and the grammar is not built.
 perl = ["dep:ts-parser-perl"]
 # What only the reader's own tests read: the count of the work its parses
-# do for a call (`REPORT_BYTES` in `src/unit.rs`). Its tests turn it on,
+# do for a call (`REPORT_BYTES` in `src/parse_budget.rs`). Its tests turn it on,
 # through the dev-dependency on this crate below. It is not for callers and
 # not part of the API (hidden from the docs): it may change or go without
 # notice.

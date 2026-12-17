@@ -228,7 +228,7 @@ impl Walker<'_> {
         if only_reads_as_assignment(&value, written) || quoted_time(&value, written) {
             read.lookalikes.push(read.args.len());
         }
-        self.split.note_ruby_pwd_word(&value, written);
+        self.split.program_env.note_ruby_pwd_word(&value, written);
         if let Some(reading) = self.zsh_reading(arg) {
             read.readings.push(ZshReading {
                 at: read.args.len(),

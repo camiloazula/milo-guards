@@ -163,8 +163,8 @@ impl Walker<'_> {
         !other
             && condition.kind() == node_kinds::COMMAND
             && matches!(name, "true" | ":")
-            && !self.split.defines_function(name)
-            && !self.split.renames_builtins()
+            && !self.split.definitions.defines_function(name)
+            && !self.split.definitions.renames_builtins()
     }
 }
 

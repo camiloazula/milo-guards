@@ -22,14 +22,16 @@ fn a_line_runs_on_windows_by_its_drives_and_names_a_mount_by_the_host() {
         (None, None, false, true),
     ] {
         let split = line(drive, home, mounted);
-        assert_eq!(split.on_windows(), windows);
-        assert_eq!(split.mounted(), mounted);
+        assert_eq!(split.platform.on_windows(), windows);
+        assert_eq!(split.platform.mounted(), mounted);
     }
     // A host that names no mount.
     let alone = split("ls", Shell::Posix, (Some('C'), None), Purpose::Judge);
-    assert!(alone.on_windows());
-    assert!(!alone.mounted());
-    assert!(!split("ls", Shell::Posix, (None, None), Purpose::Judge).on_windows());
+    assert!(alone.platform.on_windows());
+    assert!(!alone.platform.mounted());
+    assert!(!split("ls", Shell::Posix, (None, None), Purpose::Judge)
+        .platform
+        .on_windows());
 }
 
 #[test]
@@ -54,7 +56,7 @@ fn a_value_given_again_right_after_is_noted_once() {
     split.note_argument_variable("PAGER".to_string(), Arg::Known("b".to_string()));
     split.note_argument_variable("PAGER".to_string(), Arg::Known("a".to_string()));
     assert_eq!(split.program_env.argument_variables.len(), 3);
-    split.truncate_argument_variables(1);
+    split.program_env.truncate_argument_variables(1);
     let kept: Vec<_> = split
         .program_env
         .argument_variables
@@ -195,22 +197,30 @@ fn the_values_of_a_loop_are_looked_through_up_to_the_most() {
     for name in ["RUBYOPT", "PAGER", "IRBRC", "PRYRC"] {
         split.note_argument_variable(name.to_string(), Arg::Known("x".to_string()));
     }
-    assert_eq!(split.ruby_values_since(0).len(), 3);
-    assert_eq!(split.ruby_values_since(2).len(), 2);
-    assert_eq!(split.ruby_values_since(4).len(), 0);
+    assert_eq!(split.program_env.ruby_values_since(0).len(), 3);
+    assert_eq!(split.program_env.ruby_values_since(2).len(), 2);
+    assert_eq!(split.program_env.ruby_values_since(4).len(), 0);
     // As many as are read are all known; past them, one says the rest is
     // only known when it runs.
-    let found = noted(&[("IRBRC", MOST_RUBY_VALUES)]).ruby_values_since(0);
+    let found = noted(&[("IRBRC", MOST_RUBY_VALUES)])
+        .program_env
+        .ruby_values_since(0);
     assert_eq!(found.len(), MOST_RUBY_VALUES);
     assert!(!unknown(&found));
-    let found = noted(&[("IRBRC", MOST_RUBY_VALUES), ("irbrc", 2)]).ruby_values_since(0);
+    let found = noted(&[("IRBRC", MOST_RUBY_VALUES), ("irbrc", 2)])
+        .program_env
+        .ruby_values_since(0);
     assert_eq!(found.len(), MOST_RUBY_VALUES + 1);
     assert!(unknown(&found));
     // The same where a body gave more values than are looked at.
-    let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT - 1)]).ruby_values_since(0);
+    let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT - 1)])
+        .program_env
+        .ruby_values_since(0);
     assert_eq!(found.len(), 1);
     assert!(!unknown(&found));
-    let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT)]).ruby_values_since(0);
+    let found = noted(&[("IRBRC", 1), ("PAGER", MOST_LOOKED_AT)])
+        .program_env
+        .ruby_values_since(0);
     assert_eq!(found.len(), 1);
     assert!(unknown(&found));
 }
@@ -233,7 +243,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
     // A grant reaches the units of its range, not the ones after it, and
     // where two overlap a value both hold is held once.
     let mut split = units(6);
-    split.give_granted(&[
+    split.output.give_granted(&[
         (1..3, vec![value("IRBRC", "/opt/a")]),
         (
             2..4,
@@ -250,7 +260,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
     // A grant that ends where the line does reaches the last unit; one
     // that starts and ends in the same place reaches none.
     let mut split = units(3);
-    split.give_granted(&[
+    split.output.give_granted(&[
         (2..9, vec![value("IRBRC", "/opt/a")]),
         (1..1, vec![value("PRYRC", "/opt/b")]),
     ]);
@@ -263,7 +273,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
     let grants: Vec<_> = (0..MOST_GRANTED + 8)
         .map(|at| (at..at + 1, vec![value("IRBRC", &format!("/opt/{at}"))]))
         .collect();
-    split.give_granted(&grants);
+    split.output.give_granted(&grants);
     assert_eq!(held(&split, 0), ["IRBRC=/opt/0".to_string()]);
     assert_eq!(
         held(&split, MOST_GRANTED - 2),
@@ -279,7 +289,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
     let most: Vec<_> = (0..MOST_RUBY_VALUES)
         .map(|at| value("IRBRC", &format!("/opt/{at}")))
         .collect();
-    split.give_granted(&[(0..1, most)]);
+    split.output.give_granted(&[(0..1, most)]);
     let found = split.output.units[0].argument_variables.ruby_values();
     assert_eq!(found.len(), MOST_RUBY_VALUES);
     assert!(found.iter().all(|(_, value)| value.known().is_some()));
@@ -288,7 +298,7 @@ fn the_values_of_the_grants_reach_the_units_they_cover_and_no_others() {
     let many: Vec<_> = (0..MOST_RUBY_VALUES + 3)
         .map(|at| value("IRBRC", &format!("/opt/{at}")))
         .collect();
-    split.give_granted(&[(0..1, many)]);
+    split.output.give_granted(&[(0..1, many)]);
     let found = split.output.units[0].argument_variables.ruby_values();
     assert_eq!(found.len(), MOST_RUBY_VALUES + 1);
     assert!(found

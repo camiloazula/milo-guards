@@ -2,10 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
-use crate::unit::{Arg, Budget};
+use crate::parse_budget::{Arg, Budget};
+use crate::ruby_perl_shared::ScriptReader;
 use crate::{environment, Parts, Reading};
 
+use super::node_kinds;
 use super::Reader;
 
 /// The start of a glob pattern, up to its first wildcard: a pattern of
@@ -25,7 +26,9 @@ pub(super) fn glob_start(pattern: &str) -> Parts {
 pub(super) fn is_plain_string(node: Node<'_>) -> bool {
     matches!(
         node.kind(),
-        "string_literal" | "interpolated_string_literal" | "binary_expression"
+        node_kinds::STRING_LITERAL
+            | node_kinds::INTERPOLATED_STRING_LITERAL
+            | node_kinds::BINARY_EXPRESSION
     )
 }
 
@@ -42,7 +45,7 @@ impl Reader<'_, '_> {
             return None;
         }
         let key = node.child_by_field_name("key")?;
-        let name = if key.kind() == "autoquoted_bareword" {
+        let name = if key.kind() == node_kinds::AUTOQUOTED_BAREWORD {
             self.text(key).to_string()
         } else {
             self.parts(key, level + 1).value()?
@@ -105,8 +108,8 @@ impl Reader<'_, '_> {
             return Parts::whole(String::new());
         };
         // Single quotes, `q()` and `qx''` interpolate nothing.
-        let single = node.kind() == "string_literal"
-            || (node.kind() == "command_string"
+        let single = node.kind() == node_kinds::STRING_LITERAL
+            || (node.kind() == node_kinds::COMMAND_STRING
                 && node
                     .child(0)
                     .is_some_and(|open| self.text(open).ends_with('\'')));
@@ -119,11 +122,11 @@ impl Reader<'_, '_> {
             at = child.end_byte();
             match child.kind() {
                 // `\'` in `'…'` is the delimiter.
-                "escaped_delimiter" => {
+                node_kinds::ESCAPED_DELIMITER => {
                     let delimiter = self.text(child).chars().last().unwrap_or('\\');
                     text.push(delimiter);
                 }
-                "escape_sequence" => {
+                node_kinds::ESCAPE_SEQUENCE => {
                     let escape = self.text(child);
                     let Some(escaped) = escape.strip_prefix('\\').and_then(|rest| {
                         let mut chars = rest.chars();
@@ -144,7 +147,7 @@ impl Reader<'_, '_> {
                         _ => return Parts::partial(text),
                     }
                 }
-                "hash_element_expression" => {
+                node_kinds::HASH_ELEMENT_EXPRESSION => {
                     let Some(directory) = self.environment(child, level) else {
                         return Parts::partial(text);
                     };
@@ -177,13 +180,13 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
 
     fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts {
         match node.kind() {
-            "string_literal" | "interpolated_string_literal" | "command_string" => {
-                self.literal(node, level)
-            }
-            "parenthesized_expression" if node.named_child_count() == 1 => node
+            node_kinds::STRING_LITERAL
+            | node_kinds::INTERPOLATED_STRING_LITERAL
+            | node_kinds::COMMAND_STRING => self.literal(node, level),
+            node_kinds::PARENTHESIZED_EXPRESSION if node.named_child_count() == 1 => node
                 .named_child(0)
                 .map_or_else(Parts::unknown, |inner| self.parts(inner, level + 1)),
-            "binary_expression" => {
+            node_kinds::BINARY_EXPRESSION => {
                 let (Some(left), Some(operator), Some(right)) = (
                     node.child_by_field_name("left"),
                     node.child_by_field_name("operator"),
@@ -203,11 +206,12 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                 joined.whole = next.whole;
                 joined
             }
-            "hash_element_expression" => self
+            node_kinds::HASH_ELEMENT_EXPRESSION => self
                 .environment(node, level)
                 .map_or_else(Parts::unknown, Parts::whole),
-            "method_call_expression" => self.spec(node, level),
-            "function_call_expression" | "ambiguous_function_call_expression" => {
+            node_kinds::METHOD_CALL_EXPRESSION => self.spec(node, level),
+            node_kinds::FUNCTION_CALL_EXPRESSION
+            | node_kinds::AMBIGUOUS_FUNCTION_CALL_EXPRESSION => {
                 let Some(call) = self.shape(node) else {
                     return Parts::unknown();
                 };
@@ -234,7 +238,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                     _ => Parts::unknown(),
                 }
             }
-            "fileglob_expression" => {
+            node_kinds::FILEGLOB_EXPRESSION => {
                 let pattern = node
                     .child_by_field_name("content")
                     .map_or("", |content| self.text(content));
@@ -248,7 +252,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
     /// written out, or the one path.
     fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
         match node.kind() {
-            "quoted_word_list" => {
+            node_kinds::QUOTED_WORD_LIST => {
                 let content = node
                     .child_by_field_name("content")
                     .map_or("", |content| self.text(content));
@@ -260,7 +264,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                     .map(|word| Arg::Known(word.to_string()))
                     .collect()
             }
-            "anonymous_array_expression" => {
+            node_kinds::ANONYMOUS_ARRAY_EXPRESSION => {
                 let mut cursor = node.walk();
                 let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
                 let elements: Vec<Node<'_>> = children
@@ -270,7 +274,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                 elements
                     .into_iter()
                     .flat_map(|element| match element.kind() {
-                        "anonymous_array_expression" => {
+                        node_kinds::ANONYMOUS_ARRAY_EXPRESSION => {
                             vec![Arg::Unknown(crate::shorten(self.text(element)))]
                         }
                         _ => self.paths(element, read),

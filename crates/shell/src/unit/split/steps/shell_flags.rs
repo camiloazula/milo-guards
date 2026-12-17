@@ -1,0 +1,81 @@
+//! The flags the walk latches as it goes: hidden commands, extended globbing,
+//! `autocd` and renamed builtins.
+
+use crate::unit::cd_target::ZSH_BUILTINS;
+use crate::unit::split::Split;
+use crate::unit::walk_types::Flag;
+use crate::unit::Unit;
+use crate::Shell;
+
+impl Split {
+    /// Whether the words of what comes next are read as zsh reads them
+    /// with `extendedglob` on: it is on, or the line turns it on somewhere
+    /// and this is a function body or a loop, which may run after.
+    pub(crate) fn extended_glob(&self) -> bool {
+        self.options.extended_glob(self.depth.bodies > 0)
+    }
+
+    /// Whether a command of one word that names a folder runs as a `cd` to
+    /// it here: `autocd` is on, or the line turns it on somewhere and this
+    /// is a function body, a loop, an alias or a trap, which may run after.
+    pub(super) fn autocd_on(&self) -> bool {
+        self.options.autocd.applies(self.depth.bodies > 0)
+    }
+
+    /// Whether zsh, with `autocd` on, may run `unit` as a `cd` to its
+    /// program: a POSIX command of one word, written out, with nothing in
+    /// front of it but zsh's precommand modifiers that still look the word
+    /// up as a command (`noglob`, `nocorrect`, `-`, `time`; `!` is not a
+    /// wrapper), that is not a builtin or a reserved word, and not a
+    /// function or an alias the line defines, which run as themselves.
+    pub(super) fn runs_as_cd(&self, unit: &Unit) -> bool {
+        unit.shell == Shell::Posix
+            && unit.args.is_empty()
+            && unit
+                .wrappers
+                .iter()
+                .all(|wrapper| matches!(wrapper.as_str(), "noglob" | "nocorrect" | "-" | "time"))
+            && unit.program.known().is_some_and(|program| {
+                !program.is_empty()
+                    && !ZSH_BUILTINS.contains(&program)
+                    && !self.definitions.defines_function(program)
+                    && !self.definitions.is_alias(program)
+            })
+    }
+
+    /// Turn one option off, when the line is `certain` to run that in this
+    /// shell: a pipeline stage runs in a subshell and a branch may not run,
+    /// so neither can be counted on to. The other shell's option stays.
+    pub(crate) fn show(&mut self, flag: Flag, certain: bool) {
+        if certain && self.depth.branches == 0 {
+            match flag {
+                Flag::Bash => self.options.hidden.bash = false,
+                Flag::Zsh => self.options.hidden.zsh = false,
+            }
+        }
+    }
+
+    /// After the walk: a function body or a loop may run after the line has
+    /// turned the option on, so when it ever did, what they hold is judged
+    /// with it on.
+    pub(crate) fn hide_bodies(&mut self) {
+        if !self.options.dotglob.ever {
+            return;
+        }
+        for &at in &self.bodies.in_body {
+            if let Some(unit) = self.output.units.get_mut(at) {
+                unit.standing.hidden = true;
+            }
+        }
+        for &at in &self.bodies.write_in_body {
+            if let Some(write) = self.output.writes.get_mut(at) {
+                write.hidden = true;
+            }
+        }
+        for &at in &self.bodies.read_in_body {
+            if let Some(read) = self.output.reads.get_mut(at) {
+                read.hidden = true;
+            }
+        }
+    }
+}

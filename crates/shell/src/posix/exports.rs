@@ -80,7 +80,7 @@ impl Walker<'_> {
         if unit::read_as_arguments(name) {
             // A value of a variable Ruby reads, written with the folder
             // the line is in, is judged against every move of the line.
-            self.split.note_ruby_pwd(name, source);
+            self.split.program_env.note_ruby_pwd(name, source);
             let sure = self.split.sure_named(name);
             if appends {
                 let added = if self.split.reading_shell.family == Some(ShellFamily::Fish) {
@@ -203,7 +203,7 @@ impl Walker<'_> {
             // more it may hold, next to the value as written.
             let mut done = false;
             self.reference_assigned(&name, &value);
-            for value in self.split.attributed(&name, value, source) {
+            for value in self.split.variables.attributed(&name, value, source) {
                 done = self.exported_value(&name, appends, value, source);
             }
             return done;
@@ -455,13 +455,13 @@ impl Walker<'_> {
             self.reference_assigned(text, &value);
         }
         if self.sets_hiding(node) {
-            self.split.hide();
+            self.split.options.hide();
         }
         if self.sets_option(node, extended_glob::EXTENDED_GLOB) {
-            self.split.extend_glob();
+            self.split.options.extend_glob();
         }
         if self.sets_option(node, extended_glob::AUTO_CD) {
-            self.split.turn_autocd_on();
+            self.split.options.turn_autocd_on();
         }
         // Set on a line of its own, or after `export`: the programs after it
         // have it, so it stays for the rest of the line.
@@ -516,23 +516,23 @@ impl Walker<'_> {
         };
         // A variable the line made read-only keeps what it held, and the
         // value it is given is one more it may hold.
-        let locked = self.split.is_locked(name);
+        let locked = self.split.variables.is_locked(name);
         // A value of a variable Ruby reads, written with the folder the line
         // is in, is judged against every move of the line, once it is read.
         if terraform {
             let written = unit::text(&assignment, self.source);
-            self.split.note_ruby_pwd(name, written);
+            self.split.program_env.note_ruby_pwd(name, written);
         }
         // What an attribute of the variable may make of the value is one more
         // it may hold, next to the value as written.
         let written = unit::text(&assignment, self.source);
-        for value in self.split.attributed(name, value, written) {
+        for value in self.split.variables.attributed(name, value, written) {
             if terraform {
                 let appends = unit::text(&assignment, self.source)
                     .get(name.len()..)
                     .is_some_and(|rest| rest.starts_with("+="));
                 // A command's own value is not what the variable holds after it.
-                let sure = !scoped && self.split.sure() && !locked;
+                let sure = !scoped && self.split.depth.sure() && !locked;
                 if appends {
                     let source = unit::text(&assignment, self.source);
                     let added = if self.split.reading_shell.family == Some(ShellFamily::Fish) {
@@ -578,7 +578,7 @@ impl Walker<'_> {
                 let appends = unit::text(&assignment, self.source)
                     .get(name.len()..)
                     .is_some_and(|rest| rest.starts_with("+="));
-                let sure = !locked && (scoped || self.split.sure());
+                let sure = !locked && (scoped || self.split.depth.sure());
                 if appends {
                     self.split
                         .program_env

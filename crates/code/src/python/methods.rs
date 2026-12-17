@@ -2,10 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::sink::ActSink;
+use crate::act_sink::ActSink;
 use crate::{named_path, Act};
 
 use super::args::Args;
+use super::node_kinds;
 use super::tables::{
     BUILTINS, CONFIG, METHODS_OF_PATHS, METHODS_OF_TEXT, NAMES_ONLY, NAMES_ONLY_MORE, TAR, ZIP,
 };
@@ -13,9 +14,9 @@ use super::walk::opens_for_writing;
 use super::Reader;
 
 impl Reader<'_> {
-    /// A call the reader has no row for (not a delete, a write, a read or a
-    /// command it follows): it may read, write or delete a file, or run
-    /// anything, so the line is `unknown`, unless the call is one of an
+    /// A call the reader has no row for: not a delete, a write, a read or a
+    /// command it follows. It may read, write or delete a file, or run
+    /// anything, so the line is `unknown`. The exception is a call on an
     /// explicit list of calls that touch nothing ([`Self::touches_nothing`]).
     /// When it is given a path, as a string or built from the home directory,
     /// the path is what is judged: `unknown`, or `read_secret` when it is a
@@ -36,8 +37,10 @@ impl Reader<'_> {
         for node in nodes {
             let mut cursor = node.walk();
             match node.kind() {
-                "list" | "tuple" => given.extend(node.named_children(&mut cursor)),
-                "dictionary" => given.extend(
+                node_kinds::LIST | node_kinds::TUPLE => {
+                    given.extend(node.named_children(&mut cursor));
+                }
+                node_kinds::DICTIONARY => given.extend(
                     node.named_children(&mut cursor)
                         .filter_map(|pair| pair.child_by_field_name("value")),
                 ),
@@ -55,14 +58,14 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether a call the reader has no row for touches nothing: a builtin
-    /// that only computes (`print`, `len`), a function or class the code
-    /// defines (its own calls are read where they are written), a function of
-    /// a module that only looks at names or computes (`os.path`, `json`,
-    /// `re`, `math`), or a method of a string, a list, a dictionary, a file
-    /// object or a regular expression on a value of the code's own. Anything
-    /// else (a function of any other module, a method it has no row for, a
-    /// name it does not know, a call of a call) is not.
+    /// Whether a call the reader has no row for touches nothing. Such a call is
+    /// a builtin that only computes (`print`, `len`). It may be a function or
+    /// class the code defines, whose own calls are read where they are written.
+    /// It may be a function of a module that only looks at names or computes
+    /// (`os.path`, `json`, `re`, `math`). Or it is a method of a string, a
+    /// list, a dictionary, a file object or a regular expression on a value of
+    /// the code's own. Anything else (a function of any other module, a method
+    /// it has no row for, a name it does not know, a call of a call) is not.
     pub(super) fn touches_nothing(
         &mut self,
         function: Node<'_>,
@@ -70,13 +73,13 @@ impl Reader<'_> {
         args: &Args<'_>,
     ) -> bool {
         match function.kind() {
-            "identifier" => match name {
+            node_kinds::IDENTIFIER => match name {
                 Some(name) if name.contains('.') => self.names_only(name, args),
                 Some(name) => BUILTINS.contains(&name) || self.callables.contains(name),
                 None => false,
             },
             // `getattr(os, 'getcwd')()`: a call that is a name.
-            "call" => match name {
+            node_kinds::CALL => match name {
                 Some(name) => {
                     let root = name.split('.').next().unwrap_or(name);
                     if self.cache.aliases.contains_key(root) || !self.bound.contains(root) {
@@ -89,10 +92,10 @@ impl Reader<'_> {
                 None => false,
             },
             // `(lambda: …)()`: the body is read where it is written.
-            "parenthesized_expression" => function
+            node_kinds::PARENTHESIZED_EXPRESSION => function
                 .named_child(0)
-                .is_some_and(|inner| inner.kind() == "lambda"),
-            "attribute" => {
+                .is_some_and(|inner| inner.kind() == node_kinds::LAMBDA),
+            node_kinds::ATTRIBUTE => {
                 let Some(method) = function.child_by_field_name("attribute") else {
                     return false;
                 };
@@ -103,11 +106,11 @@ impl Reader<'_> {
                     let mut root = function;
                     while let Some(object) = root
                         .child_by_field_name("object")
-                        .filter(|_| root.kind() == "attribute")
+                        .filter(|_| root.kind() == node_kinds::ATTRIBUTE)
                     {
                         root = object;
                     }
-                    let module = root.kind() != "identifier" || {
+                    let module = root.kind() != node_kinds::IDENTIFIER || {
                         let root = self.text(root);
                         self.cache.aliases.contains_key(root) || !self.bound.contains(root)
                     };
@@ -159,12 +162,12 @@ impl Reader<'_> {
     /// or a list of them.
     pub(super) fn entries_stay(&mut self, node: Node<'_>, list: bool) -> bool {
         let items: Vec<Node<'_>> = if list {
-            if !matches!(node.kind(), "list" | "tuple") {
+            if !matches!(node.kind(), node_kinds::LIST | node_kinds::TUPLE) {
                 return false;
             }
             let mut cursor = node.walk();
             node.named_children(&mut cursor)
-                .filter(|item| item.kind() != "comment")
+                .filter(|item| item.kind() != node_kinds::COMMENT)
                 .collect()
         } else {
             vec![node]
@@ -179,7 +182,7 @@ impl Reader<'_> {
     /// `np` for `import numpy as np`): a call on it is a function of the
     /// module, not a method of a path.
     pub(super) fn names_module(&mut self, node: Node<'_>) -> bool {
-        matches!(node.kind(), "identifier" | "attribute")
+        matches!(node.kind(), node_kinds::IDENTIFIER | node_kinds::ATTRIBUTE)
             && self
                 .qualified(node, 0)
                 .is_some_and(|name| self.is_module(&name))
@@ -188,7 +191,7 @@ impl Reader<'_> {
     /// A method call on something the reader cannot name: `Path` methods,
     /// and files' and archives' own.
     pub(super) fn method(&mut self, function: Node<'_>, args: &Args<'_>) {
-        if function.kind() != "attribute" {
+        if function.kind() != node_kinds::ATTRIBUTE {
             return;
         }
         let (Some(receiver), Some(attribute)) = (
@@ -315,7 +318,7 @@ impl Reader<'_> {
             .take(2)
             .copied()
             .chain(keywords)
-            .filter(|node| node.kind() == "string")
+            .filter(|node| node.kind() == node_kinds::STRING)
             .collect();
         let mut writes_file = false;
         for node in nodes {
@@ -323,16 +326,16 @@ impl Reader<'_> {
                 .value(node, 0)
                 .is_some_and(|literal| opens_for_writing(&literal));
         }
-        // A `pathlib` path is known to be a file, so its `open` is read as
-        // the builtin is: the call reads only when its mode is a string
-        // literal that reads (or is left out), and may write when the mode is
-        // a value only known when it runs, is spread in, or is not a string.
+        // A `pathlib` path is known to be a file, so its `open` is read as the
+        // builtin is. The call reads only when its mode is a string literal
+        // that reads, or is left out. It may write when the mode is a value
+        // only known when it runs, is spread in, or is not a string.
         if !writes_file && self.path_like(receiver, 0) {
             let mode = args.get(0, &["mode"]);
             writes_file = args.splat_at == Some(0)
                 || match mode {
                     Some(node) => {
-                        node.kind() != "string"
+                        node.kind() != node_kinds::STRING
                             || self
                                 .value(node, 0)
                                 .is_none_or(|literal| opens_for_writing(&literal))
@@ -386,5 +389,8 @@ impl Reader<'_> {
 
 /// Whether `node` is a string literal, written in one piece or in several.
 fn is_string_literal(node: Node<'_>) -> bool {
-    matches!(node.kind(), "string" | "concatenated_string")
+    matches!(
+        node.kind(),
+        node_kinds::STRING | node_kinds::CONCATENATED_STRING
+    )
 }

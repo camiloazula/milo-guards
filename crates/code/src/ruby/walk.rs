@@ -2,9 +2,10 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
-use crate::{path, unit, Act, Language};
+use crate::ruby_perl_shared::ScriptReader;
+use crate::{parse_budget, path, Act, Language};
 
+use super::node_kinds;
 use super::strings::arguments;
 use super::tables::MAX_FETCH_ROUNDS;
 use super::{Reader, Receiver};
@@ -15,26 +16,26 @@ impl Reader<'_, '_> {
     pub(super) fn prepare(&mut self, root: Node<'_>) {
         let mut fetching = Vec::new();
         let mut includes = false;
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
-            "assignment" => {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
+            node_kinds::ASSIGNMENT => {
                 if let (Some(left), Some(right)) = (
                     node.child_by_field_name("left"),
                     node.child_by_field_name("right"),
                 ) {
-                    if left.kind() == "identifier" {
+                    if left.kind() == node_kinds::IDENTIFIER {
                         fetching.push((left, right));
                     }
                 }
             }
-            "call" => {
+            node_kinds::CALL => {
                 let name = node
                     .child_by_field_name("method")
-                    .map_or("", |method| unit::text(&method, self.src));
+                    .map_or("", |method| parse_budget::text(&method, self.src));
                 if node.child_by_field_name("receiver").is_none()
                     && matches!(name, "include" | "extend")
-                    && arguments(node)
-                        .iter()
-                        .any(|argument| unit::text(argument, self.src).ends_with("FileUtils"))
+                    && arguments(node).iter().any(|argument| {
+                        parse_budget::text(argument, self.src).ends_with("FileUtils")
+                    })
                 {
                     includes = true;
                 }
@@ -64,21 +65,21 @@ impl Reader<'_, '_> {
     /// `ftp:`, or a name set to one of those.
     pub(super) fn fetches(&self, node: Node<'_>) -> bool {
         let mut found = false;
-        unit::for_each_node(self.budget, node, |inner| {
+        parse_budget::for_each_node(self.budget, node, |inner| {
             let text = self.text(inner);
             found |= match inner.kind() {
-                "scope_resolution" => text.trim_start_matches("::").starts_with("Net::"),
-                "constant" => matches!(
+                node_kinds::SCOPE_RESOLUTION => text.trim_start_matches("::").starts_with("Net::"),
+                node_kinds::CONSTANT => matches!(
                     text,
                     "URI" | "OpenURI" | "HTTParty" | "Faraday" | "RestClient" | "Excon" | "HTTP"
                 ),
-                "string_content" => {
+                node_kinds::STRING_CONTENT => {
                     let lower = text.trim_start().to_ascii_lowercase();
                     ["http://", "https://", "ftp://"]
                         .iter()
                         .any(|scheme| lower.starts_with(scheme))
                 }
-                "identifier" => self.fetched.contains(text),
+                node_kinds::IDENTIFIER => self.fetched.contains(text),
                 _ => false,
             };
         });
@@ -93,7 +94,7 @@ impl Reader<'_, '_> {
         let mut cursor = root.walk();
         let Some(rest) = root
             .named_children(&mut cursor)
-            .find(|child| child.kind() == "uninterpreted")
+            .find(|child| child.kind() == node_kinds::UNINTERPRETED)
         else {
             return;
         };
@@ -117,20 +118,20 @@ impl Reader<'_, '_> {
             return;
         }
         match node.kind() {
-            "call" => self.call(node),
-            "subshell" => {
+            node_kinds::CALL => self.call(node),
+            node_kinds::SUBSHELL => {
                 let parts = self.literal(node, 0);
                 let script = path(parts.value(), self.text(node));
                 self.act(Act::Script(script));
             }
             // `alias s system` calls `system` by another name.
-            "alias" | "undef" => self.unread(node),
-            "assignment" | "operator_assignment" => {
+            node_kinds::ALIAS | node_kinds::UNDEF => self.unread(node),
+            node_kinds::ASSIGNMENT | node_kinds::OPERATOR_ASSIGNMENT => {
                 let Some(left) = node.child_by_field_name("left") else {
                     return;
                 };
                 match left.kind() {
-                    "element_reference" => {
+                    node_kinds::ELEMENT_REFERENCE => {
                         let object = left
                             .child_by_field_name("object")
                             .map_or("", |object| self.text(object));
@@ -139,16 +140,18 @@ impl Reader<'_, '_> {
                         }
                     }
                     // `$LOAD_PATH = …`, `$: = …`: where a `require` looks.
-                    "global_variable" if matches!(self.text(left), "$LOAD_PATH" | "$:" | "$-I") => {
+                    node_kinds::GLOBAL_VARIABLE
+                        if matches!(self.text(left), "$LOAD_PATH" | "$:" | "$-I") =>
+                    {
                         self.unread(node);
                     }
                     _ => {}
                 }
             }
             // `$LOAD_PATH << dir`: where a `require` looks.
-            "binary"
+            node_kinds::BINARY
                 if node.child_by_field_name("left").is_some_and(|left| {
-                    left.kind() == "global_variable"
+                    left.kind() == node_kinds::GLOBAL_VARIABLE
                         && matches!(self.text(left), "$LOAD_PATH" | "$:" | "$-I")
                 }) =>
             {
@@ -164,8 +167,8 @@ impl Reader<'_, '_> {
             return Receiver::Kernel;
         };
         match receiver.kind() {
-            "self" => Receiver::Kernel,
-            "constant" | "scope_resolution" => {
+            node_kinds::SELF => Receiver::Kernel,
+            node_kinds::CONSTANT | node_kinds::SCOPE_RESOLUTION => {
                 let name = self.text(receiver).trim_start_matches("::");
                 let name = match name {
                     "Kernel" => return Receiver::Kernel,
@@ -181,11 +184,11 @@ impl Reader<'_, '_> {
                     Receiver::Value
                 }
             }
-            "call" => match self.pathname(receiver, 0) {
+            node_kinds::CALL => match self.pathname(receiver, 0) {
                 Some(parts) => Receiver::Path(parts),
                 None => Receiver::Value,
             },
-            "parenthesized_statements" if receiver.named_child_count() == 1 => {
+            node_kinds::PARENTHESIZED_STATEMENTS if receiver.named_child_count() == 1 => {
                 match receiver
                     .named_child(0)
                     .and_then(|inner| self.pathname(inner, 0))

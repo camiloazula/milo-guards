@@ -354,7 +354,7 @@ impl Walker<'_> {
             let mut cursor = at.walk();
             stack.extend(at.named_children(&mut cursor));
         }
-        !self.split.reassigned("HOME")
+        !self.split.variables.reassigned("HOME")
     }
 
     /// Whether `node` is a parameter whose value is always a number, alone or

@@ -1,0 +1,17 @@
+//! The steps of the walk that join two or more groups of
+//! [`Split`](super::Split): `impl Split` blocks, one file to a kind of step.
+
+mod add_unit;
+mod bodies;
+mod folders;
+mod functions;
+mod inline_code_notes;
+mod lists_and_pipes;
+mod opens_from;
+mod problems;
+mod redirects;
+mod shell_flags;
+mod variables;
+
+pub(crate) use opens_from::OpensBefore;
+pub(crate) use variables::Added;

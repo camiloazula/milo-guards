@@ -2,7 +2,9 @@
 
 use tree_sitter::Node;
 
-use crate::unit;
+use crate::parse_budget;
+
+use super::node_kinds;
 
 /// The arguments of a call.
 pub(super) struct Args<'t> {
@@ -30,29 +32,29 @@ impl<'t> Args<'t> {
         let Some(list) = call.child_by_field_name("arguments") else {
             return args;
         };
-        if list.kind() != "argument_list" {
+        if list.kind() != node_kinds::ARGUMENT_LIST {
             args.positional.push(list);
             return args;
         }
         let mut cursor = list.walk();
         for child in list.named_children(&mut cursor) {
             match child.kind() {
-                "keyword_argument" => {
+                node_kinds::KEYWORD_ARGUMENT => {
                     if let (Some(name), Some(value)) = (
                         child.child_by_field_name("name"),
                         child.child_by_field_name("value"),
                     ) {
-                        let name = unit::text(&name, src).to_string();
+                        let name = parse_budget::text(&name, src).to_string();
                         args.dir_fd |=
                             matches!(name.as_str(), "dir_fd" | "src_dir_fd" | "dst_dir_fd");
                         args.keywords.push((name, value));
                     }
                 }
-                "list_splat" | "dictionary_splat" => {
+                node_kinds::LIST_SPLAT | node_kinds::DICTIONARY_SPLAT => {
                     args.splat = true;
                     args.splat_at.get_or_insert(args.positional.len());
                 }
-                "comment" => {}
+                node_kinds::COMMENT => {}
                 _ => args.positional.push(child),
             }
         }

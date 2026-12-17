@@ -1,0 +1,470 @@
+//! How the walk follows the working directory: a `cd` or `pushd`, the folders
+//! the line may be in, and the marks it restores.
+
+use std::rc::Rc;
+
+use crate::unit::cd_target::{
+    fold_dots, holds_code, names_after_dots, renames_location, steps_up, too_long, whole_path, Dir,
+};
+use crate::unit::limits::MAX_ELSEWHERE;
+use crate::unit::split::{Place, Saved, Split, Stack};
+use crate::unit::{Arg, Unit, Write};
+use crate::{Rule, Shell};
+
+impl Split {
+    /// Whether `$PWD` is plain text here: the line has not moved, or moved to
+    /// a name it wrote out that holds no code (`sub`). After a `cd` to one
+    /// that may (`d$(rm -rf ~)`, `d\044(…)`, `"$x"`, a wildcard that matches
+    /// a name the line made: `d*`) it is that name. So it is when the line
+    /// makes `PWD` the physical path (`cd -P`, `set -P`: a link's target is
+    /// the name) or sets `CDPATH` and moves (the folder it finds is the name).
+    pub(crate) fn pwd_is_plain(&self) -> bool {
+        !(self.locations.pwd.physical || self.moves_by_cdpath() || self.locations.dir_holds_code)
+    }
+
+    /// Whether the line sets `CDPATH` and moves: the folder `cd` finds on it
+    /// is the name `PWD` takes.
+    fn moves_by_cdpath(&self) -> bool {
+        self.cds.all > 0 && (self.options.cdable || self.variables.reassigned("CDPATH"))
+    }
+
+    /// After the whole line is read: a value with `$PWD` in it is expanded
+    /// where it runs, so it is judged against every `cd` of the line, those
+    /// after it and those in loops, functions and trap actions as well, not
+    /// only the ones before it.
+    pub(crate) fn settle_pwd(&mut self) {
+        if self.locations.pwd.unplain || self.locations.pwd.physical || self.moves_by_cdpath() {
+            if let Some(value) = self.locations.pwd.used.take() {
+                self.problem(
+                    Rule::Unknown,
+                    "sets a variable the shell runs later to a value with the working directory in it, and the line moves to a folder whose name may hold code",
+                    Some(&value),
+                );
+            }
+        }
+    }
+
+    /// Move the line by a `cd` to `target`, read as a `shell` path; `unsure`
+    /// says the `cd` may not have run, so the line may still be where it was.
+    pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, unsure: bool) {
+        self.cds.count();
+        self.note_moved();
+        self.cds.relative += usize::from(!whole_path(target, shell));
+        if shell == Shell::Posix && target.known().is_some_and(names_after_dots) {
+            self.locations.pwd.climbed = true;
+        }
+        let dir = self.moved_to(self.locations.dir.as_deref(), target, shell);
+        // Every other folder the line may be in moves too; a `cd` that
+        // may not have run also leaves the line where it was.
+        let mut elsewhere: Vec<Dir> = self
+            .locations
+            .elsewhere
+            .iter()
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
+            .collect();
+        if unsure {
+            elsewhere.push(self.locations.dir.clone());
+            elsewhere.extend(self.locations.elsewhere.iter().cloned());
+        }
+        // The folders a plain `cd` that failed left the line in move
+        // on too; a `cd` that may not have run keeps them as they were,
+        // and a plain one that may have failed keeps every folder the
+        // line may be in now (see [`Locations::stayed`]).
+        let mut stayed: Vec<Dir> = self
+            .locations
+            .stayed
+            .iter()
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
+            .collect();
+        let mut added = Vec::new();
+        if unsure {
+            stayed.extend(self.locations.stayed.iter().cloned());
+        } else if !steps_up(target, shell) {
+            added = std::iter::once(self.locations.dir.clone())
+                .chain(self.locations.elsewhere.iter().cloned())
+                .chain(self.locations.stayed.iter().cloned())
+                .filter(|folder| !stayed.contains(folder))
+                .collect();
+            stayed.extend(added.iter().cloned());
+        }
+        // The folder holds code when the target does (it replaced the
+        // folder, or was put after it), or when the folder did and the
+        // target was put after it: a join is longer than its target.
+        // Only the target is read, never the whole folder again.
+        let target_text = target.known();
+        self.locations.dir_holds_code = match &dir {
+            Arg::Known(text) => {
+                target_text.is_none_or(holds_code)
+                    || (self.locations.dir_holds_code && target_text != Some(text.as_str()))
+            }
+            _ => true,
+        };
+        self.locations.pwd.unplain |= self.locations.dir_holds_code;
+        self.locations.dir = Some(Rc::new(dir));
+        self.locations.set_elsewhere(elsewhere);
+        self.set_stayed(stayed);
+        added.retain(|folder| self.locations.stayed.contains(folder));
+        self.locations.last_cd_stayed = added;
+    }
+
+    /// Keep PowerShell's location stacks (see
+    /// [`LocationStacks`](crate::unit::split::LocationStacks)) for `unit`,
+    /// which is about to be added: `Push-Location` saves where the line is,
+    /// `Set-Location -StackName` picks the stack, and `Pop-Location` takes
+    /// the last folder saved, which is returned when the line goes back to
+    /// it. A step the line may or may not take, or take again, leaves every
+    /// stack unknown, and so does a block or a script the guard does not read
+    /// that may move the line (`moves`: `& $b`, `iex $s`), which may save or
+    /// take a folder too.
+    pub(super) fn location_step(&mut self, unit: &Unit, moves: bool) -> Option<Saved> {
+        if unit.acts.relocates || (moves && unit.key().as_deref() == Some("invoke-expression")) {
+            self.powershell.stack_steps += 1;
+            self.powershell.stacks.lost = true;
+            return None;
+        }
+        let key = unit.key()?;
+        // An alias of a location cmdlet's name (`Set-Alias popd Get-Date`),
+        // or of a name only known when it runs, may stand in for it.
+        if renames_location(unit, &key) {
+            self.powershell.lose_locations();
+            return None;
+        }
+        if !matches!(
+            key.as_str(),
+            "push-location" | "pop-location" | "set-location"
+        ) {
+            return None;
+        }
+        let params = crate::powershell::Params::cmdlet(&unit.args, &crate::powershell::LOCATION);
+        let named = params.has(&["stackname"]);
+        // In a later stage of a pipeline it runs once for each item, which
+        // may give it its folder and its stack (`$s | Pop-Location`).
+        let piped = unit.stage.is_some_and(|stage| stage.index > 0);
+        if key == "set-location" && !named && !piped {
+            return None;
+        }
+        self.powershell.stack_steps += 1;
+        let certain = self.depth.branches == self.depth.always_taken
+            && self.depth.repeats == 0
+            && self.depth.bodies == 0
+            && unit.wrappers.is_empty()
+            && !piped
+            && crate::powershell::location_binds(&unit.args, &key);
+        if !certain {
+            self.powershell.stacks.lost = true;
+            if key == "set-location" {
+                self.powershell.stacks.default = Stack::Unknown;
+            }
+            return None;
+        }
+        // The stack it names, in lower case; `None` when that is only known
+        // when it runs (`-StackName $s`, or no value at all).
+        let name = if named {
+            match params.values(&["stackname"]).first() {
+                Some(Arg::Known(name)) => Some(name.to_ascii_lowercase()),
+                _ => None,
+            }
+        } else {
+            match &self.powershell.stacks.default {
+                Stack::Session => Some("default".to_string()),
+                Stack::Named(name) => Some(name.clone()),
+                Stack::Unknown => None,
+            }
+        };
+        match key.as_str() {
+            "set-location" => {
+                self.powershell.stacks.default = name.map_or(Stack::Unknown, Stack::Named);
+                None
+            }
+            "push-location" => {
+                let Some(name) = name else {
+                    self.powershell.stacks.lost = true;
+                    return None;
+                };
+                let saved = Saved {
+                    dir: self.locations.dir.clone(),
+                    dir_code: self.locations.dir_holds_code,
+                    elsewhere: self.locations.elsewhere.clone(),
+                    stayed: self.locations.stayed.clone(),
+                };
+                match self
+                    .powershell
+                    .stacks
+                    .stacks
+                    .iter_mut()
+                    .find(|(n, _)| *n == name)
+                {
+                    Some((_, stack)) => stack.push(saved),
+                    None => self.powershell.stacks.stacks.push((name, vec![saved])),
+                }
+                None
+            }
+            _ => {
+                let Some(name) = name else {
+                    self.powershell.stacks.lost = true;
+                    return None;
+                };
+                if self.powershell.stacks.lost {
+                    return None;
+                }
+                let stack = self
+                    .powershell
+                    .stacks
+                    .stacks
+                    .iter_mut()
+                    .find(|(n, _)| *n == name)
+                    .map(|(_, stack)| stack);
+                // A stack the line did not fill holds what the session saved
+                // before it: from here on no stack can be read.
+                let saved = stack.and_then(Vec::pop);
+                if saved.is_none() {
+                    self.powershell.stacks.lost = true;
+                }
+                saved
+            }
+        }
+    }
+
+    /// Where a `cd` to `target` takes the line from `from`.
+    pub(super) fn moved_to(&self, from: Option<&Arg>, target: &Arg, shell: Shell) -> Arg {
+        match crate::path::within(from, target, shell) {
+            // Once the line makes a drive, a drive letter may name it: the
+            // place is only known when it runs.
+            Arg::Known(text)
+                if self.powershell.psdrive && crate::path::drive_of(&text).is_some() =>
+            {
+                Arg::Unknown(text)
+            }
+            // A folder spelt longer, or deeper, than any a system opens:
+            // every path read from it would cost its length. A `cd` folds
+            // the `..` it applies, so such a spelling is folded (going down
+            // and back up is no longer than staying), unless a `cd` may
+            // have followed a link physically; still too long, the folder is
+            // not followed.
+            Arg::Known(text) if too_long(&text) => {
+                let folded = (shell != Shell::Posix
+                    || !(self.locations.pwd.physical || self.locations.pwd.climbed))
+                    .then(|| fold_dots(&text, shell))
+                    .flatten()
+                    .filter(|folded| !too_long(folded));
+                match folded {
+                    Some(folded) => Arg::Known(folded),
+                    None => Arg::Unknown(target.text().to_string()),
+                }
+            }
+            dir => dir,
+        }
+    }
+
+    /// Say a plain `cd` that failed may have left the line in each of
+    /// `folders` (see [`Locations::stayed`]), once each and not where the walk
+    /// has
+    /// it; past [`MAX_ELSEWHERE`], the files written so far are judged by
+    /// their name instead (see [`Self::written_by_name`]), and the line is
+    /// [`Locations::adrift`]. Once it is, it may be anywhere already: no folder
+    /// is
+    /// kept, and the files written since are judged by their name too.
+    pub(super) fn set_stayed(&mut self, folders: Vec<Dir>) {
+        let mut kept = self.locations.distinct(folders);
+        if self.locations.adrift || kept.len() > MAX_ELSEWHERE {
+            self.written_by_name();
+            self.locations.adrift = true;
+            kept.clear();
+        }
+        self.locations.stayed = kept;
+    }
+
+    /// Past the most folders a plain `cd` that failed may have left the line
+    /// in, the line may be in any of them: each file written so far counts
+    /// as written in every folder by its name (see [`Output::unsure_writes`]),
+    /// so a later run of a script of that name, from any folder, may be it,
+    /// and a run of another name stays what it was.
+    fn written_by_name(&mut self) {
+        // A write placed from one of the other folders the line may be in
+        // is not one of the files written (see [`Write::also`]).
+        let redirects = self
+            .output
+            .writes
+            .get(self.locations.named_writes..)
+            .unwrap_or_default();
+        let mut named: Vec<Write> = redirects
+            .iter()
+            .filter(|write| !write.also)
+            .cloned()
+            .collect();
+        for unit in self
+            .output
+            .units
+            .get(self.locations.named_units..)
+            .unwrap_or_default()
+        {
+            named.extend(
+                crate::detect::written_by(unit)
+                    .into_iter()
+                    .map(|target| Write {
+                        shell: unit.shell,
+                        target,
+                        dir: unit.dir.clone(),
+                        hidden: unit.standing.hidden,
+                        place: unit.place.clone(),
+                        spot: None,
+                        also: false,
+                        valued: false,
+                    }),
+            );
+        }
+        self.locations.named_writes = self.output.writes.len();
+        self.locations.named_units = self.output.units.len();
+        self.output.unsure_writes.extend(named);
+    }
+
+    /// Start what is read next in `target`, as a process started there
+    /// does (a PowerShell job's `-WorkingDirectory`): it is no `cd` of this
+    /// shell, so the caller puts the line back where it was afterwards.
+    pub(crate) fn enter(&mut self, target: &Arg, shell: Shell) {
+        let dir = self.moved_to(self.locations.dir.as_deref(), target, shell);
+        let elsewhere = self
+            .locations
+            .elsewhere
+            .iter()
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
+            .collect();
+        let stayed = self
+            .locations
+            .stayed
+            .iter()
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
+            .collect();
+        let target_text = target.known();
+        self.locations.dir_holds_code = match &dir {
+            Arg::Known(text) => {
+                target_text.is_none_or(holds_code)
+                    || (self.locations.dir_holds_code && target_text != Some(text.as_str()))
+            }
+            _ => true,
+        };
+        self.locations.dir = Some(Rc::new(dir));
+        self.locations.set_elsewhere(elsewhere);
+        self.set_stayed(stayed);
+    }
+
+    /// Start what a wrapper runs in `target`, the folder its own option
+    /// names (`env -C DIR`, `pnpm --dir DIR`, `Start-Process
+    /// -WorkingDirectory DIR`, `start /d DIR`), read as a `shell` path: every
+    /// folder the line may be in moves there, as for a `cd` that ran. The
+    /// wrapper fails rather than run its program anywhere else. The move is
+    /// that program's alone: [`Self::leave_folders`] puts the line back.
+    pub(crate) fn start_in(&mut self, target: &Arg, shell: Shell) {
+        self.program_env.starts_elsewhere();
+        self.locations.wrapped_from.push(self.dir_snapshot());
+        if shell == Shell::Cmd {
+            // `start /d` names the whole folder: its drive too, and a network
+            // path is on a drive the line does not name.
+            match target.known() {
+                Some(text) if text.starts_with(r"\\") || text.starts_with("//") => {
+                    self.cmd.change_drive(None);
+                }
+                Some(text) => {
+                    if let Some(letter) = crate::path::drive_of(text) {
+                        self.cmd.change_drive(Some(letter));
+                    }
+                }
+                None => self.cmd.change_drive(None),
+            }
+        }
+        let dir = self.moved_to(self.locations.dir.as_deref(), target, shell);
+        let elsewhere: Vec<Dir> = self
+            .locations
+            .elsewhere
+            .iter()
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
+            .collect();
+        let stayed: Vec<Dir> = self
+            .locations
+            .stayed
+            .iter()
+            .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
+            .collect();
+        // As for a `cd`: the folder holds code when the target does, or when
+        // the folder did and the target was put after it.
+        let target_text = target.known();
+        self.locations.dir_holds_code = match &dir {
+            Arg::Known(text) => {
+                target_text.is_none_or(holds_code)
+                    || (self.locations.dir_holds_code && target_text != Some(text.as_str()))
+            }
+            _ => true,
+        };
+        self.locations.pwd.unplain |= self.locations.dir_holds_code;
+        self.locations.dir = Some(Rc::new(dir));
+        self.locations.set_elsewhere(elsewhere);
+        self.set_stayed(stayed);
+    }
+
+    /// Put the line back where it was before the folders wrappers started
+    /// their programs in since `mark` (see [`Self::start_in`]).
+    pub(crate) fn leave_folders(&mut self, mark: usize) {
+        if mark < self.locations.wrapped_from.len() {
+            let mut left = self.locations.wrapped_from.split_off(mark);
+            let place = left.swap_remove(0);
+            self.restore_dir(place);
+        }
+    }
+
+    /// Run what comes next from a folder only known when it runs, `why`, as
+    /// a `cd` there would: the script a program runs in a folder of its own
+    /// choosing (`git submodule foreach`). Put back with
+    /// [`Self::restore_dir`] from a [`Self::dir_snapshot`] taken before.
+    pub(crate) fn move_unknown(&mut self, why: &str) {
+        self.cds.count();
+        self.note_moved();
+        self.locations.dir = Some(Rc::new(Arg::Unknown(why.to_string())));
+        self.locations.dir_holds_code = true;
+        self.locations.pwd.unplain = true;
+        self.locations.elsewhere.clear();
+        self.locations.stayed.clear();
+        self.locations.last_cd_stayed.clear();
+    }
+
+    /// Where the line has moved to, to put back after a subshell or a nested
+    /// script whose `cd` must not reach the rest of the line.
+    pub(crate) fn dir_snapshot(&self) -> Place {
+        Place {
+            dir: self.locations.dir.clone(),
+            dir_code: self.locations.dir_holds_code,
+            drive: self.cmd.current,
+            drive_guess: self.cmd.guess,
+            moves: self.cds.in_shell,
+            later: self.bodies.later.len(),
+            maybe_moved: self.locations.maybe_moved,
+            elsewhere: self.locations.elsewhere.clone(),
+            stayed: self.locations.stayed.clone(),
+            locations: self.powershell.stacks.clone(),
+        }
+    }
+
+    /// Put the line back where it was. An action that runs later, set inside
+    /// what ended, is settled by the `cd`s inside it, and the rest of the
+    /// line counts against it as it would against one set before.
+    pub(crate) fn restore_dir(&mut self, place: Place) {
+        let inside = self.bodies.later.split_off(place.later);
+        for mut later in inside {
+            if later.moved_since(self.cds.in_shell, self.cds.all) {
+                self.output.move_later(&later);
+            } else {
+                later.moves = place.moves;
+                self.bodies.later.push(later);
+            }
+        }
+        self.locations.dir = place.dir;
+        self.locations.dir_holds_code = place.dir_code;
+        self.cmd.current = place.drive;
+        self.cmd.guess = place.drive_guess;
+        self.cds.in_shell = place.moves;
+        self.locations.maybe_moved = place.maybe_moved;
+        self.locations.elsewhere = place.elsewhere;
+        self.locations.stayed = place.stayed;
+        self.powershell.stacks = place.locations;
+        self.locations.last_cd_stayed.clear();
+    }
+}

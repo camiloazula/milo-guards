@@ -2,16 +2,17 @@
 
 use tree_sitter::Node;
 
-use crate::unit::Parsed;
-use crate::{unit, walk, Act, Language};
+use crate::parse_budget::Parsed;
+use crate::{parse_budget, walk, Act, Language};
 
-use super::kinds::{kind, module_named, rebase, PATHS};
+use super::call_kinds::{kind, module_named, rebase, PATHS};
+use super::node_kinds;
 use super::tables::{fresh, HOLDERS};
 use super::{parse, translate_newlines, Reader};
 
 impl<'s> Reader<'s> {
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
-        unit::text(&node, self.src)
+        parse_budget::text(&node, self.src)
     }
 
     /// What a name stands for in this code: what `import` bound it to, or
@@ -23,18 +24,18 @@ impl<'s> Reader<'s> {
             .map_or_else(|| fresh(name), |value| rebase(value))
     }
 
-    /// Whether literal code that `exec`, `eval` or a profiler runs shares
-    /// names with this code, in a way the reader would not see: the code runs
-    /// in this code's namespace, so a name it binds is a name here
-    /// (`exec("import shutil as j")`, then `j.rmtree(…)`), and a name this
-    /// code bound is one there (`import shutil as s`, then `exec("s.rmtree(…)")`
-    /// ). The nested code is read apart, from a table of its own. So when it
-    /// binds a name to what the reader follows other than the name stands
-    /// for here, or uses a name bound here to such a thing, the line is not
-    /// read. The same is asked of the code inside the nested code, at any
-    /// depth; past the depth that can be read, it is yes.
+    /// Whether literal code that `exec`, `eval` or a profiler runs shares names
+    /// with this code, in a way the reader would not see. The code runs in this
+    /// code's namespace. So a name it binds is a name here (`exec("import
+    /// shutil as j")`, then `j.rmtree(…)`). And a name this code bound is one
+    /// there (`import shutil as s`, then `exec("s.rmtree(…)")` ). The nested
+    /// code is read apart, from a table of its own. So when it binds a name to
+    /// what the reader follows other than the name stands for here, or uses a
+    /// name bound here to such a thing, the line is not read. The same is asked
+    /// of the code inside the nested code, at any depth; past the depth that
+    /// can be read, it is yes.
     pub(super) fn shares_names(&mut self, text: &str) -> bool {
-        if self.nesting >= unit::MAX_DEPTH {
+        if self.nesting >= parse_budget::MAX_DEPTH {
             return true;
         }
         let translated = translate_newlines(text);
@@ -63,7 +64,7 @@ impl<'s> Reader<'s> {
                     rebase(value) != self.resolve(name) && inner.followed(value)
                 });
         walk(self.budget, root, |node, field, _| {
-            if node.kind() == "identifier" && field != Some("attribute") {
+            if node.kind() == node_kinds::IDENTIFIER && field != Some("attribute") {
                 let name = self.text_of(node, &translated);
                 if let Some(value) = self.cache.aliases.get(name) {
                     shares |= self.resolve(name) != fresh(name) && self.followed(value);
@@ -80,7 +81,7 @@ impl<'s> Reader<'s> {
 
     /// The text of `node` in `src`, which is not the code this reader holds.
     pub(super) fn text_of<'a>(&self, node: Node<'_>, src: &'a str) -> &'a str {
-        unit::text(&node, src)
+        parse_budget::text(&node, src)
     }
 
     /// Note literal code `exec`, `eval` or a profiler runs, which `call` is
@@ -95,8 +96,11 @@ impl<'s> Reader<'s> {
 
     pub(super) fn collect_imports(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
-            "import_statement" | "import_from_statement" | "assignment" | "named_expression" => {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
+            node_kinds::IMPORT_STATEMENT
+            | node_kinds::IMPORT_FROM_STATEMENT
+            | node_kinds::ASSIGNMENT
+            | node_kinds::NAMED_EXPRESSION => {
                 found.push(node);
             }
             _ => {}
@@ -104,8 +108,11 @@ impl<'s> Reader<'s> {
         for node in found {
             // `o = os`, `m = __import__('os')`: a name for a module or call;
             // also `(o := os)`.
-            if matches!(node.kind(), "assignment" | "named_expression") {
-                let (left, right) = if node.kind() == "assignment" {
+            if matches!(
+                node.kind(),
+                node_kinds::ASSIGNMENT | node_kinds::NAMED_EXPRESSION
+            ) {
+                let (left, right) = if node.kind() == node_kinds::ASSIGNMENT {
                     (
                         node.child_by_field_name("left"),
                         node.child_by_field_name("right"),
@@ -117,7 +124,7 @@ impl<'s> Reader<'s> {
                     )
                 };
                 if let (Some(left), Some(right)) = (left, right) {
-                    if left.kind() == "identifier" {
+                    if left.kind() == node_kinds::IDENTIFIER {
                         if let Some(name) = self.qualified(right, 0) {
                             self.bind(self.text(left), name, node);
                         }
@@ -126,9 +133,9 @@ impl<'s> Reader<'s> {
                 continue;
             }
             let mut cursor = node.walk();
-            if node.kind() == "import_statement" {
+            if node.kind() == node_kinds::IMPORT_STATEMENT {
                 for name in node.children_by_field_name("name", &mut cursor) {
-                    if name.kind() == "aliased_import" {
+                    if name.kind() == node_kinds::ALIASED_IMPORT {
                         if let (Some(real), Some(alias)) = (
                             name.child_by_field_name("name"),
                             name.child_by_field_name("alias"),
@@ -152,13 +159,13 @@ impl<'s> Reader<'s> {
             let module = self.text(module).to_string();
             if node
                 .children(&mut cursor)
-                .any(|child| child.kind() == "wildcard_import")
+                .any(|child| child.kind() == node_kinds::WILDCARD_IMPORT)
             {
                 self.star_import(&module);
             }
             let mut cursor = node.walk();
             for name in node.children_by_field_name("name", &mut cursor) {
-                let (real, alias) = if name.kind() == "aliased_import" {
+                let (real, alias) = if name.kind() == node_kinds::ALIASED_IMPORT {
                     (
                         name.child_by_field_name("name"),
                         name.child_by_field_name("alias"),
@@ -178,11 +185,11 @@ impl<'s> Reader<'s> {
     }
 
     /// Record that `name` stands for `value`. A name is one thing in the
-    /// reader's table wherever and however often it is written, so a name
+    /// reader's table wherever and however often it is written. A name may be
     /// bound again to something else (`import os`, then `if 0: import json as
-    /// os`; a binding in a function that is never called) is a name the
-    /// reader cannot follow, when either of the two is one it looks for:
-    /// the line is unread.
+    /// os`; a binding in a function that is never called). When either of the
+    /// two is one the reader looks for, it cannot follow the name, and the line
+    /// is unread.
     pub(super) fn bind(&mut self, name: &str, value: String, at: Node<'_>) {
         if let Some(before) = self.cache.aliases.get(name) {
             if *before != value && (self.followed(before) || self.followed(&value)) {

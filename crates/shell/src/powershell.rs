@@ -118,11 +118,11 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
             ),
             (text, quotes),
         ];
-        split.begin_text(original, &steps);
-        split.text_read(!tree.root_node().has_error());
+        split.placing.begin_text(original, &steps);
+        split.placing.text_read(!tree.root_node().has_error());
     }
     walk(split, text, &tree, depth);
-    split.end_text();
+    split.placing.end_text();
 }
 
 /// The edits that put a quote at each of `quoted`, the places in the text
@@ -169,8 +169,8 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
         }
     });
     for name in names {
-        split.reassign(&name);
-        split.set(&name);
+        split.variables.reassign(&name);
+        split.effect_only.set(&name);
     }
     // `foreach ($c in …)`: the variable holds one item of what it walks.
     unit::for_each_node(tree.root_node(), |node| {
@@ -186,7 +186,7 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
                     .and_then(|rest| rest.strip_suffix('}'))
                     .or_else(|| name.strip_prefix('$'))
                     .unwrap_or(name);
-                split.loop_variable(name);
+                split.variables.loop_variable(name);
             }
         }
     });
@@ -398,7 +398,7 @@ impl Walker<'_> {
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
-        self.split.spot_in(self.source, range, arg, whole)
+        self.split.placing.spot_in(self.source, range, arg, whole)
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -455,7 +455,7 @@ impl Walker<'_> {
     /// kept out of its frame.
     #[inline(never)]
     fn chain_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.statement();
+        self.split.locations.statement();
         let list = self.split.list_start();
         let mut cursor = node.walk();
         let mut at = 0;
@@ -487,15 +487,15 @@ impl Walker<'_> {
     fn pipeline_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A statement that is no command (`$x::Open(…)`) is placed at the
         // pipeline.
-        self.split.enter_command(node.byte_range());
+        self.split.placing.enter_command(node.byte_range());
         self.pipeline_stages(node, stage, level);
-        self.split.leave_command();
+        self.split.placing.leave_command();
     }
 
     /// [`Self::pipeline_node`], once it is begun.
     fn pipeline_stages(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.statement();
-        let pipeline = self.split.pipeline(stage.or(self.item));
+        self.split.locations.statement();
+        let pipeline = self.split.output.pipeline(stage.or(self.item));
         let mut cursor = node.walk();
         let stages: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         // The right side of an `&&` after a chain that is not one
@@ -517,7 +517,7 @@ impl Walker<'_> {
             self.walk(*child, Some(stage), level + 1);
         }
         if !command {
-            self.split.statement();
+            self.split.locations.statement();
         }
     }
 
@@ -526,7 +526,7 @@ impl Walker<'_> {
     #[inline(never)]
     fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let first = self.split.output.units.len();
-        self.split.enter_command(node.byte_range());
+        self.split.placing.enter_command(node.byte_range());
         let keys = self.command(node, stage);
         let own = first..self.split.output.units.len();
         let outer = self.item;
@@ -555,10 +555,10 @@ impl Walker<'_> {
             && keys
                 .iter()
                 .all(|key| self.own_runspace(Some(key), own.clone())))
-        .then(|| self.split.take_locations());
+        .then(|| self.split.powershell.take_locations());
         self.command_children(node, own.clone(), level, job);
         if let Some(stacks) = stacks {
-            self.split.restore_locations(stacks);
+            self.split.powershell.restore_locations(stacks);
         }
         if let Some(began) = later {
             self.split.end_later(began, false);
@@ -570,6 +570,7 @@ impl Walker<'_> {
         }
         // What a sub-expression in its arguments runs is handed to it.
         self.split
+            .output
             .nest(own.clone(), own.end..self.split.output.units.len());
         // What each reading sets: the name's own, and each
         // command an alias may make it run.
@@ -579,7 +580,7 @@ impl Walker<'_> {
                 self.sets_variables(key.as_deref(), at);
             }
         }
-        self.split.leave_command();
+        self.split.placing.leave_command();
     }
 
     /// `trap { … }`, whose block runs later. An arm of [`Self::walk`], kept out
@@ -597,7 +598,7 @@ impl Walker<'_> {
     fn repeated_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A function named as a location cmdlet stands in for it.
         if node.kind() == node_kinds::FUNCTION_STATEMENT && self.names_location(node) {
-            self.split.lose_locations();
+            self.split.powershell.lose_locations();
         }
         self.split.depth.repeats += 1;
         self.split.begin_body();
@@ -626,7 +627,7 @@ impl Walker<'_> {
     fn invokation_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A method call is no unit, and the rules know only some of
         // them: `effect` cannot say what it does.
-        self.split.opaque();
+        self.split.effect_only.opaque();
         let first = self.split.output.units.len();
         let sends = self.dotnet(node, stage);
         let own = first..self.split.output.units.len();
@@ -643,6 +644,7 @@ impl Walker<'_> {
         // sender it stands for.
         if sends {
             self.split
+                .output
                 .nest(own.clone(), own.end..self.split.output.units.len());
         }
     }

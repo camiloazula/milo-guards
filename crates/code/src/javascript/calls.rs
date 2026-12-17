@@ -2,14 +2,15 @@
 
 use tree_sitter::Node;
 
-use crate::fileop::apply_file_op;
-use crate::sink::ActSink;
-use crate::unit::{Arg, MAX_TREE_DEPTH};
+use crate::act_sink::ActSink;
+use crate::file_ops::apply_file_op;
+use crate::parse_budget::{Arg, MAX_TREE_DEPTH};
 use crate::{mode, writes, Act, Ancestor, Language};
 
 use super::args::Source;
 use super::args::{require_source, value_used, Args};
-use super::kinds::{kind, module, readable_member, Kind};
+use super::call_kinds::{kind, module, readable_member, Kind};
+use super::node_kinds;
 use super::tables::{SHELLS, WRITE_OPTIONS};
 use super::Reader;
 
@@ -28,7 +29,7 @@ struct Call<'t> {
 impl Reader<'_> {
     /// Read a call: what it does to files and what it runs.
     pub(super) fn call<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
-        let function = if node.kind() == "new_expression" {
+        let function = if node.kind() == node_kinds::NEW_EXPRESSION {
             node.child_by_field_name("constructor")
         } else {
             node.child_by_field_name("function")
@@ -37,7 +38,7 @@ impl Reader<'_> {
             return;
         };
         // `x.constructor('code')()` builds a function from a string.
-        if function.kind() == "member_expression"
+        if function.kind() == node_kinds::MEMBER_EXPRESSION
             && function
                 .child_by_field_name("property")
                 .is_some_and(|property| self.text(property) == "constructor")
@@ -87,12 +88,12 @@ impl Reader<'_> {
         }
     }
 
-    /// The web's `setTimeout('code')` and `setInterval('code')` run a string
-    /// as code, and Deno follows it (node and bun throw): code the reader
-    /// would have to take from the string, so a first argument that is, or
-    /// may be, a string is code it does not read. A function (a name, an
-    /// arrow, a call) is walked where it is written. Handed on with `.call`,
-    /// `.apply` or `.bind` the argument is not the first.
+    /// The web's `setTimeout('code')` and `setInterval('code')` run a string as
+    /// code, and Deno follows it (node and bun throw). The reader would have to
+    /// take that code from the string. So a first argument that is, or may be,
+    /// a string is code it does not read. A function (a name, an arrow, a call)
+    /// is walked where it is written. Handed on with `.call`, `.apply` or
+    /// `.bind` the argument is not the first.
     fn timer_code(&mut self, node: Node<'_>, name: Option<&str>) {
         let Some(name) = name else {
             return;
@@ -105,12 +106,15 @@ impl Reader<'_> {
         let first = node.child_by_field_name("arguments").and_then(|list| {
             let mut cursor = list.walk();
             let mut parts = list.named_children(&mut cursor);
-            parts.find(|node| node.kind() != "comment")
+            parts.find(|node| node.kind() != node_kinds::COMMENT)
         });
         let text = first.is_some_and(|node| {
             matches!(
                 node.kind(),
-                "string" | "template_string" | "binary_expression" | "spread_element"
+                node_kinds::STRING
+                    | node_kinds::TEMPLATE_STRING
+                    | node_kinds::BINARY_EXPRESSION
+                    | node_kinds::SPREAD_ELEMENT
             )
         });
         if base.is_some_and(timer) || (timer(name) && text) {
@@ -167,7 +171,7 @@ impl Reader<'_> {
             }
             Some(Kind::DenoOpen) => {
                 let writes_file = match call.args.get(1) {
-                    Some(node) if node.kind() == "object" => self.options_write(node),
+                    Some(node) if node.kind() == node_kinds::OBJECT => self.options_write(node),
                     Some(_) => true,
                     None => call.args.splat,
                 };
@@ -218,7 +222,7 @@ impl Reader<'_> {
         let mode = call.args.get(1).map_or_else(
             || Arg::Unknown("mode".to_string()),
             |node| match (node.kind(), mode(self.text(node))) {
-                ("number", Some(octal)) => Arg::Known(octal),
+                (node_kinds::NUMBER, Some(octal)) => Arg::Known(octal),
                 _ => Arg::Unknown(crate::shorten(self.text(node))),
             },
         );
@@ -277,7 +281,7 @@ impl Reader<'_> {
             .and_then(|name| name.rsplit('.').next());
         let mut words = vec![vec![Arg::Known(program.unwrap_or_default().to_string())]];
         for node in &call.args.positional {
-            if node.kind() == "array" {
+            if node.kind() == node_kinds::ARRAY {
                 words.extend(self.words(*node));
             } else {
                 words.push(self.word(*node));
@@ -294,7 +298,7 @@ impl Reader<'_> {
             return None;
         }
         let program = args.get(0).map(|node| self.arg(node));
-        let options = args.get(1).filter(|node| node.kind() == "object");
+        let options = args.get(1).filter(|node| node.kind() == node_kinds::OBJECT);
         let mut words: Vec<Vec<Arg>> = program.into_iter().map(|word| vec![word]).collect();
         if let Some(list) = options.and_then(|options| self.property(options, "args")) {
             words.extend(self.words(list));
@@ -308,13 +312,13 @@ impl Reader<'_> {
         let args = &call.args;
         let first = args.get(0);
         let list = match first {
-            Some(node) if node.kind() == "array" => Some(node),
-            Some(node) if node.kind() == "object" => self.property(node, "cmd"),
+            Some(node) if node.kind() == node_kinds::ARRAY => Some(node),
+            Some(node) if node.kind() == node_kinds::OBJECT => self.property(node, "cmd"),
             _ => None,
         };
         // `Bun.spawn(argv, { cwd })` and `Deno.run({ cmd, cwd })`.
         let cwd = match first {
-            Some(node) if node.kind() == "object" => self.cwd(Some(node)),
+            Some(node) if node.kind() == node_kinds::OBJECT => self.cwd(Some(node)),
             _ => self.cwd(args.get(1)),
         };
         match list {
@@ -338,7 +342,7 @@ impl Reader<'_> {
         let literal = call
             .args
             .get(0)
-            .filter(|node| node.kind() == "string")
+            .filter(|node| node.kind() == node_kinds::STRING)
             .and_then(|node| self.value(node, 0));
         match literal {
             Some(text) => {
@@ -381,7 +385,7 @@ impl Reader<'_> {
             let called = field == Some("function")
                 && above
                     .last()
-                    .is_some_and(|parent| parent.node.kind() == "call_expression")
+                    .is_some_and(|parent| parent.node.kind() == node_kinds::CALL_EXPRESSION)
                 && source
                     .and_then(|node| self.literal(node))
                     .is_some_and(|module| matches!(module.as_str(), "cross-spawn" | "execa"));
@@ -390,7 +394,7 @@ impl Reader<'_> {
             }
         } else if let Some(parent) = above
             .last()
-            .filter(|parent| parent.node.kind() == "member_expression")
+            .filter(|parent| parent.node.kind() == node_kinds::MEMBER_EXPRESSION)
             .filter(|_| field == Some("object"))
         {
             self.require_member(source, parent.node);
@@ -420,7 +424,7 @@ impl Reader<'_> {
         let node = call.node;
         let awaited = above
             .last()
-            .is_some_and(|parent| parent.node.kind() == "await_expression");
+            .is_some_and(|parent| parent.node.kind() == node_kinds::AWAIT_EXPRESSION);
         let specifier = call.args.get(0).and_then(|node| self.literal(node));
         // Code from the network, or from a file outside the workspace.
         if let Some(act) = specifier
@@ -461,9 +465,11 @@ impl Reader<'_> {
     pub(super) fn cwd(&mut self, options: Option<Node<'_>>) -> Option<Arg> {
         let options = options?;
         match options.kind() {
-            "object" => {}
+            node_kinds::OBJECT => {}
             // A callback, not options.
-            "arrow_function" | "function_expression" | "function" => return None,
+            node_kinds::ARROW_FUNCTION | node_kinds::FUNCTION_EXPRESSION | node_kinds::FUNCTION => {
+                return None
+            }
             _ => return Some(Arg::Unknown(crate::shorten(self.text(options)))),
         }
         let unknown = || Some(Arg::Unknown("cwd".to_string()));
@@ -472,14 +478,14 @@ impl Reader<'_> {
         let mut found = None;
         for member in members {
             match member.kind() {
-                "comment" => {}
-                "pair" => {
+                node_kinds::COMMENT => {}
+                node_kinds::PAIR => {
                     let Some(key) = member.child_by_field_name("key") else {
                         return unknown();
                     };
                     let name = match key.kind() {
-                        "property_identifier" => self.text(key).to_string(),
-                        "string" => match self.literal(key) {
+                        node_kinds::PROPERTY_IDENTIFIER => self.text(key).to_string(),
+                        node_kinds::STRING => match self.literal(key) {
                             Some(name) => name,
                             None => return unknown(),
                         },
@@ -493,10 +499,10 @@ impl Reader<'_> {
                         };
                     }
                 }
-                "shorthand_property_identifier" if self.text(member) != "cwd" => {}
+                node_kinds::SHORTHAND_PROPERTY_IDENTIFIER if self.text(member) != "cwd" => {}
                 // `{ cwd }`, a method or accessor named `cwd`, a spread or a
                 // computed name.
-                "method_definition"
+                node_kinds::METHOD_DEFINITION
                     if member
                         .child_by_field_name("name")
                         .is_some_and(|name| self.text(name) != "cwd") => {}
@@ -518,10 +524,10 @@ impl Reader<'_> {
         let mut found = None;
         while at >= 2 {
             let (member, outer) = (above[at - 1], above[at - 2]);
-            if member.node.kind() != "member_expression"
+            if member.node.kind() != node_kinds::MEMBER_EXPRESSION
                 || field != Some("object")
                 || member.field != Some("function")
-                || outer.node.kind() != "call_expression"
+                || outer.node.kind() != node_kinds::CALL_EXPRESSION
             {
                 break;
             }
@@ -545,20 +551,22 @@ impl Reader<'_> {
     /// `{ shell: '/usr/bin/python3' }` runs that program with `-c LINE`,
     /// which reads the line its own way: unlike a POSIX shell it is not read.
     pub(super) fn foreign_shell(&mut self, options: Option<Node<'_>>, call: Node<'_>) {
-        let Some(options) = options.filter(|options| options.kind() == "object") else {
+        let Some(options) = options.filter(|options| options.kind() == node_kinds::OBJECT) else {
             return;
         };
         let Some(shell) = self.property(options, "shell") else {
             return;
         };
         let posix = match shell.kind() {
-            "true" | "false" => true,
-            "string" | "template_string" => self.literal(shell).is_some_and(|program| {
-                program
-                    .rsplit('/')
-                    .next()
-                    .is_some_and(|name| SHELLS.contains(&name))
-            }),
+            node_kinds::TRUE | node_kinds::FALSE => true,
+            node_kinds::STRING | node_kinds::TEMPLATE_STRING => {
+                self.literal(shell).is_some_and(|program| {
+                    program
+                        .rsplit('/')
+                        .next()
+                        .is_some_and(|name| SHELLS.contains(&name))
+                })
+            }
             _ => false,
         };
         if !posix {
@@ -573,23 +581,27 @@ impl Reader<'_> {
     /// computed name or a method of that name, may hold a flag.
     pub(super) fn read_flag_writes(&mut self, options: Node<'_>) -> bool {
         match options.kind() {
-            "string" | "template_string" => return self.literal(options).is_none(),
-            "arrow_function" | "function_expression" | "function" | "null" | "undefined" => {
-                return false
+            node_kinds::STRING | node_kinds::TEMPLATE_STRING => {
+                return self.literal(options).is_none()
             }
-            "object" => {}
+            node_kinds::ARROW_FUNCTION
+            | node_kinds::FUNCTION_EXPRESSION
+            | node_kinds::FUNCTION
+            | node_kinds::NULL
+            | node_kinds::UNDEFINED => return false,
+            node_kinds::OBJECT => {}
             _ => return true,
         }
         let mut cursor = options.walk();
         let members: Vec<Node<'_>> = options.named_children(&mut cursor).collect();
         members.into_iter().any(|member| match member.kind() {
-            "comment" => false,
-            "pair" => {
+            node_kinds::COMMENT => false,
+            node_kinds::PAIR => {
                 let name = member
                     .child_by_field_name("key")
                     .and_then(|key| match key.kind() {
-                        "property_identifier" => Some(self.text(key).to_string()),
-                        "string" => self.literal(key),
+                        node_kinds::PROPERTY_IDENTIFIER => Some(self.text(key).to_string()),
+                        node_kinds::STRING => self.literal(key),
                         _ => None,
                     });
                 match name.as_deref() {
@@ -601,16 +613,22 @@ impl Reader<'_> {
                     None => true,
                 }
             }
-            "shorthand_property_identifier" => matches!(self.text(member), "flag" | "flags"),
-            "method_definition" => member
-                .child_by_field_name("name")
-                .is_none_or(|name| match name.kind() {
-                    "property_identifier" => matches!(self.text(name), "flag" | "flags"),
-                    "string" => self
-                        .literal(name)
-                        .is_none_or(|name| matches!(name.as_str(), "flag" | "flags")),
-                    _ => true,
-                }),
+            node_kinds::SHORTHAND_PROPERTY_IDENTIFIER => {
+                matches!(self.text(member), "flag" | "flags")
+            }
+            node_kinds::METHOD_DEFINITION => {
+                member
+                    .child_by_field_name("name")
+                    .is_none_or(|name| match name.kind() {
+                        node_kinds::PROPERTY_IDENTIFIER => {
+                            matches!(self.text(name), "flag" | "flags")
+                        }
+                        node_kinds::STRING => self
+                            .literal(name)
+                            .is_none_or(|name| matches!(name.as_str(), "flag" | "flags")),
+                        _ => true,
+                    })
+            }
             _ => true,
         })
     }
@@ -621,7 +639,7 @@ impl Reader<'_> {
         let mut cursor = options.walk();
         let pairs: Vec<Node<'_>> = options.named_children(&mut cursor).collect();
         pairs.into_iter().any(|pair| match pair.kind() {
-            "pair" => {
+            node_kinds::PAIR => {
                 let key = pair
                     .child_by_field_name("key")
                     .map(|key| self.text(key).trim_matches(['"', '\'']));
@@ -630,7 +648,7 @@ impl Reader<'_> {
                     .is_some_and(|value| self.text(value) != "false");
                 key.is_some_and(|key| WRITE_OPTIONS.contains(&key)) && on
             }
-            "shorthand_property_identifier" => WRITE_OPTIONS.contains(&self.text(pair)),
+            node_kinds::SHORTHAND_PROPERTY_IDENTIFIER => WRITE_OPTIONS.contains(&self.text(pair)),
             _ => true,
         })
     }
@@ -645,22 +663,22 @@ impl Reader<'_> {
     /// the words of that array, and a spread of anything else is a word only
     /// known when the code runs.
     pub(super) fn words_at(&mut self, list: Node<'_>, level: usize) -> Vec<Vec<Arg>> {
-        if list.kind() != "array" || level > MAX_TREE_DEPTH {
+        if list.kind() != node_kinds::ARRAY || level > MAX_TREE_DEPTH {
             return vec![vec![Arg::Unknown(crate::shorten(self.text(list)))]];
         }
         let mut cursor = list.walk();
         let elements: Vec<Node<'_>> = list.named_children(&mut cursor).collect();
         let mut words = Vec::new();
         for element in elements {
-            if element.kind() == "comment" {
+            if element.kind() == node_kinds::COMMENT {
                 continue;
             }
-            if element.kind() != "spread_element" {
+            if element.kind() != node_kinds::SPREAD_ELEMENT {
                 words.push(self.word(element));
                 continue;
             }
             match element.named_child(0) {
-                Some(inner) if inner.kind() == "array" => {
+                Some(inner) if inner.kind() == node_kinds::ARRAY => {
                     words.extend(self.words_at(inner, level + 1));
                 }
                 _ => words.push(vec![Arg::Unknown(crate::shorten(self.text(element)))]),
@@ -669,12 +687,12 @@ impl Reader<'_> {
         words
     }
 
-    /// An argument of a program as the strings it may be: a string the code
-    /// writes out as it is; else each string a name the code sets stands for,
-    /// the start it is known to have (`'/home/me/.ssh/' + name`), or a word
-    /// only known when the code runs.
+    /// An argument of a program as the strings it may be. A string the code
+    /// writes out is taken as it is. Otherwise it is each string a name the
+    /// code sets stands for, or the start it is known to have
+    /// (`'/home/me/.ssh/' + name`), or a word only known when the code runs.
     pub(super) fn word(&mut self, node: Node<'_>) -> Vec<Arg> {
-        if node.kind() == "string" {
+        if node.kind() == node_kinds::STRING {
             if let Some(text) = self.value(node, 0) {
                 return vec![Arg::Known(text)];
             }
@@ -697,13 +715,13 @@ impl Reader<'_> {
         }
     }
 
-    /// `fork('worker.js', ['arg'], { cwd })` runs node on the module, a file
-    /// of the workspace's own as `node worker.js` is. Not so when the module
-    /// is a word that is only known when it runs or starts with `-` (node
-    /// reads it as an option: `fork('-e', ['code'])` runs the code), or when
-    /// the options name the program (`execPath`) or the options it is run
-    /// with (`execArgv`: `['-e', 'code']`), or are not an object literal that
-    /// shows what it holds.
+    /// `fork('worker.js', ['arg'], { cwd })` runs node on the module, a file of
+    /// the workspace's own as `node worker.js` is. Not so in three cases. The
+    /// first is a module that is a word only known when it runs, or that starts
+    /// with `-`: node reads it as an option, and `fork('-e', ['code'])` runs
+    /// the code. The second is options that name the program (`execPath`) or
+    /// the options it is run with (`execArgv`: `['-e', 'code']`). The third is
+    /// options that are not an object literal that shows what it holds.
     pub(super) fn fork(&mut self, args: &Args<'_>, call: Node<'_>) {
         let module = args.get(0).and_then(|node| self.value(node, 0));
         // A module outside the workspace is not the workspace's own code.
@@ -716,8 +734,8 @@ impl Reader<'_> {
         let mut reads = module.is_some_and(|module| !module.starts_with('-')) && !args.splat;
         for node in args.positional.iter().skip(1) {
             match node.kind() {
-                "array" => {}
-                "object" => reads &= self.fork_options(*node),
+                node_kinds::ARRAY => {}
+                node_kinds::OBJECT => reads &= self.fork_options(*node),
                 _ => reads = false,
             }
         }
@@ -733,18 +751,18 @@ impl Reader<'_> {
         let mut cursor = options.walk();
         let members: Vec<Node<'_>> = options.named_children(&mut cursor).collect();
         members.into_iter().all(|member| match member.kind() {
-            "comment" => true,
-            "pair" => {
+            node_kinds::COMMENT => true,
+            node_kinds::PAIR => {
                 let name = member
                     .child_by_field_name("key")
                     .and_then(|key| match key.kind() {
-                        "property_identifier" => Some(self.text(key).to_string()),
-                        "string" => self.literal(key),
+                        node_kinds::PROPERTY_IDENTIFIER => Some(self.text(key).to_string()),
+                        node_kinds::STRING => self.literal(key),
                         _ => None,
                     });
                 name.is_some_and(|name| !matches!(name.as_str(), "execPath" | "execArgv"))
             }
-            "shorthand_property_identifier" => {
+            node_kinds::SHORTHAND_PROPERTY_IDENTIFIER => {
                 !matches!(self.text(member), "execPath" | "execArgv")
             }
             _ => false,
@@ -769,9 +787,11 @@ impl Reader<'_> {
         let mut loose = false;
         for node in args.positional.iter().skip(1) {
             match node.kind() {
-                "object" => options = Some(*node),
-                "array" => words.extend(self.words(*node)),
-                "arrow_function" | "function_expression" | "function" => {}
+                node_kinds::OBJECT => options = Some(*node),
+                node_kinds::ARRAY => words.extend(self.words(*node)),
+                node_kinds::ARROW_FUNCTION
+                | node_kinds::FUNCTION_EXPRESSION
+                | node_kinds::FUNCTION => {}
                 _ => {
                     loose = true;
                     words.extend(self.words(*node));
