@@ -49,6 +49,8 @@
 //! the same way on every host, so a Windows line is judged on macOS as it
 //! would be on Windows.
 
+// What each module below holds, and the order a line passes through them:
+// docs/design/shell/code-map.md.
 mod brace_expansion;
 mod cmd;
 mod detect;

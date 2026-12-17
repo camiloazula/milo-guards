@@ -135,7 +135,7 @@ fn a_latex_body_whose_rows_end_in_two_backslashes_is_safe() {
 /// `<&` or `>&`, so the `&` after it ends the pipeline (it runs it in the
 /// background): a line of such pipelines of 20 stages is as safe as one of
 /// plain pipelines, the grammar reads it whole, up to the pipes a line is
-/// read for in all (`MAX_LINE_PIPES` in `tangled.rs`).
+/// read for in all (`MAX_LINE_PIPES` in `pre_parse_limits.rs`).
 #[test]
 fn an_ampersand_after_an_escaped_redirect_character_ends_the_pipeline() {
     for end in ESCAPED_REDIRECTS {

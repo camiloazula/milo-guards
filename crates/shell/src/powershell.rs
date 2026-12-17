@@ -49,7 +49,7 @@ use self::words::unescape;
 pub(crate) use aliases::Aliases;
 pub(crate) use defaults::Defaults;
 
-use crate::finding_message::Said;
+use crate::finding_message::Message;
 use crate::unit::{self, Arg, Split, Stage, Unit};
 use crate::{Rule, Shell};
 
@@ -145,7 +145,7 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
     if let Some(refused) = refused_input(tree.root_node(), text) {
         split.problem(
             Rule::Unreadable,
-            Said::instead(
+            Message::instead(
                 "holds a <, which PowerShell refuses to run",
                 "quote a < meant as text, or pipe a file in with Get-Content",
             ),

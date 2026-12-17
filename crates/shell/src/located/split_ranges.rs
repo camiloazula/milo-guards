@@ -49,7 +49,7 @@ impl Split {
         placing.heres.push(Here {
             range,
             kind: if nested { Kind::Part } else { Kind::Line },
-            at: None,
+            target_range: None,
         });
     }
 
@@ -96,7 +96,7 @@ impl Split {
         placing.heres.push(Here {
             range,
             kind: Kind::Part,
-            at: None,
+            target_range: None,
         });
     }
 
@@ -351,7 +351,7 @@ impl Split {
                 let (range, fit) = text
                     .map
                     .locate_counted((from, from + target.len()), &mut placing.work);
-                here.at = Some((range, fit == Fit::Exact && !text.broken));
+                here.target_range = Some((range, fit == Fit::Exact && !text.broken));
             }
         }
         // A finding added another way is placed at the whole line.
@@ -359,7 +359,7 @@ impl Split {
             let line = Rc::new(Here {
                 range: 0..placing.line,
                 kind: Kind::Line,
-                at: None,
+                target_range: None,
             });
             placing.findings.resize(len, line);
         }
@@ -407,7 +407,7 @@ pub(super) fn code_here(placing: &mut Placing) -> Here {
         Some(range) => Here {
             range,
             kind: Kind::Part,
-            at: None,
+            target_range: None,
         },
         None => here,
     }

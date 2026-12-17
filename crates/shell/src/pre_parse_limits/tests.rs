@@ -118,11 +118,11 @@ fn a_pair_in_cmd_counts_once() {
     for separator in ["& ", "| ", "&& ", "|| "] {
         let line = |n| format!("echo {}", separator.repeat(n));
         assert!(
-            too_tangled(&line(400), Shell::Cmd, &mut 0).is_none(),
+            over_pre_parse_limit(&line(400), Shell::Cmd, &mut 0).is_none(),
             "{separator}"
         );
         assert!(
-            too_tangled(&line(401), Shell::Cmd, &mut 0).is_some(),
+            over_pre_parse_limit(&line(401), Shell::Cmd, &mut 0).is_some(),
             "{separator}"
         );
     }
@@ -130,7 +130,7 @@ fn a_pair_in_cmd_counts_once() {
 
 #[test]
 fn a_pipe_in_double_quotes_is_text() {
-    let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0);
+    let pipes = |text: &str| over_pre_parse_limit(text, Shell::Posix, &mut 0);
     assert!(pipes(&format!("echo \"{}\"", "| a ".repeat(1_000))).is_none());
     assert!(pipes(&format!("echo a # {}", "| a ".repeat(1_000))).is_none());
     assert!(pipes(&"a | ".repeat(401)).is_some());
@@ -142,7 +142,7 @@ fn a_pipe_in_double_quotes_is_text() {
 fn a_here_document_body_past_its_code_lines_adds_no_pipes_to_the_line() {
     let total = |text: &str| {
         let mut piped = 0;
-        let found = too_tangled(text, Shell::Posix, &mut piped);
+        let found = over_pre_parse_limit(text, Shell::Posix, &mut piped);
         (found.is_some(), piped)
     };
     // The lines the grammar reads as code count, in a body that starts
@@ -198,7 +198,7 @@ fn the_first_word_of_a_line_is_in_command_position() {
     // pattern, not none.
     let pipes = |n: usize| {
         let line = format!("case x in a|b|c) {{ :; {}:; }}", ":|".repeat(n));
-        too_tangled(&line, Shell::Posix, &mut 0).is_some()
+        over_pre_parse_limit(&line, Shell::Posix, &mut 0).is_some()
     };
     assert!(!pipes(398));
     assert!(pipes(399));
@@ -206,7 +206,7 @@ fn the_first_word_of_a_line_is_in_command_position() {
 
 #[test]
 fn an_escaped_operator_is_a_word_and_a_pipe_after_it_is_a_pipe() {
-    let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0).is_some();
+    let pipes = |text: &str| over_pre_parse_limit(text, Shell::Posix, &mut 0).is_some();
     // `\||` is an escaped pipe, which counts as one as `\|` does, and
     // a pipe: not a `||`, which the grammar reads as a pipeline of this
     // many stages (4 GB at the length limit).
@@ -239,7 +239,7 @@ fn an_escaped_operator_is_a_word_and_a_pipe_after_it_is_a_pipe() {
 
 #[test]
 fn a_line_that_starts_with_the_delimiter_ends_the_body_and_the_rest_is_code() {
-    let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0).is_some();
+    let pipes = |text: &str| over_pre_parse_limit(text, Shell::Posix, &mut 0).is_some();
     // The grammar ends a body at a line that starts with the delimiter
     // after the blanks at the start of the line (for every here-document,
     // not only `<<-`), and reads the rest of the line as code (4.9 s and
@@ -294,7 +294,7 @@ fn a_line_that_starts_with_the_delimiter_ends_the_body_and_the_rest_is_code() {
 
 #[test]
 fn a_line_break_ends_a_pipeline_after_an_escaped_backslash() {
-    let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0).is_some();
+    let pipes = |text: &str| over_pre_parse_limit(text, Shell::Posix, &mut 0).is_some();
     // `\\` is a backslash and the line break after it is a line break
     // (a LaTeX row ends so): one after an odd run joins the lines.
     for (unit, joined) in [
@@ -318,7 +318,7 @@ fn a_line_break_ends_a_pipeline_after_an_escaped_backslash() {
 
 #[test]
 fn pipes_are_counted_in_each_pipeline() {
-    let pipes = |text: &str| too_tangled(text, Shell::Posix, &mut 0).is_some();
+    let pipes = |text: &str| over_pre_parse_limit(text, Shell::Posix, &mut 0).is_some();
     // A pipeline ends at a list's separators and a line break.
     for separator in ["; ", "& ", "&& ", "|| ", "\n"] {
         let line = format!("a{}", format!(" | a{separator}a").repeat(1_000));

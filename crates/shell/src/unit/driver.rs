@@ -42,7 +42,7 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
     start(&mut split, false, host);
     split.work.line_len = command.len();
     split.cmd.extensions_off = crate::cmd::extensions_off(command);
-    split.kept.on = purpose == Purpose::Effect;
+    split.effect_only.on = purpose == Purpose::Effect;
     script(&mut split, command, shell, 0);
     // How the grammar read the line in this first read: a read again starts
     // a fresh `Split`, and this is what `testing::grammar` gives.
@@ -235,13 +235,13 @@ fn start_again_extended(split: &mut Split) {
         },
         ..Split::default()
     };
-    let effect = split.kept.on;
+    let effect = split.effect_only.on;
     let placing = split
         .placing
         .as_deref()
         .map(|placing| Box::new(placing.again()));
     *split = fresh;
-    split.kept.on = effect;
+    split.effect_only.on = effect;
     split.placing = placing;
 }
 
@@ -358,7 +358,9 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
             split.problem(Rule::Unreadable, why, None);
         }
     }
-    if let Some(why) = crate::pre_parse_limits::too_tangled(text, shell, &mut split.work.pipes) {
+    if let Some(why) =
+        crate::pre_parse_limits::over_pre_parse_limit(text, shell, &mut split.work.pipes)
+    {
         split.problem(Rule::Unreadable, why, None);
         return;
     }

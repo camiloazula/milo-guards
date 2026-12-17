@@ -40,7 +40,7 @@ enum Op {
     /// `/`, `//`, `/#` and `/%`: put the word in place of the longest
     /// match, the first one or each one, anywhere or only at the start or
     /// the end.
-    Replace { all: bool, at: Anchor },
+    Replace { all: bool, anchor: Anchor },
 }
 
 /// Where a match of `/` must be.
@@ -75,7 +75,7 @@ pub(crate) fn trimmed(text: &str) -> Option<Trimmed<'_>> {
         (Op::Prefix { longest: false }, rest)
     } else {
         let rest = rest.strip_prefix('/')?;
-        let (all, at, rest) = if let Some(rest) = rest.strip_prefix('/') {
+        let (all, anchor, rest) = if let Some(rest) = rest.strip_prefix('/') {
             (true, Anchor::Anywhere, rest)
         } else if let Some(rest) = rest.strip_prefix('#') {
             (false, Anchor::Start, rest)
@@ -87,7 +87,7 @@ pub(crate) fn trimmed(text: &str) -> Option<Trimmed<'_>> {
         let (pattern, with) = rest.split_once('/').unwrap_or((rest, ""));
         return Some(Trimmed {
             name,
-            op: Op::Replace { all, at },
+            op: Op::Replace { all, anchor },
             pattern,
             with,
         });
@@ -150,15 +150,15 @@ impl Trimmed<'_> {
             }
             // An empty pattern matches nothing: the value is as it is.
             Op::Replace { .. } if self.pattern.is_empty() => Some(value.to_string()),
-            Op::Replace { all, at } => {
+            Op::Replace { all, anchor } => {
                 let mut out: Vec<char> = Vec::with_capacity(len);
                 let mut from = 0;
                 let mut replaced = false;
                 while from <= len {
-                    let starts_here = at != Anchor::Start || from == 0;
+                    let starts_here = anchor != Anchor::Start || from == 0;
                     let mut longest = None;
                     if starts_here && (all || !replaced) {
-                        let ends: Vec<usize> = match at {
+                        let ends: Vec<usize> = match anchor {
                             Anchor::End => vec![len],
                             _ => (from..=len).rev().collect(),
                         };

@@ -95,7 +95,11 @@ const MAX_LINE_PIPES: usize = 4096;
 ///   one pipeline, outside double quotes, than [`MAX_PIPES`], or more in
 ///   all than [`MAX_LINE_PIPES`]: `piped` is how many the line's scripts
 ///   read before this one held, and has this one's added.
-pub(crate) fn too_tangled(text: &str, shell: Shell, piped: &mut usize) -> Option<&'static str> {
+pub(crate) fn over_pre_parse_limit(
+    text: &str,
+    shell: Shell,
+    piped: &mut usize,
+) -> Option<&'static str> {
     let mut pipelines = Pipelines {
         command: true,
         total: *piped,
@@ -106,7 +110,7 @@ pub(crate) fn too_tangled(text: &str, shell: Shell, piped: &mut usize) -> Option
     found
 }
 
-/// [`too_tangled`] with the pipes of `pipelines` counted into it.
+/// [`over_pre_parse_limit`] with the pipes of `pipelines` counted into it.
 fn count(text: &str, shell: Shell, pipelines: &mut Pipelines) -> Option<&'static str> {
     let counted = match shell {
         Shell::Posix => posix(text.as_bytes()),

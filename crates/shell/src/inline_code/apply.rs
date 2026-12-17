@@ -10,7 +10,7 @@ use milo_guards_core::reasons::{
 };
 
 use super::{shorten, Code};
-use crate::finding_message::Said;
+use crate::finding_message::Message;
 use crate::launch;
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Finding, Rule, Shell};
@@ -343,7 +343,7 @@ fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
         Act::Code(language, text) => apply(split, language, &text, depth + 1, unplaced),
         Act::Unread(code) => split.problem(Rule::Unknown, UNREAD, Some(&code)),
         Act::Downloaded(code) => {
-            split.problem(Rule::RunDownloaded, Said::downloaded_code(), Some(&code));
+            split.problem(Rule::RunDownloaded, Message::downloaded_code(), Some(&code));
             split.problem(Rule::Unknown, UNREAD, Some(&code));
         }
         Act::Loads(code) => split.problem(Rule::Unknown, LOADS_OUTSIDE, Some(&code)),

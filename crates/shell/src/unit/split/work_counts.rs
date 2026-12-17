@@ -42,7 +42,7 @@ pub(crate) struct Work {
     /// (see [`crate::launch::Launch::Either`]).
     pub(in crate::unit) forks: usize,
     /// The pipes the line's scripts hold in all, counted before they are
-    /// parsed: see `MAX_LINE_PIPES` in `tangled.rs`.
+    /// parsed: see `MAX_LINE_PIPES` in `pre_parse_limits.rs`.
     pub(in crate::unit) pipes: usize,
     /// How much nested script text has been read, in bytes (and one for
     /// each script), and how much of the line has been read again (see

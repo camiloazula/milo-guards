@@ -9,14 +9,14 @@ use crate::{Finding, Rule};
 /// What a finding says: the reason, in a few words a permission prompt can
 /// show, and, where there is a real one, what to do instead, in the same
 /// voice (one short sentence, no trailing period). A plain `&str` or
-/// `String` is a reason with no advice; [`Said::instead`] adds it.
+/// `String` is a reason with no advice; [`Message::instead`] adds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Said {
+pub(crate) struct Message {
     pub(crate) reason: String,
     pub(crate) instead: Option<String>,
 }
 
-impl Said {
+impl Message {
     /// `reason`, with `instead` as what to do instead.
     pub(crate) fn instead(reason: impl Into<String>, instead: impl Into<String>) -> Self {
         Self {
@@ -28,7 +28,7 @@ impl Said {
     /// What a downloaded script run straight away says (`curl … | sh`,
     /// `bash <(curl …)`, `iwr … | iex`), with its way out: every
     /// `RunDownloaded` finding of a shell line says it, so it is said here.
-    pub(crate) fn downloaded_script() -> Self {
+    pub(crate) fn run_downloaded() -> Self {
         Self::instead(
             "runs a downloaded script",
             "download the script to a file and read it first",
@@ -52,7 +52,7 @@ impl Said {
     }
 }
 
-impl From<&str> for Said {
+impl From<&str> for Message {
     fn from(reason: &str) -> Self {
         Self {
             reason: reason.to_string(),
@@ -61,7 +61,7 @@ impl From<&str> for Said {
     }
 }
 
-impl From<String> for Said {
+impl From<String> for Message {
     fn from(reason: String) -> Self {
         Self {
             reason,

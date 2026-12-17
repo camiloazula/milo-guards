@@ -105,12 +105,12 @@ impl Placing {
             Some(here) => Here {
                 range: here.range.clone(),
                 kind: here.kind,
-                at: None,
+                target_range: None,
             },
             None => Here {
                 range: 0..self.line,
                 kind: Kind::Line,
-                at: None,
+                target_range: None,
             },
         }
     }

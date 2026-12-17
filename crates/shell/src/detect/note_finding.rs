@@ -2,24 +2,24 @@
 
 use milo_guards_core::reasons::MOVED_OFF;
 
-use super::{address, hedged, Arg, Checker, Finding, Flagged, Ident, Owned, Rule, Said};
+use super::{address, hedged, Arg, Checker, Finding, Flagged, Ident, Message, Owned, Rule};
 
 impl Checker<'_> {
     /// Note a finding of `rule` about the whole line, which the step of a
     /// unit says (see [`Checker::whole`]).
-    pub(super) fn add_whole(&mut self, rule: Rule, said: impl Into<Said>) {
+    pub(super) fn add_whole(&mut self, rule: Rule, said: impl Into<Message>) {
         let finding = said.into().finding(rule, None);
         self.whole.push(finding.clone());
         self.found.push(finding);
     }
 
     /// Note a finding of `rule` about `target`: its reason, and what to do
-    /// instead where there is a real way out (see [`Said`]). When the line
+    /// instead where there is a real way out (see [`Message`]). When the line
     /// is read for its ranges, `target` is told by where it is in memory:
     /// an argument, the program or a redirect's file of the split, or of
     /// the unit being judged (see [`Owners`]); anything else (a value the
     /// rule made) is no word of the line.
-    pub(super) fn add(&mut self, rule: Rule, said: impl Into<Said>, target: Option<&Arg>) {
+    pub(super) fn add(&mut self, rule: Rule, said: impl Into<Message>, target: Option<&Arg>) {
         let finding = said
             .into()
             .finding(rule, target.map(|arg| arg.text().to_string()));
@@ -76,7 +76,7 @@ impl Checker<'_> {
     pub(super) fn add_from(
         &mut self,
         rule: Rule,
-        said: impl Into<Said>,
+        said: impl Into<Message>,
         target: &Arg,
         owned: Option<Owned>,
     ) {

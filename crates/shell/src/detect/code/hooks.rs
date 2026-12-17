@@ -4,7 +4,7 @@ use milo_guards_core::reasons::UNREAD;
 
 use super::repository::remote_repository;
 use crate::detect::Checker;
-use crate::finding_message::Said;
+use crate::finding_message::Message;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 impl Checker<'_> {
@@ -82,7 +82,7 @@ impl Checker<'_> {
                 Some(Some(repo)) if !remote_repository(repo) => {
                     self.add(Rule::Unknown, UNREAD, None);
                 }
-                Some(_) => self.add(Rule::RunDownloaded, Said::downloaded_script(), None),
+                Some(_) => self.add(Rule::RunDownloaded, Message::run_downloaded(), None),
                 None => {}
             },
             "autoupdate" | "migrate-config" => {

@@ -252,7 +252,7 @@ fn a_script_a_builtin_or_a_variable_holds_is_one_shell_deeper() {
 
 #[test]
 fn the_most_here_documents_started_on_a_line_that_read_is_the_limit() {
-    // `MAX_HEREDOCS` in `tangled.rs`: the bash grammar holds every here-document
+    // `MAX_HEREDOCS` in `pre_parse_limits.rs`: the bash grammar holds every here-document
     // started on a line until the line ends, and takes time that grows with
     // the square of how many, so a POSIX script is counted before it is
     // parsed. The edge is found by the reason the limit gives.
@@ -310,7 +310,7 @@ pub(crate) fn counted_text(text: &str, shell: Shell) -> String {
 #[test]
 fn the_most_brackets_opened_that_read_is_the_limit() {
     // `MAX_TREE_DEPTH` in `unit/limits.rs` is also the count of brackets with none
-    // closed, taken before parsing (`Openers` in `tangled.rs`). Where the grammar sees no nesting the
+    // closed, taken before parsing (`Openers` in `pre_parse_limits.rs`). Where the grammar sees no nesting the
     // count alone is measured: the edge is the same in every shell.
     for shell in SHELLS {
         let found = edge(1_000, |n| {

@@ -1,0 +1,103 @@
+# Code map of the shell guard
+
+This page says where each part of `crates/shell/src` lives. It is part of
+[the shell guard's design](../shell.md). Paths below are under
+`crates/shell/src/`.
+
+## A line's journey
+
+A line passes these steps in order. Each row names the folder that does the
+step and the function to start reading at.
+
+| Step | Where | Start at |
+| --- | --- | --- |
+| Refuse a line too tangled to parse | `pre_parse_limits.rs` | `over_pre_parse_limit` |
+| Split the line into units | `unit/driver.rs` | `split_on` |
+| Parse and walk a POSIX line | `posix/` | `posix::split` |
+| Parse and walk a PowerShell line | `powershell/` | `powershell::split` |
+| Parse and walk a cmd line | `cmd/` | `cmd::split` |
+| Name a grammar's nodes | `node_kinds.rs` in each of the three | the constants |
+| Keep what the walk learns | `unit/split.rs` and `unit/split/` | `Split` |
+| Take wrappers off, read scripts | `launch/` | `launch::add` |
+| Read inline Python, JavaScript, Ruby, Perl | `inline_code/` | `apply_all` |
+| Find where a path lands | `path/`, and core's resolver | `ShellResolver` |
+| Run the rules | `detect/` | `detect::judge::findings` |
+| Answer `effect` | `effect/` | `effect` in `lib.rs` |
+| Answer `explain` | `explain.rs` | `explain` in `lib.rs` |
+| Answer `locate` | `located/` | `locate` in `lib.rs` |
+
+`judge`, `effect`, `explain` and `locate` in `lib.rs` all start from the
+same `Reading`: one split and one set of findings.
+
+## The modules
+
+One line for each `mod` in `lib.rs`.
+
+| Module | What it holds |
+| --- | --- |
+| `brace_expansion` | The words a POSIX shell makes of `{a,b}` and `{1..3}` |
+| `cmd` | The walk of a cmd line, with tree-sitter-batch |
+| `detect` | The rules: one file or folder per kind of risk |
+| `dotglob` | The options that let a wildcard match a leading dot |
+| `effect` | The `effect` answer: does the line only read, and where |
+| `explain` | The `explain` answer: the line as the rules saw it |
+| `extended_glob` | zsh's `extendedglob` and how a word reads under it |
+| `finding_message` | `Message`: a finding's reason and what to do instead |
+| `fish_words` | fish's words, spelled as the POSIX grammar reads them |
+| `git_bash` | A Windows program a POSIX line starts in Git Bash |
+| `gnu_long_options` | GNU long options, and the starts of them that GNU accepts |
+| `host_char_classes` | The characters a grammar reads by the host's C library |
+| `inline_code` | Code given inline to an interpreter (`python3 -c`) |
+| `launch` | Wrappers, interpreters and scripts: what a program runs |
+| `located` | Where in the line each finding is, for `locate` |
+| `parameter_trimming` | What `${x%p}`, `${x#p}` and `${x/p/w}` make of a value |
+| `path` | Where a path argument lands, by its spelling |
+| `posix` | The walk of a POSIX line, with tree-sitter-bash |
+| `powershell` | The walk of a PowerShell line, its aliases and parameters |
+| `pre_parse_limits` | The counts taken before a parse, and their limits |
+| `sed_script` | What a `sed` script runs, writes and reads |
+| `shell_startup` | Variables a shell runs later: `PS4`, `BASH_ENV` and more |
+| `source_text` | Small helpers over the text of the line |
+| `testing` | What only the crate's own tests read (`__testing`) |
+| `unit` | A unit, the walk that makes units, and its helpers |
+| `variable_values` | What a POSIX line sets its variables to |
+| `zip_env_options` | The options `zip` reads from `ZIPOPT` and `ZIP` |
+
+## The groups of `Split`
+
+`Split` (`unit/split.rs`) is the walk's state. Each field is a group of
+what belongs together. Its type is in `unit/split/`, in the file named here.
+
+- `work` (`work_counts.rs`): how much work the walk did, against its limits.
+- `platform` (`platform.rs`): what the caller and the line say of the machine.
+- `output` (`output.rs`): the units, the files they read and write, the findings.
+- `redirections` (`redirections.rs`): redirects, here-strings and descriptors.
+- `locations` (`locations.rs`): the folder the `cd`s moved the line to.
+- `powershell` (`powershell_state.rs`): PowerShell's stacks, aliases and drives.
+- `cmd` (`cmd_state.rs`): cmd's drive and whether its extensions are on.
+- `variables` (`variables.rs`): the shell variables the line sets and reads.
+- `options` (`shell_options.rs`): the shell options that change what a word reaches.
+- `program_env` (`program_env.rs`): what started programs get in their environment.
+- `readings` (`readings.rs`): which reading of a command the units belong to.
+- `reading_shell` (`reading_shell.rs`): the shell whose commands are being read.
+- `notices` (`limit_notices.rs`): the findings about the line's limits, each said once.
+- `depth` (`depth.rs`): how deep the walk is, and in what.
+- `lists` (`and_or_lists.rs`): the `&&` and `||` list being read.
+- `definitions` (`definitions.rs`): the functions and aliases the line defines.
+- `bodies` (`body_records.rs`): loops, function bodies and later actions, to read again.
+- `cds` (`cds.rs`): the `cd`s read, and where each is among the units.
+- `zsh_repeat` (`zsh_repeat.rs`): zsh's `repeat` bodies.
+- `effect_only` (`effect_only.rs`): what only `effect` reads.
+- `placing` (`located/`): the ranges `locate` asks for; empty otherwise.
+- `grammar` (`unit/driver.rs`): whether the grammar read the line cleanly; tests only.
+
+The other files in `unit/split/` are `impl Split` blocks: steps that use
+more than one group.
+
+## Where do I add…
+
+- **A rule**: a file in `detect/`, and a case file in `crates/shell/tests/cases/`.
+- **A wrapper** (a program that runs another): `launch/wrappers/`, and its
+  program name in `launch/dispatch.rs`.
+- **The options of a program**: an `OptionSpec` (`unit/option_spec.rs`); for
+  GNU long options, `gnu_long_options.rs`.

@@ -120,7 +120,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     for name in assigned.looped {
         walker.split.loop_variable(&name);
     }
-    if walker.split.kept.on {
+    if walker.split.effect_only.on {
         environment(walker.split, tree.root_node(), text);
     }
     // A comment right after an escaped blank is the grammar's: to the shell

@@ -51,7 +51,7 @@ pub(crate) use cds::Cds;
 pub(crate) use cmd_state::CmdState;
 pub(crate) use definitions::Definitions;
 pub(crate) use depth::Depth;
-pub(crate) use effect_only::Kept;
+pub(crate) use effect_only::EffectOnly;
 pub(crate) use limit_notices::{Notice, Notices};
 pub(crate) use location_stacks::{LocationStacks, Saved, Stack};
 pub(crate) use locations::Locations;
@@ -132,7 +132,7 @@ pub(crate) struct Split {
     pub(crate) zsh_repeat: ZshRepeat,
     /// What only `effect` needs of the line, kept only when it is read for
     /// `effect`, so `judge` costs what it did.
-    pub(crate) kept: Kept,
+    pub(crate) effect_only: EffectOnly,
     /// What the walk keeps for the ranges of the line's findings, when
     /// [`crate::locate`] asks for them; `None` otherwise, when it keeps
     /// nothing (see [`crate::located`]).

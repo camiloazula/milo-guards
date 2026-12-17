@@ -14,7 +14,7 @@ use super::{
     MAX_FORKS, MULTI_CALL,
 };
 use crate::detect::STARTS_NOTHING;
-use crate::finding_message::Said;
+use crate::finding_message::Message;
 use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
 use crate::zip_env_options::Names;
 use crate::{dotglob, inline_code, shell_startup, unit, Rule, Shell};
@@ -107,7 +107,7 @@ pub(super) fn add_launched(
                 return;
             }
             Launch::Downloaded => {
-                add_unjudged(split, unit, Rule::RunDownloaded, Said::downloaded_script());
+                add_unjudged(split, unit, Rule::RunDownloaded, Message::run_downloaded());
                 return;
             }
             Launch::Unread(script) => {
@@ -192,13 +192,13 @@ fn read_program(
 
 /// Add `unit` with a finding about its program, which cannot be read as it
 /// is: nothing more of it is added.
-fn add_flagged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Said>) {
+fn add_flagged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Message>) {
     split.problem(rule, said, Some(unit.program.text()));
     split.push(unit);
 }
 
 /// Add `unit` with a finding about the line as a whole, not about its program.
-fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Said>) {
+fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Message>) {
     split.problem(rule, said, None);
     split.push(unit);
 }
@@ -429,7 +429,7 @@ fn reads_unread_variable(split: &mut Split, unit: &Unit, key: &str, launched: &L
 /// `env X=1 cmd` and `env -u X cmd` change the program's environment, as
 /// `coproc X=1 cmd` and `time X=1 cmd` do.
 fn note_assignments(split: &mut Split, unit: &Unit, key: &str, launched: &Launch) {
-    if !split.kept.on || unit.shell == Shell::Cmd {
+    if !split.effect_only.on || unit.shell == Shell::Cmd {
         return;
     }
     let names = match key {
@@ -606,7 +606,7 @@ fn add_reading(split: &mut Split, mut unit: Unit, key: &str, reads: Reads, depth
         .as_ref()
         .is_some_and(|input| input.text() == crate::posix::DOWNLOADED_INPUT)
     {
-        add_unjudged(split, unit, Rule::RunDownloaded, Said::downloaded_script());
+        add_unjudged(split, unit, Rule::RunDownloaded, Message::run_downloaded());
         return;
     }
     // An interpreter given a here-document or here-string of plain text
@@ -821,7 +821,7 @@ pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::Output, d
 /// substitution that downloads (`bash <(curl …)`), and not read otherwise.
 pub(super) fn unread_script(split: &mut Split, script: &Arg) {
     if split.output.downloads.contains(script.text()) {
-        split.problem(Rule::RunDownloaded, Said::downloaded_script(), None);
+        split.problem(Rule::RunDownloaded, Message::run_downloaded(), None);
     } else {
         split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(script.text()));
     }
@@ -880,7 +880,7 @@ pub(super) fn run_commands(
 /// program at `start`, do: `time -o FILE` writes, an option the guard does
 /// not know is not read. For `effect` only.
 pub(super) fn note_wrapper(split: &mut Split, key: &str, unit: &Unit, start: usize) {
-    if split.kept.on {
+    if split.effect_only.on {
         let own = unit.args.get(..start).unwrap_or_default();
         split.wrapped(crate::effect::wrapper(key, own));
     }

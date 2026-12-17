@@ -2,7 +2,7 @@
 
 use super::work_counts::{MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
 use super::{Binding, Notice, Split};
-use crate::finding_message::Said;
+use crate::finding_message::Message;
 use crate::located::Worded;
 use crate::unit::Unit;
 use crate::{Finding, Rule, Shell};
@@ -148,8 +148,8 @@ impl Split {
         }
     }
 
-    /// Note a finding of `rule` about `target`, as [`Said`] says it.
-    pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Said>, target: Option<&str>) {
+    /// Note a finding of `rule` about `target`, as [`Message`] says it.
+    pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Message>, target: Option<&str>) {
         self.place_finding(target);
         self.output
             .findings

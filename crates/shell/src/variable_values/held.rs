@@ -141,7 +141,7 @@ struct Gathering<'a> {
     split: &'a HashSet<String>,
     bindings: Vec<unit::Binding>,
     /// Where each variable's binding is, or `None` when it has none.
-    at: HashMap<String, Option<usize>>,
+    binding_index: HashMap<String, Option<usize>>,
 }
 
 impl Gathered {
@@ -157,7 +157,7 @@ impl Gathered {
             splits,
             split,
             bindings: Vec::new(),
-            at: HashMap::new(),
+            binding_index: HashMap::new(),
         };
         let mut words: Vec<Vec<usize>> = Vec::new();
         let mut seen: HashSet<Vec<usize>> = HashSet::new();
@@ -187,7 +187,7 @@ impl Gathering<'_> {
     /// The place of the binding of the variable `name`, made at the first
     /// word that expands it; `None` when the line gives it no value to read.
     fn binding_of(&mut self, name: String, held: &mut Held) -> Option<usize> {
-        if let Some(index) = self.at.get(&name) {
+        if let Some(index) = self.binding_index.get(&name) {
             return *index;
         }
         let index = self.values.kept_by_use(&name).and_then(|(texts, dropped)| {
@@ -215,7 +215,7 @@ impl Gathering<'_> {
                 self.bindings.len() - 1
             })
         });
-        self.at.insert(name, index);
+        self.binding_index.insert(name, index);
         index
     }
 }

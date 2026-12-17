@@ -1,7 +1,7 @@
 //! The rules: each reads a unit's program, flags, operands and redirects,
 //! and judges every path by where it resolves.
 
-use crate::finding_message::Said;
+use crate::finding_message::Message;
 use crate::located::{Ident, Owned};
 use crate::path::{self, Access, Place, Replaces, ShellResolver};
 use crate::shell_startup;
@@ -741,7 +741,7 @@ impl Checker<'_> {
         });
         match (reads, downloaded) {
             (Reads::Shell | Reads::Interpreter, true) => {
-                self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
+                self.add(Rule::RunDownloaded, Message::run_downloaded(), None);
             }
             (Reads::Shell, false) => {
                 self.add(Rule::RunInput, "runs commands read from its input", None);

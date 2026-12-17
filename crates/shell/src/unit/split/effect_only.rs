@@ -2,7 +2,7 @@
 
 /// What a line holds that only [`crate::effect`] reads.
 #[derive(Debug, Default)]
-pub(crate) struct Kept {
+pub(crate) struct EffectOnly {
     /// Whether the line is read for `effect`: nothing below is kept if not.
     pub(crate) on: bool,
     /// The variables the line sets or unsets, as written (`PATH`,

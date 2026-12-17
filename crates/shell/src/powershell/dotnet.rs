@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::blocks;
 use super::{variable_name, variables, Walker};
-use crate::finding_message::Said;
+use crate::finding_message::Message;
 use crate::powershell::node_kinds;
 use crate::shell_startup;
 use crate::unit::{self, Arg, Stage, Unit};
@@ -644,7 +644,7 @@ impl Walker<'_> {
         {
             self.split.problem(
                 Rule::RunDownloaded,
-                Said::downloaded_script(),
+                Message::run_downloaded(),
                 Some(unit::text(&node, self.source)),
             );
         }
