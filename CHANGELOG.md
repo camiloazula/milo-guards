@@ -30,7 +30,7 @@ they were written in.
 - `milo-guards-shell`: the three largest mixed files are split by job; no guard answer changes ([#566](https://github.com/camiloazula/milo-guards/pull/566)).
 - The shared test runner moves into the unpublished `tools/testkit`; no guard answer changes ([#567](https://github.com/camiloazula/milo-guards/pull/567)).
 - The docs show how to debug a verdict with the `explain` example, list the steps of a new rule and where each rule's cases live, put CI policy under For maintainers, and fix stale test paths, which a check of backticked paths now keeps right; no guard answer changes ([#574](https://github.com/camiloazula/milo-guards/pull/574)).
-- Every function over 80 lines in the crates and tools is split into named steps, and the line limit in `clippy.toml` goes down from 100 to 80; no guard answer changes ([#PRNUM](https://github.com/camiloazula/milo-guards/pull/PRNUM)).
+- Every function over 80 lines in the crates and tools is split into named steps, and the line limit in `clippy.toml` goes down from 100 to 80; no guard answer changes ([#577](https://github.com/camiloazula/milo-guards/pull/577)).
 
 ## 0.4.0 (2026-12-12)
 
