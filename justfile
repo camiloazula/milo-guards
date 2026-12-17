@@ -43,6 +43,7 @@ lint:
 # which cargo counts as a change to the lockfile (`lint` already holds the
 # lockfile with `--locked`). Needs cargo-hack
 # (`cargo install --locked cargo-hack@0.6.37`).
+# Every crate built with each of its feature sets, without the dev-dependencies.
 features:
     cargo hack check --workspace --feature-powerset --no-dev-deps --exclude-features __testing
 
@@ -57,14 +58,16 @@ format:
 # Every crate packaged as crates.io will see it, and built from its package:
 # a manifest field a registry needs, a file the package lacks, or a path the
 # package resolves differently fails here, before a release.
+# Every crate packaged and built from its package, as crates.io builds it.
 package:
     cargo package --workspace --locked
 
-# Publish every crate to crates.io, in dependency order, at the version in
+# The crates go to crates.io in dependency order, at the version in
 # Cargo.toml. The release workflow runs it on a release tag with a token
 # crates.io hands that job, and with `--no-verify`, since `just package`
 # built every crate from its package in the job before; by hand it needs
 # `cargo login`.
+# Publish every crate to crates.io; the release workflow runs it.
 publish *flags:
     cargo publish --workspace --locked {{flags}}
 
@@ -156,7 +159,7 @@ doc-test:
     cargo test --doc --workspace --all-features --locked
 
 # A broken link or a bare URL in the documentation fails the build.
-# rustdoc on the whole workspace, warnings denied.
+# Rustdoc on the whole workspace, warnings denied.
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
 

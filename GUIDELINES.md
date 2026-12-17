@@ -206,11 +206,11 @@ A few words mean one thing everywhere in the code:
 
 ## Where to look
 
-- Design pages: [docs/design/](docs/design/). [Architecture](docs/design/architecture.md),
-  [core](docs/design/core.md), [code](docs/design/code.md),
-  [shell](docs/design/shell.md) and [file](docs/design/file.md).
-  [url](docs/design/url.md), [secrets](docs/design/secrets.md) and
-  [script](docs/design/script.md).
+- Design pages: [docs/design/](docs/design/). They are
+  [architecture](docs/design/architecture.md), [core](docs/design/core.md),
+  [code](docs/design/code.md), [shell](docs/design/shell.md),
+  [file](docs/design/file.md), [url](docs/design/url.md),
+  [secrets](docs/design/secrets.md) and [script](docs/design/script.md).
 - What belongs here: only what the code and `cargo`/`clippy` cannot tell you.
 - A convention a coding agent gets wrong: add the fix here, as one line, with
   its detail on a design page.

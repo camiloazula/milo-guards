@@ -8,7 +8,9 @@ Windows `cmd`. Where each part lives in `crates/shell/src` is in the
 ```rust
 judge(line, shell, &paths) -> Assessment
 effect(line, shell, &paths) -> Effect
+effect_paths(line, shell, &paths) -> Option<Vec<ReadPath>>
 locate(line, shell, &paths) -> Vec<Located>
+explain(line, shell, &paths) -> Explanation
 ```
 
 `shell` is a `Shell` (`Posix`, `PowerShell` or `Cmd`), which is
@@ -21,7 +23,9 @@ to do instead ([below](shell/rules.md#what-to-do-instead)). The guard reads the 
 never runs it. It touches neither the file system nor the environment.
 
 `effect` is a second answer from the same split: does the line only read? See
-[Reads only](shell/effect.md#reads-only). `explain` shows how a line was read, for a person
+[Reads only](shell/effect.md#reads-only). `effect_paths` lists the paths a
+reads-only line reads, so a caller that can look at the disk checks them: see
+[The paths a line reads](shell/effect.md#the-paths-a-line-reads). `explain` shows how a line was read, for a person
 debugging a verdict: see [Explaining a line](shell/effect.md#explaining-a-line). `locate`
 gives `judge`'s findings with where in the line each is: see
 [Where a finding is](shell/finding-ranges.md#where-a-finding-is).

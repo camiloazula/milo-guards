@@ -52,10 +52,9 @@ const GUIDELINE_WORDS: usize = 30;
 ///
 /// What is left is in frozen function bodies:
 /// - in `code`, two comments of `pre_parse_scan.rs`;
-/// - in `shell`, three comments of the lexers in `pre_parse_limits/`.
-///
-/// The rest of `shell`'s count is in the modules `detect`, `launch` and
-/// `programs`, which a sweep of their own shortens.
+/// - in `shell`, two comments of the pipe count in
+///   `pre_parse_limits/pipelines.rs`, split out of the frozen lexer file and
+///   left as they were.
 const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
     ("code", 2),
     ("core", 0),
@@ -63,15 +62,19 @@ const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 3),
+    ("shell", 2),
     ("url", 0),
 ];
 
 /// The files (or, ending in `/`, the folders) whose comments are not
-/// counted, by their path under the repository. They hold the hand-written
-/// quote and heredoc lexers, which are not touched.
-const FROZEN: [&str; 3] = [
-    "crates/shell/src/pre_parse_limits.rs",
+/// counted, by their path under the repository.
+///
+/// They hold the hand-written quote and heredoc lexers, which are not
+/// touched. The shell guard's lexers are in `pre_parse_limits/`, apart from
+/// the module's root, which is counted.
+const FROZEN: [&str; 4] = [
+    "crates/shell/src/pre_parse_limits/posix_literals.rs",
+    "crates/shell/src/pre_parse_limits/cmd_literals.rs",
     "crates/shell/src/posix/line_continuations.rs",
     "crates/code/src/pre_parse_scan/",
 ];
@@ -310,7 +313,8 @@ fn comments_are_read_by_run_and_code_in_them_is_left_out() {
 
 #[test]
 fn a_frozen_path_is_a_file_or_a_folder_of_the_list() {
-    assert!(is_frozen("crates/shell/src/pre_parse_limits.rs"));
+    assert!(is_frozen("crates/shell/src/pre_parse_limits/posix_literals.rs"));
+    assert!(!is_frozen("crates/shell/src/pre_parse_limits.rs"));
     assert!(is_frozen("crates/code/src/pre_parse_scan/ruby/heredoc.rs"));
     assert!(is_frozen("crates/code/src/pre_parse_scan/x.rs"));
     assert!(!is_frozen("crates/code/src/scanner.rs"));
