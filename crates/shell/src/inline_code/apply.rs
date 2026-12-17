@@ -72,10 +72,12 @@ pub(crate) fn apply_all(
     let pieces: Vec<Arg> = code
         .pieces
         .iter()
-        .map(|piece| match crate::brace_expansion::ansi_word(piece) {
-            Some(text) if ansi => Arg::Known(text),
-            _ => piece.clone(),
-        })
+        .map(
+            |piece| match crate::words::brace_expansion::ansi_word(piece) {
+                Some(text) if ansi => Arg::Known(text),
+                _ => piece.clone(),
+            },
+        )
         .collect();
     for (at, piece) in pieces.iter().enumerate() {
         // What each piece does is placed at the word it is in.

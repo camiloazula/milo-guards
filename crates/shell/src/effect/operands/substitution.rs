@@ -108,7 +108,7 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
 ///   `+`);
 /// - the two that give the variable's own (`:?`, `?`);
 /// - those that take a pattern off it or put a word in place of one (`%`,
-///   `#`, `/`, doubled or not, read by [`crate::parameter_trimming`]).
+///   `#`, `/`, doubled or not, read by [`crate::words::parameter_trimming`]).
 ///
 /// The answer is `None` for any other `${…}`. It is `None` too for a word
 /// the guard does not take apart by its text. That is a word with a command

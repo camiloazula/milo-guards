@@ -20,11 +20,12 @@
 //! archives as written, judged as any file written.
 
 use super::packers::rar_written;
-use super::tar::unknown_long;
-use super::zip::readable;
-use super::{long_option, Archiving, Unpack, ABSOLUTE};
+use super::{Archiving, Unpack, ABSOLUTE};
 use crate::launch::{is_python, options, own_args};
 use crate::path::within;
+use crate::programs::archives::long_option;
+use crate::programs::archives::tar::unknown_long;
+use crate::programs::archives::zip::readable;
 use crate::unit::{could_be, may_split, unknown_start, Arg};
 use crate::Shell;
 

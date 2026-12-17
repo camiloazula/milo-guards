@@ -18,8 +18,7 @@ mod sed;
 use cmd_commands::{builtin, names_exe, taken};
 pub(super) use copy_tools::{remote, rsync_operands};
 use items::from_pipe;
-pub(super) use items::{item_paths, named_lists, positionals, splatted, MAX_ITEM_PAIRS};
-pub(super) use outputs::saved_to;
+pub(super) use items::{item_paths, splatted, MAX_ITEM_PAIRS};
 
 impl Checker<'_> {
     /// Judges a write to a sensitive file below a folder only known when it runs.
@@ -302,7 +301,7 @@ impl Checker<'_> {
                     self.write(shell, unit.scope(), file, "writes to");
                 }
             }
-            key if super::EDITORS.contains(&key) => self.editor(unit, key),
+            key if crate::programs::editors::EDITORS.contains(&key) => self.editor(unit, key),
             "invoke-webrequest" | "invoke-restmethod" => {
                 if let Some(file) = Params::read(args).values(&["outfile"]).first() {
                     self.write(shell, unit.scope(), file, "writes to");

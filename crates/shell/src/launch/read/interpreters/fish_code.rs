@@ -3,9 +3,9 @@
 //! This file also reads the options that may hold them.
 
 use super::{generic_script, Launch};
-use crate::fish_words::{self, Spelling};
 use crate::located::Source;
 use crate::unit::Arg;
+use crate::words::fish_words::{self, Spelling};
 use crate::Shell;
 
 /// What fish is given to run, in the order it runs it.

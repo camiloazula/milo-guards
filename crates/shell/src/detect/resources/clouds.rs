@@ -8,7 +8,7 @@ use super::values::{AWS_VALUES, GH_API_VALUES, GSUTIL_VALUES};
 use super::verbs::DeleteVerbs;
 use super::Say::{Destroys, Safe, Unread};
 use super::{destroys, Say};
-use crate::detect::transfers::gcloud_track;
+use crate::programs::cloud_copies::gcloud_track;
 use crate::unit::{flagged, has_flag, unread_option, Arg, Flagged};
 use crate::Shell;
 

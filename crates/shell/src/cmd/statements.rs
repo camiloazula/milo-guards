@@ -8,9 +8,9 @@ use super::{
     phase_problems, span, unescape, Itself, Walker, DELIMITERS,
 };
 use crate::cmd::node_kinds;
-use crate::source_text;
 use crate::unit;
 use crate::unit::Stage;
+use crate::words::source_text;
 
 /// A text of cmd to read again.
 ///

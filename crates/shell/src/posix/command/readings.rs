@@ -8,12 +8,12 @@ use tree_sitter::Node;
 
 use super::msys_words::MsysWords;
 use super::CommandParts;
-use crate::extended_glob::{self, Reading};
 use crate::launch;
 use crate::posix::arguments::{Arguments, ZshReading};
 use crate::posix::words::spelled_arguments;
 use crate::posix::Walker;
 use crate::unit::{self, Arg, Unit};
+use crate::words::extended_glob::{self, Reading};
 use crate::Shell;
 
 impl Walker<'_> {

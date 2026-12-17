@@ -7,8 +7,8 @@ use tree_sitter::Node;
 
 use milo_guards_core::reasons::TOO_DEEP;
 
-use crate::source_text;
 use crate::unit::{self, Arg, OpensFrom, Split, Stage};
+use crate::words::source_text;
 use crate::Rule;
 
 mod command_text;

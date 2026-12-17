@@ -4,7 +4,7 @@
 use super::args::{is_one_of, words, written};
 use super::Say;
 use super::Say::{Destroys, Safe, Unread};
-use crate::detect::transfers::gcloud_track;
+use crate::programs::cloud_copies::gcloud_track;
 use crate::unit::Arg;
 
 /// What a count of replicas, instances or nodes is given.

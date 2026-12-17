@@ -8,8 +8,8 @@ use super::quoting::variable_word;
 use super::session::place_variable;
 use super::Walker;
 use crate::powershell::node_kinds;
-use crate::source_text;
 use crate::unit::{self, Arg, Split};
+use crate::words::source_text;
 
 /// The one named child of `node`, when it has just one.
 pub(super) fn only_child(node: Node<'_>) -> Option<Node<'_>> {

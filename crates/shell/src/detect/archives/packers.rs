@@ -1,10 +1,10 @@
 //! `7z`, `rar`, `Expand-Archive` and `Compress-Archive`: the folder each unpacks into, the
 //! archive it writes and the files it removes.
 
-use super::tar::from_list;
-use super::zip::readable;
-use super::{git_reached, may_be_switch, Recursion};
 use crate::powershell::Params;
+use crate::programs::archives::tar::from_list;
+use crate::programs::archives::zip::readable;
+use crate::programs::archives::{git_reached, may_be_switch, Recursion};
 use crate::unit::{may_be_option, Arg};
 use crate::Shell;
 

@@ -10,9 +10,9 @@ use super::{
     DELIMITERS,
 };
 use crate::cmd::node_kinds;
-use crate::source_text;
 use crate::unit;
 use crate::unit::Arg;
+use crate::words::source_text;
 
 impl Walker<'_> {
     /// How cmd reads a command's first word, made of the touching `pieces`:

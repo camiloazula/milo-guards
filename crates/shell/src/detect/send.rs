@@ -34,7 +34,6 @@ mod uploads;
 mod web;
 
 use tables::NETWORK;
-pub(super) use tables::{CURL_VALUES, WGET_VALUES};
 use trace::is_parameter;
 pub(super) use uploads::native_web;
 use uploads::uploads;

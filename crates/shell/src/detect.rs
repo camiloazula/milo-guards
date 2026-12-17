@@ -1,46 +1,16 @@
 //! The rules: each reads a unit's program, flags, operands and redirects,
 //! and judges every path by where it resolves.
-
-use crate::finding_message::Message;
-use crate::located::{Ident, Owned};
-use crate::path::{self, Access, Place, Replaces, ShellResolver};
-use crate::shell_startup;
-use milo_guards_core::spelling::glob;
-
-use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
-
-use crate::unit::{Arg, Flagged, Importing, Reads, Scope, Split, Unit};
-use crate::{Finding, Rule, Shell};
-use milo_guards_core::reasons::UNREAD;
-use milo_guards_core::Flavour;
+//!
+//! `Checker` holds the state of one judging. Its rule methods are spread
+//! over the files below, one `impl Checker` block each. The code map
+//! (`docs/design/shell/code-map.md`, "The rules' entry points") names the
+//! file of each method `judge_unit` calls.
 
 mod archives;
-
-pub(crate) use archives::commands as archive_commands;
-use downloads::{certutil_trusts, certutil_writes, downloads_to, remote_name, separators};
-pub(crate) use editors::{reads_input as editor_reads_input, EDITORS};
-use judge::nested;
-pub(crate) use judge::{findings, Judged};
-use listings::{hidden_matches, listed, lists_hidden, passes_on, Pattern};
-pub(crate) use loads::{rubyopt_loads, Load};
-use runs::script_operand;
-pub(crate) use transfers::{aria2c_hooks, curl_long_names};
-use transfers::{expanded, formats_from_files, logged_to};
-use word_owners::{address, Current, Owners};
-pub(crate) use wording::{hedged, UNREAD_OPTION};
-use wording::{named, named_in_unknown_folder};
-pub(crate) use writes::written_by;
-use writes::{
-    dd_outputs, or_here, sources_and_destination, CONTENTS, COPY_VALUED, MAX_LANDING_BYTES,
-};
-
 mod code;
 mod compressors;
 mod containers_and_ssh;
 mod data;
-mod downloads;
 mod editors;
 mod files;
 mod judge;
@@ -58,10 +28,41 @@ mod secrets;
 mod send;
 mod settings;
 mod system;
-mod transfers;
 mod word_owners;
 mod wording;
 mod writes;
+
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use milo_guards_core::reasons::UNREAD;
+use milo_guards_core::spelling::glob;
+use milo_guards_core::Flavour;
+
+use crate::finding_message::Message;
+use crate::launch::Load;
+use crate::located::{Ident, Owned};
+use crate::path::{self, Access, Place, Replaces, ShellResolver};
+use crate::programs::downloaders::{
+    certutil_trusts, certutil_writes, downloads_to, formats_from_files, logged_to, separators,
+    DOWNLOADERS,
+};
+use crate::programs::written_files::{
+    dd_outputs, or_here, sources_and_destination, COPY_VALUED, MAX_LANDING_BYTES,
+};
+use crate::shell_startup;
+use crate::unit::{Arg, Flagged, Importing, Reads, Scope, Split, Unit};
+use crate::{Finding, Rule, Shell};
+
+use judge::nested;
+pub(crate) use judge::{findings, Judged};
+use listings::{hidden_matches, listed, lists_hidden, passes_on, Pattern};
+use runs::script_operand;
+use word_owners::{address, Current, Owners};
+pub(crate) use wording::{hedged, UNREAD_OPTION};
+use wording::{named, named_in_unknown_folder};
+use writes::CONTENTS;
 
 /// Programs that run what they wrap as root or administrator.
 const ELEVATORS: [&str; 12] = [
@@ -112,14 +113,6 @@ fn interactive(unit: &Unit) -> bool {
     }
     !command && !operand && unit.stdin.is_none()
 }
-
-/// Builtins that start no program: they print, test, move or set a variable,
-/// so a `BASH_ENV` file is not run for them (one set in front of a special
-/// builtin stays set for the rest of the line: see `shell_startup::SPECIAL`).
-pub(crate) const STARTS_NOTHING: [&str; 21] = [
-    "echo", "printf", "true", "false", ":", "cd", "export", "unset", "set", "pwd", "test", "[",
-    "read", "declare", "typeset", "local", "readonly", "shift", "exit", "return", "wait",
-];
 
 /// Programs that start no shell, whatever they are given.
 ///
@@ -192,21 +185,6 @@ const EXEC_WRAPPERS: [&str; 7] = [
 
 /// The extensions Windows runs a program by when its name has none.
 const WINDOWS_EXTENSIONS: [&str; 4] = [".bat", ".cmd", ".com", ".exe"];
-
-/// Programs that download, whose output piped into a shell is a downloaded
-/// script.
-pub(crate) const DOWNLOADERS: [&str; 10] = [
-    "curl",
-    "wget",
-    "fetch",
-    "http",
-    "https",
-    "xh",
-    "aria2c",
-    "invoke-webrequest",
-    "invoke-restmethod",
-    "start-bitstransfer",
-];
 
 /// Whether setting the variable `name` leaves a program that starts no shell
 /// as it is: `BASH_ENV` and `ENV`, which only a shell reads, and a variable

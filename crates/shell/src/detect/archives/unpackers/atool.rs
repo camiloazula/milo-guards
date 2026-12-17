@@ -2,7 +2,8 @@
 //! what it unpacks and writes.
 
 use super::here;
-use crate::detect::archives::{long_option, Archiving, Unpack};
+use crate::detect::archives::{Archiving, Unpack};
+use crate::programs::archives::long_option;
 use crate::unit::{could_be, may_split, unknown_start, Arg};
 use crate::Shell;
 

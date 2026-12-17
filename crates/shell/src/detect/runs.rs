@@ -6,9 +6,8 @@ use std::collections::HashMap;
 
 use milo_guards_core::reasons::UNSEEN_SCRIPT;
 
-use super::downloads::separators;
 use super::loads::{preloaded, ruby_path, LOADS_OUTSIDE, SCRIPT_OUTSIDE};
-use super::{interactive, settings, starts_no_shell, Checker, STARTS_NOTHING, WINDOWS_EXTENSIONS};
+use super::{interactive, settings, starts_no_shell, Checker, WINDOWS_EXTENSIONS};
 use crate::finding_message::Message;
 use crate::launch::{
     after_run, cluster, fish_codes, is_interpreter, is_ruby, is_shell, is_stdin,
@@ -17,6 +16,8 @@ use crate::launch::{
 };
 use crate::path::{Access, Place};
 use crate::powershell::Params;
+use crate::programs::builtins::STARTS_NOTHING;
+use crate::programs::downloaders::separators;
 use crate::unit::{Arg, Dir, Reads, Scope, Unit};
 use crate::{path, shell_startup, Rule, Shell};
 

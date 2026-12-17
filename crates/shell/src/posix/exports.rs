@@ -11,13 +11,13 @@ use super::assignments::{
 use super::grammar_cuts::cut_chain;
 use super::words::literal_tilde;
 use super::Walker;
-use crate::dotglob;
-use crate::extended_glob;
 use crate::launch::{self, ShellFamily};
 use crate::posix::node_kinds;
+use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
 use crate::unit::{self, Added, Arg};
-use crate::zip_env_options::Names;
+use crate::words::dotglob;
+use crate::words::extended_glob;
 use crate::{Rule, Shell};
 
 impl Walker<'_> {

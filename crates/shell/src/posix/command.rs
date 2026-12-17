@@ -299,7 +299,7 @@ impl Walker<'_> {
                             .child_by_field_name("name")
                             .and_then(|name| self.arg(name).known().map(str::to_string))
                             .is_some_and(|name| {
-                                crate::detect::DOWNLOADERS
+                                crate::programs::downloaders::DOWNLOADERS
                                     .contains(&unit::key(&name, Shell::Posix).as_str())
                             });
                         if downloader {

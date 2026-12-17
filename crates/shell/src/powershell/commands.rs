@@ -8,8 +8,8 @@ use super::{
     is_script_block, is_splat, named_variables, sets_by_name, variables, variables_set, Walker,
     GET_VARIABLE_VALUES,
 };
-use crate::detect::DOWNLOADERS;
 use crate::powershell::node_kinds;
+use crate::programs::downloaders::DOWNLOADERS;
 use crate::unit::{Arg, Stage};
 use crate::{unit, Shell};
 

@@ -390,7 +390,7 @@ heredoc, a quote or a backtick across the joins of them, whatever the codes
 are; a line that gives fish more than 16 commands in all, nested ones too
 (each unit that gives it more than one), is unknown, since each is read
 twice. Each of them is spelled first the way the POSIX grammar reads what fish
-reads (`fish_words.rs`): outside quotes a backslash and a letter or a digit is an
+reads (`words/fish_words.rs`): outside quotes a backslash and a letter or a digit is an
 escape in fish (a hex, an octal or a Unicode one makes a character), and is
 the character it makes when that is a letter, a digit or one of
 `/ . - _ : @ + ,`; inside single quotes `\'` and `\\` are a quote and a

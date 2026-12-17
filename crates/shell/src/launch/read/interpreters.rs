@@ -14,6 +14,7 @@ mod clusters;
 mod fish_code;
 mod javascript;
 mod names;
+mod option_lists;
 mod options;
 mod perl;
 mod rake;
@@ -32,6 +33,9 @@ use names::py_lists;
 pub(crate) use names::{
     is_gem, is_interpreter, is_ipython, is_irb, is_jruby, is_node, is_py_launcher, is_python,
     is_ruby, is_shell, is_ts_node, loads_ruby_libraries, own_args, py_picks_three, ShellFamily,
+};
+pub(crate) use option_lists::{
+    has_shell_syntax, java_loads, option_loads, rubyopt_loads, spec_loads, testopts_loads, Load,
 };
 use options::{bundle_has_code, RUNS_GIVEN};
 pub(crate) use options::{code_options, options, ruby_tail, valued_options, Options};

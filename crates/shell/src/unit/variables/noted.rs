@@ -15,7 +15,7 @@ pub(crate) struct VariablesMark {
     pub(in crate::unit) overflow: (bool, bool),
     pub(in crate::unit) node_options: usize,
     pub(in crate::unit) python_path: usize,
-    pub(in crate::unit) zip: crate::zip_env_options::ZipEnv,
+    pub(in crate::unit) zip: crate::programs::zip_env_options::ZipEnv,
 }
 
 /// What a script run in this shell set (see `ProgramEnv::carry_since`).
@@ -28,7 +28,7 @@ pub(in crate::unit) struct Carried {
     pub(in crate::unit) overflow: (bool, bool),
     pub(in crate::unit) node_options: Vec<Arg>,
     pub(in crate::unit) python_path: Vec<Arg>,
-    pub(in crate::unit) zip: Option<crate::zip_env_options::ZipEnv>,
+    pub(in crate::unit) zip: Option<crate::programs::zip_env_options::ZipEnv>,
 }
 
 impl Carried {

@@ -13,7 +13,7 @@
 
 use std::borrow::Cow;
 
-use crate::detect::curl_long_names;
+use crate::programs::downloaders::curl_long_names;
 use crate::unit::{long_named, written_option, Arg};
 
 /// The long options of GNU `cp`.

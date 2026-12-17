@@ -13,7 +13,6 @@ use super::outcomes::{
 };
 use super::program_steps::{note_stepped_assignments, with_commands, zip_options};
 use super::scripts::{add_plain, add_script, both_readings, fish_launch, Launching};
-use crate::detect::STARTS_NOTHING;
 use crate::finding_message::Message;
 use crate::launch::read::commands::{
     assigned_before, command_after, fed, keeps_its_words, runs_variable, starts_command, Operands,
@@ -26,8 +25,9 @@ use crate::launch::read::tools;
 use crate::launch::read::wrappers;
 use crate::launch::read::wrappers::{env_sets, ruby_moved, start};
 use crate::launch::{Launch, MAX_FISH_CODES};
+use crate::programs::builtins::STARTS_NOTHING;
 use crate::unit::{Arg, Platform, Split, Unit};
-use crate::{dotglob, unit, Rule, Shell};
+use crate::{unit, words::dotglob, Rule, Shell};
 
 /// [`add_unit`](crate::launch::add_unit), where at most `wrappers` more may come off and the first
 /// launch is `given` when there is one (one reading of a line that
@@ -298,7 +298,7 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     unit.argument_variables = split.program_env.argument_variables.clone();
     // The long options of the GNU programs the guard reads the options of
     // are read by their whole names (`cp --target=DIR`).
-    if let Some(args) = crate::gnu_long_options::whole(key, &unit.args) {
+    if let Some(args) = crate::programs::gnu_long_options::whole(key, &unit.args) {
         unit.args = args;
     }
     // `time` is the shell's word only where it is written bare and the shell

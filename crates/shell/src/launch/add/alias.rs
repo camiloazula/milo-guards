@@ -1,12 +1,12 @@
 //! The aliases a line defines, and the uses of them it has after.
 
 use super::wrapper_loop::add_launched;
-use crate::fish_words::Spelling;
 use crate::launch::read::alias_words::{aliases, fish_aliases};
 use crate::launch::read::interpreters::ShellFamily;
 use crate::launch::MAX_FORKS;
 use crate::unit::{Split, Unit};
-use crate::{fish_words, unit, Rule, Shell};
+use crate::words::fish_words::Spelling;
+use crate::{unit, words::fish_words, Rule, Shell};
 
 /// An alias's name and value, and the argument of the `alias` the value is
 /// in, with where in it the value starts.

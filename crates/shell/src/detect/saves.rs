@@ -14,7 +14,9 @@ use crate::unit::{self, has_flag, operands, option_values, Arg};
 use crate::Shell;
 
 /// The files and folders `key`, a program of this module, writes when it is
-/// given `args` (`sort` as GNU reads its long options: see [`crate::gnu_long_options`]). A file only known when it runs is kept as it is.
+/// given `args` (`sort` as GNU reads its long options: see
+/// [`crate::programs::gnu_long_options`]). A file only known when it runs is
+/// kept as it is.
 pub(super) fn saved_files(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     match key {
         // GNU `sort`, with the long option as any start of its name.

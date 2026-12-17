@@ -14,8 +14,8 @@ use tree_sitter::Node;
 
 use super::blocks;
 use crate::powershell::node_kinds;
-use crate::source_text;
 use crate::unit;
+use crate::words::source_text;
 
 mod session;
 mod tables;

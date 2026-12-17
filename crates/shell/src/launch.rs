@@ -34,12 +34,12 @@ pub(crate) use read::git::{
     global as git_global, is_long as git_long, is_submodule, Global, Unread,
 };
 pub(crate) use read::interpreters::{
-    after_run, cluster, code_options, dashed_options, fish_codes, is_gem, is_interpreter,
-    is_ipython, is_irb, is_node, is_py_launcher, is_python, is_ruby, is_shell, is_ts_node,
-    loads_ruby_libraries, long_option, options, own_args, pattern_places, perl_edits,
-    py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail, runs_rake, runs_template,
-    single_dash, tool_loads, valued_options, Dashed, FishCodes, Options, ShellFamily, BUN_VALUES,
-    DENO_VALUES,
+    after_run, cluster, code_options, dashed_options, fish_codes, has_shell_syntax, is_gem,
+    is_interpreter, is_ipython, is_irb, is_node, is_py_launcher, is_python, is_ruby, is_shell,
+    is_ts_node, java_loads, loads_ruby_libraries, long_option, option_loads, options, own_args,
+    pattern_places, perl_edits, py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail,
+    rubyopt_loads, runs_rake, runs_template, single_dash, spec_loads, testopts_loads, tool_loads,
+    valued_options, Dashed, FishCodes, Load, Options, ShellFamily, BUN_VALUES, DENO_VALUES,
 };
 pub(crate) use read::named_commands::{
     cargo_config_file, command_variable, is_command_variable, loads_library, ssh_config_file,

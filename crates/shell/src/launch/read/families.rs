@@ -651,14 +651,16 @@ fn windows_shells(call: &Call<'_>) -> Option<Launch> {
 /// An editor handed an input reads its commands, or the keys it is typed,
 /// from there.
 fn editor(call: &Call<'_>) -> Option<Launch> {
-    if !(call.input && crate::detect::EDITORS.contains(&call.key)) {
+    if !(call.input && crate::programs::editors::EDITORS.contains(&call.key)) {
         return None;
     }
-    Some(if crate::detect::editor_reads_input(call.unit, call.key) {
-        Launch::Reads(Reads::Interpreter)
-    } else {
-        Launch::Itself
-    })
+    Some(
+        if crate::programs::editors::reads_input(call.unit, call.key) {
+            Launch::Reads(Reads::Interpreter)
+        } else {
+            Launch::Itself
+        },
+    )
 }
 
 /// The commands that start another program on Windows: `Start-Process`,

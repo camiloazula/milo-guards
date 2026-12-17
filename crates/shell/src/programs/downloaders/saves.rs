@@ -1,14 +1,17 @@
-//! The rules about what a line downloads: `curl` and `wget` writing a file,
-//! `certutil`, and the addresses they fetch.
+//! Where a download tool saves what it fetches: the files `curl`, `wget`,
+//! `aria2c` and the others write, what `certutil` writes, and the addresses
+//! they fetch.
 
-use super::{expanded, send};
+use super::expanded;
+use super::tables::WGET_VALUES;
+use crate::powershell::Params;
 use crate::unit::{option_values, Arg};
 use crate::Shell;
 
 /// The files `curl` or `wget` downloads into: `curl -o FILE` (also at the
 /// end of a bundle, `-fsSLo FILE`), `curl -O` and plain `wget` (the URL's
 /// last part), `wget -O FILE` (`-qO FILE`) and `-P DIR`.
-pub(super) fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
+pub(crate) fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     // curl's `--expand-output` is `--output`, its value as it is where it runs.
     let args = &expanded(key, args);
     // curl's short options that take no value: only after these does an
@@ -140,7 +143,7 @@ fn in_folder(files: Vec<Arg>, folder: &Arg) -> Vec<Arg> {
 
 /// Whether `wget` is given a file of addresses (`-i`, `--input-file`).
 fn has_input_file(args: &[Arg]) -> bool {
-    !option_values(args, "i", &["input-file"], send::WGET_VALUES).is_empty()
+    !option_values(args, "i", &["input-file"], WGET_VALUES).is_empty()
 }
 
 /// The addresses `wget`, or curl's `-O`, is given.
@@ -176,7 +179,7 @@ fn addresses(key: &str, args: &[Arg]) -> Vec<Option<String>> {
                 let bundle = &text[1..];
                 if let Some((at, letter)) = bundle
                     .char_indices()
-                    .find(|(_, letter)| send::WGET_VALUES.contains(*letter))
+                    .find(|(_, letter)| WGET_VALUES.contains(*letter))
                 {
                     if at + letter.len_utf8() == bundle.len() {
                         iter.next();
@@ -352,10 +355,100 @@ pub(crate) fn certutil_trusts(args: &[Arg]) -> bool {
 }
 
 /// The characters that separate the parts of a path in `shell`.
-pub(super) fn separators(shell: Shell) -> &'static [char] {
+pub(crate) fn separators(shell: Shell) -> &'static [char] {
     if shell == Shell::Posix {
         &['/']
     } else {
         &['/', '\\']
+    }
+}
+
+/// The files a download tool other than curl and wget saves to.
+///
+/// - aria2c's `-o`, in its `-d` folder or in the working directory;
+/// - `HTTPie`'s and xh's `-o` (`--output`) when it downloads;
+/// - `bitsadmin /transfer`'s local name, the word after each URL;
+/// - the `-Destination` of a `Start-BitsTransfer` that downloads, its
+///   `-Source` an address.
+pub(crate) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
+    match key {
+        // Its `-d` folder, and in it its `-o` name, the names `-O` gives the
+        // files of a torrent, or the last part of each address it fetches;
+        // past what the guard can name, the folder. And the files it logs to
+        // and keeps state in.
+        "aria2c" => {
+            let (dir, out, indexed) = super::aria2c_where(args);
+            let mut names: Vec<Arg> = out.into_iter().chain(indexed).collect();
+            if names.is_empty() {
+                names.extend(
+                    args.iter()
+                        .filter_map(Arg::known)
+                        .filter(|text| text.contains("://"))
+                        .filter_map(remote_name)
+                        .map(|name| Arg::Known(name.to_string())),
+                );
+            }
+            let mut files = match dir {
+                Some(dir) if names.is_empty() => vec![match dir.known() {
+                    Some(dir) => Arg::Known(format!("{dir}/")),
+                    None => Arg::Unknown(format!("{}/", dir.text())),
+                }],
+                Some(dir) => names
+                    .iter()
+                    .map(|name| match (dir.known(), name.known()) {
+                        (Some(dir), Some(name)) => Arg::Known(format!("{dir}/{name}")),
+                        _ => Arg::Unknown(format!("{}/{}", dir.text(), name.text())),
+                    })
+                    .collect(),
+                None => names,
+            };
+            files.extend(super::aria2c_logged_to(args));
+            files
+        }
+        // `-o` (`--output`), alone or in a cluster after `-d` (`-do f`).
+        "http" | "https" | "xh" => option_values(args, "o", &["output"], "oaAps"),
+        "bitsadmin" => {
+            let transfer = args.iter().any(|arg| {
+                arg.known()
+                    .is_some_and(|text| text.eq_ignore_ascii_case("/transfer"))
+            });
+            if !transfer {
+                return Vec::new();
+            }
+            args.windows(2)
+                .filter(|pair| pair[0].known().is_some_and(|text| text.contains("://")))
+                .map(|pair| pair[1].clone())
+                .collect()
+        }
+        // A download: its source is an address, and it is no upload.
+        "start-bitstransfer" => {
+            let params = Params::read(args);
+            let source = params
+                .values(&["source"])
+                .first()
+                .copied()
+                .or_else(|| params.positional.first().copied());
+            let upload = params.values(&["transfertype"]).iter().any(|kind| {
+                kind.known()
+                    .is_some_and(|kind| kind.eq_ignore_ascii_case("upload"))
+            });
+            if upload
+                || !source
+                    .and_then(Arg::known)
+                    .is_some_and(|text| text.contains("://"))
+            {
+                return Vec::new();
+            }
+            let mut files: Vec<Arg> = params
+                .values(&["destination"])
+                .into_iter()
+                .cloned()
+                .collect();
+            if files.is_empty() {
+                files.extend(params.positional.get(1).map(|arg| (*arg).clone()));
+            }
+            files
+        }
+        _ => Vec::new(),
     }
 }

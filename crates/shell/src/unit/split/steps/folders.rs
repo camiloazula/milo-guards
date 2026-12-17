@@ -306,7 +306,7 @@ impl Split {
             .unwrap_or_default()
         {
             named.extend(
-                crate::detect::written_by(unit)
+                crate::programs::written_files::written_by(unit)
                     .into_iter()
                     .map(|target| Write {
                         shell: unit.shell,

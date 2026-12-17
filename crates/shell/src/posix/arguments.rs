@@ -14,8 +14,8 @@ use super::words::{
 use super::{bare_balance, Walker};
 use crate::launch;
 use crate::posix::node_kinds;
-use crate::source_text;
 use crate::unit::{self, Arg};
+use crate::words::source_text;
 
 /// The words zsh reads another way with `extendedglob` on, where they stand
 /// in the arguments.
