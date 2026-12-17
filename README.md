@@ -72,7 +72,7 @@ To depend on a commit instead, the git form works too, pinned to a release
 tag (`v0.4.0` is the latest):
 
 ```toml
-milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.3.10" }
+milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.4.0" }
 ```
 
 The crates declare Rust 1.90, and are built and tested with it against the
