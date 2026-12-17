@@ -60,9 +60,7 @@ pub(super) fn variable_paths<'t>(
             }
             '<' if chars.get(at + 1) == Some(&'#') => {
                 // A block comment runs to `#>`.
-                let Some(end) = (at + 2..chars.len().saturating_sub(1))
-                    .find(|&i| chars[i] == '#' && chars[i + 1] == '>')
-                else {
+                let Some(end) = block_comment_end(&chars, at) else {
                     return Cow::Borrowed(text);
                 };
                 out.extend(&chars[at..end + 2]);
@@ -82,15 +80,7 @@ pub(super) fn variable_paths<'t>(
                 && previous.is_none_or(|p| p.is_whitespace() || matches!(p, '(' | ',' | ':')) =>
             {
                 if let Some(end) = variable_word(&chars, at) {
-                    if let Some(quoted) = quoted.as_deref_mut() {
-                        quoted.push(out.len());
-                    }
-                    out.push('"');
-                    out.extend(&chars[at..end]);
-                    if let Some(quoted) = quoted.as_deref_mut() {
-                        quoted.push(out.len());
-                    }
-                    out.push('"');
+                    push_quoted(&mut out, &chars[at..end], quoted.as_deref_mut());
                     changed = true;
                     at = end;
                 } else {
@@ -109,6 +99,25 @@ pub(super) fn variable_paths<'t>(
     } else {
         Cow::Borrowed(text)
     }
+}
+
+/// Push `word` to `out` in double quotes, noting where each quote goes in
+/// `quoted`.
+fn push_quoted(out: &mut String, word: &[char], mut quoted: Option<&mut Vec<usize>>) {
+    if let Some(quoted) = quoted.as_mut() {
+        quoted.push(out.len());
+    }
+    out.push('"');
+    out.extend(word);
+    if let Some(quoted) = quoted {
+        quoted.push(out.len());
+    }
+    out.push('"');
+}
+
+/// Where the `#>` that ends the block comment opened at `at` starts.
+fn block_comment_end(chars: &[char], at: usize) -> Option<usize> {
+    (at + 2..chars.len().saturating_sub(1)).find(|&i| chars[i] == '#' && chars[i + 1] == '>')
 }
 
 /// Whether every word [`variable_paths`] put in quotes is a command's argument.

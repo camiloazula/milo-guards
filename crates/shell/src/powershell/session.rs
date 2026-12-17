@@ -211,17 +211,7 @@ impl Walker<'_> {
         let Some(left) = node.named_child(0) else {
             return;
         };
-        let text = unit::text(&left, self.source).trim();
-        let name = text
-            .strip_prefix("${")
-            .and_then(|rest| rest.strip_suffix('}'))
-            .or_else(|| text.strip_prefix('$'))
-            .unwrap_or(text);
-        let Some(name) = name
-            .get(..4)
-            .filter(|head| head.eq_ignore_ascii_case("env:"))
-            .and_then(|_| name.get(4..))
-        else {
+        let Some(name) = env_variable_name(unit::text(&left, self.source).trim()) else {
             return;
         };
         let zip = name.eq_ignore_ascii_case("ZIPOPT") || name.eq_ignore_ascii_case("ZIP");
@@ -242,13 +232,8 @@ impl Walker<'_> {
                 .is_some_and(|between| between.trim() == "=")
         });
         let value = match right {
-            Some(mut right) if plain => {
-                while right.kind() != node_kinds::STRING_LITERAL && right.named_child_count() == 1 {
-                    match right.named_child(0) {
-                        Some(only) => right = only,
-                        None => break,
-                    }
-                }
+            Some(right) if plain => {
+                let right = string_or_innermost(right);
                 match self.expr(right) {
                     // A `~` a string starts with is a folder of that name,
                     // not the home directory, which PowerShell does not
@@ -593,32 +578,7 @@ impl Walker<'_> {
                 changing.insert(node.id());
             }
         }
-        // `Get-ChildItem Env:TE* | Remove-Item`: what a listing before an
-        // item cmdlet names, written out, is what it changes.
-        for chain in chains {
-            let mut cursor = chain.walk();
-            let stages: Vec<Node<'_>> = chain
-                .named_children(&mut cursor)
-                .filter(|stage| stage.kind() == node_kinds::COMMAND)
-                .collect();
-            let Some(last) = stages
-                .iter()
-                .rposition(|stage| changing.contains(&stage.id()))
-            else {
-                continue;
-            };
-            for &stage in &stages[..last] {
-                let key = self.command_key(stage);
-                let args = self.plain_args(stage, key.as_deref());
-                let words = Params::read(&args)
-                    .positional
-                    .into_iter()
-                    .filter(|arg| arg.known().is_some())
-                    .cloned()
-                    .collect();
-                changes.push((words, false));
-            }
-        }
+        self.add_listed_changes(chains, &changing, &mut changes);
         let mut changed = SessionChanges::default();
         for (words, moves) in &changes {
             let on = |drive: Session| {
@@ -661,6 +621,41 @@ impl Walker<'_> {
         }
         self.env_location = location[Session::Environment as usize];
         self.variable_location = location[Session::Variables as usize];
+    }
+
+    /// Add what each listing before an item cmdlet in a pipeline names,
+    /// written out, as what that cmdlet changes (`Get-ChildItem Env:TE* |
+    /// Remove-Item`); `changing` holds the item cmdlets by node.
+    fn add_listed_changes(
+        &mut self,
+        chains: Vec<Node<'_>>,
+        changing: &HashSet<usize>,
+        changes: &mut Vec<(Vec<Arg>, bool)>,
+    ) {
+        for chain in chains {
+            let mut cursor = chain.walk();
+            let stages: Vec<Node<'_>> = chain
+                .named_children(&mut cursor)
+                .filter(|stage| stage.kind() == node_kinds::COMMAND)
+                .collect();
+            let Some(last) = stages
+                .iter()
+                .rposition(|stage| changing.contains(&stage.id()))
+            else {
+                continue;
+            };
+            for &stage in &stages[..last] {
+                let key = self.command_key(stage);
+                let args = self.plain_args(stage, key.as_deref());
+                let words = Params::read(&args)
+                    .positional
+                    .into_iter()
+                    .filter(|arg| arg.known().is_some())
+                    .cloned()
+                    .collect();
+                changes.push((words, false));
+            }
+        }
     }
 
     /// The keys of the command `node` may run: its own, and each the line
@@ -905,4 +900,29 @@ enum Shells {
     Started,
     /// Only the variable itself is noted.
     Left,
+}
+
+/// The name of the environment variable `text`, a variable written `$env:X`
+/// or `${env:X}`; `None` for another variable.
+fn env_variable_name(text: &str) -> Option<&str> {
+    let name = text
+        .strip_prefix("${")
+        .and_then(|rest| rest.strip_suffix('}'))
+        .or_else(|| text.strip_prefix('$'))
+        .unwrap_or(text);
+    name.get(..4)
+        .filter(|head| head.eq_ignore_ascii_case("env:"))
+        .and_then(|_| name.get(4..))
+}
+
+/// The string literal `right` holds as its only child, at any depth, or the
+/// innermost node of single children.
+fn string_or_innermost(mut right: Node<'_>) -> Node<'_> {
+    while right.kind() != node_kinds::STRING_LITERAL && right.named_child_count() == 1 {
+        match right.named_child(0) {
+            Some(only) => right = only,
+            None => break,
+        }
+    }
+    right
 }

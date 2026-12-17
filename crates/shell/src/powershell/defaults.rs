@@ -488,39 +488,7 @@ impl Walker<'_> {
         if keys.is_empty() {
             return false;
         }
-        // Only a command whose words may name a variable has its arguments
-        // read: a word on the `Variable:` drive, or `-OutVariable` and
-        // `-PipelineVariable` by any of their names (backticks taken off,
-        // as PowerShell does). A block among them holds commands of its own.
-        let words = node
-            .child_by_field_name("command_elements")
-            .is_some_and(|elements| {
-                let mut cursor = elements.walk();
-                let found = elements.named_children(&mut cursor).any(|element| {
-                    let word = matches!(
-                        element.kind(),
-                        node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER
-                    );
-                    if !word
-                        && (element.kind() == node_kinds::COMMAND_ARGUMENT_SEP
-                            || blocks::written(element))
-                    {
-                        return false;
-                    }
-                    let text = unit::text(&element, self.source);
-                    let bare;
-                    let text = if text.contains('`') {
-                        bare = text.replace('`', "");
-                        bare.as_str()
-                    } else {
-                        text
-                    };
-                    ["variable", "-ov", "-outv", "-pv", "-pi"]
-                        .iter()
-                        .any(|word| holds(text, word))
-                });
-                found
-            });
+        let words = self.words_may_name_variable(node);
         let printed = printed(node);
         let mut reaches = false;
         for key in keys {
@@ -571,6 +539,43 @@ impl Walker<'_> {
                 .any(|name| names_table(name));
         }
         reaches
+    }
+
+    /// Whether a word of the command `node` may name a variable.
+    ///
+    /// Only such a command has its arguments read. Such a word is one on
+    /// the `Variable:` drive, or `-OutVariable` and `-PipelineVariable` by
+    /// any of their names (backticks taken off, as PowerShell does). A
+    /// block among them holds commands of its own.
+    fn words_may_name_variable(&self, node: Node<'_>) -> bool {
+        node.child_by_field_name("command_elements")
+            .is_some_and(|elements| {
+                let mut cursor = elements.walk();
+                let found = elements.named_children(&mut cursor).any(|element| {
+                    let word = matches!(
+                        element.kind(),
+                        node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER
+                    );
+                    if !word
+                        && (element.kind() == node_kinds::COMMAND_ARGUMENT_SEP
+                            || blocks::written(element))
+                    {
+                        return false;
+                    }
+                    let text = unit::text(&element, self.source);
+                    let bare;
+                    let text = if text.contains('`') {
+                        bare = text.replace('`', "");
+                        bare.as_str()
+                    } else {
+                        text
+                    };
+                    ["variable", "-ov", "-outv", "-pv", "-pi"]
+                        .iter()
+                        .any(|word| holds(text, word))
+                });
+                found
+            })
     }
 
     /// A value as an argument: text written out, or only known when it
