@@ -71,7 +71,7 @@ const MAX_BEHIND: usize = 8;
 impl Checker<'_> {
     /// Database clients and the tools that drop a database.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-    pub(super) fn data(&mut self, at: usize, unit: &Unit, key: &str) {
+    pub(super) fn databases(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         // `Start-Process` joins its arguments into one command line, which
         // the client splits: a part only known when it runs may be any
@@ -245,7 +245,7 @@ impl Checker<'_> {
     /// They are written beside its database, and are kept for a script the
     /// line then runs. They are those its options name (`psql -o`, `mysql
     /// --tee`), and those its statements do (`\o`, `.output`, `.backup`). The
-    /// statements are the same ones [`Self::data`] judges. Each file comes
+    /// statements are the same ones [`Self::databases`] judges. Each file comes
     /// with whether the client first moved to a folder the line does not say
     /// (`\cd`). That puts every file its statements write somewhere only known
     /// when it runs. What the programs it runs write is noted as the line's

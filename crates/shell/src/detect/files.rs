@@ -64,7 +64,7 @@ impl Checker<'_> {
     }
 
     /// Deleting, moving, copying and writing files.
-    pub(super) fn files(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn file_ops(&mut self, unit: &Unit, key: &str) {
         let _ = self.deleting(unit, key)
             || self.moving_and_copying(unit, key)
             || self.archiving(unit, key)

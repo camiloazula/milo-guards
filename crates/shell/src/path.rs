@@ -18,7 +18,7 @@ use milo_guards_core::{Flavour, Paths, Spelling};
 
 pub(crate) use milo_guards_core::{Place, SessionKind, TopKind};
 
-use crate::unit::Arg;
+use crate::arg::Arg;
 use crate::Shell;
 
 mod devices;
@@ -47,6 +47,14 @@ pub(crate) use self::shares::{
 };
 use self::shares::{starts_with_admin_share, starts_with_device_prefix, starts_with_drive, Linked};
 pub(crate) use self::within::{listed, within, ListingShape};
+
+/// Where and how a unit's paths are read: the folder an earlier `cd` moved
+/// to, and whether its wildcards match hidden names.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Scope<'a> {
+    pub(crate) dir: Option<&'a Arg>,
+    pub(crate) hidden: bool,
+}
 
 /// How `shell` spells paths: a POSIX shell's are POSIX ones, the others'
 /// are Windows ones.
@@ -805,7 +813,7 @@ pub(crate) fn in_unknown_folders(
     // A folder that names no part only known when it runs is any folder.
     if tails.is_empty() {
         let any = Arg::Template {
-            text: crate::posix::OPAQUE.to_string(),
+            text: crate::arg::OPAQUE.to_string(),
             source: Box::default(),
             runs: false,
         };

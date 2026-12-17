@@ -328,16 +328,3 @@ pub(super) fn listing_value(arg: &Arg) -> bool {
                     .all(|c| c.is_ascii_alphabetic() || matches!(c, '!' | '+' | ',')))
     })
 }
-
-/// One argument read for its flag: what is known of it up to the first
-/// expansion, and whether anything after that is unknown.
-pub(crate) fn shape(arg: &Arg) -> Option<(&str, bool)> {
-    match arg {
-        Arg::Known(text) => Some((text, false)),
-        Arg::Template { text, .. } => {
-            let at = text.find(crate::posix::OPAQUE).unwrap_or(text.len());
-            Some((&text[..at], true))
-        }
-        Arg::Unknown(_) | Arg::Input | Arg::Null => None,
-    }
-}

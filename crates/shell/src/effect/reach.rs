@@ -29,9 +29,10 @@
 use milo_guards_core::spelling::{glob, verbatim};
 use milo_guards_core::Sensitivity;
 
-use super::operands::{shape, takes_no_paths, Context, Opened};
+use super::operands::{takes_no_paths, Context, Opened};
 use super::paths::Landed;
 use super::Kind;
+use crate::arg::shape;
 use crate::path::{self, Place, Reads};
 use crate::unit::{moves_to, Arg, Unit};
 use crate::Shell;

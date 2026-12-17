@@ -281,7 +281,7 @@ impl Checker<'_> {
     /// - a copy to another machine
     /// - a program that sends what it is piped or redirected
     /// - a sender handed one by a substitution
-    pub(super) fn send(&mut self, at: usize, unit: &Unit, key: &str) {
+    pub(super) fn secrets_sent(&mut self, at: usize, unit: &Unit, key: &str) {
         if !self.flow.active {
             return;
         }
@@ -305,7 +305,7 @@ impl Checker<'_> {
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();
-        let copies = crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default();
+        let copies = crate::variable_values::substituted(unit, &enclosing).unwrap_or_default();
         self.send_emptied(unit, key);
         self.send_uploads(unit, key, &copies);
         if key == "sftp" {

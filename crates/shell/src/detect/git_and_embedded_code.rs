@@ -6,16 +6,16 @@ use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 
 mod awk;
-mod config;
-mod git;
-mod hooks;
-mod repository;
-mod work_tree;
+mod git_commands;
+mod git_config;
+mod git_hooks;
+mod git_repository;
+mod git_work_tree;
 
 impl Checker<'_> {
     /// Git, and code run through awk, expect, `AppleScript` or .NET.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-    pub(super) fn code(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn git_and_embedded_code(&mut self, unit: &Unit, key: &str) {
         let shell = unit.shell;
         match key {
             // Git.

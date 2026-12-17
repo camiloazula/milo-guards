@@ -1,7 +1,8 @@
 //! The options of the shell reading the line that change what a word reaches:
 //! `dotglob`, `extendedglob`, `autocd` and `cdablevars`.
 
-use crate::unit::walk_types::{Flag, Hidden};
+use crate::unit::walk_types::Hidden;
+use crate::words::dotglob::Flag;
 
 /// The options of the shell reading the line that change what a word reaches.
 #[derive(Debug, Default)]

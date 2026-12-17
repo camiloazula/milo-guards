@@ -287,7 +287,7 @@ impl Checker<'_> {
                         .iter()
                         .filter(|binding| binding.units.contains(&at))
                         .collect();
-                    crate::effect::operands::substituted(unit, &enclosing)?
+                    crate::variable_values::substituted(unit, &enclosing)?
                         .iter()
                         .find_map(|copy| self.secret_read(copy, flow.stdin(at), &flow.written))
                 });

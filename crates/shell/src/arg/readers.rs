@@ -651,3 +651,25 @@ pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
         .filter(|arg| !arg.known().is_some_and(is_switch))
         .collect()
 }
+
+/// One argument read for its flag: what is known of it up to the first
+/// expansion, and whether anything after that is unknown.
+pub(crate) fn shape(arg: &Arg) -> Option<(&str, bool)> {
+    match arg {
+        Arg::Known(text) => Some((text, false)),
+        Arg::Template { text, .. } => {
+            let at = text.find(crate::arg::OPAQUE).unwrap_or(text.len());
+            Some((&text[..at], true))
+        }
+        Arg::Unknown(_) | Arg::Input | Arg::Null => None,
+    }
+}
+
+/// Whether a word that an option would take as its value starts with `-`, so
+/// that a mislisted option could swallow a real one: such a line is `Unknown`.
+/// A number (`head -n -5`) and a lone `-` are values.
+pub(crate) fn dashed(arg: &Arg) -> bool {
+    shape(arg).is_some_and(|(head, _)| {
+        head.starts_with('-') && head != "-" && !head[1..].chars().all(|c| c.is_ascii_digit())
+    })
+}

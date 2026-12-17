@@ -7,8 +7,9 @@ use super::assignments::{
 };
 use super::Walker;
 use crate::posix::node_kinds;
-use crate::unit::{Arg, Flag, Stage};
+use crate::unit::{Arg, Stage};
 use crate::words::brace_expansion::BraceSpelling;
+use crate::words::dotglob::Flag;
 use crate::{shell_startup, unit, words::brace_expansion, words::dotglob};
 
 impl Walker<'_> {

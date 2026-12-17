@@ -1,7 +1,7 @@
 //! ANSI-C strings (`$'…'`): the text bash and zsh read in one, for brace
 //! expansion and for the code or script a word hands its program.
 
-use crate::unit::Arg;
+use crate::arg::Arg;
 
 /// The text of `source`, one ANSI-C string written whole (`$'a\nb'`), as the
 /// shell reads it; `None` for anything else, or a string that does not close.

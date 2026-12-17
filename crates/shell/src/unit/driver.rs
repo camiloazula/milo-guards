@@ -35,7 +35,7 @@ pub(crate) fn split(
 }
 
 /// Split `command`, started on the drive `drive` with home on `home_drive`;
-/// `purpose` says whether it is also read for [`crate::effect`], or keeps
+/// `purpose` says whether it is also read for `effect`, or keeps
 /// where each part of it is, for [`crate::locate`].
 pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
     let mut split = Split::default();

@@ -114,7 +114,7 @@ fn split_variables(args: &[Arg]) -> HashSet<String> {
     let mut split = HashSet::new();
     for source in args.iter().filter_map(expanding_source) {
         split.extend(
-            crate::effect::operands::expansions(source)
+            crate::words::expansions::expansions(source)
                 .into_iter()
                 .filter(|expansion| !expansion.quoted)
                 .filter_map(|expansion| expansion.name),
@@ -171,7 +171,7 @@ impl Gathered {
         let mut seen: HashSet<Vec<usize>> = HashSet::new();
         for source in args.iter().filter_map(expanding_source) {
             let mut word: Vec<usize> = Vec::new();
-            for expansion in crate::effect::operands::expansions(source) {
+            for expansion in crate::words::expansions::expansions(source) {
                 let Some(name) = expansion.name else {
                     continue;
                 };

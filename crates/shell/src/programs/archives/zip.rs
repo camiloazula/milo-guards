@@ -1,8 +1,8 @@
 //! What `zip` and `unzip` are asked to do: the archive, the members and the files `-m` removes.
 
 use super::{git_reached, long_option, may_be_switch, Recursion};
+use crate::arg::{could_be, may_be_option, may_split, Arg};
 use crate::path::within;
-use crate::unit::{could_be, may_be_option, may_split, Arg};
 use crate::Shell;
 
 /// The folder `unzip` unpacks into: `-d dir` (`-ddir`, in a bundle such as

@@ -13,7 +13,7 @@
 //! - [`OptionArgs::flag`] and [`OptionArgs::last_value`] do not read it. So
 //!   a caller that needs "certainly absent" asks for it.
 
-use super::args::{long_named, unknown_attached, unknown_joined};
+use super::readers::{long_named, unknown_attached, unknown_joined};
 use super::Arg;
 
 /// How a program reads its options. The default is GNU `getopt_long`:

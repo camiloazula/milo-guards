@@ -1,7 +1,7 @@
 //! The options of `aria2c` that name a file, run a program or say where a download goes.
 
 use super::attached_value;
-use crate::unit::{option_values, Arg};
+use crate::arg::{option_values, Arg};
 
 /// The short options of aria2c that take a value, so that a value's letters
 /// in a cluster are not read as options.

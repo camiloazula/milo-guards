@@ -157,7 +157,7 @@ impl Output {
     /// would be the name of what a finding is about.
     pub(crate) fn show_source(&mut self, began: Began, source: &str) {
         let shown = |arg: &mut Arg| {
-            if arg.text().contains(crate::posix::OPAQUE) {
+            if arg.text().contains(crate::arg::OPAQUE) {
                 *arg = Arg::Unknown(source.to_string());
             }
         };
@@ -175,7 +175,7 @@ impl Output {
             if finding
                 .target
                 .as_deref()
-                .is_some_and(|target| target.contains(crate::posix::OPAQUE))
+                .is_some_and(|target| target.contains(crate::arg::OPAQUE))
             {
                 finding.target = Some(source.to_string());
             }

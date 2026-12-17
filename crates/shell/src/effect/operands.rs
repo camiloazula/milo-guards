@@ -20,17 +20,17 @@ use crate::Shell;
 
 mod listed_paths;
 mod specs;
-mod substitution;
 
 use self::listed_paths::path_args;
 pub(crate) use self::listed_paths::path_places;
-pub(super) use self::listed_paths::{shape, Opened};
+pub(super) use self::listed_paths::Opened;
 use self::specs::{
     none, Spec, ARCHIVE, AWK, BASE64, BAT, CMP, CUT, DF, DIFF, DU, EXPAND, FD, FILE, FOLD, GPG,
     GREP, HEAD, HEXDUMP, LESS, LS, NL, NONE, OD, PASTE, REALPATH, RG, SED, SORT, STAT, STRINGS,
     TAC, TAIL, TAR, UNIQ, WC, XXD, ZIP,
 };
-pub(crate) use self::substitution::{as_written, expansions, most_bytes, most_words, substituted};
+use crate::arg::{dashed, shape};
+use crate::words::expansions::expansions;
 
 /// What judging a unit needs besides the unit.
 pub(super) struct Context<'a> {
@@ -706,15 +706,6 @@ pub(super) fn unquoted(text: &str) -> String {
     } else {
         value
     }
-}
-
-/// Whether a word that an option would take as its value starts with `-`, so
-/// that a mislisted option could swallow a real one: such a line is `Unknown`.
-/// A number (`head -n -5`) and a lone `-` are values.
-pub(super) fn dashed(arg: &Arg) -> bool {
-    shape(arg).is_some_and(|(head, _)| {
-        head.starts_with('-') && head != "-" && !head[1..].chars().all(|c| c.is_ascii_digit())
-    })
 }
 
 /// What an option takes from the next word, as a place to judge.

@@ -201,7 +201,7 @@ pub(super) fn xargs_valued(arg: &Arg, names: &[&str]) -> bool {
     let Arg::Template { text, .. } = arg else {
         return false;
     };
-    let opaque = crate::posix::OPAQUE;
+    let opaque = crate::arg::OPAQUE;
     if let Some(long) = text.strip_prefix("--") {
         let Some((name, _)) = long.split_once('=') else {
             return false;

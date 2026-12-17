@@ -38,7 +38,7 @@ does not show, and a rule takes the worst it may be:
   `dd if=a of=out.bin`, `dd if=a of=/dev/null` and `dd bs="$B" if=a
   of=out.bin` stay safe.
 - **Words a value splits into.** A value that may split into several words
-  when it runs (`may_split` in `unit/args.rs`): in a POSIX shell an expansion
+  when it runs (`may_split` in `arg/readers.rs`): in a POSIX shell an expansion
   outside quotes (`$a`, `x$a`, `$(…)`, a backtick) and a quoted list
   (`"$@"`, `"${a[@]}"`, `"${!p@}"`); in PowerShell a variable but `$env:`, a
   splat (`@a`) or a subexpression, which hand a program each item of an
@@ -56,7 +56,7 @@ does not show, and a rule takes the worst it may be:
   `mv -t $T a`. `tar -cf "$A" src` stays safe.
 - **A word that starts as an option.** One word only known when it runs is
   an option, whatever it holds, when the text it is sure to start with is
-  one (`option_start` in `unit/args.rs`): a `-` written before the expansion
+  one (`option_start` in `arg/readers.rs`): a `-` written before the expansion
   (`"-$F"`, `-"$F"`, `"--remove-$X"`; in cmd a `/` too), the value a default
   or an alternate writes out, which is the word when the variable is unset
   or empty (`"${X:---force}"`, `"${X:+--force}"`, `"--${M:-hard}"`), and an
@@ -73,9 +73,9 @@ does not show, and a rule takes the worst it may be:
   known when it runs, as `-t $T` is.
 - **An option that destroys.** Where a rule looks for an option that
   destroys, an argument before `--` that may split into words, or that
-  starts as that option (`could_be` in `unit/args.rs`: `-` and a bundle for a
+  starts as that option (`could_be` in `arg/readers.rs`: `-` and a bundle for a
   short one, `--` and a prefix for a long one), may be it, and is taken as
-  given (`may_be_option` and `flagged` in `unit/args.rs`): `git push $F origin
+  given (`may_be_option` and `flagged` in `arg/readers.rs`): `git push $F origin
   main` and `git push origin $BRANCH` are `git_remote`; `git reset $X`, `git
   checkout $B`, `git clean $F`, `git switch $B`, `git branch $B`, `git tag
   $T` and the others git reads by their force or delete option are

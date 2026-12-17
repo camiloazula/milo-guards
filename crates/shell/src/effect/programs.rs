@@ -1,7 +1,8 @@
 //! The effect of a POSIX, PowerShell or cmd program by its name and
 //! options: its writers, `find` and `git`.
 
-use super::operands::{dashed, inert};
+use super::operands::inert;
+use crate::arg::dashed;
 
 use super::{gnu, guarded, Kind, TOOLS, WRITERS};
 use crate::launch::FIND_VALUED;

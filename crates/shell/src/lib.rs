@@ -58,6 +58,7 @@
 
 // What each module below holds, and the order a line passes through them:
 // docs/design/shell/code-map.md.
+mod arg;
 mod cmd;
 mod detect;
 mod effect;

@@ -4,8 +4,8 @@
 use crate::unit::cd_target::{by_cdpath, cdable, makes_physical, moves_to, names_defaults};
 use crate::unit::driver::sets_environment;
 use crate::unit::split::Split;
-use crate::unit::walk_types::Flag;
 use crate::unit::{Arg, Unit};
+use crate::words::dotglob::Flag;
 use crate::words::extended_glob::{AUTO_CD, EXTENDED_GLOB};
 use crate::{words::dotglob, words::extended_glob, Shell};
 

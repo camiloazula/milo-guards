@@ -16,12 +16,14 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 mod held;
+mod substitution;
 
 use crate::shell_startup;
 use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
 
 pub(crate) use held::held;
+pub(crate) use substitution::{most_bytes, most_words, substituted};
 
 /// The most distinct values kept for one variable: past it the variable is
 /// only known when it runs.
@@ -275,7 +277,7 @@ impl Values {
             } => (Some(text.as_str()), source.as_ref()),
             _ => return,
         };
-        let found = crate::effect::operands::expansions(source);
+        let found = crate::words::expansions::expansions(source);
         let names: Option<Vec<String>> = found.iter().map(|each| each.name.clone()).collect();
         let Some(names) = names.filter(|names| !names.is_empty()) else {
             return;
@@ -288,10 +290,7 @@ impl Values {
                 }
                 _ => return,
             },
-            Some(text) => text
-                .split(crate::posix::OPAQUE)
-                .map(str::to_string)
-                .collect(),
+            Some(text) => text.split(crate::arg::OPAQUE).map(str::to_string).collect(),
         };
         if pieces.len() != names.len() + 1 {
             return;

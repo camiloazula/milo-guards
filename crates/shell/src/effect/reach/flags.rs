@@ -1,7 +1,7 @@
 //! The flags of the programs that list or search a folder, as tables, and
 //! which of them go below it.
 
-use crate::effect::operands::shape;
+use crate::arg::shape;
 use crate::unit::Arg;
 
 /// The flags of one walker that are known not to make it open what it finds

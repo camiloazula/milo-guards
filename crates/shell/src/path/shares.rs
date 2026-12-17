@@ -4,7 +4,7 @@ use std::path::Path;
 
 use milo_guards_core::Paths;
 
-use crate::unit::Arg;
+use crate::arg::Arg;
 use crate::Shell;
 
 /// The drive letter a path starts with (`C` for `C:\Users\me`).

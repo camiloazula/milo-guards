@@ -31,7 +31,7 @@ impl Checker<'_> {
         let (homes, partly): (Vec<String>, Vec<String>) =
             crate::path::below_unknown_folder(&value, shell, windows)
                 .into_iter()
-                .partition(|home| !home.contains(crate::posix::OPAQUE));
+                .partition(|home| !home.contains(crate::arg::OPAQUE));
         // A field whose file is a name only partly known, in a folder of the
         // home directory that holds keys (`f=@$X/.ssh/id_$U`), is a name in
         // that folder. That is how the read rule reads it (see
@@ -77,12 +77,12 @@ impl Checker<'_> {
             return None;
         };
         partly.iter().find_map(|home| {
-            let at = home.find(crate::posix::OPAQUE)?;
+            let at = home.find(crate::arg::OPAQUE)?;
             let end = home[..at].rfind(['/', '\\'])?;
             let folder = Arg::Known(home[..=end].to_string());
             self.resolver.secret(None, &folder, shell, hidden)?;
             let (top, tail) = (home.get(..2)?, home.get(2..)?);
-            let written = crate::effect::operands::as_written(tail, text, source);
+            let written = crate::words::expansions::as_written(tail, text, source);
             // A tail the word does not spell as it is (one `..` took a name
             // off) cannot be told apart from the word: it is not read.
             (written != source.as_ref()).then(|| format!("{top}{written}"))
@@ -95,7 +95,7 @@ impl Checker<'_> {
     pub(crate) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
         crate::path::below_unknown_folder(arg, shell, windows)
             .into_iter()
-            .filter_map(|home| match home.find(crate::posix::OPAQUE) {
+            .filter_map(|home| match home.find(crate::arg::OPAQUE) {
                 None => Some(Arg::Known(home)),
                 Some(at) => home
                     .get(..at)

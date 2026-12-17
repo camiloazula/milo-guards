@@ -2,7 +2,7 @@
 
 use super::{Arg, Owned, Split};
 
-/// The unit [`Checker::unit`] is judging, which may be a copy of the one at
+/// The unit [`Checker::judge_unit_with_views`] is judging, which may be a copy of the one at
 /// `at` run from another folder: where its arguments and its program are
 /// in memory.
 #[derive(Clone, Copy)]

@@ -19,6 +19,7 @@ use super::Checker;
 use crate::effect::{operands as table, received};
 use crate::path::Links;
 use crate::unit::{Arg, Unit};
+use crate::variable_values::substituted;
 use crate::{Rule, Shell};
 
 mod fetchers;
@@ -71,7 +72,7 @@ impl Checker<'_> {
                     vec![read.target.clone()],
                     None,
                 );
-                for copy in table::substituted(&target, &held).unwrap_or_default() {
+                for copy in substituted(&target, &held).unwrap_or_default() {
                     if let Some(each) = copy.args.first() {
                         self.secret_in(&scope, each, &read.target, WalkReach::default());
                     }
@@ -87,7 +88,7 @@ impl Checker<'_> {
                 vec![read.target.clone()],
                 None,
             );
-            match table::substituted(&target, &enclosing) {
+            match substituted(&target, &enclosing) {
                 Some(copies) => {
                     for copy in &copies {
                         if let Some(each) = copy.args.first() {
@@ -173,7 +174,7 @@ impl Checker<'_> {
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();
-        match table::substituted(unit, &enclosing) {
+        match substituted(unit, &enclosing) {
             Some(copies) => {
                 for copy in &copies {
                     self.opened_by(copy, key);

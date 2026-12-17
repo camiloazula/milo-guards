@@ -5,6 +5,8 @@
 //!
 //! - [`brace_expansion`]: the words a POSIX shell makes of `{a,b}` and `{1..3}`.
 //! - [`dotglob`]: the shell options that let a wildcard match a leading dot.
+//! - [`expansions`]: the expansions in a word as written, and the word as it was
+//!   written.
 //! - [`extended_glob`]: zsh's `extendedglob`, and how a word reads under it.
 //! - [`fish_words`]: fish's words, spelled as the POSIX grammar reads them.
 //! - [`host_char_classes`]: the characters a grammar reads by the host's C library.
@@ -13,6 +15,7 @@
 
 pub(crate) mod brace_expansion;
 pub(crate) mod dotglob;
+pub(crate) mod expansions;
 pub(crate) mod extended_glob;
 pub(crate) mod fish_words;
 pub(crate) mod host_char_classes;

@@ -24,7 +24,7 @@ fn arg(value: reader::Arg) -> Arg {
         // A path somewhere in a folder reads as a word with an expansion at
         // its end: `'/home/me/.ssh/id_' + n` as `~/.ssh/$n` is.
         reader::Arg::Below { folder, source } => Arg::Template {
-            text: format!("{folder}{}", crate::posix::OPAQUE),
+            text: format!("{folder}{}", crate::arg::OPAQUE),
             source: source.into(),
             runs: false,
         },

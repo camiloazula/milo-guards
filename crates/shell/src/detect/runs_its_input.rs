@@ -1,0 +1,33 @@
+//! The rule about a shell or an interpreter that runs what it reads from its
+//! input, a download piped into it included.
+
+use milo_guards_core::reasons::UNREAD;
+
+use super::Checker;
+use crate::finding_message::Message;
+use crate::unit::{Reads, Unit};
+use crate::Rule;
+
+impl Checker<'_> {
+    /// A shell or an interpreter reading what to run from its input: a
+    /// download piped into it is a downloaded script.
+    pub(super) fn runs_its_input(&mut self, unit: &Unit, reads: Reads) {
+        let downloaded = unit.stage.is_some_and(|stage| {
+            self.downloaders
+                .get(&stage.pipeline)
+                .is_some_and(|&first| first < stage.index)
+        });
+        match (reads, downloaded) {
+            (Reads::Shell | Reads::Interpreter, true) => {
+                self.add(Rule::RunDownloaded, Message::run_downloaded(), None);
+            }
+            (Reads::Shell, false) => {
+                self.add(Rule::RunInput, "runs commands read from its input", None);
+            }
+            (Reads::Interpreter, false) => {
+                self.add(Rule::Unknown, UNREAD, None);
+            }
+            (Reads::Nothing, _) => {}
+        }
+    }
+}

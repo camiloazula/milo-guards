@@ -229,7 +229,7 @@ impl Checker<'_> {
                 continue;
             };
             return Hit {
-                target: crate::effect::operands::as_written(part, text, source),
+                target: crate::words::expansions::as_written(part, text, source),
                 from: self.ident_of(arg),
                 ..hit
             };

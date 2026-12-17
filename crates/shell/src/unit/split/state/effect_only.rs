@@ -1,8 +1,8 @@
 //! What a line holds that only `effect` reads.
 
-use crate::effect::Kind;
+use crate::programs::option_effects::Kind;
 
-/// What a line holds that only [`crate::effect`] reads.
+/// What a line holds that only the `effect` answer reads.
 #[derive(Debug, Default)]
 pub(crate) struct EffectOnly {
     /// Whether the line is read for `effect`: nothing below is kept if not.

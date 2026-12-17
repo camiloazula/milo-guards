@@ -24,18 +24,17 @@ pub(crate) mod operands;
 mod paths;
 mod programs;
 mod reach;
-mod wrappers;
 use crate::unit::{moves_to, Arg, Split, Unit};
+use crate::variable_values::substituted;
 use crate::{Finding, Rule, Shell};
-use operands::{operands, place_effect, substituted, unquoted, Context};
+use operands::{operands, place_effect, unquoted, Context};
 use reach::Manner;
 
 pub use paths::{How, ReadPath};
 
 pub(super) use self::programs::git_subcommand;
 use self::programs::{cmd, git, posix, powershell};
-pub(crate) use self::wrappers::wrapper;
-use self::wrappers::{gnu, guarded, TOOLS, WRITERS};
+use crate::programs::option_effects::{gnu, guarded, Kind, TOOLS, WRITERS};
 
 /// What a line does to the machine, as far as the guard can read: the answer
 /// of [`effect`](fn@crate::effect), beside [`judge`](crate::judge)'s.
@@ -103,15 +102,6 @@ pub enum Reach {
     Workspace,
     /// At least one read lands elsewhere, or is a secret.
     Beyond,
-}
-
-/// What one unit or one line does, before [`Reach`] is added to a line that
-/// only reads: the answer the tables give.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Reads,
-    Changes,
-    Unknown,
 }
 
 /// Whether `unit`, a program known as `key`, opens what it finds through the

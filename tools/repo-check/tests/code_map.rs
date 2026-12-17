@@ -1,8 +1,13 @@
-//! The code map of the shell guard names every module of its crate.
+//! The code map of the shell guard stays true to its crate.
 //!
-//! `docs/design/shell/code-map.md` has a row for each `mod x;` of
-//! `crates/shell/src/lib.rs` under its heading "The modules", and no row for
-//! a module that is not there.
+//! `docs/design/shell/code-map.md` is checked in four ways:
+//! - it has a row for each `mod x;` of `crates/shell/src/lib.rs` under its
+//!   heading "The modules", and no row for a module that is not there;
+//! - each module is in one row of "The layers", and its files name only what
+//!   that row allows;
+//! - "`Checker`'s methods by file" names every method of each `impl Checker`
+//!   block under `detect/`, and no other;
+//! - no file of `launch/read/` names `Split`.
 
 #![allow(
     clippy::disallowed_methods,
@@ -10,7 +15,7 @@
     reason = "this test reads the repository's own files, which no guard may do"
 )]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -134,67 +139,376 @@ fn the_launch_readers_never_name_the_walks_state() -> Result<(), String> {
     Ok(())
 }
 
-/// Whether `path`, relative to `crates/shell/src`, is a file of the rules
-/// or of the answers built on them: `detect`, `effect`, `located`,
-/// `explain`, and `lib.rs`, which joins the stages.
-fn judges(path: &Path) -> bool {
-    let first = path
-        .components()
-        .next()
-        .and_then(|part| part.as_os_str().to_str())
-        .unwrap_or_default();
-    let stem = first.strip_suffix(".rs").unwrap_or(first);
-    matches!(stem, "detect" | "effect" | "located" | "explain" | "lib")
-}
-
-/// The split stage reads a line into units before any rule runs, so it never
-/// imports from the rules. The code map says so, and this keeps it true: no
-/// file outside `detect/`, `effect/`, `located/`, `explain.rs` and `lib.rs`
-/// names `crate::detect`. What both stages need is in `programs/`.
-#[test]
-fn the_split_stage_never_names_the_rules() -> Result<(), String> {
-    let src = root().join("crates/shell/src");
-    let mut files = Vec::new();
-    sources(&src, &mut files)?;
-    assert!(!files.is_empty(), "no file under {}", src.display());
-    let mut naming = Vec::new();
-    for file in &files {
-        let relative = file.strip_prefix(&src).map_err(|e| e.to_string())?;
-        if judges(relative) {
+/// The rows of the table under the heading `heading` of `page`, each a list
+/// of its cells, trimmed. The header row and the `---` row are left out.
+fn table_rows(page: &str, heading: &str) -> Vec<Vec<String>> {
+    let mut inside = false;
+    let mut rows = Vec::new();
+    for line in page.lines() {
+        if line.starts_with('#') {
+            inside = line.trim_end() == heading;
             continue;
         }
-        let text = fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        if text.contains("crate::detect") || text.contains("super::detect") {
-            naming.push(relative.display().to_string());
+        let Some(rest) = line.strip_prefix('|').filter(|_| inside) else {
+            continue;
+        };
+        let cells: Vec<String> = rest
+            .trim_end()
+            .trim_end_matches('|')
+            .split('|')
+            .map(|cell| cell.trim().to_string())
+            .collect();
+        rows.push(cells);
+    }
+    // The first row is the header, and the second its `---` line.
+    rows.into_iter().skip(2).collect()
+}
+
+/// The backticked words of `cell`, in order.
+fn backticked(cell: &str) -> Vec<String> {
+    cell.split('`')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect()
+}
+
+/// What the modules of one row of "The layers" may name.
+#[derive(Debug, PartialEq)]
+enum MayName {
+    /// Only these: a whole module (`arg`) or one item of one (`unit::Unit`).
+    Only(BTreeSet<String>),
+    /// Any module but these.
+    AnyBut(BTreeSet<String>),
+}
+
+impl MayName {
+    /// Whether a file of a row's module may name `item` of `module`. An
+    /// `item` of `None` is the module itself (`crate::unit::{self, …}`).
+    fn allows(&self, module: &str, item: Option<&str>) -> bool {
+        match self {
+            Self::Only(names) => {
+                names.contains(module)
+                    || item.is_some_and(|item| names.contains(&format!("{module}::{item}")))
+            }
+            Self::AnyBut(names) => !names.contains(module),
+        }
+    }
+}
+
+/// The rows of the table under `## The layers` of `page`: each row's
+/// modules, and what they may name. A cell that starts with "any module"
+/// allows every module but the backticked ones; any other allows only those.
+fn layers(page: &str) -> Vec<(Vec<String>, MayName)> {
+    table_rows(page, "## The layers")
+        .into_iter()
+        .filter_map(|cells| {
+            let modules = backticked(cells.get(1)?);
+            let cell = cells.get(2)?;
+            let named: BTreeSet<String> = backticked(cell).into_iter().collect();
+            let may = if cell.starts_with("any module") {
+                MayName::AnyBut(named)
+            } else {
+                MayName::Only(named)
+            };
+            Some((modules, may))
+        })
+        .collect()
+}
+
+/// The paths a `use` tree or a path names, from the text just after
+/// `crate::`: `unit::Arg`, `unit::{self, Arg}`, `{arg::Arg, unit::Unit}`.
+/// Each path is its words, `self` included.
+fn paths_after(text: &str) -> Vec<Vec<String>> {
+    fn tree(text: &str, at: &mut usize, prefix: &[String], found: &mut Vec<Vec<String>>) {
+        let bytes = text.as_bytes();
+        let skip_blanks = |at: &mut usize| {
+            while bytes.get(*at).is_some_and(u8::is_ascii_whitespace) {
+                *at += 1;
+            }
+        };
+        skip_blanks(at);
+        if bytes.get(*at) == Some(&b'{') {
+            *at += 1;
+            loop {
+                skip_blanks(at);
+                match bytes.get(*at) {
+                    None => return,
+                    Some(b'}') => {
+                        *at += 1;
+                        return;
+                    }
+                    Some(b',') => *at += 1,
+                    Some(_) => {
+                        let before = *at;
+                        tree(text, at, prefix, found);
+                        if *at == before {
+                            // Not a path: stop rather than loop.
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        let start = *at;
+        while bytes
+            .get(*at)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        {
+            *at += 1;
+        }
+        let Some(word) = text.get(start..*at).filter(|word| !word.is_empty()) else {
+            return;
+        };
+        let mut path = prefix.to_vec();
+        path.push(word.to_string());
+        if text.get(*at..).is_some_and(|rest| rest.starts_with("::")) {
+            *at += 2;
+            tree(text, at, &path, found);
+        } else {
+            found.push(path);
+        }
+    }
+    let mut found = Vec::new();
+    tree(text, &mut 0, &[], &mut found);
+    found
+}
+
+/// What `text`, a file of the module whose path is `module_path`, names of
+/// the crate's `modules`: each as the module and the item after it, if any.
+/// It reads paths that start with `crate::`, and those whose `super::`s
+/// climb to the crate's root.
+fn named_modules(
+    text: &str,
+    module_path: &[String],
+    modules: &BTreeSet<String>,
+) -> BTreeSet<(String, Option<String>)> {
+    let mut named = BTreeSet::new();
+    let mut add = |path: &[String]| {
+        let Some(module) = path.first().filter(|first| modules.contains(*first)) else {
+            return;
+        };
+        let item = path.get(1).filter(|item| *item != "self").cloned();
+        named.insert((module.clone(), item));
+    };
+    for (at, _) in text.match_indices("crate::") {
+        let before = text.get(..at).and_then(|b| b.chars().last());
+        if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+            continue;
+        }
+        for path in paths_after(text.get(at + "crate::".len()..).unwrap_or_default()) {
+            add(&path);
+        }
+    }
+    // `super::` as many times as the module is deep reaches the root.
+    let to_root = "super::".repeat(module_path.len());
+    for (at, _) in text.match_indices(&to_root) {
+        let before = text.get(..at).and_then(|b| b.chars().last());
+        if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':') {
+            continue;
+        }
+        for path in paths_after(text.get(at + to_root.len()..).unwrap_or_default()) {
+            add(&path);
+        }
+    }
+    named
+}
+
+/// Each `.rs` file of the module `module`, under `src`, with the path of the
+/// module it is: `unit.rs` is `[unit]`, `unit/split.rs` is `[unit, split]`.
+fn module_files(src: &Path, module: &str) -> Result<Vec<(PathBuf, Vec<String>)>, String> {
+    let mut files = vec![src.join(format!("{module}.rs"))];
+    let folder = src.join(module);
+    if folder.is_dir() {
+        sources(&folder, &mut files)?;
+    }
+    files.retain(|file| file.is_file());
+    files
+        .into_iter()
+        .map(|file| {
+            let relative = file.strip_prefix(src).map_err(|e| e.to_string())?;
+            let path = relative
+                .with_extension("")
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            Ok((file.clone(), path))
+        })
+        .collect()
+}
+
+#[test]
+fn each_module_names_only_what_its_layer_allows() -> Result<(), String> {
+    let root = root();
+    let read = |path: &Path| {
+        fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+    };
+    let src = root.join("crates/shell/src");
+    let modules = declared_modules(&read(&src.join("lib.rs"))?);
+    let layers = layers(&read(&root.join("docs/design/shell/code-map.md"))?);
+    let placed: Vec<&String> = layers.iter().flat_map(|(names, _)| names).collect();
+    let unplaced: Vec<&String> = modules.iter().filter(|m| !placed.contains(m)).collect();
+    let twice: BTreeSet<&&String> = placed
+        .iter()
+        .filter(|m| placed.iter().filter(|other| other == m).count() > 1)
+        .collect();
+    let stale: Vec<&&String> = placed.iter().filter(|m| !modules.contains(**m)).collect();
+    assert!(
+        unplaced.is_empty() && twice.is_empty() && stale.is_empty(),
+        "docs/design/shell/code-map.md, under `## The layers`: {unplaced:?} are in no row, \
+         {twice:?} are in more than one, and {stale:?} are no module of lib.rs"
+    );
+    let mut wrong = Vec::new();
+    for (names, may) in &layers {
+        for module in names {
+            for (file, path) in module_files(&src, module)? {
+                let text = read(&file)?;
+                for (other, item) in named_modules(&text, &path, &modules) {
+                    if other != *module && !may.allows(&other, item.as_deref()) {
+                        let name = item.map_or(other.clone(), |item| format!("{other}::{item}"));
+                        let file = file.strip_prefix(&src).unwrap_or(&file).display();
+                        wrong.push(format!("{file} names {name}"));
+                    }
+                }
+            }
         }
     }
     assert!(
-        naming.is_empty(),
-        "these files of the split stage name crate::detect; move what they need into \
-         programs/: {naming:?}"
+        wrong.is_empty(),
+        "these files name what their layer does not allow (docs/design/shell/code-map.md, \
+         `## The layers`); move what they need down a layer: {wrong:#?}"
     );
     Ok(())
 }
 
 #[test]
-fn the_rules_and_the_answers_are_told_from_the_split_stage() {
-    for judging in [
-        "detect.rs",
-        "detect/judge.rs",
-        "effect/reach.rs",
-        "located.rs",
-        "explain.rs",
-        "lib.rs",
-    ] {
-        assert!(judges(Path::new(judging)), "{judging}");
+fn layers_and_the_paths_files_name_are_read() {
+    let page = "## The layers\n\n| Layer | Modules | May name |\n| --- | --- | --- |\n\
+                | The word | `a` | no other module |\n\
+                | Leaves | `b`, `c` | `a`, and `d::Item` |\n\
+                | Top | `d` | any module but `e` |\n## Next\n| x | `f` | `g` |\n";
+    let read = layers(page);
+    assert_eq!(read.len(), 3);
+    assert_eq!(
+        read[0],
+        (vec!["a".to_string()], MayName::Only(BTreeSet::new()))
+    );
+    let (leaves, may) = &read[1];
+    assert_eq!(leaves, &["b", "c"]);
+    assert!(may.allows("a", None) && may.allows("a", Some("X")));
+    assert!(may.allows("d", Some("Item")) && !may.allows("d", Some("Other")));
+    assert!(!may.allows("d", None) && !may.allows("e", None));
+    assert!(read[2].1.allows("a", None) && !read[2].1.allows("e", Some("X")));
+
+    let modules: BTreeSet<String> = ["arg", "unit", "posix"].map(String::from).into();
+    let text = "use crate::arg::Arg;\nuse crate::unit::{self, Split, Unit};\n\
+                use crate::{posix::OPAQUE, Shell};\nfn f() { super::super::arg::x(); }\n\
+                // [`crate::unit::Split`]\nmy_crate::posix::no;\n";
+    let named = named_modules(text, &["words".to_string(), "x".to_string()], &modules);
+    let named: Vec<(&str, Option<&str>)> = named
+        .iter()
+        .map(|(module, item)| (module.as_str(), item.as_deref()))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("arg", Some("Arg")),
+            ("arg", Some("x")),
+            ("posix", Some("OPAQUE")),
+            ("unit", None),
+            ("unit", Some("Split")),
+            ("unit", Some("Unit")),
+        ]
+    );
+}
+
+/// The methods of each `impl Checker` block in `text`: the `fn`s one level
+/// inside a block whose line starts with `impl` and names `Checker<`.
+fn checker_methods(text: &str) -> Vec<String> {
+    let mut inside = false;
+    let mut methods = Vec::new();
+    for line in text.lines() {
+        if line.starts_with("impl") && line.contains(" Checker<") && line.ends_with('{') {
+            inside = true;
+            continue;
+        }
+        if line == "}" {
+            inside = false;
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("    ").filter(|_| inside) else {
+            continue;
+        };
+        let rest = match rest.strip_prefix("pub") {
+            Some(after) if after.starts_with('(') => {
+                after.split_once(") ").map_or(after, |(_, tail)| tail)
+            }
+            Some(after) => after.trim_start(),
+            None => rest,
+        };
+        let rest = rest.strip_prefix("const ").unwrap_or(rest);
+        if let Some(name) = rest.strip_prefix("fn ") {
+            let name: String = name
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            methods.push(name);
+        }
     }
-    for splitting in [
-        "posix/command.rs",
-        "launch/add/outcomes.rs",
-        "programs/downloaders.rs",
-        "words/dotglob.rs",
-        "unit.rs",
-    ] {
-        assert!(!judges(Path::new(splitting)), "{splitting}");
+    methods
+}
+
+#[test]
+fn the_index_of_checker_methods_names_each_method_in_its_file() -> Result<(), String> {
+    let root = root();
+    let src = root.join("crates/shell/src");
+    let mut files = vec![src.join("detect.rs")];
+    sources(&src.join("detect"), &mut files)?;
+    let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for file in &files {
+        let text = fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let methods = checker_methods(&text);
+        if !methods.is_empty() {
+            let relative = file.strip_prefix(&src).map_err(|e| e.to_string())?;
+            let name = relative.to_string_lossy().replace('\\', "/");
+            found.insert(name, methods.into_iter().collect());
+        }
     }
+    assert!(
+        found.len() > 10,
+        "too few files with `impl Checker`: is it read right?"
+    );
+    let page = fs::read_to_string(root.join("docs/design/shell/code-map.md"))
+        .map_err(|e| format!("cannot read the code map: {e}"))?;
+    let indexed: BTreeMap<String, BTreeSet<String>> =
+        table_rows(&page, "## `Checker`'s methods by file")
+            .into_iter()
+            .filter_map(|cells| {
+                let file = backticked(cells.first()?).into_iter().next()?;
+                Some((file, backticked(cells.get(1)?).into_iter().collect()))
+            })
+            .collect();
+    if indexed != found {
+        let rows: Vec<String> = found
+            .iter()
+            .map(|(file, methods)| {
+                let methods: Vec<String> = methods.iter().map(|m| format!("`{m}`")).collect();
+                format!("| `{file}` | {} |", methods.join(", "))
+            })
+            .collect();
+        return Err(format!(
+            "docs/design/shell/code-map.md, under the heading on `Checker`'s methods, is out of \
+             date. Its rows should be:\n{}",
+            rows.join("\n")
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn checker_methods_are_read() {
+    let text = "impl Checker<'_> {\n    /// doc\n    pub(super) fn a(&self) {\n        \
+                fn inner() {}\n    }\n\n    fn b(&self) {}\n    pub(crate) const fn c() {}\n}\n\
+                impl Other {\n    fn d(&self) {}\n}\nimpl<'a> Checker<'a> {\n    fn e() {}\n}\n";
+    assert_eq!(checker_methods(text), ["a", "b", "c", "e"]);
 }

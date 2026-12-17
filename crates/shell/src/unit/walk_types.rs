@@ -7,13 +7,6 @@ use super::cd_target::Dir;
 use super::Arg;
 use crate::Shell;
 
-/// One of the two options in [`Hidden`].
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Flag {
-    Bash,
-    Zsh,
-}
-
 /// The two options that let a wildcard match a leading dot: bash's (`shopt
 /// -s dotglob`, `GLOBIGNORE`) and zsh's (`setopt globdots`). Each has its own
 /// off switch, which is an error in the other shell and so clears only its

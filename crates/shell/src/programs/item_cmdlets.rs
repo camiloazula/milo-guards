@@ -1,8 +1,9 @@
 //! Which arguments of a PowerShell cmdlet name its items: the values of
 //! the parameters that take a list of paths, and the arguments by position.
 
+use crate::arg::Arg;
 use crate::powershell::Params;
-use crate::unit::{Arg, Unit};
+use crate::unit::Unit;
 
 /// Each value of the parameters `names` (see [`Params::values`]), with the
 /// rest of the comma list it starts (`-Path a,b`).

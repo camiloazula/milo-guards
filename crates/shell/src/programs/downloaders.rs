@@ -10,7 +10,7 @@
 //!   writes.
 //! - `tables.rs`: the options of `curl` and `wget`.
 
-use crate::unit::{long_named, option_values, written_option, Arg};
+use crate::arg::{long_named, option_values, written_option, Arg};
 use crate::Shell;
 
 mod aria2c;

@@ -19,7 +19,8 @@
 //! with too many lists, or in a form the guard does not model, is one only
 //! known when it runs. The walk says so in a finding of its own.
 
-use crate::unit::{Arg, Split};
+use crate::arg::Arg;
+use crate::unit::Split;
 
 mod ansi_c_strings;
 
@@ -82,7 +83,7 @@ pub(crate) enum BraceSpelling {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct BraceWord {
     /// What it is, with each expansion only known when the line runs as
-    /// [`crate::posix::OPAQUE`].
+    /// [`crate::arg::OPAQUE`].
     pub(crate) text: String,
     /// Whether it has such an expansion: it is a template, not a value.
     pub(crate) hole: bool,
@@ -209,7 +210,7 @@ fn made_of(words: Vec<String>) -> Vec<BraceWord> {
             for c in word.chars() {
                 match c {
                     EMPTY => {}
-                    HOLE | HOLE_RUNS => text.push_str(crate::posix::OPAQUE),
+                    HOLE | HOLE_RUNS => text.push_str(crate::arg::OPAQUE),
                     c => text.push(c),
                 }
             }

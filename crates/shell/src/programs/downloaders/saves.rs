@@ -4,8 +4,8 @@
 
 use super::expanded;
 use super::tables::WGET_VALUES;
+use crate::arg::{option_values, Arg};
 use crate::powershell::Params;
-use crate::unit::{option_values, Arg};
 use crate::Shell;
 
 /// The files `curl` or `wget` downloads into:

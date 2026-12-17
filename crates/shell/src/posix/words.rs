@@ -6,7 +6,8 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::grammar_cuts::{after_name, cut_after, cut_chain};
-use super::{bare_balance, Walker, OPAQUE};
+use super::{bare_balance, Walker};
+use crate::arg::OPAQUE;
 use crate::launch;
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg};
