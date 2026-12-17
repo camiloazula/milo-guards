@@ -1,6 +1,7 @@
 //! The driver of the walk: how a line is split into units, parsed with the
 //! grammar of its shell and walked node by node.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use milo_guards_core::reasons::{TAKES_TOO_LONG, TOO_LONG, UNSEEN_SCRIPT};
@@ -533,44 +534,8 @@ fn parse_reporting(
     } else {
         text
     };
-    // A grammar's scanner asks the host's C library whether a character past
-    // ASCII is a space or a letter, and the libraries disagree. So the
-    // grammar is handed none of them (see [`crate::words::host_char_classes`]). Each
-    // is written as ASCII or as a letter of the same length. A text that
-    // holds one where a scanner asks is `unknown`. So is one that holds an
-    // ASCII control some library classes as a space (U+001C to U+001F). The
-    // walk reads the text as written.
-    let hosted;
-    let posix = *language == tree_sitter_bash::LANGUAGE.into();
-    let text = if text.is_ascii()
-        && !(posix && crate::words::host_char_classes::holds_control_blank(text))
-    {
-        text
-    } else if posix {
-        hosted = match crate::words::host_char_classes::posix_varies(text) {
-            crate::words::host_char_classes::Varies::No => {
-                crate::words::host_char_classes::posix_stand_in(text)
-            }
-            crate::words::host_char_classes::Varies::Unknown => {
-                split.problem(Rule::Unknown, crate::words::host_char_classes::VARIES, None);
-                crate::words::host_char_classes::posix_stand_in(text)
-            }
-            // A text the grammar would read as another is never safe. But
-            // what the line does beside the here-document is still found, so
-            // it is read all the same. A blank is read as a space where it may
-            // end the delimiter, so the lines after the document are code.
-            crate::words::host_char_classes::Varies::Unreadable => {
-                split.problem(Rule::Unreadable, "cannot be read in full", None);
-                crate::words::host_char_classes::posix_stand_in_spaced(text)
-            }
-        };
-        hosted.as_ref()
-    } else if *language == tree_sitter_powershell::LANGUAGE.into() {
-        hosted = crate::words::host_char_classes::powershell_stand_in(text);
-        hosted.as_ref()
-    } else {
-        text
-    };
+    let hosted = host_safe_text(split, text, language);
+    let text = hosted.as_ref();
     let bytes = text.as_bytes();
     // The budgets are the line's, shared by every script and piece of code
     // in it, so a line that starts many cannot spend them many times over.
@@ -639,6 +604,48 @@ fn parse_reporting(
     } else {
         split.problem(Rule::Unreadable, "cannot be read", None);
         None
+    }
+}
+
+/// The text a grammar is handed for `text`, with no character the host's C
+/// library may class one way on one system and another way on the next.
+fn host_safe_text<'a>(
+    split: &mut Split,
+    text: &'a str,
+    language: &tree_sitter::Language,
+) -> Cow<'a, str> {
+    // A grammar's scanner asks the host's C library whether a character past
+    // ASCII is a space or a letter, and the libraries disagree. So the
+    // grammar is handed none of them (see [`crate::words::host_char_classes`]). Each
+    // is written as ASCII or as a letter of the same length. A text that
+    // holds one where a scanner asks is `unknown`. So is one that holds an
+    // ASCII control some library classes as a space (U+001C to U+001F). The
+    // walk reads the text as written.
+    let posix = *language == tree_sitter_bash::LANGUAGE.into();
+    if text.is_ascii() && !(posix && crate::words::host_char_classes::holds_control_blank(text)) {
+        Cow::Borrowed(text)
+    } else if posix {
+        match crate::words::host_char_classes::posix_varies(text) {
+            crate::words::host_char_classes::Varies::No => {
+                crate::words::host_char_classes::posix_stand_in(text)
+            }
+            crate::words::host_char_classes::Varies::Unknown => {
+                split.problem(Rule::Unknown, crate::words::host_char_classes::VARIES, None);
+                crate::words::host_char_classes::posix_stand_in(text)
+            }
+            // A text the grammar would read as another is never safe. But
+            // what the line does beside the here-document is still found, so
+            // it is read all the same. A blank is read as a space where it may
+            // end the delimiter, so the lines after the document are code.
+            crate::words::host_char_classes::Varies::Unreadable => {
+                split.problem(Rule::Unreadable, "cannot be read in full", None);
+                crate::words::host_char_classes::posix_stand_in_spaced(text)
+            }
+        }
+    } else if *language == tree_sitter_powershell::LANGUAGE.into() {
+        crate::words::host_char_classes::powershell_stand_in(text)
+    } else {
+        Cow::Borrowed(text)
     }
 }
 

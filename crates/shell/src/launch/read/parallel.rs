@@ -827,79 +827,14 @@ fn read_options(args: &[Arg]) -> Option<Options> {
             break;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            let name = long_name(name)?;
-            if LONG_UNREAD.contains(&name) {
-                return None;
-            }
-            options.grouping |= LONG_GROUPING.contains(&name);
-            options.quote |= name == "quote";
-            // As `--semaphore` does, these start semaphore mode, and so does
-            // `--fg` without `--tmux`.
-            options.semaphore |= SEMAPHORE.contains(&name);
+            let name = read_long_option(&mut options, args, &mut at, long)?;
             fg |= name == "fg";
             tmux |= name == "tmux";
-            options.files += usize::from(name == "arg-file");
-            // `--replace` alone is `{}`; its own string only follows `=`.
-            if name == "replace" {
-                options.replace = replacement(value.unwrap_or("{}"))?;
-            }
-            if value.is_none() && LONG_VALUES.contains(&name) {
-                at += 1;
-                args.get(at)?;
-            }
-            if name == "trim" {
-                let sides = value.map_or_else(|| args.get(at)?.known(), Some)?;
-                if !sides.chars().all(|side| "nlr".contains(side)) {
-                    return None;
-                }
-                options.trim = sides.to_string();
-            }
             at += 1;
             continue;
         }
         if text.len() > 1 && text.starts_with('-') {
-            let bundle = &text[1..];
-            for (index, letter) in bundle.char_indices() {
-                let rest = &bundle[index + letter.len_utf8()..];
-                if SHORT_VALUES.contains(letter) {
-                    let value = if rest.is_empty() {
-                        at += 1;
-                        args.get(at)?.clone()
-                    } else {
-                        Arg::Known(rest.to_string())
-                    };
-                    match letter {
-                        'I' => options.replace = replacement(value.known()?)?,
-                        'a' => options.files += 1,
-                        'n' | 'N' | 'L' => options.grouping = true,
-                        _ => {}
-                    }
-                    break;
-                }
-                if !SHORT_FLAGS.contains(letter) {
-                    return None;
-                }
-                match letter {
-                    'q' => options.quote = true,
-                    'X' | 'm' => options.grouping = true,
-                    // `-l` and `-i` take what follows them in the bundle.
-                    'l' => {
-                        options.grouping = true;
-                        break;
-                    }
-                    'i' => {
-                        if !rest.is_empty() {
-                            options.replace = replacement(rest)?;
-                        }
-                        break;
-                    }
-                    'e' => break,
-                    _ => {}
-                }
-            }
+            read_short_bundle(&mut options, args, &mut at, &text[1..])?;
             at += 1;
             continue;
         }
@@ -908,6 +843,96 @@ fn read_options(args: &[Arg]) -> Option<Options> {
     }
     options.semaphore |= fg && !tmux;
     Some(options)
+}
+
+/// Read the long option `long` (its text after `--`) at `at` into
+/// `options`, moving `at` past a value it takes as the next word. Gives the
+/// option's full name, or `None` for one `read_options` refuses.
+fn read_long_option(
+    options: &mut Options,
+    args: &[Arg],
+    at: &mut usize,
+    long: &str,
+) -> Option<&'static str> {
+    let (name, value) = long
+        .split_once('=')
+        .map_or((long, None), |(name, value)| (name, Some(value)));
+    let name = long_name(name)?;
+    if LONG_UNREAD.contains(&name) {
+        return None;
+    }
+    options.grouping |= LONG_GROUPING.contains(&name);
+    options.quote |= name == "quote";
+    // As `--semaphore` does, these start semaphore mode, and so does
+    // `--fg` without `--tmux`.
+    options.semaphore |= SEMAPHORE.contains(&name);
+    options.files += usize::from(name == "arg-file");
+    // `--replace` alone is `{}`; its own string only follows `=`.
+    if name == "replace" {
+        options.replace = replacement(value.unwrap_or("{}"))?;
+    }
+    if value.is_none() && LONG_VALUES.contains(&name) {
+        *at += 1;
+        args.get(*at)?;
+    }
+    if name == "trim" {
+        let sides = value.map_or_else(|| args.get(*at)?.known(), Some)?;
+        if !sides.chars().all(|side| "nlr".contains(side)) {
+            return None;
+        }
+        options.trim = sides.to_string();
+    }
+    Some(name)
+}
+
+/// Read the bundle of short letters `bundle` (its text after `-`) at `at`
+/// into `options`, moving `at` past a value a letter takes as the next
+/// word. `None` for a letter `read_options` refuses.
+fn read_short_bundle(
+    options: &mut Options,
+    args: &[Arg],
+    at: &mut usize,
+    bundle: &str,
+) -> Option<()> {
+    for (index, letter) in bundle.char_indices() {
+        let rest = &bundle[index + letter.len_utf8()..];
+        if SHORT_VALUES.contains(letter) {
+            let value = if rest.is_empty() {
+                *at += 1;
+                args.get(*at)?.clone()
+            } else {
+                Arg::Known(rest.to_string())
+            };
+            match letter {
+                'I' => options.replace = replacement(value.known()?)?,
+                'a' => options.files += 1,
+                'n' | 'N' | 'L' => options.grouping = true,
+                _ => {}
+            }
+            break;
+        }
+        if !SHORT_FLAGS.contains(letter) {
+            return None;
+        }
+        match letter {
+            'q' => options.quote = true,
+            'X' | 'm' => options.grouping = true,
+            // `-l` and `-i` take what follows them in the bundle.
+            'l' => {
+                options.grouping = true;
+                break;
+            }
+            'i' => {
+                if !rest.is_empty() {
+                    options.replace = replacement(rest)?;
+                }
+                break;
+            }
+            'e' => break,
+            _ => {}
+        }
+    }
+    Some(())
 }
 
 /// The long option `name` stands for: its own name, or the one it is an

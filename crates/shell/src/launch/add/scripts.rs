@@ -16,7 +16,7 @@ use crate::launch::read::interpreters::{is_shell, trap_inherited, ShellFamily};
 use crate::launch::read::option_readers::runs_users_shell;
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{Arg, ReadingShell, Reads, Split, Unit};
+use crate::unit::{Arg, Hidden, ReadingShell, Reads, Split, Unit};
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
 
@@ -290,31 +290,13 @@ pub(super) fn add_script(
         elsewhere,
         depth,
     } = launching;
-    // A shell started with the option on (`bash -O dotglob -c`,
-    // `zsh -o globdots -c`) runs its script with it on.
-    let is_posix_shell = is_shell(key) && shell == Shell::Posix;
-    let starts_hidden = is_posix_shell && dotglob::starts_with(&unit.args);
-    // And `zsh -o extendedglob -c` with zsh's extended patterns.
-    let starts_extended =
-        is_posix_shell && extended_glob::starts_with(extended_glob::EXTENDED_GLOB, &unit.args);
-    // And `zsh -o autocd -c` with a command of one word run as a
-    // `cd` to it.
-    let starts_autocd =
-        is_posix_shell && extended_glob::starts_with(extended_glob::AUTO_CD, &unit.args);
+    let starts = StartOptions::of(&unit, key, shell);
     let stage = unit.stage;
     // A shell handed a file or a pipe on its input hands it on
     // to what its script runs (`cmd /c python < x.py`).
     let hands_input = key != "trap" && fed(&unit);
     let inherited = key == "trap" && trap_inherited(&unit.args);
-    // A script `xargs` or `parallel` hands to a shell runs once
-    // for each item it reads, as a loop body runs: its `$1` and
-    // `$@` are a different value each time, only known when it
-    // runs.
-    let per_item = key == "parallel"
-        || unit
-            .wrappers
-            .iter()
-            .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"));
+    let per_item = runs_per_item(&unit, key);
     let posix = unit.shell == Shell::Posix;
     let shell_at = split.output.units.len();
     split.push(unit);
@@ -326,17 +308,17 @@ pub(super) fn add_script(
             // they are a stage of a pipeline, which can turn the option on but
             // not off. A `GLOBIGNORE` in front of any is in its environment.
             let outer = split.options.hidden_snapshot();
-            if starts_hidden || split.options.scoped_hidden() {
+            if starts.hidden || split.options.scoped_hidden() {
                 split.options.hide_for_script();
             }
-            if starts_extended {
+            if starts.extended {
                 split.options.extend_glob();
             }
             // `autocd` too, which an `eval`, a `trap` or an
             // alias turns on for the line, as each runs in
             // this shell.
             let outer_autocd = split.options.autocd.on;
-            if starts_autocd {
+            if starts.autocd {
                 split.options.turn_autocd_on();
             }
             // A `trap`'s script runs later: when the line ends,
@@ -396,17 +378,71 @@ pub(super) fn add_script(
                 }
                 split.end_later(began, inherited);
             }
-            if !matches!(key, "eval" | "trap" | "alias") {
-                split.options.autocd.on = outer_autocd;
-            }
-            if !matches!(key, "eval" | "trap") {
-                split.options.restore_hidden(outer);
-            } else if stage.is_some() {
-                split
-                    .options
-                    .restore_hidden(outer.or(split.options.hidden_snapshot()));
-            }
+            restore_script_options(split, key, outer, outer_autocd, stage.is_some());
         }
         other => unread_script(split, &other),
+    }
+}
+
+/// The shell options a shell started with them on turns on for its script.
+#[derive(Clone, Copy)]
+struct StartOptions {
+    /// `bash -O dotglob -c`, `zsh -o globdots -c`: names that start with a
+    /// dot match.
+    hidden: bool,
+    /// `zsh -o extendedglob -c`: zsh's extended patterns.
+    extended: bool,
+    /// `zsh -o autocd -c`: a command of one word runs as a `cd` to it.
+    autocd: bool,
+}
+
+impl StartOptions {
+    /// The options `unit`, the program `key`, starts its `shell` script with.
+    fn of(unit: &Unit, key: &str, shell: Shell) -> Self {
+        let is_posix_shell = is_shell(key) && shell == Shell::Posix;
+        Self {
+            hidden: is_posix_shell && dotglob::starts_with(&unit.args),
+            extended: is_posix_shell
+                && extended_glob::starts_with(extended_glob::EXTENDED_GLOB, &unit.args),
+            autocd: is_posix_shell
+                && extended_glob::starts_with(extended_glob::AUTO_CD, &unit.args),
+        }
+    }
+}
+
+/// Whether the script `unit` hands on runs once for each item it reads.
+///
+/// A script `xargs` or `parallel` hands to a shell runs as a loop body
+/// runs: its `$1` and `$@` are a different value each time, only known when
+/// it runs.
+fn runs_per_item(unit: &Unit, key: &str) -> bool {
+    key == "parallel"
+        || unit
+            .wrappers
+            .iter()
+            .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"))
+}
+
+/// Put back the shell options a script of `key` changed, once it is read.
+///
+/// A script in a process of its own sets them for itself. `eval` and
+/// `trap` run in this shell, or in a subshell when `in_pipeline`, which can
+/// turn an option on but not off.
+fn restore_script_options(
+    split: &mut Split,
+    key: &str,
+    outer: Hidden,
+    outer_autocd: bool,
+    in_pipeline: bool,
+) {
+    if !matches!(key, "eval" | "trap" | "alias") {
+        split.options.autocd.on = outer_autocd;
+    }
+    if !matches!(key, "eval" | "trap") {
+        split.options.restore_hidden(outer);
+    } else if in_pipeline {
+        split
+            .options
+            .restore_hidden(outer.or(split.options.hidden_snapshot()));
     }
 }

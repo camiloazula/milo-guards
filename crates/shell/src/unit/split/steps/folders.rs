@@ -148,22 +148,42 @@ impl Split {
             return None;
         }
         self.powershell.stack_steps += 1;
-        let certain = self.depth.branches == self.depth.always_taken
-            && self.depth.repeats == 0
-            && self.depth.bodies == 0
-            && unit.wrappers.is_empty()
-            && !piped
-            && crate::powershell::location_binds(&unit.args, &key);
-        if !certain {
+        if !self.location_step_is_certain(unit, &key, piped) {
             self.powershell.stacks.lost = true;
             if key == "set-location" {
                 self.powershell.stacks.default = Stack::Unknown;
             }
             return None;
         }
-        // The stack it names, in lower case; `None` when that is only known
-        // when it runs (`-StackName $s`, or no value at all).
-        let name = if named {
+        let name = self.stack_name(&params, named);
+        match key.as_str() {
+            "set-location" => {
+                self.powershell.stacks.default = name.map_or(Stack::Unknown, Stack::Named);
+                None
+            }
+            "push-location" => {
+                self.push_location(name);
+                None
+            }
+            _ => self.pop_location(name),
+        }
+    }
+
+    /// Whether a location step surely runs once, here, with its own words:
+    /// on a path always taken, outside loops and bodies, not wrapped or piped.
+    fn location_step_is_certain(&self, unit: &Unit, key: &str, piped: bool) -> bool {
+        self.depth.branches == self.depth.always_taken
+            && self.depth.repeats == 0
+            && self.depth.bodies == 0
+            && unit.wrappers.is_empty()
+            && !piped
+            && crate::powershell::location_binds(&unit.args, key)
+    }
+
+    /// The stack a location step names, in lower case; `None` when that is
+    /// only known when it runs (`-StackName $s`, or no value at all).
+    fn stack_name(&self, params: &crate::powershell::Params<'_>, named: bool) -> Option<String> {
+        if named {
             match params.values(&["stackname"]).first() {
                 Some(Arg::Known(name)) => Some(name.to_ascii_lowercase()),
                 _ => None,
@@ -174,59 +194,58 @@ impl Split {
                 Stack::Named(name) => Some(name.clone()),
                 Stack::Unknown => None,
             }
-        };
-        match key.as_str() {
-            "set-location" => {
-                self.powershell.stacks.default = name.map_or(Stack::Unknown, Stack::Named);
-                None
-            }
-            "push-location" => {
-                let Some(name) = name else {
-                    self.powershell.stacks.lost = true;
-                    return None;
-                };
-                let saved = Saved {
-                    dir: self.locations.dir.clone(),
-                    dir_code: self.locations.dir_holds_code,
-                    elsewhere: self.locations.elsewhere.clone(),
-                    stayed: self.locations.stayed.clone(),
-                };
-                match self
-                    .powershell
-                    .stacks
-                    .stacks
-                    .iter_mut()
-                    .find(|(n, _)| *n == name)
-                {
-                    Some((_, stack)) => stack.push(saved),
-                    None => self.powershell.stacks.stacks.push((name, vec![saved])),
-                }
-                None
-            }
-            _ => {
-                let Some(name) = name else {
-                    self.powershell.stacks.lost = true;
-                    return None;
-                };
-                if self.powershell.stacks.lost {
-                    return None;
-                }
-                let stack = self
-                    .powershell
-                    .stacks
-                    .stacks
-                    .iter_mut()
-                    .find(|(n, _)| *n == name)
-                    .map(|(_, stack)| stack);
-                // A stack the line did not fill holds what the session saved
-                // before it: from here on no stack can be read.
-                let saved = stack.and_then(Vec::pop);
-                if saved.is_none() {
-                    self.powershell.stacks.lost = true;
-                }
-                saved
-            }
         }
+    }
+
+    /// Save where the line is on the stack `name` (`Push-Location`); an
+    /// unknown name leaves every stack unknown.
+    fn push_location(&mut self, name: Option<String>) {
+        let Some(name) = name else {
+            self.powershell.stacks.lost = true;
+            return;
+        };
+        let saved = Saved {
+            dir: self.locations.dir.clone(),
+            dir_code: self.locations.dir_holds_code,
+            elsewhere: self.locations.elsewhere.clone(),
+            stayed: self.locations.stayed.clone(),
+        };
+        match self
+            .powershell
+            .stacks
+            .stacks
+            .iter_mut()
+            .find(|(n, _)| *n == name)
+        {
+            Some((_, stack)) => stack.push(saved),
+            None => self.powershell.stacks.stacks.push((name, vec![saved])),
+        }
+    }
+
+    /// Take the last folder saved on the stack `name` (`Pop-Location`), or
+    /// `None` when no stack can be read.
+    fn pop_location(&mut self, name: Option<String>) -> Option<Saved> {
+        let Some(name) = name else {
+            self.powershell.stacks.lost = true;
+            return None;
+        };
+        if self.powershell.stacks.lost {
+            return None;
+        }
+        let stack = self
+            .powershell
+            .stacks
+            .stacks
+            .iter_mut()
+            .find(|(n, _)| *n == name)
+            .map(|(_, stack)| stack);
+        // A stack the line did not fill holds what the session saved
+        // before it: from here on no stack can be read.
+        let saved = stack.and_then(Vec::pop);
+        if saved.is_none() {
+            self.powershell.stacks.lost = true;
+        }
+        saved
     }
 
     /// Where a `cd` to `target` takes the line from `from`.

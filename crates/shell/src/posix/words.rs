@@ -553,31 +553,7 @@ impl Walker<'_> {
     fn plain_arg(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         match node.kind() {
-            node_kinds::WORD | node_kinds::NUMBER => {
-                // `~+` is `$PWD`, and read as `$PWD` is (see `variable`).
-                if let Some(rest) = source
-                    .strip_prefix("~+")
-                    .filter(|rest| rest.is_empty() || rest.starts_with('/'))
-                {
-                    let rest = unescape(rest);
-                    return match self.variable("$PWD") {
-                        Arg::Known(pwd) => Arg::Known(format!("{pwd}{rest}")),
-                        _ if rest.is_empty() => Arg::Unknown(source.to_string()),
-                        _ => Arg::Template {
-                            text: format!("{OPAQUE}{rest}"),
-                            source: source.into(),
-                            runs: false,
-                        },
-                    };
-                }
-                let value = unescape(source);
-                // `~` is `$HOME`: once the line sets `HOME`, it is unknown.
-                if value.starts_with('~') && self.split.variables.reassigned("HOME") {
-                    Arg::Unknown(source.to_string())
-                } else {
-                    Arg::Known(value)
-                }
-            }
+            node_kinds::WORD | node_kinds::NUMBER => self.plain_word(source),
             node_kinds::RAW_STRING => Arg::Known(
                 source
                     .strip_prefix('\'')
@@ -589,73 +565,104 @@ impl Walker<'_> {
             // `'rm -rf '"$d"`: known text and expansions side by side. A
             // value only when every part is; otherwise a template, which a
             // script can still be read from.
-            node_kinds::CONCATENATION => {
-                let mut value = String::new();
-                let mut template = String::new();
-                let mut partial = false;
-                let mut runs = false;
-                let mut cursor = node.walk();
-                for part in node.children(&mut cursor) {
-                    // The grammar leaves a `$$` out of the named parts when
-                    // dashes come before it (`-$$`, `kill -- -$$`): the
-                    // shell's own process id, which `kill` reads as its own
-                    // process group. After other text (`/tmp/x$$`) it only
-                    // names a file, and is left as it was read.
-                    if !part.is_named() {
-                        if unit::text(&part, self.source) == "$$"
-                            && !value.is_empty()
-                            && value.bytes().all(|b| b == b'-')
-                        {
-                            partial = true;
-                            template.push_str("$$");
-                        }
-                        continue;
-                    }
-                    match self.arg(part) {
-                        Arg::Known(text) => {
-                            value.push_str(&text);
-                            template.push_str(&text);
-                        }
-                        Arg::Template {
-                            text, runs: hole, ..
-                        } => {
-                            partial = true;
-                            runs |= hole;
-                            template.push_str(&text);
-                        }
-                        Arg::Unknown(_) | Arg::Input | Arg::Null
-                            if matches!(
-                                part.kind(),
-                                node_kinds::SIMPLE_EXPANSION
-                                    | node_kinds::EXPANSION
-                                    | node_kinds::COMMAND_SUBSTITUTION
-                            ) =>
-                        {
-                            partial = true;
-                            runs |= runs_command(part);
-                            template.push_str(OPAQUE);
-                        }
-                        Arg::Unknown(_) | Arg::Input | Arg::Null => {
-                            return Arg::Unknown(source.to_string())
-                        }
-                    }
-                }
-                if partial {
-                    Arg::Template {
-                        text: template,
-                        source: source.into(),
-                        runs,
-                    }
-                } else {
-                    Arg::Known(value)
-                }
-            }
+            node_kinds::CONCATENATION => self.concatenation(node, source),
             node_kinds::SIMPLE_EXPANSION | node_kinds::EXPANSION => self.variable(source),
             node_kinds::COMMAND_NAME => match node.named_child(0) {
                 Some(child) => self.arg(child),
                 None => Arg::Unknown(source.to_string()),
             },
             _ => Arg::Unknown(source.to_string()),
+        }
+    }
+
+    /// A word or number as written: `~+` read as `$PWD`, and `~` as `$HOME`.
+    fn plain_word(&self, source: &str) -> Arg {
+        // `~+` is `$PWD`, and read as `$PWD` is (see `variable`).
+        if let Some(rest) = source
+            .strip_prefix("~+")
+            .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+        {
+            let rest = unescape(rest);
+            return match self.variable("$PWD") {
+                Arg::Known(pwd) => Arg::Known(format!("{pwd}{rest}")),
+                _ if rest.is_empty() => Arg::Unknown(source.to_string()),
+                _ => Arg::Template {
+                    text: format!("{OPAQUE}{rest}"),
+                    source: source.into(),
+                    runs: false,
+                },
+            };
+        }
+        let value = unescape(source);
+        // `~` is `$HOME`: once the line sets `HOME`, it is unknown.
+        if value.starts_with('~') && self.split.variables.reassigned("HOME") {
+            Arg::Unknown(source.to_string())
+        } else {
+            Arg::Known(value)
+        }
+    }
+
+    /// A concatenation: known text and expansions side by side, as in
+    /// `'rm -rf '"$d"`.
+    fn concatenation(&self, node: Node<'_>, source: &str) -> Arg {
+        let mut value = String::new();
+        let mut template = String::new();
+        let mut partial = false;
+        let mut runs = false;
+        let mut cursor = node.walk();
+        for part in node.children(&mut cursor) {
+            // The grammar leaves a `$$` out of the named parts when
+            // dashes come before it (`-$$`, `kill -- -$$`): the
+            // shell's own process id, which `kill` reads as its own
+            // process group. After other text (`/tmp/x$$`) it only
+            // names a file, and is left as it was read.
+            if !part.is_named() {
+                if unit::text(&part, self.source) == "$$"
+                    && !value.is_empty()
+                    && value.bytes().all(|b| b == b'-')
+                {
+                    partial = true;
+                    template.push_str("$$");
+                }
+                continue;
+            }
+            match self.arg(part) {
+                Arg::Known(text) => {
+                    value.push_str(&text);
+                    template.push_str(&text);
+                }
+                Arg::Template {
+                    text, runs: hole, ..
+                } => {
+                    partial = true;
+                    runs |= hole;
+                    template.push_str(&text);
+                }
+                Arg::Unknown(_) | Arg::Input | Arg::Null
+                    if matches!(
+                        part.kind(),
+                        node_kinds::SIMPLE_EXPANSION
+                            | node_kinds::EXPANSION
+                            | node_kinds::COMMAND_SUBSTITUTION
+                    ) =>
+                {
+                    partial = true;
+                    runs |= runs_command(part);
+                    template.push_str(OPAQUE);
+                }
+                Arg::Unknown(_) | Arg::Input | Arg::Null => {
+                    return Arg::Unknown(source.to_string())
+                }
+            }
+        }
+        if partial {
+            Arg::Template {
+                text: template,
+                source: source.into(),
+                runs,
+            }
+        } else {
+            Arg::Known(value)
         }
     }
 
