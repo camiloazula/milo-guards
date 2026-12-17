@@ -23,9 +23,11 @@ pub(crate) fn dependencies(justfile: &str, recipe: &str) -> Result<Vec<String>, 
         .ok_or_else(|| format!("the justfile has no recipe `{recipe}`"))
 }
 
-/// Keys that skip or forgive a job, a step or a system, or change how or
-/// where a step runs: a held job runs what it shows, so these are refused in
-/// it. None of the held jobs uses one.
+/// Keys that skip or forgive a job, a step or a system, or change how or where
+/// a step runs.
+///
+/// A held job runs what it shows, so these are refused in it. None of the held
+/// jobs uses one.
 pub(crate) const REFUSED: [&str; 7] = [
     "if",
     "continue-on-error",
@@ -191,9 +193,11 @@ pub(crate) fn parse(workflow: &str, name: &str, failure_step: bool) -> Result<Ve
     let refuse = |line: &str, why: &str| Err(format!("job `{name}`, `{}`: {why}", line.trim()));
     let mut entries: Vec<Entry> = Vec::new();
     let mut seen = HashSet::new();
-    // The open keys and list items, each with the column it starts at and
-    // whether it is a key with no value on its line, which a list may sit
-    // under at its own column (`steps:` then `- run:` below it, unindented).
+    // The open keys and list items, each with the column it starts at.
+    //
+    // Each also says whether it is a key with no value on its line. A list may
+    // sit under such a key at the key's own column: `steps:` then `- run:`
+    // below it, unindented.
     let mut stack: Vec<(usize, String, bool)> = Vec::new();
     let mut items: HashMap<Vec<String>, usize> = HashMap::new();
     // A key whose value is on its line: a deeper line is that value going

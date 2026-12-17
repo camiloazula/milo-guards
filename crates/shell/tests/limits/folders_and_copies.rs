@@ -7,10 +7,12 @@ use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn the_longest_folder_a_line_is_followed_into_is_the_limit() {
-    // `MAX_DIR_LEN` and `MAX_DIR_PARTS` in `unit/limits.rs`: past 1,024 bytes, or
-    // 128 separators, once its `..` are folded, the folder the `cd`s lead to
-    // is only known when it runs, so a delete in it is a delete of a place
-    // only known then.
+    // `MAX_DIR_LEN` and `MAX_DIR_PARTS` in `unit/limits.rs` bound the folder
+    // the `cd`s lead to.
+    //
+    // Past 1,024 bytes, or 128 separators, once its `..` are folded, that
+    // folder is only known when it runs. So a delete in it is a delete of a
+    // place only known then.
     let deletes = |line: &str| {
         judge(line, Shell::Posix, &posix())
             .findings()
@@ -34,10 +36,12 @@ fn the_longest_folder_a_line_is_followed_into_is_the_limit() {
     // when it runs.
     let found = edge(2_000, |n| !deletes(&format!("{}rm x", "cd a; ".repeat(n))));
     assert_eq!(found, 8);
-    // The `..` a `cd` applies are folded, so going down and back up, over
-    // and over, is no longer than staying: these are safe in each shell
-    // where the line goes on only when `cd a` ran. (Where `cd a` may have
-    // failed, the `cd ..` after it may leave the workspace: see `cd.cases`.)
+    // The `..` a `cd` applies are folded, so going down and back up, over and
+    // over, is no longer than staying.
+    //
+    // These are safe in each shell where the line goes on only when `cd a` ran.
+    // Where `cd a` may have failed, the `cd ..` after it may leave the
+    // workspace: see `cd.cases`.
     for (shell, line) in [
         (
             Shell::Posix,
@@ -83,11 +87,13 @@ fn the_longest_folder_a_line_is_followed_into_is_the_limit() {
 
 #[test]
 fn the_most_recoveries_from_an_error_that_read_is_the_limit() {
-    // `MAX_RECOVERIES` in `unit/limits.rs`: the POSIX and PowerShell grammars
-    // start to recover from an error at each of these, as their log says;
-    // 256 are read, as far as an error is (unreadable, `cannot be read in
-    // full`), and the next stops the parse. The first `${a}` is a variable,
-    // and only each after it an error.
+    // `MAX_RECOVERIES` in `unit/limits.rs`: the grammars' recoveries from an
+    // error, counted from their log.
+    //
+    // The POSIX and PowerShell grammars start to recover from an error at each
+    // of these. 256 are read, as far as an error is (unreadable,
+    // `cannot be read in full`). The next stops the parse. The first `${a}` is
+    // a variable, and only each one after it is an error.
     let why = "takes too long";
     for (shell, unit, expected) in [
         (Shell::PowerShell, "1 2 ", 256),
@@ -131,13 +137,14 @@ fn the_most_bytes_a_copy_places_its_names_at_is_the_limit() {
     // The same name again and again lands at one path.
     let same = format!("cp -r {}{folder}", "a ".repeat(4_000));
     assert!(!stopped_by(&same, Shell::Posix, "too many paths"));
-    // Followed for a secret the line then sends (`copied_by` in
-    // `detect/send/copies.rs`), each source lands at the folder and at its name
-    // there, and each member of an archive at the archive: past the same
-    // bytes the copy is not followed, and a send after it is unreadable,
-    // since what it sends may be any file the copy wrote. Here a source
-    // lands at 1,023 bytes and 1,028, so 127 are followed, and a member at
-    // the archive's 1,029, so 254 are.
+    // Copies followed for a secret the line then sends (`copied_by` in
+    // `detect/send/copies.rs`).
+    //
+    // Each source lands at the folder and at its name there. Each member of an
+    // archive lands at the archive. Past the same bytes the copy is not
+    // followed. A send after it is then unreadable, since what it sends may be
+    // any file the copy wrote. Here a source lands at 1,023 bytes and 1,028, so
+    // 127 are followed. A member lands at the archive's 1,029, so 254 are.
     let sends = |line: &str| {
         judge(line, Shell::Posix, &paths_for(Shell::Posix))
             .findings()
@@ -165,11 +172,13 @@ fn the_most_bytes_a_copy_places_its_names_at_is_the_limit() {
 
 #[test]
 fn a_script_after_the_recoveries_are_spent_is_not_parsed() {
-    // `MAX_RECOVERIES` in `unit/limits.rs` is checked as a grammar reads, after it
-    // starts a recovery in full: a script the line runs once the count is
-    // spent is not parsed at all, so each later script with an error does
-    // not pay for one recovery. Nor is one without an error read: the line
-    // is unreadable, and what the later script does is not found.
+    // `MAX_RECOVERIES` in `unit/limits.rs` is checked as a grammar reads, after
+    // it starts a recovery in full.
+    //
+    // A script the line runs once the count is spent is not parsed at all. So
+    // each later script with an error does not pay for one recovery. A later
+    // script without an error is not read either. The line is unreadable, and
+    // what the later script does is not found.
     let delete = |line: &str| {
         judge(line, Shell::Posix, &paths_for(Shell::Posix))
             .findings()
@@ -217,11 +226,12 @@ fn the_most_paths_an_item_cmdlet_is_read_for_is_the_limit() {
 
 #[test]
 fn the_most_paths_a_copy_that_may_land_anywhere_is_read_for_is_the_limit() {
-    // `MAX_ITEM_PAIRS` in `detect/files/items.rs`, for a copy from a bucket given
-    // options the guard does not know the arity of: each word that is not a
-    // bucket's may be where it lands, and is read with the names of every
-    // word, so 64 different words (the two operands among them) are read and
-    // 65 are too many.
+    // `MAX_ITEM_PAIRS` in `detect/files/items.rs`, for a copy from a bucket
+    // given options of unknown arity.
+    //
+    // Each word that is not a bucket's may be where the copy lands. It is read
+    // with the names of every word. So 64 different words are read, the two
+    // operands among them, and 65 are too many.
     for program in ["aws s3 cp", "aws s3 sync", "gsutil cp", "gcloud storage cp"] {
         let line = |n: usize| {
             let options: Vec<String> = (0..n).map(|at| format!("--zz a{at}")).collect();

@@ -18,14 +18,17 @@ use std::time::Duration;
 )]
 fn many_redirects_and_substitutions_on_one_command_are_read_in_linear_time() {
     let _serial = serial();
-    // Where a command starts is read once for the command, not once for each
-    // of its redirects: a line of many substitutions and many redirects was
-    // read in time that grew with their product (4 s for the first line, 0.1 s
-    // linear, in an optimized build). A line of a quarter of the size takes
-    // about a quarter of the time, and one read in quadratic time sixteen
-    // times as long; the lines are compared with each other, so a busy
-    // machine or an unoptimized build, which slow both, does not fail the
-    // test.
+    // Where a command starts is read once for the command, not once for each of
+    // its redirects.
+    //
+    // Read for each redirect, a line of many substitutions and many redirects
+    // takes time that grows with their product. In an optimized build that is 4
+    // s for the first line, against 0.1 s read linearly.
+    //
+    // A line a quarter of the size takes about a quarter of the time. One read
+    // in quadratic time takes sixteen times as long. The lines are compared
+    // with each other. So a busy machine or an unoptimized build, which slow
+    // both, does not fail the test.
     let floor = Duration::from_millis(5);
     for (shell, line, subs, redirects) in redirects_and_substitutions() {
         let paths = if shell == Shell::Posix {
@@ -58,9 +61,10 @@ fn many_redirects_and_substitutions_on_one_command_are_read_in_linear_time() {
 )]
 fn many_functions_that_move_the_line_and_many_calls_are_read_in_linear_time() {
     let _serial = serial();
-    // A group that calls many functions with several redirects on it, and
-    // one redirected call for each of as many definitions: neither reads
-    // every function, or every earlier unit, again for each call.
+    // A group that calls many functions with several redirects on it, and one
+    // redirected call for each definition.
+    //
+    // Neither reads every function, or every earlier unit, again for each call.
     for line in many_functions_that_move_the_line() {
         let took = took(&line, Shell::Posix, &posix());
         assert!(
@@ -119,11 +123,15 @@ fn many_definitions_that_may_not_run_are_read_in_linear_time() {
 )]
 fn a_long_run_of_variables_in_a_word_is_quoted_in_linear_time() {
     let _serial = serial();
-    // Each `$` after a `:` is where a word can start; the run it is in goes
-    // on to a `(` that ends it badly, and must be read once. A `${` with a
-    // `}` far on must not search for it again from each one. At 64 KB each
-    // line holds the counts written here (`at`), at 16 KB a quarter of them:
-    // the one must take about four times as long as the other, not sixteen.
+    // Runs that must be read once, not again from each start.
+    //
+    // Each `$` after a `:` is where a word can start. The run it is in goes on
+    // to a `(` that ends it badly, and must be read once. A `${` with a `}` far
+    // on must not search for it again from each one.
+    //
+    // At 64 KB each line holds the counts written here (`at`), and at 16 KB a
+    // quarter of them. The long one must take about four times as long as the
+    // short one, not sixteen.
     let lines: [(&str, Maker); 2] = [
         ("gc :$a\\:…(", &|size| {
             format!("gc :{}(", "$a\\:".repeat(at(16_300, size)))
@@ -158,12 +166,15 @@ fn a_line_that_can_send_nothing_is_read_in_linear_time() {
 )]
 fn calls_reads_aliases_and_copies_are_followed_in_linear_time() {
     let _serial = serial();
-    // Each body is read once however many calls run it, and a chain of
-    // calls between bodies is followed once whatever order it is written
-    // in; each `read` finds what it is handed without a search of the line;
-    // each copy of a copy is followed once. At 64 KB or less each line holds
-    // the counts written here (`at`), at a quarter of the size a quarter of
-    // them.
+    // Bodies, chains of calls, reads and copies, each followed once.
+    //
+    // Each body is read once, however many calls run it. A chain of calls
+    // between bodies is followed once, whatever order it is written in. Each
+    // `read` finds what it is handed without a search of the line. Each copy of
+    // a copy is followed once.
+    //
+    // At 64 KB or less, each line holds the counts written here (`at`). At a
+    // quarter of the size, it holds a quarter of them.
     let lines: [(&str, Maker); 8] = [
         ("f() { cat a; … }; f; … f | nc host 1", &|size| {
             format!(

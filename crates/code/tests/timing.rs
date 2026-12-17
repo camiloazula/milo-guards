@@ -1,8 +1,10 @@
-//! The raw scan of Ruby and of Perl, and the reason `refusal` gives, read a
-//! text of 256 KB in time linear in its length: a run of embedded documents
-//! that never end (`=begin` on every line) would take seconds if each
-//! `=begin` looked for its `=end` again. `just timing` runs this binary alone in an
-//! optimized build. Every test of the reader that reads the clock is here.
+//! The raw scan of Ruby and Perl, and the reason `refusal` gives, read 256 KB
+//! in linear time.
+//!
+//! A run of embedded documents that never end, `=begin` on every line, would
+//! take seconds if each `=begin` looked for its `=end` again. The `just timing`
+//! recipe runs this binary alone in an optimized build. Every test of the
+//! reader that reads the clock is here.
 //!
 //! The time is measured here: the crate keeps no clock.
 
@@ -101,17 +103,25 @@ fn perl_texts_that_stress_the_raw_scan_are_scanned_in_a_bound() {
     }
 }
 
-/// Code at the reader's length limit, the costliest shapes measured when the
-/// limit rose from 3 KiB to 16 KiB and then to 64 KiB (see "The length limit"
-/// in `docs/design/code.md`), is read and understood in a bound, each call on a
-/// thread of 1 MiB: a plain chain of calls (the slowest), a run of comment
-/// lines in a block, `await` read as a name between operators with a list's
-/// element every few units, Python the grammar reads two ways at once, a
-/// bracket nested to the most the scan lets through on the first line of
-/// many, a Ruby document opened on every line, and each shape with a real
-/// head and with a half of the code as plain lines before it. Each is read,
-/// or stopped by the budget, in time that grows with the code, not with its
-/// square: a quadratic read of 64 KiB takes minutes.
+/// Code at the reader's length limit is read and understood in a bound, each
+/// call on a thread of 1 MiB.
+///
+/// The shapes are the costliest measured when the limit rose from 3 KiB to 16
+/// KiB and then to 64 KiB. See "The length limit" in `docs/design/code.md`.
+/// They are:
+/// - a plain chain of calls, the slowest;
+/// - a run of comment lines in a block;
+/// - `await` read as a name between operators, with a list's element every few
+///   units;
+/// - Python the grammar reads two ways at once;
+/// - a bracket nested to the most the scan lets through, on the first line of
+///   many;
+/// - a Ruby document opened on every line.
+///
+/// Each shape is read with a real head, and with half of the code as plain
+/// lines before it. Each is read, or stopped by the budget, in time that grows
+/// with the code, not with its square. A quadratic read of 64 KiB takes
+/// minutes.
 #[test]
 #[cfg_attr(
     any(coverage, debug_assertions),
@@ -155,8 +165,10 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
             &nested,
         ),
         ("a document opened on every line", Ruby, "", "=begin\n"),
-        // Perl: the scanner walks the line back to ask for its column at a
-        // `=` (dense `=`s on one line and on many), reads a heredoc's body to
+        // Perl's costly reads.
+        //
+        // The scanner walks the line back to ask for its column at a `=`, with
+        // dense `=`s on one line and on many. It also reads a heredoc's body to
         // its end, and pod to its `=cut`.
         ("`=` in a call, on one line", Perl, "", "foo(1) = 3; "),
         ("`=` in a call, line after line", Perl, "", "foo(1) = 3;\n"),
@@ -229,13 +241,15 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
     }
 }
 
-/// How many times what a read of plain code of the same length takes a
-/// reading of a costly shape may take, and a margin for a short read: a
-/// machine's speed, and the load another gate puts on it, cancel out of it.
-/// The shapes below took ten to twenty times what plain code takes (a chain
-/// of calls named again from each link: 720 to 900 ms at the length limit,
-/// where plain code takes 35 to 70 ms); held by the budget they take about
-/// as long.
+/// How many times plain code's read time a costly shape may take, plus a margin
+/// for a short read.
+///
+/// As a ratio to plain code of the same length, a machine's speed and the load
+/// another gate puts on it cancel out. Unbounded, the shapes below take ten to
+/// twenty times what plain code takes. For example, a chain of calls named
+/// again from each link takes 720 to 900 ms at the length limit. Plain code
+/// takes 35 to 70 ms. Held by the budget, they take about as long as plain
+/// code.
 const TIMES_PLAIN: u32 = 5;
 const MARGIN: Duration = Duration::from_millis(50);
 
@@ -272,19 +286,24 @@ fn least_of_three(language: milo_guards_code::Language, code: &str) -> (Duration
     least
 }
 
-/// The costly shapes found at the length limit (`common::shapes`),
-/// at the limit, are read and understood in a few times what plain code of
-/// the same length takes, not in the time of a count that grows with the
-/// square of the code: a chain of calls with arguments, named again from
-/// each link past the depth the walk reads (720 to 900 ms), the same of a
-/// chain of plain calls, a name of half the code read thousands of times
-/// (each read a copy of it), and seven names of two strings among thousands
-/// of words (128 lists that each held every word), and a name set to a long
-/// value (0.45 of the code) read through member chains of 300 links on each
-/// line, which the bytes of each name worked out, counted as work, hold. The
+/// The costly shapes at the length limit (`common::shapes`) are read in a few
+/// times what plain code takes.
+///
+/// They are read and understood without the time of a count that grows with the
+/// square of the code. The shapes are:
+/// - a chain of calls with arguments, named again from each link past the depth
+///   the walk reads, 720 to 900 ms unbounded;
+/// - the same with a chain of plain calls;
+/// - a name of half the code read thousands of times, each read a copy of it;
+/// - seven names of two strings among thousands of words, 128 lists that each
+///   hold every word;
+/// - a name set to a long value, 0.45 of the code, read through member chains
+///   of 300 links on each line.
+///
+/// The last is held by counting the bytes of each name worked out as work. The
 /// counts that hold them are in `parse_budget.rs` and `argument_lists.rs`,
-/// which run in every build; this is the time they cost in the build a caller
-/// runs.
+/// which run in every build. This test is the time they cost in the build a
+/// caller runs.
 #[test]
 #[cfg_attr(
     any(coverage, debug_assertions),

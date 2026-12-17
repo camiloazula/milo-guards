@@ -8,9 +8,10 @@ fn code_parses_when_its_grammar_reads_it_with_no_error() {
     common::cases::check("parses");
 }
 
-/// A character past ASCII that a C library may read as a space or a blank,
-/// with ones whose low 16 bits are one (U+13000 for U+3000, U+10020 for a
-/// space, to Microsoft's library).
+/// A character past ASCII that a C library may read as a space or a blank.
+///
+/// It comes with ones whose low 16 bits are such a character to Microsoft's
+/// library: U+13000 for U+3000, and U+10020 for a space.
 const BLANKS: &[&str] = &[
     "\u{85}",
     "\u{a0}",
@@ -104,9 +105,12 @@ fn any_other_character_is_read_as_its_ascii_twin_is() {
     }
 }
 
-/// Where a character stands in each Ruby code below, whether the code is read
-/// when it is a space or a blank there, and whether it is read when it is
-/// any other character past ASCII (a letter, a digit, an emoji).
+/// Where a character stands in each Ruby code below, and whether the code is
+/// read.
+///
+/// Each row says whether the code is read when the character is a space or a
+/// blank. It also says whether it is read for any other character past ASCII,
+/// such as a letter, a digit or an emoji.
 const RUBY_PLACES: [(&str, bool, bool); 21] = [
     // Where the scanner asks of a space.
     ("x = %w[a{c}b]", false, true),
@@ -200,9 +204,12 @@ fn ruby_says_why_it_does_not_read_code() {
 #[test]
 fn ruby_where_the_scan_cannot_tell_the_grammar_s_reading_is_not_read() {
     use milo_guards_code::{refusal, Language::Ruby};
-    // A conditional's colon, a string key's, a literal that ends at its
-    // delimiter before an escape or a field, an `__END__` that is no end, a
-    // global's name, a controls some library reads as a space.
+    // The places a character stands in the Ruby code below.
+    //
+    // They are a conditional's colon, a string key's colon, and a literal that
+    // ends at its delimiter before an escape or a field. They are also an
+    // `__END__` that is no end, a global's name, and a control character some
+    // library reads as a space.
     for code in [
         "y = 1 ? 2 :\u{e9}!",
         "x = a ? b :c\u{e9}!",

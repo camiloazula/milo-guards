@@ -1,14 +1,20 @@
 //! bash reads no startup file and nothing of the environment it is started
-//! from. Under `-n` it would run none of them anyway, so the environment is
-//! shown on a bash given no text at all, with the flags it parses lines with
-//! but the no-exec ones: `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `PS4`,
-//! `PROMPT_COMMAND` and an exported function, each a canary that leaves a
-//! file if it runs, and none does, nor does a profile or `.bashrc` in its
-//! home. A profile is read only by a login shell and `.bashrc` only by an
-//! interactive one, and the tool starts neither (nor does this test, which
-//! could reach a terminal), so `--noprofile` and `--norc` are held by the
-//! arguments the room is given. It is one test, in a file of its own,
-//! because it sets the variables in its own process first.
+//! from.
+//!
+//! Under `-n` it would run none of them anyway. So the environment is shown on
+//! a bash given no text at all, with the flags it parses lines with but the
+//! no-exec ones. The variables are `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`,
+//! `PS4`, `PROMPT_COMMAND` and an exported function. Each is a canary that
+//! leaves a file if it runs, and none does. Neither does a profile or `.bashrc`
+//! in its home.
+//!
+//! A profile is read only by a login shell, and `.bashrc` only by an
+//! interactive one. The tool starts neither, and nor does this test, which
+//! could reach a terminal. So `--noprofile` and `--norc` are held by the
+//! arguments the room is given.
+//!
+//! It is one test, in a file of its own, because it sets the variables in its
+//! own process first.
 
 #![allow(
     clippy::disallowed_methods,

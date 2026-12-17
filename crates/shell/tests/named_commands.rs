@@ -1,11 +1,17 @@
-//! A program that runs a command the line names in a variable it sets (in
-//! front of it, with `env`, `export`, PowerShell's `$env:` or cmd's `set`),
-//! or in one of its options, runs that command besides what it does: the
-//! command is read as a line of the shell the program hands it to and
-//! judged by every rule (`GIT_SSH_COMMAND='…' git fetch`, `PAGER='…' git
-//! log`, `ssh -o ProxyCommand='…'`, `git rebase -x '…'`, `fd -x cmd`,
-//! `sort --compress-program=prog`). A value only known when it runs is a
-//! command only known when it runs.
+//! A program that runs a command the line names in a variable or option runs
+//! that command too.
+//!
+//! The variable is set in front of it, or with `env`, `export`, PowerShell's
+//! `$env:` or cmd's `set`. The command is read as a line of the shell the
+//! program hands it to, and judged by every rule. Examples:
+//! - `GIT_SSH_COMMAND='…' git fetch`
+//! - `PAGER='…' git log`
+//! - `ssh -o ProxyCommand='…'`
+//! - `git rebase -x '…'`
+//! - `fd -x cmd`
+//! - `sort --compress-program=prog`
+//!
+//! A value only known when it runs is a command only known when it runs.
 //!
 //! The lines and their answers are in `tests/cases/named_commands.cases`.
 
@@ -53,9 +59,10 @@ fn the_commands_variables_name_share_a_budget_of_readings() {
     assert!(too_many(&line(1_100)));
 }
 
-/// The value of an option attached with `=` to a word only known when it
-/// runs is shown as the next word shows it: without the quote that opened
-/// the word.
+/// An option's value, attached with `=` to a word only known when it runs, is
+/// shown as the next word shows it.
+///
+/// That is without the quote that opened the word.
 #[test]
 fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
     let target = |line: &str| {

@@ -1,12 +1,14 @@
-//! The promises each entry point keeps for any input, held in the gate: the
-//! fuzz targets' own checks (`tests/common/promises.rs`, which `tools/fuzz`
-//! includes), run on the text of every guard's case files changed at random
-//! by a seeded generator, a few hundred inputs for each target, so every
-//! change is held to them without a nightly Rust or a fuzzer. The fuzz
-//! targets follow coverage into the rarer branches (`just fuzz`, and the
-//! scheduled fuzz workflow); this follows none, and its count is small, so
-//! the gate stays quick. What it finds is a failing test, which names the
-//! target, the round and the input.
+//! The promises each entry point keeps for any input, held in the gate.
+//!
+//! The checks are the fuzz targets' own (`tests/common/promises.rs`, which
+//! `tools/fuzz` includes). They run on the text of every guard's case files,
+//! changed at random by a seeded generator. Each target gets a few hundred
+//! inputs. So every change is held to them without a nightly Rust or a fuzzer.
+//!
+//! The fuzz targets follow coverage into the rarer branches (`just fuzz`, and
+//! the scheduled fuzz workflow). This test follows none, and its count is
+//! small, so the gate stays quick. What it finds is a failing test, which names
+//! the target, the round and the input.
 
 #![cfg(all(
     feature = "shell",
@@ -34,10 +36,11 @@ const ROUNDS: usize = 300;
 
 use milo_guards_testkit::lcg::Lcg;
 
-/// Pieces of the syntax the guards read, put into a case's text at random:
-/// quotes, brackets and operators of the shells and of Python and
-/// JavaScript, escapes, the parts of a URL and of a path, a line break, a
-/// control character and characters outside ASCII.
+/// Pieces of the syntax the guards read, put into a case's text at random.
+///
+/// They are the quotes, brackets and operators of the shells and of Python and
+/// JavaScript. They are also escapes, the parts of a URL and of a path, a line
+/// break, a control character and characters outside ASCII.
 const PIECES: [&str; 48] = [
     "\"",
     "'",
@@ -89,9 +92,10 @@ const PIECES: [&str; 48] = [
     "require('fs')",
 ];
 
-/// `text` changed in one to six places at random: a piece put in, a
-/// character taken out or replaced, a few characters repeated, two swapped,
-/// or the text of another seed spliced in.
+/// The text `text` changed in one to six places at random.
+///
+/// Each change puts a piece in, takes a character out or replaces it, repeats a
+/// few characters, swaps two, or splices in the text of another seed.
 fn mutated(random: &mut Lcg, text: &str, other: &str) -> String {
     let mut chars: Vec<char> = text.chars().collect();
     for _ in 0..=random.next() % 6 {
@@ -212,9 +216,11 @@ fn every_case_file_gives_each_target_its_seeds() -> Result<(), String> {
 }
 
 /// Code that names a path of the Windows drives, on the machine that mounts
-/// them: the script guard judges it again on the paths as spelled (see
-/// `Paths::also_judged_on`), where the key is no key and the code is not
-/// read whole, so its answer holds every finding of its own work and more.
+/// them.
+///
+/// The script guard judges it again on the paths as spelled (see
+/// `Paths::also_judged_on`). There the key is no key, and the code is not read
+/// whole. So its answer holds every finding of its own work, and more.
 #[test]
 fn script_code_on_a_machine_that_mounts_drives_keeps_its_promises() {
     let mounts = 5;

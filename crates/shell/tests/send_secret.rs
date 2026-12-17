@@ -1,18 +1,24 @@
 //! `send_secret`: a key, a credential, an `.env` file or the environment sent
-//! off the machine. Uploads from a file, copies to another machine, a
-//! pipeline whose later stage sends what an earlier one read (after a
-//! here-document, inside another stage, in cmd and PowerShell), a write to a
-//! network connection, a substitution or a variable handed to a sender (a
-//! loop's, a `read`'s, a `source`'s), a function or an alias the line calls,
-//! a file the line wrote from a secret, the senders that name a file in their
-//! own syntax, and a folder that holds the home directory or the workspace.
-//! Reading a secret here, printing its name or hash, and sending a file that
-//! is not one, is safe; reading a key is `read_secret`
-//! (in `read_secret.rs`), never `send_secret`.
+//! off the machine.
 //!
-//! The lines and their answers are in `tests/cases/send_secret.cases`; here
-//! is the target of a finding. The time long lines take is in
-//! `tests/timing/`.
+//! The tests cover:
+//! - uploads from a file, and copies to another machine;
+//! - a pipeline whose later stage sends what an earlier one read: after a
+//!   here-document, inside another stage, in cmd and PowerShell;
+//! - a write to a network connection;
+//! - a substitution or a variable handed to a sender: a loop's, a `read`'s, a
+//!   `source`'s;
+//! - a function or an alias the line calls;
+//! - a file the line wrote from a secret;
+//! - the senders that name a file in their own syntax;
+//! - a folder that holds the home directory or the workspace.
+//!
+//! Reading a secret here, printing its name or hash, and sending a file that is
+//! not one, is safe. Reading a key is `read_secret` (in `read_secret.rs`),
+//! never `send_secret`.
+//!
+//! The lines and their answers are in `tests/cases/send_secret.cases`. Here is
+//! the target of a finding. The time long lines take is in `tests/timing/`.
 
 use crate::common;
 

@@ -1,12 +1,16 @@
 //! The shapes of code that cost most at the length limit, as the review of
-//! `MAX_LEN` found them, which the timing, the memory and the counts of the
-//! reader's tests read at the same lengths: a chain of calls named again
-//! from each link, a long name read thousands of times, and a call that
-//! starts a program with names of several strings among thousands of words,
-//! and a name set to a long value read through member chains on each line
-//! (held by counting the bytes of the names worked out),
-//! and many calls that start a program with names of two long strings, which
-//! the budget of argument lists holds.
+//! `MAX_LEN` found them.
+//!
+//! The timing, the memory and the counts of the reader's tests read them at the
+//! same lengths. They are:
+//! - a chain of calls named again from each link;
+//! - a long name read thousands of times;
+//! - a call that starts a program with names of several strings among thousands
+//!   of words;
+//! - a name set to a long value, read through member chains on each line, held
+//!   by counting the bytes of the names worked out;
+//! - many calls that start a program with names of two long strings, held by
+//!   the budget of argument lists.
 
 #![allow(dead_code, unreachable_pub)]
 
@@ -18,9 +22,9 @@ pub fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
-/// Seven names that are each set to two strings (the second `long` bytes
-/// longer), then a call that starts a program with all seven among its words
-/// and the name `b0` repeated to fill `size` bytes.
+/// Seven names each set to two strings, the second `long` bytes longer. Then a
+/// call that starts a program with all seven among its words, and `b0` repeated
+/// to fill `size` bytes.
 pub fn call(language: Language, long: usize, size: usize) -> String {
     let big = "x".repeat(long);
     let sets: String = (0..7)
@@ -68,10 +72,12 @@ pub fn call(language: Language, long: usize, size: usize) -> String {
     }
 }
 
-/// Four names that are each set to one of two long strings (a string of
-/// 3.8 KB built by doubling, and the same with a letter after it), then a call
-/// that starts a program with all four, repeated to fill `size` bytes: each
-/// call is 16 lists of 15 KB, and the shell guard judges every list.
+/// Four names each set to one of two long strings, then a call with all four,
+/// repeated to fill `size` bytes.
+///
+/// The strings are a string of 3.8 KB built by doubling, and the same with a
+/// letter after it. The call starts a program. Each call is 16 lists of 15 KB,
+/// and the shell guard judges every list.
 pub fn long_calls(language: Language, size: usize) -> String {
     let doubled: String = (1..=6)
         .map(|i| match language {
@@ -104,10 +110,12 @@ pub fn long_calls(language: Language, size: usize) -> String {
     }
 }
 
-/// Eight names that are each set to one of two short strings, then `calls`
-/// calls that start a program with all eight among their words (256 lists
-/// each), then `tail`: an act the reading must still find after the calls
-/// have spent the budget of the lists.
+/// Eight names each set to one of two short strings, then `calls` calls, then
+/// `tail`.
+///
+/// Each call starts a program with all eight among its words, which makes 256
+/// lists. The `tail` is an act the reading must still find after the calls
+/// spend the budget of the lists.
 pub fn two_way_calls(language: Language, calls: usize, tail: &str) -> String {
     let names = (0..8)
         .map(|i| format!("a{i}"))

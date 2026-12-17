@@ -10,16 +10,22 @@ use super::ruby::within_len;
 
 #[test]
 pub(super) fn perl_past_what_ts_parser_perl_s_scanner_holds_is_not_read() {
-    // ts-parser-perl's scanner keeps the quotes open at once in a state of
-    // 1 KB (43 of them: past them its stack of quotes keeps the outer ones
-    // and reads the closers of the rest as theirs), a queue of 8
-    // heredocs, and a heredoc's word as its length and its first 8
-    // characters. The scan counts what may push a quote, each `<<` and a
-    // word's length on the bytes alone: past its bounds the code is not read,
-    // before it is parsed, whatever the code around them; at them, it is
-    // parsed and read. The two quotes of a plain string are left out of the
-    // count (see `scan::perl`), so a string that holds a `)` stands for the
-    // ones that are counted.
+    // What ts-parser-perl's scanner holds, and how the scan keeps code within
+    // it.
+    //
+    // The scanner keeps a state of 1 KB. It holds:
+    // - the quotes open at once, 43 of them; past them its stack keeps the
+    //   outer ones and reads the closers of the rest as theirs;
+    // - a queue of 8 heredocs;
+    // - a heredoc's word, as its length and its first 8 characters.
+    //
+    // The scan counts, on the bytes alone, what may push a quote, each `<<`,
+    // and a word's length. Past its bounds, the code is not read, before it is
+    // parsed, whatever the code around them. At them, it is parsed and read.
+    //
+    // The two quotes of a plain string are left out of the count (see
+    // `scan::perl`). So a string that holds a `)` stands for the ones that are
+    // counted.
     let delete = "\nunlink('/home/me');\n";
     // Each `"` that is no plain string may push a quote: with the two of
     // `unlink('/home/me')` left out, up to 40 of them are held.
@@ -68,11 +74,13 @@ pub(super) fn perl_past_what_ts_parser_perl_s_scanner_holds_is_not_read() {
 
 #[test]
 pub(super) fn perl_that_holds_a_blank_the_libraries_class_differently_is_not_read() {
+    // A blank past ASCII is not read, and any other character past ASCII is.
+    //
     // The scanner asks the host's C library (`iswspace`) about the character
-    // after a sigil or an arrow in a string that interpolates, and the
-    // libraries disagree past ASCII, so the same string would be cut in two
-    // places on two hosts. The scan cannot tell a string from code, so a blank
-    // past ASCII anywhere is not read, and any other character past ASCII is.
+    // after a sigil or an arrow in a string that interpolates. The libraries
+    // disagree past ASCII. So the same string would be cut in two places on two
+    // hosts. The scan cannot tell a string from code, so it refuses such a
+    // blank anywhere.
     let delete = "\nunlink('/home/me');\n";
     for blank in [
         "\u{85}",

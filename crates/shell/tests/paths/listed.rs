@@ -178,9 +178,11 @@ fn git_reads_the_repository_at_the_working_directory_or_where_c_goes() {
                 "git diff -- src/lib.rs",
                 Some(&[ROOT, "/home/me/work/repo/src/lib.rs"]),
             ),
-            // A revision may be a path, and `REV:path` is from the root of
-            // the repository, which the line does not say: it is read from
-            // the working directory and from every workspace folder.
+            // A revision may be a path, and `REV:path` is from the root of the
+            // repository.
+            //
+            // The line does not say where that root is. So it is read from the
+            // working directory and from every workspace folder.
             (
                 "git show HEAD:a.rs",
                 Some(&[ROOT, "/home/me/work/repo/a.rs"]),
@@ -501,10 +503,12 @@ fn a_workspace_that_is_the_home_folder_lists_what_is_read_there() {
     );
 }
 
-/// The lines that mix shells' habits and the spellings of paths, and the
-/// effect of the lines the link test below reads, are in
-/// `tests/cases/paths.cases`; every case there, as everywhere, is held to
-/// agree with `effect` (see `common::path_disagreement`).
+/// More lines are in `tests/cases/paths.cases`.
+///
+/// They are lines that mix shells' habits and the spellings of paths, and the
+/// effect of the lines the link test below reads. Every case there, as
+/// everywhere, is held to agree with `effect` (see
+/// `common::path_disagreement`).
 #[test]
 fn every_case_holds() {
     common::cases::check("paths");

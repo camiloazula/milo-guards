@@ -1,15 +1,18 @@
-//! `read_secret`: a read of a key or a credential, through every program the
-//! guard knows opens a file, a `<` redirect, a listing piped into a reader,
-//! a folder read all the way down, and every spelling of the paths core
-//! knows hold one, in POSIX shells, on a Mac, in PowerShell and in cmd.
-//! Reading the repository's history, a startup file, `.env` or a file only
-//! known when the line runs is not a finding. A read of a key reads only and
-//! reaches beyond the workspace. Sending a secret off the machine is
+//! `read_secret`: a read of a key or a credential.
+//!
+//! It is found through every program the guard knows opens a file, a `<`
+//! redirect, a listing piped into a reader, and a folder read all the way down.
+//! It covers every spelling of the paths core knows hold one, in POSIX shells,
+//! on a Mac, in PowerShell and in cmd.
+//!
+//! These are not findings: reading the repository's history, a startup file,
+//! `.env`, or a file only known when the line runs. A read of a key reads only,
+//! and reaches beyond the workspace. Sending a secret off the machine is
 //! `send_secret`, in `send_secret.rs`.
 //!
-//! The lines and their answers are in `tests/cases/read_secret.cases`; here
-//! are the target a finding names, and the key below a folder only known when
-//! it runs that is many names long.
+//! The lines and their answers are in `tests/cases/read_secret.cases`. Here are
+//! the target a finding names, and a key below a long folder only known when it
+//! runs.
 
 use crate::common;
 
@@ -47,8 +50,10 @@ fn a_finding_names_its_argument() {
 }
 
 /// A key's file below a folder only known when it runs is read as one in the
-/// home directory however many names come before it, and a `cd` to a folder
-/// that long is no slower to read a name from.
+/// home directory.
+///
+/// That holds however many names come before it. A `cd` to a folder that long
+/// is no slower to read a name from.
 #[test]
 fn a_key_below_a_long_path_only_known_when_it_runs_is_read() {
     let paths = posix();

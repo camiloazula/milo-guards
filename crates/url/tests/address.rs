@@ -1,11 +1,14 @@
 //! An address the caller resolved a name to or connected to, judged by
-//! `judge_address` with `judge`'s tables and reading. The cases of what only
-//! an address meets (a port, brackets, a zone, a text that is not an
-//! address) are in `tests/cases/address.cases`; what stays here holds the
-//! two functions to one answer: every address that is the host of a URL in
-//! any case file, as the parser writes it and as the case wrote it, gets
-//! from `judge_address` the finding `judge` gives, so a case added to any
-//! file later is checked too.
+//! `judge_address`.
+//!
+//! It is judged with `judge`'s tables and reading. The cases of what only an
+//! address meets are in `tests/cases/address.cases`. Those are a port,
+//! brackets, a zone, and a text that is not an address.
+//!
+//! What stays here holds the two functions to one answer. Take every address
+//! that is the host of a URL in any case file, as the parser writes it and as
+//! the case wrote it. The function `judge_address` must give it the finding
+//! `judge` gives. So a case added to any file later is checked too.
 
 use crate::common;
 
@@ -22,9 +25,11 @@ fn every_case() {
     common::cases::check("address");
 }
 
-/// The address the host of `url` is, as the parser reads it and `judge`
-/// judges it, or `None` for a name, a URL with no host, and a URL `judge`
-/// does not read (empty, too long, with a control character inside).
+/// The address the host of `url` is, as the parser reads it and `judge` judges
+/// it.
+///
+/// It is `None` for a name, a URL with no host, and a URL `judge` does not
+/// read: empty, too long, or with a control character inside.
 fn address_of(url: &str) -> Option<Host<String>> {
     let text = url.trim_matches(AROUND);
     if text.is_empty() || text.len() > 8_192 || text.chars().any(char::is_control) {
@@ -133,10 +138,12 @@ fn every_address_a_url_case_spells_is_read_as_judge_reads_it() {
     assert!(checked > 150, "only {checked} spellings checked");
 }
 
-/// The URL whose host `address` is, when it has one that `judge` reads as
-/// an address: `http://ADDRESS/`, or `http://[ADDRESS]/` for an IPv6 address
-/// with no brackets, with its zone taken off (a zone is no part of a URL to
-/// the parser, and is not judged).
+/// The URL whose host `address` is, when it has one that `judge` reads as an
+/// address.
+///
+/// That is `http://ADDRESS/`, or `http://[ADDRESS]/` for an IPv6 address with
+/// no brackets. Its zone is taken off: a zone is no part of a URL to the
+/// parser, and is not judged.
 fn url_of(address: &str) -> Option<String> {
     let text = address.trim_matches(AROUND);
     let unzoned = match text.split_once('%') {
@@ -168,10 +175,12 @@ fn an_address_case_is_judged_as_the_host_of_a_url_with_it() {
                 if got == expected {
                     checked += 1;
                 } else if unread(&got) && case.url.contains(['/', '?', '#', '\\', '@', '%']) {
-                    // A text that holds what a URL holds around its host
-                    // (`127.0.0.1/8`, `user@127.0.0.1`), a zone that is not
-                    // read, or a zone on a public address is unreadable,
-                    // where a URL of it is read: the cautious side only.
+                    // Texts that are unreadable as an address, where a URL of
+                    // them is read: the cautious side only.
+                    //
+                    // They are a text that holds what a URL holds around its
+                    // host (`127.0.0.1/8`, `user@127.0.0.1`). They are also a
+                    // zone that is not read, and a zone on a public address.
                     refused += 1;
                 } else {
                     wrong.push(format!(
@@ -240,12 +249,15 @@ fn a_non_public_address_with_a_port_appended_is_never_safe() {
 }
 
 /// Whether one more group written after `address` can spell a public IPv4
-/// address inside it. `::808` carries `0.0.8.8`, which is not public, and
-/// `::ffff:808` carries `255.255.8.8`; a group more moves the last group up,
-/// and `::808:808` and `::ffff:808:808` both carry `8.8.8.8`. No connection
-/// is made to such an address, and what follows it is read as the parser
-/// reads it: a part of the address. They are left out of the test above so
-/// a case that names one does not fail it; `address.cases` pins `::808:808`.
+/// address inside it.
+///
+/// `::808` carries `0.0.8.8`, which is not public, and `::ffff:808` carries
+/// `255.255.8.8`. A group more moves the last group up. So `::808:808` and
+/// `::ffff:808:808` both carry `8.8.8.8`.
+///
+/// No connection is made to such an address. What follows it is read as the
+/// parser reads it: a part of the address. They are left out of the test above,
+/// so a case that names one does not fail it. `address.cases` pins `::808:808`.
 fn a_group_more_completes_an_address_inside(address: &str) -> bool {
     let Ok(Host::Ipv6(v6)) = Host::parse(&format!("[{address}]")) else {
         return false;

@@ -12,11 +12,15 @@ use milo_guards_shell::Shell;
 )]
 fn loops_and_function_bodies_that_run_again_elsewhere_are_read_in_linear_time() {
     let _serial = serial();
+    // A loop or function body with a `cd` is judged from a few folders, however
+    // deeply nested or called.
+    //
     // Each unit and redirect of a loop with a `cd`, or of a function body a
-    // `cd` comes after, is judged once more from a folder only known when it
-    // runs, and from the few folders the walk knows it runs from (where each
-    // call is made, where a loop's body ends), however many loops and bodies
-    // it is nested in and however many calls there are.
+    // `cd` comes after, is judged once more. It is judged from a folder only
+    // known when it runs. It is also judged from the few folders the walk knows
+    // it runs from: where each call is made, and where a loop's body ends. That
+    // holds however many loops and bodies it is nested in, and however many
+    // calls there are.
     let (shell, paths) = (Shell::Posix, posix());
     for (what, head, part) in [
         (
@@ -189,13 +193,17 @@ fn repeat_bodies_nested_to_the_length_of_the_line_are_read_in_linear_time() {
 )]
 fn machine_settings_given_many_patterns_names_or_options_are_read_in_linear_time() {
     let _serial = serial();
-    // Each unit pattern is tested against the units that protect the
-    // machine and the ones it needs, each name copied into a folder against
-    // the files SELinux reads (the folder placed once), each service folder
-    // named as `.` placed where it lands, and each option of a settings
-    // program read once: a line at the length limit of them is read in time
-    // that grows with its length. Each row is the shell, the part repeated,
-    // the head and the tail.
+    // System settings lines at the length limit are read in time that grows
+    // with their length.
+    //
+    // Each row is the shell, the part repeated, the head and the tail. The
+    // checks are:
+    // - each unit pattern is tested against the units that protect the machine
+    //   and the ones it needs;
+    // - each name copied into a folder is tested against the files SELinux
+    //   reads, with the folder placed once;
+    // - each service folder named as `.` is placed where it lands;
+    // - each option of a settings program is read once.
     let rows = [
         (
             Shell::Posix,
@@ -252,9 +260,11 @@ fn machine_settings_given_many_patterns_names_or_options_are_read_in_linear_time
 )]
 fn writers_given_many_files_commands_or_libraries_are_read_in_linear_time() {
     let _serial = serial();
-    // Each file, ex command, option and library is read once: ex commands
-    // joined by bars, a `:g` that runs many, a long pattern, many `-c`
-    // options, awk's `@include`s and operands, and certutil's operands.
+    // Each file, ex command, option and library is read once.
+    //
+    // The rows are ex commands joined by bars, a `:g` that runs many, a long
+    // pattern, and many `-c` options. They also include awk's `@include`s and
+    // operands, and certutil's operands.
     let (shell, paths) = (Shell::Posix, posix());
     for (head, part, tail) in [
         ("ex -sc '", "s/a/b/|", "wq' a"),

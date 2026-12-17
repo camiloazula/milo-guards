@@ -15,11 +15,12 @@ use std::time::{Duration, Instant};
 
 // ---- `judge`, `explain` and the tree it draws, over the lines `robust/` reads ----
 
-/// How long the slowest of `judge`, `explain` and the tree `explain`
-/// draws takes on `line`, each the quickest of three runs: a bound holds for
-/// each. The tree is timed apart from the reading it draws, as a caller pays
-/// for it apart: it holds every argument of every unit, megabytes for a line
-/// read many ways.
+/// How long the slowest of `judge`, `explain` and the tree `explain` draws
+/// takes on `line`.
+///
+/// Each is the quickest of three runs, and a bound holds for each. The tree is
+/// timed apart from the reading it draws, as a caller pays for it apart. It
+/// holds every argument of every unit, megabytes for a line read many ways.
 #[allow(
     clippy::disallowed_methods,
     reason = "the guard keeps no clock; only a test times it, to catch a quadratic read"
@@ -102,11 +103,12 @@ fn nested_loops_that_may_turn_on_dotglob_are_read_in_linear_time() {
 )]
 fn a_trap_in_a_substitution_in_a_trap_is_read_in_linear_time() {
     let _serial = serial();
-    // A `trap "$(…)"` has its substitution read where it stands; reading it
-    // again inside the trap's script would double the work at each level.
-    // The deep line's time is set by its levels, not its length, so it is
-    // held to a bound; the wide one's by its word, so it is held to how
-    // its time grows.
+    // A `trap "$(…)"` has its substitution read where it stands.
+    //
+    // Reading it again inside the trap's script would double the work at each
+    // level. The deep line's time is set by its levels, not its length, so it
+    // is held to a bound. The wide line's time is set by its word, so it is
+    // held to how its time grows.
     let took_deep = took_explained(&deep_traps(), Shell::Posix, &posix());
     assert!(
         under("traps nested deep", took_deep, Duration::from_millis(200)),
@@ -126,13 +128,17 @@ fn a_trap_in_a_substitution_in_a_trap_is_read_in_linear_time() {
 )]
 fn brace_lists_and_redirects_in_loops_are_read_in_linear_time() {
     let _serial = serial();
+    // Brace lists are spelt out only up to a bound, and a redirect in a loop is
+    // read with each word in place.
+    //
     // A word of many brace lists would make the product of their sizes in
-    // words; a redirect in a loop is read with each word in place. The
-    // arguments of a command are spelt out, each as many words as its lists
-    // make, up to as many words as a line of its length can hold of its own
-    // and a count of bytes: many words of many lists, lists in an option,
-    // ones that are only known when they run, and the programs that read
-    // every operand against every other (rsync).
+    // words. The arguments of a command are spelt out, each as many words as
+    // its lists make. That stops at as many words as a line of its length can
+    // hold of its own, and at a count of bytes. The rows are:
+    // - many words of many lists;
+    // - lists in an option;
+    // - lists only known when they run;
+    // - programs that read every operand against every other (rsync).
     let each_made = "{a,b}".repeat(8);
     for (head, part, tail) in [
         ("cat ~/.ssh/", "{a,b}", ""),
@@ -198,10 +204,11 @@ fn brace_lists_and_redirects_in_loops_are_read_in_linear_time() {
 )]
 fn short_lines_of_lists_that_make_many_words_are_read_quickly() {
     let _serial = serial();
-    // A short line cannot make more words than a line of its length holds:
-    // lists of hundreds of words, many times over, are a few words past the
-    // first, and a command that reads every operand against every other
-    // stays quick.
+    // A short line cannot make more words than a line of its length holds.
+    //
+    // Lists of hundreds of words, many times over, are a few words past the
+    // first. A command that reads every operand against every other stays
+    // quick.
     for (what, line) in [
         (
             "rsync with 360 lists of 256 words",
@@ -236,10 +243,12 @@ fn short_lines_of_lists_that_make_many_words_are_read_quickly() {
 )]
 fn long_words_of_many_lists_are_read_quickly() {
     let _serial = serial();
-    // Words of 700 bytes and sixteen lists of eight make hundreds of long
-    // words each, read one element at a time past what a line spells out:
-    // what is spent on them is the line's, so a line of them is read in the
-    // time the same bytes of plain words take.
+    // Words of 700 bytes and sixteen lists of eight make hundreds of long words
+    // each.
+    //
+    // Past what a line spells out, they are read one element at a time. What is
+    // spent on them is the line's. So a line of them is read in the time the
+    // same bytes of plain words take.
     let word = format!("{}{} ", "a".repeat(700), "{a,b,c,d,e,f,g,h}".repeat(16));
     for (head, tail) in [
         ("rsync -a ~/", "h:"),
@@ -286,12 +295,13 @@ fn a_package_runner_read_two_ways_many_times_is_read_in_linear_time() {
 )]
 fn scripts_read_from_descriptors_many_times_are_read_in_linear_time() {
     let _serial = serial();
-    // A script read from a descriptor is judged by the one redirect the
-    // shell opens it with, found by a lookup: not every redirect of the
-    // line for every script, and not every redirect that covers it. Half of
-    // the line is the commands, half the redirects of the group around them
-    // (the same on each, or each a file of its own), or a group of its own
-    // for each command.
+    // A script read from a descriptor is judged by the one redirect the shell
+    // opens it with, found by a lookup.
+    //
+    // It is not judged by every redirect of the line for every script, nor by
+    // every redirect that covers it. Half of the line is the commands. The
+    // other half is the redirects of the group around them, the same on each or
+    // each a file of its own. Or each command has a group of its own.
     let same = |at: usize| " 3<a".repeat(at);
     let own = |at: usize| (0..at).fold(String::new(), |all, n| all + &format!(" 3<~/{n}"));
     let redirects: [(&str, Maker<'_>, usize); 3] = [
@@ -354,13 +364,17 @@ fn words_zsh_reads_another_way_many_times_are_read_in_linear_time() {
 )]
 fn a_wrapper_given_its_folder_or_its_options_many_times_is_read_quickly() {
     let _serial = serial();
-    // A shape read whole grows linearly. One read only to a count of
-    // wrappers comes back early past it, so a long line may be quicker than
-    // a short one and two sizes do not show how it grows: at each size, below
-    // and past the count, the line four times as long takes at most ten times
-    // as long (`steady_by`). A fixed bound of 2 s left `pwsh --wd` repeated
-    // within half of it on a runner two to four times slower than here,
-    // where it took 0.8 s at the length limit.
+    // A shape read whole grows linearly, and one read only to a count is held
+    // to a ratio.
+    //
+    // One read only to a count of wrappers comes back early past it. So a long
+    // line may be quicker than a short one, and two sizes do not show how it
+    // grows. At each size, below and past the count, the line four times as
+    // long takes at most ten times as long (`steady_by`).
+    //
+    // A fixed bound does not work here. A bound of 2 s leaves `pwsh --wd`
+    // repeated within half of it on a runner two to four times slower than
+    // here. Here it takes 0.8 s at the length limit.
     for (at, (shell, (head, part, tail), paths)) in wrapper_shapes().into_iter().enumerate() {
         let what = format!("{head}{part}… in {shell:?}");
         let line = |size: usize| {
@@ -467,9 +481,10 @@ fn commands_that_expand_variables_the_line_sets_are_read_in_linear_time() {
         |size| numbered(size, |at| format!("v{at}=~/a{at}; cat $v{at}; ")),
     );
     // Many variables, each with a value, then one long command that expands
-    // each once and goes on: what reading it again costs is in its words, so
-    // the guard counts them and stops past a count, which is no more than
-    // the line costs.
+    // each once and goes on.
+    //
+    // What reading it again costs is in its words. So the guard counts them and
+    // stops past a count, which is no more than the line costs.
     assert_linear_by(
         "v0=a; …; v254=a; cat $v0 … $v254 x x …",
         |line| took_explained(line, Shell::Posix, &paths),
@@ -486,10 +501,11 @@ fn commands_that_expand_variables_the_line_sets_are_read_in_linear_time() {
             format!("{head}cat {used}{}", filled("x ", size, slack))
         },
     );
-    // A value of many blank-separated words, expanded many times in a
-    // command: the words the copies come to are what is counted, so the
-    // guard makes no copy of as many words as the value has times the line
-    // expands it (the value, and the times, grow with the line).
+    // A value of many blank-separated words, expanded many times in a command.
+    //
+    // The words the copies come to are what is counted. So the guard makes no
+    // copy of as many words as the value has, times the number of expansions.
+    // The value and the number of expansions both grow with the line.
     assert_linear_by(
         "X='a a …'; cat $X $X …",
         |line| took_explained(line, Shell::Posix, &paths),
@@ -568,9 +584,10 @@ fn input_redirects_over_many_units_are_read_in_linear_time() {
 )]
 fn an_exec_with_many_options_and_redirects_is_read_in_linear_time() {
     let _serial = serial();
-    // Whether `exec` has a command to run is told once, when it is added, not
-    // by reading its options again for each redirect that opens a descriptor
-    // (`3<x`, which is noted for each).
+    // Whether `exec` has a command to run is told once, when it is added.
+    //
+    // It is not told by reading its options again for each redirect that opens
+    // a descriptor, such as `3<x`, which is noted for each.
     assert_linear(
         "exec -c -c … 3<x 3<x …",
         Shell::Posix,
@@ -587,8 +604,10 @@ fn an_exec_with_many_options_and_redirects_is_read_in_linear_time() {
 fn a_home_set_from_the_working_folder_is_read_in_linear_time() {
     let _serial = serial();
     // A home from `$PWD` is a relative value, kept as any is, and judged once
-    // for each `git` against the values before it: the folders the line may
-    // be in (eight `cd … || true`) do not multiply them.
+    // for each `git`.
+    //
+    // It is judged against the values before it. The folders the line may be
+    // in, from eight `cd … || true`, do not multiply them.
     for (what, head, unit) in HOME_FROM_PWD {
         assert_linear(what, Shell::Posix, &posix(), |size| {
             homes_from_the_working_folder(size, head, unit)

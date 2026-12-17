@@ -200,15 +200,17 @@ fn shapes(shell: Shell) -> [(&'static str, Grown); 21] {
 fn lines_up_to_the_length_limit_are_read_in_linear_time() {
     let _serial = serial();
     // The longest line there is, in the shapes a real or a broken line takes,
-    // and each a quarter as long: the one takes about four times as long as
-    // the other, `judge` and `effect` together. A POSIX line that turns
-    // zsh's `extendedglob` on costs up to about twice as much: a word or
-    // redirect the option reads another way is judged both ways, and a line
-    // with a loop or a function body is read a second time; that doubles
-    // both lengths alike.
-    // PowerShell reads brackets and loops it cannot parse only to a count:
-    // the openers left open, counted before it parses, and the recoveries
-    // its grammar makes.
+    // and each a quarter as long.
+    //
+    // The long one takes about four times as long as the short one, `judge` and
+    // `effect` together. A POSIX line that turns zsh's `extendedglob` on costs
+    // up to about twice as much. A word or redirect the option reads another
+    // way is judged both ways. A line with a loop or a function body is read a
+    // second time. That doubles both lengths alike.
+    //
+    // PowerShell reads brackets and loops it cannot parse only to a count. The
+    // counts are the openers left open, counted before it parses, and the
+    // recoveries its grammar makes.
     let time = |shell: Shell, what: &str| {
         let counted = [
             "brackets",
@@ -393,9 +395,11 @@ fn wrapper_rows() -> Vec<String> {
             "micromamba --log-level info run ".repeat(1_500)
         ),
         format!("micromamba{} run rm -rf ~", " --a x".repeat(10_000)),
-        // A command a variable names, set once and run by each program that
-        // reads it, set again and again, or set to many values; and
-        // commands options name, many times over.
+        // Commands that variables and options name, many times over.
+        //
+        // A command a variable names is set once and run by each program that
+        // reads it. It is also set again and again, or set to many values.
+        // Commands that options name come many times over too.
         format!(
             "export GIT_SSH_COMMAND='{}'; {}",
             "rm -rf ~; ".repeat(4_800),
@@ -440,10 +444,11 @@ fn wrapper_rows() -> Vec<String> {
 )]
 fn wrappers_that_build_their_command_are_read_in_time() {
     let _serial = serial();
-    // `parallel` builds a line for each job from its command and its values,
-    // and `wsl`, `env -S`, `nix run`, `nix shell`, `nix-shell`, `limactl
-    // shell`, `sem` and the other runners read their words as a command.
-    // An optimized build reads each in a tenth of the bound or less.
+    // `parallel` builds a line for each job from its command and its values.
+    //
+    // `wsl`, `env -S`, `nix run`, `nix shell`, `nix-shell`, `limactl shell`,
+    // `sem` and the other runners read their words as a command. An optimized
+    // build reads each in a tenth of the bound or less.
     const LIMIT: Duration = Duration::from_secs(2);
     let rows = wrapper_rows();
     for line in &rows {

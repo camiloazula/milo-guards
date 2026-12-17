@@ -70,21 +70,28 @@ pub(crate) fn quoted(path: &str, shell: Shell) -> Option<String> {
 }
 
 #[cfg(all(feature = "script", feature = "url"))]
-/// Every answer the guards give for `path` on `paths` that must be one: a
-/// write is risky to the file guard exactly when the shell's redirect is; a
-/// read is a read of a key to the file guard exactly when the script guard's
-/// read reads one, and then the shell's send sends one; a delete is risky to
-/// the shell exactly when the script guard's is; and a `file:` URL to an
-/// absolute path reads in the file guard's words for a key. Each that is
-/// not, named. By design, and in every case file too: the shell's send also
-/// finds a file by a name that looks like a secret (`.env`), and sends a
-/// public key (`.pub`) as no secret, so a send is held one way and not for
-/// a public key; `Remove-Item` of a path that ends at a junction deletes
-/// through it where `shutil.rmtree` refuses one, so there a delete is held
-/// one way; what the kernel serves is the file guard's and the script
-/// guard's read alone; and the file guard judges a write to a folder that
-/// holds a protected path as a write of what it holds, where a redirect
-/// writes into it, so such a folder's write is left out.
+/// Every answer the guards give for `path` on `paths` that must be one, and
+/// each that is not.
+///
+/// The answers that must agree:
+/// - A write is risky to the file guard exactly when the shell's redirect is.
+/// - A read is a read of a key to the file guard exactly when the script
+///   guard's read reads one. Then the shell's send sends one.
+/// - A delete is risky to the shell exactly when the script guard's is.
+/// - A `file:` URL to an absolute path reads in the file guard's words for a
+///   key.
+///
+/// Some differences are by design, here and in every case file:
+/// - The shell's send also finds a file by a name that looks like a secret
+///   (`.env`). It sends a public key (`.pub`) as no secret. So a send is held
+///   one way, and not for a public key.
+/// - `Remove-Item` of a path that ends at a junction deletes through it, where
+///   `shutil.rmtree` refuses one. So there a delete is held one way.
+/// - What the kernel serves is a read for the file guard and the script guard
+///   alone.
+/// - The file guard judges a write to a folder that holds a protected path as a
+///   write of what it holds. A redirect writes into the folder. So such a
+///   folder's write is left out.
 pub(crate) fn disagree_on_acts(path: &str, paths: &Paths) -> (Vec<String>, usize) {
     let Some(mut acts) = Acts::open(path, paths) else {
         return (Vec::new(), 0);
@@ -299,10 +306,11 @@ impl<'a> Acts<'a> {
         .iter()
         .any(|finding| matches!(finding.rule, script::Rule::Delete | script::Rule::WipeDisk));
         // A long path is PowerShell's to read as a provider path too, which
-        // adds a finding of its own to a delete there.
-        // `Remove-Item` may delete through a junction it is given (Windows
-        // PowerShell 5.1 does), where `shutil.rmtree` refuses one: the shell
-        // is the more cautious of the two there, never the less.
+        // adds a finding to a delete there.
+        //
+        // `Remove-Item` may delete through a junction it is given, as Windows
+        // PowerShell 5.1 does. `shutil.rmtree` refuses one. So the shell is the
+        // more cautious of the two there, never the less.
         let at_link = self.windows && !path.starts_with('~') && {
             let resolver = milo_guards_core::Resolver::new(paths);
             let spelling = milo_guards_core::Spelling::Plain(path);
@@ -341,11 +349,13 @@ impl<'a> Acts<'a> {
     }
 }
 
-/// Writes, deletes, sends and reads, on the machines the file guard's
-/// `drives.cases` declares and on the mounted machines, of the paths of
-/// that file and of its `posix.cases` spelled through the mounted drive,
-/// held to one answer by every guard that places a path: the shell, the
-/// file, the script and the URL guards.
+/// Acts through a mounted drive, held to one answer by every guard that places
+/// a path.
+///
+/// The acts are writes, deletes, sends and reads. They run on the machines the
+/// file guard's `drives.cases` declares, and on the mounted machines. The paths
+/// are those of that file and of its `posix.cases`, spelled through the mounted
+/// drive. The guards are the shell, the file, the script and the URL guards.
 #[cfg(all(feature = "script", feature = "url"))]
 #[test]
 fn the_guards_agree_on_writes_deletes_sends_and_reads_through_mounts() {
@@ -395,10 +405,12 @@ fn the_guards_agree_on_writes_deletes_sends_and_reads_through_mounts() {
     );
 }
 
-/// Writes, deletes, sends and reads through the links and the drive
-/// mounts of the file guard's case files and of the linked machines, held
-/// to one answer by every guard that places a path: the shell, the file,
-/// the script and the URL guards.
+/// Acts through links and drive mounts, held to one answer by every guard that
+/// places a path.
+///
+/// The acts are writes, deletes, sends and reads. They go through the links and
+/// drive mounts of the file guard's case files and of the linked machines. The
+/// guards are the shell, the file, the script and the URL guards.
 #[cfg(all(feature = "script", feature = "url"))]
 #[test]
 fn the_guards_agree_on_writes_deletes_sends_and_reads_through_links_and_mounts() {

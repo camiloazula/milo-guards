@@ -1,26 +1,34 @@
 //! The known differences: `tools/grammar-check/known.cases`, read with the
 //! tool's reader of the case-file format.
 //!
-//! An entry is `SHELL KIND [versions=LIST] reason="..." | LINE`: the shell
-//! (`bash` or `pwsh`), the kind of difference (`grammar_rejects` or
-//! `shell_rejects`), the versions of that shell it holds for, why it is
-//! known and left, and the line. The versions are a comma-separated list,
-//! each a version (`3.2`, every 3.2) or a range (`4.0-5.1`, either end left
-//! open: `-3.2`, `5.0-`), so an entry seen on bash 3.2 and on 5.2 says
-//! `versions=3.2,5.2` and claims nothing of 4.x; without it, every version. A
-//! version is matched by as many of its numbers as the item gives: `5.3`
-//! holds 5.3.9.
-//! A split (both accept, the guard reads it otherwise) is never an entry: it
-//! is reported privately, as SECURITY.md says. An entry no difference
-//! matches, for a shell and version that ran, is stale and fails the run.
+//! An entry is `SHELL KIND [versions=LIST] reason="..." | LINE`. Its parts are:
+//! - the shell: `bash` or `pwsh`;
+//! - the kind of difference: `grammar_rejects` or `shell_rejects`;
+//! - the versions of that shell it holds for;
+//! - why it is known and left;
+//! - the line.
+//!
+//! The versions are a comma-separated list. Each is a version (`3.2`, every
+//! 3.2) or a range (`4.0-5.1`). Either end of a range may be left open: `-3.2`,
+//! `5.0-`. So an entry seen on bash 3.2 and on 5.2 says `versions=3.2,5.2`, and
+//! claims nothing of 4.x. Without the list, it holds for every version. A
+//! version is matched by as many of its numbers as the item gives: `5.3` holds
+//! 5.3.9.
+//!
+//! A split, where both accept and the guard reads it otherwise, is never an
+//! entry. It is reported privately, as SECURITY.md says. An entry that no
+//! difference matches, for a shell and version that ran, is stale and fails the
+//! run.
 
 use crate::cases::{self, Word};
 use crate::compare::Kind as Difference;
 use crate::shells::Kind;
 
-/// Versions, by their numbers: a list of ranges, each end, when it has one,
-/// compared with as many numbers of a version as it holds; an empty list is
-/// every version.
+/// Versions, by their numbers: a list of ranges, and an empty list is every
+/// version.
+///
+/// Each end of a range, when it has one, is compared with as many numbers of a
+/// version as it holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Versions {
     ranges: Vec<(Vec<u32>, Vec<u32>)>,

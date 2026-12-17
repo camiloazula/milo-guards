@@ -11,15 +11,21 @@ use super::within;
 
 #[test]
 pub(super) fn ruby_past_what_tree_sitter_ruby_s_scanner_holds_is_not_read() {
-    // tree-sitter-ruby's scanner keeps the literals open at once and the
-    // heredocs with their words in a state of 1 KB, and a `%` literal's
-    // nesting of its delimiter and a heredoc word's length in a byte: past
-    // what it holds it keeps nothing and reads what follows otherwise than
-    // Ruby does, or, for a word longer than it holds, fails an assertion
-    // that aborts the process. A word it reads by its bytes and compares by
-    // its characters (`<<"É"`) it never finds again, so the rest of the code
-    // is the heredoc's text, where Ruby runs it. Code past the scan's bounds
-    // is not read, before it is parsed; at them, it is read whole.
+    // What tree-sitter-ruby's scanner holds, and how the scan keeps code within
+    // it.
+    //
+    // The scanner keeps the literals open at once, and the heredocs with their
+    // words, in a state of 1 KB. It keeps a `%` literal's nesting of its
+    // delimiter, and a heredoc word's length, in a byte. Past what it holds, it
+    // keeps nothing and reads what follows otherwise than Ruby does. For a word
+    // longer than it holds, it fails an assertion that aborts the process.
+    //
+    // It reads a word by its bytes and compares it by its characters. So it
+    // never finds a word like `<<"É"` again, and the rest of the code is the
+    // heredoc's text, where Ruby runs it.
+    //
+    // Code past the scan's bounds is not read, before it is parsed. At them, it
+    // is read whole.
     let delete = "\nFile.delete('/home/me')\n";
     let literals = |n: usize| format!("x = {}a{}{delete}", "\"#{".repeat(n), "}\"".repeat(n));
     let nesting = |n: usize| format!("x = %q({}a{}){delete}", "(".repeat(n), ")".repeat(n));
@@ -79,13 +85,18 @@ pub(super) fn within_len(code: &str, work: Work, at: &str) {
     within(code.len(), work, at);
 }
 
-/// Ruby that took tree-sitter-ruby's scanner to the assertion that aborts the
-/// process (a heredoc's word longer than it holds), each past a context the scan
-/// before a parse once misread: a `%` literal, `__dir__`, `__END__`,
-/// `=begin`, a `/` after a value, a quoted word, and white space or a
-/// character Ruby or the grammar reads otherwise (a no-break space, U+3000,
-/// a zero-width space, U+FEFF, U+2028, an em space, `\v`, `\f`, `\r`). The
-/// raw text alone refuses each.
+/// Ruby that takes tree-sitter-ruby's scanner to the assertion that aborts the
+/// process.
+///
+/// Each holds a heredoc's word longer than the scanner holds. Each comes after
+/// a context that a scan before a parse could misread:
+/// - a `%` literal, `__dir__`, `__END__` or `=begin`;
+/// - a `/` after a value, or a quoted word;
+/// - white space or a character Ruby or the grammar reads otherwise: a no-break
+///   space, U+3000, a zero-width space, U+FEFF, U+2028, an em space, `\v`, `\f`
+///   or `\r`.
+///
+/// The raw text alone refuses each.
 pub(super) fn ruby_crashes() -> Vec<String> {
     let word = "A".repeat(300);
     let plain = [

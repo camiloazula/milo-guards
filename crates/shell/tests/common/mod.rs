@@ -1,12 +1,18 @@
-//! What the tables share: the directories commands run with, a check that
-//! names every row that came out wrong at once (and one that a row breaks one
-//! rule and not another), the makers of the paths a
-//! reads-only line lists, the checks `tests/timing/` holds the times it
-//! takes to (it alone reads the clock), (in [`cases`]) the runner of the case
-//! files in `tests/cases`, (in [`inline`]) the builder of nested inline code,
-//! and (in [`lines`]) the long lines both a test of an answer and a timed
-//! test build; and the check that the ranges `locate` gives agree with
-//! `judge` and with the line ([`misplaced`]).
+//! What the tables share.
+//!
+//! That is:
+//! - the directories commands run with;
+//! - a check that names every wrong row at once, and one that a row breaks one
+//!   rule and not another;
+//! - the makers of the paths a reads-only line lists;
+//! - the checks of `tests/timing/`, which alone reads the clock, for the times
+//!   it holds;
+//! - in [`cases`], the runner of the case files in `tests/cases`;
+//! - in [`inline`], the builder of nested inline code;
+//! - in [`lines`], the long lines both a test of an answer and a timed test
+//!   build;
+//! - in [`misplaced`], the check that the ranges `locate` gives agree with
+//!   `judge` and with the line.
 
 #![allow(dead_code, unreachable_pub, unused_imports)]
 
@@ -99,14 +105,19 @@ pub fn check(shell: Shell, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)])
     testing::check(safe, risky, |line| judge(line, shell, paths));
 }
 
-/// The lines of `rows` that `judge` finds risky for anything but running
-/// as root or reading a key (a delete, an overwrite, a disk wipe, a discard of git work, a
-/// script it does not read, ...) and that `effect` nevertheless calls
-/// reads-only. There must be none: a line the guard flags is not one that
-/// only reads. (`sudo cat` is `Elevated` and reads only, and `cat ~/.ssh/id_rsa` is
-/// `ReadSecret` and reads only, so neither alone counts.) And the lines whose
-/// `explain` does not give `judge`'s findings and assessment, or whose tree
-/// does not show every finding.
+/// The lines of `rows` that `judge` finds risky, yet `effect` calls reads-only,
+/// and lines `explain` gets wrong.
+///
+/// Risky here means for anything but running as root or reading a key. That is
+/// a delete, an overwrite, a disk wipe, a discard of git work, a script the
+/// guard does not read, and so on. There must be none: a line the guard flags
+/// is not one that only reads.
+///
+/// The command `sudo cat` is `Elevated` and reads only. The command
+/// `cat ~/.ssh/id_rsa` is `ReadSecret` and reads only. So neither alone counts.
+///
+/// It also gives the lines whose `explain` does not give `judge`'s findings and
+/// assessment, or whose tree does not show every finding.
 pub fn disagreements<'a>(
     shell: Shell,
     paths: &Paths,
@@ -197,17 +208,20 @@ fn misplaced_one(shell: Shell, paths: &Paths, line: &str, at: &Located) -> Optio
     }
 }
 
-/// Whether `text`, the range of a finding of `shell`, reads as `target`:
-/// its bytes are the target (a word with nothing to read in it, a part of
-/// the line the guard handed on as it is), or the guard, reading the text
-/// as one word, the way it reads every word, reads it as that one word and
-/// nothing else.
+/// Whether `text`, the range of a finding of `shell`, reads as `target`.
 ///
-/// The word is read by `explain`, as the argument of a program that does
-/// nothing with it (`:`, `Write-Output`, a program cmd hands its line to),
-/// and as a line of its own, for a program or a wrapper: in the shell of the
-/// line, and in the other two, since a word of a script the line runs
-/// (`pwsh -c '…'`) is read in that script's shell.
+/// It does when its bytes are the target: a word with nothing to read in it, or
+/// a part of the line the guard handed on as it is. It also does when the guard
+/// reads the text as one word, as it reads every word, and reads it as that one
+/// word and nothing else.
+///
+/// The word is read by `explain` in two ways:
+/// - as the argument of a program that does nothing with it (`:`,
+///   `Write-Output`, a program cmd hands its line to);
+/// - as a line of its own, for a program or a wrapper.
+///
+/// It is read in the shell of the line and in the other two. A word of a script
+/// the line runs (`pwsh -c '…'`) is read in that script's shell.
 pub fn reads_as(text: &str, target: &str, shell: Shell, paths: &Paths) -> bool {
     if text == target {
         return true;
@@ -242,10 +256,12 @@ pub fn reads_as(text: &str, target: &str, shell: Shell, paths: &Paths) -> bool {
     })
 }
 
-/// Whether `effect_paths` of `line` disagrees with `effect`: the paths are
-/// `Some` exactly when the line is reads-only, and when its reach is the
-/// workspace every path is inside a workspace folder or a temporary folder by
-/// its spelling. Every row of every table goes through this too.
+/// Whether `effect_paths` of `line` disagrees with `effect`.
+///
+/// The paths must be `Some` exactly when the line is reads-only. When its reach
+/// is the workspace, every path must be inside a workspace folder or a
+/// temporary folder by its spelling. Every row of every table goes through this
+/// too.
 pub fn path_disagreement(shell: Shell, paths: &Paths, line: &str) -> Option<String> {
     let effect = effect(line, shell, paths);
     let listed = effect_paths(line, shell, paths);
@@ -272,11 +288,13 @@ pub fn path_disagreement(shell: Shell, paths: &Paths, line: &str) -> Option<Stri
         .map(|path| format!("reads only in the workspace, but lists {path}: {line}"))
 }
 
-/// Where `list`, an `effect_paths` answer, is not in order or holds a path
-/// twice by its text, read as the system it is spelled for reads a path and
-/// not as the host the tests run on does: a Windows path (a drive or a `\`
-/// first) split at `\` and `/`, any other at `/` alone, empty parts and `.`
-/// left out, then how it is read. The same list on every host.
+/// Where `list`, an `effect_paths` answer, is out of order or holds a path
+/// twice by its text.
+///
+/// A path is read as the system it is spelled for reads it, not as the tests'
+/// host does. A Windows path, with a drive or a `\` first, is split at `\` and
+/// `/`. Any other is split at `/` alone. Empty parts and `.` are left out, then
+/// the path is read. So the list is the same on every host.
 fn unordered(list: &[ReadPath]) -> Option<String> {
     fn key(read: &ReadPath) -> (bool, Vec<String>, How) {
         let text = read.path.to_string_lossy();
@@ -459,15 +477,18 @@ pub fn reason(line: &str, shell: Shell, paths: &Paths, rule: Rule) -> Option<Str
         .map(|finding| finding.reason.clone())
 }
 
-/// A line of a quarter of the size takes about a quarter of the time, with
-/// the time of a line taken by `took`; one that is read in quadratic time
-/// takes sixteen times as long. `line` makes the line of a size; the two are
-/// compared with each other, so a slow or busy machine, which slows both,
-/// does not fail it. The longer line taking less than half the time of the
-/// shorter fails too: the guard stops reading at a count between the two
-/// sizes, and two sizes cannot show how it grows below that, so the shape is
-/// held to [`assert_within`] instead. `assert_linear` in `tests/timing/`
-/// gives it the time `judge` takes.
+/// A line a quarter of the size must take about a quarter of the time.
+///
+/// A line read in quadratic time takes sixteen times as long instead. The time
+/// of a line is taken by `took`, and `line` makes the line of a size. The two
+/// are compared with each other. So a slow or busy machine, which slows both,
+/// does not fail it.
+///
+/// The longer line taking less than half the time of the shorter fails too.
+/// Then the guard stops reading at a count between the two sizes. Two sizes
+/// cannot show how it grows below that, so the shape is held to
+/// [`assert_within`] instead. The `assert_linear` in `tests/timing/` gives it
+/// the time `judge` takes.
 pub fn assert_linear_by(
     what: &str,
     took: impl Fn(&str) -> Duration,
@@ -513,12 +534,14 @@ pub fn linear_by(
 /// many clients: finer around 16 to 24 KB, where the count is reached.
 pub const STAGE_SIZES: [usize; 9] = [4, 8, 12, 16, 20, 24, 32, 48, 64];
 
-/// For a shape the guard reads only to a count, past which it stops: two
-/// sizes cannot show how the time grows below the count, so the line of
-/// each of `sizes`, in KB, up to and past the count, is held to `bound`, set
-/// wide enough for a machine several times slower. A line over the bound is
-/// timed again, up to three times in all, and the quickest counts, so a
-/// `took` of one run is enough. Run only in an optimized build.
+/// For a shape the guard reads only to a count, past which it stops: each size
+/// is held to `bound`.
+///
+/// Two sizes cannot show how the time grows below the count. So the line of
+/// each of `sizes`, in KB, up to and past the count, is held to `bound`. The
+/// bound is set wide enough for a machine several times slower. A line over the
+/// bound is timed again, up to three times in all, and the quickest counts. So
+/// a `took` of one run is enough. Run only in an optimized build.
 pub fn assert_within(
     what: &str,
     bound: Duration,
@@ -568,22 +591,29 @@ pub fn within(
     }
 }
 
-/// The sizes, in KB, from which [`steady_by`] holds a shape read only to a
-/// count to how its time grows: each with the line four times as long, so
-/// from 1 KB against 4 KB to 16 KB against the length limit.
+/// The sizes, in KB, at which [`steady_by`] holds how the time of a shape read
+/// only to a count grows.
+///
+/// Each size is paired with the line four times as long. So the pairs run from
+/// 1 KB against 4 KB to 16 KB against the length limit.
 pub const STEADY_SIZES: [usize; 5] = [1, 2, 4, 8, 16];
 
-/// For a shape the guard reads only to a count, past which it stops: two
-/// sizes cannot show how its time grows below the count, and a fixed bound
-/// measures the machine (on GitHub's runner one such row went past one, and
-/// others come within half of it on a runner a few times slower). So at each
-/// of `sizes`, in KB, below and past the count, the line four times as long
-/// takes at most ten times as long as it, `took` timing each: linear below
-/// the count it takes four, flat past it one, and a quadratic read sixteen.
-/// A time under 5 ms counts as 5 ms, so a fast machine's noise is no ratio.
-/// A slow or busy machine slows both lines of a pair alike, so its speed
-/// cancels out. A pair over the ratio is timed again, up to three times in
-/// all, and the lowest ratio counts, so a `took` of one run is enough.
+/// For a shape the guard reads only to a count, past which it stops: each pair
+/// is held to a ratio.
+///
+/// Two sizes cannot show how its time grows below the count. A fixed bound
+/// measures the machine. On GitHub's runner one such row went past one, and
+/// others come within half of it on a runner a few times slower.
+///
+/// So at each of `sizes`, in KB, below and past the count, the line four times
+/// as long takes at most ten times as long. The function `took` times each.
+/// Linear below the count, it takes four times as long. Flat past it, it takes
+/// as long. A quadratic read takes sixteen times as long.
+///
+/// A time under 5 ms counts as 5 ms, so a fast machine's noise is no ratio. A
+/// slow or busy machine slows both lines of a pair alike, so its speed cancels
+/// out. A pair over the ratio is timed again, up to three times in all, and the
+/// lowest ratio counts. So a `took` of one run is enough.
 pub fn steady_by(
     what: &str,
     sizes: &[usize],
@@ -649,12 +679,14 @@ pub fn under(what: &str, took: Duration, bound: Duration) -> bool {
     took < bound
 }
 
-/// Says on standard output how near a timed row came to its bound, `share`
-/// of it, as `timing: 41.0% <the row>`. `just timing` shows what each test
-/// that passes printed (`--show-output`), so the timing job's log holds
-/// every row's time on the runner, not only a failing row's: the margin a
-/// row has there is read from it, and a row within half of its bound is held
-/// to how its time grows or to a count instead (CONTRIBUTING.md).
+/// Says on standard output how near a timed row came to its bound, `share` of
+/// it.
+///
+/// The line reads `timing: 41.0% <the row>`. The `just timing` recipe shows
+/// what each passing test printed (`--show-output`). So the timing job's log
+/// holds every row's time on the runner, not only a failing row's. The margin a
+/// row has there is read from it. A row within half of its bound is held to how
+/// its time grows, or to a count, instead (CONTRIBUTING.md).
 #[allow(
     clippy::disallowed_macros,
     reason = "a timing test prints each row's time, for the timing job's log"
@@ -671,9 +703,10 @@ pub fn filled(part: &str, size: usize, slack: usize) -> String {
     part.repeat((size - slack) / part.len())
 }
 
-/// `count`, the count a line of 64 KB has, scaled to a line of `size`, for
-/// [`assert_linear_by`]: a row written at the length limit, and the same row a
-/// quarter as long.
+/// The count `count` a line of 64 KB has, scaled to a line of `size`, for
+/// [`assert_linear_by`].
+///
+/// A row is written at the length limit, and the same row a quarter as long.
 pub fn at(count: usize, size: usize) -> usize {
     count * size / (64 * 1024)
 }

@@ -1,13 +1,15 @@
 //! A statement given to a database client that drops, truncates or empties
-//! something is `drop_data`; reading, inserting, creating and a statement
-//! that picks its rows are safe, one only known when it runs is `unknown`,
-//! and one the line does not show (a file, a stage it does not read) is
-//! `drop_data`.
-//! How the text a client gets is read (fed by `printf`, `echo`, `cat` or a
-//! here-document) is in `drop_data_input.rs`; how PowerShell hands words to a
-//! client is in `tests/cases/powershell_arguments.cases`.
+//! something is `drop_data`.
 //!
-//! The lines and their answers are in `tests/cases/drop_data.cases`; here are
+//! Reading, inserting, creating, and a statement that picks its rows are safe.
+//! A statement only known when it runs is `unknown`. One the line does not
+//! show, such as a file or a stage the guard does not read, is `drop_data`.
+//!
+//! How the text a client gets is read is in `drop_data_input.rs`. That text may
+//! be fed by `printf`, `echo`, `cat` or a here-document. How PowerShell hands
+//! words to a client is in `tests/cases/powershell_arguments.cases`.
+//!
+//! The lines and their answers are in `tests/cases/drop_data.cases`. Here are
 //! the target a prompt can show, a `printf` made to print far more than the
 //! line, and lines too large or too deep to read. Their time is in
 //! `tests/timing/`.

@@ -1,13 +1,13 @@
-//! The values the line gives a variable are read where a command expands it:
-//! a command that expands a variable the line sets to a path is read again
-//! with that path in place of the variable, every value the line gives it
-//! counting, and the command as written is read as well, as a variable only
-//! known when it runs. A line that makes more readings than the guard reads
-//! is `unknown`.
+//! The values the line gives a variable are read where a command expands it.
 //!
-//! The lines and their answers are in `tests/cases/variable_values.cases`;
-//! here are the lines that make more readings, or read more words again,
-//! than the guard reads.
+//! A command that expands a variable the line sets to a path is read again with
+//! that path in its place. Every value the line gives the variable counts. The
+//! command as written is read as well, as a variable only known when it runs. A
+//! line that makes more readings than the guard reads is `unknown`.
+//!
+//! The lines and their answers are in `tests/cases/variable_values.cases`. Here
+//! are the lines that make more readings, or read more words again, than the
+//! guard reads.
 
 use crate::common;
 

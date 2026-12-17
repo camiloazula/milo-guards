@@ -1,9 +1,11 @@
-//! The command line the script guard gives for a program the code starts is
-//! one the shell guard reads as the machine's shell runs it: cmd on Windows,
-//! where `os.system`, `shell=True` and `child_process.exec` run `cmd.exe`,
-//! and POSIX elsewhere. What the shell guard finds in it is what the program
-//! does, and a caller adds it to the script guard's answer; the code stays
-//! `unknown`, so a safe answer for every target never makes it safe.
+//! The script guard's command line for a program the code starts is read as the
+//! machine's shell runs it.
+//!
+//! The shell guard reads it as cmd on Windows, where `os.system`, `shell=True`
+//! and `child_process.exec` run `cmd.exe`. It reads it as POSIX elsewhere. What
+//! the shell guard finds in it is what the program does. A caller adds that to
+//! the script guard's answer. The code stays `unknown`, so a safe answer for
+//! every target never makes it safe.
 
 #![cfg(all(feature = "shell", feature = "script"))]
 
@@ -222,11 +224,11 @@ fn a_safe_target_never_makes_the_code_safe() {
 
 #[test]
 fn a_target_for_cmd_or_a_batch_file_is_the_line_cmd_reads() {
-    // cmd, and a batch file, read the words joined as Windows joins them:
-    // `C:\Users\me,x` is two names to `rd`, and the shell guard's cmd
-    // reading of the target finds the delete of the home directory. Quoted
-    // as a word for another program, it would be one name outside the
-    // workspace.
+    // cmd, and a batch file, read the words joined as Windows joins them.
+    //
+    // So `C:\Users\me,x` is two names to `rd`. The shell guard's cmd reading of
+    // the target finds the delete of the home directory. Quoted as a word for
+    // another program, it would be one name outside the workspace.
     let paths = windows();
     for code in [
         r"import subprocess; subprocess.run(['cmd', '/c', 'rd', '/s', '/q', 'C:\\Users\\me,x'])",
@@ -251,10 +253,12 @@ fn a_target_for_cmd_or_a_batch_file_is_the_line_cmd_reads() {
 #[test]
 fn a_command_an_environment_in_the_code_names_leaves_the_code_unknown() {
     // The shell guard reads a command a variable names when the line sets it
-    // (`GIT_SSH_COMMAND='…' git fetch`). The script guard gives the program
-    // as its target without the environment the code sets for it, and says
-    // `unknown` for the code itself whatever that environment holds, so
-    // the command the variable names is never missed: the caller asks.
+    // (`GIT_SSH_COMMAND='…' git fetch`).
+    //
+    // The script guard gives the program as its target without the environment
+    // the code sets for it. It says `unknown` for the code itself, whatever
+    // that environment holds. So the command the variable names is never
+    // missed: the caller asks.
     let paths = posix();
     for (language, code) in [
         (

@@ -1,8 +1,14 @@
-//! What the tests share: values that match each provider's published format
-//! and are obviously fake, built here so no credential-shaped literal sits in
-//! the repository, one sample per row of the guard's table, and (in
-//! [`cases`]) the runner of the case files in `tests/cases`, which hold the
-//! texts that need no such value, and (in [`hostile`]) the hostile texts.
+//! What the tests share.
+//!
+//! That is:
+//! - values that match each provider's published format and are obviously fake,
+//!   one sample per row of the guard's table;
+//! - in [`cases`], the runner of the case files in `tests/cases`, which hold
+//!   the texts that need no such value;
+//! - in [`hostile`], the hostile texts.
+//!
+//! The fake values are built here, so no credential-shaped literal sits in the
+//! repository.
 
 #![allow(dead_code, unreachable_pub)]
 
@@ -79,9 +85,10 @@ pub fn token(id: &str) -> String {
     format!("{}.GaBcDe.{}", base64url(id), fill("FakeDiscordTok_-9", 38))
 }
 
-/// The Discord bot token of the rows that test where a token begins and
-/// ends: the base64url of `id`, a timestamp, and an HMAC with a `_` and a `-`
-/// at its end. Joined here from its parts, so that no token-shaped literal
+/// The Discord bot token of the rows that test where a token begins and ends.
+///
+/// It is the base64url of `id`, a timestamp, and an HMAC with a `_` and a `-`
+/// at its end. It is joined here from its parts. So no token-shaped literal
 /// sits in the repository for a secret scanner to report.
 pub fn discord(id: &str) -> String {
     [

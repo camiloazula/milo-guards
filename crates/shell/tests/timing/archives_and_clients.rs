@@ -245,9 +245,10 @@ fn many_clients_on_one_line_are_read_in_linear_time() {
     for part in ["redis-cli del $x; ", "psql <<< x; "] {
         assert_linear(part, Shell::Posix, &posix(), |size| filled(part, size, 0));
     }
-    // Many clients of a stage that backs up to many files: the files are
-    // read only to a count, reached between 16 and 24 KB, so the line is held
-    // to a bound at each size up to and past it.
+    // Many clients of a stage that backs up to many files.
+    //
+    // The files are read only to a count, reached between 16 and 24 KB. So the
+    // line is held to a bound at each size up to and past it.
     assert_within(
         "a stage of backups to many clients",
         Duration::from_secs(1),
@@ -262,7 +263,8 @@ fn many_clients_on_one_line_are_read_in_linear_time() {
             format!("{{ {said}}} | {{ {clients}}}")
         },
     );
-    // The time grew with the clients times the programs feeding them.
+    // Read naively, the time grows with the clients times the programs feeding
+    // them.
     let args = "a ".repeat(1000);
     let printf = format!("printf '%s{}' {args}; ", "x".repeat(60));
     let clients = |count: usize| "psql; ".repeat(count);

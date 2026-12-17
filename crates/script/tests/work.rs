@@ -1,10 +1,15 @@
-//! The work judging code costs, held to a count, not to the clock: how many
-//! times an act is judged, how many moves the places the code is judged
-//! from are built of, and how many bytes of paths are joined, and the work
-//! of the parses the guard asks of the code reader for code it stops on. A
-//! count is the same on every machine, so this runs in every build. It reads
-//! the counts through the crate's `__testing` feature, and the reader's
-//! through the reader's, which only their own tests turn on.
+//! The work judging code costs, held to a count, not to the clock.
+//!
+//! The counts are:
+//! - how many times an act is judged;
+//! - how many moves the places the code is judged from are built of;
+//! - how many bytes of paths are joined;
+//! - the work of the parses the guard asks of the code reader, for code it
+//!   stops on.
+//!
+//! A count is the same on every machine, so this runs in every build. It reads
+//! the counts through the crate's `__testing` feature, and the reader's counts
+//! through the reader's. Only their own tests turn those features on.
 
 use milo_guards_code::{MAX_DEPTH, MAX_TREE_DEPTH};
 use milo_guards_core::testing::posix;
@@ -90,9 +95,11 @@ fn long_moves(count: usize) -> String {
 
 #[test]
 fn the_bytes_of_paths_joined_for_an_act_are_bounded() {
-    // However long the folders are, each act joins at most a fixed number
-    // of bytes, so the work grows with the number of acts, not with the
-    // length of the folders times it.
+    // However long the folders are, each act joins at most a fixed number of
+    // bytes.
+    //
+    // So the work grows with the number of acts, not with the length of the
+    // folders times it.
     let mut last = None;
     for count in [10, 100] {
         let code = long_moves(count);
@@ -208,9 +215,10 @@ fn a_folder_moved_to_past_the_bound_is_only_known_when_it_runs() {
 
 #[test]
 fn the_bytes_joined_are_counted_again_for_each_act() {
-    // One move to a long folder in the workspace, then many deletes there:
-    // each act joins a few kilobytes, well within its own budget, and all of
-    // them together far past one act's. Every delete is in the workspace.
+    // One move to a long folder in the workspace, then many deletes there.
+    //
+    // Each act joins a few kilobytes, well within its own budget. All of them
+    // together go far past one act's. Every delete is in the workspace.
     let folder = "d".repeat(2_000);
     let code = format!(
         "import os\nos.chdir('{folder}')\n{}",
@@ -227,14 +235,21 @@ fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
-/// The code the reader does not read, as `(what, language, head, unit,
-/// tail, the size in KB from which it is not read)`: code that meets an
-/// error, stopped where the recovery starts (a recovery that goes round the
-/// same tokens with no end, after statements and with a long name at its
-/// end; recoveries that wrap an error never closed; a lexer that goes over
-/// the same comments again after an error), and code the reader stops on,
-/// past the work it may do for it (Python read two ways at once that never
-/// part). Each took seconds, or did not end.
+/// The code the reader does not read, as
+/// `(what, language, head, unit, tail, the size in KB from which it is not read)`.
+///
+/// The rows are:
+/// - code that meets an error, stopped where the recovery starts;
+/// - code the reader stops on, past the work it may do for it: Python read two
+///   ways at once that never part.
+///
+/// The recoveries are:
+/// - one that goes round the same tokens with no end, after statements and with
+///   a long name at its end;
+/// - recoveries that wrap an error never closed;
+/// - a lexer that goes over the same comments again after an error.
+///
+/// Unbounded, each takes seconds, or does not end.
 const STOPPED: [(&str, Language, &str, &str, &str, usize); 9] = [
     (
         "a round after statements",
@@ -304,12 +319,14 @@ const STOPPED: [(&str, Language, &str, &str, &str, usize); 9] = [
     ),
 ];
 
-/// The code the reader reads whole, or finds too deep to read, within the
-/// work it may do, never stopped: `(what, language, head, unit, tail,
-/// whether past some depth it is too deep to read)`. A chain of calls
-/// named again from each link took a second, and the grammar's two ways
-/// that cost Ruby most (a chain of members, a call and an index told from
-/// a space) are read whole at every size.
+/// The code the reader reads whole, or finds too deep to read, within its work,
+/// never stopped.
+///
+/// Each row is
+/// `(what, language, head, unit, tail, whether past some depth it is too deep to read)`.
+/// A chain of calls named again from each link costs a second unbounded. The
+/// grammar's two ways that cost Ruby most are read whole at every size. They
+/// are a chain of members, and a call and an index told apart by a space.
 const READ_WHOLE: [(&str, Language, &str, &str, &str, bool); 6] = [
     (
         "a chain of calls",
@@ -347,9 +364,10 @@ const READ_WHOLE: [(&str, Language, &str, &str, &str, bool); 6] = [
     ),
 ];
 
-/// The bounds of the one budget the readings of code of `len` bytes share,
-/// written out as the reader's `tests/parse_budget.rs` writes them, with
-/// what a count may go past one before it is seen.
+/// The bounds of the one budget the readings of code of `len` bytes share.
+///
+/// They are written out as the reader's `tests/parse_budget.rs` writes them.
+/// Each comes with how far a count may go past it before that is seen.
 fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
     let bounds = [
         ("reports", work.reports, len / 6 + 64 + 1),
@@ -444,11 +462,13 @@ fn code_the_reader_reads_whole_is_judged_in_bounded_work() {
 
 #[test]
 fn a_call_with_names_of_several_strings_among_many_words_is_never_judged_safe() {
-    // `subprocess.run(['rm', a0, …, a6, b0, b0, …])` with seven names set to
-    // two strings: 128 lists that each hold every word would take a second
-    // and a gigabyte at the length limit. The lists the reader gives are
-    // bounded; past the bound the names left are words only known when the
-    // code runs, and the program is still run and still asked about.
+    // The call `subprocess.run(['rm', a0, …, a6, b0, b0, …])`, with seven names
+    // set to two strings.
+    //
+    // Unbounded, that is 128 lists that each hold every word: a second and a
+    // gigabyte at the length limit. The lists the reader gives are bounded.
+    // Past the bound, the names left are words only known when the code runs.
+    // The program is still run and still asked about.
     for size in [3 * 1024, 16 * 1024, MAX_LEN] {
         for language in [Language::Python, Language::JavaScript] {
             let sets: String = (0..7)
@@ -545,12 +565,14 @@ fn code_inside_code_is_read_within_the_budget_of_the_code() {
 
 #[test]
 fn pieces_of_code_each_read_whole_are_held_together() {
-    // Python that runs piece after piece of code tree-sitter reads two ways
-    // at once (versions merged at each token, built at the end way by way):
-    // each piece has stars where Python allows none, which the stars
-    // counted on the bytes of the code around them see into, so the code
-    // is not read before any piece is parsed. Both are held to the reports
-    // of the code.
+    // Python that runs piece after piece of code tree-sitter reads two ways at
+    // once.
+    //
+    // The versions are merged at each token, and built at the end way by way.
+    // Each piece has stars where Python allows none. The stars counted on the
+    // bytes of the code around the pieces see into them. So the code is not
+    // read before any piece is parsed. Both are held to the reports of the
+    // code.
     use milo_guards_core::testing::windows;
     for (unit, count, pieces) in [("+*a", 200, 4), ("if/*a", 100, 5)] {
         let code = (0..pieces)
@@ -578,9 +600,10 @@ fn the_acts_judged_are_counted_one_by_one() {
         &posix(),
     );
     assert_eq!(cost.judged, 3, "{cost:?}");
-    // After a move that may have failed, each act is judged from where the
-    // code started, from the folder it moved to and, once more, from the
-    // folder it may have stayed in.
+    // After a move that may have failed, each act is judged from three places.
+    //
+    // They are where the code started, the folder it moved to, and, once more,
+    // the folder it may have stayed in.
     let cost = work(
         Language::Python,
         "import os\nos.chdir('a')\nos.remove('x')\n",
@@ -610,9 +633,10 @@ fn a_path_is_joined_up_to_the_longest_and_no_further() {
 
 #[test]
 fn the_bytes_joined_for_an_act_stop_at_the_bound() {
-    // Two moves to folders from the root, and a delete of the longest path:
-    // the act is judged from four places, joining the longest path from each,
-    // which is the bound to the byte; the folders it is judged from after a
+    // Two moves to folders from the root, and a delete of the longest path.
+    //
+    // The act is judged from four places, joining the longest path from each,
+    // which is the bound to the byte. The folders it is judged from after a
     // move that may have failed join no more.
     let path = format!("/{}", "a".repeat(MAX_JOINED - 1));
     let code = format!("import os\nos.chdir('/a')\nos.chdir('/b')\nos.remove('{path}')\n");
@@ -627,9 +651,10 @@ fn the_bytes_joined_for_an_act_stop_at_the_bound() {
     );
 }
 
-/// Code that runs, one inside the other, a comment of `inner` bytes: the
-/// first inside the code, and the second inside the first, which is `pad`
-/// bytes longer than it holds.
+/// Code that runs code that runs a comment of `inner` bytes.
+///
+/// The first runs inside the code, and the second inside the first. The second
+/// is `pad` bytes longer than the first holds.
 fn two_deep(inner: usize, pad: usize) -> String {
     let second = format!("#{}", "x".repeat(inner - 1));
     let first = format!("exec('{second}'){}", "#".repeat(pad));
@@ -641,9 +666,11 @@ const TOO_MUCH: &str = "runs too much code inside code to read";
 
 #[test]
 fn code_inside_code_is_read_up_to_the_bound_and_no_further() {
-    // The first code is counted twice (once to see whether it changes the
-    // directory, once when it runs), the second three times: the bytes of
-    // code run inside code, and a byte for each, come to the bound to the byte.
+    // The first code is counted twice, the second three times.
+    //
+    // The first is counted once to see whether it changes the directory, and
+    // once when it runs. The bytes of code run inside code, and a byte for
+    // each, come to the bound to the byte.
     let (inner, pad) = (52_423, 4);
     let at = two_deep(inner, pad);
     let first = 8 + inner + pad;
@@ -672,12 +699,15 @@ fn three_deep(inner: usize) -> String {
 
 #[test]
 fn code_to_read_at_the_bound_is_judged_from_one_place() {
-    // Counted as the bytes of code run inside code are, the three come to
-    // the bound to the byte when the last is asked whether it changes the
-    // directory: it does not, so the code is judged from the one place, and
-    // the code run last, which is past the bound, is judged once. A byte
-    // more is past it when asked: the code may have changed the directory,
-    // and is judged from two places, so the last is judged twice.
+    // The three come to the bound to the byte when the last is asked whether it
+    // changes the directory.
+    //
+    // They are counted as the bytes of code run inside code are. The last does
+    // not change the directory, so the code is judged from the one place. The
+    // code run last, which is past the bound, is judged once.
+    //
+    // A byte more is past the bound when asked. Then the code may have changed
+    // the directory and is judged from two places. So the last is judged twice.
     for (inner, judged) in [(32_760, 4), (32_761, 5)] {
         three_deep_at_the_bound(inner, judged);
     }
@@ -716,8 +746,10 @@ fn inside(levels: usize, code: &str) -> String {
 #[test]
 fn code_that_may_change_the_directory_is_told_to_the_depth_of_the_reader() {
     // Code nested as deep as the reader reads is known not to change the
-    // directory, so a delete of a name is of one in the workspace; one
-    // level more is not read, and may have moved anywhere.
+    // directory.
+    //
+    // So a delete of a name is of one in the workspace. One level more is not
+    // read, and may have moved anywhere.
     const ONLY_KNOWN_WHEN_IT_RUNS: &str = "deletes a path only known when it runs";
     const TOO_DEEP: &str = "runs code inside code too deeply to read";
     let reasons = |code: &str| -> Vec<String> {
@@ -760,9 +792,11 @@ fn code_nested_too_deep_to_read_may_have_changed_the_directory() {
 
 #[test]
 fn a_key_is_read_from_a_folder_spelled_past_the_longest_path_as_from_anywhere() {
-    // A program started in a folder only known when it runs (one spelled
-    // past the longest path), given a key from the root to read: the key is
-    // the same wherever the program starts, and it is read, outright.
+    // A program started in a folder only known when it runs, given a key from
+    // the root to read.
+    //
+    // The folder is spelled past the longest path. The key is the same wherever
+    // the program starts, and it is read, outright.
     let folder = format!("/{}", "d".repeat(MAX_JOINED));
     let code = format!("system('cat', in: '/home/me/.ssh/id_rsa', chdir: '{folder}')\n");
     assert!(code.len() <= MAX_LEN, "{}", code.len());
@@ -779,8 +813,10 @@ fn a_key_is_read_from_a_folder_spelled_past_the_longest_path_as_from_anywhere() 
 #[test]
 fn a_folder_moved_to_is_kept_up_to_the_longest_path_and_no_further() {
     // A program started in a folder the code moved to is run from it, spelled
-    // out, as long as a path may be, and from one only known when it runs
-    // past that.
+    // out.
+    //
+    // That holds as long as a path may be. Past that, it is run from a folder
+    // only known when it runs.
     for size in [MAX_JOINED - 1, MAX_JOINED, MAX_JOINED + 1] {
         let folder = format!("/{}", "d".repeat(size - 1));
         let code = format!("import os\nos.chdir('{folder}')\nos.system('ls')\n");

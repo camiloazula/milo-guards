@@ -1,9 +1,13 @@
 //! What the runners of the guards that judge on `Paths` share, over the case
-//! format of `cases.rs` (the `cases` module beside this one): the reading of
-//! a rule's wire name, of the words of an answer and of a `paths` line, and
-//! the loop over the cases of a file. Each guard's own runner says what the
-//! words mean for it. It uses `std` and the core's own types; the code
-//! reader, which builds on no guard, does not use it.
+//! format of `cases.rs`.
+//!
+//! The `cases` module is beside this one. This module shares the reading of a
+//! rule's wire name, of the words of an answer, and of a `paths` line. It also
+//! shares the loop over the cases of a file. Each guard's own runner says what
+//! the words mean for it.
+//!
+//! It uses `std` and the core's own types. The code reader, which builds on no
+//! guard, does not use it.
 
 #![allow(
     dead_code,
@@ -61,9 +65,10 @@ pub fn names_one_rule<R>(first: Option<R>, finds: &[Vec<R>]) -> bool {
     first.is_some() || (finds.len() == 1 && finds[0].len() == 1)
 }
 
-/// The answer the words of a case give: each word added to a default `E` by
-/// `add` (a name and its value), a name given twice refused, and the whole
-/// held to `whole`; or every refusal.
+/// The answer the words of a case give, or every refusal.
+///
+/// Each word is added to a default `E` by `add`, as a name and its value. A
+/// name given twice is refused. The whole is held to `whole`.
 pub fn answer_of<E: Default>(
     words: &[Word],
     mut add: impl FnMut(&mut E, &str, Option<&str>) -> Result<(), String>,
@@ -136,13 +141,15 @@ pub fn declared_paths(
     Ok((declared.name, paths))
 }
 
-/// The cases of `records`, a guard's runner reading each case line with
-/// `case` (given the record, its text and the machines declared so far).
+/// The cases of `records`, each case line read by a guard's runner with `case`.
 ///
-/// A `paths` line declares a machine, added to `machines`; a case with no
-/// text is refused, naming the text `text_name` (`PATH`); a case that
-/// repeats another by its `key` (the case's place and what it is judged
-/// on) is refused. Every refusal comes back with where it is.
+/// The runner is given the record, its text, and the machines declared so far.
+/// A `paths` line declares a machine, added to `machines`. These are refused:
+/// - a case with no text, naming the text `text_name` (`PATH`);
+/// - a case that repeats another by its `key`: the case's place and what it is
+///   judged on.
+///
+/// Every refusal comes back with where it is.
 pub fn cases_of<C, K: Eq + Hash>(
     records: &[Record],
     text_name: &str,

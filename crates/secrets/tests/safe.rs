@@ -1,10 +1,13 @@
-//! What must be Safe: the ordinary text of a code base, which is full of
-//! things that look like secrets and are not, and the stand-ins for secrets
-//! that a document writes on purpose. Each row is a false alarm this guard
-//! does not raise; the ones it does raise are listed on its design page. The
-//! plain texts are in `tests/cases/safe.cases`; what stays here is built in
-//! Rust, so that no value shaped like a real key sits in the repository, or
-//! is a whole page.
+//! What must be Safe: ordinary text of a code base, and stand-ins for secrets.
+//!
+//! The text of a code base is full of things that look like secrets and are
+//! not. A document writes stand-ins for secrets on purpose. Each row is a false
+//! alarm this guard does not raise. The ones it does raise are listed on its
+//! design page.
+//!
+//! The plain texts are in `tests/cases/safe.cases`. What stays here is built in
+//! Rust, so that no value shaped like a real key sits in the repository. A
+//! whole page is built here too.
 
 use crate::common;
 

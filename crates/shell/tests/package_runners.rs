@@ -1,15 +1,18 @@
-//! A package runner (`npx`, `npm exec`, `pnpm`, `pnpx`, `yarn`, `bunx`,
-//! `bun`, `deno`, `dx`, `uv`, `uvx`, `pipx`, `corepack`, and the runners of
-//! a project's environment: `poetry`, `pdm`, `hatch`, `conda`, `pixi`,
-//! `rye`, `volta`, `mise`) runs the program it names, so
-//! that program is judged, past every option of the runner that takes a
-//! value; `bun` and `deno` run code given inline or read from their input; a
-//! script a runner runs may be one the same line writes; and on Windows the
-//! script given to npm or pnpm runs in cmd.
+//! A package runner runs the program it names, so that program is judged.
 //!
-//! The lines and their answers are in `tests/cases/package_runners.cases`;
-//! here are the lines made from each runner's options that take a value, and
-//! from runs of short options of growing length.
+//! The runners are `npx`, `npm exec`, `pnpm`, `pnpx`, `yarn`, `bunx`, `bun`,
+//! `deno`, `dx`, `uv`, `uvx`, `pipx` and `corepack`. So are the runners of a
+//! project's environment: `poetry`, `pdm`, `hatch`, `conda`, `pixi`, `rye`,
+//! `volta` and `mise`.
+//!
+//! The program is found past every option of the runner that takes a value.
+//! `bun` and `deno` run code given inline or read from their input. A script a
+//! runner runs may be one the same line writes. On Windows, the script given to
+//! npm or pnpm runs in cmd.
+//!
+//! The lines and their answers are in `tests/cases/package_runners.cases`. Here
+//! are lines made from each runner's options that take a value, and from runs
+//! of short options of growing length.
 
 use crate::common;
 
@@ -206,10 +209,11 @@ fn value_option_rows() -> Vec<(String, Rule)> {
     risky
 }
 
-/// A runner's option that takes a value takes the word after it, however
-/// the option is spelt: every such option of each runner, one line each.
-/// (The options spelt short, run together or not ASCII, and the words that
-/// are no value, are cases.)
+/// A runner's option that takes a value takes the word after it, however the
+/// option is spelt.
+///
+/// Each such option of each runner gets one line. The options spelt short, run
+/// together or not in ASCII are cases, as are the words that are no value.
 #[test]
 fn a_package_runner_skips_every_option_that_takes_a_value() {
     let generated = value_option_rows();

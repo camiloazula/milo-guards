@@ -63,27 +63,33 @@ pub(crate) const WINDOWS_PATHS: &str =
      prefix): the shell guard's inline reading places it as a POSIX name, and finds nothing, \
      where the script guard reads it as Windows does";
 
-/// Why a program the code starts on a Windows machine may differ by design
-/// beyond its file acts: the script guard's target is read by cmd, which
-/// runs it there, where the shell guard's inline reading judges it as a
-/// POSIX unit, so what the two say of the program itself (`elevated` as
-/// root or administrator, `stop_system`, an `unknown`'s reason) is not
-/// compared. Every finding about a file act is (see [`windows_programs`]).
+/// Why a program the code starts on Windows may differ by design beyond its
+/// file acts.
+///
+/// The script guard's target is read by cmd, which runs it there. The shell
+/// guard's inline reading judges it as a POSIX unit. So what the two say of the
+/// program itself is not compared. That is `elevated` as root or administrator,
+/// `stop_system`, and an `unknown`'s reason. Every finding about a file act is
+/// compared (see [`windows_programs`]).
 pub(crate) const WINDOWS_PROGRAM: &str = "a program on a Windows machine: what the two say of the \
      program beyond its file acts is not compared, the script guard's target being read by \
      cmd and the shell guard's inline reading judging a POSIX unit";
 
-/// Where the shell guard's inline reading of a program on a Windows machine
-/// finds a file act that cmd's reading of the script guard's target does
-/// not, because the shell guard judges the program as a POSIX unit, which
-/// is not what runs: `(rule, reason, a shape of the code, why)`.
+/// File acts only the shell guard's inline reading finds in a program on
+/// Windows, as `(rule, reason, a shape of the code, why)`.
+///
+/// cmd's reading of the script guard's target does not find them. The shell
+/// guard finds them because it judges the program as a POSIX unit, which is not
+/// what runs.
 pub(crate) const WINDOWS_MAPPED: &[(&str, &str, &str, &str)] = &[];
 
-/// What the script guard says where the shell guard says another thing, as
-/// `(script's rule, script's reason, shell's rule, shell's reason)`: code
-/// that does not parse, and code the reader stops on past the work its
-/// grammar may do, is `unreadable` to the script guard, as such a line is to
-/// the shell guard, and `unknown` to the shell guard's inline reading.
+/// What the script guard says where the shell guard says another thing.
+///
+/// Each row is
+/// `(script's rule, script's reason, shell's rule, shell's reason)`. Code that
+/// does not parse, and code the reader stops on past its grammar's work, is
+/// `unreadable` to the script guard. Such a line is `unreadable` to the shell
+/// guard too. It is `unknown` to the shell guard's inline reading.
 pub(crate) const MAPPED: [(&str, &str, &str, &str); 7] = [
     (
         "unreadable",
@@ -167,10 +173,12 @@ pub(crate) const LEFT_OUT: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// Why code that writes a script and runs it is left out: both are
-/// `unknown`, the script guard because the code is not read whole (the
-/// target `sh x.sh` is safe to the shell guard, which is not told the code
-/// wrote `x.sh`), the shell guard because it runs a script the same line
+/// Why code that writes a script and runs it is left out: both guards say
+/// `unknown`.
+///
+/// The script guard says so because the code is not read whole. The target
+/// `sh x.sh` is safe to the shell guard, which is not told the code wrote
+/// `x.sh`. The shell guard says so because the line runs a script it also
 /// writes.
 pub(crate) const WRITTEN_THEN_RUN: &str = "both unknown, for different reasons: the shell guard \
      says `runs a script the same line writes`, which the target `sh x.sh` alone cannot show";

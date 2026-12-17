@@ -1,6 +1,7 @@
-//! The long lines that a test of what the guard answers and a test of how
-//! long it takes (in `tests/timing/`) both build, made here so that both
-//! read the same line: the answer is checked in every build, the time only in
+//! The long lines that both a test of the answer and a test of the time build.
+//!
+//! The time tests are in `tests/timing/`. Both are made here so that both read
+//! the same line. The answer is checked in every build, and the time only in
 //! the optimized build of `just timing`.
 
 use milo_guards_shell::{Paths, Rule, Shell};

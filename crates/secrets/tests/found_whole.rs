@@ -1,9 +1,14 @@
 //! Every kind of key, in the dress it comes in, is found whole: each byte of
-//! the secret is in a span. The tables hold the keys of each provider and
-//! format, where the value of a name ends, spans that overlap and are merged
-//! into one, and values that look like a stand-in but are real. The texts
-//! that hold no value shaped like a real key are in
-//! `tests/cases/found_whole.cases`; what stays here builds such a value in
+//! the secret is in a span.
+//!
+//! The tables hold:
+//! - the keys of each provider and format;
+//! - where the value of a name ends;
+//! - spans that overlap and are merged into one;
+//! - values that look like a stand-in but are real.
+//!
+//! The texts that hold no value shaped like a real key are in
+//! `tests/cases/found_whole.cases`. What stays here builds such a value in
 //! Rust, so that none sits in the repository.
 
 use crate::common;

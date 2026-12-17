@@ -1,24 +1,28 @@
-//! The secrets guard's case files: what the words of a case mean here, and
-//! the runner that checks every case of a file. The format is in
-//! CONTRIBUTING.md; the reading of it is shared with the other guards (see
-//! [`format`]).
+//! The secrets guard's case files: what the words of a case mean, and the
+//! runner.
 //!
-//! A case is `ANSWER... | TEXT`. The answer is `safe`, or fields:
-//! `finds=RULES` (every rule is found; `a/b` is either), `rules=RULES`
-//! (exactly these, in order), `first=RULE` (the first finding),
-//! `lacks=RULES` (none of them), `reason="..."` and `target="..."` (the
-//! reason and the masked target of the first finding of `first`, or of the
-//! one rule of `finds`), `span="..."` (the text has one span, and it covers
-//! exactly this) and `covers="..."` (every byte of the first place this is
-//! in the text is in a span). Rules are their wire names, comma separated.
+//! The runner checks every case of a file. The format is in CONTRIBUTING.md.
+//! The reading of it is shared with the other guards (see [`format`]).
 //!
-//! Only a text that holds no credential-shaped value is written in a case
-//! file; the tests build those in Rust (`tests/common`), so that none sits
-//! in the repository.
+//! A case is `ANSWER... | TEXT`. The answer is `safe`, or fields. Rules are
+//! their wire names, comma separated. The fields are:
+//! - `finds=RULES`: every rule is found, and `a/b` is either;
+//! - `rules=RULES`: exactly these, in order;
+//! - `first=RULE`: the first finding;
+//! - `lacks=RULES`: none of them;
+//! - `reason="..."` and `target="..."`: the reason and the masked target of the
+//!   first finding of `first`, or of the one rule of `finds`;
+//! - `span="..."`: the text has one span, and it covers exactly this;
+//! - `covers="..."`: every byte of the first place this is in the text is in a
+//!   span.
 //!
-//! Every case is also held to what every answer keeps: the spans of
-//! `find_spans` are one for one with the findings of `find`, by rule, on
-//! character boundaries, in order and apart.
+//! A case file holds only texts with no credential-shaped value. The tests
+//! build such values in Rust (`tests/common`), so that none sits in the
+//! repository.
+//!
+//! Every case is also held to what every answer keeps. The spans of
+//! `find_spans` are one for one with the findings of `find`, by rule. They are
+//! on character boundaries, in order and apart.
 
 #![allow(
     clippy::disallowed_methods,
@@ -112,9 +116,10 @@ impl Expect {
     }
 }
 
-/// Every case of the file named `name`, checked: a file that is not there,
-/// a line that is refused and a case that is wrong fail the test, each named
-/// by its file and line.
+/// Every case of the file named `name`, checked.
+///
+/// A missing file, a refused line and a wrong case each fail the test, named by
+/// file and line.
 pub fn check(name: &str) {
     runner::check_cases(name, cases, wrong);
 }

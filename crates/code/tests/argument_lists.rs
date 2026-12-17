@@ -1,19 +1,22 @@
-//! The argument lists of a call that starts a program, held to a count. A call
-//! with names of several strings among its words is one list for each choice of
-//! one string for each name. Each list holds every word of the call. So seven
-//! names of two strings among thousands of words were 128 lists of thousands of
-//! words (1 GB at the length limit). The lists of one call hold at most
-//! `MAX_LISTED` arguments and `MAX_LISTED_BYTES` bytes together, as they would
-//! end; past it the names that are left are each one word only known when the
-//! code runs. Never fewer words, and never a word the code gave taken for safe:
-//! every list holds every word of the call.
+//! The argument lists of a call that starts a program, held to a count.
+//!
+//! A call may have names of several strings among its words. It is then one
+//! list for each choice of one string for each name. Each list holds every word
+//! of the call. So seven names of two strings among thousands of words make 128
+//! lists of thousands of words. That is 1 GB at the length limit.
+//!
+//! The lists of one call hold at most `MAX_LISTED` arguments and
+//! `MAX_LISTED_BYTES` bytes together, as they would end. Past that, each name
+//! left is one word only known when the code runs. A list never has fewer
+//! words, and never takes a word the code gave for safe. Every list holds every
+//! word of the call.
 //!
 //! The lists of many calls are held together. The bytes of every list a reading
-//! builds are spent from its budget (`LISTED_BYTES` for each byte of the code,
-//! and `LISTED_BASE`). Each word counts at least `LISTED_WORD`. Past the
-//! budget, the reading stops and the code is not read. Many calls of four names
-//! of two strings of 4 KB were 4,900 lists of 15 KB, which the shell guard
-//! judged in a third of a second.
+//! builds are spent from its budget: `LISTED_BYTES` for each byte of the code,
+//! plus `LISTED_BASE`. Each word counts at least `LISTED_WORD`. Past the
+//! budget, the reading stops and the code is not read. Without that budget,
+//! many calls of four names of two 4 KB strings make 4,900 lists of 15 KB. The
+//! shell guard takes a third of a second to judge those.
 
 use crate::common;
 
@@ -298,10 +301,11 @@ fn a_call_that_goes_past_the_budget_is_read_and_the_next_is_one_list() {
 
 #[test]
 fn the_lists_of_one_call_spend_at_most_the_bytes_of_its_lists_and_those_of_its_replaced_words() {
-    // A name of 3.8 KB handed as thousands of words of one call: the lists
-    // hold what `MAX_LISTED_BYTES` allows and the rest are words only known
-    // when the code runs, each some 64 bytes of its source. That is more
-    // than the base of the budget, which the bound of a call says it may be.
+    // A name of 3.8 KB handed as thousands of words of one call.
+    //
+    // The lists hold what `MAX_LISTED_BYTES` allows. The rest are words only
+    // known when the code runs, each some 64 bytes of its source. That is more
+    // than the base of the budget, as the bound of a call says it may be.
     for language in [Python, JavaScript] {
         let name = "x".repeat(3_800);
         let (head, word, tail) = match language {
@@ -367,9 +371,9 @@ fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
         let at = format!("{language:?}, calls of short words");
         let (reading, work) = testing::read(language, &code);
         assert!(!work.stopped, "{at}: {work:?}");
-        // A list for each choice of the two names, and for every call
-        // (the names are read as strings for the first calls, and as words
-        // only known when the code runs past `MAX_EXPANDED`).
+        // A list for each choice of the two names, and for every call. The
+        // names are read as strings for the first calls. Past `MAX_EXPANDED`,
+        // they are read as words only known when the code runs.
         let calls = code.matches("rm").count();
         assert!(calls > 300, "{at}: {calls}");
         let lists = reading

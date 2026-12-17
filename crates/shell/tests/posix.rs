@@ -1,14 +1,17 @@
-//! POSIX shell lines and what each rule finds in them: deletes and writes
-//! beyond the workspace, disks, git work that cannot come back, permissions,
-//! root and the system, what runs unseen, nested shells, traps, what a
-//! finding says, device paths, macOS paths, and what cannot be read. Which
-//! names a wildcard matches is in `posix_wildcards.rs`, protected paths in
-//! `protected.rs`, and the everyday lines that stay safe in the front door's
-//! `tests/everyday.rs`.
+//! POSIX shell lines and what each rule finds in them.
 //!
-//! The lines and their answers are in `tests/cases/posix.cases`; here are
-//! what a finding names as its target, the lines nested past the depth
-//! limit, and how a shell is known by its program.
+//! The tests cover deletes and writes beyond the workspace, disks, git work
+//! that cannot come back, permissions, root and the system. They also cover
+//! what runs unseen, nested shells, traps, what a finding says, device paths,
+//! macOS paths, and what cannot be read.
+//!
+//! Which names a wildcard matches is in `posix_wildcards.rs`. Protected paths
+//! are in `protected.rs`. The everyday lines that stay safe are in the front
+//! door's `tests/everyday.rs`.
+//!
+//! The lines and their answers are in `tests/cases/posix.cases`. Here are what
+//! a finding names as its target, the lines nested past the depth limit, and
+//! how a shell is known by its program.
 
 use crate::common;
 

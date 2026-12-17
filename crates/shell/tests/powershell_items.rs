@@ -1,19 +1,21 @@
-//! PowerShell item cmdlets judged by where their path lands: a registry key
-//! is `SystemSettings`, as `Remove-Item` on it is, and an item beyond the
-//! workspace is a delete or an overwrite. Every path of a list and every
-//! positional counts; what `Get-Item` or a listing hands on down a pipeline is
-//! the item (a listing that shows hidden files hands those on too); a
-//! `-LiteralPath` alias, a splat, a common parameter or a switch never hides
-//! which argument is the item; and `Start-Process` reads its program under
-//! every alias of `-FilePath`. A write cmdlet reads its parameters by its
-//! own names, and `--` ends them; a stage that only narrows hands on what
-//! the stage before lists; and `Remove-Item`'s own `-Include` narrows a
-//! wildcard. cmd's renames are not provider paths.
+//! PowerShell item cmdlets judged by where their path lands.
 //!
-//! The lines and their answers are in `tests/cases/powershell_items.cases`;
-//! here are a list of thousands of paths, a long hidden listing, and long
-//! lists and pipelines of the item cmdlets. Their time is in
-//! `tests/timing/`.
+//! A registry key is `SystemSettings`, as `Remove-Item` on it is. An item
+//! beyond the workspace is a delete or an overwrite. The tests also cover:
+//! - every path of a list, and every positional, counts;
+//! - what `Get-Item` or a listing hands on down a pipeline is the item, and a
+//!   listing that shows hidden files hands those on too;
+//! - a `-LiteralPath` alias, a splat, a common parameter or a switch never
+//!   hides which argument is the item;
+//! - `Start-Process` reads its program under every alias of `-FilePath`;
+//! - a write cmdlet reads its parameters by its own names, and `--` ends them;
+//! - a stage that only narrows hands on what the stage before lists;
+//! - `Remove-Item`'s own `-Include` narrows a wildcard;
+//! - cmd's renames are not provider paths.
+//!
+//! The lines and their answers are in `tests/cases/powershell_items.cases`.
+//! Here are a list of thousands of paths, a long hidden listing, and long lists
+//! and pipelines of the item cmdlets. Their time is in `tests/timing/`.
 
 use crate::common;
 

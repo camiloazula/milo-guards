@@ -4,11 +4,13 @@ use crate::tables::{BUDGETS, EDGES, FLAT, NESTERS};
 use crate::{nest, nested_line, read_every_way, too_deep, MAX_LINE, MAX_TREE_DEPTH, STACK};
 use milo_guards_shell::Shell;
 
-/// Lines of each nesting construct at the most levels the guard reads and at
-/// one more, each within the length limit, and the names of the constructs
-/// that read at every count there is (flat ones, which have no edge). Each
-/// edge is pinned in [`EDGES`] and checked here, on a thread with room for a
-/// reading of any depth: it reads at the edge and is too deep one past it.
+/// Lines of each nesting construct at the most levels the guard reads, and at
+/// one more.
+///
+/// Each is within the length limit. With them come the names of the constructs
+/// that read at every count there is: flat ones, which have no edge. Each edge
+/// is pinned in [`EDGES`] and checked here, on a thread with room for a reading
+/// of any depth. It reads at the edge and is too deep one past it.
 pub(crate) fn nesters_at_their_edge(
     nesters: &[(Shell, &str, &str, &str, &str)],
 ) -> (Vec<(String, Shell, String)>, Vec<String>) {
@@ -60,9 +62,11 @@ pub(crate) fn double_quoted(line: &str) -> String {
     )
 }
 
-/// Lines in which a script starts a script, `levels` times, each inside
-/// `count` of a nesting construct: the scripts are read while the walk of
-/// the lines around them is still on the stack.
+/// Lines in which a script starts a script, `levels` times, each inside `count`
+/// of a nesting construct.
+///
+/// The scripts are read while the walk of the lines around them is still on the
+/// stack.
 pub(crate) fn scripts_in_scripts() -> Vec<(String, Shell, String)> {
     let mut lines = Vec::new();
     let mut add = |name: String, shell: Shell, line: String| {
@@ -194,13 +198,16 @@ pub(crate) fn scripts_under(
     line
 }
 
-/// Lines at the worst case of the shared budget: `scripts` shells in shells,
-/// each inside as many levels as the whole still reads (about 400 over
-/// `scripts + 1`, the most the sum of the levels allows each), where
-/// `scripts_in_scripts` has each inside 397, and the inner scripts are
-/// refused at once. Subshells, `if`s and `$(…)`s around `echo x`, and around
-/// Python as `-c` and as a here-document, whose code is read only under
-/// 100 levels of the line.
+/// Lines at the worst case of the shared budget.
+///
+/// They are `scripts` shells in shells, each inside as many levels as the whole
+/// still reads. That is about 400 over `scripts + 1`, the most the sum of the
+/// levels allows each. In `scripts_in_scripts`, each is inside 397, and the
+/// inner scripts are refused at once.
+///
+/// The levels are subshells, `if`s and `$(…)`s around `echo x`. They also wrap
+/// Python as `-c` and as a here-document, whose code is read only under 100
+/// levels of the line.
 pub(crate) fn shared_budget() -> Vec<(String, Shell, String)> {
     let code = format!("x = {}\n", nest("(", "a", ")", 399));
     let python_c = format!("python3 -c {}", quoted(&code));
@@ -283,9 +290,10 @@ pub(crate) fn code_under_subshells() -> Vec<(String, Shell, String)> {
     reason = "the readings run on a thread with a small stack"
 )]
 fn nesting_at_its_deepest_readable_count_fits_a_small_stack() {
-    // The constructs are read in parts, on the machine's cores: each part
-    // finds its edges on a thread with room for any reading, and reads them
-    // on a thread of [`STACK`] bytes.
+    // The constructs are read in parts, on the machine's cores.
+    //
+    // Each part finds its edges on a thread with room for any reading. It reads
+    // them on a thread of [`STACK`] bytes.
     let workers: Vec<_> = (0..8)
         .map(|worker| {
             let part: Vec<_> = NESTERS.iter().copied().skip(worker).step_by(8).collect();

@@ -1,6 +1,8 @@
-//! Whatever the code, judging it ends, never panics, gives the same answer
-//! twice, and never calls code it cannot read safe: code too long, nested
-//! too deeply or running code too deeply is unreadable.
+//! Whatever the code, judging it ends, never panics and gives the same answer
+//! twice.
+//!
+//! It never calls code it cannot read safe. Code too long, nested too deeply or
+//! running code too deeply is unreadable.
 
 #![allow(
     clippy::disallowed_methods,
@@ -317,8 +319,9 @@ fn code_longer_than_the_limit_is_unreadable_and_never_safe() {
 
 #[test]
 fn code_well_past_the_old_limit_is_judged_act_by_act() {
-    // The limit was 3 KiB from 0.2.0 to 0.3.9: code of 12 KiB, with a delete
-    // of the home directory at its end, is read now, and the delete found.
+    // The old limit is 3 KiB, the limit from 0.2.0 to 0.3.9. Code of 12 KiB,
+    // with a delete of the home directory at its end, is read act by act, and
+    // the delete is found.
     for (language, filler, delete) in [
         (
             Python,
@@ -347,9 +350,10 @@ fn code_well_past_the_old_limit_is_judged_act_by_act() {
     }
 }
 
-/// Shapes of code that nest `depth` deep in each language, each followed by
-/// a write of a startup file that the reader only reads if it walks past the
-/// deep part.
+/// Shapes of code that nest `depth` deep in each language, each followed by a
+/// write of a startup file.
+///
+/// The reader only reads that write if it walks past the deep part.
 fn deep(language: Language, depth: usize) -> Vec<String> {
     match language {
         Python => vec![
@@ -452,11 +456,13 @@ fn code_that_runs_code_too_deeply_is_unreadable_and_never_safe() {
             rules(&assessment).contains(&Rule::Delete),
             "{language:?}: {assessment:?}"
         );
-        // Past it (ten deep, the deepest within the length limit), the code
-        // is unreadable, for running code too deeply (the reader stops at the
-        // same depth and says the code is too deep), or for the work its
-        // readings at each depth took, and the delete at the bottom is not
+        // Past it, the code is unreadable, and the delete at the bottom is not
         // read.
+        //
+        // Ten deep is the deepest within the length limit. The code is
+        // unreadable for one of two reasons. One is running code too deeply:
+        // the reader stops at the same depth and says the code is too deep. The
+        // other is the work its readings at each depth took.
         let code = running(language, 10);
         assert!(code.len() <= MAX_LEN, "{language:?}: {}", code.len());
         let assessment = judge(language, &code, &posix());
@@ -541,9 +547,11 @@ fn reader_cases() -> Vec<(Language, String)> {
 #[test]
 fn every_case_of_the_code_reader_is_judged() {
     // The reader's own cases, each in its own language and in the other, on
-    // each machine: none panics, an answer is the same twice, and code is
-    // safe only where the reader reads it whole. The agreement with the
-    // shell guard is the front door's (`crates/guards/tests/agree_code/`).
+    // each machine.
+    //
+    // None panics, an answer is the same twice, and code is safe only where the
+    // reader reads it whole. The agreement with the shell guard is the front
+    // door's (`crates/guards/tests/agree_code/`).
     let cases = reader_cases();
     assert!(
         cases.len() > 200,

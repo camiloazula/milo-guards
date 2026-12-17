@@ -1,9 +1,11 @@
-//! `explain`: the line as the rules saw it, unit by unit (program, wrappers,
-//! depth, shell, arguments as written and resolved, folder, wildcards,
-//! findings), with its redirects and the findings of the line itself, and
-//! the tree it prints. Every row of the other tables goes through it too
-//! (see `common::disagreements`), so it can never disagree with `judge`;
-//! here is what it shows.
+//! `explain`: the line as the rules saw it, unit by unit, and the tree it
+//! prints.
+//!
+//! Each unit shows its program, wrappers, depth, shell, arguments as written
+//! and resolved, folder, wildcards and findings. The line shows its redirects
+//! and its own findings. Every row of the other tables goes through it too (see
+//! `common::disagreements`). So it can never disagree with `judge`. Here is
+//! what it shows.
 
 use crate::common;
 
@@ -274,9 +276,11 @@ fn the_units_after_one_cd_share_its_folder_and_the_tree_writes_it_once() {
 
 #[test]
 fn a_word_is_placed_from_its_own_folder_when_another_folder_is_spelled_the_same() {
-    // A folder the text names and one only known when it runs can be
-    // spelled the same (`cd '$Y'`, `cd $Y`): each unit's words are placed as
-    // they are when its part of the line is explained alone.
+    // A folder the text names and one only known when it runs can be spelled
+    // the same, as `cd '$Y'` and `cd $Y`.
+    //
+    // Each unit's words are placed as they are when its part of the line is
+    // explained alone.
     let resolved = |line: &str, shell: Shell, paths: &Paths, unit: usize| {
         explain(line, shell, paths).units[unit]
             .args

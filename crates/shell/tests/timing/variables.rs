@@ -19,11 +19,13 @@ use std::fmt::Write as _;
 )]
 fn commands_of_a_name_the_line_sets_many_times_are_read_in_linear_time() {
     let _serial = serial();
-    // Every command may run any of the targets the line sets its name to, so
-    // the readings are bounded; targets of the name's own key must still
-    // cost one lookup for each command, not a walk of every target. Each
-    // line, at the length limit and a quarter as long, takes about four
-    // times as long as the other, `judge` and `effect` together.
+    // Every command may run any target the line sets its name to, so the
+    // readings are bounded.
+    //
+    // Targets of the name's own key must still cost one lookup for each
+    // command, not a walk of every target. Each line is written at the length
+    // limit and a quarter as long. The long one takes about four times as long
+    // as the short one, `judge` and `effect` together.
     let paths = paths_for(Shell::PowerShell);
     for (head, unit, _) in &names_set_many_times() {
         assert_linear_by(
@@ -42,15 +44,22 @@ fn commands_of_a_name_the_line_sets_many_times_are_read_in_linear_time() {
 #[allow(clippy::too_many_lines, reason = "a table of rows, one each")]
 fn blocks_held_in_variables_properties_and_members_are_read_in_linear_time() {
     let _serial = serial();
-    // The variables of a line are read once for the whole of it, and the
-    // ones that may reach the session are followed from one to the next once
-    // each; a chain of members or calls is walked down only as deep as a
-    // tree is; a value is read for blocks only as deep as a limit; and the
-    // letters of numbers are made lower case in one pass, subexpressions in
-    // strings only as deep as a limit; a cmdlet is given at most 16 default
-    // parameter values, and the cmdlets of a line at most 1024 arguments by
-    // them. Each row is the part repeated, the head and the tail.
-    // A table of 16 entries, each `entry`.
+    // PowerShell variables and values, each read within a bound.
+    //
+    // The checks are:
+    // - the variables of a line are read once for the whole of it;
+    // - the ones that may reach the session are followed from one to the next
+    //   once each;
+    // - a chain of members or calls is walked down only as deep as a tree is;
+    // - a value is read for blocks only as deep as a limit;
+    // - the letters of numbers are made lower case in one pass;
+    // - subexpressions in strings are read only as deep as a limit;
+    // - a cmdlet is given at most 16 default parameter values;
+    // - the cmdlets of a line are given at most 1024 arguments by default
+    //   values.
+    //
+    // Each row is the part repeated, the head and the tail. A table of 16
+    // entries, each `entry`.
     let defaults = |entry: &str| {
         format!(
             "$PSDefaultParameterValues = @{{ {} }}; ",
@@ -171,9 +180,10 @@ pub(crate) fn distinct_names(count: usize) -> String {
         + " "
 }
 
-/// PowerShell writes of a pattern each other than the rest, `pattern` of
-/// each count, each followed by a run of a script (`sc *a0 x;.\b;sc *a1
-/// x;.\b;…`), of at most `size` bytes.
+/// PowerShell writes of a pattern each other than the rest, `pattern` of each
+/// count, in at most `size` bytes.
+///
+/// Each is followed by a run of a script: `sc *a0 x;.\b;sc *a1 x;.\b;…`.
 pub(crate) fn distinct_patterns(size: usize, pattern: impl Fn(usize) -> String) -> String {
     let mut line = String::new();
     for at in 0.. {
@@ -208,10 +218,13 @@ pub(crate) fn distinct_assignments(size: usize) -> String {
 )]
 fn drives_devices_and_session_places_are_read_in_linear_time() {
     let _serial = serial();
-    // Each drive the line makes is looked up by name, a word on a session
-    // drive is read once, a variable a program reads as its arguments is
-    // noted once for a value only known when it runs, and a path past
-    // `/dev/fd` is walked once.
+    // Drives, session words, program variables and `/dev/fd` paths, each read
+    // once.
+    //
+    // Each drive the line makes is looked up by name. A word on a session drive
+    // is read once. A variable a program reads as its arguments is noted once
+    // for a value only known when it runs. A path past `/dev/fd` is walked
+    // once.
     let windows = windows();
     let distinct = |each: fn(usize) -> String| {
         move |size: usize| {
@@ -300,13 +313,15 @@ fn drives_devices_and_session_places_are_read_in_linear_time() {
 )]
 fn appends_to_a_variable_a_program_reads_are_read_in_linear_time() {
     let _serial = serial();
-    // `NAME+=x` joins x to each of the values the line gave the variable (up
-    // to eight), and each value it makes is one the next append joins to: a
-    // line of appends made values as long as the line has appends, eight to
-    // each, so the work grew with the square of the line, and each program
-    // that reads them all (here sixteen of them) read the square of the line
-    // again. A value is not joined past the bytes a line may hold in one: it
-    // is only known when it runs.
+    // `NAME+=x` joins x to each of the values the line gave the variable, up to
+    // eight.
+    //
+    // Each value it makes is one the next append joins to. So a line of appends
+    // makes values as long as the line has appends, eight to each. Unbounded,
+    // the work grows with the square of the line. Each program that reads them
+    // all, here sixteen, reads the square of the line again. So a value is not
+    // joined past the bytes a line may hold in one. It is then only known when
+    // it runs.
     let (shell, paths) = (Shell::Posix, posix());
     for part in [
         "TF_CLI_ARGS+=b; ",
@@ -329,10 +344,12 @@ fn appends_to_a_variable_a_program_reads_are_read_in_linear_time() {
         );
     }
     // An append looks back to the newest value the line surely gave its
-    // variable, through the values of other variables between, however many
-    // (a line of appends that may not run has no such value to stop at): the
-    // looking is paid for by the values the line noted, not once more for
-    // each append.
+    // variable.
+    //
+    // It looks through the values of other variables between, however many. A
+    // line of appends that may not run has no such value to stop at. The
+    // looking is paid for by the values the line noted, not once more for each
+    // append.
     let names = [
         "PAGER",
         "EDITOR",
@@ -366,14 +383,18 @@ fn appends_to_a_variable_a_program_reads_are_read_in_linear_time() {
 )]
 fn a_copy_from_a_bucket_with_many_unknown_options_is_read_in_linear_time() {
     let _serial = serial();
-    // An option the guard does not know the arity of may have taken the
-    // word after it, so any word that is not a bucket's may be where the
-    // copy lands, and each is read as the destination. The names of the
-    // files were made distinct for each destination again (a set of every
-    // source, once for each of thousands of destinations): 0.7 s at 64 KB,
-    // 10 times as long as at 16 KB. And different words, each read with each
-    // name, took seconds (9.5 s at 14 KB, counted now: `MAX_ITEM_PAIRS` in
-    // `detect/files/items.rs`).
+    // Copies from a bucket given an option the guard does not know the arity
+    // of.
+    //
+    // That option may have taken the word after it. So any word that is not a
+    // bucket's may be where the copy lands, and each is read as the
+    // destination.
+    //
+    // The names of the files must not be made distinct again for each
+    // destination. A set of every source, built once for each of thousands of
+    // destinations, takes 0.7 s at 64 KB, 10 times as long as at 16 KB.
+    // Different words, each read with each name, take seconds: 9.5 s at 14 KB.
+    // They are counted by `MAX_ITEM_PAIRS` in `detect/files/items.rs`.
     let (shell, paths) = (Shell::Posix, posix());
     for (head, option) in [
         ("aws s3 cp ", "--zz x "),
@@ -412,14 +433,19 @@ fn a_copy_from_a_bucket_with_many_unknown_options_is_read_in_linear_time() {
 )]
 fn assignments_of_a_counter_and_commands_after_variables_a_program_reads_are_read_in_linear_time() {
     let _serial = serial();
-    // `$RANDOM` is a number where the line names it only to read it, which
-    // the guard found by searching the line for the name: once for each
-    // assignment that reads it, so the work grew with the square of the line
-    // (11 times as long at 64 KB as at 16 KB). And a command asked which
-    // library the line made it load, through every value the line noted of
-    // the variables a program reads, so a line that set one of them (here
-    // `PAGER`, and a `GIT_SSH_COMMAND` that may not run) before each command
-    // read the square of the line too.
+    // Two reads that must not search the line, or every value, again for each
+    // command.
+    //
+    // `$RANDOM` is a number where the line names it only to read it. Found by
+    // searching the line for the name once for each assignment that reads it,
+    // the work grows with the square of the line. That takes 11 times as long
+    // at 64 KB as at 16 KB.
+    //
+    // A command is asked which library the line made it load. That must not go
+    // through every value the line noted of the variables a program reads. If
+    // it does, a line that sets one of them before each command reads the
+    // square of the line too. Here those are `PAGER`, and a `GIT_SSH_COMMAND`
+    // that may not run.
     let (shell, paths) = (Shell::Posix, posix());
     for (part, last) in [
         ("D=/x/$RANDOM; ", "echo hi"),
@@ -465,8 +491,10 @@ fn assignments_of_a_counter_and_commands_after_variables_a_program_reads_are_rea
         line + "ls"
     });
     // The config git reads from its environment is read for each git command
-    // from the values the line gave it: each is read once for it, and a
-    // variable of many values is read to the first 64.
+    // from the values the line gave it.
+    //
+    // Each is read once for it. A variable of many values is read to the first
+    // 64.
     for (name, part) in [
         (
             "GIT_CONFIG_PARAMETERS",
@@ -492,11 +520,13 @@ fn assignments_of_a_counter_and_commands_after_variables_a_program_reads_are_rea
 )]
 fn a_format_printed_into_a_variable_once_for_each_word_is_read_in_linear_time() {
     let _serial = serial();
-    // `printf -v NAME FORMAT WORDS…` prints the format again for each word
-    // it has no place for, so a format of half the line and as many words as
-    // fit in the other half print the square of the line. What a variable a
-    // program reads is given by it is not built past the length limit: the
-    // value is only known when it runs.
+    // `printf -v NAME FORMAT WORDS…` prints the format again for each word it
+    // has no place for.
+    //
+    // So a format of half the line, and as many words as fit in the other half,
+    // print the square of the line. What a variable a program reads is given by
+    // it is not built past the length limit. The value is then only known when
+    // it runs.
     let (shell, paths) = (Shell::Posix, posix());
     for name in ["TF_CLI_ARGS", "ZIPOPT"] {
         let head = format!("printf -v {name} '");
@@ -520,11 +550,13 @@ fn a_format_printed_into_a_variable_once_for_each_word_is_read_in_linear_time() 
 )]
 fn a_long_value_used_many_times_is_read_in_linear_time() {
     let _serial = serial();
-    // The readings of a command with the values of its variables are counted
-    // in words, and a word is as long as its value: a value of half the line
-    // that the other half uses as often as it fits was copied in full for
-    // each use, so the work grew with the square of the line. The bytes the
-    // readings copy are counted too, and past them the line is `unknown`.
+    // The readings of a command with its variables' values are counted in
+    // words, and also in bytes copied.
+    //
+    // A word is as long as its value. A value of half the line, used by the
+    // other half as often as it fits, would be copied in full for each use. The
+    // work would then grow with the square of the line. So the bytes the
+    // readings copy are counted too. Past them the line is `unknown`.
     let (shell, paths) = (Shell::Posix, posix());
     assert_linear("M=<half the line>; echo $M $M …", shell, &paths, |size| {
         let value = "a".repeat(size / 2 - 64);
@@ -560,13 +592,15 @@ fn a_long_value_used_many_times_is_read_in_linear_time() {
 )]
 fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
     let _serial = serial();
-    // A folder past what the guard follows keeps its whole text, and every
-    // command after the `cd` held a copy of it: a folder of half the line
-    // with commands in the other half copied half the line for each, so the
-    // memory grew with the square of the line, 286 MB at the limit (held in
-    // `memory.rs`, and by the count of copies in `unit/tests.rs`).
-    // The time of the copies was small beside the parse, so these rows hold
-    // the time of such a line to what it is.
+    // A folder past what the guard follows keeps its whole text, held once for
+    // the commands after the `cd`.
+    //
+    // A copy in every command would make a folder of half the line, with
+    // commands in the other half, copy half the line for each. The memory would
+    // grow with the square of the line, 286 MB at the limit. That is held in
+    // `memory.rs`, and by the count of copies in `unit/tests.rs`. The time of
+    // the copies is small beside the parse. So these rows hold the time of such
+    // a line to what it is.
     type Enter = fn(&str) -> String;
     let (shell, paths) = (Shell::Posix, posix());
     let rows: [(&str, Enter, &str); 7] = [
@@ -617,10 +651,11 @@ fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
 )]
 fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
-    // Each value only known when it runs is read once: as an output of
-    // `dd`, an operand an option's value adds, a destination, and an
-    // option that destroys or changes a setting, split into words or
-    // starting with a `-`.
+    // Each value only known when it runs is read once.
+    //
+    // That is as an output of `dd`, an operand an option's value adds, or a
+    // destination. It is also an option that destroys or changes a setting,
+    // split into words or starting with a `-`.
     let (shell, paths) = (Shell::Posix, posix());
     for (head, part, tail) in [
         ("dd if=a ", "of=$x bs=$b ", ""),
@@ -654,9 +689,11 @@ fn values_only_known_when_they_run_are_read_in_linear_time() {
 fn powershell_lines_scanned_for_a_refused_less_than_are_read_in_linear_time() {
     let _serial = serial();
     // Each node's own text is scanned once for a `<` PowerShell refuses
-    // (`refused_input` in `powershell.rs`): a quote that runs on past a
-    // child, a `<` inside a substitution in a string, and a `<` the grammar
-    // reads as a redirect over and over.
+    // (`refused_input` in `powershell.rs`).
+    //
+    // The rows are a quote that runs on past a child, and a `<` inside a
+    // substitution in a string. The last row is a `<` the grammar reads as a
+    // redirect over and over.
     let (shell, paths) = (Shell::PowerShell, paths_for(Shell::PowerShell));
     for (head, part, tail) in [
         ("echo ", "a\"$a<\" ", ""),

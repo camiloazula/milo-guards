@@ -1,7 +1,8 @@
-//! The links the caller has resolved (`Paths::links`), in every shell: a
-//! path through one is judged where it lands, by every rule that places a
-//! path, and a pattern that can pick one is read through it. The cases are
-//! in `tests/cases/resolved_links.cases`.
+//! The links the caller has resolved (`Paths::links`), in every shell.
+//!
+//! A path through one is judged where it lands, by every rule that places a
+//! path. A pattern that can pick one is read through it. The cases are in
+//! `tests/cases/resolved_links.cases`.
 
 use crate::common;
 
@@ -16,9 +17,11 @@ fn repo() -> Paths {
     Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
 }
 
-/// A pattern over a package manager's links into its store: each lands in
-/// the workspace on nothing serious, so the pattern reads none of them
-/// again, and however many there are it is the workspace's to read.
+/// A pattern over a package manager's links into its store.
+///
+/// Each link lands in the workspace, on nothing serious. So the pattern reads
+/// none of them again, and however many there are, it is the workspace's to
+/// read.
 #[test]
 fn a_pattern_over_many_harmless_links_reads_the_workspace() {
     for count in [3_000, 30_000] {
@@ -42,9 +45,10 @@ fn a_pattern_over_many_harmless_links_reads_the_workspace() {
     }
 }
 
-/// A read whose walk through the links passes the work a line may spend is
-/// of a place only known when it runs: its effect is unknown, never a
-/// place beyond the workspace.
+/// A read whose walk through the links passes the work a line may spend is of a
+/// place only known when it runs.
+///
+/// Its effect is unknown, never a place beyond the workspace.
 #[test]
 fn a_read_past_the_budget_is_unknown() {
     let long = vec!["t"; 600].join("/");

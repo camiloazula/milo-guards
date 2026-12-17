@@ -1,36 +1,43 @@
-//! The shell guard's case files: what the words of a case mean here, and the
-//! runner that checks every case of a file. The format is in
-//! CONTRIBUTING.md; the reading of it is shared with the other guards (see
-//! [`format`]).
+//! The shell guard's case files: what the words of a case mean, and the runner.
+//!
+//! The runner checks every case of a file. The format is in CONTRIBUTING.md.
+//! The reading of it is shared with the other guards (see [`format`]).
 //!
 //! A case is `SHELL[@PATHS] ANSWER... | LINE`:
-//!
-//! - `SHELL` is `posix`, `powershell` or `cmd`;
+//! - `SHELL` is `posix`, `powershell` or `cmd`.
 //! - `PATHS` names the machine the line is judged on: `posix`, `macos`,
 //!   `windows`, or a `paths` declaration earlier in the file. Without it, a
-//!   POSIX line is judged on `posix` and the others on `windows`;
-//! - the answer is `safe`, or fields: `finds=RULES` (every rule is found;
-//!   `a/b` is either), `rules=RULES` (exactly these, in order), `first=RULE`
-//!   (the first finding), `lacks=RULES` (none of them), `reason="..."` (the
-//!   reason of the first finding of `first`, or of the one rule of
-//!   `finds`), `instead="..."` (what that finding says to do instead, or
-//!   `instead=none` for no advice), `range="..."` (the text of the range
-//!   `locate` gives that same finding), `at=N` (where that range starts, in
-//!   bytes), `covering=target|part|line` (what it covers), and
-//!   `effect=reads_workspace|reads_beyond|changes|unknown`. Rules are their
-//!   wire names, comma separated.
+//!   POSIX line is judged on `posix` and the others on `windows`.
+//! - The answer is `safe`, or fields. Rules are their wire names, comma
+//!   separated.
 //!
-//! Every case also goes through [`super::disagreements`]: its `effect`,
-//! `explain`, `effect_paths` and `locate` agree with `judge`, and the
-//! ranges `locate` gives are in the line and read as their targets (see
-//! [`super::misplaced`]). And every finding's reason and `instead` are each
-//! one plain sentence (see [`unsaid`]).
+//! The fields are:
+//! - `finds=RULES`: every rule is found, and `a/b` is either;
+//! - `rules=RULES`: exactly these, in order;
+//! - `first=RULE`: the first finding;
+//! - `lacks=RULES`: none of them;
+//! - `reason="..."`: the reason of the first finding of `first`, or of the one
+//!   rule of `finds`;
+//! - `instead="..."`: what that finding says to do instead, or `instead=none`
+//!   for no advice;
+//! - `range="..."`: the text of the range `locate` gives that same finding;
+//! - `at=N`: where that range starts, in bytes;
+//! - `covering=target|part|line`: what the range covers;
+//! - `effect=reads_workspace|reads_beyond|changes|unknown`.
 //!
-//! A declaration is `paths NAME FIELDS`: `base=MACHINE`, or `cwd=` and
-//! `home=`; `workspace=` (one for each folder, after the base's);
-//! `folder=` or `file=` (a protected path) and `secret_folder=` or
-//! `secret_file=` (a secret the caller names), each followed by its `words=`
-//! (read by [`format::declaration`]).
+//! Every case also goes through [`super::disagreements`]. Its `effect`,
+//! `explain`, `effect_paths` and `locate` agree with `judge`. The ranges
+//! `locate` gives are in the line and read as their targets (see
+//! [`super::misplaced`]). Every finding's reason and `instead` are each one
+//! plain sentence (see [`unsaid`]).
+//!
+//! A declaration is `paths NAME FIELDS`, read by [`format::declaration`]. Its
+//! fields are:
+//! - `base=MACHINE`, or `cwd=` and `home=`;
+//! - `workspace=`, one for each folder, after the base's;
+//! - `folder=` or `file=`, a protected path, followed by its `words=`;
+//! - `secret_folder=` or `secret_file=`, a secret the caller names, followed by
+//!   its `words=`.
 
 #![allow(
     clippy::disallowed_methods,
@@ -183,9 +190,10 @@ pub fn effect_name(effect: Effect) -> &'static str {
     }
 }
 
-/// Every case of the file named `name`, checked: a file that is not there,
-/// a line that is refused and a case that is wrong fail the test, each named
-/// by its file and line.
+/// Every case of the file named `name`, checked.
+///
+/// A missing file, a refused line and a wrong case each fail the test, named by
+/// file and line.
 pub fn check(name: &str) {
     runner::check_cases(name, cases, wrong);
 }
@@ -369,10 +377,11 @@ fn missed_placement(
     missed
 }
 
-/// What is wrong with what `finding` says: its reason and its `instead`
-/// are each one plain sentence, as a permission prompt shows it: not empty,
-/// on one line, with no space at either end, no trailing period and no
-/// second sentence.
+/// What is wrong with what `finding` says.
+///
+/// Its reason and its `instead` must each be one plain sentence, as a
+/// permission prompt shows it. That is not empty, on one line, with no space at
+/// either end, no trailing period and no second sentence.
 pub fn unsaid(finding: &milo_guards_shell::Finding) -> Vec<String> {
     [
         ("reason", Some(&finding.reason)),

@@ -1,7 +1,9 @@
-//! Programs that write a file the line names, beyond the redirects, copies
-//! and cmdlets other files hold: each destination is judged where it lands,
-//! so one beyond the workspace, in a startup place or protected is
-//! `overwrite`, and one inside the workspace stays safe.
+//! Programs that write a file the line names, beyond the redirects, copies and
+//! cmdlets other files hold.
+//!
+//! Each destination is judged where it lands. So one beyond the workspace, in a
+//! startup place, or protected is `overwrite`. One inside the workspace stays
+//! safe.
 //!
 //! The lines and their answers are in `tests/cases/writers.cases`.
 
@@ -12,9 +14,10 @@ fn every_case_holds() {
     common::cases::check("writers");
 }
 
-/// A file only known when it runs, joined to its option, is the target of the
-/// finding as the same value in the next word is: what was written, without
-/// the quote that opened the word.
+/// A file only known when it runs, joined to its option, is the finding's
+/// target as in the next word.
+///
+/// The target is what was written, without the quote that opened the word.
 #[test]
 fn a_file_only_known_when_it_runs_joined_to_its_option_is_the_target() {
     let target = |line: &str| {

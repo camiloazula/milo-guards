@@ -59,9 +59,11 @@ pub(crate) fn comment_above(workflow: &str, name: &str) -> Result<String, String
 
 #[test]
 fn the_timing_job_is_described_as_a_required_check() -> Result<(), String> {
-    // A guard that hangs on a crafted line is a vulnerability (SECURITY.md),
-    // so the check that would catch one stops a merge: the workflow says so,
-    // and names the check the owner adds to the ruleset on `main`.
+    // A guard that hangs on a crafted line is a vulnerability (SECURITY.md), so
+    // the check that would catch one stops a merge.
+    //
+    // The workflow says so, and names the check the owner adds to the ruleset
+    // on `main`.
     let comment = comment_above(&read(".github/workflows/ci.yml")?, "timing")?;
     assert!(
         comment.contains("Required: the ruleset on `main` requires its check, `timing`"),
@@ -231,9 +233,10 @@ fn ci_runs_just_oldest_rust_alone_on_linux() -> Result<(), String> {
     Ok(())
 }
 
-/// The recipes that need the network, each run by the CI job of its name:
-/// their answer depends on the advisory database and on crates.io, which
-/// change without a commit here, so `just verify` runs neither.
+/// The recipes that need the network, each run by the CI job of its name.
+///
+/// Their answer depends on the advisory database and on crates.io, which change
+/// without a commit here. So `just verify` runs neither.
 pub(crate) const NETWORK: [&str; 2] = ["advisories", "semver"];
 
 #[test]

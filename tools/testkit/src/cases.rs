@@ -1,27 +1,31 @@
 //! The case files: plain text, one case to a line, that a guard's tests read
-//! instead of tables written in Rust. This module reads the format every
-//! guard shares; each guard's `tests/common` says what the words of a case
-//! mean for it and checks the cases. CONTRIBUTING.md describes the format.
+//! instead of tables in Rust.
+//!
+//! This module reads the format every guard shares. Each guard's `tests/common`
+//! says what the words of a case mean for it, and checks the cases.
+//! CONTRIBUTING.md describes the format.
 //!
 //! A line of a case file is one of:
 //!
 //! - blank, or a comment (its first character is `#`): skipped;
-//! - words, then ` | ` and the text the case is about (a command line, a
-//!   path): a case;
+//! - words, then ` | ` and the text the case is about (a command line, a path):
+//!   a case;
 //! - words alone: a declaration, such as a named set of paths.
 //!
 //! Words are separated by spaces. A word is bare (`posix`, `safe`) or a field
-//! (`finds=delete`, `reason="deletes your home directory"`); a field's value is
+//! (`finds=delete`, `reason="deletes your home directory"`). A field's value is
 //! quoted when it holds a space. A text runs from one space after the `|` to
-//! the end of the line. A text and a value hold any character: a backslash
-//! starts one of the escapes `\\`, `\n`, `\t`, `\r`, `\s` (a space), `\u{HEX}`
-//! and, in a quoted value, `\"`. A raw control character, a raw tab, a
-//! carriage return, a space at the start or the end of a text, and a space at
-//! the end of a line are refused, so what a case holds is what its line
-//! shows.
+//! the end of the line.
 //!
-//! Every guard's tests use this module as `milo_guards_testkit::cases`; it
-//! uses only `std`.
+//! A text and a value hold any character. A backslash starts one of these
+//! escapes: `\\`, `\n`, `\t`, `\r`, `\s` (a space), `\u{HEX}`, and in a quoted
+//! value `\"`. These are refused, so what a case holds is what its line shows:
+//! - a raw control character, a raw tab, or a carriage return;
+//! - a space at the start or the end of a text;
+//! - a space at the end of a line.
+//!
+//! Every guard's tests use this module as `milo_guards_testkit::cases`. It uses
+//! only `std`.
 
 #![allow(
     dead_code,
@@ -245,10 +249,12 @@ pub fn decode(text: &str, quoted: bool) -> Result<String, String> {
     Ok(out)
 }
 
-/// `text` as a case file writes it after the `|`: a backslash doubled, a
-/// line break, tab or carriage return as its escape, a space at either end as
-/// `\s`, and any other control or invisible character as `\u{HEX}`.
-/// [`decode`] gives `text` back.
+/// The text `text` as a case file writes it after the `|`. [`decode`] gives
+/// `text` back.
+///
+/// A backslash is doubled. A line break, tab or carriage return is written as
+/// its escape. A space at either end is `\s`. Any other control or invisible
+/// character is `\u{HEX}`.
 pub fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let last = text.chars().count().saturating_sub(1);
@@ -277,10 +283,12 @@ fn invisible(c: char) -> bool {
     )
 }
 
-/// The first word of a case, `KIND[@PATHS]`, as its two parts: what the case
-/// is (a shell, an access, a language) and the name of the paths it is judged
-/// on, `None` when it names none. `None` for a case whose first word is a
-/// field, or whose `@` has nothing on one side of it.
+/// The first word of a case, `KIND[@PATHS]`, as its two parts.
+///
+/// The parts are what the case is (a shell, an access, a language), and the
+/// name of the paths it is judged on. That name is `None` when it names none.
+/// The whole is `None` for a case whose first word is a field, or whose `@` has
+/// nothing on one side.
 pub fn head(words: &[Word]) -> Option<(&str, Option<&str>)> {
     let Some(Word::Bare(first)) = words.first() else {
         return None;
@@ -292,10 +300,12 @@ pub fn head(words: &[Word]) -> Option<(&str, Option<&str>)> {
     }
 }
 
-/// What a `paths` line declares, as its words say it: each guard's runner
-/// makes its `Paths` of it, from `base` (looked up among the paths it knows)
-/// or from `cwd` and `home`, with the workspaces added, each named path in
-/// order, the drive mounts, the Windows home and the links.
+/// What a `paths` line declares, as its words say it.
+///
+/// Each guard's runner makes its `Paths` of it, from `base` or from `cwd` and
+/// `home`. `base` is looked up among the paths the runner knows. The workspaces
+/// are added, then each named path in order, the drive mounts, the Windows home
+/// and the links.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Declaration {
     /// The name a case gives after an `@`.

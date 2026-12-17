@@ -1,14 +1,16 @@
-//! The text of every case of the repository, each as an input of the target
-//! of its guard: what the fuzz targets start from (their seed corpus, which
-//! `tools/fuzz` writes from this), and what the gate's `tests/promises.rs`
-//! changes at random. A case file is read with the format every guard shares
-//! (`tools/testkit/src/cases.rs`); its first word says the target and
-//! how the text is judged, the machine a case names after its `@` is the
-//! nearest of [`super::promises::machine`]'s, and a case that names none is
-//! judged on the machine its runner judges it on.
+//! The text of every case of the repository, each as an input of the target of
+//! its guard.
 //!
-//! The fuzz package includes this file by its path, beside
-//! [`super::promises`].
+//! The fuzz targets start from these: `tools/fuzz` writes their seed corpus
+//! from this. The gate's `tests/promises.rs` changes them at random.
+//!
+//! A case file is read with the format every guard shares
+//! (`tools/testkit/src/cases.rs`). Its first word says the target and how the
+//! text is judged. The machine a case names after its `@` is the nearest of
+//! [`super::promises::machine`]'s. A case that names none is judged on the
+//! machine its runner judges it on.
+//!
+//! The fuzz package includes this file by its path, beside [`super::promises`].
 
 #![allow(
     dead_code,
@@ -59,9 +61,10 @@ impl Seed {
     }
 }
 
-/// The machine of [`super::promises::machine`] nearest the one `name`
-/// names: a test machine by its name, or a machine a `paths` line declared,
-/// by the one it starts from or by its home; `default` for none.
+/// The machine of [`super::promises::machine`] nearest the one `name` names.
+///
+/// That is a test machine by its name, or a machine a `paths` line declared, by
+/// the one it starts from or by its home. It is `default` for none.
 fn machine_named(name: Option<&str>, declared: &HashMap<String, u8>, default: u8) -> u8 {
     match name {
         None => default,

@@ -17,9 +17,11 @@ use milo_guards_shell::Shell;
 )]
 fn a_line_that_sets_bash_env_or_moves_over_and_over_is_read_in_linear_time() {
     let _serial = serial();
-    // At 64 KB each line holds the counts written here (`at`), at 16 KB a
-    // quarter of them: the one must take about four times as long as the
-    // other, not sixteen.
+    // At 64 KB each line holds the counts written here (`at`), and at 16 KB a
+    // quarter of them.
+    //
+    // The long one must take about four times as long as the short one, not
+    // sixteen.
     let lines: [(&str, Maker); 7] = [
         ("BASH_ENV=e; … bash; …", &|size| {
             format!(
@@ -65,9 +67,11 @@ fn a_line_that_sets_bash_env_or_moves_over_and_over_is_read_in_linear_time() {
 )]
 fn a_line_that_reads_values_again_over_and_over_is_read_in_linear_time() {
     let _serial = serial();
-    // At 64 KB each line holds the counts written here (`at`), at 16 KB a
-    // quarter of them: the one must take about four times as long as the
-    // other, not sixteen.
+    // At 64 KB each line holds the counts written here (`at`), and at 16 KB a
+    // quarter of them.
+    //
+    // The long one must take about four times as long as the short one, not
+    // sixteen.
     let chain = |count: usize| {
         (0..count).fold(String::new(), |mut line, at| {
             use std::fmt::Write;
@@ -124,14 +128,17 @@ fn a_line_that_reads_values_again_over_and_over_is_read_in_linear_time() {
 fn a_pipeline_of_escaped_operators_ending_in_an_error_is_read_in_linear_time() {
     let _serial = serial();
     // `\||` repeated is a pipeline of thousands of stages that ends in an
-    // error, in a here-document's body (which the grammar reads as code when
-    // it starts with a backslash) or in plain words: the grammar's recovery
-    // took memory and time with the square of the stages (4 GB and 4 s at
-    // the length limit). The pipes are counted before the parse
-    // (`MAX_PIPES` in `pre_parse_limits.rs`, an escaped `|` and `;` and `&` included),
-    // so the line is stopped at once; the memory is held in
-    // `tests/memory.rs`, and the answer beside the rules, in
-    // `here_documents.rs`.
+    // error.
+    //
+    // It sits in a here-document's body, which the grammar reads as code when
+    // it starts with a backslash, or in plain words. Uncounted, the grammar's
+    // recovery takes memory and time with the square of the stages: 4 GB and 4
+    // s at the length limit.
+    //
+    // The pipes are counted before the parse (`MAX_PIPES` in
+    // `pre_parse_limits.rs`). That count includes an escaped `|`, `;` and `&`.
+    // So the line is stopped at once. The memory is held in `tests/memory.rs`,
+    // and the answer beside the rules, in `here_documents.rs`.
     let paths = posix();
     for holder in OPERATOR_HOLDERS {
         for unit in OPERATOR_RUNS {
@@ -156,11 +163,13 @@ fn a_pipeline_of_escaped_operators_ending_in_an_error_is_read_in_linear_time() {
 )]
 fn a_latex_body_that_starts_with_a_backslash_is_read_in_linear_time() {
     let _serial = serial();
-    // Such a body is counted as code, and each row ends in `\\` and a line
-    // break, which is one, so the pipes of a row are a pipeline of their
-    // own: it is read whole, as the grammar reads it, at the cost of the
-    // text. Were the line break after `\\` to join the lines, the body would
-    // be one pipeline of thousands of stages and be stopped.
+    // Such a body is counted as code, and each row ends in `\\` and a real line
+    // break.
+    //
+    // So the pipes of a row are a pipeline of their own. The body is read
+    // whole, as the grammar reads it, at the cost of the text. If the line
+    // break after `\\` joined the lines, the body would be one pipeline of
+    // thousands of stages, and be stopped.
     let paths = posix();
     for sample in LATEX_ROWS {
         assert_linear(&format!("{:?}", sample.1), Shell::Posix, &paths, |size| {

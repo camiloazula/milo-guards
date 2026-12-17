@@ -39,10 +39,11 @@ fn random_lines_never_panic() {
     }
 }
 
-/// Machines that name secrets the caller may get wrong: the root of the
-/// disk, an empty path, a relative one, a share, a device name, wildcard
-/// characters, the home directory itself, and a path both protected and
-/// secret.
+/// Machines that name secrets the caller may get wrong.
+///
+/// They are the root of the disk, an empty path, a relative one, a share and a
+/// device name. They also include wildcard characters, the home directory
+/// itself, and a path both protected and secret.
 pub(crate) fn hostile_secrets(paths: Paths, windows: bool) -> Vec<Paths> {
     let home = paths.home.to_string_lossy().into_owned();
     let mut named = vec![
@@ -83,9 +84,11 @@ pub(crate) fn hostile_secrets(paths: Paths, windows: bool) -> Vec<Paths> {
     machines
 }
 
-/// Machines that name drive mounts the caller may get wrong: a mount at the
-/// root, an empty one, a relative one, one at the workspace, a Windows home
-/// that is no Windows path, and all at once.
+/// Machines that name drive mounts the caller may get wrong.
+///
+/// They are a mount at the root, an empty one, a relative one, and one at the
+/// workspace. They also include a Windows home that is no Windows path, and all
+/// at once.
 pub(crate) fn hostile_mounts(paths: &Paths, at: &str) -> Vec<Paths> {
     let mounts = ["/", "", "mnt", "/mnt", at];
     let mut machines: Vec<Paths> = mounts
@@ -215,11 +218,15 @@ fn random_lines_with_hostile_named_secrets_never_panic() {
     }
 }
 
-/// Machines that name links and drive mounts the caller may get wrong: a
-/// link at the root of the disk, an empty one, a relative one, a link to
-/// itself, to its own folder, to the root, links that loop and a link that
-/// grows the path each time it is followed, a mount at the root and a
-/// relative one, a Windows home that is no Windows path, and all at once.
+/// Machines that name links and drive mounts the caller may get wrong.
+///
+/// The links are:
+/// - a link at the root of the disk, an empty one, and a relative one;
+/// - a link to itself, to its own folder, and to the root;
+/// - links that loop, and a link that grows the path each time it is followed.
+///
+/// The rest are a mount at the root and a relative one, a Windows home that is
+/// no Windows path, and all at once.
 pub(crate) fn hostile_links(paths: Paths, windows: bool) -> Vec<Paths> {
     let (root, at, separator) = if windows {
         ("C:\\", r"C:\Users\me\dev\repo", "\\")
@@ -327,10 +334,12 @@ fn random_lines_with_hostile_links_never_panic() {
 )]
 fn wide_random_lines_never_panic() {
     // Wider noise than `random_lines_never_panic`, a third of it cut or with
-    // stray bytes joined on: `judge` and `effect` agree on every line, and
-    // the set really is noise, as most of it cannot be read. Each shell reads
-    // the set on a thread of its own, as a debug build takes a while over
-    // it. Its time is in `tests/timing/`.
+    // stray bytes joined on.
+    //
+    // `judge` and `effect` agree on every line. The set really is noise, as
+    // most of it cannot be read. Each shell reads the set on a thread of its
+    // own, as a debug build takes a while over it. Its time is in
+    // `tests/timing/`.
     let lines = wide_lines();
     let unreadable: usize = std::thread::scope(|scope| {
         let each = SHELLS.map(|shell| {

@@ -43,13 +43,14 @@ pub(crate) const STARTS_PROCESSES: [(&str, &[&str]); 2] = [
     ),
 ];
 
-/// The packages a tool's lockfile may hold that the workspace's does not:
-/// the fuzzing harness, `libfuzzer-sys`, and what it alone builds on (its
-/// input type, and the build helper's job server with what that reads the
-/// system through). They are in no build of the gates, so `just deny` and
-/// `just advisories` read the tool's lockfile too. Every other package of a
-/// tool's lockfile is in the workspace's, at the same version and from the
-/// same source.
+/// The packages a tool's lockfile may hold that the workspace's does not.
+///
+/// They are the fuzzing harness, `libfuzzer-sys`, and what it alone builds on.
+/// That is its input type, and the build helper's job server with what that
+/// reads the system through. They are in no build of the gates, so `just deny`
+/// and `just advisories` read the tool's lockfile too. Every other package of a
+/// tool's lockfile is in the workspace's, at the same version and from the same
+/// source.
 pub(crate) const HARNESS: [(&str, &[&str]); 1] = [(
     "tools/fuzz",
     &[
@@ -282,14 +283,13 @@ fn check_tool_manifest(tool: &str, workspace: &Workspace) -> Result<(), String> 
         root_lints,
         "{tool} has the workspace's lints, word for word"
     );
-    // Every package its lockfile names but its own is at the version, and
-    // from the source, the workspace's lockfile holds it at: what it
-    // builds is what the gates build and what `just advisories` audits.
-    // Every package its lockfile holds is in the workspace's, at the same
-    // version and from the same source, and the recipe builds it
-    // `--locked`, so it builds what the gates build and `just
-    // advisories` audits. (Not the reverse: the workspace's lockfile also
-    // holds its members' dev-dependencies, which the tool does not build.)
+    // Every package of the tool's lockfile but its own is the workspace
+    // lockfile's, at the same version and source.
+    //
+    // So what it builds is what the gates build, and what `just advisories`
+    // audits. The recipe builds it `--locked`. The reverse need not hold: the
+    // workspace's lockfile also holds its members' dev-dependencies, which the
+    // tool does not build.
     let tool_lock = read_path(root().join(tool).join("Cargo.lock"))?;
     let harness = harness_of(tool);
     let mut beside = Vec::new();
@@ -390,11 +390,12 @@ fn a_tool_is_a_package_of_its_own_that_nothing_ships() -> Result<(), String> {
     for tool in TOOLS {
         check_tool_manifest(tool, &workspace)?;
     }
-    // In a tool, the files STARTS_PROCESSES names start processes
-    // (grammar-check's `src/room.rs` with its layers, and the program its
-    // tests start; the fuzz runner's `src/run.rs`): no other Rust file of it
-    // names `process` at all, however it is imported, and it has no target
-    // outside `src/` and `tests/` and no build script.
+    // In a tool, only the files STARTS_PROCESSES names start processes.
+    //
+    // Those are grammar-check's `src/room.rs` with its layers, the program its
+    // tests start, and the fuzz runner's `src/run.rs`. No other Rust file of
+    // the tool names `process` at all, however it is imported. The tool has no
+    // target outside `src/` and `tests/`, and no build script.
     let named: Vec<&str> = STARTS_PROCESSES.iter().map(|(tool, _)| *tool).collect();
     assert_eq!(named, TOOLS, "STARTS_PROCESSES names each tool");
     for (tool, starts) in STARTS_PROCESSES {
