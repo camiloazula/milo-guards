@@ -1,12 +1,15 @@
-//! The options `zip` reads from its environment before its own: Info-ZIP's
-//! `zip` reads `ZIPOPT`, and `ZIP` when `ZIPOPT` holds no word. A value the
-//! line surely gives either one replaces the ones before it; a value it may
-//! not (in a branch, a subshell, a function body) is one more the variable
-//! may hold, besides what the environment gave it when no value the line
-//! surely gave came before, and every one a variable may hold is judged. A prefix
-//! assignment or a wrapper's (`ZIPOPT=-m zip …`, `env ZIP=-m zip …`) covers
-//! only its own command, which the walk sees to by putting the noted values
-//! back after the command.
+//! The options `zip` reads from its environment before its own.
+//!
+//! Info-ZIP's `zip` reads `ZIPOPT`, and `ZIP` when `ZIPOPT` holds no word.
+//! A value the line surely gives either one replaces the ones before it. A
+//! value it may not give (in a branch, a subshell, a function body) is one
+//! more the variable may hold. When no value the line surely gave came
+//! before, so is what the environment gave it. Every value a variable may
+//! hold is judged.
+//!
+//! A prefix assignment or a wrapper's (`ZIPOPT=-m zip …`,
+//! `env ZIP=-m zip …`) covers only its own command. The walk sees to that by
+//! putting the noted values back after the command.
 
 use std::rc::Rc;
 
@@ -52,10 +55,11 @@ enum Value {
     Unknown(String),
     /// Longer than the guard splits, or one of more values than it holds.
     TooLong,
-    /// What the environment gave the variable, which the line does not show:
-    /// held when a value the line did not surely give is the first, since
-    /// the variable may hold what it had (or nothing, and then `zip` reads
-    /// the other).
+    /// What the environment gave the variable, which the line does not show.
+    ///
+    /// It is held when a value the line did not surely give is the first.
+    /// The variable may then hold what it had. Or it may hold nothing, and
+    /// then `zip` reads the other.
     Environment,
 }
 
@@ -184,10 +188,11 @@ impl ZipEnv {
         }
     }
 
-    /// The options `zip` reads before its own, those of every value a
-    /// variable may hold. `ZIP` counts unless every `ZIPOPT` the line may
-    /// give is a value of words it knows: with none, or a value only known
-    /// when it runs, which may be empty, `zip` may read `ZIP` instead.
+    /// The options `zip` reads before its own, from every value a variable may hold.
+    ///
+    /// `ZIP` counts unless every `ZIPOPT` the line may give is a value of
+    /// words it knows. With no such value, or with a value only known when it
+    /// runs, which may be empty, `zip` may read `ZIP` instead.
     pub(crate) fn read(&self) -> Read {
         let mut read = Read {
             words: Vec::new(),

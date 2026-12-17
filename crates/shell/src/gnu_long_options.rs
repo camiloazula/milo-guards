@@ -1,12 +1,15 @@
-//! The long options of the GNU programs whose options the guard reads, as
-//! `getopt_long` takes them: by their whole name, or by any start of it that
-//! no other long option of the program starts with. The reading of a program's
-//! options knows each by its name, so a line that writes the start of the name
-//! of an option that names a file the program writes, reads, runs or takes its
-//! words from is read as the line that writes the whole name. Only those
-//! options are rewritten: the other starts of names are read where they were,
-//! some of them (`tar`'s and `grep`'s) with the reading of a name the guard
-//! does not know, which is the riskier one.
+//! The long options of the GNU programs whose options the guard reads.
+//!
+//! They are read as `getopt_long` takes them: by their whole name, or by any
+//! start of it that no other long option of the program starts with.
+//!
+//! The reading of a program's options knows each by its name. Some options
+//! name a file the program writes, reads, runs or takes its words from. A
+//! line that writes the start of such an option's name is read as the line
+//! that writes the whole name. Only those options are rewritten. The other
+//! starts of names are read where they were. Some of them (`tar`'s and
+//! `grep`'s) get the reading of a name the guard does not know, which is the
+//! riskier one.
 
 use std::borrow::Cow;
 
@@ -451,11 +454,16 @@ const TAR: &[&str] = &[
     "zstd",
 ];
 
-/// The long options of curl whose value names a file it reads, sends or takes
-/// its options from, or the folder it saves in, and the option that makes it
-/// save every address by its name (`--remote-name-all`), that the guard reads
-/// by their whole names only. The files it writes besides are read by their
-/// starts elsewhere.
+/// The long options of curl the guard reads by their whole names only.
+///
+/// They are:
+/// - the options whose value names a file curl reads, sends or takes its
+///   options from;
+/// - the option whose value is the folder it saves in;
+/// - the option that makes it save every address by its name
+///   (`--remote-name-all`).
+///
+/// The files it writes besides are read by their starts elsewhere.
 const CURL_FILES: &[&str] = &[
     "config",
     "data",
@@ -472,12 +480,15 @@ const CURL_FILES: &[&str] = &[
     "variable",
 ];
 
-/// The long options the guard knows of the program `key`, when it reads them
-/// as `getopt_long` does, and those of them it reads by their whole name
-/// only: the one that names the folder a copy lands in, `sed`'s script and
-/// option to edit in place, the patterns and files of patterns of `grep`, the
-/// files `diff` and `tar` take their words from, and the files curl reads,
-/// sends and takes its options from, and the folder it saves in.
+/// The long options the guard knows of the program `key`, read as `getopt_long` does.
+///
+/// With them come those it reads by their whole name only:
+/// - the one that names the folder a copy lands in;
+/// - `sed`'s script, and its option to edit in place;
+/// - the patterns and files of patterns of `grep`;
+/// - the files `diff` and `tar` take their words from;
+/// - the files curl reads, sends and takes its options from, and the folder
+///   it saves in.
 fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static str])> {
     let (all, rewritten): (&'static [&'static str], &'static [&'static str]) = match key {
         "cp" => (CP, &["target-directory"]),
@@ -497,11 +508,13 @@ fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static 
     Some((Cow::Borrowed(all), rewritten))
 }
 
-/// The arguments of `key` with each long option written as the start of the
-/// name of one the program has (`--target=DIR`), read by its whole name
-/// (`--target-directory=DIR`), as `getopt_long` reads it: exactly, or by the
-/// one it is the start of. `None` when no word changes, and for a program the
-/// guard does not read this way. Options end at `--`.
+/// The arguments of `key` with each shortened long option written out whole.
+///
+/// A shortened option is the start of the name of one the program has
+/// (`--target=DIR`). It is read by its whole name (`--target-directory=DIR`),
+/// as `getopt_long` reads it: exactly, or by the one it is the start of.
+/// `None` when no word changes, and for a program the guard does not read
+/// this way. Options end at `--`.
 pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
     let (all, rewritten) = table(key)?;
     let mut changed = false;
@@ -530,10 +543,11 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
                     None => format!("--{full}"),
                 };
                 // A name the source writes some other way (an escape) cannot
-                // be lengthened there: the word is then written anew, the
-                // whole name and the value as the source spells it
-                // (`--upload-\f=$X/a` is `--upload-file=$X/a`), or, where the
-                // value cannot be told apart in the source, read by its text.
+                // be lengthened there. The word is then written anew: the
+                // whole name, and the value as the source spells it
+                // (`--upload-\f=$X/a` is `--upload-file=$X/a`). Where the
+                // value cannot be told apart in the source, it is read by its
+                // text.
                 let source = lengthened_source(source, name, &full[name.len()..]).or_else(|| {
                     let value = value?;
                     let written = crate::effect::operands::as_written(value, &text, source);
@@ -594,11 +608,12 @@ fn rewritten_name(name: &str, all: &[&'static str], rewritten: &[&str]) -> Optio
     long_named(name, all).filter(|full| *full != name && rewritten.contains(full))
 }
 
-/// The source of a template whose option name `name` is written as a start of
-/// a longer one, with the rest of the name, `missing`, put in where the name
-/// ends: quotes may stand between its characters and after it
-/// (`--t"=$X/.ssh"`). `None` when the source writes the name some other way
-/// (an escape).
+/// The source of a template with its shortened option name written out.
+///
+/// The option name `name` is written as a start of a longer one. The rest
+/// of the name, `missing`, is put in where the name ends. Quotes may stand
+/// between its characters and after it (`--t"=$X/.ssh"`). `None` when the
+/// source writes the name some other way (an escape).
 fn lengthened_source(source: &str, name: &str, missing: &str) -> Option<String> {
     let mut wanted = "--".chars().chain(name.chars());
     let mut next = wanted.next();

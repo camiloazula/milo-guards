@@ -6,17 +6,19 @@ use crate::unit::cd_target::Dir;
 /// What the line does to `PWD`, read from the whole line.
 #[derive(Debug, Default)]
 pub(crate) struct Pwd {
-    /// Whether a `cd` or `pushd` of the line, anywhere in it (a loop, a
-    /// function, a trap action, a subshell), ever landed on a name that may
-    /// hold code: `PWD` was that name for as long as the line stayed there.
+    /// Whether a `cd` or `pushd` of the line ever landed on a name that may hold code.
+    ///
+    /// It counts anywhere in the line: a loop, a function, a trap action, a
+    /// subshell. `PWD` was that name for as long as the line stayed there.
     pub(in crate::unit::split) unplain: bool,
     /// Whether the line makes `PWD` the physical path, which resolves the
     /// links on the way: `cd -P`, `set -P`, `set -o physical`.
     pub(in crate::unit::split) physical: bool,
-    /// Whether a POSIX `cd` of the line went to a target with a name after a
-    /// `..` (`link/../etc`, `../x`): bash and zsh follow it physically when
-    /// the folded folder does not exist, so the `..` the line's folder holds
-    /// are not folded by spelling.
+    /// Whether a POSIX `cd` of the line went to a target with a name after a `..`.
+    ///
+    /// Examples are `link/../etc` and `../x`. Bash and zsh follow such a
+    /// target physically when the folded folder does not exist. So the `..`
+    /// the line's folder holds are not folded by spelling.
     pub(in crate::unit::split) climbed: bool,
     /// The first `PS4` or `BASH_ENV` value the line wrote with `$PWD` in it,
     /// to judge against every `cd` of the line once it is all read.

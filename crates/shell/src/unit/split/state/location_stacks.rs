@@ -2,14 +2,21 @@
 
 use crate::unit::cd_target::Dir;
 
-/// PowerShell's location stacks as the line leaves them: `Push-Location`
-/// saves where the line is on a stack, and `Pop-Location` goes back to the
-/// last folder saved there. Only a step the line is certain to take, in
-/// order, is kept: one in a branch, a loop, a function body, the right side
-/// of `&&` or `||`, an action that runs later or behind a wrapper may or may
-/// not run, or run again, so after it every stack holds what is only known
-/// when it runs. A stack the line did not fill held what the session had
-/// before the line, which the line does not show.
+/// PowerShell's location stacks as the line leaves them.
+///
+/// `Push-Location` saves where the line is on a stack. `Pop-Location` goes
+/// back to the last folder saved there.
+///
+/// Only a step the line is certain to take, in order, is kept. A step may
+/// not run, or may run again, when it is in one of these:
+/// - a branch, a loop or a function body;
+/// - the right side of `&&` or `||`;
+/// - an action that runs later;
+/// - a command behind a wrapper.
+///
+/// After such a step every stack holds what is only known when it runs. A
+/// stack the line did not fill held what the session had before the line,
+/// which the line does not show.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LocationStacks {
     /// Each stack the line saved a folder on, by name in lower case, with

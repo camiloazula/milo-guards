@@ -103,12 +103,13 @@ impl Split {
         false
     }
 
-    /// Keep that the first reading of the line, which [`Self::note_grammar`]
-    /// kept with an error, was read again with its variable paths quoted
-    /// and that reading was whole, every word it quoted a command's
-    /// argument: the guard reads the line in full. Only the `__testing`
-    /// feature keeps it, for `testing::grammar`; without it this does
-    /// nothing.
+    /// Keep that the line was read in full once its variable paths were quoted.
+    ///
+    /// The first reading of the line, which [`Self::note_grammar`] kept, had
+    /// an error. It was read again with its variable paths quoted, and that
+    /// reading was whole: every word it quoted was a command's argument. So
+    /// the guard reads the line in full. Only the `__testing` feature keeps
+    /// this, for `testing::grammar`; without it this does nothing.
     pub(crate) fn note_quoted(&mut self) {
         #[cfg(feature = "__testing")]
         {
@@ -124,10 +125,14 @@ impl Split {
     }
 }
 
-/// Whether `unit` may change the environment of the programs after it: it
-/// exports a variable, turns them all on (`set -a`), reads a file that may
-/// set them, or changes what a program's name stands for (an alias, a path
-/// `hash` remembers, a builtin `enable` loads or turns off).
+/// Whether `unit` may change the environment of the programs after it.
+///
+/// It may when it:
+/// - exports a variable;
+/// - turns exporting on for them all (`set -a`);
+/// - reads a file that may set them;
+/// - changes what a program's name stands for: an alias, a path `hash`
+///   remembers, or a builtin `enable` loads or turns off.
 pub(super) fn sets_environment(unit: &Unit) -> bool {
     unit.key().is_some_and(|key| {
         matches!(
@@ -189,12 +194,15 @@ pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounte
     };
 }
 
-/// Clear `split` for a second read of the line that reads the words of its
-/// function bodies and loops with `extendedglob` on, and their commands of
-/// one word with `autocd` on, whichever the line turns on, keeping what it was
-/// started with. A function of its own, so that the `Split` it builds is
-/// not held on the stack while [`split`] reads the line: the walk of a
-/// deeply nested line needs all of it.
+/// Clear `split` for a second read of the line, keeping what it was started with.
+///
+/// The second read turns on whichever of these the line turns on:
+/// - `extendedglob`, for the words of its function bodies and loops;
+/// - `autocd`, for their commands of one word.
+///
+/// This is a function of its own so that the `Split` it builds is not held
+/// on the stack while [`split`] reads the line. The walk of a deeply nested
+/// line needs all of the stack.
 #[inline(never)]
 fn start_again_extended(split: &mut Split) {
     let fresh = Split {
@@ -254,19 +262,28 @@ pub(crate) fn within_limits(split: &mut Split, text: &str, depth: usize) -> bool
     depth == 0 || read_again(split, text, "starts too many scripts to read")
 }
 
-/// Why the caller's line, run by `shell`, reads another way than its text:
-/// a NUL, which no program can be handed in an argument and a shell fed by
-/// its input drops, in any shell; or, in a POSIX shell, a control
-/// character a terminal acts on before the shell sees the line when the
-/// line is typed into one, wherever it stands (a terminal does not know
-/// quotes): every C0 control character but a tab and a line break (a
-/// carriage return only before a line feed, where it ends the line), and
-/// DEL. `\x15` makes the terminal drop what came before it on the line,
-/// `\x08` and DEL erase, `\x17` erases a
-/// word, `\x03` and `\x1a` stop the command, `\x04` ends the input, `\x16`
-/// quotes the next character, a lone `\r` is a line break, and `\x1b`
-/// starts the sequences an editing shell reads as keys. `None` for a line
-/// with none of them.
+/// Why the caller's line, run by `shell`, reads another way than its text.
+///
+/// Two kinds of character do this:
+/// - a NUL, in any shell. No program can be handed one in an argument, and
+///   a shell fed by its input drops it.
+/// - in a POSIX shell, a control character a terminal acts on before the
+///   shell sees a line typed into it. It counts wherever it stands, since a
+///   terminal does not know quotes.
+///
+/// The control characters are every C0 control character and DEL, but not a
+/// tab or a line break. A carriage return counts as a line break only before
+/// a line feed, where it ends the line. What the terminal does with them:
+/// - `\x15` drops what came before it on the line;
+/// - `\x08` and DEL erase a character;
+/// - `\x17` erases a word;
+/// - `\x03` and `\x1a` stop the command;
+/// - `\x04` ends the input;
+/// - `\x16` quotes the next character;
+/// - a lone `\r` is a line break;
+/// - `\x1b` starts the sequences an editing shell reads as keys.
+///
+/// `None` for a line with none of them.
 fn controlled(text: &str, shell: Shell) -> Option<&'static str> {
     if text.contains('\0') {
         return Some("holds a NUL character");
@@ -289,10 +306,11 @@ fn controlled(text: &str, shell: Shell) -> Option<&'static str> {
     control.then_some("holds a control character a terminal acts on")
 }
 
-/// Whether `text`, a part of the line read again as a script of its own
-/// (cmd's `ver && if …`, see [`crate::cmd`]), may be read: it is counted
-/// against the budget of nested text, so a part that holds another such
-/// part, and so on, cannot make the line be read again and again. A
+/// Whether `text`, a part of the line read again as a script, may be read.
+///
+/// An example is cmd's `ver && if …` (see [`crate::cmd`]). The part is
+/// counted against the budget of nested text. So a part that holds another
+/// such part, and so on, cannot make the line be read again and again. A
 /// finding gives `why` when it may not.
 pub(crate) fn read_again(split: &mut Split, text: &str, why: &str) -> bool {
     split.work.nested_bytes += text.len() + 1;
@@ -305,10 +323,12 @@ pub(crate) fn read_again(split: &mut Split, text: &str, why: &str) -> bool {
 
 /// Whether `text`, the value of a variable a program reads as the command
 /// it runs (`npm_config_call='…' npx`), may be read as that command once
-/// more. A line sets the value once and may run it many times (`npx; npx;
-/// …`), each a reading of the whole value: the readings are bounded by the
-/// longest line, as they would be had the line written the command out each
-/// time (`npx -c '…'; npx -c '…'`). Past it, the line is unreadable.
+/// more.
+///
+/// A line sets the value once and may run it many times (`npx; npx; …`).
+/// Each run is a reading of the whole value. The readings are bounded by
+/// the longest line, as they would be had the line written the command out
+/// each time (`npx -c '…'; npx -c '…'`). Past it, the line is unreadable.
 pub(crate) fn read_from_variable(split: &mut Split, text: &str) -> bool {
     read_variable_command(split, text.len() + 1)
 }
@@ -433,19 +453,22 @@ fn without_nul(text: &str) -> String {
         .collect()
 }
 
-/// Parse `text` with `language`; `None` (and a finding) when the parser
-/// gives nothing back or reads past its budget (see [`MAX_LEXED`], and for a
-/// grammar whose recoveries are counted, [`MAX_RECOVERIES`] and
-/// [`MAX_SCANNED`]), and a finding beside the tree when part of it is an
-/// error.
+/// Parse `text` with `language`.
 ///
-/// A grammar whose recoveries are counted is first run without its log, for
-/// as many of the line's steps as [`MAX_QUIET`] leaves: a text it reads
-/// whole in them with no error is read as fast as the grammar reads, and
-/// started no recovery (a recovery leaves an error or a missing node in the
-/// tree). Any other is read again from its start with the log kept, so what
-/// is counted is what the log of the whole parse says, and the quiet run
-/// only adds the steps it was allowed.
+/// The answer is:
+/// - `None` and a finding when the parser gives nothing back or reads past
+///   its budget. The budget is [`MAX_LEXED`], and for a grammar whose
+///   recoveries are counted also [`MAX_RECOVERIES`] and [`MAX_SCANNED`].
+/// - the tree and a finding when part of the tree is an error;
+/// - the tree alone otherwise.
+///
+/// A grammar whose recoveries are counted is first run without its log. It
+/// runs for as many of the line's steps as [`MAX_QUIET`] leaves. A text it
+/// reads whole in them with no error is read as fast as the grammar reads.
+/// Such a text started no recovery, since a recovery leaves an error or a
+/// missing node in the tree. Any other text is read again from its start
+/// with the log kept. So what is counted is what the log of the whole parse
+/// says, and the quiet run only adds the steps it was allowed.
 pub(crate) fn parse(
     split: &mut Split,
     text: &str,
@@ -494,9 +517,9 @@ fn parse_reporting(
     report: bool,
 ) -> Option<tree_sitter::Tree> {
     // A grammar's scanner reads a NUL as the end of its input, and stops
-    // there inside quotes: a line with one is unreadable already
-    // (`controlled`), and the grammar is handed another character in its
-    // place, so what follows it is still read. A shell fed the line drops a
+    // there inside quotes. A line with one is unreadable already
+    // (`controlled`). The grammar is handed another character in its place,
+    // so what follows it is still read. A shell fed the line drops a
     // NUL, so one that starts or ends a word, or stands by a space, is a
     // space; one inside a word is a `,`, which keeps the word whole. The walk
     // reads the text as written.
@@ -508,12 +531,12 @@ fn parse_reporting(
         text
     };
     // A grammar's scanner asks the host's C library whether a character past
-    // ASCII is a space or a letter, and the libraries disagree: the grammar
-    // is handed none of them (see [`crate::host_char_classes`]), written as ASCII or
-    // as a letter of the same length, and a text that holds one where a
-    // scanner asks is `unknown`, as one that holds an ASCII control some
-    // library classes as a space (U+001C to U+001F). The walk reads the text
-    // as written.
+    // ASCII is a space or a letter, and the libraries disagree. So the
+    // grammar is handed none of them (see [`crate::host_char_classes`]). Each
+    // is written as ASCII or as a letter of the same length. A text that
+    // holds one where a scanner asks is `unknown`. So is one that holds an
+    // ASCII control some library classes as a space (U+001C to U+001F). The
+    // walk reads the text as written.
     let hosted;
     let posix = *language == tree_sitter_bash::LANGUAGE.into();
     let text = if text.is_ascii() && !(posix && crate::host_char_classes::holds_control_blank(text))
@@ -526,11 +549,10 @@ fn parse_reporting(
                 split.problem(Rule::Unknown, crate::host_char_classes::VARIES, None);
                 crate::host_char_classes::posix_stand_in(text)
             }
-            // A text the grammar would read as another is never safe, but
+            // A text the grammar would read as another is never safe. But
             // what the line does beside the here-document is still found, so
-            // it is read all the same, with a blank read as a space where it
-            // may end the delimiter and the lines after the document are
-            // code.
+            // it is read all the same. A blank is read as a space where it may
+            // end the delimiter, so the lines after the document are code.
             crate::host_char_classes::Varies::Unreadable => {
                 split.problem(Rule::Unreadable, "cannot be read in full", None);
                 crate::host_char_classes::posix_stand_in_spaced(text)
@@ -554,10 +576,10 @@ fn parse_reporting(
         .saturating_mul(split.work.parsed_bytes)
         .saturating_add(MAX_SCANNED_BASE);
     // A budget an earlier parse of the line spent is checked only as the
-    // grammar reads, and a grammar starts its first recovery from an error
-    // in full before it reads again: each later script with an error would
-    // pay for one, with no limit but the length of the line. So a parse
-    // starts only while every budget is left.
+    // grammar reads. A grammar starts its first recovery from an error in
+    // full before it reads again. So each later script with an error would
+    // pay for one recovery, with no limit but the length of the line. So a
+    // parse starts only while every budget is left.
     if split.work.lexed_bytes > allowed
         || split.work.scanned_chars > scan_allowed
         || split.work.recoveries > MAX_RECOVERIES

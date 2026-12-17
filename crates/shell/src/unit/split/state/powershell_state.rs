@@ -38,18 +38,20 @@ pub(crate) struct PowerShellState {
     pub(in crate::unit) psdrive: bool,
     /// The drives the line makes with `New-PSDrive`, for the paths on them.
     pub(crate) drives: Vec<crate::path::Made>,
-    /// The characters a backtick `u{…}` made in a PowerShell string that are
-    /// a space that is not an ASCII one, a dash or a typographic quote: as a
-    /// path or an argument each is the text it holds, but a script that holds
-    /// one is not. Noted while a string is read, which only borrows the
-    /// walker.
+    /// The lookalike characters a backtick `u{…}` made in a PowerShell string.
+    ///
+    /// Each is a space that is not an ASCII one, a dash or a typographic
+    /// quote. As a path or an argument each is the text it holds. A script
+    /// that holds one is not. Noted while a string is read, which only
+    /// borrows the walker.
     pub(in crate::unit) splitting: RefCell<Vec<char>>,
-    /// The PowerShell double-quoted strings whose expansions are only known
-    /// when they run, by their source, with the text each holds where every
-    /// expansion stands as `${}` (see [`Self::template`]). `None` for a
-    /// string that holds a `$` or a backtick that is no expansion, which a
-    /// reader of the text would take for one. Noted while a string is read,
-    /// as `splitting` is.
+    /// The PowerShell double-quoted strings with unknown expansions, by source.
+    ///
+    /// Their expansions are only known when they run. Each holds the text
+    /// with every expansion standing as `${}` (see [`Self::template`]).
+    /// `None` for a string that holds a `$` or a backtick that is no
+    /// expansion, since a reader of the text would take it for one. Noted
+    /// while a string is read, as `splitting` is.
     pub(in crate::unit) templates: RefCell<HashMap<String, Option<(String, bool)>>>,
 }
 
@@ -75,12 +77,13 @@ impl PowerShellState {
             .or_insert(text);
     }
 
-    /// The PowerShell double-quoted string `source`, whose expansions are only
-    /// known when it runs, as a template: the text it holds with each
-    /// expansion standing as `${}`, which a reader of a database statement
-    /// reads as it reads a POSIX shell's (an expansion is a value, and where
-    /// a statement starts, a statement only known when it runs). `None` when
-    /// `source` is no such string.
+    /// The PowerShell double-quoted string `source` as a template.
+    ///
+    /// The string's expansions are only known when it runs. The template is
+    /// the text it holds with each expansion standing as `${}`. A reader of
+    /// a database statement reads it as it reads a POSIX shell's. There an
+    /// expansion is a value, and where a statement starts, a statement only
+    /// known when it runs. `None` when `source` is no such string.
     pub(crate) fn template(&self, source: &str) -> Option<Arg> {
         let (text, runs) = self.templates.borrow().get(source).cloned().flatten()?;
         Some(Arg::Template {

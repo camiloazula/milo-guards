@@ -17,10 +17,11 @@ pub(crate) struct Redirections {
     /// The redirects written on a descriptor by number, in the order the
     /// walk read them.
     pub(crate) openings: Vec<Opening>,
-    /// The descriptors an `exec` with no command opened or closed (`exec 3<
-    /// x`): they stay so for the commands after it, in place of what any
-    /// other redirect opened on them, so what a command is given on one is
-    /// only known when it runs.
+    /// The descriptors an `exec` with no command opened or closed (`exec 3< x`).
+    ///
+    /// They stay so for the commands after it, in place of what any other
+    /// redirect opened on them. So what a command is given on one is only
+    /// known when it runs.
     pub(crate) reopened: HashSet<u64>,
     /// The text fed to units by a here-string or a here-document, as
     /// written: the statements a database client reads from its input.

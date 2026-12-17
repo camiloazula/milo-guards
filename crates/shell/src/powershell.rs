@@ -434,9 +434,10 @@ impl Walker<'_> {
             }
             // What a condition guards, or a `try` may stop short of, may not
             // run.
+            //
             // `switch (…) { … }` runs a clause for each item of what its
             // condition runs prints, or of the lines of the file `-File`
-            // names, which a clause reads as `$_` (or `$PSItem`).
+            // names. A clause reads that item as `$_` (or `$PSItem`).
             node_kinds::SWITCH_STATEMENT => self.switch(node, stage, level),
             node_kinds::IF_STATEMENT | node_kinds::TRY_STATEMENT => {
                 self.branch_node(node, stage, level);
@@ -546,10 +547,10 @@ impl Walker<'_> {
             .iter()
             .any(|key| EVENTS.contains(&key.as_str()) || key == "set-psbreakpoint")
             .then(|| self.split.begin_later());
-        // A job, a thread job and a `-Parallel` block run apart
-        // from the session, whose location stacks they do not share;
-        // so only when every command the name may run is one, as an
-        // alias the line sets may make it run another.
+        // A job, a thread job and a `-Parallel` block run apart from the
+        // session, whose location stacks they do not share. So this holds
+        // only when every command the name may run is one. An alias the line
+        // sets may make it run another.
         let job = !keys.is_empty() && keys.iter().all(|key| key == "start-job");
         let stacks = (!keys.is_empty()
             && keys
@@ -682,10 +683,11 @@ impl Walker<'_> {
         self.assigned(node, first);
     }
 
-    /// `foreach ($l in …) { … }`: the variable holds each item of what the
-    /// collection runs prints, and the body runs once for each. (Each of
-    /// these arms is a method of its own, so that the frame of
-    /// [`Self::walk`], which nests as deep as the tree, stays small.)
+    /// `foreach ($l in …) { … }`: the body runs once for each item.
+    ///
+    /// The variable holds each item of what the collection runs prints. Each
+    /// of these arms is a method of its own. So the frame of [`Self::walk`],
+    /// which nests as deep as the tree, stays small.
     fn foreach(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.split.depth.repeats += 1;
         self.split.begin_body();
@@ -809,15 +811,20 @@ impl Walker<'_> {
         }
     }
 
-    /// What a command holds, `own` being its own units. A redirect on a
-    /// command that moves the line (`Set-Location sub > f`) is opened before
-    /// it runs: from where it starts. So is a sub-expression in an argument
-    /// walked (`Set-Location $(Get-Content ..\x)`), as the session runs it
-    /// before the command. Once one has moved the line, the arguments that
-    /// follow are read from where it went, as the session runs them before
-    /// the command too, a redirect that follows from there and from where
-    /// the command moves the line on to, and the command moves it on from
-    /// there once all are read.
+    /// What a command holds, `own` being its own units.
+    ///
+    /// A redirect on a command that moves the line (`Set-Location sub > f`)
+    /// is opened before it runs: from where it starts. So is a
+    /// sub-expression in an argument walked
+    /// (`Set-Location $(Get-Content ..\x)`), as the session runs it before
+    /// the command.
+    ///
+    /// Once one has moved the line:
+    /// - the arguments that follow are read from where it went, as the
+    ///   session runs them before the command too;
+    /// - a redirect that follows is read from there, and from where the
+    ///   command moves the line on to;
+    /// - the command moves the line on from there once all are read.
     fn command_children(&mut self, node: Node<'_>, own: Range<usize>, level: usize, job: bool) {
         let folder = job.then(|| self.job_folder(own.clone()));
         self.split.enter_start(&own, plain(node));
@@ -879,13 +886,14 @@ impl Walker<'_> {
         Some(bare.to_string())
     }
 
-    /// `'a' -replace 'a', $b`: since PowerShell 6 a replacement may be a
-    /// script block, which runs for each match. One that is not text, a
-    /// number or a block written out may be a block only known when it runs,
-    /// and so may a right side that is not a list written out (`-replace
-    /// $pair`, which may hold a pattern and a block). `-split` takes a block
-    /// as its delimiter, first in its list (`'a,b' -split $b, 2`), and runs
-    /// it for each character.
+    /// `'a' -replace 'a', $b`: a replacement may be a script block.
+    ///
+    /// Since PowerShell 6, such a block runs for each match. A replacement
+    /// that is not text, a number or a block written out may be a block only
+    /// known when it runs. So may a right side that is not a list written
+    /// out (`-replace $pair`), which may hold a pattern and a block. The
+    /// `-split` operator takes a block as its delimiter, first in its list
+    /// (`'a,b' -split $b, 2`), and runs it for each character.
     fn replace(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.children(&mut cursor).collect();

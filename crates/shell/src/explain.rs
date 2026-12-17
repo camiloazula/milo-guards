@@ -41,14 +41,16 @@ pub struct ArgExplanation {
     pub written: String,
     /// How its value is known.
     pub kind: ArgKind,
-    /// Where it would land if read as a path, in the words of a reason
-    /// (`your home directory`), from the folder the unit runs from. Every
-    /// known argument that is not an option is placed, whether or not the
-    /// program takes it as a path (`reset` in `git reset` lands inside the
-    /// workspace); the rules decide which are paths. `None` for an option
-    /// (`-rf`, `/s`), a value only known when it runs, and what a pipeline
-    /// hands on. In a POSIX shell nothing after the first `--` is an option:
-    /// in `rm -- -rf`, `--` is not placed and `-rf` is.
+    /// Where it would land if read as a path, in the words of a reason.
+    ///
+    /// An example is `your home directory`, from the folder the unit runs
+    /// from. Every known argument that is not an option is placed, whether
+    /// or not the program takes it as a path. So `reset` in `git reset` lands
+    /// inside the workspace; the rules decide which are paths.
+    ///
+    /// `None` for an option (`-rf`, `/s`), a value only known when it runs,
+    /// and what a pipeline hands on. In a POSIX shell nothing after the first
+    /// `--` is an option: in `rm -- -rf`, `--` is not placed and `-rf` is.
     pub resolved: Option<String>,
 }
 
@@ -72,11 +74,14 @@ pub struct PipelineStage {
 pub struct UnitExplanation {
     /// The shell whose grammar read it.
     pub shell: Shell,
-    /// How many levels deep the script it came from is nested: `0` for the
-    /// line itself, one more for each `bash -c`, `eval` or `cmd /c`, and one
-    /// more for a part of the line that the grammar reads again (what follows
-    /// the `&&` in cmd's `set X=1 && del y`, the stage after `--%` in
-    /// PowerShell). It is the number the depth limit counts.
+    /// How many levels deep the script it came from is nested.
+    ///
+    /// It is the number the depth limit counts:
+    /// - `0` for the line itself;
+    /// - one more for each `bash -c`, `eval` or `cmd /c`;
+    /// - one more for a part of the line that the grammar reads again: what
+    ///   follows the `&&` in cmd's `set X=1 && del y`, or the stage after
+    ///   `--%` in PowerShell.
     pub depth: usize,
     /// The program as written, after its wrappers came off.
     pub program: String,
@@ -184,10 +189,10 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
         writes,
         ..
     } = judged;
-    // Arguments run from the same folder land in the same place: each word
-    // is placed once for each folder (a runner read many ways hands
-    // thousands of copies of a few words on, a loop runs one word in
-    // thousands of units).
+    // Arguments run from the same folder land in the same place. So each
+    // word is placed once for each folder. A runner read many ways hands
+    // thousands of copies of a few words on. A loop runs one word in
+    // thousands of units.
     let mut placed = Placed::new();
     let mut folders = Folders::new();
     Explanation {
@@ -350,13 +355,17 @@ fn is_option(text: &str, shell: Shell) -> bool {
     (text.len() > 1 && text.starts_with('-')) || (shell != Shell::Posix && unit::is_switch(text))
 }
 
-/// A text as the tree prints it: a control character (a newline, a tab, an
-/// ESC), a line or paragraph separator and a format character (a
-/// right-to-left override, a bidi isolate, a zero-width space) are written as
-/// escapes (`\n`, `\u{1b}`, `\u{202e}`), so what the line holds can neither
-/// pose as a line of the tree, nor reach a terminal as a sequence, nor show
-/// its text in another order than it is read. The fields stay raw; only the
-/// tree escapes.
+/// A text as the tree prints it, with the characters that mislead escaped.
+///
+/// These are written as escapes (`\n`, `\u{1b}`, `\u{202e}`):
+/// - a control character: a newline, a tab, an ESC;
+/// - a line or paragraph separator;
+/// - a format character: a right-to-left override, a bidi isolate, a
+///   zero-width space.
+///
+/// So what the line holds cannot pose as a line of the tree. Nor can it
+/// reach a terminal as a sequence, or show its text in another order than
+/// it is read. The fields stay raw; only the tree escapes.
 struct Escaped<'a>(&'a str);
 
 /// The format characters of Unicode 17.0 (general category `Cf`, from its
@@ -415,11 +424,13 @@ impl fmt::Display for Escaped<'_> {
 }
 
 impl fmt::Display for Explanation {
-    /// A short indented tree: the line, each unit with what it was read as
-    /// and what it found, the redirects, and what the line found itself. A
-    /// folder is written in full at the first unit that runs from it; a
-    /// unit or redirect after it that runs from the same `cd` names that unit
-    /// (`runs from unit 2's folder`), so a long folder is written once.
+    /// A short indented tree of the line, its units, redirects and findings.
+    ///
+    /// Each unit comes with what it was read as and what it found. Then come
+    /// the redirects, and what the line found itself. A folder is written in
+    /// full at the first unit that runs from it. A later unit or redirect
+    /// that runs from the same `cd` names that unit
+    /// (`runs from unit 2's folder`). So a long folder is written once.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,

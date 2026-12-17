@@ -16,10 +16,11 @@ pub(crate) struct ReadingShell {
     /// fish's (`bash -c`, `zsh -c`, csh, tcsh): fish's builtins and functions
     /// (`set -U`, `alias -s`, `abbr`) are not read in them.
     pub(crate) other: bool,
-    /// Whether the commands being read are dash's or ash's, or the second
-    /// reading of a script handed to a `sh` (`sh -c`, the text `watch` hands
-    /// to `sh -c`), which may be dash: they have no `time` word, and `time`
-    /// there is the program.
+    /// Whether the commands being read are of a shell with no `time` word.
+    ///
+    /// These are dash's or ash's commands. They are also the second reading
+    /// of a script handed to a `sh` (`sh -c`, the text `watch` hands to
+    /// `sh -c`), which may be dash. There `time` is the program.
     pub(crate) plain: bool,
     /// Whether the script about to be read is the second reading of one a
     /// `sh` is given (see [`crate::launch`]): `time` in it is the program.

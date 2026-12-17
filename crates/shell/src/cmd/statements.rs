@@ -12,9 +12,13 @@ use crate::source_text;
 use crate::unit;
 use crate::unit::Stage;
 
-/// A text of cmd to read again: the text as cmd reads it, the part of the
-/// source it is with a line break after (when it is one), and how cmd's first
-/// phase reads it, when the text is not already as the grammar is handed it.
+/// A text of cmd to read again.
+///
+/// It holds:
+/// - the text as cmd reads it;
+/// - the part of the source it is, with a line break after, when it is one;
+/// - how cmd's first phase reads it, when the text is not already as the
+///   grammar is handed it.
 #[derive(Clone, Copy)]
 pub(super) struct Reread<'a> {
     pub(super) text: &'a str,
@@ -23,21 +27,28 @@ pub(super) struct Reread<'a> {
 }
 
 impl Walker<'_> {
-    /// The grammar reads an `if` or a `for` only at the start of a line:
-    /// after `&&`, `||` or `|` (`ver && if exist q rd /s /q C:\x`) it is a
-    /// command named `if` whose condition and body are its arguments. Nor
-    /// does it read a `call`, `if` or `for` spelled with carets (`ca^ll`,
-    /// `i^f`), which cmd takes off first, or a `call` that a `call` runs
-    /// (`call call rd …`, a `call` of the program `call`). cmd reads each as
-    /// the statement it is, so the command's text (from the second `call`,
-    /// in the last case) is split again on its own, the carets of its first
-    /// word taken off, where the grammar reads it as one; a `,`, `;` or `=`
-    /// ends that word as a space does (`ca^ll,rd` is `call rd`). Returns
-    /// whether it was. An `if` or a `for` with no carets that already starts the text
-    /// it was split from is not split again: the grammar would read it the
-    /// same way. The text split again counts against the line's budget of
-    /// nested text, so a command that holds another such command, and so
-    /// on, cannot make the line be read again and again.
+    /// Split again a statement the grammar misreads as a plain command.
+    ///
+    /// cmd reads each of these as the statement it is:
+    /// - an `if` or a `for` after `&&`, `||` or `|`
+    ///   (`ver && if exist q rd /s /q C:\x`). The grammar reads one only at
+    ///   the start of a line. Elsewhere it is a command named `if` whose
+    ///   condition and body are its arguments.
+    /// - a `call`, `if` or `for` spelled with carets (`ca^ll`, `i^f`), which
+    ///   cmd takes off first;
+    /// - a `call` that a `call` runs (`call call rd …`, a `call` of the
+    ///   program `call`).
+    ///
+    /// So the command's text is split again on its own, the carets of its
+    /// first word taken off. In the last case the text starts from the second
+    /// `call`. A `,`, `;` or `=` ends that word as a space does (`ca^ll,rd` is
+    /// `call rd`). Returns whether it was split.
+    ///
+    /// An `if` or a `for` with no carets that already starts the text it was
+    /// split from is not split again. The grammar would read it the same way.
+    /// The text split again counts against the line's budget of nested text.
+    /// So a command that holds another such command, and so on, cannot make
+    /// the line be read again and again.
     #[inline(never)]
     pub(super) fn statement(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) -> bool {
         let call = node.kind() == node_kinds::CALL_STMT;
@@ -103,12 +114,14 @@ impl Walker<'_> {
         true
     }
 
-    /// Split `text`, the text of `node` as cmd reads it, again on its own,
-    /// as the rest of the statement `node` ends. The text split again
-    /// counts against the line's budget of nested text. `written` is the
-    /// part of the source it is with a line break after, when it is one.
-    /// `phase` is how cmd's first phase reads `text`, when the text is not
-    /// already as the grammar is handed it (see [`Self::read_text`]).
+    /// Split `text`, the text of `node` as cmd reads it, again on its own.
+    ///
+    /// It is split as the rest of the statement `node` ends. The text split
+    /// again counts against the line's budget of nested text. The `written`
+    /// text is the part of the source it is, with a line break after, when
+    /// it is one. The `phase` is how cmd's first phase reads `text`, when the
+    /// text is not already as the grammar is handed it (see
+    /// [`Self::read_text`]).
     pub(super) fn read_again(
         &mut self,
         node: Node<'_>,
@@ -140,18 +153,20 @@ impl Walker<'_> {
         self.split.placing.leave_command();
     }
 
-    /// Read `text` (the text of `node`, which `phase` read, and the grammar
-    /// was handed with the lines a caret joins as one) once more where cmd
-    /// may read it another way, so what that finds is still found:
+    /// Read `text` once more where cmd may read it another way.
     ///
-    /// - the grammar cannot read every place a caret and a line break join
-    ///   (`^<LF>rd` at the start of a statement is not a word it knows):
-    ///   `error` says it could not, and the text is read with the lines
-    ///   apart, as it was read before they were joined;
+    /// `text` is the text of `node`, which `phase` read. The grammar was
+    /// handed it with the lines a caret joins as one. Reading it again means
+    /// what the other way finds is still found:
+    ///
+    /// - the grammar cannot read every place a caret and a line break join.
+    ///   For example, `^<LF>rd` at the start of a statement is not a word it
+    ///   knows. Then `error` says it could not, and the text is read with the
+    ///   lines apart, as it was read before they were joined.
     /// - a caret before a part of a variable that is nothing escapes the
-    ///   character after it only where cmd defines the variable, which command
-    ///   extensions off (set in the registry, no line shows it) make not so:
-    ///   the text is read as it is then.
+    ///   character after it only where cmd defines the variable. Command
+    ///   extensions off make that not so; they are set in the registry, and
+    ///   no line shows it. The text is read as it is then.
     pub(super) fn read_other_ways(
         &mut self,
         node: Node<'_>,

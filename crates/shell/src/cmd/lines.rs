@@ -19,11 +19,13 @@ pub(super) const MORE_THAN_SKIPPED: [char; 9] = ['"', '%', '&', '|', '<', '>', '
 /// The characters that end a command's name as a space does.
 pub(super) const DELIMITERS: &[char] = &[',', ';', '='];
 
-/// Whether the pieces of `source` that end at `end` and start at `start`
-/// touch, as cmd reads them: nothing between them, or a `^` and a line
-/// break, which joins the next line and escapes its first character, so
-/// the word goes on (`r^<LF>d` is `rd`). The grammar may take the `^` into
-/// the piece before it, which is then the last character of that piece.
+/// Whether the pieces of `source` that end at `end` and start at `start` touch.
+///
+/// They touch, as cmd reads them, when nothing is between them. They touch
+/// too across a `^` and a line break. That joins the next line and escapes
+/// its first character, so the word goes on (`r^<LF>d` is `rd`). The
+/// grammar may take the `^` into the piece before it. It is then the last
+/// character of that piece.
 pub(super) fn touches(source: &str, end: usize, start: usize) -> bool {
     if end == start {
         return true;
@@ -44,9 +46,10 @@ pub(super) fn touches(source: &str, end: usize, start: usize) -> bool {
     escapes % 2 == 0 && (caret.len() == end || caret.len() + 1 == end)
 }
 
-/// Whether the text of `source` at `end`, where a word ends, is a `^` and a
-/// line break and then a space or a tab: the grammar may have taken the `^`
-/// into the word, so the one before `end` counts too.
+/// Whether a word's end at `end` in `source` is a `^`, a line break and a blank.
+///
+/// The blank is a space or a tab. The grammar may have taken the `^` into
+/// the word, so the one before `end` counts too.
 pub(super) fn blank_after_join(source: &str, end: usize) -> bool {
     let join = |text: &str| {
         text.strip_prefix('^')
@@ -82,10 +85,11 @@ pub(super) fn first_line(text: &str) -> &str {
     text
 }
 
-/// Whether `text`, the lines a caret joins, are one line to cmd and the
-/// grammar alike: every line break in it follows a `^` that joins the next
-/// line (but the one the text may end with), and none of them is followed by
-/// a caret, a line break or a `%`, which the caret before it escapes, or may.
+/// Whether `text`, the lines a caret joins, are one line to cmd and the grammar alike.
+///
+/// Every line break in it must follow a `^` that joins the next line, but
+/// for the one the text may end with. None of them may be followed by a
+/// caret, a line break or a `%`. The caret before it escapes that, or may.
 pub(super) fn one_line(text: &str) -> bool {
     let mut rest = text;
     while let Some((line, next)) = joined_split(rest) {
@@ -125,12 +129,15 @@ pub(super) fn joined_split(text: &str) -> Option<(&str, &str)> {
     None
 }
 
-/// Whether `text`, a label or a `::` comment, holds what makes it more
-/// than a label when cmd runs it as a command: an `&`, `|`, `<` or `>`
-/// outside double quotes and not escaped with a `^`, a `%` anywhere (a
-/// variable may hold any of them), or a `^` at the end, or before a line
-/// break inside (the grammar reads the break as a space after it), that joins
-/// the next line to it.
+/// Whether `text`, a label or a `::` comment, is more than a label when cmd runs it.
+///
+/// It is more when it holds:
+/// - an `&`, `|`, `<` or `>` outside double quotes and not escaped with a
+///   `^`;
+/// - a `%` anywhere, since a variable may hold any of them;
+/// - a `^` that joins the next line to it. That is a `^` at the end, or
+///   before a line break inside; the grammar reads the break as a space
+///   after it.
 pub(super) fn holds_more(text: &str) -> bool {
     let text = text.trim_end_matches(['\r', '\n']);
     let carets = text.len() - text.trim_end_matches('^').len();
@@ -141,9 +148,10 @@ pub(super) fn holds_more(text: &str) -> bool {
         || find_unquoted(text, |c| matches!(c, '&' | '|' | '<' | '>')).is_some()
 }
 
-/// Whether `text`, a comment the grammar reads, is the `rem` command the
-/// guard trusts: `rem`, with or without an `@`, in any case, then a space,
-/// a tab or the end of the line, as the grammar reads one. cmd takes more
+/// Whether `text`, a comment the grammar reads, is the `rem` command the guard trusts.
+///
+/// That is `rem`, with or without an `@`, in any case, then a space, a tab
+/// or the end of the line, as the grammar reads one. cmd takes more
 /// spellings, which the guard judges as text cmd runs.
 pub(super) fn is_rem(text: &str) -> bool {
     let rest = text.strip_prefix('@').unwrap_or(text);

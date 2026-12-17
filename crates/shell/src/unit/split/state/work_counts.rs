@@ -44,10 +44,12 @@ pub(crate) struct Work {
     /// The pipes the line's scripts hold in all, counted before they are
     /// parsed: see `MAX_LINE_PIPES` in `pre_parse_limits.rs`.
     pub(in crate::unit) pipes: usize,
-    /// How much nested script text has been read, in bytes (and one for
-    /// each script), and how much of the line has been read again (see
-    /// [`read_again`]): a line that makes the same script be read again and
-    /// again must come back unreadable, not take forever.
+    /// How much nested script text, and line read again, has been read.
+    ///
+    /// It is counted in bytes, and one for each script. The line read again
+    /// is counted too (see [`read_again`]). A line that makes the same
+    /// script be read again and again must come back unreadable, not take
+    /// forever.
     pub(in crate::unit) nested_bytes: usize,
     /// How much of the values of the variables a program reads as the
     /// command it runs (`npm_config_call`) has been read as scripts, in
@@ -66,10 +68,11 @@ pub(crate) struct Work {
     /// line that give it more than one, nested ones too: each is read alone
     /// and with the rest.
     pub(in crate::unit) fish_codes: usize,
-    /// How much work `find -exec` has been read to do, in all, counted in
-    /// bytes built (each `{}` replaced by the place it stands for) and
-    /// checked against `MAX_EXEC_WORK` in `find.rs`: the levels multiply, so
-    /// a line must not make this grow without bound.
+    /// How much work `find -exec` has been read to do, in all.
+    ///
+    /// It is counted in bytes built, each `{}` replaced by the place it
+    /// stands for. It is checked against `MAX_EXEC_WORK` in `find.rs`. The
+    /// levels multiply, so a line must not make this grow without bound.
     pub(crate) find_work: usize,
     /// How many values an append may still look through (see
     /// [`SCANNED_PER_VALUE`]): each value noted adds that many.

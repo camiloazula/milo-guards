@@ -15,19 +15,24 @@ impl Split {
         self.options.extended_glob(self.depth.bodies > 0)
     }
 
-    /// Whether a command of one word that names a folder runs as a `cd` to
-    /// it here: `autocd` is on, or the line turns it on somewhere and this
-    /// is a function body, a loop, an alias or a trap, which may run after.
+    /// Whether a one-word command that names a folder runs here as a `cd` to it.
+    ///
+    /// It does when `autocd` is on. It does too when the line turns it on
+    /// somewhere and this is a function body, a loop, an alias or a trap,
+    /// which may run after.
     pub(super) fn autocd_on(&self) -> bool {
         self.options.autocd.applies(self.depth.bodies > 0)
     }
 
-    /// Whether zsh, with `autocd` on, may run `unit` as a `cd` to its
-    /// program: a POSIX command of one word, written out, with nothing in
-    /// front of it but zsh's precommand modifiers that still look the word
-    /// up as a command (`noglob`, `nocorrect`, `-`, `time`; `!` is not a
-    /// wrapper), that is not a builtin or a reserved word, and not a
-    /// function or an alias the line defines, which run as themselves.
+    /// Whether zsh, with `autocd` on, may run `unit` as a `cd` to its program.
+    ///
+    /// It may when `unit` is a POSIX command of one word, written out, and:
+    /// - nothing is in front of it but zsh's precommand modifiers that still
+    ///   look the word up as a command (`noglob`, `nocorrect`, `-`, `time`;
+    ///   `!` is not a wrapper);
+    /// - it is not a builtin or a reserved word;
+    /// - it is not a function or an alias the line defines, which run as
+    ///   themselves.
     pub(super) fn runs_as_cd(&self, unit: &Unit) -> bool {
         unit.shell == Shell::Posix
             && unit.args.is_empty()

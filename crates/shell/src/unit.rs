@@ -157,10 +157,11 @@ pub(crate) struct Unit {
     pub(crate) wrappers: Vec<String>,
     pub(crate) stage: Option<Stage>,
     pub(crate) reads: Reads,
-    /// What a here-document or here-string hands the program as its input:
-    /// the text, when it is plain text, and an unknown when the input is
-    /// read from a file or the text is only known when it runs. `None` for
-    /// a program whose input is not redirected.
+    /// What a here-document or here-string hands the program as its input.
+    ///
+    /// It is the text when that is plain text. It is an unknown when the
+    /// input is read from a file or the text is only known when it runs.
+    /// `None` for a program whose input is not redirected.
     pub(crate) stdin: Option<Arg>,
     /// Where an earlier `cd` in the line moved to, when one did: relative
     /// paths resolve from there.
@@ -173,9 +174,10 @@ pub(crate) struct Unit {
     /// (see [`Locations::stayed`]): a script it runs may be the file of that
     /// name in any of them.
     pub(crate) stayed: Vec<Dir>,
-    /// The folders a loop or a function body it sits in may run it again
-    /// from (see [`Split::end_body`]), empty when none may: a pass of the
-    /// loop after the first starts where the last left the line, and a call
+    /// The folders a loop or function body it sits in may run it again from.
+    ///
+    /// See [`Split::end_body`]. It is empty when none may. A pass of the loop
+    /// after the first starts where the last left the line. A call starts
     /// where the line is when it is made. A folder only known when it runs
     /// is always among them, with the ones the walk knows: where each call
     /// is made, where the line ends for a zsh `TRAP…` function, and where
@@ -199,10 +201,11 @@ pub(crate) struct Unit {
     /// own members (`$_.Parent`, `$_ + 1`): not the processes the pipeline
     /// hands it.
     pub(crate) unread_item: bool,
-    /// For a `Stop-Process`, whether each argument holds a `Get-Process`
-    /// listing, which the listing rules judge (`-Id (Get-Process node).Id`):
-    /// in step with `args`, and empty for any other unit, or one that
-    /// lost them, in which no argument counts as read this way.
+    /// For a `Stop-Process`, whether each argument holds a `Get-Process` listing.
+    ///
+    /// The listing rules judge those (`-Id (Get-Process node).Id`). It is in
+    /// step with `args`. It is empty for any other unit, and for one that
+    /// lost them; then no argument counts as read this way.
     pub(crate) listed: Vec<bool>,
     /// For a PowerShell unit the walk reads, whether each argument goes on
     /// the comma list of the one before it (`Set-Content a,b x`: `b`), in
@@ -210,28 +213,36 @@ pub(crate) struct Unit {
     /// items of a list as one argument, which the words alone cannot show:
     /// see [`Unit::list`].
     pub(crate) joined: Vec<bool>,
-    /// The values the line gives the variables a program reads as its own
-    /// arguments where it runs, by name (see
+    /// The values of the variables a program reads as its own arguments, by name.
+    ///
+    /// These are the values the line gives them where the program runs (see
     /// [`ProgramEnv::argument_variables`]):
-    /// `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>`, which terraform reads as
-    /// arguments of its command, `npm_config_call`, the command `npx`
-    /// runs, the editor, pager and shell `psql` runs (`PAGER`), the config
-    /// git reads from its environment (`GIT_CONFIG_PARAMETERS`), and the
-    /// `Gemfile` bundler sets up (`BUNDLE_GEMFILE`).
+    /// - `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>`, which terraform reads as
+    ///   arguments of its command;
+    /// - `npm_config_call`, the command `npx` runs;
+    /// - the editor, pager and shell `psql` runs (`PAGER`);
+    /// - the config git reads from its environment (`GIT_CONFIG_PARAMETERS`);
+    /// - the `Gemfile` bundler sets up (`BUNDLE_GEMFILE`).
+    ///
     /// Shared with the line's, so a long value is not copied for each
     /// program.
     pub(crate) argument_variables: Noted,
-    /// How many levels deep the script it came from is nested: `0` for the
-    /// line itself, one more for each `bash -c`, `eval` or `cmd /c`, and one
-    /// more for a part of the line the grammar reads again (what follows the
-    /// `&&` in cmd's `set X=1 && del y`, the stage after PowerShell's `--%`).
-    /// It is what the depth limit counts.
+    /// How many levels deep the script it came from is nested.
+    ///
+    /// It is what the depth limit counts:
+    /// - `0` for the line itself;
+    /// - one more for each `bash -c`, `eval` or `cmd /c`;
+    /// - one more for a part of the line the grammar reads again: what
+    ///   follows the `&&` in cmd's `set X=1 && del y`, or the stage after
+    ///   PowerShell's `--%`.
     pub(crate) depth: usize,
-    /// For a PowerShell unit the walk reads from the grammar, the variables
-    /// its arguments read, by the grammar's variable nodes (`$k`, `"x$k"`, a
-    /// splat `@p`; see [`crate::powershell::variables`]). `None` for a unit
-    /// of another shell, or one the guard makes up for a .NET call, whose
-    /// variables are read from its arguments' text (see [`Unit::variables`]).
+    /// The variables a PowerShell unit's arguments read, by the grammar's nodes.
+    ///
+    /// This holds for a unit the walk reads from the grammar. The nodes are
+    /// its variable nodes (`$k`, `"x$k"`, a splat `@p`; see
+    /// [`crate::powershell::variables`]). A unit of another shell has `None`.
+    /// So does one the guard makes up for a .NET call, whose variables are
+    /// read from its arguments' text (see [`Unit::variables`]).
     pub(crate) names: Option<Vec<String>>,
     /// Where in the caller's line it was read, when the line is read for
     /// its ranges (see [`crate::located`]); it takes no part in what the
@@ -267,11 +278,13 @@ pub(crate) enum Between {
 }
 
 impl Between {
-    /// A `Select-Object` stage given `args`: it keeps some of the same
-    /// processes, unless it is given `-ExpandProperty` (any prefix of three
-    /// letters or more, written `-exp` or `-exp:Parent`) or a calculated
-    /// property (a hashtable or a script block), which hand on other
-    /// objects, such as a process's parent.
+    /// A `Select-Object` stage given `args`.
+    ///
+    /// It keeps some of the same processes. It hands on other objects, such
+    /// as a process's parent, when it is given either of these:
+    /// - `-ExpandProperty`, by any prefix of three letters or more, written
+    ///   `-exp` or `-exp:Parent`;
+    /// - a calculated property: a hashtable or a script block.
     pub(crate) fn select(args: &[Arg]) -> Self {
         let hands_on = args.iter().any(|arg| {
             let text = arg.text().trim_start();
@@ -354,10 +367,11 @@ impl Unit {
         }
     }
 
-    /// The comma list `arg`, one of the unit's arguments, starts: `arg`
-    /// and each argument after it that goes on it. `None` when the unit
-    /// does not know its lists: it is not one the walk read, or its
-    /// arguments changed since.
+    /// The comma list that `arg`, one of the unit's arguments, starts.
+    ///
+    /// The list is `arg` and each argument after it that goes on it. `None`
+    /// when the unit does not know its lists: it is not one the walk read,
+    /// or its arguments changed since.
     pub(crate) fn list<'a>(&'a self, arg: &'a Arg) -> Option<Vec<&'a Arg>> {
         let at = self.at(arg)?;
         let mut items = vec![arg];
@@ -416,12 +430,16 @@ impl Unit {
         }
     }
 
-    /// Every other folder the line may be in when this unit runs, besides
-    /// [`Self::dir`], each once: where a `cd` before it that may not have run
-    /// ([`Self::elsewhere`]) or may have failed ([`Self::stayed`]) left the
-    /// line, a folder only known when it runs past the most the guard
-    /// follows, and the one a loop or a function body may run it again from
-    /// ([`Self::again`]). Its paths are judged from each of them too.
+    /// Every other folder the line may be in when this unit runs, each once.
+    ///
+    /// These are besides [`Self::dir`]:
+    /// - where a `cd` before it left the line, when that `cd` may not have
+    ///   run ([`Self::elsewhere`]) or may have failed ([`Self::stayed`]);
+    /// - a folder only known when it runs, past the most the guard follows;
+    /// - the one a loop or a function body may run it again from
+    ///   ([`Self::again`]).
+    ///
+    /// Its paths are judged from each of them too.
     pub(crate) fn others(&self) -> Vec<Dir> {
         let mut folders = self.moved_off();
         let again = self.again_from(&folders);
@@ -489,23 +507,25 @@ impl Unit {
     }
 }
 
-/// The functions that [`Definitions::reaching`] keeps, by name, and the first
-/// unit
-/// that may call each name, so that which functions a unit may call, and
-/// whether a name was called before, are lookups and not a read of every
-/// function or every earlier unit.
+/// The functions [`Definitions::reaching`] keeps, by name, and each name's first caller.
+///
+/// The first caller is the first unit that may call the name. With these,
+/// two questions are lookups, not a read of every function or every
+/// earlier unit: which functions a unit may call, and whether a name was
+/// called before.
 ///
 /// A unit may call a function when its program is the function's name, or
 /// its path ends in it (the key is in lower case, so a function whose name
 /// differs only in case counts too).
 #[derive(Debug, Default)]
 struct Names {
-    /// The functions of each name as written. A later definition that surely
-    /// runs in the line's own shell replaces the earlier ones, as it does in
-    /// the shell, so that a name defined many times is one entry and not as
-    /// many as there are definitions; one that may not run (or runs in a
-    /// shell of its own) is kept beside them, since the earlier one may be
-    /// the function a call reaches.
+    /// The functions of each name as written.
+    ///
+    /// A later definition that surely runs in the line's own shell replaces
+    /// the earlier ones, as it does in the shell. So a name defined many
+    /// times is one entry, not one for each definition. A definition that
+    /// may not run, or runs in a shell of its own, is kept beside them. The
+    /// earlier one may be the function a call reaches.
     exact: HashMap<String, Vec<usize>>,
     /// The functions by their name in lower case.
     lower: HashMap<String, Vec<usize>>,
@@ -689,11 +709,12 @@ pub(crate) struct Write {
     /// The word of its file, when the line is read for its ranges: by its
     /// place in [`crate::located::Placing::spots`].
     pub(crate) spot: Option<usize>,
-    /// Whether `dir` is one of the other folders the line may be in (see
-    /// [`Unit::others`]), not where the walk has it: the write is judged
-    /// from there, but a later run of a file the line wrote has its own
-    /// reading of those folders, so it is not counted among the files
-    /// written.
+    /// Whether `dir` is one of the other folders the line may be in.
+    ///
+    /// See [`Unit::others`]; it is not where the walk has the line. The
+    /// write is judged from there. But a later run of a file the line wrote
+    /// has its own reading of those folders. So this write is not counted
+    /// among the files written.
     pub(crate) also: bool,
     /// Whether `dir`, one of those other folders, is only one because the
     /// command as written leads somewhere a reading with a value of a `cd`

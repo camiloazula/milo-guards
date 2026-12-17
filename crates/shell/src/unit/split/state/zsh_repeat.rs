@@ -8,14 +8,17 @@ pub(crate) struct Repeats {
     pub(in crate::unit::split) waits: Vec<(usize, usize)>,
 }
 
-/// A zsh `repeat` whose body the walk is reading as a loop's (see
-/// [`Split::begin_repeat`]): how many groups and `do` lists were open
-/// before it, which it closes when they are all that is open again, where
-/// its start is among [`Bodies::began`], whether it may close (the
-/// command that starts it has been read, and a short body has left its
-/// chain), and whether it is short: `repeat N` and a command, which repeats
-/// the chain of `&&`, `||` and `|` that command starts, not a group or a
-/// list after `do`.
+/// A zsh `repeat` whose body the walk is reading as a loop's.
+///
+/// See [`Split::begin_repeat`]. It holds:
+/// - how many groups and `do` lists were open before it. It closes when
+///   they are all that is open again.
+/// - where its start is among [`Bodies::began`];
+/// - whether it may close: the command that starts it has been read, and a
+///   short body has left its chain;
+/// - whether it is short: `repeat N` and a command, not a group or a list
+///   after `do`. It repeats the chain of `&&`, `||` and `|` that command
+///   starts.
 #[derive(Debug)]
 pub(crate) struct Repeating {
     pub(in crate::unit::split) groups: usize,
@@ -29,26 +32,30 @@ pub(crate) struct Repeating {
 /// grammar did not see.
 #[derive(Debug, Default)]
 pub(crate) struct ZshRepeat {
-    /// How many groups a word that starts a command of its own opened that
-    /// the grammar did not see (`coproc { ls; }`, `coproc NAME { { ls; }; }`,
-    /// `time { ls; }`, `! { ls; }`, zsh's `repeat 3 { ls; }`): it has no
-    /// `coproc` or `repeat`, and reads no group after `time` or `!`, so it
-    /// reads each `{` as a word and each `}` that closes one as a command of
-    /// its own. The walk takes such a `}` off as it closes one, and runs
-    /// nothing for it.
+    /// How many groups the grammar did not see a command's first word open.
+    ///
+    /// Examples are `coproc { ls; }`, `coproc NAME { { ls; }; }`,
+    /// `time { ls; }`, `! { ls; }` and zsh's `repeat 3 { ls; }`. The grammar
+    /// has no `coproc` or `repeat`, and reads no group after `time` or `!`.
+    /// So it reads each `{` as a word, and each `}` that closes one as a
+    /// command of its own. The walk takes such a `}` off as it closes one,
+    /// and runs nothing for it.
     pub(crate) open_groups: usize,
-    /// How many lists a zsh `repeat N do` opened that the grammar did not
-    /// see: it reads `do` as a word and the `done` that closes the list as
-    /// a command of its own, which the walk takes off as it closes one, and
-    /// runs nothing for.
+    /// How many lists a zsh `repeat N do` opened that the grammar did not see.
+    ///
+    /// The grammar reads `do` as a word, and the `done` that closes the list
+    /// as a command of its own. The walk takes that `done` off as it closes
+    /// one, and runs nothing for it.
     pub(crate) open_dos: usize,
     /// Each zsh `repeat` whose body the walk is reading (see
     /// [`Split::begin_repeat`]).
     pub(in crate::unit) repeating: Vec<Repeating>,
-    /// The short `repeat` bodies that end with the chain of `&&`, `||` and
-    /// `|` their last command is in, or with a statement the walk reads as
-    /// a body: the node id of that chain or statement, and where the body
-    /// is among `repeating` (see [`Split::left`]).
+    /// The short `repeat` bodies that end with a chain or a statement.
+    ///
+    /// The chain is the one of `&&`, `||` and `|` their last command is in.
+    /// The statement is one the walk reads as a body. Each entry is the node
+    /// id of that chain or statement, and where the body is among
+    /// `repeating` (see [`Split::left`]).
     pub(in crate::unit) waits: Vec<(usize, usize)>,
     /// Set by a zsh `repeat N` whose count ends its command (`repeat 3;
     /// do …; done`, `repeat 3` and a group on the line after it): the walk
@@ -61,10 +68,11 @@ pub(crate) struct ZshRepeat {
 }
 
 impl ZshRepeat {
-    /// Note that the `repeat` body at `at` (see `Split::begin_repeat`)
-    /// ends with the statement whose node id is `node`, when the walk
-    /// leaves it (see `Split::left`), or that it may close as soon as its
-    /// groups and lists do, when `node` is `None`.
+    /// Note where the `repeat` body at `at` ends (see `Split::begin_repeat`).
+    ///
+    /// It ends with the statement whose node id is `node`, when the walk
+    /// leaves it (see `Split::left`). When `node` is `None`, it may close as
+    /// soon as its groups and lists do.
     pub(crate) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
         match node {
             Some(node) => self.waits.push((node, at)),

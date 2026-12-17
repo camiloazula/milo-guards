@@ -2,10 +2,13 @@
 //! `judge`, taken from the same split and the same findings.
 //!
 //! A line is [`Effect::ReadsOnly`] only when everything in it is understood
-//! and none of it changes anything: every unit is a known reader run with
-//! reading flags, no redirect writes a file, nothing is known only when it
-//! runs, and the rules found nothing but an elevation or a read of a key. A
-//! reader is a program in a short table; a program the table does not know
+//! and none of it changes anything:
+//! - every unit is a known reader run with reading flags;
+//! - no redirect writes a file;
+//! - nothing is known only when it runs;
+//! - the rules found nothing but an elevation or a read of a key.
+//!
+//! A reader is a program in a short table. A program the table does not know
 //! is [`Effect::Unknown`], never reading. The same table says which files a
 //! reader opens, which is what the rule about reading a key judges. Where the
 //! reads land is [`Reach`]: the `reach` module says what a unit reads.
@@ -42,10 +45,10 @@ use self::wrappers::{gnu, guarded, TOOLS, WRITERS};
 /// [`ReadsOnly`](Self::ReadsOnly) with a [`Reach::Beyond`], and not a line to
 /// run without a thought. What to do with either is the caller's policy.
 ///
-/// This enum is exhaustive on purpose, as [`Rule`] is: the three answers
-/// are the whole question, and a fourth would change what a caller's gate
-/// means by "reads only", so it must break every caller's `match` at
-/// compile time rather than reach a fallback arm nobody chose.
+/// This enum is exhaustive on purpose, as [`Rule`] is. The three answers
+/// are the whole question. A fourth would change what a caller's gate means
+/// by "reads only". So it must break every caller's `match` at compile time,
+/// rather than reach a fallback arm nobody chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Effect {
     /// Every part of the line is a known reader run with reading flags and
@@ -65,23 +68,29 @@ pub enum Effect {
 /// Where the reads of a line that only reads land: the second half of
 /// [`Effect::ReadsOnly`].
 ///
-/// `Reach` is about reading what is not the project's. [`Workspace`](Self::Workspace)
-/// says every place the line reads is the project's own: inside a workspace
-/// folder (the repository's history, a startup file and a path the caller
-/// protects are inside it too), a temporary file, or the null device.
-/// [`Beyond`](Self::Beyond) says at least one read lands elsewhere: the home
-/// folder, a system folder, anything else outside the workspace, or a secret (a
-/// key, a credential) even inside it. A line that reads nothing (`echo hi`,
-/// `pwd`) is `Workspace`.
+/// `Reach` is about reading what is not the project's.
 ///
-/// What a line reads is every file operand and the source of every `<`
-/// redirect, the folders a lister lists, and the working directory when a
-/// reader with no file operand reads it implicitly (`ls`, `git status`,
-/// `rg TODO`, `find`, `grep -r x`): so `ls` run from outside the workspace,
-/// or after `cd ~`, is `Beyond`. A reader whose implicit input the guard
-/// cannot place is `Beyond`, never `Workspace`. A reader that goes below the
-/// folders it names (a recursive search, a listing of every name) reaches what
-/// is below them: a folder that holds a secret read that way is `Beyond`.
+/// [`Workspace`](Self::Workspace) says every place the line reads is the
+/// project's own. That is inside a workspace folder, a temporary file, or
+/// the null device. The repository's history, a startup file and a path the
+/// caller protects are inside the workspace too.
+///
+/// [`Beyond`](Self::Beyond) says at least one read lands elsewhere: the home
+/// folder, a system folder, anything else outside the workspace, or a secret
+/// (a key, a credential) even inside it. A line that reads nothing
+/// (`echo hi`, `pwd`) is `Workspace`.
+///
+/// What a line reads is:
+/// - every file operand, and the source of every `<` redirect;
+/// - the folders a lister lists;
+/// - the working directory, when a reader with no file operand reads it
+///   implicitly (`ls`, `git status`, `rg TODO`, `find`, `grep -r x`).
+///
+/// So `ls` run from outside the workspace, or after `cd ~`, is `Beyond`. A
+/// reader whose implicit input the guard cannot place is `Beyond`, never
+/// `Workspace`. A reader that goes below the folders it names reaches what
+/// is below them; that is a recursive search, or a listing of every name. A
+/// folder that holds a secret read that way is `Beyond`.
 ///
 /// This enum is exhaustive on purpose, for the same reason as [`Effect`]: a
 /// third answer would change what a caller's careful mode means by "stays in
@@ -244,12 +253,12 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
             context
                 .dir
                 .replace(unit.dir.as_deref().and_then(Arg::known).map(str::to_string));
-            // The shell applies the `..` of a `cd` target itself (`cd
-            // link/..` is the folder `link` is in), unless that `cd` keeps
-            // the physical path (which `cd` is not told, so a line with a
-            // `-P` lists both); bash and zsh fall back to the physical path
-            // when a folder is missing before a `..`, so a part after a `..`
-            // is listed both ways.
+            // The shell applies the `..` of a `cd` target itself:
+            // `cd link/..` is the folder `link` is in. That is not so when
+            // the `cd` keeps the physical path. `cd` is not told, so a line
+            // with a `-P` lists both. Bash and zsh fall back to the physical
+            // path when a folder is missing before a `..`. So a part after a
+            // `..` is listed both ways.
             context.cd_target.set(moves_to(unit).is_some());
             match substituted(unit, &enclosing) {
                 Some(copies) => {
@@ -376,12 +385,14 @@ fn plain_loop(name: &str) -> bool {
         && !TIED.contains(&name)
 }
 
-/// The wrappers that only run the program after them, so what they run
-/// decides. `find` is the one a `-exec` makes. Any other wrapper (`flock`
-/// makes its lock file, `nohup` may make `nohup.out`, `tmux` and `screen`
-/// start sessions) is a step the guard does not judge. `{`, `!` and zsh's
-/// `repeat` are the words that start a command of its own the grammar reads
-/// as a program (`! { ls; }`, `repeat 3 { ls; }`).
+/// The wrappers that only run the program after them, so what they run decides.
+///
+/// `find` is the one a `-exec` makes. Any other wrapper is a step the guard
+/// does not judge: `flock` makes its lock file, `nohup` may make
+/// `nohup.out`, and `tmux` and `screen` start sessions.
+///
+/// The words `{`, `!` and zsh's `repeat` start a command of their own. The
+/// grammar reads them as a program (`! { ls; }`, `repeat 3 { ls; }`).
 const WRAPPERS: [&str; 23] = [
     "sudo",
     "doas",

@@ -2,14 +2,15 @@
 //!
 //! The count is per crate, over the comments of `crates/<name>/src`. A
 //! count above its ceiling fails. A pull request that shortens comments
-//! lowers the ceiling to its new count, so the limit only goes down. The frozen lexer files, whose comments stay as they
-//! are, are not counted.
+//! lowers the ceiling to its new count, so the limit only goes down. The
+//! frozen lexer files, whose comments stay as they are, are not counted.
 //!
 //! A sentence is the text of a run of comment lines, cut where a full stop,
 //! question mark or exclamation mark is followed by a space and a capital
-//! letter, and at a blank comment line. Its length is its words, split at
-//! white space. Lines inside a fenced code block of a comment, and a comment
-//! after code on the same line, are not read.
+//! letter, at a blank comment line, and before a list item. Its length is
+//! its words, split at white space. These are not read: lines inside a
+//! fenced code block of a comment, the rows of a table, and a comment after
+//! code on the same line.
 
 #![allow(
     clippy::disallowed_methods,
@@ -85,8 +86,11 @@ fn is_frozen(relative: &str) -> bool {
     })
 }
 
-/// The text of each run of whole-line comments in `source`, with a blank
-/// comment line ending a run and the lines of a fenced block left out.
+/// The text of each run of whole-line comments in `source`.
+///
+/// A blank comment line ends a run, and so does the start of a list item
+/// (`- ` or `* `). The lines of a fenced block and the rows of a table
+/// (lines that start with `|`) are left out.
 fn comment_runs(source: &str) -> Vec<String> {
     let mut runs = Vec::new();
     let mut current: Vec<&str> = Vec::new();
@@ -110,7 +114,14 @@ fn comment_runs(source: &str) -> Vec<String> {
         if body.is_empty() {
             runs.push(current.join(" "));
             current.clear();
+        } else if body.starts_with('|') {
+            runs.push(current.join(" "));
+            current.clear();
         } else if !fenced {
+            if body.starts_with("- ") || body.starts_with("* ") {
+                runs.push(current.join(" "));
+                current.clear();
+            }
             current.push(body);
         }
     }
@@ -224,6 +235,12 @@ fn comments_are_read_by_run_and_code_in_them_is_left_out() {
     assert_eq!(long_sentences(&source), 1);
     // A fenced block is not prose.
     let source = format!("/// ```\n/// {long} {long}\n/// ```\n");
+    assert_eq!(long_sentences(&source), 0);
+    // A table row is not prose.
+    let source = format!("//! | {long} |\n//! | {long} |\n");
+    assert_eq!(long_sentences(&source), 0);
+    // Each list item starts a run of its own.
+    let source = format!("/// {long}\n/// - {long}\n/// - {long}\n");
     assert_eq!(long_sentences(&source), 0);
     // A trailing comment after code is not read.
     let source = format!("let x = 1; // {long} {long}\n");

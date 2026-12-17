@@ -119,12 +119,14 @@ impl Walker<'_> {
         false
     }
 
-    /// A backtick substitution whose text holds a backslash before a
-    /// backtick, a `$`, a backslash or a `"`: the shell takes the backslash
-    /// off before it reads the code, so an escaped backtick inside starts a
-    /// substitution of its own, which the grammar reads as words. The code is
-    /// read as the shell reads it, each reading the shells differ on; `false`
-    /// when there is no such escape, and the grammar's reading holds.
+    /// Read a backtick substitution whose text holds an escape the shell takes off.
+    ///
+    /// The escape is a backslash before a backtick, a `$`, a backslash or a
+    /// `"`. The shell takes the backslash off before it reads the code. So an
+    /// escaped backtick inside starts a substitution of its own, which the
+    /// grammar reads as words. The code is read as the shell reads it, in
+    /// each reading the shells differ on. `false` when there is no such
+    /// escape, and the grammar's reading holds.
     pub(crate) fn escaped_backticks(&mut self, node: Node<'_>) -> bool {
         let text = unit::text(&node, self.source);
         let Some(inner) = text

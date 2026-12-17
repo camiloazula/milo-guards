@@ -82,10 +82,12 @@ impl Walker<'_> {
         effects_of_declaration(unit::text(&keyword, self.source), &words)
     }
 
-    /// Note what a declaration does to the variables it names: `before` it
-    /// is read, the attributes that change the values it gives; after, what
-    /// makes the assignments after it fail or take the variable out of what
-    /// programs are given (`export -n` of `ZIPOPT` leaves `ZIP` to read).
+    /// Note what a declaration does to the variables it names.
+    ///
+    /// With `before`, before it is read, it notes the attributes that change
+    /// the values it gives. After, it notes what makes the assignments after
+    /// it fail. It also notes what takes the variable out of what programs
+    /// are given (`export -n` of `ZIPOPT` leaves `ZIP` to read).
     pub(super) fn declares(&mut self, effects: &Declared, before: bool) {
         if before {
             if effects.attributes.is_some() {

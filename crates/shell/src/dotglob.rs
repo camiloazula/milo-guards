@@ -65,13 +65,15 @@ const BASHOPTS: &str = "BASHOPTS";
 /// them.
 const ZSH_MODIFIERS: [&str; 3] = ["noglob", "nocorrect", "-"];
 
-/// Whether a unit behind `wrappers` runs in the shell whose `flag` it
-/// changes. `time` is the keyword, which runs the line in this shell, only as
-/// the first word; anywhere else it is the program of that name. zsh's
-/// `command` looks up programs only, so with it among the wrappers the builtin
-/// after it never runs in zsh. `nocorrect` is a reserved word there, so like
-/// `time` it counts only in front: first, or after a leading `time` or
-/// `nocorrect`. After any other wrapper zsh looks it up as a command and fails.
+/// Whether a unit behind `wrappers` runs in the shell whose `flag` it changes.
+///
+/// `time` is the keyword, which runs the line in this shell, only as the
+/// first word. Anywhere else it is the program of that name. zsh's
+/// `command` looks up programs only. So with it among the wrappers, the
+/// builtin after it never runs in zsh. `nocorrect` is a reserved word there.
+/// So like `time` it counts only in front: first, or after a leading `time`
+/// or `nocorrect`. After any other wrapper zsh looks it up as a command and
+/// fails.
 pub(crate) fn in_shell(wrappers: &[String], flag: Flag) -> bool {
     wrappers
         .iter()
@@ -127,12 +129,17 @@ pub(crate) fn assigns_hiding(arg: &Arg) -> bool {
     hides(name, Some(&value))
 }
 
-/// Whether an argument of `let`, which reads each one as arithmetic as
-/// `(( ))` does, gives `GLOBIGNORE` a value: `GLOBIGNORE=1`, `GLOBIGNORE+=1`
-/// (any operator in front of the `=`), `GLOBIGNORE++`, `--GLOBIGNORE`, in
-/// any of the comma-separated parts of it or inside another one's value
-/// (`x=GLOBIGNORE++`, `x=GLOBIGNORE=1`). An empty variable is 0 for each, so
-/// the result is a number and never empty.
+/// Whether an argument of `let` gives `GLOBIGNORE` a value.
+///
+/// `let` reads each argument as arithmetic, as `(( ))` does. These give it
+/// a value:
+/// - `GLOBIGNORE=1`, and `GLOBIGNORE+=1` with any operator in front of the
+///   `=`;
+/// - `GLOBIGNORE++` and `--GLOBIGNORE`.
+///
+/// Each counts in any of the comma-separated parts of the argument, or
+/// inside another one's value (`x=GLOBIGNORE++`, `x=GLOBIGNORE=1`). An empty
+/// variable is 0 for each, so the result is a number and never empty.
 pub(crate) fn arithmetic_hides(arg: &Arg) -> bool {
     let text = match arg {
         Arg::Known(text) => text.as_str(),

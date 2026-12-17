@@ -1,38 +1,54 @@
 //! fish's words, spelled the way the POSIX grammar reads them.
 //!
 //! The commands fish is given (`fish -c '…'`, `-C`) are read with the POSIX
-//! grammar, and fish does not read them as POSIX does: outside quotes a
-//! backslash and a letter or a digit is an escape (`\x72\x6d` is `rm`, `\057`
-//! is `/`), inside single quotes `\'` and `\\` are escapes (POSIX ends the
-//! quote at the first), `(…)` is a command substitution (as `$(…)` is, and
-//! what is in it is fish's), a backtick is no substitution, `>|` is a pipe, and
-//! `>?` and `<?` are a redirect. [`to_posix`] says what the grammar must be
-//! handed to read what fish reads: the same commands with each of these
-//! spelled the POSIX way, or that it cannot say so exactly, which the caller
-//! makes `unknown`.
+//! grammar. Fish does not read them as POSIX does:
+//! - outside quotes, a backslash and a letter or a digit is an escape
+//!   (`\x72\x6d` is `rm`, `\057` is `/`);
+//! - inside single quotes, `\'` and `\\` are escapes. POSIX ends the quote
+//!   at the first.
+//! - `(…)` is a command substitution, as `$(…)` is, and what is in it is
+//!   fish's;
+//! - a backtick is no substitution;
+//! - `>|` is a pipe;
+//! - `>?` and `<?` are a redirect.
+//!
+//! [`to_posix`] says what the grammar must be handed to read what fish
+//! reads. That is the same commands with each of these spelled the POSIX
+//! way. Or it says that it cannot say so exactly, which the caller makes
+//! `unknown`.
 //!
 //! An escape is spelled out only when it is one character that no shell
-//! reads as more than itself (a letter, a digit, or one of `/ . - _ : @ + ,`),
-//! and then as that character, with a backslash before it when it stands in
-//! the name of a word that has an `=` (fish takes no such word for an
-//! assignment, and the grammar would, as plain text); every other (`\n`, `\e`, `\cA`, `\x7e`, a
-//! `\u` or `\U` of anything else, a byte past ASCII) is not read, and nor is
-//! a backtick, a `#` that may or may not start a comment, an `&` in a word
-//! before a character of the word (fish before 3.4 ends the command there),
-//! or a quote or substitution that is not closed. `(… | psub)`, fish's process
-//! substitution, is spelled `<(…)` among commands when `psub` is given
-//! nothing but its plain options (`-f`, `-F`, `-s` with a plain suffix); in a
-//! double quote, or given anything else (arguments, a redirect), it is not
-//! read. The forms of a pipe other than `>|`, `1>|` and `2>|` are not read.
+//! reads as more than itself: a letter, a digit, or one of `/ . - _ : @ + ,`.
+//! It is spelled as that character. A backslash goes before it when it
+//! stands in the name of a word that has an `=`. Fish takes no such word for
+//! an assignment, and the grammar would, as plain text.
+//!
+//! These are not read:
+//! - every other escape: `\n`, `\e`, `\cA`, `\x7e`, a `\u` or `\U` of
+//!   anything else, a byte past ASCII;
+//! - a backtick;
+//! - a `#` that may or may not start a comment;
+//! - an `&` in a word before a character of the word, since fish before 3.4
+//!   ends the command there;
+//! - a quote or substitution that is not closed;
+//! - the forms of a pipe other than `>|`, `1>|` and `2>|`.
+//!
+//! `(… | psub)`, fish's process substitution, is spelled `<(…)` among
+//! commands when `psub` is given nothing but its plain options (`-f`, `-F`,
+//! `-s` with a plain suffix). In a double quote, or given anything else
+//! (arguments, a redirect), it is not read.
 //!
 //! `begin;` (or `begin` and a newline) among commands, and the `end` that
-//! closes it, are the group `{ …; }`, so that a pipe into or out of the block
-//! is a pipe into or out of the group, as it is in fish. That is done only
-//! when every such block is closed in the code or substitution it opens in,
-//! and holds no other block (`if`, `for`, `while`, `switch`, `function`,
-//! `begin` given a command, or `begin` after `and`, `or` or `not`) and is not
-//! empty; otherwise nothing of the kind is spelled, and the grammar reads
-//! `begin` and `end` as the commands they look like.
+//! closes it, are the group `{ …; }`. So a pipe into or out of the block is
+//! a pipe into or out of the group, as it is in fish. That is done only when
+//! every such block:
+//! - is closed in the code or substitution it opens in;
+//! - holds no other block: `if`, `for`, `while`, `switch`, `function`,
+//!   `begin` given a command, or `begin` after `and`, `or` or `not`;
+//! - is not empty.
+//!
+//! Otherwise nothing of the kind is spelled, and the grammar reads `begin`
+//! and `end` as the commands they look like.
 
 use std::iter::Peekable;
 use std::str::Chars;
@@ -63,11 +79,14 @@ pub(crate) fn to_posix(code: &str) -> Spelling {
 /// Where the scan of fish's code is: in the commands (the top of the code
 /// and each substitution) or in a double quote.
 enum Frame {
-    /// The commands. A substitution has the place of its `$(` in the text
-    /// spelled so far, and where the last separator of its commands is
-    /// (with whether it is a plain `|`); how many blocks of `begin;` are
-    /// open in it; and the word it is in the middle of, in the commands
-    /// around it.
+    /// The commands.
+    ///
+    /// A substitution has:
+    /// - the place of its `$(` in the text spelled so far;
+    /// - where the last separator of its commands is, with whether it is a
+    ///   plain `|`;
+    /// - how many blocks of `begin;` are open in it;
+    /// - the word it is in the middle of, in the commands around it.
     Code {
         open: Option<usize>,
         last: Option<(usize, bool)>,
@@ -350,8 +369,8 @@ impl<'a> Speller<'a> {
                 return Err(Fail::Unsure);
             }
             // An escape in the name of what reads as `NAME=value`
-            // makes the word no assignment to fish, and plain text
-            // would make it one to the grammar: it is spelled with a
+            // makes the word no assignment to fish. Plain text would
+            // make it one to the grammar. So it is spelled with a
             // backslash, which the grammar reads as no assignment
             // either.
             let name = self
@@ -572,13 +591,17 @@ fn open(frames: &mut Vec<Frame>, out: &mut String, words: &mut Words) -> Result<
     out.push_str("$(");
     Ok(())
 }
-/// A command substitution ends, at `)`: whose last command is `psub` on a
-/// pipe is a process substitution, `<(…)`, when it is among commands (not in
-/// a double quote) and `psub` is given only options with a plain value, as
-/// `psub -f` or `psub -s .fish`; it is spelled that way, and one that is not
-/// that exactly (a psub given arguments, a redirect, a quote or a
-/// substitution, in a double quote) cannot be spelled. A redirect before it
-/// is left as a substitution, where `<<(` would be a here-document.
+/// A command substitution ends, at `)`.
+///
+/// One whose last command is `psub` on a pipe is a process substitution,
+/// `<(…)`. That holds when it is among commands, not in a double quote. And
+/// `psub` must be given only options with a plain value, as `psub -f` or
+/// `psub -s .fish`. It is spelled that way.
+///
+/// One that is not that exactly cannot be spelled: a psub given arguments,
+/// a redirect, a quote or a substitution, or in a double quote. A redirect
+/// before it is left as a substitution, where `<<(` would be a
+/// here-document.
 fn close(
     out: &mut String,
     at: usize,
@@ -655,11 +678,16 @@ enum Redirect {
     Pipe(usize, bool),
 }
 
-/// A `>` outside quotes, with what follows it, is read. `>?` is a write that
-/// does not clobber, spelled as `>` is. `>|`, `1>|` and `2>|` are a pipe of
-/// stdout and of stderr, spelled `|` and `2>&1 |`, and the place of that pipe
-/// is given (with whether it is a plain `|`); the other forms of a pipe
-/// (`>>|`, `&>|`, a descriptor past 2) cannot be spelled.
+/// A `>` outside quotes, with what follows it, is read.
+///
+/// The forms are:
+/// - `>?` is a write that does not clobber, spelled as `>` is;
+/// - `>|` and `1>|` are a pipe of stdout, spelled `|`;
+/// - `2>|` is a pipe of stderr, spelled `2>&1 |`;
+/// - the other forms of a pipe (`>>|`, `&>|`, a descriptor past 2) cannot be
+///   spelled.
+///
+/// For a pipe, its place is given, with whether it is a plain `|`.
 fn redirect_out(chars: &mut Scan<'_>, out: &mut String) -> Option<Redirect> {
     let appends = chars.next_if_eq(&'>').is_some();
     if chars.next_if_eq(&'|').is_none() {

@@ -8,11 +8,12 @@ use super::{Tail, Walker};
 use crate::posix::node_kinds;
 use crate::unit::{self, Stage};
 
-/// The command a redirect after `node` belongs to, when `node` is a list, a
-/// pipeline or a negated command: the grammar puts the redirect on the whole
-/// of it, and the shell on the last command (`a && b < f` redirects `b`).
-/// `None` when `node` is not one of those, or ends in something else than a
-/// plain command.
+/// The command a redirect after `node` belongs to.
+///
+/// This is for when `node` is a list, a pipeline or a negated command. The
+/// grammar puts the redirect on the whole of it, and the shell on the last
+/// command (`a && b < f` redirects `b`). The answer is `None` when `node` is
+/// not one of those, or ends in something else than a plain command.
 pub(super) fn last_simple(node: Node<'_>) -> Option<Node<'_>> {
     if !matches!(
         node.kind(),
@@ -66,12 +67,16 @@ pub(super) fn plain(node: Node<'_>) -> bool {
     plain
 }
 
-/// Whether `node`, the left side of a list, is a list of its own (`a && b &&
-/// c` is `(a && b) && c`), or one a redirect on its last command wraps
-/// (`a && b > log && c` is `(a && b > log) && c`, the redirect on `b`): its
-/// commands are then part of the same list, whose body is walked first.
-/// So is a pipeline whose first stage is such a list (`a && b 2>&1 | c && d`,
-/// see [`Walker::unstaged`]).
+/// Whether `node`, the left side of a list, is part of the same list.
+///
+/// That is so when it is:
+/// - a list of its own (`a && b && c` is `(a && b) && c`);
+/// - a list a redirect on its last command wraps (`a && b > log && c` is
+///   `(a && b > log) && c`, the redirect on `b`);
+/// - a pipeline whose first stage is such a list (`a && b 2>&1 | c && d`,
+///   see [`Walker::unstaged`]).
+///
+/// Its commands are then part of the same list, whose body is walked first.
 fn heads_list(node: Node<'_>) -> bool {
     match node.kind() {
         node_kinds::LIST => true,
@@ -152,9 +157,11 @@ pub(super) fn is_negated(node: Node<'_>) -> bool {
     }
 }
 
-/// Whether the argument `text` of `exit` may stand for more than one word,
-/// which zsh refuses with "too many arguments" and goes on past: a glob, `$@`
-/// or `$*`, an array or a brace expansion. `$?` and `${name}` are one word.
+/// Whether the argument `text` of `exit` may stand for more than one word.
+///
+/// zsh refuses that with "too many arguments" and goes on past. It may when
+/// it is a glob, `$@` or `$*`, an array or a brace expansion. `$?` and
+/// `${name}` are one word.
 fn many_words(text: &str) -> bool {
     text.char_indices().any(|(at, c)| match c {
         '*' | '[' | '@' => true,
@@ -274,16 +281,17 @@ impl Walker<'_> {
     /// A list of commands joined by `&&` and `||`: the right side of either
     /// may not run.
     ///
-    /// The grammar makes
-    /// the left side of each `&&` and `||` a list of its own, a level deeper
-    /// (`a && b && c` is `(a && b) && c`), so a chain is as deep as it is
-    /// long. The lists on its left are read in a loop that holds each one on
-    /// the heap, never by the walk recursing into them, so a chain at the
-    /// length limit, thousands of lists, takes no more of the thread's stack
-    /// than one list does. Each is still a level of the tree: past the depth
-    /// limit the line is unreadable. Only the walk of a command recurses;
-    /// all else is done in the helpers, so this frame, which lists nested in
-    /// subshells recurse through, stays small.
+    /// The grammar makes the left side of each `&&` and `||` a list of its
+    /// own, a level deeper (`a && b && c` is `(a && b) && c`). So a chain is
+    /// as deep as it is long. The lists on its left are read in a loop that
+    /// holds each one on the heap, never by the walk recursing into them. So
+    /// a chain at the length limit, thousands of lists, takes no more of the
+    /// thread's stack than one list does. Each is still a level of the tree:
+    /// past the depth limit the line is unreadable.
+    ///
+    /// Only the walk of a command recurses; all else is done in the helpers.
+    /// So this frame, which lists nested in subshells recurse through, stays
+    /// small.
     pub(super) fn list(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let mut open = Vec::new();
         self.list_open(&mut open, node, stage, level);
@@ -375,10 +383,11 @@ impl Walker<'_> {
         }
     }
 
-    /// Take `child`, the next child of the list `reading` holds: `None` when
-    /// it is an operator, and otherwise the stage and level to read the
-    /// command at, the link begun when it is on the right side of `&&` or
-    /// `||`.
+    /// Take `child`, the next child of the list `reading` holds.
+    ///
+    /// `None` when it is an operator. Otherwise it gives the stage and level
+    /// to read the command at. It begins a link when the child is on the
+    /// right side of `&&` or `||`.
     #[inline(never)]
     fn list_child(
         &mut self,
@@ -459,14 +468,18 @@ impl Walker<'_> {
         reading.at += 1;
     }
 
-    /// Whether `node`, the right side of an `||`, ends the shell: the
-    /// builtin `exit`, alone or last in a `{ …; }` group. Not `return`, which
-    /// bash goes on past outside a function; not an `exit` with a redirect,
-    /// before or after its name, which does not run when the redirect fails;
-    /// not one with more than one argument, which zsh goes on past; not one
-    /// in a subshell, a pipeline or the background, which ends only that
-    /// process; and not after a function of that name, an alias, `enable` or
-    /// `disable` may have changed what the name stands for.
+    /// Whether `node`, the right side of an `||`, ends the shell.
+    ///
+    /// It does when it is the builtin `exit`, alone or last in a `{ …; }`
+    /// group. These do not count:
+    /// - `return`, which bash goes on past outside a function;
+    /// - an `exit` with a redirect, before or after its name, which does not
+    ///   run when the redirect fails;
+    /// - one with more than one argument, which zsh goes on past;
+    /// - one in a subshell, a pipeline or the background, which ends only
+    ///   that process;
+    /// - one after a function of that name, an alias, `enable` or `disable`
+    ///   may have changed what the name stands for.
     fn exits(&self, node: Node<'_>) -> bool {
         let mut node = node;
         while node.kind() == node_kinds::COMPOUND_STATEMENT {

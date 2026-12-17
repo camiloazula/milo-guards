@@ -3,13 +3,17 @@
 //! g() { f & }`).
 //!
 //! Each function's body is read for the calls it makes to the functions the
-//! line defines, and where each call stands: whether it starts a process of
-//! its own, whether a recursion through it may end with the values it passes
-//! on, and whether it runs more than once. `eval`'s words are read as a line
-//! of their own, standing where the `eval` does. The functions that call each
-//! other in a cycle are judged together: they start copies without end when
-//! one of their calls starts a process and they start two or more copies
-//! each time round, or one copy with no such condition on the way.
+//! line defines. For each call it reads where the call stands:
+//! - whether it starts a process of its own;
+//! - whether a recursion through it may end with the values it passes on;
+//! - whether it runs more than once.
+//!
+//! `eval`'s words are read as a line of their own, standing where the `eval`
+//! does. The functions that call each other in a cycle are judged together.
+//! They start copies without end when one of their calls starts a process,
+//! and either holds:
+//! - they start two or more copies each time round;
+//! - they start one copy, with no such condition on the way.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -58,9 +62,10 @@ struct Scope {
     loops: Option<Rc<Loop>>,
 }
 
-/// A loop over a word known only when it runs (`for d in "$1"/*`, `for i in
-/// $(seq 2)`) or over the arguments (`for x; do`, `for x in "$@"`): it runs
-/// its body as many times as that word gives names.
+/// A loop over a word known only when it runs, or over the arguments.
+///
+/// Examples are `for d in "$1"/*`, `for i in $(seq 2)`, `for x; do` and
+/// `for x in "$@"`. It runs its body as many times as that word gives names.
 struct Loop {
     variable: String,
     over_arguments: bool,
@@ -293,12 +298,16 @@ impl Walker<'_> {
         walker.calls_in(root, scope, caller, &varies, calls);
     }
 
-    /// A call to `to` from `from` with `args`, standing at `scope`: guarded
-    /// when a condition holds it and it passes on a value known when it runs,
-    /// or when, in each loop over a word known when it runs, it passes on
-    /// the loop's variable (`walk "$d"`); in such a loop it starts many
-    /// copies otherwise, or when the loop is over the arguments and it passes
-    /// two or more words, which may grow with each copy.
+    /// A call to `to` from `from` with `args`, standing at `scope`.
+    ///
+    /// The call is guarded when either holds:
+    /// - a condition holds it and it passes on a value known when it runs;
+    /// - in each loop over a word known when it runs, it passes on the
+    ///   loop's variable (`walk "$d"`).
+    ///
+    /// In such a loop it starts many copies otherwise. It does too when the
+    /// loop is over the arguments and it passes two or more words, which may
+    /// grow with each copy.
     fn placed(&self, scope: &Scope, edge: &Edge<'_>, varies: &HashSet<usize>) -> Call {
         let Edge {
             from,
@@ -334,11 +343,15 @@ impl Walker<'_> {
         }
     }
 
-    /// What `command` runs of what the scan follows: a function in `index`
-    /// by its name (`f`, `\f`, `"f"`), behind zsh's `noglob`, `nocorrect`
-    /// and `-`, or started by `coproc` (`coproc f`, `coproc { f; }`, which
-    /// starts a process of its own); or the line `eval` runs, also behind
-    /// `builtin` and `command`, which skip functions but not `eval`.
+    /// What `command` runs of what the scan follows.
+    ///
+    /// It is one of:
+    /// - a function in `index` by its name (`f`, `\f`, `"f"`). It may be
+    ///   behind zsh's `noglob`, `nocorrect` and `-`. It may be started by
+    ///   `coproc` (`coproc f`, `coproc { f; }`), which starts a process of its
+    ///   own.
+    /// - the line `eval` runs, also behind `builtin` and `command`, which skip
+    ///   functions but not `eval`.
     fn called<'t>(&self, command: Node<'t>, index: &HashMap<&str, usize>) -> Option<Called<'t>> {
         let mut cursor = command.walk();
         let words: Vec<Node<'t>> = command

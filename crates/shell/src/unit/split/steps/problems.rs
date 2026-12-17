@@ -16,10 +16,12 @@ impl Split {
         }
     }
 
-    /// The command `unit` read with the values the line gives the variables
-    /// it expands in place of them, one reading for each combination of
-    /// values: a variable the line sets to a text is that text where the
-    /// command expands it. Every value the line gives it is read, wherever in
+    /// The command `unit` read with the values the line gives its variables.
+    ///
+    /// The values stand in place of the variables the command expands. There
+    /// is one reading for each combination of values. A variable the line
+    /// sets to a text is that text where the command expands it. Every value
+    /// the line gives it is read, wherever in
     /// the line it is set; the command as written is read as well, as a
     /// variable only known when it runs. More readings than a line may make,
     /// and a word read with fewer values than the line gives, are `unknown`.

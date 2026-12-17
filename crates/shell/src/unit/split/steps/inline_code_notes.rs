@@ -110,10 +110,12 @@ impl Split {
         });
     }
 
-    /// After the whole line is read: a value of a variable Ruby's tools read
-    /// that holds the folder the line is in is only known when it runs if the
-    /// line moves its folder anywhere, before it or after it, in a loop, a
-    /// function, a wrapper or a script it runs.
+    /// Settle the values of Ruby tools' variables that hold the line's folder.
+    ///
+    /// This runs after the whole line is read. Such a value is only known
+    /// when it runs if the line moves its folder anywhere. That may be
+    /// before it or after it, in a loop, a function, a wrapper or a script
+    /// it runs.
     pub(crate) fn settle_ruby_pwd(&mut self) {
         if self.cds.all > 0 || self.program_env.elsewhere_starts > 0 {
             if let Some(value) = self.program_env.ruby_pwd.take() {

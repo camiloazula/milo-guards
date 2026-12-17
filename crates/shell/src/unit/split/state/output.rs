@@ -85,13 +85,13 @@ pub(crate) struct Output {
     pub(crate) units: Vec<Unit>,
     /// The files the line's redirects write, in the order the walk read them.
     pub(crate) writes: Vec<Write>,
-    /// The redirects' writes made where the line may be in more than one
-    /// folder, because a `cd` before them may not have run (see
-    /// [`Locations::elsewhere`]): when it did not, the file is in a folder the
-    /// walk
-    /// may no longer have once a later `cd` moves the line on, so a later
-    /// run of a script of its name, from any folder, may be it. Only that
-    /// judgement reads these.
+    /// The redirects' writes made where the line may be in more than one folder.
+    ///
+    /// That is because a `cd` before them may not have run (see
+    /// [`Locations::elsewhere`]). When it did not, the file is in a folder
+    /// the walk may no longer have once a later `cd` moves the line on. So a
+    /// later run of a script of its name, from any folder, may be it. Only
+    /// that judgement reads these.
     pub(crate) unsure_writes: Vec<Write>,
     /// The files redirected from (`< file`), where the line was.
     pub(crate) reads: Vec<Read>,
@@ -105,20 +105,23 @@ pub(crate) struct Output {
     /// What splitting itself found: what could not be read, scripts known
     /// only when they run.
     pub(crate) findings: Vec<Finding>,
-    /// For a unit that reads a file the code names without the guard knowing
-    /// the whole path (`open(n + '/x')`), by its place in `units`: the
-    /// finding that stands unless the unit finds a key in the part of the
-    /// path that is known, as `read_secret` then says it more exactly.
+    /// The finding for a unit that reads a file whose whole path is unknown.
+    ///
+    /// The code names the file without the guard knowing the whole path
+    /// (`open(n + '/x')`). The key is the unit's place in `units`. The
+    /// finding stands unless the unit finds a key in the part of the path
+    /// that is known. Then `read_secret` says it more exactly.
     pub(crate) loose_reads: HashMap<usize, Finding>,
     /// What inline code the guard found nothing in comes to when it is not
     /// read whole (see [`crate::inline_code`]): `unknown`, said once, and only
     /// when the line has no finding of its own, which already asks.
     pub(crate) unread: Vec<Finding>,
-    /// The inline Python read whole that imports a module, with the folder
-    /// it runs in: Python puts that folder first where an import looks, so
-    /// outside the workspace (or where it is not known) a `json.py` there is
-    /// what `import json` loads. Judged with the directories, where the
-    /// line is judged.
+    /// The inline Python read whole that imports a module, with its folder.
+    ///
+    /// Python puts the folder it runs in first where an import looks. So
+    /// outside the workspace, or where the folder is not known, a `json.py`
+    /// there is what `import json` loads. Judged with the directories, where
+    /// the line is judged.
     pub(crate) importing: Vec<Importing>,
     /// The process substitutions of the line whose commands download, as
     /// written (`<(curl -s https://x)`): run as a script, each is a download.

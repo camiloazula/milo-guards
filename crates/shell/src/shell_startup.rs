@@ -1,14 +1,21 @@
-//! Shell variables whose value a shell runs later: `PS4` (expanded, with
-//! command substitution, each time `set -x` prints a trace line), `PS0`,
-//! `PS1` and `PS2` (the prompts, expanded the same way each time an
-//! interactive bash prints one), `PROMPT_COMMAND` (a script an interactive
-//! bash runs before each prompt) and `BASH_ENV` (expanded the same way, then
-//! run as a script by every non-interactive bash). An assignment is read
-//! where it is written: a value with code in it is a script that runs later,
-//! a value only known when it runs is a script nobody can read, and a
-//! `BASH_ENV` file is a script the shell it is handed to runs. `ENV` names a
-//! file an interactive POSIX `sh` runs the same way, so it is read only as the
-//! file it names.
+//! Shell variables whose value a shell runs later.
+//!
+//! The variables are:
+//! - `PS4`, expanded with command substitution each time `set -x` prints a
+//!   trace line;
+//! - `PS0`, `PS1` and `PS2`, the prompts, expanded the same way each time an
+//!   interactive bash prints one;
+//! - `PROMPT_COMMAND`, a script an interactive bash runs before each prompt;
+//! - `BASH_ENV`, expanded the same way, then run as a script by every
+//!   non-interactive bash.
+//!
+//! An assignment is read where it is written:
+//! - a value with code in it is a script that runs later;
+//! - a value only known when it runs is a script nobody can read;
+//! - a `BASH_ENV` file is a script the shell it is handed to runs.
+//!
+//! `ENV` names a file an interactive POSIX `sh` runs the same way. So it is
+//! read only as the file it names.
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -39,10 +46,11 @@ pub(crate) const SPECIAL: [&str; 15] = [
     "shift", "times", "trap", "unset",
 ];
 
-/// The variable that names a file a POSIX `sh` runs before it reads its
-/// commands, when it is interactive (dash, ksh and the like; bash only when
-/// it is `sh`): every other program leaves it be, and it is a name many
-/// programs give their own setting (`ENV=production`).
+/// The variable that names a file an interactive POSIX `sh` runs first.
+///
+/// The `sh` runs it before it reads its commands. That is dash, ksh and the
+/// like, and bash only when it is `sh`. Every other program leaves it be.
+/// It is a name many programs give their own setting (`ENV=production`).
 pub(crate) const SH_ENV: &str = "ENV";
 
 /// The shells that run the file [`SH_ENV`] names.
@@ -100,10 +108,11 @@ const PLAIN: [&str; 11] = [
 /// has not moved to a name that may hold code (see [`Split::pwd_is_plain`]).
 const PLACES: [&str; 3] = ["HOME", "PWD", "TMPDIR"];
 
-/// The variable an assignment to `name` sets, when it is one of
-/// [`VARIABLES`]: `PS4[0]` is `PS4`, as is any subscript that may be the
-/// first element, which is the variable's value (`PS4[i]`, `PS4[$n]`); only
-/// a number other than zero is another element.
+/// The variable an assignment to `name` sets, when it is one of [`VARIABLES`].
+///
+/// `PS4[0]` is `PS4`. So is any subscript that may be the first element,
+/// which is the variable's value (`PS4[i]`, `PS4[$n]`). Only a number other
+/// than zero is another element.
 pub(crate) fn variable(name: &str) -> &str {
     let Some((base, rest)) = name.split_once('[') else {
         return name;
@@ -146,23 +155,30 @@ pub(crate) struct Prompt<'a> {
     pub(crate) undecoded: bool,
 }
 
-/// `text` as bash prints a prompt from it, before the expansion that finds
-/// `$(` in it: `\N`, `\NN` and `\NNN`, one to three octal digits, are the
-/// character with that code (`\0` is nothing), and `\[` and `\]` are nothing
-/// (bash prints them as readline's markers, or as nothing without line
-/// editing: nothing is the reading that finds code). bash 3.2, the
-/// `/bin/bash` of a Mac, decodes only three-digit escapes (`\44(` prints as
-/// written); newer bash reads one to three digits. The code is found under
-/// the reading that decodes more, which holds the code of the other too.
-/// `\$` is read as `$` (`#` for root, which holds no code). bash 3.2 keeps
-/// it as an escaped `$` that starts no code by itself (`PS4='\$(rm -rf ~)'`
-/// runs nothing there), but other versions are not known to, so a `$(`
-/// after it is read as code: the safe side. What the `$` joins with is
-/// [`quote`]'s to settle (`\$$(rm -rf ~)` runs the `$(`). `\\` is a
-/// backslash, which ends no escape. `\D{fmt}` is the output of `strftime`,
-/// which may be any text: it is left as written and reported. Any other
-/// escape prints a name or a number, never a `$`, `(` or backtick, and is
-/// left as written.
+/// `text` as bash prints a prompt from it, before the expansion that finds `$(`.
+///
+/// The escapes are read so:
+/// - `\N`, `\NN` and `\NNN`, one to three octal digits, are the character
+///   with that code (`\0` is nothing).
+/// - `\[` and `\]` are nothing. Bash prints them as readline's markers, or
+///   as nothing without line editing. Nothing is the reading that finds
+///   code.
+/// - `\$` is read as `$` (`#` for root, which holds no code).
+/// - `\\` is a backslash, which ends no escape.
+/// - `\D{fmt}` is the output of `strftime`, which may be any text. It is
+///   left as written and reported.
+/// - any other escape prints a name or a number, never a `$`, `(` or
+///   backtick. It is left as written.
+///
+/// Bash 3.2, the `/bin/bash` of a Mac, decodes only three-digit escapes
+/// (`\44(` prints as written). Newer bash reads one to three digits. The
+/// code is found under the reading that decodes more, which holds the code
+/// of the other too.
+///
+/// Bash 3.2 keeps `\$` as an escaped `$` that starts no code by itself
+/// (`PS4='\$(rm -rf ~)'` runs nothing there). Other versions are not known
+/// to. So a `$(` after it is read as code: the safe side. What the `$` joins
+/// with is [`quote`]'s to settle (`\$$(rm -rf ~)` runs the `$(`).
 pub(crate) fn prompt(text: &str) -> Prompt<'_> {
     if !text.contains('\\') {
         return Prompt {
@@ -231,10 +247,11 @@ pub(crate) fn read_here(name: &str) -> bool {
     VARIABLES.contains(&name) || name == SH_ENV || function_variable(name, false)
 }
 
-/// What the name of a variable that holds a function for a bash to import
-/// starts with: the variable `BASH_FUNC_name%%` holds `() { body }`, which
-/// every bash that starts with it in its environment defines as the function
-/// `name`, without a line of the line that starts it showing the body.
+/// The start of the name of a variable that holds a function for bash to import.
+///
+/// The variable `BASH_FUNC_name%%` holds `() { body }`. Every bash that
+/// starts with it in its environment defines that as the function `name`.
+/// No part of the line that starts it shows the body.
 const FUNCTIONS: &str = "BASH_FUNC_";
 
 /// What the name of one starts with in the bash 3.2 of macOS:
@@ -417,14 +434,16 @@ pub(crate) fn read(
     }
 }
 
-/// The function the variable `name` (`BASH_FUNC_f%%`) hands a bash that
-/// starts with it, whose body is `value` (`() { … }`): it is read as the
-/// definition `f() { … }` is, and what follows its closing brace, which an
-/// old bash runs as the shell imports it, with it. A value or a name that
-/// is not that shape (a name bash does not import, a body only known when
-/// it runs) is only known when it runs. A variable set to nothing (an empty
-/// value, `$null`) holds no function. The name is read in any case when
-/// `fold`.
+/// Read the function the variable `name` (`BASH_FUNC_f%%`) hands a bash.
+///
+/// The body is `value` (`() { … }`). It is read as the definition
+/// `f() { … }` is. What follows its closing brace is read with it, since an
+/// old bash runs that as the shell imports it.
+///
+/// A value or a name that is not that shape is only known when it runs.
+/// Examples are a name bash does not import, and a body only known when it
+/// runs. A variable set to nothing (an empty value, `$null`) holds no
+/// function. The name is read in any case when `fold`.
 pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize, fold: bool) {
     if matches!(value, Arg::Null) || value.known().is_some_and(str::is_empty) {
         return;
@@ -693,11 +712,12 @@ enum Closer {
     Back,
 }
 
-/// The index after what closes the construct opened just before `at`, which
-/// is read as the shell does: a backslash takes the next character, quotes
-/// and `${…}`, `$(…)` and backticks are read to their ends. `None` when it
-/// does not end, is nested too deep, or holds what the guard does not read
-/// to its end (see [`quote`]).
+/// The index after what closes the construct opened just before `at`.
+///
+/// It is read as the shell does. A backslash takes the next character.
+/// Quotes, `${…}`, `$(…)` and backticks are read to their ends. `None` when
+/// it does not end, is nested too deep, or holds what the guard does not
+/// read to its end (see [`quote`]).
 fn skip(text: &[u8], start: usize, closer: Closer, depth: usize) -> Option<usize> {
     if depth > NESTING {
         return None;

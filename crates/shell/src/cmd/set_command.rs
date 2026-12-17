@@ -74,13 +74,16 @@ impl Walker<'_> {
         self.split.note_variable(name, value, true, self.depth);
     }
 
-    /// `set TF_CLI_ARGS=-destroy`, `set "TF_CLI_ARGS_apply=-destroy"`:
-    /// terraform reads the value as arguments of its command, in any later
-    /// command that runs it, as `zip` reads `ZIPOPT` (and `ZIP`) as options. cmd reads the names of variables in any case.
-    /// The value ends at an unquoted `&` or `|`; one with a switch (`set /p`
-    /// reads it from the input) or a variable cmd expands later (`!X!`) is
-    /// only known when it runs. `set /a` gives a number, which holds no
-    /// flag.
+    /// `set TF_CLI_ARGS=-destroy`, `set "TF_CLI_ARGS_apply=-destroy"`.
+    ///
+    /// Terraform reads the value as arguments of its command, in any later
+    /// command that runs it. That is as `zip` reads `ZIPOPT` (and `ZIP`) as
+    /// options. cmd reads the names of variables in any case.
+    ///
+    /// The value ends at an unquoted `&` or `|`. It is only known when it
+    /// runs when it has a switch (`set /p` reads it from the input), or a
+    /// variable cmd expands later (`!X!`). `set /a` gives a number, which
+    /// holds no flag.
     pub(super) fn tf_cli_args(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let mut children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();

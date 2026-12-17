@@ -1,9 +1,13 @@
-//! The walk's side of [`crate::variable_values`]: the values a line gives its
-//! variables, read from the tree before the walk, and the places the walk
-//! finds that read a value again as code (arithmetic, `${!x}`, `${x@P}`, a
-//! subscript in a variable's name), or read quoted text as code where the
-//! grammar does not (single quotes in a `${…}` word inside double quotes, an
-//! escaped backtick inside backticks).
+//! The walk's side of [`crate::variable_values`].
+//!
+//! It holds:
+//! - the values a line gives its variables, read from the tree before the
+//!   walk;
+//! - the places the walk finds that read a value again as code: arithmetic,
+//!   `${!x}`, `${x@P}`, a subscript in a variable's name;
+//! - the places that read quoted text as code where the grammar does not:
+//!   single quotes in a `${…}` word inside double quotes, and an escaped
+//!   backtick inside backticks.
 
 use tree_sitter::Node;
 
@@ -82,13 +86,19 @@ impl Attributes {
 }
 
 impl Walker<'_> {
-    /// Note the value `node` gives a variable, if it gives one: an
-    /// assignment (also after `declare` and the like, and `+=`), the words of
-    /// a `for` loop, a `${x:=v}`, the positional parameters `set --` and a
-    /// call of a function the line defines give, and a value only known when
-    /// it runs from `read`, `mapfile`, `printf -v` and `getopts`. Every node
-    /// of the line is handed here before the walk, and which value reaches a
-    /// read is not worked out: every value counts.
+    /// Note the value `node` gives a variable, if it gives one.
+    ///
+    /// Values come from:
+    /// - an assignment, also after `declare` and the like, and `+=`;
+    /// - the words of a `for` loop;
+    /// - a `${x:=v}`;
+    /// - the positional parameters `set --` and a call of a function the line
+    ///   defines give;
+    /// - `read`, `mapfile`, `printf -v` and `getopts`, as a value only known
+    ///   when it runs.
+    ///
+    /// Every node of the line is handed here before the walk. Which value
+    /// reaches a read is not worked out: every value counts.
     pub(super) fn note_value(&mut self, node: Node<'_>) {
         match node.kind() {
             node_kinds::VARIABLE_ASSIGNMENT => self.note_assignment(node),
@@ -178,10 +188,10 @@ impl Walker<'_> {
                     .collect()
             }
             // An assignment in `for (( ))` whose value is the next one
-            // (`x=y=0`) holds what that one gives, read here as only known
-            // when it runs, and written as the start of the next one (`y=…`):
-            // kept as the rest of the chain at each, a chain at the length
-            // limit copied the square of its length.
+            // (`x=y=0`) holds what that one gives. It is read here as only
+            // known when it runs, and written as the start of the next one
+            // (`y=…`). Kept as the rest of the chain at each, a chain at the
+            // length limit copied the square of its length.
             Some(inner) if inner.kind() == node_kinds::VARIABLE_ASSIGNMENT => {
                 let next = inner
                     .child_by_field_name("name")
@@ -209,12 +219,13 @@ impl Walker<'_> {
         }
     }
 
-    /// Note that `node`, a word that gives `name` the value `value`, is made
-    /// of other variables when `value` is only known when it runs because it
-    /// expands them (`y=$x`, `z="$y/id_rsa"`): a command that expands `name`
-    /// is read with the values the line gives those variables.
-    /// With `append`, for `name+=…`, what each text it held, or none, comes
-    /// to with this added.
+    /// Note that `node`, a word that gives `name` its `value`, is made of other variables.
+    ///
+    /// That is when `value` is only known when it runs because it expands
+    /// them (`y=$x`, `z="$y/id_rsa"`). A command that expands `name` is read
+    /// with the values the line gives those variables. With `append`, for
+    /// `name+=…`, it notes what each text it held, or none, comes to with
+    /// this added.
     fn note_made(&mut self, name: &str, node: Node<'_>, value: &Value, append: bool) {
         if !matches!(value, Value::Unknown(_))
             || !matches!(
@@ -263,11 +274,13 @@ impl Walker<'_> {
         }
     }
 
-    /// The value `node`, the right side of an assignment, gives: its text,
-    /// with an arithmetic expansion and a parameter that is always a number
-    /// (`$?`, `$#`, `${#a[@]}`, `$RANDOM`) taken as a number, or only known
-    /// when it runs when anything else in it expands. An unquoted backslash
-    /// before a `$` or a backtick is only known when it runs too.
+    /// The value `node`, the right side of an assignment, gives.
+    ///
+    /// It is its text. An arithmetic expansion, and a parameter that is
+    /// always a number (`$?`, `$#`, `${#a[@]}`, `$RANDOM`), are taken as a
+    /// number. The value is only known when it runs when anything else in it
+    /// expands. So is one with an unquoted backslash before a `$` or a
+    /// backtick.
     fn value(&self, node: Node<'_>) -> Value {
         let written = unit::text(&node, self.source);
         if self.is_number(node) {
@@ -279,9 +292,9 @@ impl Walker<'_> {
                 .map_or_else(|| Value::Unknown(written.to_string()), Value::Text);
         }
         // Any other node is a value only known when it runs, whatever it
-        // holds, so it is not walked: an assignment in `for (( ))` gives
-        // the next one as its value (`x=x=…=0`), and walked from each, a
-        // chain at the length limit took seconds.
+        // holds, so it is not walked. An assignment in `for (( ))` gives the
+        // next one as its value (`x=x=…=0`). Walked from each, a chain at the
+        // length limit took seconds.
         if !matches!(
             node.kind(),
             node_kinds::ARITHMETIC_EXPANSION
@@ -357,10 +370,11 @@ impl Walker<'_> {
         !self.split.variables.reassigned("HOME")
     }
 
-    /// Whether `node` is a parameter whose value is always a number, alone or
-    /// alone in double quotes: `$?`, `$#`, `$$`, `$!`, a length (`${#x}`,
-    /// `${#a[@]}`), or a counter such as `$RANDOM` that the line names
-    /// nowhere but in a read of it.
+    /// Whether `node` is a parameter whose value is always a number.
+    ///
+    /// It stands alone, or alone in double quotes. It is one of `$?`, `$#`,
+    /// `$$`, `$!`, a length (`${#x}`, `${#a[@]}`), or a counter such as
+    /// `$RANDOM` that the line names nowhere but in a read of it.
     fn is_number(&self, node: Node<'_>) -> bool {
         let node = match node.kind() {
             node_kinds::STRING if node.named_child_count() == 1 => match node.named_child(0) {
@@ -516,10 +530,12 @@ impl Walker<'_> {
         self.record(node, &name, value);
     }
 
-    /// The program `command` runs once `builtin` and `command` are taken off
-    /// and its name is read as the shell reads it (`\let`, `'let'`), and the
-    /// words it is given. `None` when the name is only known when it runs, or
-    /// for `command -v`, which only says what the program is.
+    /// The program `command` runs, and the words it is given.
+    ///
+    /// The program is found once `builtin` and `command` are taken off, and
+    /// its name is read as the shell reads it (`\let`, `'let'`). The answer
+    /// is `None` when the name is only known when it runs, or for
+    /// `command -v`, which only says what the program is.
     fn program<'t>(&self, command: Node<'t>) -> Option<(String, Vec<Node<'t>>)> {
         let name = command.child_by_field_name("name")?;
         let mut program = self.arg(name).known()?.to_string();
@@ -578,11 +594,14 @@ impl Walker<'_> {
         }
     }
 
-    /// A command that sets variables: `read x` and the other [`SETTERS`]
-    /// give a value only known when it runs; `declare` behind `builtin` or
-    /// `command` declares as `declare` does; `set -- a b` and a call of a
-    /// function the line defines give the positional parameters; `shift`
-    /// moves them.
+    /// Note a command that sets variables.
+    ///
+    /// - `read x` and the other [`SETTERS`] give a value only known when it
+    ///   runs;
+    /// - `declare` behind `builtin` or `command` declares as `declare` does;
+    /// - `set -- a b`, and a call of a function the line defines, give the
+    ///   positional parameters;
+    /// - `shift` moves them.
     fn note_command(&mut self, node: Node<'_>) {
         let Some((program, args)) = self.program(node) else {
             return;

@@ -19,11 +19,13 @@ pub(super) struct AssignedNames {
     pub(super) unread: bool,
 }
 
-/// The variables the line sets anywhere (assignments, also after `export`
-/// or `local`, `for` variables, `unset` and `read`), and among them the ones
-/// a `for` loop or a `read` sets: each of those holds one item of what the
-/// loop walks or the input it reads. One walk of the tree finds both, and
-/// hands each node to `also` on the way.
+/// The variables the line sets anywhere, and among them those a `for` or `read` sets.
+///
+/// A line sets variables by assignments (also after `export` or `local`),
+/// `for` variables, `unset` and `read`. Each variable a `for` loop or a
+/// `read` sets holds one item of what the loop walks or the input it reads.
+/// One walk of the tree finds both, and hands each node to `also` on the
+/// way.
 pub(super) fn assigned_names<'t>(
     root: Node<'t>,
     source: &str,
@@ -72,13 +74,17 @@ pub(super) fn assigned_names<'t>(
     }
 }
 
-/// Read the words of a declaration (`export`, `declare` and the like) that
-/// the grammar does not take for an assignment, as written: a plain name
-/// before an `=` is one more variable it sets (into `names`), and a word whose
-/// part before its `=` (all of it, without one) is not a plain name may set
-/// any (`export "PATH=./bin"`, `export PA''TH=./bin`, `export {PATH,X}=./bin`,
-/// `export "$v=./bin"`), which the result says. An option and a plain name
-/// alone (`export PATH`) set nothing.
+/// Read the declaration words the grammar does not take for an assignment.
+///
+/// The declaration is `export`, `declare` or the like, and the words are
+/// read as written:
+/// - a plain name before an `=` is one more variable it sets, put into
+///   `names`;
+/// - a word whose part before its `=` is not a plain name may set any
+///   variable, and the result says so. Without an `=`, the part is all of
+///   the word. Examples are `export "PATH=./bin"`, `export PA''TH=./bin`,
+///   `export {PATH,X}=./bin` and `export "$v=./bin"`.
+/// - an option, and a plain name alone (`export PATH`), set nothing.
 pub(super) fn declared_names(node: Node<'_>, source: &str, names: &mut Vec<String>) -> bool {
     let plain = |name: &str| {
         name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
@@ -142,15 +148,19 @@ fn named_by_reference(node: Node<'_>, source: &str) -> Vec<String> {
     names
 }
 
-/// Whether `program`, one of the builtins that declare variables, may not set
-/// what it is given, so that a value the line gives a variable with it is not
-/// surely what the variable holds after: `local` outside a function fails (in
-/// a function the line is not sure of the body anyway), and so does a builtin
-/// that is given an option it does not know. Only the options that come
-/// before the names are read; the options of bash's builtins that only set an
-/// attribute are known, and `-f`, `-F` and `-p`, which name or print
-/// functions and variables instead of setting them, are not. A word only
-/// known when it runs, that is no assignment, may be an option.
+/// Whether `program`, a builtin that declares variables, may not set what it is given.
+///
+/// Then a value the line gives a variable with it is not surely what the
+/// variable holds after. It may fail so:
+/// - `local` outside a function fails. In a function, the line is not sure
+///   of the body anyway.
+/// - a builtin given an option it does not know fails.
+///
+/// Only the options that come before the names are read. The options of
+/// bash's builtins that only set an attribute are known. `-f`, `-F` and
+/// `-p`, which name or print functions and variables instead of setting
+/// them, are not. A word only known when it runs, that is no assignment, may
+/// be an option.
 pub(super) fn declaration_fails<'w>(
     program: &str,
     words: impl IntoIterator<Item = &'w Arg>,
@@ -204,10 +214,11 @@ pub(super) struct Declared {
     pub(super) references: Vec<Option<String>>,
 }
 
-/// The variable a word of a declaration names, as the shell reads it:
-/// before an `=` or `+=`, without a subscript. `None` for a word that names
-/// no variable, `Some(None)` for a name only known when it runs, which may
-/// be any.
+/// The variable a word of a declaration names, as the shell reads it.
+///
+/// The name is before an `=` or `+=`, without a subscript. `None` for a word
+/// that names no variable. `Some(None)` for a name only known when it runs,
+/// which may be any.
 pub(super) fn declared_name(word: &Arg) -> Option<Name> {
     let text = word.text();
     let name = text.split('=').next().unwrap_or(text);
@@ -311,9 +322,10 @@ pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
     }
 }
 
-/// The builtin `program` is once the `builtin` and `command` in front of it
-/// are off, and where its own words start in `args` (`builtin` takes a `--`
-/// before the name, as `command` takes its options); `None` for `command -v`
+/// The builtin `program` is once `builtin` and `command` in front of it are off.
+///
+/// With it comes where its own words start in `args`. `builtin` takes a `--`
+/// before the name, as `command` takes its options. `None` for `command -v`
 /// and `-V`, which only say what a name is.
 pub(super) fn behind_builtins<'a>(
     program: Option<&'a str>,
@@ -343,14 +355,17 @@ pub(super) fn behind_builtins<'a>(
     Some((name, at.min(args.len())))
 }
 
-/// The variable `printf` sets, and where its format starts in `words` (the
-/// words after `printf`), as bash reads them: only the words before the
-/// format are options, `--` ends them, and `-v NAME` or `-vNAME` is the one
-/// that sets a variable (the last of them is the one). Any other word before
-/// the format that starts with `-` is an invalid option, and `printf` then
-/// sets nothing, as it does with no `-v` and with no format, so `None`. The
-/// first word that is not an option, or that is only known when it runs, is
-/// the format.
+/// The variable `printf` sets, and where its format starts in `words`.
+///
+/// `words` are the words after `printf`, read as bash reads them:
+/// - only the words before the format are options, and `--` ends them;
+/// - `-v NAME` or `-vNAME` is the one that sets a variable, and the last of
+///   them is the one;
+/// - any other word before the format that starts with `-` is an invalid
+///   option. Then `printf` sets nothing, as with no `-v` or no format, so
+///   `None`.
+/// - the first word that is not an option, or that is only known when it
+///   runs, is the format.
 pub(super) fn printf_variable(words: &[Arg]) -> Option<(Arg, usize)> {
     let mut variable = None;
     let mut at = 0;
@@ -380,11 +395,13 @@ pub(super) fn printf_variable(words: &[Arg]) -> Option<(Arg, usize)> {
         .map(|variable| (variable, at))
 }
 
-/// The word before the format of `printf` that is only known when it runs, when
-/// it may be `-v` and so make `printf` set the variable the word after it names
-/// (`printf "$o" NAME %s x`, with `o=-v`): given the words after `printf`, the
-/// first word of its options that is only known when it runs, when a name and a
-/// format follow it and the name is one only known when it runs, or one a
+/// An unknown option word of `printf` that may be `-v` and so set a variable.
+///
+/// The word is before the format and only known when it runs. As `-v` it
+/// makes `printf` set the variable the word after it names
+/// (`printf "$o" NAME %s x`, with `o=-v`). Given the words after `printf`,
+/// this is the first such word of its options. It counts when a name and a
+/// format follow it, and the name is only known when it runs or is one a
 /// program reads ([`reads_variable`]). The words before it are read as
 /// [`printf_variable`] reads them.
 pub(super) fn printf_option_unknown(words: &[Arg]) -> Option<&Arg> {
@@ -407,10 +424,11 @@ pub(super) fn printf_option_unknown(words: &[Arg]) -> Option<&Arg> {
     }
 }
 
-/// Whether the variable `name` (an element of an array is the variable) is one
-/// that the guard keeps the value of for the programs after it: the file a shell
+/// Whether the guard keeps the value of the variable `name` for the programs after it.
+///
+/// An element of an array is the variable. These are kept: the file a shell
 /// runs first, a function a bash imports, `NODE_OPTIONS`, `PYTHONPATH`, the
-/// options of `zip` and the variables a program reads as arguments or as a
+/// options of `zip`, and the variables a program reads as arguments or as a
 /// command.
 fn reads_variable(name: &str) -> bool {
     let name = name.split('[').next().unwrap_or(name);
@@ -420,10 +438,12 @@ fn reads_variable(name: &str) -> bool {
         || unit::read_as_arguments(name)
 }
 
-/// What `printf` puts in the variable of `-v NAME`, given the words after the
-/// options (see [`printf_variable`]): its format and what it prints for them
-/// when every word is known and the format is plain text, `%s` and `%%`;
-/// otherwise only known when it runs.
+/// What `printf` puts in the variable of `-v NAME`.
+///
+/// It is given the words after the options (see [`printf_variable`]). The
+/// value is what the format prints for them, when every word is known and
+/// the format is plain text, `%s` and `%%`. Otherwise it is only known when
+/// it runs.
 pub(super) fn printf_value(words: &[Arg]) -> Arg {
     let mut texts = Vec::new();
     for word in words {
@@ -438,12 +458,14 @@ pub(super) fn printf_value(words: &[Arg]) -> Arg {
     printf_text(format, given).map_or_else(|| Arg::Unknown(format.to_string()), Arg::Known)
 }
 
-/// The text `printf FORMAT WORDS…` prints, when `format` holds no escape and
-/// no conversion but `%s` and `%%`: the format again for the words it did not
-/// use, and an empty string for a word it lacks. What it prints is the format
-/// as many times as it takes for the words, so a format and words of a line
-/// that make more than the longest line (`unit::MAX_LEN`) are not printed
-/// here: `None`, only known when it runs, before any of it is built.
+/// The text `printf FORMAT WORDS…` prints, for a plain `format`.
+///
+/// The format holds no escape and no conversion but `%s` and `%%`. It is
+/// used again for the words it did not use, with an empty string for a word
+/// it lacks. So it prints the format as many times as it takes for the
+/// words. A format and words that make more than the longest line
+/// (`unit::MAX_LEN`) are not printed here. They give `None`, only known when
+/// it runs, before any of it is built.
 fn printf_text(format: &str, words: &[&str]) -> Option<String> {
     if format.contains('\\') {
         return None;
@@ -487,11 +509,12 @@ fn printf_text(format: &str, words: &[&str]) -> Option<String> {
     Some(out)
 }
 
-/// Whether `node` is a numeric comparison of a `[[ … ]]` (`-eq`, `-ne`, `-lt`,
-/// `-le`, `-gt`, `-ge`), one of whose operands, as written, assigns: bash reads
-/// the operands as arithmetic, so `[[ x=1 -eq 1 ]]` and `[[ a[x=1] -eq 1 ]]`
-/// set `x`, as `(( x=1 ))` does. An operand that is an arithmetic expansion
-/// is read where it stands.
+/// Whether `node` is a numeric comparison of a `[[ … ]]` with an operand that assigns.
+///
+/// The comparisons are `-eq`, `-ne`, `-lt`, `-le`, `-gt` and `-ge`. Bash
+/// reads their operands as arithmetic. So `[[ x=1 -eq 1 ]]` and
+/// `[[ a[x=1] -eq 1 ]]` set `x`, as `(( x=1 ))` does. An operand that is an
+/// arithmetic expansion is read where it stands.
 pub(super) fn assigns_in_test(node: Node<'_>, source: &str) -> bool {
     node.kind() == node_kinds::BINARY_EXPRESSION
         && node
@@ -511,12 +534,13 @@ pub(super) fn assigns_in_test(node: Node<'_>, source: &str) -> bool {
         })
 }
 
-/// Where in `words`, the arguments of a builtin, the variables that its
-/// options `sets` name are: the word and the byte of it the name starts at.
-/// The options are the words before the first that is not one (`--` ends
-/// them), each a run of letters, and `takes` are the letters that take an
-/// argument, the rest of the word or else the next word. `wait -p NAME`,
-/// `wait -fp NAME`, `wait -pNAME`.
+/// Where in a builtin's `words` the variables its `sets` options name are.
+///
+/// Each is the word and the byte of it the name starts at. The options are
+/// the words before the first that is not one, and `--` ends them. Each is a
+/// run of letters. The letters in `takes` take an argument: the rest of the
+/// word, or else the next word. Examples are `wait -p NAME`,
+/// `wait -fp NAME` and `wait -pNAME`.
 pub(super) fn option_variables(words: &[Arg], takes: &str, sets: char) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -546,10 +570,13 @@ pub(super) fn option_variables(words: &[Arg], takes: &str, sets: char) -> Vec<(u
     found
 }
 
-/// Where in `words`, the arguments of `zparseopts`, the arrays it sets are:
-/// the word after `-a` and `-A`, the part after the last `=` of each word that
-/// has one (a spec: `a=NAME`, `-flag:=NAME`), and any word only known when it
-/// runs, which may be one.
+/// Where in `words`, the arguments of `zparseopts`, the arrays it sets are.
+///
+/// They are:
+/// - the word after `-a` and `-A`;
+/// - the part after the last `=` of each word that has one (a spec:
+///   `a=NAME`, `-flag:=NAME`);
+/// - any word only known when it runs, which may be one.
 pub(super) fn zparseopts_arrays(words: &[Arg]) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     for (at, word) in words.iter().enumerate() {
@@ -749,9 +776,10 @@ pub(super) const STATEMENTS: [&str; 18] = [
     node_kinds::FUNCTION_DEFINITION,
 ];
 
-/// Whether `name`, a command's name, is a bare `word`: `}`, the reserved
-/// word that closes a group, or `done`, the one that closes a loop's list,
-/// which the grammar reads as a command when it did not see the group or
+/// Whether `name`, a command's name, is the bare reserved `word`.
+///
+/// The word is `}`, which closes a group, or `done`, which closes a loop's
+/// list. The grammar reads it as a command when it did not see the group or
 /// the list open (`coproc { ls; }`, `repeat 3 do ls; done`). A quoted `'}'`
 /// is a program's name.
 pub(super) fn bare_word(name: Node<'_>, source: &str, word: &str) -> bool {

@@ -12,13 +12,16 @@
 //!    started with a script (`bash -c`, `eval`, `cmd /c`,
 //!    `powershell -Command`, `Invoke-Expression`) has that script split in
 //!    its own grammar.
-//!    Python, JavaScript, Ruby and Perl given inline (`python3 -c`, `node -e`,
-//!    `ruby -e`, `perl -e`, a here-document fed to `python3 -`) are read with their own
-//!    grammars (the `milo-guards-code` crate, behind the `inline` feature,
-//!    and Ruby and Perl behind `ruby` and `perl`, all on by default),
-//!    and what they delete, write and run is judged like the same shell
-//!    command. A line is safe for such code only when it is read whole
-//!    (written on the line, plain statements, calls on a short list); any
+//!
+//!    Python, JavaScript, Ruby and Perl given inline are read with their own
+//!    grammars: `python3 -c`, `node -e`, `ruby -e`, `perl -e`, a
+//!    here-document fed to `python3 -`. That is the `milo-guards-code`
+//!    crate, behind the `inline` feature. Ruby and Perl are also behind
+//!    `ruby` and `perl`; all are on by default. What the code deletes,
+//!    writes and runs is judged like the same shell command.
+//!
+//!    A line is safe for such code only when the code is read whole:
+//!    written on the line, plain statements, calls on a short list. Any
 //!    other is `unknown`, and so is every one when the feature is off.
 //! 2. **Detect** with rules that read a unit's program, flags, operands and
 //!    redirects, never the raw text, and judge each path by where it
@@ -32,10 +35,10 @@
 //! the workspace; [`Effect::Changes`] when one writes, and
 //! [`Effect::Unknown`] when anything is not understood.
 //!
-//! [`explain`] shows the reading both answers come from: every unit as the
-//! rules saw it (its program, wrappers and arguments, where each argument
-//! lands, the folder it runs from) and what each found, with a `Display` that
-//! draws it as a short tree for a person to read.
+//! [`explain`] shows the reading both answers come from. It gives every unit
+//! as the rules saw it, and what each found. A unit has its program,
+//! wrappers and arguments, where each argument lands, and the folder it runs
+//! from. Its `Display` draws this as a short tree for a person to read.
 //!
 //! [`locate`] gives [`judge`]'s findings with where in the line each is:
 //! the byte range of the line, as given, that the finding is about, the
@@ -44,10 +47,10 @@
 //!
 //! What cannot be read is risky: a program or a script known only when it
 //! runs, a line the grammar cannot parse, shells nested past a limit.
-//! Nothing here touches the file system or the environment: paths are
-//! resolved by their spelling, against the directories the caller passes,
-//! the same way on every host, so a Windows line is judged on macOS as it
-//! would be on Windows.
+//! Nothing here touches the file system or the environment. Paths are
+//! resolved by their spelling, against the directories the caller passes.
+//! That is the same on every host, so a Windows line is judged on macOS as
+//! it would be on Windows.
 
 // What each module below holds, and the order a line passes through them:
 // docs/design/shell/code-map.md.
@@ -285,10 +288,11 @@ struct Reading {
     split: unit::Split,
     judged: detect::Judged,
     resolver: path::ShellResolver,
-    /// With a link, a drive mount or a Windows home named, the line judged
-    /// on each other set of the paths too (`Paths::also_judged_on`):
-    /// `judged` keeps every finding of each, so naming what only the disk
-    /// can say never makes an answer less serious.
+    /// The line judged on each other set of the paths too, when the caller names one.
+    ///
+    /// That is with a link, a drive mount or a Windows home named
+    /// (`Paths::also_judged_on`). `judged` keeps every finding of each. So
+    /// naming what only the disk can say never makes an answer less serious.
     spelled: Option<Spelled>,
 }
 

@@ -1,10 +1,12 @@
-//! What a POSIX line sets its variables to, for the places where bash reads a
-//! value again and runs what it holds: arithmetic (`$((x))`, `((x))`, `let`,
-//! the arithmetic tests of `[[ … ]]`, an array subscript, a variable with the
-//! integer attribute) reads a value as an expression and expands a subscript
-//! in it (`a[$(cmd)]`), `${!x}` names a variable by the value, subscript and
-//! all, and `${x@P}` expands the value as a prompt, command substitution
-//! included.
+//! What a POSIX line sets its variables to, where bash runs what a value holds.
+//!
+//! Bash reads a value again in these places:
+//! - arithmetic reads a value as an expression and expands a subscript in
+//!   it (`a[$(cmd)]`). That is `$((x))`, `((x))`, `let`, the arithmetic
+//!   tests of `[[ … ]]`, an array subscript, and a variable with the integer
+//!   attribute.
+//! - `${!x}` names a variable by the value, subscript and all;
+//! - `${x@P}` expands the value as a prompt, command substitution included.
 //!
 //! A value the line gives in text is read as the code it holds, where the
 //! read is; a value only known when it runs is `unknown` there. A variable
@@ -58,11 +60,13 @@ pub(crate) enum Value {
     Unknown(String),
 }
 
-/// What the shell splits an unquoted expansion at: `IFS`, which is a space, a
-/// tab and a newline until the line sets it. It is read as the values are,
-/// without regard to where in the line it is set: an expansion is read split at
-/// the default and at every value the shell itself is given, never at one
-/// that only a command is given (`IFS=: cmd`, `IFS=, read x`).
+/// What the shell splits an unquoted expansion at: `IFS`.
+///
+/// It is a space, a tab and a newline until the line sets it. It is read as
+/// the values are, without regard to where in the line it is set. An
+/// expansion is read split at the default and at every value the shell
+/// itself is given. It is never split at one that only a command is given
+/// (`IFS=: cmd`, `IFS=, read x`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Splits {
     /// The texts the line sets `IFS` to, other than the default, each once.

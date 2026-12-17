@@ -42,11 +42,12 @@ pub(super) struct SpelledArguments {
     pub(super) looks: Vec<bool>,
 }
 
-/// The arguments of a command with its brace words spelled out: `args` as
-/// the line writes them (`words`, in step with them when the line is read
-/// for its ranges), with each of `alts` in place of the arguments it spells
-/// out, and each word the grammar took for a redirect's after `before_lost`
-/// in place of `lost_alts`, where it has one.
+/// The arguments of a command with its brace words spelled out.
+///
+/// `args` are as the line writes them. `words` are in step with them when
+/// the line is read for its ranges. Each of `alts` takes the place of the
+/// arguments it spells out. After `before_lost`, each word the grammar took
+/// for a redirect's is put in place of `lost_alts`, where it has one.
 pub(super) fn spelled_arguments(
     args: &[Arg],
     words: &[Option<usize>],
@@ -96,13 +97,16 @@ pub(super) fn spelled_arguments(
 /// `<<-` takes the tabs off the front of each line, whatever the delimiter.
 /// With a quoted delimiter the body is fed as it is. With an unquoted one the
 /// shell reads it as the inside of a double-quoted word, without the quotes:
-/// a backslash before a newline joins the lines, and before `$`, a backtick
-/// or a backslash it goes and leaves the character; any other backslash
-/// stays. What is left of `$` or a backtick is an expansion, so the text is a
-/// template (`$$` is the shell's process id, and tree-sitter does not read it
-/// as an expansion). A body with both an escaped and an expanding `$` or
-/// backtick is known only when it runs: a template reads each `$` it holds as
-/// an expansion, and would take a character the client gets as it is for one.
+/// - a backslash before a newline joins the lines;
+/// - a backslash before `$`, a backtick or a backslash goes, and leaves the
+///   character;
+/// - any other backslash stays.
+///
+/// What is left of `$` or a backtick is an expansion, so the text is a
+/// template. `$$` is the shell's process id, and tree-sitter does not read it
+/// as an expansion. A body with both an escaped and an expanding `$` or
+/// backtick is known only when it runs. A template reads each `$` it holds as
+/// an expansion. It would take a character the client gets as it is for one.
 pub(super) fn heredoc_fed(raw: &str, strips: Tabs, delimiter: Delimiter) -> Arg {
     let lines: String = if strips == Tabs::Stripped {
         raw.split_inclusive('\n')
@@ -200,12 +204,13 @@ pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option
     quotes_tilde(node, source).then(|| Arg::Known(format!("./{text}")))
 }
 
-/// `value`, the word at `node`, as the name in the working directory it is
-/// when its `~` is quoted or escaped and a user's name follows it (`\~user`,
-/// `~"user"`, `~'user'`): the shell leaves it, so the program is handed a name
-/// that is no one's home directory (`./~user`), and there is no home to read
-/// for it, as there is for a quoted `~` alone, which a program may expand.
-/// Any other word is itself.
+/// `value`, the word at `node`, as a name in the working directory when its `~` is quoted.
+///
+/// This holds when its `~` is quoted or escaped and a user's name follows it
+/// (`\~user`, `~"user"`, `~'user'`). The shell leaves it. So the program is
+/// handed a name that is no one's home directory (`./~user`). There is no
+/// home to read for it, as there is for a quoted `~` alone, which a program
+/// may expand. Any other word is itself.
 pub(super) fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Arg {
     let named = match &value {
         Arg::Known(text) => crate::path::user_homes(text, false).is_some(),
@@ -220,12 +225,18 @@ pub(super) fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Ar
     }
 }
 
-/// Whether the `~` the word at `node` starts with is one the shell does not
-/// expand: escaped (`\~`), in quotes (`"~"`, `'~'`), after quotes that hold
-/// nothing (`""~`), or one whose tilde-prefix (the text up to the first
-/// slash the shell reads as one) holds a quoted or escaped character:
-/// `~"/x"`, `~'/x'`, `~\/x`, `~a"b"/x`. Asked only of a word whose value
-/// starts with `~`: one from `$HOME` (`"$HOME"/x`) is the home directory.
+/// Whether the `~` the word at `node` starts with is one the shell does not expand.
+///
+/// The shell does not expand a `~` that is:
+/// - escaped (`\~`);
+/// - in quotes (`"~"`, `'~'`);
+/// - after quotes that hold nothing (`""~`);
+/// - one whose tilde-prefix holds a quoted or escaped character: `~"/x"`,
+///   `~'/x'`, `~\/x`, `~a"b"/x`. The prefix is the text up to the first
+///   slash the shell reads as one.
+///
+/// Asked only of a word whose value starts with `~`. One from `$HOME`
+/// (`"$HOME"/x`) is the home directory.
 fn quotes_tilde(node: Node<'_>, source: &str) -> bool {
     let concatenated = node.kind() == node_kinds::CONCATENATION;
     let first = if concatenated {
@@ -273,10 +284,11 @@ fn unescape_quoted(text: &str) -> String {
     value
 }
 
-/// Whether `value`, the word written `written`, reads as a `NAME=value`
-/// assignment by its value and is not written as one: a name that is quoted
-/// or escaped (`'X'=v`, `"X"=v`, `X\=v`) is no assignment to the shell, which
-/// takes the word for the program (see [`crate::unit::Unit::lookalikes`]).
+/// Whether `value` reads as a `NAME=value` assignment but is not written as one.
+///
+/// `written` is the word as written. A name that is quoted or escaped
+/// (`'X'=v`, `"X"=v`, `X\=v`) is no assignment to the shell. It takes the
+/// word for the program (see [`crate::unit::Unit::lookalikes`]).
 pub(super) fn only_reads_as_assignment(value: &Arg, written: &str) -> bool {
     matches!(value, Arg::Known(text) if launch::is_assignment(text) && !launch::is_assignment(written))
 }
@@ -289,15 +301,18 @@ pub(super) fn quoted_time(value: &Arg, written: &str) -> bool {
 }
 
 impl Walker<'_> {
-    /// The words the shell makes of the word the line writes at `range` when
-    /// it holds a brace list or a sequence outside quotes (`x.{a,b}`,
-    /// `{1..3}`), each an argument of its own, as the walk reads a plain word
-    /// (a tilde, a quoted empty word, a part only known when it runs as a
-    /// template). A word that zsh reads another way with `extendedglob` on
-    /// (`zsh`) is read as each element of its lists alone. A word the guard
-    /// cannot read at all (a list too long to read, a form it does not model)
-    /// is one only known when it runs, and a finding of its own. `None` for a
-    /// word with no list, which is read as it is written.
+    /// The words the shell makes of the word at `range` with a brace list.
+    ///
+    /// The list or sequence is outside quotes (`x.{a,b}`, `{1..3}`). Each
+    /// word is an argument of its own. It is read as the walk reads a plain
+    /// word: a tilde, a quoted empty word, a part only known when it runs as
+    /// a template.
+    ///
+    /// A word that zsh reads another way with `extendedglob` on (`zsh`) is
+    /// read as each element of its lists alone. A word the guard cannot read
+    /// at all is one only known when it runs, and a finding of its own. That
+    /// is a list too long to read, or a form the guard does not model. `None`
+    /// for a word with no list, which is read as it is written.
     pub(super) fn spelled_words(&mut self, range: Range<usize>, zsh: bool) -> Option<Vec<Arg>> {
         let text: &str = self.source;
         let source = text.get(range)?;
@@ -334,10 +349,10 @@ impl Walker<'_> {
         }
     }
 
-    /// One word of a brace word spelled out, read as the walk reads a word
-    /// of the line: a part only known when it runs makes it a template, `~+`
-    /// is `$PWD`, and a `~` is only known when it runs once the line sets
-    /// `HOME`.
+    /// One word of a brace word spelled out, read as the walk reads a word of the line.
+    ///
+    /// A part only known when it runs makes it a template. A `~+` is `$PWD`.
+    /// A `~` is only known when it runs once the line sets `HOME`.
     fn made_arg(&self, made: Made, source: &str) -> Arg {
         let Made { text, hole, runs } = made;
         if hole {
@@ -368,11 +383,12 @@ impl Walker<'_> {
         }
     }
 
-    /// Where the word that starts at `start` and so far ends at `end` ends, and
-    /// how many of the nodes `after` it take part: while it holds a bare `{`
-    /// that is not closed, the nodes that touch it are the rest of it (the
-    /// grammar cuts a word that has a substitution in backticks inside a
-    /// list, or an escape after its `{`).
+    /// Where the word that starts at `start` ends, and how many nodes `after` it take part.
+    ///
+    /// So far the word ends at `end`. While it holds a bare `{` that is not
+    /// closed, the nodes that touch it are the rest of it. The grammar cuts a
+    /// word that has a substitution in backticks inside a list, or an escape
+    /// after its `{`.
     pub(super) fn word_end(&self, start: usize, end: usize, after: &[Node<'_>]) -> WordEnd {
         let mut open = bare_balance(source_text::slice(self.source, start..end));
         let (mut end, mut joined) = (end, 0);
@@ -387,12 +403,12 @@ impl Walker<'_> {
         WordEnd { end, joined }
     }
 
-    /// The reading of the argument at `node` as the words the shell makes
-    /// of it, and where it is in `args`. The grammar cuts a word that is a
-    /// substitution in backticks inside a list in two, the first with the
-    /// list's `{` unclosed (`{a,`x`}`): the nodes that touch it are the
-    /// same word, read as one, so that the reading takes the arguments of
-    /// all of them.
+    /// The argument at `node` read as the words the shell makes of it, and its place in `args`.
+    ///
+    /// The grammar cuts in two a word that is a substitution in backticks
+    /// inside a list. The first part has the list's `{` unclosed
+    /// (`{a,`x`}`). The nodes that touch it are the same word, read as one.
+    /// So the reading takes the arguments of all of them.
     pub(super) fn spelled(
         &mut self,
         node: Node<'_>,
@@ -426,12 +442,13 @@ impl Walker<'_> {
         )
     }
 
-    /// The characters of the word at `node`, each with whether the shell
-    /// reads it as written: an escaped or quoted one is itself, and so is
-    /// what an expansion gives (`$PWD/.gi#t`: zsh does not read the value
-    /// as a pattern, but the rest of the word still is one). An expansion
-    /// whose value is only known when it runs stands as one character that is
-    /// itself, and sets `unknown`. `None` for a word of another kind.
+    /// The characters of the word at `node`, each with whether the shell reads it as written.
+    ///
+    /// An escaped or quoted character is itself. So is what an expansion
+    /// gives: in `$PWD/.gi#t`, zsh does not read the value as a pattern, but
+    /// the rest of the word still is one. An expansion whose value is only
+    /// known when it runs stands as one character that is itself, and sets
+    /// `unknown`. `None` for a word of another kind.
     pub(super) fn word_chars(
         &self,
         node: Node<'_>,
@@ -488,11 +505,12 @@ impl Walker<'_> {
         self.plain_arg(node)
     }
 
-    /// The word the grammar cut at a `$` (see [`cut_after`]) as the one word
-    /// it is: the parts of each piece side by side, the variable the `$`
-    /// starts standing as one only known when it runs, and a template when
-    /// anything in it is. A piece that does not start with a variable's name
-    /// makes the whole word only known when it runs.
+    /// The word the grammar cut at a `$` (see [`cut_after`]) as the one word it is.
+    ///
+    /// The parts of each piece stand side by side. The variable the `$`
+    /// starts stands as one only known when it runs. The word is a template
+    /// when anything in it is. A piece that does not start with a variable's
+    /// name makes the whole word only known when it runs.
     fn cut_arg(&self, node: Node<'_>) -> Arg {
         let end = cut_chain(node, self.source).end;
         let source = source_text::slice(self.source, node.start_byte()..end);

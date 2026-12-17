@@ -75,11 +75,13 @@ impl RedirectedRun<'_> {
         }
     }
 
-    /// Where the shell opens a redirect from: the folder the command starts
-    /// in, the last command of a list, pipeline or negation, or, for a
-    /// group, a loop or a branch, the folder the line is in before any of it
-    /// runs. A call to a function that moves the line matters only to a
-    /// redirect that names a file by folder (`by_folder`).
+    /// Where the shell opens a redirect from.
+    ///
+    /// It is the folder the command starts in, or the last command of a list,
+    /// pipeline or negation. For a group, a loop or a branch, it is the folder
+    /// the line is in before any of it runs. A call to a function that moves
+    /// the line matters only to a redirect that names a file by folder
+    /// (`by_folder`).
     fn opens_from(&self, split: &mut Split, by_folder: bool) -> OpensFrom {
         match self.body {
             Body::Command => split.starts_in(self.own.clone(), by_folder),
@@ -249,11 +251,11 @@ impl Walker<'_> {
             OpensFrom::Line
         };
         // What the redirect expands (`<<< "$(cat f)"`, a here-document's
-        // body) is expanded before the command it is on runs, so from where
-        // it starts when it moves the line; on a group, a loop or a branch,
-        // from where the redirect opens its file, before the body runs,
-        // wherever the body left the line (any folder a function it calls
-        // may start in too).
+        // body) is expanded before the command it is on runs. So it is read
+        // from where the command starts, when that moves the line. On a
+        // group, a loop or a branch, it is read from where the redirect opens
+        // its file, before the body runs, wherever the body left the line.
+        // Any folder a function it calls may start in counts too.
         let expanded = (run.body == Body::Compound
             && !plain(part)
             && matches!(
@@ -299,9 +301,9 @@ impl Walker<'_> {
             .as_ref()
             .map_or_else(|| own.clone(), |tail| tail.first..own.end);
         // What the redirects are on: the command, when it is a plain one or
-        // the last of a list, pipeline or negation, so that they and the
-        // redirects written in the command (`3< a cmd 3< b`) are on one
-        // command, which the shell applies left to right.
+        // the last of a list, pipeline or negation. So they and the redirects
+        // written in the command (`3< a cmd 3< b`) are on one command. The
+        // shell applies them left to right.
         let on = last
             .or_else(|| body_node.filter(|_| body == Body::Command))
             .unwrap_or(node);

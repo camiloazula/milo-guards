@@ -125,9 +125,10 @@ impl Split {
             self.cds.unsure_starts.insert(self.output.units.len());
         }
         // Whether this one moved the line is not certain when it may not
-        // have run, or runs in a process of its own: a pipeline stage,
-        // or behind a wrapper (`env cd`, `nohup cd`, `coproc { cd; }`,
-        // `start cd`) that runs it as a program or in another shell.
+        // have run, or runs in a process of its own. That is a pipeline
+        // stage, or a command behind a wrapper that runs it as a program or
+        // in another shell (`env cd`, `nohup cd`, `coproc { cd; }`,
+        // `start cd`).
         if self.depth.branches > 0
             || self.depth.repeats > 0
             || unit.stage.is_some()

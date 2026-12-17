@@ -6,10 +6,12 @@ use std::ops::Range;
 use super::Walker;
 use crate::unit::{OpensFrom, Split, VariablesMark};
 
-/// What a command takes of the split while it is added: the environment its
-/// assignments give it, the values its wrappers note, the `(D)` qualifier of
-/// its words and the glob option it hands on. [`Self::close`] puts all of it
-/// back, at one place, so that none is missed.
+/// What a command takes of the split while it is added.
+///
+/// That is the environment its assignments give it, the values its wrappers
+/// note, the `(D)` qualifier of its words, and the glob option it hands on.
+/// [`Self::close`] puts all of it back, at one place, so that none is
+/// missed.
 pub(super) struct CommandScope {
     /// Whether the command handed its shell the option that shows hidden
     /// files, before this one (see `ShellOptions::scope_hidden`).

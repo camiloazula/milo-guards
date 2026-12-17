@@ -55,20 +55,27 @@ impl Split {
         });
     }
 
-    /// Note that a zsh `repeat` starts here, whose body runs again and
-    /// again: the command after its count, the group that command opens
-    /// (`repeat 3 { … }`, `repeat 3 time { … }`) or the list after `do`
-    /// (`repeat 3 do …; done`, when `body` is [`RepeatBody::Do`]). The grammar has no
-    /// `repeat`, so it reads the `{` or `do` and the first command of the
-    /// body as words of the one command, and the rest of the body as the
-    /// commands after it, up to a `}` or `done` of their own. The body is
-    /// read as a loop's (see [`Self::end_body`]) from here to where the walk
-    /// takes that `}` or `done` off. A [`RepeatBody::Short`] body, a command that opens
-    /// neither (`repeat 3 rm -rf build && cd /`, `repeat 3 time { … } &&
-    /// …`), is zsh's `repeat N` and a sublist: it ends with the chain of
-    /// `&&`, `||` and `|` where the groups it opens close (see
-    /// [`Self::end_repeats`]). Called before the groups the command opens
-    /// are counted; gives where the body is among those open.
+    /// Note that a zsh `repeat` starts here; its body runs again and again.
+    ///
+    /// The body is one of:
+    /// - the command after the count;
+    /// - the group that command opens (`repeat 3 { … }`, `repeat 3 time { … }`);
+    /// - the list after `do` (`repeat 3 do …; done`), when `body` is
+    ///   [`RepeatBody::Do`].
+    ///
+    /// The grammar has no `repeat`. It reads the `{` or `do` and the first
+    /// command of the body as words of the one command. It reads the rest of
+    /// the body as the commands after it, up to a `}` or `done` of their own.
+    /// The body is read as a loop's (see [`Self::end_body`]) from here to
+    /// where the walk takes that `}` or `done` off.
+    ///
+    /// A [`RepeatBody::Short`] body is a command that opens neither
+    /// (`repeat 3 rm -rf build && cd /`, `repeat 3 time { … } && …`). It is
+    /// zsh's `repeat N` and a sublist. It ends with the chain of `&&`, `||`
+    /// and `|` where the groups it opens close (see [`Self::end_repeats`]).
+    ///
+    /// Called before the groups the command opens are counted. Gives where
+    /// the body is among those open.
     pub(crate) fn begin_repeat(&mut self, body: RepeatBody) -> usize {
         self.depth.branches += 1;
         self.depth.bodies += 1;
@@ -85,12 +92,14 @@ impl Split {
         self.zsh_repeat.repeating.len() - 1
     }
 
-    /// Note that the command whose walk began with `open` `repeat` bodies
-    /// open has been read, in the chain of `&&`, `||` and `|` whose node id
-    /// is `chain`, if it is in one: a `repeat` it started whose body is
-    /// that command alone (`repeat 3 eval '…'`) ends here, and a short one
-    /// in a chain (`repeat 3 rm -rf build && cd /`) where the walk leaves
-    /// the chain.
+    /// Note that a command has been read, and end the `repeat`s it started.
+    ///
+    /// The walk of the command began with `open` `repeat` bodies open.
+    /// `chain` is the node id of the chain of `&&`, `||` and `|` the command
+    /// is in, if it is in one. Of the `repeat`s the command started:
+    /// - one whose body is that command alone (`repeat 3 eval '…'`) ends here;
+    /// - a short one in a chain (`repeat 3 rm -rf build && cd /`) ends where
+    ///   the walk leaves the chain.
     pub(crate) fn end_repeats(&mut self, open: usize, chain: Option<usize>) {
         for repeating in self.zsh_repeat.repeating.iter_mut().skip(open) {
             repeating.read = true;
@@ -145,11 +154,13 @@ impl Split {
         }
     }
 
-    /// End the body of `repeating`, as a loop's when it `closes` where it
-    /// began: with no loop or function body the grammar read begun since
-    /// and still open, nor one that ended since that began before it
-    /// (`while …; do repeat 3 do …; done; …; done`, where the grammar's
-    /// `done` closes the `while`). A body that does not cannot be read.
+    /// End the body of `repeating`, as a loop's when it `closes` where it began.
+    ///
+    /// It closes where it began when no loop or function body the grammar
+    /// read has begun since and is still open. Nor has a body that began
+    /// before it ended since, as in `while …; do repeat 3 do …; done; …;
+    /// done`, where the grammar's `done` closes the `while`. A body that
+    /// does not close where it began cannot be read.
     fn end_repeat(&mut self, repeating: &Repeating, closes: bool) {
         if closes && self.bodies.began.len() == repeating.body + 1 {
             self.end_body(None);
@@ -194,9 +205,10 @@ impl Split {
         }
     }
 
-    /// Note that the redirects written on the definition of the function
-    /// whose body was read last come next: each is opened where a call is
-    /// made, which [`Self::defined`] works out, so they are not the body's.
+    /// Note that the redirects on the definition of the last function read come next.
+    ///
+    /// Each is opened where a call is made, which [`Self::defined`] works
+    /// out. So they are not the body's.
     pub(crate) fn definition_redirects(&mut self) {
         let (writes, reads) = (self.output.writes.len(), self.output.reads.len());
         if let Some(start) = self.bodies.began.last_mut() {
@@ -204,21 +216,27 @@ impl Split {
         }
     }
 
-    /// Note that the loop or the function body begun last has been read in
-    /// place; `function` is the function's name as a call names it, `None`
-    /// for a loop. Each pass of a loop after the first starts where the last
-    /// left the line, so when a `cd` this shell runs in the loop may leave
-    /// the line in a folder it may not have been in when the loop began
-    /// (one that comes back where it began, `cd sub; …; cd ..`, does not),
-    /// each path of the loop is judged from there, and from a folder only
-    /// known when it runs, as well. A function body runs where it is
-    /// called, after its definition, so the same holds for its paths when a
-    /// `cd` is read anywhere from the start of the body on: in the body
-    /// itself, which a second call starts from, or later in the line, a
-    /// subshell's too, which may call it; they are judged from where each
-    /// call is made too. It is the rule of an action that runs later, but
-    /// each path is judged from where the walk has it too (see
-    /// [`Self::settle_bodies`]).
+    /// Note that the loop or function body begun last has been read in place.
+    ///
+    /// `function` is the function's name as a call names it, `None` for a
+    /// loop.
+    ///
+    /// Each pass of a loop after the first starts where the last left the
+    /// line. A `cd` this shell runs in the loop may leave the line in a
+    /// folder it was not in when the loop began. Then each path of the loop
+    /// is judged from there, and also from a folder only known when it runs.
+    /// A `cd` that comes back where it began (`cd sub; …; cd ..`) does not
+    /// count.
+    ///
+    /// A function body runs where it is called, after its definition. So the
+    /// same holds for its paths when a `cd` is read anywhere from the start
+    /// of the body on. That `cd` may be in the body itself, which a second
+    /// call starts from. It may also be later in the line, a subshell's too,
+    /// since that part may call the function. Its paths are then also judged
+    /// from where each call is made.
+    ///
+    /// This is the rule of an action that runs later. Each path is still
+    /// judged from where the walk has it too (see [`Self::settle_bodies`]).
     #[inline(never)]
     pub(crate) fn end_body(&mut self, function: Option<&str>) {
         let Some(start) = self.bodies.began.pop() else {
@@ -253,10 +271,10 @@ impl Split {
         if self.cds.in_shell != start.moves {
             let (new, from, lost) = self.locations.ends_elsewhere(&start);
             if new {
-                // A pass that starts in a folder the first may end in ends
-                // in one of them again, when every `cd` goes to a whole path
-                // and none of them is lost: otherwise each pass may go on
-                // further (`cd sub` goes to `sub/sub`).
+                // A pass may start in a folder the first pass may end in.
+                // It ends in one of those folders again when every `cd`
+                // goes to a whole path and none of them is lost. Otherwise
+                // each pass may go on further (`cd sub` goes to `sub/sub`).
                 body.again = lost
                     || from.len() >= MAX_ELSEWHERE
                     || self.cds.relative != start.relative_moves;
@@ -266,11 +284,13 @@ impl Split {
         }
     }
 
-    /// After the whole line is read, and the bodies' hidden names settled:
-    /// each unit of a loop or a function body that may run again from a
-    /// folder only known when it runs (see [`Self::end_body`]) is judged
-    /// from there too (see [`Unit::rerun`]), and each of its redirects is
-    /// made from there as well, once for each file. The bodies nest, so
+    /// Judge the bodies that may run again from a folder only known later.
+    ///
+    /// This runs after the whole line is read and the bodies' hidden names
+    /// are settled. A loop or function body may run again from a folder only
+    /// known when it runs (see [`Self::end_body`]). Each unit of such a body
+    /// is judged from there too (see [`Unit::rerun`]). Each of its redirects
+    /// is made from there as well, once for each file. The bodies nest, so
     /// their ranges are joined first and each unit and redirect is read once.
     pub(crate) fn settle_bodies(&mut self) {
         self.place_calls();
@@ -345,12 +365,14 @@ impl Split {
         self.output.reads.extend(reads);
     }
 
-    /// The function bodies a `cd` came after (see [`Self::end_body`]) may
-    /// run again, from where each call of their name is made, and a zsh
-    /// `TRAP…` function, which zsh calls itself when the signal comes,
-    /// from where the line ends too: each joins [`Bodies::reruns`] with those
-    /// folders. The folders are kept by name, at most [`MAX_ELSEWHERE`] of
-    /// them, so a line of many calls is read once.
+    /// Add the function bodies a `cd` came after to [`Bodies::reruns`].
+    ///
+    /// Such a body (see [`Self::end_body`]) may run again from where each
+    /// call of its name is made. A zsh `TRAP…` function, which zsh calls
+    /// itself when the signal comes, may also run from where the line ends.
+    /// Each body joins [`Bodies::reruns`] with those folders. The folders
+    /// are kept by name, at most [`MAX_ELSEWHERE`] of them, so a line of
+    /// many calls is read once.
     fn place_calls(&mut self) {
         // (A trap function's folders are where the line ends: see
         // `Locations::note_end`.)
@@ -423,25 +445,34 @@ impl Split {
         self.cds.unit_places.push(at);
     }
 
-    /// One past the last unit that may call a function the line defines:
-    /// one named as a function the line defines (any, since one may call
-    /// another), one known only when it runs, a builtin that runs code it is
-    /// given (`eval`, `command`), or one given a word that names such a
-    /// function or is only known when it runs, since a builtin may call a
-    /// function by a name it is given (`mapfile -C f`, `compgen -F f`,
-    /// `complete -F f`, `bind -x '"\C-x": f'`). `None` when the line may
-    /// call a function in a way no unit shows: a line that is not all POSIX,
-    /// an action that runs later (a `trap`'s, which may run after any `cd`),
-    /// an alias, a variable that names hooks or holds a prompt the shell
-    /// runs (`chpwd_functions`, `PROMPT_COMMAND`, `PS1`, zsh's `PROMPT`), a
-    /// function exported to the programs the line starts (`export -f`,
-    /// `set -a`), a file it sources (which may set a trap or a hook), zsh's
-    /// `functions` with an option (`functions -c f g` copies one to a name
-    /// the line does not define, `functions -M f` lets arithmetic call it),
-    /// or zsh's `repeat`, which runs what comes before a `cd` in it again
-    /// after it, and whose body the grammar does not read as one: the walk
-    /// reads it as a loop from the words around it (see
-    /// [`Self::begin_repeat`]).
+    /// One past the last unit that may call a function the line defines.
+    ///
+    /// A unit may call such a function when its program is:
+    /// - named as a function the line defines (any, since one may call
+    ///   another);
+    /// - known only when it runs;
+    /// - a builtin that runs code it is given (`eval`, `command`);
+    /// - given a word that names such a function or is only known when it
+    ///   runs. A builtin may call a function by a name it is given
+    ///   (`mapfile -C f`, `compgen -F f`, `complete -F f`,
+    ///   `bind -x '"\C-x": f'`).
+    ///
+    /// `None` when the line may call a function in a way no unit shows:
+    /// - a line that is not all POSIX;
+    /// - an action that runs later (a `trap`'s, which may run after any `cd`);
+    /// - an alias;
+    /// - a variable that names hooks or holds a prompt the shell runs
+    ///   (`chpwd_functions`, `PROMPT_COMMAND`, `PS1`, zsh's `PROMPT`);
+    /// - a function exported to the programs the line starts (`export -f`,
+    ///   `set -a`);
+    /// - a file it sources, which may set a trap or a hook;
+    /// - zsh's `functions` with an option: `functions -c f g` copies one to a
+    ///   name the line does not define, and `functions -M f` lets arithmetic
+    ///   call it;
+    /// - zsh's `repeat`, which runs what comes before a `cd` in it again
+    ///   after it. The grammar does not read its body as one, so the walk
+    ///   reads it as a loop from the words around it (see
+    ///   [`Self::begin_repeat`]).
     fn calls_end(&self) -> Option<usize> {
         const RUNS: [&str; 11] = [
             "eval",
@@ -521,12 +552,13 @@ impl Split {
         Some(end)
     }
 
-    /// Note that the action which began at `began` has been read. It runs
-    /// after the rest of the line, or between its commands, in this shell: if
-    /// the line moves with a `cd` after it, where its relative paths land is
-    /// not known, which [`Split::settle_later`] says once the line is read.
-    /// A `cd` in the action itself may run before any of the line, so the
-    /// rest of the line is read from somewhere unknown.
+    /// Note that the action which began at `began` has been read.
+    ///
+    /// The action runs in this shell, after the rest of the line or between
+    /// its commands. If the line moves with a `cd` after it, where its
+    /// relative paths land is not known. [`Split::settle_later`] says so
+    /// once the line is read. A `cd` in the action itself may run before any
+    /// of the line, so the rest of the line is read from somewhere unknown.
     pub(crate) fn end_later(&mut self, began: Began, inherited: bool) {
         self.bodies.ever_later = true;
         if self.cds.all != began.moved {
@@ -553,15 +585,18 @@ impl Split {
         });
     }
 
-    /// After the whole line is read: an action that runs later is read from
-    /// where the line ends up, so when a `cd` came after it, its relative
-    /// paths are known only when it runs.
+    /// Read each action that runs later from where the line ends up.
+    ///
+    /// This runs after the whole line is read. When a `cd` came after an
+    /// action, its relative paths are known only when it runs.
     pub(crate) fn settle_later(&mut self) {
-        // The values of the variables Ruby loads code through that the line
-        // gives after an action are in its environment when it runs, those a
-        // `DEBUG`, `ERR` or `RETURN` trap gives are in the environment of
-        // each command after it, and those of a loop body are in each
-        // command of it: each as a range of units with its values.
+        // Ruby loads code through some variables. Their values reach these
+        // commands, each kept as a range of units with its values:
+        // - values the line gives after an action are in its environment
+        //   when it runs;
+        // - values a `DEBUG`, `ERR` or `RETURN` trap gives are in the
+        //   environment of each command after it;
+        // - values of a loop body are in each command of it.
         let mut grants: Vec<(Range<usize>, Vec<RubyValue>)> = Vec::new();
         for later in std::mem::take(&mut self.bodies.later) {
             let after = self.program_env.ruby_values_since(later.after);

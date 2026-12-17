@@ -1,15 +1,20 @@
 //! Code an interpreter is given inline: `python3 -c`, `node -e`, a
-//! here-document fed to `python3 -`. The code itself is read by
-//! `milo-guards-code`, with the language's own tree-sitter grammar; what it
-//! does to files and what it runs comes out in the units and paths the rules
-//! already read, so no rule learns a language.
+//! here-document fed to `python3 -`.
 //!
-//! This module finds the code on a line: which program is an interpreter,
-//! where its code is among the options, whether the interpreter is told to
-//! load more code before it (`--import`, `NODE_OPTIONS`, `PYTHONPATH`), and
-//! whether it is only asked to print its version. What the reader found is
-//! turned into the shell's own terms in `apply`, behind the `inline`
-//! feature; without it `off` says every inline line is `unknown`.
+//! The code itself is read by `milo-guards-code`, with the language's own
+//! tree-sitter grammar. What it does to files and what it runs comes out in
+//! the units and paths the rules already read. So no rule learns a language.
+//!
+//! This module finds the code on a line. It says:
+//! - which program is an interpreter;
+//! - where its code is among the options;
+//! - whether the interpreter is told to load more code before it
+//!   (`--import`, `NODE_OPTIONS`, `PYTHONPATH`);
+//! - whether it is only asked to print its version.
+//!
+//! What the reader found is turned into the shell's own terms in `apply`,
+//! behind the `inline` feature. Without it, `off` says every inline line is
+//! `unknown`.
 
 #[cfg(feature = "inline")]
 use milo_guards_code::{is_data_url, is_foreign_module};
@@ -53,10 +58,14 @@ fn never_whole(key: &str) -> bool {
     key == "tsx" || launch::is_ts_node(key) || launch::is_ipython(key)
 }
 
-/// Whether the Python `key` names may be Python 2, or one whose built-in
-/// modules are not known to be the ones of `python3`: `python2` (and
-/// `python2.7`), `python` (Python 2 on some systems), every `pypy`,
-/// `micropython`, and `py` and `pyw` unless the first word picks Python 3.
+/// Whether the Python `key` names may be Python 2, or have other built-in modules.
+///
+/// The other case is a Python whose built-in modules are not known to be
+/// the ones of `python3`. These count:
+/// - `python2` and `python2.7`;
+/// - `python`, which is Python 2 on some systems;
+/// - every `pypy`, and `micropython`;
+/// - `py` and `pyw`, unless the first word picks Python 3.
 fn maybe_python2(key: &str, args: &[Arg]) -> bool {
     match key {
         "python" | "pythonw" => true,
@@ -93,24 +102,30 @@ pub(crate) struct Code {
     /// The directory the interpreter is told to work from first
     /// (`bun --cwd DIR`), which the code's relative paths are read from.
     pub(crate) dir: Option<Arg>,
-    /// Whether the interpreter goes on to read code from its input once the
-    /// code it is given has run (`python3 -i -c`, `node -i -e`): code the
-    /// guard does not read, so the line is unknown, as a bare interpreter is.
+    /// Whether the interpreter then reads code from its input.
+    ///
+    /// That is once the code it is given has run (`python3 -i -c`,
+    /// `node -i -e`). The guard does not read that code, so the line is
+    /// unknown, as a bare interpreter is.
     pub(crate) input: bool,
     /// Whether the code is all the interpreter is given: its flag and one
     /// piece of code written whole on the line, no other option and no
     /// argument. A line is only safe for code read whole (see
     /// `milo_guards_code::understand`).
     pub(crate) plain: bool,
-    /// Whether the interpreter may be Python 2 (`python2`, and `python`,
-    /// which is Python 2 on some systems), which has only `sys` and `errno`
-    /// built in: every other module, `time` and `itertools` too, is a file
-    /// the working folder is searched for first.
+    /// Whether the interpreter may be Python 2.
+    ///
+    /// That is `python2`, and `python`, which is Python 2 on some systems.
+    /// Python 2 has only `sys` and `errno` built in. Every other module,
+    /// `time` and `itertools` too, is a file the working folder is searched
+    /// for first.
     pub(crate) python2: bool,
-    /// Whether the interpreter reads settings from the folder it runs in
-    /// that run code (`JRuby`'s `.jrubyrc` and `.jruby.java_opts`, whose JVM
-    /// options run an agent; `ruby` may be `JRuby` under rvm, rbenv or chruby), so that code is only read whole there when that folder is the
-    /// workspace's, as Python's imports are.
+    /// Whether the interpreter reads settings that run code from its folder.
+    ///
+    /// Examples are `JRuby`'s `.jrubyrc` and `.jruby.java_opts`, whose JVM
+    /// options run an agent. `ruby` may be `JRuby` under rvm, rbenv or
+    /// chruby. So the code is only read whole there when that folder is the
+    /// workspace's, as with Python's imports.
     pub(crate) folder_config: bool,
 }
 
@@ -122,10 +137,12 @@ impl Code {
     }
 }
 
-/// The inline code an interpreter's own arguments hold, when they say where
-/// it is: `python3 -c CODE`, `node -e CODE`, `bun -e CODE`, `deno eval CODE`.
-/// `None` when they do not, or when what comes before it cannot be told from
-/// the code's own arguments; the caller then reads the line as it did before.
+/// The inline code an interpreter's own arguments hold, when they say where it is.
+///
+/// Examples are `python3 -c CODE`, `node -e CODE`, `bun -e CODE` and
+/// `deno eval CODE`. `None` when they do not say. `None` too when what
+/// comes before the code cannot be told from the code's own arguments. The
+/// caller then reads the line as it did before.
 pub(crate) fn code(key: &str, args: &[Arg]) -> Option<Code> {
     let python2 = maybe_python2(key, args);
     let args = launch::own_args(key, args);
@@ -155,10 +172,10 @@ fn is_plain(key: &str, args: &[Arg]) -> bool {
     let [flag, code, rest @ ..] = args else {
         return false;
     };
-    // What follows the code of ruby's `-e` fills `ARGV`: only words that are
-    // known and plain, since a brace list or a wildcard may be expanded into
-    // an option, which loads code, and so may a word only known when it
-    // runs. A leading `--` is the one word that starts with a dash.
+    // What follows the code of ruby's `-e` fills `ARGV`. Only words that are
+    // known and plain count. A brace list or a wildcard may be expanded into
+    // an option, which loads code. So may a word only known when it runs. A
+    // leading `--` is the one word that starts with a dash.
     let arguments_only = (launch::is_ruby(key) || key == "perl")
         && rest.iter().enumerate().all(|(at, arg)| {
             arg.known().is_some_and(|word| {
@@ -183,11 +200,12 @@ fn is_plain(key: &str, args: &[Arg]) -> bool {
         && flag.known().is_some_and(|flag| flags.contains(&flag))
 }
 
-/// `python -c CODE`, also in a bundle (`-Sc`) and with the code attached
-/// (`-cCODE`); options that take a value are skipped. The first `-c` ends
-/// the options, so there is one piece of code. `-i` (alone or in a bundle,
-/// before the code) makes Python read code from its input after the code has
-/// run; `-I` is isolated mode, which does not.
+/// `python -c CODE`, also in a bundle (`-Sc`) and with the code attached (`-cCODE`).
+///
+/// Options that take a value are skipped. The first `-c` ends the options,
+/// so there is one piece of code. A `-i`, alone or in a bundle before the
+/// code, makes Python read code from its input after the code has run. A
+/// `-I` is isolated mode, which does not.
 fn python_code(args: &[Arg]) -> Option<Code> {
     let mut interactive = false;
     let mut iter = args.iter();
@@ -226,13 +244,18 @@ fn python_code(args: &[Arg]) -> Option<Code> {
 /// A piece of code given with `-e`, and where it is among the arguments.
 type Piece = (Arg, Source);
 
-/// What ruby's options say, read up to its script or the code's arguments:
-/// the pieces of code `-e` gives and the directory `-C` names. `None` for
-/// an option the guard does not read: one that loads other code or finds it
-/// elsewhere (`-r`, `-I`, `-x`, `-S`, `-s`), one that reads the code in
-/// another encoding (`-E`, `-K`, `-U`, `--encoding`), `-i`, which edits the
-/// files it is given in place, and any other the guard does not know. The
-/// loops `-n` and `-p` read their code as it is, around it.
+/// What ruby's options say, read up to its script or the code's arguments.
+///
+/// The answer is the pieces of code `-e` gives and the directory `-C`
+/// names. `None` for an option the guard does not read:
+/// - one that loads other code or finds it elsewhere (`-r`, `-I`, `-x`,
+///   `-S`, `-s`);
+/// - one that reads the code in another encoding (`-E`, `-K`, `-U`,
+///   `--encoding`);
+/// - `-i`, which edits the files it is given in place;
+/// - any other the guard does not know.
+///
+/// The loops `-n` and `-p` read their code as it is, around it.
 fn ruby_options(args: &[Arg]) -> Option<(Vec<Piece>, Option<Arg>)> {
     let mut pieces = Vec::new();
     let mut dir = None;
@@ -302,17 +325,24 @@ fn ruby_options(args: &[Arg]) -> Option<(Vec<Piece>, Option<Arg>)> {
     Some((pieces, dir))
 }
 
-/// What perl's options say, read up to its script or the code's arguments:
-/// the pieces of code `-e` and `-E` give, alone or in a bundle (`-le`,
-/// `-lne`, with the code attached, `-eCODE`). The switches that change
-/// nothing about what is loaded or how the code is read pass (`-w`, `-W`,
-/// `-X`, `-f`, `-a`, `-l` and `-0` with their digits); `-n` and `-p` pass
-/// too, though they wrap the code in a loop that opens the operands. `None`
-/// for any other: `-i`, which edits files in place (`perl_edits` judges it),
-/// the ones that load code or find it elsewhere (`-M`, `-m`, `-I`, `-x`, `-S`,
-/// `-s`, `-d`, `-D`), that read the code in another encoding or split by a
-/// pattern (`-C`, `-F`), that only check (`-c`, `-T`, `-t`, `-u`, `-U`), the
-/// long options and anything else.
+/// What perl's options say, read up to its script or the code's arguments.
+///
+/// The answer is the pieces of code `-e` and `-E` give. They may be alone
+/// or in a bundle (`-le`, `-lne`), with the code attached (`-eCODE`).
+///
+/// The switches that change nothing about what is loaded or how the code is
+/// read pass: `-w`, `-W`, `-X`, `-f`, `-a`, and `-l` and `-0` with their
+/// digits. So do `-n` and `-p`, though they wrap the code in a loop that
+/// opens the operands.
+///
+/// `None` for any other:
+/// - `-i`, which edits files in place (`perl_edits` judges it);
+/// - the ones that load code or find it elsewhere (`-M`, `-m`, `-I`, `-x`,
+///   `-S`, `-s`, `-d`, `-D`);
+/// - the ones that read the code in another encoding or split by a pattern
+///   (`-C`, `-F`);
+/// - the ones that only check (`-c`, `-T`, `-t`, `-u`, `-U`);
+/// - the long options, and anything else.
 fn perl_options(args: &[Arg]) -> Option<Vec<Piece>> {
     let mut pieces = Vec::new();
     let mut iter = args.iter();
@@ -445,16 +475,18 @@ fn code_of(piece: Arg, source: Source, input: bool) -> Code {
     }
 }
 
-/// `node -e CODE`, `-p`, `--eval`, `--print` (and `--eval=CODE`), `-pe`;
-/// the options that take a value are skipped. The same options carry code
+/// `node -e CODE`, `-p`, `--eval`, `--print` (and `--eval=CODE`), `-pe`.
+///
+/// The options that take a value are skipped. The same options carry code
 /// for bun, which also takes `--cwd DIR`. Every `-e` and `-p` has code of
-/// its own and the last one runs, so all are collected: reading only the
-/// first would let a second one do anything. `-p` takes the next word as
-/// code unless that is an option, as `node -p -e CODE` has it (`-p` alone,
-/// then the code of `-e`). Node's `-i` and `--interactive`, anywhere among
-/// the options, read code from its input once the code has run (`node`
-/// only: bun's `-i` installs). Node reads an underscore in the name of an
-/// option as a hyphen.
+/// its own, and the last one runs. So all are collected: reading only the
+/// first would let a second one do anything.
+///
+/// A `-p` takes the next word as code unless that is an option. So
+/// `node -p -e CODE` is `-p` alone, then the code of `-e`. Node's `-i` and
+/// `--interactive`, anywhere among the options, read code from its input
+/// once the code has run. That is for `node` only: bun's `-i` installs.
+/// Node reads an underscore in the name of an option as a hyphen.
 fn script_code(args: &[Arg], node: bool) -> Option<Code> {
     const VALUES: [&str; 7] = [
         "require",
@@ -536,11 +568,13 @@ fn foreign(specifier: &str) -> bool {
     is_data_url(specifier) || is_foreign_module(specifier)
 }
 
-/// Whether node is told to load a module before its own code (`--import`,
-/// `--loader`, `--experimental-loader`, `--require`, `-r`) from a `data:`
-/// URL, the network, or a file outside the workspace: code that runs where it
-/// is written or that the guard does not read, so the line is unknown. A
-/// value only known when it runs may be one too.
+/// Whether node is told to load a foreign module before its own code.
+///
+/// The options are `--import`, `--loader`, `--experimental-loader`,
+/// `--require` and `-r`. The module is foreign when it comes from a `data:`
+/// URL, the network, or a file outside the workspace. That is code that
+/// runs where it is written, or that the guard does not read. So the line
+/// is unknown. A value only known when it runs may be one too.
 pub(crate) fn loads_foreign_code(args: &[Arg]) -> bool {
     let mut iter = args.iter().peekable();
     while let Some(arg) = iter.next() {
@@ -618,12 +652,16 @@ pub(crate) fn options_load_foreign_code(values: &[Arg]) -> bool {
         })
 }
 
-/// The words node reads a `NODE_OPTIONS` value as, split as its
-/// `ParseNodeOptionsEnvVar` does: at a space outside double quotes; a `"`
-/// turns quoting on and off and is dropped; inside quotes a backslash takes
-/// the next character as it is. `None` when the value ends in a backslash
-/// inside quotes or a quote is left open: node does not start then, and
-/// what it would have read cannot be told.
+/// The words node reads a `NODE_OPTIONS` value as.
+///
+/// They are split as node's `ParseNodeOptionsEnvVar` does:
+/// - at a space outside double quotes;
+/// - a `"` turns quoting on and off, and is dropped;
+/// - inside quotes, a backslash takes the next character as it is.
+///
+/// `None` when the value ends in a backslash inside quotes, or a quote is
+/// left open. Node does not start then, and what it would have read cannot
+/// be told.
 pub(crate) fn node_options_words(text: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut quoted = false;
@@ -672,12 +710,14 @@ pub(crate) fn preloads(value: &Arg) -> bool {
     })
 }
 
-/// Whether the values `PYTHONPATH` is given in front of python (a prefix
-/// assignment, `env PYTHONPATH=…`, an `export` before it) name a folder
-/// outside the workspace: python looks there for an import, and runs the
-/// `sitecustomize` it finds there before any code it is given, as it does a
-/// module `sys.path.insert` adds. An entry is split at `:`; an empty one is
-/// the working directory. A value only known when it runs may be one.
+/// Whether the `PYTHONPATH` values given to python name a folder outside the workspace.
+///
+/// The values are given in front of python: a prefix assignment,
+/// `env PYTHONPATH=…`, or an `export` before it. Python looks there for an
+/// import. It runs the `sitecustomize` it finds there before any code it is
+/// given, as it does a module `sys.path.insert` adds. An entry is split at
+/// `:`; an empty one is the working directory. A value only known when it
+/// runs may be one.
 pub(crate) fn path_loads_foreign_code(values: &[Arg]) -> bool {
     values.iter().any(|value| match value.known() {
         Some(text) => text.split(':').any(is_foreign_module),
@@ -685,14 +725,20 @@ pub(crate) fn path_loads_foreign_code(values: &[Arg]) -> bool {
     })
 }
 
-/// `deno eval [OPTIONS] CODE [ARGS]`: every word after `eval` that is not an
-/// option is read as code, and so is all that follows `--`. Only the first
-/// is the code and the rest are the arguments `Deno.args` holds, which read
-/// as code come out harmless or unreadable. Deno's options with a value that
-/// only comes after `=` (`--reload`, `--v8-flags`, `--env-file`, `-A=…`) and
-/// the ones that take the next word (`-L info`) are not told apart: telling
-/// them apart wrongly would skip the code, so a value is read as code too
-/// and a path that is not code makes the line unreadable.
+/// `deno eval [OPTIONS] CODE [ARGS]`.
+///
+/// Every word after `eval` that is not an option is read as code, and so is
+/// all that follows `--`. Only the first is the code. The rest are the
+/// arguments `Deno.args` holds, which come out harmless or unreadable when
+/// read as code.
+///
+/// Two kinds of deno option are not told apart:
+/// - options with a value that only comes after `=` (`--reload`,
+///   `--v8-flags`, `--env-file`, `-A=…`);
+/// - options that take the next word (`-L info`).
+///
+/// Telling them apart wrongly would skip the code. So a value is read as
+/// code too, and a path that is not code makes the line unreadable.
 fn deno_code(args: &[Arg]) -> Option<Code> {
     let mut found = Code::default();
     let mut evals = false;

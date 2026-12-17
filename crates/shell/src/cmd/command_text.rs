@@ -44,13 +44,14 @@ pub(super) fn find_unquoted(text: &str, stop: impl Fn(char) -> bool) -> Option<u
     None
 }
 
-/// The text cmd runs for `text`, a comment the grammar reads, with a caret
-/// before each `'VBS` outside double quotes, so the grammar no longer reads
-/// a comment for it. cmd takes the caret off: `rd /s /q C:\ ^'VBS` runs as
-/// `rd /s /q C:\ 'VBS` does. In quotes a caret stays, so a `'VBS` there
-/// that the grammar may read a comment for (after a space or a tab, or at
-/// the start) cannot be read: `None`, as for a comment with no `'VBS`
-/// outside quotes to put a caret before.
+/// The text cmd runs for `text`, a comment the grammar reads, with `'VBS` escaped.
+///
+/// A caret goes before each `'VBS` outside double quotes, so the grammar no
+/// longer reads a comment for it. cmd takes the caret off: `rd /s /q C:\ ^'VBS`
+/// runs as `rd /s /q C:\ 'VBS` does. In quotes a caret stays. So a `'VBS`
+/// there that the grammar may read a comment for cannot be read: `None`.
+/// That is one after a space or a tab, or at the start. A comment with no
+/// `'VBS` outside quotes to put a caret before is `None` too.
 pub(super) fn vbs_read(text: &str) -> Option<String> {
     let mut read = String::with_capacity(text.len() + 16);
     let mut quoted = false;
@@ -83,9 +84,10 @@ pub(super) fn vbs_read(text: &str) -> Option<String> {
 pub(super) type Placed = (Arg, Range<usize>);
 
 /// One way cmd may read a command's first word (see [`Walker::word`]).
-/// `written`, a word as written, without the double quotes around it, when
-/// it is one plain word or one in a pair of quotes; `None` for a quote left
-/// open.
+///
+/// It is `written`, a word as written, without the double quotes around it.
+/// That is when it is one plain word or one in a pair of quotes. `None` for
+/// a quote left open.
 pub(super) fn unquoted(written: &str) -> Option<&str> {
     match written.strip_prefix('"') {
         Some(rest) => rest.strip_suffix('"'),
@@ -142,10 +144,12 @@ pub(super) fn unquoted_any(text: &str, found: &[char]) -> Scan {
     }
 }
 
-/// `text` with cmd's escapes taken off (`^&` is `&`) and the variables that
-/// name a known place put in; `None` when any other variable (`%X%`, `%%f`,
-/// `!X!`), or one the line sets (or the PowerShell line that starts this
-/// cmd), makes it known only when it runs.
+/// `text` with cmd's escapes taken off, and the variables that name a known place put in.
+///
+/// An escape is like `^&`, which is `&`. `None` when another variable makes
+/// it known only when it runs. That is any other variable (`%X%`, `%%f`,
+/// `!X!`), or one the line sets, or the PowerShell line that starts this
+/// cmd.
 pub(super) fn expand(text: &str, split: &Split) -> Option<String> {
     expand_variables(&unescape(text), split)
 }

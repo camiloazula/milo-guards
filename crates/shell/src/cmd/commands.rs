@@ -136,10 +136,14 @@ impl Walker<'_> {
         self.split.placing.spot_in(self.source, range, arg, whole)
     }
 
-    /// Keep the words of a command: its first word, `word`, as the program
-    /// of its first reading (the word is the program alone when the
-    /// reading leaves nothing of it as an argument), what that reading
-    /// leaves of it, and its arguments, `args` at `spans`.
+    /// Keep the words of a command.
+    ///
+    /// They are:
+    /// - its first word, `word`, as the program of its first reading. The
+    ///   word is the program alone when the reading leaves nothing of it as
+    ///   an argument.
+    /// - what that reading leaves of the word;
+    /// - its arguments, `args` at `spans`.
     pub(super) fn spots(
         &mut self,
         word: &[Node<'_>],
@@ -169,10 +173,11 @@ impl Walker<'_> {
         })
     }
 
-    /// The words of `unit`, made of the reading `recorded` was kept for and
-    /// `args`, the arguments after its word, made of `pieces`: in step with
-    /// its arguments when [`Self::unit`] only put the rest of the word in
-    /// front of them, or took a `start` title off.
+    /// The words of `unit`, from the reading `recorded` was kept for and `args`.
+    ///
+    /// `args` are the arguments after its word, made of `pieces`. The words
+    /// are in step with its arguments when [`Self::unit`] only put the rest
+    /// of the word in front of them, or took a `start` title off.
     pub(super) fn unit_words(
         &self,
         unit: &Unit,
@@ -197,12 +202,14 @@ impl Walker<'_> {
         }
     }
 
-    /// What a `call` that cmd may read before a `.`, `\` or `:` of its
-    /// word runs (`call.bat x`): the program the rest of the word names,
-    /// read with the character that ends the built-in's name (`.bat`, or
-    /// `\..\Windows\System32\shutdown.exe`, a path) and without it, as
-    /// `echo.` drops it (`bat`, or a built-in: `call.rd /s /q C:\x` runs
-    /// `rd`). `None` when the rest is not known or is that character alone.
+    /// What a `call` cmd may read before a `.`, `\` or `:` of its word runs.
+    ///
+    /// An example is `call.bat x`. It runs the program the rest of the word
+    /// names. That is read with the character that ends the built-in's name:
+    /// `.bat`, or `\..\Windows\System32\shutdown.exe`, a path. It is also
+    /// read without it, as `echo.` drops it: `bat`, or a built-in, so
+    /// `call.rd /s /q C:\x` runs `rd`. `None` when the rest is not known, or
+    /// is that character alone.
     pub(super) fn called(&self, reading: &Reading) -> Option<Vec<Reading>> {
         let (first, span) = reading.first.first()?;
         first.known()?;
@@ -215,14 +222,17 @@ impl Walker<'_> {
         Some(readings)
     }
 
-    /// Whether a `for` that cmd may read before a `.`, `\` or `:` of its
-    /// word (`for.exe`) is one it refuses: the word after the name, read
-    /// with the character that ends the name or without it, starts neither
-    /// a loop variable (`%`) nor an option (`/`), so cmd reports a syntax
-    /// error and runs nothing for it. The rest of the word must be one
-    /// piece the line shows whole: a word with a part only known when it
-    /// runs, or quoted or expanded apart (`for.;%i in (1) do …`), may start a
-    /// loop variable after the delimiters, and so keeps the built-in reading.
+    /// Whether cmd refuses a `for` read before a `.`, `\` or `:` of its word.
+    ///
+    /// An example is `for.exe`. The word after the name is read with the
+    /// character that ends the name, or without it. When it starts neither a
+    /// loop variable (`%`) nor an option (`/`), cmd reports a syntax error
+    /// and runs nothing for it.
+    ///
+    /// The rest of the word must be one piece the line shows whole. A word
+    /// may have a part only known when it runs, or be quoted or expanded
+    /// apart (`for.;%i in (1) do …`). Such a word may start a loop variable
+    /// after the delimiters, and so keeps the built-in reading.
     pub(super) fn bad_for(&self, reading: &Reading, args: &[Arg]) -> bool {
         let [(first, _)] = reading.first.as_slice() else {
             return false;
@@ -243,16 +253,19 @@ impl Walker<'_> {
         next.is_some_and(|next| !starts_loop(next)) && !starts_loop(first)
     }
 
-    /// The arguments of a program that splits its own command line, as
-    /// it reads them: cmd hands every program it starts, all but its own
-    /// built-in commands, the text after its name as written, carets outside
-    /// quotes and variables apart (`raw`), and the program splits it. A
-    /// program does so by the C runtime's rules, where `\"` is a quote and a
-    /// quote does not end a word (`bash -c "echo \"hi\"; rm -rf ~"` hands
-    /// bash `echo "hi"; rm -rf ~`), and so does a runner or a wrapper that
-    /// starts another (`uv run bash -c …`, `wsl …`, `git submodule foreach
-    /// …`). `start` hands the program it starts the same text, after a title
-    /// in quotes. `cmd` runs the text after `/c` as it is, quotes and all
+    /// The arguments of a program that splits its own command line, as it reads them.
+    ///
+    /// cmd hands every program it starts the text after its name as written.
+    /// That is all but its own built-in commands. The carets outside quotes
+    /// and the variables are put apart (`raw`). The program splits the text.
+    ///
+    /// A program splits it by the C runtime's rules, where `\"` is a quote
+    /// and a quote does not end a word. So `bash -c "echo \"hi\"; rm -rf ~"`
+    /// hands bash `echo "hi"; rm -rf ~`. So does a runner or a wrapper that
+    /// starts another: `uv run bash -c …`, `wsl …`, `git submodule foreach …`.
+    ///
+    /// `start` hands the program it starts the same text, after a title in
+    /// quotes. And `cmd` runs the text after `/c` as it is, quotes and all
     /// (`cmd /c bash -c "rm -rf ~"`), by its own rule for the quotes around
     /// it. A word with a variable that is only known when it runs is unknown.
     pub(super) fn own_split(&self, unit: &mut Unit, raw: &str) {

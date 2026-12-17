@@ -2,21 +2,28 @@
 //! reading of a zsh option the line turns on, which `autocd` shares.
 //!
 //! With the option on, zsh reads `#`, `##`, `^` and `~` in an unquoted word
-//! as parts of a pattern: `x#` is zero or more of `x`, `x##` one or more,
-//! `^x` anything but `x`, and `x~y` what `x` matches but `y` does not. So
-//! `rm -rf .gi#t` and `rm -rf .g^x` take `.git`, which the same words read as
-//! plain names do not. This module reads the units that turn the option on
-//! or off, or a zsh started with it; [`crate::unit::Split`] carries it to the
-//! units after, and the POSIX walker reads each word again under it (see
-//! [`reading`]). `autocd`, which runs a command that is one word naming a
-//! folder as a `cd` to it, is read on and off the same way (see
-//! [`AUTO_CD`]).
+//! as parts of a pattern:
+//! - `x#` is zero or more of `x`;
+//! - `x##` is one or more of `x`;
+//! - `^x` is anything but `x`;
+//! - `x~y` is what `x` matches but `y` does not.
+//!
+//! So `rm -rf .gi#t` and `rm -rf .g^x` take `.git`, which the same words read
+//! as plain names do not.
+//!
+//! This module reads the units that turn the option on or off, or a zsh
+//! started with it. [`crate::unit::Split`] carries it to the units after.
+//! The POSIX walker reads each word again under it (see [`reading`]).
+//! `autocd` runs a command that is one word naming a folder as a `cd` to
+//! it. It is read on and off the same way (see [`AUTO_CD`]).
 
 use crate::unit::Arg;
 
-/// A zsh option, read wherever the line may turn it on or off: its name, as
-/// zsh spells it with no underscores and in lower case, and the letter that
-/// stands for it among the flags of `set`, `setopt` and a zsh it starts.
+/// A zsh option, read wherever the line may turn it on or off.
+///
+/// It is its name, as zsh spells it with no underscores and in lower case.
+/// With it is the letter that stands for it among the flags of `set`,
+/// `setopt` and a zsh it starts.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ZshOption {
     name: &'static str,
@@ -63,15 +70,19 @@ fn lettered(option: ZshOption, flags: &str) -> bool {
     option.letter.is_some_and(|letter| flags.contains(letter))
 }
 
-/// What the builtin `key` does to the option when run with `args`:
-/// `Some(true)` turns it on, `Some(false)` off, `None` leaves it. `setopt`
-/// and `unsetopt` name it (`extendedglob`, `EXTENDED_GLOB`,
-/// `noextendedglob`) or give its letter (`setopt -J`), and `set` and
-/// `emulate` after `-o` or `+o`, or by its letter (`set -J`). On wins
-/// when a line names it both ways. A name only known when it runs, and a `-m` pattern, which
-/// may name it, count as on; so does `source` or `.`, whose file the guard
-/// cannot read. bash's `shopt -s` turns on the option of bash's that does
-/// the same (see [`shopt`]).
+/// What the builtin `key` does to the option when run with `args`.
+///
+/// `Some(true)` turns it on, `Some(false)` off, `None` leaves it. The
+/// builtins name it so:
+/// - `setopt` and `unsetopt` name it (`extendedglob`, `EXTENDED_GLOB`,
+///   `noextendedglob`) or give its letter (`setopt -J`);
+/// - `set` and `emulate` name it after `-o` or `+o`, or by its letter
+///   (`set -J`).
+///
+/// On wins when a line names it both ways. A name only known when it runs,
+/// and a `-m` pattern, which may name it, count as on. So does `source` or
+/// `.`, whose file the guard cannot read. Bash's `shopt -s` turns on the
+/// option of bash's that does the same (see [`shopt`]).
 pub(crate) fn change(option: ZshOption, key: &str, args: &[Arg]) -> Option<bool> {
     match key {
         "shopt" => shopt(option, args),
@@ -99,12 +110,16 @@ fn script_flags(args: &[Arg]) -> &[Arg] {
     &args[..end]
 }
 
-/// Whether an assignment to zsh's `options` table turns the option on:
-/// `options[extendedglob]=on`, where the key is the option's name in any
-/// case and with any underscores, or only known when it runs, and the value
-/// is not the one that turns it off; and `options=(…)` or `options+=(…)`
-/// that names it or holds a word only known when it runs. `name` is the
-/// assignment's name as written, `values` its value's words.
+/// Whether an assignment to zsh's `options` table turns the option on.
+///
+/// These turn it on:
+/// - `options[extendedglob]=on`, where the key is the option's name in any
+///   case and with any underscores, or only known when it runs. The value
+///   is not the one that turns it off.
+/// - `options=(…)` or `options+=(…)` that names it or holds a word only
+///   known when it runs.
+///
+/// `name` is the assignment's name as written, `values` its value's words.
 pub(crate) fn assigns(option: ZshOption, name: &str, values: &[Arg]) -> bool {
     if name == "options" {
         return values.iter().any(|value| {
@@ -313,10 +328,12 @@ fn elements(chars: &[(char, bool)]) -> Vec<(usize, usize)> {
     out
 }
 
-/// Where the bracket expression that opens at `open` closes: a `]` first in
-/// it (after a `!` or `^`) is a member, `[:alpha:]` inside it is one, and a
-/// `/` ends the part, so no bracket goes past one. `None` when nothing closes
-/// it, and the `[` is itself. `closes` is [`closes`] of `chars`.
+/// Where the bracket expression that opens at `open` closes.
+///
+/// A `]` first in it, after a `!` or `^`, is a member. So is `[:alpha:]`
+/// inside it. A `/` ends the part, so no bracket goes past one. `None` when
+/// nothing closes it, and the `[` is itself. `closes` is [`closes`] of
+/// `chars`.
 fn bracket_end(chars: &[(char, bool)], closes: &[Option<usize>], open: usize) -> Option<usize> {
     let mut at = open + 1;
     if matches!(chars.get(at), Some(('!' | '^', _))) {
@@ -359,20 +376,22 @@ fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
     closes
 }
 
-/// How zsh reads a word with `extendedglob` on, as a plain pattern that
-/// matches at least every name zsh's own does; `None` when the option changes
-/// nothing in it. `chars` are the word's characters, each with whether the
-/// shell reads it as written: a quoted or escaped one is itself.
+/// How zsh reads a word with `extendedglob` on, as a plain pattern.
+///
+/// The pattern matches at least every name zsh's own does. `None` when the
+/// option changes nothing in the word. Each of `chars`, the word's
+/// characters, comes with whether the shell reads it as written: a quoted or
+/// escaped one is itself.
 ///
 /// - `x~y` matches what `x` does and `y` does not: the word is read as `x`.
 ///   A `~` that starts the word is the home directory.
 /// - `x#` and `x##` are any number of `x`: read as `*`. When `x` is the dot
 ///   that starts a name (`.#git`), the pattern can match a hidden name and a
 ///   name that is not one, which no plain pattern does: [`Reading::Unknown`].
-///   A single `#` on a plain character that starts a name, or that only such
-///   ones come before, may leave them all out, and a dot after then starts
-///   the name: `x#.git` matches `.git` and `x.git`, so it reads as
-///   [`Reading::Either`], `.git` and `*.git`. A wildcard or a bracket that
+///   A single `#` may be on a plain character that starts a name, or that
+///   only such ones come before. It may leave them all out, and a dot after
+///   then starts the name. So `x#.git` matches `.git` and `x.git`, and reads
+///   as [`Reading::Either`], `.git` and `*.git`. A wildcard or a bracket that
 ///   starts a name never matches its dot, even repeated (`[x]#.git` is not
 ///   `.git`). A second such place in the word is [`Reading::Unknown`].
 /// - `^x` is any name but `x`, to the end of its part: read as `*`.

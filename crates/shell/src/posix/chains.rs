@@ -89,9 +89,9 @@ impl Walker<'_> {
     /// text each is written in: `x = y = 1` is `x`, `y` and `1`, however the
     /// parse nests it. Anything else is one operand.
     ///
-    /// A chain nests a level for each assignment, so one at the length limit
+    /// A chain nests a level for each assignment. So one at the length limit
     /// is thousands of levels deep, and the walk's depth limit does not bound
-    /// this: the chain is taken apart in a loop over a stack on the heap,
+    /// this. The chain is taken apart in a loop over a stack on the heap,
     /// never by recursing. The assignments of the chain go to `links`.
     pub(super) fn chain_operands<'t>(
         &self,
@@ -133,11 +133,11 @@ impl Walker<'_> {
     /// operand but the last is assigned to; the last is the value.
     ///
     /// A chain is read whole once, from the assignment the walk reaches
-    /// first, and each assignment in it is then what the whole chain is:
-    /// every operand one of them assigns to is one the chain does, so the
-    /// answer is never `false` where reading it alone gave `true`. Read again
-    /// from each, a chain at the length limit took time that grows with the
-    /// square of its length.
+    /// first. Each assignment in it is then what the whole chain is. Every
+    /// operand one of them assigns to is one the chain does. So the answer is
+    /// never `false` where reading it alone gave `true`. Read again from
+    /// each, a chain at the length limit took time that grows with the square
+    /// of its length.
     pub(super) fn assigns_in_chain(&mut self, node: Node<'_>) -> bool {
         if let Some(&found) = self.chained.get(&node.id()) {
             return found;
@@ -155,12 +155,13 @@ impl Walker<'_> {
         found
     }
 
-    /// Whether `node` holds a negated command anywhere (see [`negates`]),
-    /// with each list down its left side read once for the whole line: the
-    /// left side of a `||` in a chain is the whole chain before it, so read
+    /// Whether `node` holds a negated command anywhere (see [`negates`]).
+    ///
+    /// Each list down its left side is read once for the whole line. The
+    /// left side of a `||` in a chain is the whole chain before it. Read
     /// again at each `||`, `cd a || exit || …` at the length limit took a
-    /// quarter of a second. A list holds one when its left side does or
-    /// anything else in it does, so the answer is the one [`negates`] gives.
+    /// quarter of a second. A list holds one when its left side does, or
+    /// anything else in it does. So the answer is the one [`negates`] gives.
     pub(super) fn negates(&mut self, node: Node<'_>) -> bool {
         let mut spine = Vec::new();
         let mut at = node;

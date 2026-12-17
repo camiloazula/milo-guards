@@ -130,11 +130,12 @@ impl Walker<'_> {
         }
     }
 
-    /// `text`, an expression as the line writes it (quotes and expansions
-    /// and all), read as arithmetic: plain text is read as the code it holds
-    /// and the variables it names; one that expands reads the variables it
-    /// names, and the output of a substitution in it is only known when it
-    /// runs.
+    /// Read `text`, an expression as the line writes it, as arithmetic.
+    ///
+    /// The text has its quotes and expansions and all. Plain text is read as
+    /// the code it holds and the variables it names. Text that expands reads
+    /// the variables it names. The output of a substitution in it is only
+    /// known when it runs.
     pub(super) fn written_expression(&mut self, text: &str, site: &str) {
         if text.contains(['$', '`', '\'', '"', '\\']) {
             if text.contains("$(") || text.contains('`') {

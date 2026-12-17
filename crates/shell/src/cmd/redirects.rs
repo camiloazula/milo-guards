@@ -41,9 +41,10 @@ impl Walker<'_> {
 
     /// Whether the handle duplication `node` (`N<&M`, `N>&M`) makes the
     /// input, handle 0, a copy of another handle. cmd reads both operators
-    /// as a copy of handle `M` into handle `N`; `N` is 0 for `<&` and 1 for
-    /// `>&` when it is not written. `M` may be a variable (`0<&%h%`), read
-    /// as cmd expands it; one only known when it runs may be any handle.
+    /// as a copy of handle `M` into handle `N`. When `N` is not written, it
+    /// is 0 for `<&` and 1 for `>&`. The handle `M` may be a variable
+    /// (`0<&%h%`), read as cmd expands it. One only known when it runs may be
+    /// any handle.
     pub(super) fn duplicates_input(&self, node: Node<'_>) -> bool {
         let text = unit::text(&node, self.source);
         let Some((handle, rest)) = text.split_once('&') else {

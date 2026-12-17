@@ -13,14 +13,17 @@ use crate::source_text;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
-/// The node the grammar cut the word `node` is the first piece of: a word
-/// that holds an expansion and then, after more text, a variable's `$`
-/// followed by a name and more text is read as a concatenation that ends in
-/// that bare `$` and, as the next node that touches it, a word that starts
-/// with the variable's name. The shell reads them as one word. The word may
-/// be an argument, a command's name, the value of a variable the command sets
-/// or a redirect's file: the piece after the last two is the command's name,
-/// and after a name, the first argument.
+/// The second piece of a word the grammar cut, when `node` is its first.
+///
+/// The word holds an expansion, then more text, then a variable's `$`
+/// followed by a name and more text. The grammar reads it as a
+/// concatenation that ends in that bare `$`. The next node, which touches
+/// it, is a word that starts with the variable's name. The shell reads them
+/// as one word.
+///
+/// The word may be an argument, a command's name, the value of a variable
+/// the command sets, or a redirect's file. After the last two, the piece is
+/// the command's name. After a name, it is the first argument.
 pub(super) fn cut_after<'t>(node: Node<'t>, source: &str) -> Option<Node<'t>> {
     let node = match node.kind() {
         node_kinds::COMMAND_NAME => node.named_child(0)?,
@@ -154,18 +157,19 @@ pub(super) fn names_redirect(word: Node<'_>, source: &str) -> bool {
             .is_some_and(|rest| rest.starts_with(['<', '>']))
 }
 
-/// The lone `-` words the grammar drops before each redirect that starts with
-/// a digit (`python3 - 2>x foo` is the command `python3` and the redirect, the
-/// `-` in no node), by the node id of the redirect: where each is in the text,
-/// to be put back as a word of the command. `None` when other text that is in
-/// no node stands there, which the guard does not know. A redirect that does
-/// not start with a digit, or follows nothing but blanks, and a line
-/// continued, has no entry.
+/// The lone `-` words the grammar drops before each redirect that starts with a digit.
+///
+/// So `python3 - 2>x foo` is the command `python3` and the redirect, with
+/// the `-` in no node. Each entry is by the node id of the redirect. It says
+/// where the `-` is in the text, to be put back as a word of the command.
+/// `None` when other text that is in no node stands there, which the guard
+/// does not know. These have no entry: a redirect that does not start with
+/// a digit, one that follows nothing but blanks, and a line continued.
 ///
 /// The gap of a redirect is what lies between the end of the node before it
 /// (its previous sibling) and its start. One walk of the tree with a cursor
-/// finds all of them, keeping the end of the node last left at each level and
-/// scanning each gap once: asking each node for its previous sibling walks
+/// finds all of them. It keeps the end of the node last left at each level,
+/// and scans each gap once. Asking each node for its previous sibling walks
 /// from its parent, which a long line pays for at each redirect.
 pub(super) fn dropped_dashes(
     root: Node<'_>,
@@ -236,11 +240,15 @@ fn gap_dashes(from: usize, to: usize, source: &str) -> Option<Vec<Range<usize>>>
     Some(dashes)
 }
 
-/// The words the grammar took into `redirect` that the shell reads as
-/// arguments of the command (see [`Lost`]): after the first file of a file
-/// redirect, which the grammar reads each word after the operator as, and
-/// after the delimiter of a here-document on the line it starts (`rm <<EOF
-/// -rf ~`). None for any other redirect.
+/// The words the grammar took into `redirect` that the shell reads as arguments.
+///
+/// They are arguments of the command (see [`Lost`]). They are:
+/// - the words after the first file of a file redirect. The grammar reads
+///   each word after the operator as a file.
+/// - the words after the delimiter of a here-document, on the line it
+///   starts (`rm <<EOF -rf ~`).
+///
+/// None for any other redirect.
 pub(super) fn lost_in<'t>(redirect: Node<'t>, source: &str) -> Vec<Node<'t>> {
     let mut cursor = redirect.walk();
     match redirect.kind() {
@@ -300,10 +308,11 @@ pub(super) fn names_by_pattern(name: Node<'_>, source: &str) -> bool {
 }
 
 impl Walker<'_> {
-    /// Whether the command at `node`, with the words after the file of a
-    /// redirect (`lost`), holds a word the grammar cut apart (see
-    /// [`Self::cut_in`]): its own nodes, and the redirects of the statement it
-    /// is the body of, whose own text is not a gap.
+    /// Whether the command at `node` holds a word the grammar cut apart.
+    ///
+    /// See [`Self::cut_in`]. The command counts with the words after the
+    /// file of a redirect (`lost`). Its own nodes are read, and the redirects
+    /// of the statement it is the body of, whose own text is not a gap.
     pub(super) fn cut_apart(&self, node: Node<'_>, lost: &[Range<usize>]) -> bool {
         let mut cursor = node.walk();
         let mut ranges: Vec<Range<usize>> = node
@@ -372,11 +381,15 @@ impl Walker<'_> {
         self.cut_in(ranges)
     }
 
-    /// Whether `ranges`, the nodes of a command in the line, show that the
-    /// grammar cut a word in two: an escaped blank between two of them (it
-    /// drops the blank, and the comment a `#` after it makes), or a backslash
-    /// right after the end of one (a word is never over just before one). One
-    /// pass over the gaps, with no model of what is quoted. A line
+    /// Whether `ranges`, a command's nodes, show that the grammar cut a word in two.
+    ///
+    /// It shows in either of these:
+    /// - an escaped blank between two of them. The grammar drops the blank,
+    ///   and the comment a `#` after it makes.
+    /// - a backslash right after the end of one. A word is never over just
+    ///   before one.
+    ///
+    /// One pass over the gaps, with no model of what is quoted. A line
     /// continuation is no blank, and the line has none left to see.
     fn cut_in(&self, mut ranges: Vec<Range<usize>>) -> bool {
         ranges.sort_by_key(|range| range.start);
@@ -396,13 +409,14 @@ impl Walker<'_> {
         false
     }
 
-    /// The program of `command`, which the cut of a word left with none
-    /// (see [`cut_after`]), when a redirect on it holds words after its file
-    /// (see [`Lost`]): the first of them that is no assignment is the
-    /// program, taken out of them with `range` its place, and the rest are
-    /// its arguments. An assignment among them is not read as one: the line
-    /// is unknown. A program that is a pattern is only known when it runs.
-    /// `None` when there is no such word.
+    /// The program of `command`, which the cut of a word left with none.
+    ///
+    /// See [`cut_after`]. This is for when a redirect on it holds words after
+    /// its file (see [`Lost`]). The first of them that is no assignment is
+    /// the program. It is taken out of them, with `range` its place. The
+    /// rest are its arguments. An assignment among them is not read as one:
+    /// the line is unknown. A program that is a pattern is only known when
+    /// it runs. `None` when there is no such word.
     pub(super) fn lost_program(
         &mut self,
         command: Node<'_>,

@@ -68,11 +68,11 @@ fn ended_at(text: &str, ended: &str) -> Vec<crate::located::Edit> {
 fn read(split: &mut Split, text: &str, depth: usize) {
     let language = tree_sitter_batch::LANGUAGE.into();
     // cmd reads `^"` outside quotes as a quote character that opens no
-    // quoted text, and the grammar as a quote that does: `echo ^" & echo
-    // x & echo ^"` is three commands to cmd and one `echo` to the grammar.
-    // So the grammar is handed the text with each such quote written as a
-    // letter, the same length, and the words are read from the text as
-    // written, where the program gets its `"`.
+    // quoted text. The grammar reads it as a quote that does. So
+    // `echo ^" & echo x & echo ^"` is three commands to cmd and one `echo`
+    // to the grammar. The grammar is handed the text with each such quote
+    // written as a letter, the same length. The words are read from the
+    // text as written, where the program gets its `"`.
     let dynamic = !split.cmd.extensions_off;
     let phase = percent_expansion::read(text, &[], dynamic);
     let itself = match (dynamic, phase.extensions) {
@@ -112,11 +112,14 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     );
 }
 
-/// Say what a first phase read of the text leaves open: a `%…%` whose value
-/// is only known when the line runs may bring a quote or an operator in, or
-/// start the next pair elsewhere, so the quotes and operators the line reads
-/// are not the ones it shows; and a caret and a line break before another
-/// line break escape the second, which cmd may read as part of a word.
+/// Say what a first phase read of the text leaves open.
+///
+/// Two things are left open:
+/// - a `%…%` whose value is only known when the line runs. It may bring a
+///   quote or an operator in, or start the next pair elsewhere. So the
+///   quotes and operators the line reads are not the ones it shows.
+/// - a caret and a line break before another line break. They escape the
+///   second, which cmd may read as part of a word.
 fn phase_problems(split: &mut Split, phase: &percent_expansion::Phase) {
     if phase.uncertain {
         split.problem(
@@ -134,18 +137,24 @@ fn phase_problems(split: &mut Split, phase: &percent_expansion::Phase) {
     }
 }
 
-/// `text` with each `"` that a `^` escapes outside double quotes (`phase`,
-/// as [`percent_expansion::read`] read them) written as `x`: cmd takes that quote
-/// for a character and opens no quoted text with it, so the `&`, `|` and
-/// redirects after it still split the line. A `^^` is a caret, so the quote
-/// after it is a quote. A caret before a line break joins the next line and
-/// escapes its first character, so a quote there is a character too, and one
-/// before a variable that is nothing escapes the character after it. The
-/// line break a caret joins is written as a space, which the grammar reads
-/// as a statement that goes on (it ends one at a line break, and a word
-/// that ends in the caret before it); the words are read from the text as
-/// written, where cmd joins them (see [`touches`]), unless `join` is false,
-/// when the line breaks stay. Every byte stays where it was.
+/// `text` with each `"` that a `^` escapes outside double quotes written as `x`.
+///
+/// The double quotes are in `phase`, as [`percent_expansion::read`] read
+/// them. cmd takes such a quote for a character and opens no quoted text
+/// with it. So the `&`, `|` and redirects after it still split the line.
+///
+/// Some carets change this:
+/// - a `^^` is a caret, so the quote after it is a quote;
+/// - a caret before a line break joins the next line and escapes its first
+///   character, so a quote there is a character too;
+/// - a caret before a variable that is nothing escapes the character after
+///   it.
+///
+/// The line break a caret joins is written as a space. The grammar reads
+/// that as a statement that goes on. It would end one at a line break, and
+/// a word that ends in the caret before it. The words are read from the
+/// text as written, where cmd joins them (see [`touches`]). When `join` is
+/// false, the line breaks stay. Every byte stays where it was.
 fn escaped_quotes_as_letters(text: &str, phase: &percent_expansion::Phase, join: bool) -> String {
     let mut changed: Vec<(usize, char)> = phase
         .escaped
@@ -183,11 +192,12 @@ fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
     }
 }
 
-/// Whether the variables cmd defines itself (`CD`, `DATE`) are defined, as
-/// they are with command extensions on. The line does not say, so a line that
-/// reads another way where they are not (see [`Walker::read_other_ways`]) is
-/// read both ways, once each, from its top: the texts read again inside it
-/// are read as the line is read, and not both ways again each.
+/// Whether the variables cmd defines itself (`CD`, `DATE`) are defined.
+///
+/// They are with command extensions on. The line does not say. So a line
+/// that reads another way where they are not is read both ways, once each,
+/// from its top (see [`Walker::read_other_ways`]). The texts read again
+/// inside it are read as the line is read, not both ways again each.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Itself {
     /// Defined, and no other reading of the line is made.
@@ -451,13 +461,14 @@ impl Walker<'_> {
         self.open_loop(node);
     }
 
-    /// Note that the `for` loop `node` has been read as far as the grammar
-    /// takes it. cmd reads the whole rest of the statement after `do` as
-    /// its command, past `&`, `&&` and `||` (`for %%i in (1 2) do rd /s /q
-    /// build & cd ..` runs the `cd` on each pass), where the grammar ends it
-    /// at the first: the loop ends with the list it is the start of, or,
-    /// when the text is the rest of a longer statement (see
-    /// [`Self::tail`]), with that statement.
+    /// Note that the `for` loop `node` has been read as far as the grammar takes it.
+    ///
+    /// cmd reads the whole rest of the statement after `do` as its command,
+    /// past `&`, `&&` and `||`. So `for %%i in (1 2) do rd /s /q build & cd ..`
+    /// runs the `cd` on each pass. The grammar ends the command at the first
+    /// of them. So the loop ends with the list it is the start of. When the
+    /// text is the rest of a longer statement (see [`Self::tail`]), it ends
+    /// with that statement.
     fn open_loop(&mut self, node: Node<'_>) {
         let mut end = None;
         let mut at = node;
@@ -536,16 +547,21 @@ impl Walker<'_> {
         self.block_head = outer;
     }
 
-    /// A label, `:name`, or a `::` comment, which the grammar reads to the
-    /// end of the line. cmd skips it, but not always in a `( … )` block:
-    /// there it runs a line as a command when the line above ended with a
-    /// label it skipped (at the end of an `&` chain, in an `if`, `else` or
-    /// `for` body, or joined to that line by a `^`), and with it every
-    /// command joined to it. Any statement of a block but its first may be
-    /// such a line, so one that holds an `&`, `|`, `<` or `>` outside
-    /// quotes, a `%` (a variable may hold any of them), or ends in a `^`
-    /// that joins the next line to it, cannot be read. Elsewhere a label
-    /// judges nothing.
+    /// Read a label, `:name`, or a `::` comment, which the grammar reads to the line's end.
+    ///
+    /// cmd skips it, but not always in a `( … )` block. There it runs a line
+    /// as a command when the line above ended with a label it skipped. That
+    /// label may be at the end of an `&` chain, in an `if`, `else` or `for`
+    /// body, or joined to that line by a `^`. Every command joined to the
+    /// line runs with it.
+    ///
+    /// Any statement of a block but its first may be such a line. So such a
+    /// statement cannot be read when it:
+    /// - holds an `&`, `|`, `<` or `>` outside quotes;
+    /// - holds a `%`, since a variable may hold any of them;
+    /// - ends in a `^` that joins the next line to it.
+    ///
+    /// Elsewhere a label judges nothing.
     fn label(&mut self, node: Node<'_>) {
         if self.may_run(node) {
             self.split
@@ -553,13 +569,14 @@ impl Walker<'_> {
         }
     }
 
-    /// A label or a comment whose text a `^` and a line break join to the
-    /// next line (the grammar reads the break as a space, and the text to the
-    /// end of the next line): cmd skips it as one line when it joins them,
-    /// where it may run the next as a command when it does not, or when the
-    /// line is run in a block (see [`Self::label`]). How cmd reads it is not
-    /// known, so it is `unknown`, and the text after the break is read as
-    /// the command it may be.
+    /// Read a label or a comment that a `^` and a line break join to the next line.
+    ///
+    /// The grammar reads the break as a space, and the text to the end of the
+    /// next line. cmd skips it as one line when it joins them. It may run the
+    /// next line as a command when it does not join them, or when the line
+    /// is run in a block (see [`Self::label`]). How cmd reads it is not
+    /// known, so it is `unknown`. The text after the break is read as the
+    /// command it may be.
     fn joined_line(&mut self, node: Node<'_>, level: usize) {
         self.joined_after(node, unit::text(&node, self.source), level);
     }
@@ -580,11 +597,10 @@ impl Walker<'_> {
             None,
         );
         // A line that only a label, a comment or a `rem` holds finds nothing
-        // when it is read again, and the line after its own caret and line
-        // break is read from there: so, in a rest that is one line to cmd
-        // (see [`one_line`]), it is passed over, where reading the whole rest
-        // would read each line of a chain of them once for each line before
-        // it.
+        // when it is read again. The line after its own caret and line break
+        // is read from there. So in a rest that is one line to cmd (see
+        // [`one_line`]), it is passed over. Reading the whole rest would read
+        // each line of a chain of them once for each line before it.
         if one_line(rest) {
             let plain = !rest.contains(MORE_THAN_SKIPPED);
             while let Some((line, next)) = joined_split(rest) {
@@ -604,14 +620,19 @@ impl Walker<'_> {
         self.read_again(node, &reread, None, level);
     }
 
-    /// Whether `line`, the text between a line break a caret joins and the
-    /// caret that joins the next, is a line cmd skips whole, and that finds
-    /// nothing when it is read again as a command: a label, a `::` comment, or
-    /// `rem` and a space, a tab or the end, with no quote, `%`, `^`, operator,
-    /// parenthesis or `'VBS` marker in it, outside a `( … )` block (where cmd
-    /// may run the line after a label, see [`Self::label`]). A `rem.` is a
-    /// command to the grammar, which ends it at an operator, so it is one only
-    /// where no text after it holds one (`plain`).
+    /// Whether `line` is one cmd skips whole, finding nothing when read again.
+    ///
+    /// `line` is the text between a line break a caret joins and the caret
+    /// that joins the next. It is skipped when it is one of these:
+    /// - a label;
+    /// - a `::` comment;
+    /// - `rem` and a space, a tab or the end.
+    ///
+    /// It must hold no quote, `%`, `^`, operator, parenthesis or `'VBS`
+    /// marker. It must be outside a `( … )` block, where cmd may run the line
+    /// after a label (see [`Self::label`]). A `rem.` is a command to the
+    /// grammar, which ends it at an operator. So it is one only where no text
+    /// after it holds one (`plain`).
     fn skipped(&self, line: &str, plain: bool) -> bool {
         // The caret and the line break join the word the line ends with to
         // the next line's first word, unless it ends with white space.
@@ -645,23 +666,34 @@ impl Walker<'_> {
         self.blocks > 0 && !first && holds_more(unit::text(&node, self.source))
     }
 
-    /// A comment the grammar reads. The guard trusts only two kinds, both
-    /// of which cmd skips: the `rem` command spelled `rem` or `@rem`, in any
-    /// case, then a space, a tab or the end of the line, which skips the rest
-    /// of the line, `&` and `|` and all; and `::` at the start of a
-    /// statement, a label that never runs (but see [`Self::label`] for one
-    /// in a `( … )` block). cmd takes `rem` before other delimiters too; the
-    /// guard judges those as text cmd runs. The grammar reads more as a comment running to the end of the line, all
-    /// text cmd runs: `<#` and `%#…#%` (a redirect and a variable to cmd),
-    /// a `:` that `::` does not start, a `::` after a label in a `( … )`
-    /// block (cmd runs the line after a label there as a command), and any
-    /// line with `'VBS` after a space or a tab (a marker for files that are
-    /// also Visual Basic scripts; to cmd, one more argument). A line with
-    /// `'VBS` is read again with a caret before each `'VBS` outside quotes,
-    /// which cmd takes off, so the grammar reads the command it is (see
-    /// [`vbs_read`]); any other is unreadable. After `goto`'s label the
-    /// comment is words `goto` ignores, but cmd still ends the statement at
-    /// a `&`, `|` or redirect in them: such words cannot be read.
+    /// Read a comment the grammar reads.
+    ///
+    /// The guard trusts only two kinds, both of which cmd skips:
+    /// - the `rem` command spelled `rem` or `@rem`, in any case, then a
+    ///   space, a tab or the end of the line. It skips the rest of the line,
+    ///   `&` and `|` and all.
+    /// - `::` at the start of a statement, a label that never runs. But see
+    ///   [`Self::label`] for one in a `( … )` block.
+    ///
+    /// cmd takes `rem` before other delimiters too; the guard judges those as
+    /// text cmd runs.
+    ///
+    /// The grammar reads more as a comment running to the end of the line.
+    /// All of it is text cmd runs:
+    /// - `<#` and `%#…#%`, a redirect and a variable to cmd;
+    /// - a `:` that `::` does not start;
+    /// - a `::` after a label in a `( … )` block, since cmd runs the line
+    ///   after a label there as a command;
+    /// - any line with `'VBS` after a space or a tab. That is a marker for
+    ///   files that are also Visual Basic scripts; to cmd, one more argument.
+    ///
+    /// A line with `'VBS` is read again with a caret before each `'VBS`
+    /// outside quotes, which cmd takes off. So the grammar reads the command
+    /// it is (see [`vbs_read`]). Any other is unreadable.
+    ///
+    /// After `goto`'s label the comment is words `goto` ignores. But cmd
+    /// still ends the statement at a `&`, `|` or redirect in them. Such words
+    /// cannot be read.
     fn comment(&mut self, node: Node<'_>, level: usize) {
         let text = unit::text(&node, self.source);
         if node

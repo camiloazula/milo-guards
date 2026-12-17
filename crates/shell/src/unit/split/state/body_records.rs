@@ -27,9 +27,11 @@ impl Began {
     }
 }
 
-/// Where the walk was when a loop or a function body began: how much of
-/// the line it had read, how many `cd`s this shell had run, and the walk
-/// had read, and every folder the line may have been in.
+/// Where the walk was when a loop or a function body began.
+///
+/// It holds how much of the line the walk had read, and how many `cd`s this
+/// shell had run and the walk had read. It also holds every folder the line
+/// may have been in.
 #[derive(Debug)]
 pub(crate) struct BodyStart {
     pub(in crate::unit::split) units: usize,
@@ -50,9 +52,11 @@ pub(crate) struct BodyStart {
     pub(in crate::unit::split) variables: usize,
 }
 
-/// What the walk added while it read a loop or a function body that may
-/// run again from another folder: its units and its redirects' writes and
-/// reads, and the folders the walk knows it may run again from (see
+/// What the walk added while it read a body that may run again elsewhere.
+///
+/// The body is a loop or a function body that may run again from another
+/// folder. This holds its units and its redirects' writes and reads. It
+/// also holds the folders the walk knows it may run again from (see
 /// [`Unit::rerun`]).
 #[derive(Debug)]
 pub(crate) struct Body {
@@ -73,10 +77,11 @@ pub(crate) struct FunctionRun {
     pub(in crate::unit::split) name: String,
 }
 
-/// An action that runs later, in this shell, from wherever the line has
-/// moved to by then (a `trap`'s script, a PowerShell event's block): the
-/// units and writes it added, and how many `cd`s the line had read when it
-/// ended.
+/// An action that runs later in this shell, from wherever the line is by then.
+///
+/// Examples are a `trap`'s script and a PowerShell event's block. This
+/// holds the units and writes it added. It also holds how many `cd`s the
+/// line had read when it ended.
 #[derive(Debug)]
 pub(crate) struct Later {
     pub(in crate::unit::split) units: Range<usize>,
@@ -89,10 +94,11 @@ pub(crate) struct Later {
     /// Whether a subshell copies it (`ERR`, `DEBUG`, `RETURN`): then it also
     /// runs from where a subshell moved to, so any `cd` counts.
     pub(in crate::unit::split) inherited: bool,
-    /// The values the variables Ruby loads code through were given in the
-    /// action, and how many values the line had when it ended: the action
-    /// runs after the ones the line gives later, and a `DEBUG` trap's runs
-    /// before each command.
+    /// The values the action gave the variables Ruby loads code through.
+    ///
+    /// With them is how many values the line had when the action ended. The
+    /// action runs after the values the line gives later. A `DEBUG` trap's
+    /// action runs before each command.
     pub(in crate::unit::split) own: Vec<RubyValue>,
     pub(in crate::unit::split) after: usize,
 }

@@ -11,13 +11,17 @@ use crate::unit::Arg;
 use crate::{unit, Rule};
 
 impl Walker<'_> {
-    /// Whether a redirect of the statement `node` may fail, so that the shell
-    /// does not run its body. Only three kinds are relied on not to: a close
-    /// (`>&-`, `3<&-`), a here-document or a here-string, and a file redirect
-    /// to `/dev/null`. Any other file may not exist or not be one the line
-    /// may open, a copy of a descriptor (`>&2`, `3>&1`) may be of one that is
-    /// closed (the line does not say which it closed or opened), and a word
-    /// only known when it runs may be anything.
+    /// Whether a redirect of the statement `node` may fail, so the shell skips its body.
+    ///
+    /// Only three kinds are relied on not to fail:
+    /// - a close (`>&-`, `3<&-`);
+    /// - a here-document or a here-string;
+    /// - a file redirect to `/dev/null`.
+    ///
+    /// Any other file may not exist, or not be one the line may open. A copy
+    /// of a descriptor (`>&2`, `3>&1`) may be of one that is closed. The line
+    /// does not say which it closed or opened. A word only known when it runs
+    /// may be anything.
     pub(super) fn redirects_may_fail(&self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let mut fails = false;
@@ -97,11 +101,16 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `redirect`, written with a number the shell takes for a word
-    /// (`99999999999>x`, more than an `int` holds), or after text that is in
-    /// no node of the tree and is no lone `-` (see [`dropped_dashes`]), cannot
-    /// be read: the grammar reads such a number as the descriptor, though the
-    /// shell reads it as a word of the command. Neither is put back as a word,
+    /// Whether `redirect` cannot be read, because of a number or text before it.
+    ///
+    /// Either of these makes it so:
+    /// - a number the shell takes for a word (`99999999999>x`, more than an
+    ///   `int` holds);
+    /// - text before it that is in no node of the tree and is no lone `-`
+    ///   (see [`dropped_dashes`]).
+    ///
+    /// The grammar reads such a number as the descriptor, though the shell
+    /// reads it as a word of the command. Neither is put back as a word, and
     /// the line is unreadable.
     pub(super) fn unreadable_number(&self, redirect: Node<'_>) -> bool {
         redirect
@@ -110,10 +119,12 @@ impl Walker<'_> {
             || self.dashes(redirect).is_none()
     }
 
-    /// A redirect that cannot be read (see [`Walker::unreadable_number`]), and words
-    /// after the file of `redirect` that are no command's arguments (see
-    /// [`Lost`]): the shell refuses the line (`{ ls; } > out rm -rf ~`), or
-    /// reads it in a way the grammar does not show, so they cannot be read.
+    /// Note a redirect, or words after its file, that cannot be read.
+    ///
+    /// The redirect is one [`Walker::unreadable_number`] refuses. The words
+    /// are those after the file of `redirect` that are no command's arguments
+    /// (see [`Lost`]). The shell refuses such a line (`{ ls; } > out rm -rf ~`),
+    /// or reads it in a way the grammar does not show. So they cannot be read.
     pub(super) fn lost_unread(&mut self, redirect: Node<'_>) {
         if self.unreadable_number(redirect) {
             self.split.problem(
@@ -138,10 +149,14 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `node` is an `if` that surely runs its one body: its condition
-    /// is the command `true` or `:` alone, no `elif` or `else` follows, no
-    /// function of that name is defined to stand in for it, and no alias,
-    /// `enable` or `disable` may have changed what the name stands for.
+    /// Whether `node` is an `if` that surely runs its one body.
+    ///
+    /// It does when all of these hold:
+    /// - its condition is the command `true` or `:` alone;
+    /// - no `elif` or `else` follows;
+    /// - no function of that name is defined to stand in for it;
+    /// - no alias, `enable` or `disable` may have changed what the name stands
+    ///   for.
     pub(super) fn always_taken(&self, node: Node<'_>) -> bool {
         if node.kind() != node_kinds::IF_STATEMENT {
             return false;

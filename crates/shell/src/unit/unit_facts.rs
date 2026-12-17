@@ -37,20 +37,22 @@ pub(crate) struct ReadAs {
 /// What shape the unit's program word has.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Form {
-    /// Whether its program is the program `time` and not the shell's word of
-    /// that name, which steps over assignments: written as a path, or quoted
-    /// or escaped (`/usr/bin/time`, `'time'`, `\time`), or read by a shell
-    /// that has no such word (dash). Its first word is the program to run,
-    /// whatever it looks like.
+    /// Whether its program is the program `time`, not the shell's word `time`.
+    ///
+    /// The shell's word steps over assignments. The program is meant when
+    /// the word is written as a path, quoted or escaped (`/usr/bin/time`,
+    /// `'time'`, `\time`). It is meant too when the shell has no such word
+    /// (dash). Its first word is the program to run, whatever it looks like.
     pub(crate) plain_time: bool,
     /// Whether it is `exec` with no command to run, only options (`exec`,
     /// `exec -a name`, `exec --`, `exec -c -l`): its redirects are the
     /// shell's own for the rest of the line. Set once, when the unit is
     /// added, so asking is no read of its arguments.
     pub(crate) bare_exec: bool,
-    /// Whether PowerShell's call operator or dot-sourcing runs it (`& x`,
-    /// `. x`): a name that is a path is run whatever it is called, a script
-    /// when it has no extension, where a bare path alone is run as the
+    /// Whether PowerShell's call operator or dot-sourcing runs it (`& x`, `. x`).
+    ///
+    /// Then a name that is a path is run whatever it is called, and as a
+    /// script when it has no extension. A bare path alone is run as the
     /// program it names.
     pub(crate) called: bool,
 }
@@ -61,14 +63,16 @@ pub(crate) struct Acts {
     /// Whether the script it runs is a download (`Invoke-Expression` given
     /// `(iwr url)`), which only runs when it does.
     pub(crate) downloaded: bool,
-    /// Whether it may move a PowerShell session to a place the guard cannot
-    /// follow: a script block or a script run by a name only known when it
-    /// runs (`& $b`, `. $b`) may hold a `cd`, and the session has one
-    /// location, whatever scope the block runs in.
+    /// Whether it may move a PowerShell session to a place the guard cannot follow.
+    ///
+    /// A script block or a script run by a name only known when it runs
+    /// (`& $b`, `. $b`) may hold a `cd`. The session has one location,
+    /// whatever scope the block runs in.
     pub(crate) relocates: bool,
-    /// Whether it is run for each file a `find` that follows the places it
-    /// searches finds (`find -L data -exec rm -rf {} +`): a link among them
-    /// is gone through, so a program that acts on a link it is given acts
-    /// on what the link points to.
+    /// Whether it is run for each file a `find` that follows links finds.
+    ///
+    /// An example is `find -L data -exec rm -rf {} +`. A link among the
+    /// places it searches is gone through. So a program that acts on a link
+    /// it is given acts on what the link points to.
     pub(crate) followed: bool,
 }

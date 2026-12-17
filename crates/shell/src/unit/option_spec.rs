@@ -3,11 +3,15 @@
 //!
 //! Every question about options goes through it: whether a flag is given,
 //! the values of an option, where the first operand is, and what the
-//! operands are. A word only known when it runs may be an option or an
-//! operand, so [`OptionArgs`] keeps it apart: [`OptionArgs::unknown_words`]
-//! lists it, and [`OptionArgs::values`] reads an option attached to it as
-//! an unknown value. [`OptionArgs::flag`] and [`OptionArgs::last_value`] do
-//! not read it, so a caller that needs "certainly absent" asks for it.
+//! operands are.
+//!
+//! A word only known when it runs may be an option or an operand, so
+//! [`OptionArgs`] keeps it apart:
+//! - [`OptionArgs::unknown_words`] lists it;
+//! - [`OptionArgs::values`] reads an option attached to it as an unknown
+//!   value;
+//! - [`OptionArgs::flag`] and [`OptionArgs::last_value`] do not read it. So
+//!   a caller that needs "certainly absent" asks for it.
 
 use super::args::{long_named, unknown_attached, unknown_joined};
 use super::Arg;
@@ -476,14 +480,18 @@ pub(crate) fn has_flag(args: &[Arg], short: Option<char>, long: Option<&str>) ->
     OptionArgs::read(args, OptionSpec::new()).flag(short, long)
 }
 
-/// The values a POSIX-style option is given, in order: `--long value` and
-/// `--long=value` for each of `long`, and each of `short` alone (`-K f`),
-/// with its value attached (`-Kf`) or at the end of a cluster of flags
-/// (`-sK f`, `-sSKf`). `valued` holds the letters of the program that take
-/// a value, so a cluster is read to its first one: a letter after it is
-/// that option's value. Options end at `--`. A value attached to a word only
-/// known when it runs (`--long=$X`, `-K$X`) is that word's text after the
-/// option, only known when it runs too.
+/// The values a POSIX-style option is given, in order.
+///
+/// It reads:
+/// - `--long value` and `--long=value` for each of `long`;
+/// - each of `short` alone (`-K f`), with its value attached (`-Kf`), or at
+///   the end of a cluster of flags (`-sK f`, `-sSKf`).
+///
+/// `valued` holds the letters of the program that take a value. So a
+/// cluster is read to its first one, and a letter after it is that option's
+/// value. Options end at `--`. A value attached to a word only known when
+/// it runs (`--long=$X`, `-K$X`) is that word's text after the option. It
+/// is only known when it runs too.
 pub(crate) fn option_values(args: &[Arg], short: &str, long: &[&str], valued: &str) -> Vec<Arg> {
     let spec = OptionSpec::new()
         .shorts(short)

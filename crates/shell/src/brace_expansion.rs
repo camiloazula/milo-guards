@@ -1,22 +1,31 @@
-//! Brace expansion: the words a POSIX shell (bash, zsh and ksh) makes of a
-//! word with a brace list or a sequence in it before it runs the program: a
-//! list among a program's arguments can make an option and its value out of
-//! one word.
+//! Brace expansion: the words a POSIX shell makes of a word with a brace list.
 //!
-//! The walk of a line reads each argument of a command with it twice when it
-//! has a list: as the line writes it (what the rules of a path operand have
-//! always read, with [`braces`] and [`spelled_out`]), and as the words the
-//! shell makes of it ([`spell`]), and every finding of either is the line's:
-//! dash and ash expand nothing, so the line as written is a reading too.
-//! PowerShell and cmd expand no braces, and are read as written only.
+//! The shells are bash, zsh and ksh, and the word holds a brace list or a
+//! sequence. The shell makes the words before it runs the program. A list
+//! among a program's arguments can make an option and its value out of one
+//! word.
 //!
-//! A word is spelled out within bounds: at most [`MAX_LISTS`] lists in it,
-//! [`MAX_BRACES`] words made of it, as many words as a command of its length
-//! can hold, and [`MAX_SPELLED`] bytes for the line. Past one, a word is read
-//! as each element of each of its lists alone, with every other list a `*`
-//! and nothing ([`approximate`]), which takes no room; and a word too long
-//! for that, with too many lists, or in a form the guard does not model, is
-//! one only known when it runs, which the walk says in a finding of its own.
+//! The walk of a line reads each argument of a command twice when it has a
+//! list:
+//! - as the line writes it, with [`braces`] and [`spelled_out`]. That is
+//!   what the rules of a path operand have always read.
+//! - as the words the shell makes of it ([`spell`]).
+//!
+//! Every finding of either is the line's. Dash and ash expand nothing, so the
+//! line as written is a reading too. PowerShell and cmd expand no braces,
+//! and are read as written only.
+//!
+//! A word is spelled out within these bounds:
+//! - at most [`MAX_LISTS`] lists in it;
+//! - at most [`MAX_BRACES`] words made of it;
+//! - as many words as a command of its length can hold;
+//! - [`MAX_SPELLED`] bytes for the line.
+//!
+//! Past one, a word is read as each element of each of its lists alone,
+//! with every other list a `*` and nothing ([`approximate`]). That takes no
+//! room. A word too long for that, with too many lists, or in a form the
+//! guard does not model, is one only known when it runs. The walk says so
+//! in a finding of its own.
 
 use crate::unit::{Arg, Split};
 
@@ -57,9 +66,10 @@ pub(crate) enum Spelled {
     Plain,
     /// The words it makes, in order, empty ones that were bare left out.
     Words(Vec<Made>),
-    /// Each element of each of its lists alone, with the other lists any and
-    /// nothing, not the words it makes: their order and the pairing of the
-    /// words are lost, so the word is also one the guard does not spell out.
+    /// Each element of each of its lists alone, not the words it makes.
+    ///
+    /// The other lists are any and nothing. The order and the pairing of the
+    /// words are lost. So the word is also one the guard does not spell out.
     Alone(Vec<Made>),
     /// A word that does have a list or a sequence, and cannot be read: too
     /// long to read one element at a time, or in a form the guard does not
@@ -274,12 +284,16 @@ fn known_variable(name: &str, split: &Split) -> Option<&'static str> {
     (!split.variables.reassigned(name)).then_some(value)
 }
 
-/// Read `source` as the shell reads a word: quotes and escapes taken off as it
-/// takes them, an ANSI-C string and the places a few variables name as their
-/// values, and any other expansion left as written, not bare, with the word
-/// marked. With `spelling`, an expansion is one [`HOLE`] and an empty quoted
-/// word is an [`EMPTY`], for a word that is read as its words; without, the
-/// word is read as a path operand reads it. `None` for a string that does not
+/// Read `source` as the shell reads a word.
+///
+/// It reads:
+/// - quotes and escapes, taken off as the shell takes them;
+/// - an ANSI-C string, and the places a few variables name, as their values;
+/// - any other expansion, left as written, not bare, with the word marked.
+///
+/// With `spelling`, an expansion is one [`HOLE`] and an empty quoted word is
+/// an [`EMPTY`], for a word that is read as its words. Without it, the word
+/// is read as a path operand reads it. `None` for a string that does not
 /// close.
 fn scan(source: &str, split: &Split, spelling: bool) -> Option<Scanned> {
     // Each character, and whether it is bare.
@@ -405,10 +419,11 @@ fn skip_expansion(
     }
 }
 
-/// Take the group `iter` is at, which starts with `open`, up to its `close`
-/// (groups of the same two characters inside it, quoted text and escapes
-/// are read as they stand) into `chars`, none of it bare; all that is left
-/// if it does not close.
+/// Take the group `iter` is at, from `open` up to its `close`, into `chars`.
+///
+/// Groups of the same two characters inside it, quoted text and escapes are
+/// read as they stand. None of it is bare. All that is left is taken if it
+/// does not close.
 fn skip_balanced(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
     chars: &mut Vec<(char, bool)>,
@@ -441,12 +456,14 @@ fn skip_balanced(
     }
 }
 
-/// The words a POSIX word as written stands for, when it has a brace list or
-/// an ANSI-C string (`$'\x2f'etc`) in it: `~/.ssh/{id_rsa,x}` is `~/.ssh/id_rsa`
-/// and `~/.ssh/x`. Quotes and backslashes are taken off as the shell takes
-/// them; a brace that is quoted, escaped, or has no comma in it (`{a}`,
-/// `{1..3}`) is text. `None` when the word has neither or holds an expansion
-/// (`$x`, `` `cmd` ``); see [`spelled_out`] for a list that is too big.
+/// The words a POSIX word as written stands for, with a brace list or ANSI-C string.
+///
+/// An ANSI-C string is one like `$'\x2f'etc`. So `~/.ssh/{id_rsa,x}` is
+/// `~/.ssh/id_rsa` and `~/.ssh/x`. Quotes and backslashes are taken off as
+/// the shell takes them. A brace that is quoted, escaped, or has no comma in
+/// it (`{a}`, `{1..3}`) is text. `None` when the word has neither, or holds
+/// an expansion (`$x`, `` `cmd` ``). See [`spelled_out`] for a list that is
+/// too big.
 ///
 /// An ANSI-C string is a value known when the line is read, so it is read; a
 /// `~` it makes is a plain character, not the home directory.
@@ -456,9 +473,9 @@ pub(crate) fn braces(source: &str, split: &Split) -> Option<Vec<Arg>> {
         return None;
     }
     // The shell expands a `~` only when it starts the word and nothing of
-    // its prefix, the text up to the first slash it reads as one, is quoted
-    // or escaped: otherwise it is a plain character, a name in the folder
-    // the line is in.
+    // its prefix is quoted or escaped. The prefix is the text up to the
+    // first slash it reads as one. Otherwise the `~` is a plain character, a
+    // name in the folder the line is in.
     let chars = &mut scanned.chars;
     if chars.first() == Some(&('~', true)) {
         let prefix = chars
@@ -507,12 +524,13 @@ pub(crate) fn ansi_text(source: &str) -> Option<String> {
     iter.next().is_none().then(|| decoded.into_iter().collect())
 }
 
-/// The text an argument written as one ANSI-C word (`$'print(1)\\nx'`) hands
-/// the program it is given to, the code or script it runs: the reader keeps
-/// such a word as only known when it runs, since a `~` it makes is no home
-/// directory, but code and a script have no such reading, so they are read as
-/// the text the word is. `None` for any other argument, and for a word only
-/// partly ANSI-C (`$'a'"$b"`). Only bash and zsh read `$'…'` so (see
+/// The code or script text an argument written as one ANSI-C word hands its program.
+///
+/// An example is `$'print(1)\\nx'`. The reader keeps such a word as only
+/// known when it runs, since a `~` it makes is no home directory. But code
+/// and a script have no such reading. So they are read as the text the word
+/// is. `None` for any other argument, and for a word only partly ANSI-C
+/// (`$'a'"$b"`). Only bash and zsh read `$'…'` so (see
 /// `ReadingShell::ansi_c_words`).
 pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
     match arg {
@@ -605,12 +623,13 @@ fn ansi_c(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<Vec<cha
     }
 }
 
-/// The words the brace lists in `chars` stand for; `None` when there is no
-/// list. A word with more lists than [`MAX_LISTS`] in it, or that stands for
-/// more than [`MAX_BRACES`] words, is not spelled out, since it would make as
-/// many words as the product of the lists' sizes and be read once for each:
-/// it stands for the folder before its first list, where it ends in one
-/// (`~/.ssh/{a,b}{a,b}…` lands in `~/.ssh/`).
+/// The words the brace lists in `chars` stand for; `None` when there is no list.
+///
+/// Some words are not spelled out: one with more lists than [`MAX_LISTS`],
+/// or one that stands for more than [`MAX_BRACES`] words. It would make as
+/// many words as the product of the lists' sizes, and be read once for each.
+/// Such a word stands for the folder before its first list, where it ends in
+/// one (`~/.ssh/{a,b}{a,b}…` lands in `~/.ssh/`).
 pub(crate) fn spelled_out(chars: &[(char, bool)]) -> Option<Vec<String>> {
     let lists = chars.iter().filter(|(c, bare)| *bare && *c == '{').count();
     if lists == 0 {
@@ -731,11 +750,12 @@ fn expand(
     Some(())
 }
 
-/// What the words of `chars` are, past what can be spelled out, as far as an
-/// option or a path in one can be told: each element of each list or
-/// sequence of it alone, with every other list a `*` (a sequence of more
-/// than [`MAX_BRACES`] numbers is a `*` itself). `None` for more than
-/// `most` words.
+/// What the words of `chars` are, past what can be spelled out.
+///
+/// It goes as far as an option or a path in one can be told. Each element
+/// of each list or sequence is alone, with every other list a `*`. A
+/// sequence of more than [`MAX_BRACES`] numbers is a `*` itself. `None` for
+/// more than `most` words.
 fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
     // The lists of the word that are not in another, and where.
     let mut groups = Vec::new();

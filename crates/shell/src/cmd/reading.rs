@@ -53,15 +53,19 @@ impl Walker<'_> {
     /// How cmd reads a command's name, `raw`, which is at `start` in the
     /// source.
     ///
-    /// A name in quotes is a program's path. Otherwise cmd looks for one
-    /// of its built-in commands at the start of the name, with the carets
-    /// taken off (`r^d` is `rd`): the whole name, or the part before the
-    /// first `+`, `/`, `[`, `]` or `(` (`rd/s`, `echo(x`), or the part
-    /// before the first `.`, `\` or `:` (`echo.x`, `cd..`, `cd\x`). The
-    /// rest of the name is the built-in's first argument; `echo` drops the
-    /// one character after its name. In the last case cmd runs the file the
-    /// name names instead when there is one, which only the disk can say: a
-    /// name that names a program (`dir.bat`,
+    /// A name in quotes is a program's path. Otherwise cmd looks for one of
+    /// its built-in commands at the start of the name, with the carets taken
+    /// off (`r^d` is `rd`). It looks at:
+    /// - the whole name;
+    /// - the part before the first `+`, `/`, `[`, `]` or `(` (`rd/s`,
+    ///   `echo(x`);
+    /// - the part before the first `.`, `\` or `:` (`echo.x`, `cd..`,
+    ///   `cd\x`).
+    ///
+    /// The rest of the name is the built-in's first argument; `echo` drops
+    /// the one character after its name. In the last case cmd runs the file
+    /// the name names instead when there is one, which only the disk can say.
+    /// So a name that names a program (`dir.bat`,
     /// `echo\..\..\Windows\System32\shutdown.exe`) is read both ways. A name
     /// that starts with no built-in is the path of a program (see
     /// [`Self::path`]).

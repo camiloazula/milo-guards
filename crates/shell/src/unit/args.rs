@@ -7,12 +7,14 @@ use super::option_spec::{has_flag, OptionArgs, OptionSpec};
 use super::Arg;
 use crate::Shell;
 
-/// The text of a word only known when it runs that a program reads its
-/// options from: a template's text, which has no quotes, and a word's source
-/// as written (PowerShell's and cmd's `"--pre=$X"`), less the quote that
-/// opened it, as the program gets it: the quotes that close and open again
-/// (`"--out"put=%X%`) and the backtick PowerShell escapes a letter with
-/// (``--out`put=$env:X``) are no part of it.
+/// The text a program reads its options from, for a word only known when it runs.
+///
+/// For a template it is the template's text, which has no quotes. For any
+/// other word it is the source as written (PowerShell's and cmd's
+/// `"--pre=$X"`), as the program gets it. These are no part of it:
+/// - the quote that opened the word;
+/// - the quotes that close and open again (`"--out"put=%X%`);
+/// - the backtick PowerShell escapes a letter with (``--out`put=$env:X``).
 fn unknown_text(arg: &Arg) -> Option<Cow<'_, str>> {
     match arg {
         Arg::Unknown(text) => {
@@ -41,17 +43,20 @@ fn unknown_text(arg: &Arg) -> Option<Cow<'_, str>> {
     }
 }
 
-/// Whether the backtick before `next` in PowerShell is only that letter:
-/// any letter but the ones a backtick makes another character of in a string
-/// in double quotes (`` `n ``, `` `t ``, `` `e ``), which a program that
-/// reads the word gets as that character.
+/// Whether the backtick before `next` in PowerShell is only that letter.
+///
+/// It is for any letter but the ones a backtick makes another character of
+/// in a string in double quotes (`` `n ``, `` `t ``, `` `e ``). A program
+/// that reads the word gets those as that other character.
 fn escapes_letter(next: Option<char>) -> bool {
     next.is_some_and(|c| c.is_ascii_alphabetic() && !"abefnrtuv".contains(c))
 }
 
-/// Whether a word only known when it runs starts as an option, a dash and a
-/// letter or a digit (`-F$X`, `"-o$X"`, `-4F$X`, as OpenSSH has `-4` and `-6`):
-/// the program reads it as one, with the value attached to it.
+/// Whether a word only known when it runs starts as an option.
+///
+/// An option starts with a dash and a letter or a digit (`-F$X`, `"-o$X"`,
+/// `-4F$X`, as OpenSSH has `-4` and `-6`). The program reads such a word as
+/// that option, with the value attached to it.
 pub(crate) fn starts_as_option(arg: &Arg) -> bool {
     unknown_text(arg)
         .and_then(|text| {
@@ -61,11 +66,15 @@ pub(crate) fn starts_as_option(arg: &Arg) -> bool {
         .unwrap_or(false)
 }
 
-/// What a word only known when it runs holds after its first `before` bytes
-/// of text, as written: the quotes the word is written with and the
-/// backslashes that escape in it do not count as text, a quote that closes
-/// right there is left out, and so is the quote that opened the whole word
-/// (`"--pre=$X"` and `'-x'$X` have the value `$X`; `-x"$X"` has `"$X"`).
+/// What a word only known when it runs holds after its first `before` bytes of text.
+///
+/// The answer is as written, with these rules:
+/// - the quotes the word is written with, and the backslashes that escape
+///   in it, do not count as text;
+/// - a quote that closes right there is left out;
+/// - so is the quote that opened the whole word.
+///
+/// So `"--pre=$X"` and `'-x'$X` have the value `$X`, and `-x"$X"` has `"$X"`.
 pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
     let source = arg.text();
     let mut open: Option<char> = None;
@@ -139,12 +148,16 @@ pub(crate) fn unknown_attached(
     None
 }
 
-/// The operands of a POSIX-style program as [`operands`] reads them, but
-/// with its options as `getopt` does: `short` holds the letters that take a
-/// value, which is the rest of the word or the next one when the letter ends
-/// it (`-db 100 f`, `-sf p f`), `valued` the names of the long options that
-/// do, as their own word or after `=`; a long option is read by any prefix of
-/// its name that no other of `all` starts with, as GNU programs read it.
+/// The operands of a POSIX-style program, with its options read as `getopt` does.
+///
+/// It is as [`operands`] reads them, but:
+/// - `short` holds the letters that take a value. The value is the rest of
+///   the word, or the next word when the letter ends it (`-db 100 f`,
+///   `-sf p f`).
+/// - `valued` holds the names of the long options that take a value, as
+///   their own word or after `=`.
+/// - a long option is read by any prefix of its name that no other of `all`
+///   starts with, as GNU programs read it.
 pub(crate) fn operands_clustered<'a>(
     args: &'a [Arg],
     short: &str,
@@ -171,17 +184,24 @@ pub(crate) fn long_named<'a>(name: &str, all: &[&'a str]) -> Option<&'a str> {
     starts.next().is_none().then_some(*first)
 }
 
-/// Whether `arg`, a value only known when it runs, may be several words when
-/// it does, any of which may be an option or another operand: in a POSIX
-/// shell an expansion outside quotes (`$f`, `x$f`, `$(…)`, a backtick), which
-/// the shell splits, and a quoted one that is a list (`"$@"`, `"${a[@]}"`,
-/// `"${!p@}"`); in PowerShell a variable (not `$env:`), a splat (`@a`) or a
-/// subexpression, which hand a program each item of an array as its own
-/// argument; in cmd a `%X%` or `!X!`, quoted or not, which is put in as
-/// text before the program splits its own command line, so a value that
-/// holds a `"` ends the quotes around it; and what a pipeline hands a
-/// program (`xargs`). A quoted expansion in a POSIX shell or PowerShell is
-/// one word (`"$f"`, `"$(…)"`), and so is a known value.
+/// Whether `arg`, a value only known when it runs, may be several words when it does.
+///
+/// Any of those words may be an option or another operand. A value may
+/// split when it is:
+/// - in a POSIX shell, an expansion outside quotes (`$f`, `x$f`, `$(…)`, a
+///   backtick), which the shell splits;
+/// - in a POSIX shell, a quoted expansion that is a list (`"$@"`,
+///   `"${a[@]}"`, `"${!p@}"`);
+/// - in PowerShell, a variable (not `$env:`), a splat (`@a`) or a
+///   subexpression. These hand a program each item of an array as its own
+///   argument.
+/// - in cmd, a `%X%` or `!X!`, quoted or not. It is put in as text before
+///   the program splits its own command line. So a value that holds a `"`
+///   ends the quotes around it.
+/// - what a pipeline hands a program (`xargs`).
+///
+/// A quoted expansion in a POSIX shell or PowerShell is one word (`"$f"`,
+/// `"$(…)"`), and so is a known value.
 pub(crate) fn may_split(arg: &Arg, shell: Shell) -> bool {
     let text = match arg {
         Arg::Known(_) | Arg::Null => return false,
@@ -233,17 +253,25 @@ fn unquoted_expansion(text: &str) -> bool {
     false
 }
 
-/// The text an argument only known when it runs is sure to start with,
-/// when that makes it an option, one word though it is: its text up to the
-/// first expansion, quotes taken off, when that starts with `-` (or `/`, a
-/// switch, in cmd): `"-$F"`, `-"$F"`, `"--remove-$X"`. In a POSIX shell
-/// also the start of the value a default or an alternate writes out, which
-/// is what the word is when the variable is unset or empty (`"${X:---force}"`,
-/// `"${X:+--force}"`), and the text of an ANSI-C or locale quote, which the
-/// reader keeps as only known when it runs (`$'--force'`, `$"-f"`); an
-/// escape that starts an ANSI-C quote may be any character, a `-` among
-/// them, and gives the empty start: any option. `None` when the word starts
-/// with what an expansion holds (`"$F"`): a rule takes that as a value.
+/// The start of an unknown argument, when that start makes it an option.
+///
+/// The argument is only known when it runs, and is one word. Its start is
+/// its text up to the first expansion, quotes taken off. It counts when it
+/// starts with `-`, or with `/` (a switch) in cmd: `"-$F"`, `-"$F"`,
+/// `"--remove-$X"`.
+///
+/// In a POSIX shell the start also takes in:
+/// - the start of the value a default or an alternate writes out. That is
+///   what the word is when the variable is unset or empty
+///   (`"${X:---force}"`, `"${X:+--force}"`).
+/// - the text of an ANSI-C or locale quote, which the reader keeps as only
+///   known when it runs (`$'--force'`, `$"-f"`).
+///
+/// An escape that starts an ANSI-C quote may be any character, a `-` among
+/// them. So it gives the empty start: any option.
+///
+/// `None` when the word starts with what an expansion holds (`"$F"`). A rule
+/// takes that as a value.
 pub(crate) fn option_start(arg: &Arg, shell: Shell) -> Option<String> {
     let start = unknown_start(arg, shell)?;
     let dashes: &[char] = if shell == Shell::Cmd {
@@ -270,11 +298,12 @@ pub(crate) fn unknown_start(arg: &Arg, shell: Shell) -> Option<String> {
     }
 }
 
-/// The text of a word only known when it runs that is an option, as it is
-/// written: what starts with a dash, or what is all in one pair of double
-/// quotes and starts with one inside them (`"--env=$X"`), quotes left in
-/// the rest. `None` for any other. Whether the word may be several is for
-/// [`may_split`] to say.
+/// The text of a word only known when it runs that is an option, as written.
+///
+/// It is an option when it starts with a dash. It is one too when it is all
+/// in one pair of double quotes and starts with a dash inside them
+/// (`"--env=$X"`). Quotes are left in the rest. `None` for any other word.
+/// Whether the word may be several is for [`may_split`] to say.
 pub(crate) fn written_option(arg: &Arg) -> Option<&str> {
     if arg.known().is_some() {
         return None;
@@ -385,10 +414,11 @@ fn literal_start(text: &str, escape: char, expansions: &[char]) -> String {
     start
 }
 
-/// Whether an argument before `--` that is only known when it runs may be an
-/// option `could` takes, given the start of its text (see [`option_start`]):
-/// one that may split into words when it runs (see [`may_split`]) may be
-/// any option.
+/// Whether an unknown argument before `--` may be an option `could` takes.
+///
+/// The argument is only known when it runs. `could` is given the start of
+/// its text (see [`option_start`]). One that may split into words when it
+/// runs (see [`may_split`]) may be any option.
 pub(crate) fn may_be_option(args: &[Arg], shell: Shell, could: impl Fn(&str) -> bool) -> bool {
     args.iter()
         .take_while(|arg| arg.known() != Some("--"))
@@ -404,11 +434,12 @@ pub(crate) fn unread_option(args: &[Arg], shell: Shell) -> bool {
     may_be_option(args, shell, |_| true)
 }
 
-/// Whether the POSIX-style option `-short` or `--long` may start with
-/// `start` (see [`option_start`]): `-` and a bundle of letters may go on
-/// with `short`, and `--` with the letters of `long` or a prefix of them,
-/// which a program that takes an abbreviation reads as it. The empty start
-/// and `-` alone, which a second `-` may follow, may be any option.
+/// Whether the POSIX-style option `-short` or `--long` may start with `start`.
+///
+/// See [`option_start`]. A `-` and a bundle of letters may go on with
+/// `short`. A `--` may go on with the letters of `long` or a prefix of them,
+/// which a program that takes an abbreviation reads as `long`. The empty
+/// start and `-` alone, which a second `-` may follow, may be any option.
 pub(crate) fn could_be(start: &str, short: Option<char>, long: Option<&str>) -> bool {
     if start.is_empty() || start == "-" {
         return short.is_some() || long.is_some();
@@ -534,11 +565,14 @@ pub(crate) fn has_switch(args: &[Arg], name: &str) -> bool {
 /// characters, so `/evil/share/x` is a path with folders.
 ///
 /// Anything else is a path, which can only be judged more strictly than a
-/// switch: a text that starts with two separators (`//server/share`,
-/// `//?/C:/x`, `/\server`), one core reads as a share or a device
-/// (`/dev/sda`), and one with a `\` or a `.` in it. So is a switch whose
-/// value starts with a drive or runs on into a path (`/x:C:/Windows`,
-/// `/x://evil/s`): its value is a path, and the argument is judged as one.
+/// switch. That includes:
+/// - a text that starts with two separators (`//server/share`, `//?/C:/x`,
+///   `/\server`);
+/// - one core reads as a share or a device (`/dev/sda`);
+/// - one with a `\` or a `.` in it;
+/// - a switch whose value starts with a drive or runs on into a path
+///   (`/x:C:/Windows`, `/x://evil/s`). Its value is a path, and the
+///   argument is judged as one.
 pub(crate) fn is_switch(text: &str) -> bool {
     switch_names(text).is_some()
 }

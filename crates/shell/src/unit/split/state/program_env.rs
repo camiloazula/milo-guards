@@ -30,45 +30,55 @@ pub(crate) struct ProgramEnv {
     /// reads them as options before its own. Each value the line may give
     /// either (see [`crate::zip_env_options::ZipEnv`]).
     pub(crate) zip_env: crate::zip_env_options::ZipEnv,
-    /// What a script that runs in this shell (`eval`) set of the variables
-    /// above, for the unit that ran it to hand on: its own wrappers' values
-    /// are put back off after it, and these stay for the rest of the line.
+    /// What a script that runs in this shell (`eval`) set of the variables above.
+    ///
+    /// The unit that ran the script hands it on. The script's own wrappers'
+    /// values are put back off after it. These stay for the rest of the
+    /// line.
     pub(in crate::unit) carried: Option<Carried>,
-    /// The values the variables of [`read_as_arguments`] are given for the
-    /// program being added, by name, noted as `node_options` is: terraform
-    /// reads `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>` as arguments of its
-    /// command, npm reads `npm_config_call` as the command `npx` and `npm
-    /// exec` run, and `psql` runs `PAGER`, `EDITOR` and the like as command
-    /// lines. Each unit shares the list (see
-    /// [`Split::note_argument_variable`]).
+    /// The values of the [`read_as_arguments`] variables for the program being added.
+    ///
+    /// They are kept by name, and noted as `node_options` is:
+    /// - terraform reads `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>` as
+    ///   arguments of its command;
+    /// - npm reads `npm_config_call` as the command `npx` and `npm exec` run;
+    /// - `psql` runs `PAGER`, `EDITOR` and the like as command lines.
+    ///
+    /// Each unit shares the list (see [`Split::note_argument_variable`]).
     pub(crate) argument_variables: Noted,
     /// How many assignments and wrappers hand the program being added an
     /// environment of its own (`FOO=1 python3 -c …`, `env`, `sudo`): the
     /// interpreter loads what that environment tells it to, which the code
     /// does not show.
     pub(crate) own_environments: usize,
-    /// Whether an earlier part of the line assigned, read into or unset a
-    /// variable on a line of its own (`NODE_OPTIONS=x; node -e …`): if the
-    /// variable is already exported, which `PATH` and `HOME` always are, the
-    /// assignment changes what the interpreter is given.
+    /// Whether an earlier part of the line set or unset a variable on its own.
+    ///
+    /// That is an assignment, a read into, or an unset on a line of its own
+    /// (`NODE_OPTIONS=x; node -e …`). If the variable is already exported,
+    /// as `PATH` and `HOME` always are, the assignment changes what the
+    /// interpreter is given.
     pub(crate) assigned_earlier: bool,
-    /// Whether any part of the line assigned, read into or unset a variable
-    /// on a line of its own, set a loop's variable (`for` and `select`,
-    /// whatever its name: zsh ties `path` to `PATH`) or put an assignment in
-    /// front of a call to a function it defines, wherever it stands:
-    /// [`ProgramEnv::assigned_earlier`] without the definition of a function,
-    /// for
-    /// code that runs later than where it stands (a loop's body, a trap, a
-    /// function).
+    /// Whether any part of the line, wherever it stands, set a variable.
+    ///
+    /// It counts when the line:
+    /// - assigned, read into or unset a variable on a line of its own;
+    /// - set a loop's variable (`for` and `select`), whatever its name,
+    ///   since zsh ties `path` to `PATH`;
+    /// - put an assignment in front of a call to a function it defines.
+    ///
+    /// It is [`ProgramEnv::assigned_earlier`] without the definition of a
+    /// function. It is for code that runs later than where it stands: a
+    /// loop's body, a trap, a function.
     pub(in crate::unit) assigned_anywhere: bool,
     /// Whether a unit pushed so far sets the environment (see
     /// [`sets_environment`]): asked once for every unit that reads inline
     /// code, so noted as each is pushed, not found by a scan of them all.
     pub(crate) sets_environment: bool,
-    /// The files `BASH_ENV` has been set to anywhere in the line, as a
-    /// statement or after `export`, for each shell the line starts: wherever
-    /// the shell sits, since a trap action, the next pass of a loop or a
-    /// function body may run after the assignment.
+    /// The files `BASH_ENV` has been set to anywhere in the line.
+    ///
+    /// It is set as a statement or after `export`. Each shell the line starts
+    /// reads these, wherever the shell sits. A trap action, the next pass of
+    /// a loop or a function body may run after the assignment.
     pub(crate) startup: Rc<Vec<Startup>>,
     /// The first value of a variable Ruby's tools read that holds the folder
     /// the line is in (see [`Self::note_ruby_pwd`]), and how many programs
@@ -78,9 +88,10 @@ pub(crate) struct ProgramEnv {
 }
 
 impl ProgramEnv {
-    /// Whether the environment of a program started now may differ from the
-    /// one the line shows: an assignment or a wrapper hands it one, or an
-    /// earlier unit exported a variable, turned them all on (`set -a`) or
+    /// Whether a program started now may get an environment the line does not show.
+    ///
+    /// It may when an assignment or a wrapper hands it one. It may too when
+    /// an earlier unit exported a variable, turned them all on (`set -a`) or
     /// read a file that may set them.
     #[cfg_attr(
         not(feature = "inline"),
@@ -106,11 +117,11 @@ impl ProgramEnv {
             .argument_variables
             .newest_marked_first()
             .take(count.min(MOST_LOOKED_AT))
-            // An entry with no name is the mark of a value the line set past
-            // what is noted ([`Noted::mark_ruby_overflow`]): the value is not
-            // held, so it is a value only known when it runs, named as the
-            // class of names that overflowed (the lower case is one a
-            // POSIX machine does not read).
+            // An entry with no name marks a value the line set past what is
+            // noted ([`Noted::mark_ruby_overflow`]). The value is not held, so
+            // it is a value only known when it runs. It is named as the class
+            // of names that overflowed; the lower case is one a POSIX machine
+            // does not read.
             .filter(|(name, _, _)| name.is_empty() || matters_to_ruby(name))
             .map(|(name, value, overflow)| {
                 if name.is_empty() {
@@ -139,23 +150,26 @@ impl ProgramEnv {
         found
     }
 
-    /// Note the value of the variable `name`, written as `source`, when it is
-    /// one Ruby's tools read and holds the folder the line is in (`$PWD`,
-    /// `${PWD}`, `~+`, `$(pwd)`, cmd's `%CD%`, `%^CD%`): a value the commands
-    /// after it read is the folder it was written in, not where they run, so
-    /// when the line moves its folder anywhere, which is only known once the
-    /// line is read, it is only known when it runs (see
-    /// `Split::settle_ruby_pwd`).
+    /// Note a value of a Ruby tools' variable written from the line's folder.
+    ///
+    /// The variable is `name`, written as `source`. It counts when its value
+    /// holds the folder the line is in: `$PWD`, `${PWD}`, `~+`, `$(pwd)`, or
+    /// cmd's `%CD%` and `%^CD%`. For the commands after it, the value is the
+    /// folder it was written in, not where they run. The line may move its
+    /// folder anywhere, which is only known once the line is read. Then the
+    /// value is only known when it runs (see `Split::settle_ruby_pwd`).
     pub(crate) fn note_ruby_pwd(&mut self, name: &str, source: &str) {
         if self.ruby_pwd.is_none() && matters_to_ruby(name) && writes_folder(source) {
             self.ruby_pwd = Some(source.to_string());
         }
     }
 
-    /// [`Self::note_ruby_pwd`] for a word of a command (`env RUBYLIB=$PWD`,
-    /// `export RUBYOPT=-r$PWD/x`), `value` as the shell reads it and `source`
-    /// as it was written: its name is the one it is read as (`R\UBYOPT`,
-    /// `"RUBYLIB"`), and a name only known when it runs (`RUBY$X`) may be any.
+    /// [`Self::note_ruby_pwd`] for a word of a command.
+    ///
+    /// Examples are `env RUBYLIB=$PWD` and `export RUBYOPT=-r$PWD/x`. The
+    /// `value` is as the shell reads it, and `source` as it was written. Its
+    /// name is the one it is read as (`R\UBYOPT`, `"RUBYLIB"`). A name only
+    /// known when it runs (`RUBY$X`) may be any.
     pub(crate) fn note_ruby_pwd_word(&mut self, value: &Arg, source: &str) {
         if !writes_folder(source) || !source.contains('=') {
             return;
@@ -185,10 +199,12 @@ impl ProgramEnv {
     /// A value the list holds already adds nothing. Past what it holds (more
     /// values, more bytes, a value of more parts or words than are judged,
     /// more values of a project's file) the list is marked, and no more is
-    /// noted: every reader of them answers `unknown`. The names in another
-    /// case than they are read in on every machine (`location`: a shell
-    /// variable of that name is not Ruby's, but a Windows machine reads it so)
-    /// have limits of their own, so a plain variable cannot make the others
+    /// noted: every reader of them answers `unknown`.
+    ///
+    /// Some names are in another case than they are read in on every
+    /// machine. An example is `location`: a shell variable of that name is
+    /// not Ruby's, but a Windows machine reads it so. These names have
+    /// limits of their own, so a plain variable cannot make the others
     /// unknown.
     pub(in crate::unit::split) fn note_ruby_value(&mut self, name: &str, value: &Arg) -> bool {
         let main = is_ruby_name(name);
@@ -245,10 +261,12 @@ impl ProgramEnv {
         over
     }
 
-    /// The variable `name` is no longer what the line set it to, or no longer
-    /// given to programs (`unset`, `export -n`, `env -u`): `zip` reads `ZIP`
-    /// instead of an unset `ZIPOPT`, so what either holds is only known when
-    /// it runs, and a name only known when it runs (`None`) may be one. `sure`
+    /// Note that the variable `name` is no longer what the line set it to.
+    ///
+    /// Or it is no longer given to programs (`unset`, `export -n`,
+    /// `env -u`). An example is `zip`, which reads `ZIP` instead of an unset
+    /// `ZIPOPT`. So what either holds is only known when it runs. A name
+    /// only known when it runs (`None`) may be one. The flag `sure` is set
     /// when the line surely does it, for the program only.
     pub(crate) fn forget(&mut self, name: Option<&str>, sure: bool) {
         for zip in ["ZIPOPT", "ZIP"] {

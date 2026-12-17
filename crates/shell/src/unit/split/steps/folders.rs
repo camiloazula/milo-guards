@@ -28,10 +28,11 @@ impl Split {
         self.cds.all > 0 && (self.options.cdable || self.variables.reassigned("CDPATH"))
     }
 
-    /// After the whole line is read: a value with `$PWD` in it is expanded
-    /// where it runs, so it is judged against every `cd` of the line, those
-    /// after it and those in loops, functions and trap actions as well, not
-    /// only the ones before it.
+    /// Judge each value with `$PWD` in it against every `cd` of the line.
+    ///
+    /// This runs after the whole line is read. Such a value is expanded
+    /// where it runs. So every `cd` counts, not only the ones before it:
+    /// those after it, and those in loops, functions and trap actions.
     pub(crate) fn settle_pwd(&mut self) {
         if self.locations.pwd.unplain || self.locations.pwd.physical || self.moves_by_cdpath() {
             if let Some(value) = self.locations.pwd.used.take() {
@@ -66,10 +67,10 @@ impl Split {
             elsewhere.push(self.locations.dir.clone());
             elsewhere.extend(self.locations.elsewhere.iter().cloned());
         }
-        // The folders a plain `cd` that failed left the line in move
-        // on too; a `cd` that may not have run keeps them as they were,
-        // and a plain one that may have failed keeps every folder the
-        // line may be in now (see [`Locations::stayed`]).
+        // The folders a plain `cd` that failed left the line in move on
+        // too. A `cd` that may not have run keeps them as they were. A
+        // plain one that may have failed keeps every folder the line may be
+        // in now (see [`Locations::stayed`]).
         let mut stayed: Vec<Dir> = self
             .locations
             .stayed
@@ -107,15 +108,18 @@ impl Split {
         self.locations.last_cd_stayed = added;
     }
 
-    /// Keep PowerShell's location stacks (see
-    /// [`LocationStacks`](crate::unit::split::LocationStacks)) for `unit`,
-    /// which is about to be added: `Push-Location` saves where the line is,
-    /// `Set-Location -StackName` picks the stack, and `Pop-Location` takes
-    /// the last folder saved, which is returned when the line goes back to
-    /// it. A step the line may or may not take, or take again, leaves every
-    /// stack unknown, and so does a block or a script the guard does not read
-    /// that may move the line (`moves`: `& $b`, `iex $s`), which may save or
-    /// take a folder too.
+    /// Keep PowerShell's location stacks for `unit`, which is about to be added.
+    ///
+    /// See [`LocationStacks`](crate::unit::split::LocationStacks):
+    /// - `Push-Location` saves where the line is;
+    /// - `Set-Location -StackName` picks the stack;
+    /// - `Pop-Location` takes the last folder saved, which is returned when
+    ///   the line goes back to it.
+    ///
+    /// A step the line may or may not take, or take again, leaves every stack
+    /// unknown. So does a block or a script the guard does not read that may
+    /// move the line (`moves`: `& $b`, `iex $s`). It may save or take a
+    /// folder too.
     pub(super) fn location_step(&mut self, unit: &Unit, moves: bool) -> Option<Saved> {
         if unit.acts.relocates || (moves && unit.key().as_deref() == Some("invoke-expression")) {
             self.powershell.stack_steps += 1;
@@ -256,14 +260,14 @@ impl Split {
         }
     }
 
-    /// Say a plain `cd` that failed may have left the line in each of
-    /// `folders` (see [`Locations::stayed`]), once each and not where the walk
-    /// has
-    /// it; past [`MAX_ELSEWHERE`], the files written so far are judged by
-    /// their name instead (see [`Self::written_by_name`]), and the line is
-    /// [`Locations::adrift`]. Once it is, it may be anywhere already: no folder
-    /// is
-    /// kept, and the files written since are judged by their name too.
+    /// Say a plain `cd` that failed may have left the line in each of `folders`.
+    ///
+    /// See [`Locations::stayed`]. Each folder is kept once, and not where the
+    /// walk has the line. Past [`MAX_ELSEWHERE`], the files written so far
+    /// are judged by their name instead (see [`Self::written_by_name`]). The
+    /// line is then [`Locations::adrift`]. Once it is, it may be anywhere
+    /// already. No folder is kept, and the files written since are judged by
+    /// their name too.
     pub(super) fn set_stayed(&mut self, folders: Vec<Dir>) {
         let mut kept = self.locations.distinct(folders);
         if self.locations.adrift || kept.len() > MAX_ELSEWHERE {
@@ -274,11 +278,14 @@ impl Split {
         self.locations.stayed = kept;
     }
 
-    /// Past the most folders a plain `cd` that failed may have left the line
-    /// in, the line may be in any of them: each file written so far counts
-    /// as written in every folder by its name (see [`Output::unsure_writes`]),
-    /// so a later run of a script of that name, from any folder, may be it,
-    /// and a run of another name stays what it was.
+    /// Count each file written so far as written in every folder, by its name.
+    ///
+    /// This is for when a plain `cd` that failed may have left the line in
+    /// more folders than are kept. The line may then be in any of them. Each
+    /// file written so far counts as written in every folder by its name
+    /// (see [`Output::unsure_writes`]). So a later run of a script of that
+    /// name, from any folder, may be it. A run of another name stays what it
+    /// was.
     fn written_by_name(&mut self) {
         // A write placed from one of the other folders the line may be in
         // is not one of the files written (see [`Write::also`]).
@@ -348,10 +355,12 @@ impl Split {
         self.set_stayed(stayed);
     }
 
-    /// Start what a wrapper runs in `target`, the folder its own option
-    /// names (`env -C DIR`, `pnpm --dir DIR`, `Start-Process
-    /// -WorkingDirectory DIR`, `start /d DIR`), read as a `shell` path: every
-    /// folder the line may be in moves there, as for a `cd` that ran. The
+    /// Start what a wrapper runs in `target`, the folder its own option names.
+    ///
+    /// Examples are `env -C DIR`, `pnpm --dir DIR`,
+    /// `Start-Process -WorkingDirectory DIR` and `start /d DIR`. The folder is
+    /// read as a `shell` path. Every folder the line may be in moves there,
+    /// as for a `cd` that ran. The
     /// wrapper fails rather than run its program anywhere else. The move is
     /// that program's alone: [`Self::leave_folders`] puts the line back.
     pub(crate) fn start_in(&mut self, target: &Arg, shell: Shell) {
