@@ -28,9 +28,11 @@ pub const ENVIRONED: &str = "starts a program with an environment set in the cod
 /// runs, or in part, or cannot be placed.
 pub const PARTIAL: &str = "opens a file whose path is only known when the code runs";
 
-/// Why a read of a path is `unknown` when it goes through more links than
-/// any system follows, a link the caller could not read, or past the work
-/// one call may spend.
+/// Why a read of a path is `unknown` when the path cannot be followed.
+///
+/// That is when it goes through more links than any system follows, or a
+/// link the caller could not read. It is also when it goes past the work one
+/// call may spend.
 pub const LOST: &str = "reads a path only known when it runs";
 
 /// Why a path handed to a call the reader does not know is `unknown`.

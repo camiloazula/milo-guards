@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn spelled(source: &str) -> Spelled {
+fn spelled(source: &str) -> BraceSpelling {
     spell(source, &mut Split::default())
 }
 
@@ -10,10 +10,10 @@ fn spelled(source: &str) -> Spelled {
 /// not spelled out.
 fn words(source: &str) -> Option<Vec<String>> {
     match spelled(source) {
-        Spelled::Words(made) | Spelled::Alone(made) => {
+        BraceSpelling::Words(made) | BraceSpelling::Alone(made) => {
             Some(made.into_iter().map(|word| word.text).collect())
         }
-        Spelled::Plain | Spelled::Unknown => None,
+        BraceSpelling::Plain | BraceSpelling::Unknown => None,
     }
 }
 
@@ -43,7 +43,7 @@ fn what_is_quoted_escaped_or_no_list_is_plain() {
         "${x,,}",
         "{a,b",
     ] {
-        assert_eq!(spelled(source), Spelled::Plain, "{source}");
+        assert_eq!(spelled(source), BraceSpelling::Plain, "{source}");
     }
 }
 
@@ -57,7 +57,7 @@ fn an_empty_word_is_an_argument_only_when_it_is_quoted() {
 
 #[test]
 fn a_part_only_known_when_it_runs_makes_a_template_word() {
-    let Spelled::Words(made) = spelled("~/.ssh/{$f,x,$(y)}") else {
+    let BraceSpelling::Words(made) = spelled("~/.ssh/{$f,x,$(y)}") else {
         panic!("not spelled");
     };
     let each: Vec<(&str, bool, bool)> = made
@@ -88,7 +88,7 @@ fn a_list_past_the_bounds_is_each_element_alone_with_the_rest_any() {
     assert!(letters.contains(&"a*".to_string()) && letters.contains(&"*z".to_string()));
     // Too long to be read so, and more lists than are read.
     let long = format!("{}{{a,b}}{{1..300}}", "y".repeat(MAX_APPROXIMATED));
-    assert_eq!(spelled(&long), Spelled::Unknown);
+    assert_eq!(spelled(&long), BraceSpelling::Unknown);
     let each = words("{a,b}{c,d}{1..300}").unwrap_or_default();
     assert!(each.contains(&"*c*".to_string()) && !each.contains(&"c".to_string()));
     assert!(each.contains(&"b**".to_string()));
@@ -111,18 +111,21 @@ fn nothing_for_a_list_that_cannot_make_nothing_and_never_an_absolute_word() {
     let each = words("{,x}/etc{,{1..300}}").unwrap_or_default();
     assert!(each.contains(&"/etc".to_string()), "{each:?}");
     // A word of one sequence is its numbers, any, and no more doubt.
-    assert!(matches!(spelled("{1..300}"), Spelled::Words(_)));
-    assert!(matches!(spelled("file{001..500}"), Spelled::Words(_)));
-    assert!(matches!(spelled("{1..300}{a,b}"), Spelled::Alone(_)));
+    assert!(matches!(spelled("{1..300}"), BraceSpelling::Words(_)));
+    assert!(matches!(spelled("file{001..500}"), BraceSpelling::Words(_)));
+    assert!(matches!(spelled("{1..300}{a,b}"), BraceSpelling::Alone(_)));
 }
 
 #[test]
 fn a_line_that_has_spelled_all_it_may_spells_no_more() {
     let mut split = Split::default();
-    assert!(matches!(spell("{1..256}", &mut split), Spelled::Words(_)));
+    assert!(matches!(
+        spell("{1..256}", &mut split),
+        BraceSpelling::Words(_)
+    ));
     assert_eq!(split.work.spelled_words, MAX_BRACES);
     // The rest is each element alone, which needs no room.
-    let Spelled::Words(rest) = spell("{-x,y}", &mut split) else {
+    let BraceSpelling::Words(rest) = spell("{-x,y}", &mut split) else {
         panic!("not read");
     };
     assert_eq!(rest.len(), 2);
@@ -131,10 +134,10 @@ fn a_line_that_has_spelled_all_it_may_spells_no_more() {
 
 #[test]
 fn a_form_zsh_or_ksh_reads_as_words_is_not_read() {
-    assert_eq!(spelled("{a-z}"), Spelled::Unknown);
-    assert_eq!(spelled("{1..3%d}"), Spelled::Unknown);
-    assert_eq!(spelled("{-c}"), Spelled::Plain);
-    assert_eq!(spelled("{a--b}"), Spelled::Plain);
+    assert_eq!(spelled("{a-z}"), BraceSpelling::Unknown);
+    assert_eq!(spelled("{1..3%d}"), BraceSpelling::Unknown);
+    assert_eq!(spelled("{-c}"), BraceSpelling::Plain);
+    assert_eq!(spelled("{a--b}"), BraceSpelling::Plain);
 }
 
 #[test]

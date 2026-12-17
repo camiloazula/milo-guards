@@ -6,7 +6,7 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::{
-    expand, find_unquoted, is_built_in, is_drive, names_program, span, touches, Reading, Walker,
+    expand, find_unquoted, is_built_in, is_drive, names_program, span, touches, CmdProgram, Walker,
     DELIMITERS,
 };
 use crate::cmd::node_kinds;
@@ -22,15 +22,15 @@ impl Walker<'_> {
     /// cmd ends the name at the first `,`, `;` or `=` outside quotes, as it
     /// does at a space, and skips them before the name: `shutdown,/s` is
     /// `shutdown /s`. The name is then read by [`Self::name`].
-    pub(super) fn word(&self, pieces: &[Node<'_>]) -> Vec<Reading> {
+    pub(super) fn word(&self, pieces: &[Node<'_>]) -> Vec<CmdProgram> {
         let Some(range) = span(pieces) else {
-            return vec![Reading::program(Arg::Unknown(String::new()))];
+            return vec![CmdProgram::program(Arg::Unknown(String::new()))];
         };
         let whole = source_text::slice(self.source, range.clone());
         let raw = whole.trim_start_matches(DELIMITERS);
         let start = range.start + (whole.len() - raw.len());
         if raw.is_empty() {
-            return vec![Reading::program(Arg::Unknown(whole.to_string()))];
+            return vec![CmdProgram::program(Arg::Unknown(whole.to_string()))];
         }
         let (name, rest) = match find_unquoted(raw, |c| DELIMITERS.contains(&c)) {
             Some(end) => {
@@ -69,7 +69,7 @@ impl Walker<'_> {
     /// `echo\..\..\Windows\System32\shutdown.exe`) is read both ways. A name
     /// that starts with no built-in is the path of a program (see
     /// [`Self::path`]).
-    pub(super) fn name(&self, raw: &str, start: usize) -> Vec<Reading> {
+    pub(super) fn name(&self, raw: &str, start: usize) -> Vec<CmdProgram> {
         if raw.contains('"') {
             return self.path(raw, start);
         }
@@ -119,7 +119,7 @@ impl Walker<'_> {
         let first = chars
             .get(end + skip)
             .map(|(at, _)| (self.known(&raw[*at..]), start + at..start + raw.len()));
-        let mut readings = vec![Reading {
+        let mut readings = vec![CmdProgram {
             program: Arg::Known(name),
             first: first.into_iter().collect(),
             before_dot: maybe_file,
@@ -134,26 +134,28 @@ impl Walker<'_> {
         readings
     }
 
-    /// The programs a name that starts with no built-in, `raw` at `start`
-    /// in the source, may run: a path, with the variables put in and the
-    /// quotes taken off, judged by its last part (`C:\Windows\System32\cmd.exe`
-    /// is `cmd`). A `/` outside the quotes ends the name (`cmd/c`,
-    /// `"C:\x\cmd.exe"/c`) and starts the first argument, unless it follows
-    /// a drive (`C:/Windows/System32/shutdown.exe` is `shutdown`). After a
-    /// folder in a name with no quotes (`C:\Windows/System32/shutdown.exe`)
-    /// it may be either, so both are read. A bare drive (`D:`) is the
-    /// program `D` given `:`, as the grammar reads it.
-    pub(super) fn path(&self, raw: &str, start: usize) -> Vec<Reading> {
+    /// The programs a name may run when it starts with no built-in.
+    ///
+    /// The name is `raw`, at `start` in the source. It is a path, with the
+    /// variables put in and the quotes taken off. It is judged by its last
+    /// part, so `C:\Windows\System32\cmd.exe` is `cmd`. A `/` outside the
+    /// quotes ends the name (`cmd/c`, `"C:\x\cmd.exe"/c`) and starts the first
+    /// argument. That is not so after a drive:
+    /// `C:/Windows/System32/shutdown.exe` is `shutdown`. After a folder in a
+    /// name with no quotes (`C:\Windows/System32/shutdown.exe`) it may be
+    /// either, so both are read. A bare drive (`D:`) is the program `D` given
+    /// `:`, as the grammar reads it.
+    pub(super) fn path(&self, raw: &str, start: usize) -> Vec<CmdProgram> {
         let end = start + raw.len();
         let whole = self.known(raw);
         if let Some(drive) = whole.known().filter(|text| is_drive(text)) {
-            return vec![Reading {
+            return vec![CmdProgram {
                 program: Arg::Known(drive[..1].to_string()),
                 first: vec![(Arg::Known(":".to_string()), end.saturating_sub(1)..end)],
                 before_dot: false,
             }];
         }
-        let whole = Reading::program(whole);
+        let whole = CmdProgram::program(whole);
         let Some(at) = find_unquoted(raw, |c| c == '/').filter(|at| *at > 0) else {
             return vec![whole];
         };
@@ -166,7 +168,7 @@ impl Walker<'_> {
                 || before
                     .known()
                     .is_some_and(|text| text.contains(['\\', ':'])));
-        let cut = Reading {
+        let cut = CmdProgram {
             program: before,
             first: vec![(self.known(&raw[at..]), start + at..end)],
             before_dot: false,

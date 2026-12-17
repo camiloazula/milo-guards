@@ -19,8 +19,10 @@ pub(super) struct Phase {
     /// the line as one.
     pub(super) joined: Vec<usize>,
     /// Whether a `^` joins a line to the next and a line break comes right
-    /// after it: the caret escapes that one, and how cmd reads the word it is
-    /// in is not known.
+    /// after it.
+    ///
+    /// The caret escapes that break. How cmd reads the word it is in is then
+    /// not known.
     pub(super) escaped_break: bool,
     /// Whether the text may be read another way.
     ///
@@ -42,9 +44,11 @@ pub(super) struct Phase {
 /// What stands where a `%…%` was, or a character that was not in one.
 #[derive(Clone, Copy)]
 enum Item {
-    /// A character of the text, at this byte, and whether a part that is
-    /// nothing was right before it: it leaves no item, so a `^` before it
-    /// escapes the character after it.
+    /// A character of the text, at this byte.
+    ///
+    /// The flag says whether a part that is nothing was right before it. Such
+    /// a part leaves no item, so a `^` before it escapes the character after
+    /// it.
     Char(char, usize, bool),
     /// The value of a variable, one character of no consequence.
     Value,
@@ -76,9 +80,10 @@ enum Name {
 /// The characters that change how cmd splits a line after its first phase.
 const SPECIAL: [char; 6] = ['"', '^', '&', '|', '<', '>'];
 
-/// The variables cmd defines itself, whose value is made when it is read, so
-/// their `:~N,0` is nothing. With command extensions off (`cmd /e:off`) they
-/// are not defined, and an ordinary variable may not be either: a name no
+/// The variables cmd defines itself, whose value is made when it is read.
+///
+/// So their `:~N,0` is nothing. With command extensions off (`cmd /e:off`)
+/// they are not defined. An ordinary variable may not be either: a name no
 /// variable has stays in a command line as it is.
 const DYNAMIC: [&str; 7] = [
     "cd",
@@ -91,9 +96,11 @@ const DYNAMIC: [&str; 7] = [
 ];
 
 /// Whether `line`, as written, may start a cmd that has command extensions
-/// off: `/e:` followed by anything but `on`, or `/y` (the switch of a launch,
-/// which the line may hold for another program too). The line is any
-/// shell's.
+/// off.
+///
+/// It may when it holds `/e:` followed by anything but `on`, or `/y`. That is
+/// the switch of a launch, which the line may hold for another program too.
+/// The line is any shell's.
 pub(crate) fn extensions_off(line: &str) -> bool {
     let bytes = line.as_bytes();
     bytes.iter().enumerate().any(|(at, &b)| {
@@ -139,10 +146,12 @@ fn name(inner: &str, dynamic: bool) -> Name {
     }
 }
 
-/// Whether `part`, what follows the `:` of a variable, is `~N,0`: a number
-/// from where it starts and a length of nothing. Only a number cmd is sure to
-/// read as one counts: `0`, or digits with no sign and no zero before them
-/// after an optional `-` (`+0`, `08` and `-0` are read another way, or not).
+/// Whether `part`, what follows the `:` of a variable, is `~N,0`.
+///
+/// That is a number from where it starts, and a length of nothing. Only a
+/// number cmd is sure to read as one counts. It is `0`, or digits with no
+/// sign and no zero before them, after an optional `-`. The forms `+0`, `08`
+/// and `-0` are read another way, or not.
 fn zero_length(part: &str) -> bool {
     let Some((start, length)) = part.strip_prefix('~').and_then(|rest| rest.split_once(',')) else {
         return false;
@@ -157,9 +166,10 @@ fn zero_length(part: &str) -> bool {
     number && length == "0"
 }
 
-/// Read `text` as cmd does on a command line: each `%name%` that is a
-/// variable put in, then the carets, the quotes and the operators of what is
-/// left, looking for `found`.
+/// Read `text` as cmd does on a command line, looking for `found`.
+///
+/// Each `%name%` that is a variable is put in first. Then come the carets,
+/// the quotes and the operators of what is left.
 ///
 /// A `%` that closes a name no variable has is left in the text and starts
 /// the next pair (`%%CD%` is a `%` and the value of `CD`). A name with white
@@ -275,9 +285,9 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
                     && matches!(items.get(at), Some(Item::Char('\r' | '\n', ..)));
                 // A part that is nothing right after the caret, or after the
                 // line break it joins, and then a quote, a caret, an operator
-                // or a line break. cmd reads them as written only where the
+                // or a line break. Such text is read as written only where the
                 // variable is defined. Command extensions off make that not
-                // so; the registry sets them, and no line shows it.
+                // so. The registry sets them, and no line shows it.
                 for place in [first, at] {
                     if matches!(items.get(place), Some(Item::Char(_, _, true)))
                         && special(items.get(place))

@@ -1,6 +1,7 @@
-//! Judging one act of the code: a delete, a write, a move, a link, a change of
-//! mode, a read, each against the place it lands, as the shell guard judges
-//! the same act.
+//! Judging one act of the code, as the shell guard judges the same act.
+//!
+//! An act is a delete, a write, a move, a link, a change of mode or a read.
+//! Each is judged against the place it lands.
 
 use super::{
     glob, Act, Arg, Finding, Judge, Place, Rule, CHANGES_OWNER, CHANGES_PERMISSIONS, CONTENTS,
@@ -11,9 +12,9 @@ use super::{
 impl Judge {
     /// Judge one act.
     ///
-    /// `unplaced` is whether the code is in a directory only known when it
-    /// runs: a path that counts from there, and a program or a command run
-    /// from there, is only known when it runs too.
+    /// The flag `unplaced` is whether the code is in a folder only known when
+    /// it runs. Then a path that counts from there is only known when it runs
+    /// too, and so is a program or a command run from there.
     pub(super) fn perform(&mut self, act: Act, depth: usize, unplaced: bool) {
         self.judged += 1;
         match act {
@@ -98,9 +99,10 @@ impl Judge {
         self.here = saved;
     }
 
-    /// What an act on files finds where the code is. `doubts` says whether a
-    /// read of a path the guard cannot name says so (`unknown`), which is
-    /// said once, from where the code is.
+    /// What an act on files finds where the code is.
+    ///
+    /// The flag `doubts` says whether a read of a path the guard cannot name
+    /// says so (`unknown`). That is said once, from where the code is.
     pub(super) fn on_files(&mut self, act: &Act, unplaced: bool, doubts: bool) {
         match act {
             Act::Remove(path) => self.delete(path),
@@ -265,10 +267,11 @@ impl Judge {
     }
 
     /// A read of `path`, a folder read all the way down when `recursive`.
-    /// A key it names is `read_secret`; else a path the guard cannot name,
-    /// or cannot place, is `unknown` for the `doubt` it carries, or for
-    /// [`PARTIAL`] when it cannot be placed (`unplaceable` says whether to
-    /// say so).
+    ///
+    /// A key it names is `read_secret`. Otherwise, a path the guard cannot
+    /// name or place is `unknown`. The reason is the `doubt` it carries, or
+    /// [`PARTIAL`] when it cannot be placed. The flag `unplaceable` says
+    /// whether to say so.
     pub(super) fn read(
         &mut self,
         path: &Arg,
@@ -338,10 +341,11 @@ pub(super) fn after(unplaced: bool, dirs: &[Arg]) -> bool {
     })
 }
 
-/// Why a read of `path` is `unknown`, if it is: the path is only known when
-/// the code runs, or known in part, or counts from a directory only known
-/// when it runs (`unplaced`). A key it names is said as `read_secret`
-/// instead.
+/// Why a read of `path` is `unknown`, if it is.
+///
+/// The path may be only known when the code runs, or known in part. Or it
+/// counts from a folder only known when it runs (`unplaced`). A key it names
+/// is said as `read_secret` instead.
 pub(super) fn read_doubt(path: &Arg, unplaced: bool) -> Option<&'static str> {
     match path.known() {
         None => Some(PARTIAL),

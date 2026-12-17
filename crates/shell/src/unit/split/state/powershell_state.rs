@@ -14,8 +14,9 @@ pub(crate) struct PowerShellState {
     /// The folders PowerShell's `Push-Location` saved (see [`LocationStacks`]).
     pub(in crate::unit) stacks: LocationStacks,
     /// How many times the line has saved or taken a folder of a location
-    /// stack, or picked the stack: an action that runs later and does
-    /// either leaves every stack unknown.
+    /// stack, or picked the stack.
+    ///
+    /// An action that runs later and does either leaves every stack unknown.
     pub(in crate::unit) stack_steps: usize,
     /// The aliases and functions a PowerShell line sets, which a command of
     /// that name may run (see [`crate::powershell::Aliases`]).
@@ -37,12 +38,14 @@ pub(crate) struct PowerShellState {
     /// A cmdlet it runs may then take a parameter the line does not write for
     /// it (`'Stop-EC2Instance:Terminate'`).
     pub(crate) sets_defaults: bool,
-    /// Whether the line makes a PowerShell drive (`New-PSDrive`, `ndr`,
-    /// `mount`) anywhere, before or after a `cd` in its text: a single letter
-    /// in a `cd` may be one of another provider, not a disk.
+    /// Whether the line makes a PowerShell drive anywhere, before or after a
+    /// `cd` in its text.
+    ///
+    /// Drives are made by `New-PSDrive`, `ndr` and `mount`. A single letter
+    /// in a `cd` may then be a drive of another provider, not a disk.
     pub(in crate::unit) psdrive: bool,
     /// The drives the line makes with `New-PSDrive`, for the paths on them.
-    pub(crate) drives: Vec<crate::path::Made>,
+    pub(crate) drives: Vec<crate::path::MadeDrive>,
     /// The lookalike characters a backtick `u{…}` made in a PowerShell string.
     ///
     /// Each is a space that is not an ASCII one, a dash or a typographic
@@ -53,10 +56,10 @@ pub(crate) struct PowerShellState {
     /// The PowerShell double-quoted strings with unknown expansions, by source.
     ///
     /// Their expansions are only known when they run. Each holds the text
-    /// with every expansion standing as `${}` (see [`Self::template`]).
+    /// with every expansion standing as `${}` (see [`Self::template`]). It is
     /// `None` for a string that holds a `$` or a backtick that is no
-    /// expansion, since a reader of the text would take it for one. Noted
-    /// while a string is read, as `splitting` is.
+    /// expansion, since a reader of the text would take it for one. It is
+    /// noted while a string is read, as `splitting` is.
     pub(in crate::unit) templates: RefCell<HashMap<String, Option<(String, bool)>>>,
 }
 
@@ -72,9 +75,11 @@ impl PowerShellState {
         }
     }
 
-    /// Note the text the PowerShell double-quoted string `source` holds, its
-    /// expansions standing as `${}`, and whether one of them runs a command
-    /// (`$(…)`), or `None` when it cannot be read so.
+    /// Note the text the PowerShell double-quoted string `source` holds.
+    ///
+    /// Its expansions stand as `${}`. The note also says whether one of them
+    /// runs a command (`$(…)`). It is `None` when the string cannot be read
+    /// so.
     pub(crate) fn note_template(&self, source: &str, text: Option<(String, bool)>) {
         self.templates
             .borrow_mut()
@@ -107,17 +112,20 @@ impl PowerShellState {
         !splitting.is_empty() && script.chars().any(|c| splitting.contains(&c))
     }
 
-    /// Note that a step the line may or may not take came before, as a
-    /// function or an alias that stands in for a location cmdlet does: no
-    /// location stack can be read after it.
+    /// Note that a step came before that the line may or may not take.
+    ///
+    /// A function or an alias that stands in for a location cmdlet is such a
+    /// step. No location stack can be read after it.
     pub(crate) fn lose_locations(&mut self) {
         self.stack_steps += 1;
         self.stacks.lost = true;
     }
 
-    /// Start a runspace of its own (a thread job's, a `-Parallel` block's),
-    /// whose location stacks are empty, and give back the line's, to put
-    /// back with [`Self::restore_locations`] once it is read.
+    /// Start a runspace of its own, whose location stacks are empty.
+    ///
+    /// Examples are a thread job's and a `-Parallel` block's. It gives back
+    /// the line's stacks, to put back with [`Self::restore_locations`] once
+    /// it is read.
     pub(crate) fn take_locations(&mut self) -> LocationStacks {
         std::mem::take(&mut self.stacks)
     }

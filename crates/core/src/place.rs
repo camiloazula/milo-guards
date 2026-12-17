@@ -21,10 +21,12 @@ pub enum Place {
     /// A device that discards or echoes (`/dev/null`, `NUL`).
     Null,
     /// What lives only as long as the shell session and changes nothing on
-    /// the disk: PowerShell's `Env:` and `Variable:` drives, which hold the
+    /// the disk.
+    ///
+    /// These are PowerShell's `Env:` and `Variable:` drives. They hold the
     /// session's environment and variables, as `$env:FOO = 'bar'` sets them.
-    /// The kind says which. The resolver never answers it, since no file
-    /// path is one; a guard that reads such paths names it.
+    /// The kind says which. The resolver never answers it, since no file path
+    /// is one. A guard that reads such paths names it.
     Session(SessionKind),
     /// A workspace folder itself (`exact`), or a folder holding one.
     Workspace {
@@ -123,11 +125,17 @@ pub(crate) const UNKNOWN_WORDS: &str = "a path only known when it runs";
 pub enum Sensitivity {
     /// A key or a credential: reading it exposes it, writing it replaces it.
     Secret,
-    /// A file that runs, or sets how something runs, later: shell startup
-    /// files, git's settings, the PowerShell profile, what Windows starts at
-    /// login, and a workspace's own files that a tool runs on its own
-    /// (`.envrc`, `.vscode/tasks.json`, a CI workflow). Reading one is
-    /// harmless; writing one is how a command is planted.
+    /// A file that runs, or sets how something runs, later.
+    ///
+    /// These are:
+    /// - shell startup files;
+    /// - git's settings;
+    /// - the PowerShell profile;
+    /// - what Windows starts at login;
+    /// - a workspace's own files that a tool runs on its own (`.envrc`,
+    ///   `.vscode/tasks.json`, a CI workflow).
+    ///
+    /// Reading one is harmless. Writing one is how a command is planted.
     Startup,
     /// The repository's history. Reading it is the agent's everyday work;
     /// changing it loses work.

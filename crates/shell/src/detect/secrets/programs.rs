@@ -23,6 +23,7 @@ pub(super) fn opens(shell: Shell, key: &str) -> bool {
 }
 
 /// Whether the POSIX program `key` opens the files it is given.
+#[allow(clippy::too_many_lines, reason = "a list of programs, one row each")]
 fn opens_posix(key: &str) -> bool {
     matches!(
         key,
@@ -252,11 +253,13 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
     }
 }
 
-/// The files of the repository's history git shows by their path: `show`,
-/// `cat-file` and `grep`'s `REV:path` (`HEAD:.env`, `:.env` for the index),
-/// read from the working directory as git reads a `./` path, and the file
-/// `blame` names. A secret there is in the history as it is in the work
-/// tree.
+/// The files of the repository's history git shows by their path:
+///
+/// - `show`, `cat-file` and `grep`'s `REV:path` (`HEAD:.env`, `:.env` for the
+///   index), read from the working directory as git reads a `./` path
+/// - the file `blame` names
+///
+/// A secret there is in the history as it is in the work tree.
 fn git_objects(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     let mut at = 0;
     while let Some(arg) = args.get(at) {

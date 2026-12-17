@@ -57,9 +57,9 @@ pub(crate) const WGET_PLUGINS: [&str; 3] = ["plugin", "plugin-dirs", "plugin-opt
 /// The long option of wget that names the prefix of the archive it writes.
 pub(super) const WGET_WARC: &str = "warc-file";
 
-/// Every other long option of curl (8.x), so that a name written as the start
-/// of one is not read as the start of an option that writes a file: `--ssl`
-/// is its own option, not `--ssl-sessions`.
+/// Every other long option of curl (8.x). With them, a name written as the
+/// start of one is not read as the start of an option that writes a file. So
+/// `--ssl` is its own option, not `--ssl-sessions`.
 pub(super) const CURL_OTHER: &[&str] = &[
     "abstract-unix-socket",
     "anyauth",

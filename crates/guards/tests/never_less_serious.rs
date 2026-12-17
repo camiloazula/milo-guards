@@ -283,8 +283,30 @@ fn compare(
 fn every_finding_of_every_case_stays_with_links_named() {
     let mut wrong = Vec::new();
     let mut compared = 0_usize;
-    // The file guard: `read PATH` and `write PATH`.
-    for record in records("file").expect("the case files are readable") {
+    let cases = records("file").expect("the case files are readable");
+    compared += file_cases(cases, &mut wrong);
+    let cases = records("shell").expect("the case files are readable");
+    compared += shell_cases(cases, &mut wrong);
+    let cases = records("script").expect("the case files are readable");
+    compared += script_cases(cases, &mut wrong);
+    let cases = records("url").expect("the case files are readable");
+    compared += url_cases(cases, &mut wrong);
+    assert!(compared > 15_000, "only {compared} cases were compared");
+    assert!(
+        wrong.is_empty(),
+        "{} of {compared}:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// The file guard's cases: `read PATH` and `write PATH`.
+///
+/// Adds what each of `cases` says wrongly to `wrong`, and gives how many
+/// it compared.
+fn file_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
+    let mut compared = 0_usize;
+    for record in cases {
         let Some((kind, windows)) = kind_of(&record, &[]) else {
             continue;
         };
@@ -301,8 +323,16 @@ fn every_finding_of_every_case_stays_with_links_named() {
             windows,
         ));
     }
-    // The shell guard: every line of a sample machine.
-    for record in records("shell").expect("the case files are readable") {
+    compared
+}
+
+/// The shell guard's cases: every line of a sample machine.
+///
+/// Adds what each of `cases` says wrongly to `wrong`, and gives how many
+/// it compared.
+fn shell_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
+    let mut compared = 0_usize;
+    for record in cases {
         let Some((kind, windows)) = kind_of(&record, &["powershell", "cmd"]) else {
             continue;
         };
@@ -326,8 +356,16 @@ fn every_finding_of_every_case_stays_with_links_named() {
             windows,
         ));
     }
-    // The script guard: every piece of code.
-    for record in records("script").expect("the case files are readable") {
+    compared
+}
+
+/// The script guard's cases: every piece of code.
+///
+/// Adds what each of `cases` says wrongly to `wrong`, and gives how many
+/// it compared.
+fn script_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
+    let mut compared = 0_usize;
+    for record in cases {
         let Some((kind, windows)) = kind_of(&record, &[]) else {
             continue;
         };
@@ -345,9 +383,19 @@ fn every_finding_of_every_case_stays_with_links_named() {
             windows,
         ));
     }
-    // The URL guard: always a finding for a `file:` URL; its reason is the
-    // place's, so a key is still a key, and every rule stays.
-    for record in records("url").expect("the case files are readable") {
+    compared
+}
+
+/// The URL guard's cases.
+///
+/// A `file:` URL always has a finding; its reason is the place's, so a key
+/// is still a key, and every rule stays.
+///
+/// Adds what each of `cases` says wrongly to `wrong`, and gives how many
+/// it compared.
+fn url_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
+    let mut compared = 0_usize;
+    for record in cases {
         let Some(text) = record.text.clone() else {
             continue;
         };
@@ -379,13 +427,7 @@ fn every_finding_of_every_case_stays_with_links_named() {
             windows,
         ));
     }
-    assert!(compared > 15_000, "only {compared} cases were compared");
-    assert!(
-        wrong.is_empty(),
-        "{} of {compared}:\n{}",
-        wrong.len(),
-        wrong.join("\n")
-    );
+    compared
 }
 
 use milo_guards_testkit::lcg::Lcg;

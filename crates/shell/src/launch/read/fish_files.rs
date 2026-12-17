@@ -268,8 +268,9 @@ fn set(args: &[Arg]) -> Vec<Arg> {
 }
 
 /// An abbreviation is added, erased or renamed: before fish 3.6 each is a
-/// universal variable, and the guard cannot tell the version. `-g` keeps it
-/// to the session in every version. A name alone (`abbr foo`) adds nothing.
+/// universal variable, and the guard cannot tell the version. The flag `-g`
+/// keeps it to the session in every version. A name alone (`abbr foo`) adds
+/// nothing.
 fn abbr(args: &[Arg]) -> Vec<Arg> {
     let read = read(args, &ABBR, true);
     let alone = read.flags.is_empty()

@@ -47,8 +47,10 @@ pub(crate) fn judged_variable(name: &str) -> bool {
 }
 
 /// Mark the programs `acts` start as given an environment, when the code
-/// writes to its own environment anywhere (a function may be called after
-/// the write, a loop's second pass follows the first).
+/// writes to its own environment anywhere.
+///
+/// Where the write is does not matter. A function may be called after the
+/// write, and a loop's second pass follows the first.
 pub(crate) fn mark_environment(acts: Vec<Act>) -> Vec<Act> {
     fn writes(act: &Act) -> bool {
         match act {
@@ -71,10 +73,11 @@ pub(crate) fn mark_environment(acts: Vec<Act>) -> Vec<Act> {
     }
 }
 
-/// `next` joined to `base` as `os.path.join` and `path.join` do: an absolute
-/// `next` stands alone. A `~` is the home directory wherever it comes in the
-/// code, as the shell reads it: code in a double-quoted argument had `$HOME`
-/// put in as `~`, so a literal tilde cannot be told from it.
+/// `next` joined to `base` as `os.path.join` and `path.join` do.
+///
+/// An absolute `next` stands alone. A `~` is the home directory wherever it
+/// comes in the code, as the shell reads it. Code in a double-quoted argument
+/// had `$HOME` put in as `~`, so a literal tilde cannot be told from it.
 pub(crate) fn join(base: &str, next: &str) -> String {
     if next.starts_with(['/', '~']) || base.is_empty() {
         next.to_string()
@@ -171,8 +174,10 @@ pub(crate) fn writes(mode: Option<&str>) -> bool {
 }
 
 /// Whether a module specifier is a `data:` URL, whose code runs where it is
-/// written: as the URL parser reads it, leading control characters and
-/// spaces and any tab or newline are dropped, and the scheme has no case.
+/// written.
+///
+/// It is read as the URL parser reads it. Leading control characters and
+/// spaces are dropped, and so is any tab or newline. The scheme has no case.
 pub(crate) fn data_url(specifier: &str) -> bool {
     let cleaned: String = specifier
         .trim_start_matches(|c: char| c <= ' ')
@@ -235,13 +240,15 @@ pub fn is_data_url(specifier: &str) -> bool {
     data_url(specifier)
 }
 
-/// Whether the module `specifier` is loaded from outside the workspace. That is
-/// from the network (`https:`, `http:`), or from a registry that downloads it
-/// (`jsr:`, `npm:`). It is also from a file that is not the workspace's own: an
-/// absolute path, one in the home directory, a `file:` URL, or one that goes up
-/// from where the code runs. A relative `./x.js` and an installed package
-/// (`fs`, `node:fs`, `lodash`) are not. The reader finds code that loads one as
-/// an [`Act::Downloaded`] or an [`Act::Loads`]; this is the same answer for a
+/// Whether the module `specifier` is loaded from outside the workspace.
+///
+/// It is when it comes from the network (`https:`, `http:`), or from a
+/// registry that downloads it (`jsr:`, `npm:`). It is also when it comes from
+/// a file that is not the workspace's own. That is an absolute path, one in
+/// the home directory, a `file:` URL, or one that goes up from where the code
+/// runs. A relative `./x.js` and an installed package (`fs`, `node:fs`,
+/// `lodash`) are not. The reader finds code that loads one as an
+/// [`Act::Downloaded`] or an [`Act::Loads`]. This gives the same answer for a
 /// specifier a caller meets outside the code, such as a `--import` option.
 #[must_use]
 pub fn is_foreign_module(specifier: &str) -> bool {

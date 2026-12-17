@@ -91,10 +91,10 @@ impl Walker<'_> {
         let lost = self.add_lost_words(node, &called.program, &mut arguments);
         let stdin = self.heredoc_input(node, &mut arguments.args);
         self.note_environment_writes(&called.program, &arguments.args);
-        // In front of a special builtin the assignment outlives it: it stays
-        // set, and exported, for the rest of the line (POSIX mode, and an
-        // `EXIT` or `RETURN` trap that runs with it still set). It is read
-        // as the line-level statement it then is.
+        // In front of a special builtin the assignment outlives it. It stays
+        // set, and exported, for the rest of the line. That is in POSIX mode,
+        // and for an `EXIT` or `RETURN` trap that runs with it still set. It
+        // is read as the line-level statement it then is.
         let outlives = called
             .program
             .known()

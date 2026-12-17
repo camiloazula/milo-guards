@@ -22,9 +22,10 @@ pub(crate) enum FileOp {
 
 /// A reader whose calls name paths in their arguments, of type `A`.
 pub(crate) trait PathArgs<A>: ActSink {
-    /// The path argument of a call at position `at`, or named one of `names`
-    /// (which only Python has: JavaScript ignores them); unknown when a
-    /// splat may hold it, and `None` when the call has none.
+    /// The path argument of a call, at position `at` or named one of `names`.
+    ///
+    /// Only Python has named arguments: JavaScript ignores `names`. The path
+    /// is unknown when a splat may hold it, and `None` when the call has none.
     fn path_target(&mut self, args: &A, at: usize, names: &[&str]) -> Option<Arg>;
 }
 

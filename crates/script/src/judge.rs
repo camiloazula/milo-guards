@@ -43,8 +43,10 @@ pub(crate) const MAX_NESTED_READ: usize = 4 * MAX_LEN;
 pub(crate) const MAX_PLACES: usize = 12;
 
 /// The most folders a move that may have failed is kept as leaving the code
-/// in, as the shell guard keeps them for a `cd`: past it, the code may be
-/// anywhere, one folder only known when it runs.
+/// in.
+///
+/// The shell guard keeps them for a `cd` the same way. Past it, the code may
+/// be anywhere, one folder only known when it runs.
 pub(crate) const MAX_ELSEWHERE: usize = 8;
 
 /// The longest path a directory and a name are joined into: what the longest
@@ -117,9 +119,10 @@ pub(crate) fn judge(language: Language, code: &str, paths: &Paths) -> Outcome {
     judge_within(language, code, paths, reader::Budget::new(code.len())).0
 }
 
-/// Judge `code` within `budget`, and give the budget back: the code judged
-/// again on other paths (the paths as spelled) is read from what the budget
-/// kept, and draws from the same work.
+/// Judge `code` within `budget`, and give the budget back.
+///
+/// The code may be judged again on other paths (the paths as spelled). That
+/// reading starts from what the budget kept, and draws from the same work.
 pub(crate) fn judge_within(
     language: Language,
     code: &str,
@@ -147,7 +150,7 @@ pub(crate) fn judge_within(
     let mut judge = Judge::within(paths, budget);
     let parses = judge.budget.parses(language, code);
     // Code the reader stops on, past the work its grammar may do for it, is
-    // not code that does not parse: it is not read at all, so nothing is
+    // not code that does not parse. It is not read at all. So nothing is
     // found in it, and it is not read again.
     let stopped = !parses && judge.budget.is_spent();
     if stopped {
@@ -231,9 +234,10 @@ struct Here {
 }
 
 struct Judge {
-    /// The work the reader may do for the code: every reading of it, and of
-    /// the code inside it, draws from the one budget, so nesting does not
-    /// multiply the work.
+    /// The work the reader may do for the code.
+    ///
+    /// Every reading of it, and of the code inside it, draws from the one
+    /// budget. So nesting does not multiply the work.
     budget: reader::Budget,
     resolver: Resolver,
     flavour: Flavour,
@@ -375,9 +379,9 @@ impl Judge {
         if broken && matches!(acts.first(), Some(Act::Unread(_))) {
             acts.remove(0);
         }
-        // Whether this code, at any depth, may hand a shell a list of words,
-        // which Windows joins into the line: then none of its programs is
-        // one the guard can write as a line there.
+        // Whether this code, at any depth, may hand a shell a list of words.
+        // Windows joins those into the line. Then none of its programs is one
+        // the guard can write as a line there.
         let listed = self.listed_shell;
         self.listed_shell |= self.windows() && self.budget.gives_shell_a_list(language, code);
         let before = self.findings.len();

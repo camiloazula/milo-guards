@@ -10,7 +10,7 @@ mod search;
 
 use crate::unit::{option_start, Arg};
 use crate::Shell;
-use search::{git_inside, Reach, Search};
+use search::{git_inside, FolderReach, Search};
 
 /// The tests of `find` whose next argument is a pattern, a number or a
 /// type.
@@ -92,11 +92,14 @@ pub(crate) fn find_unread_primary(args: &[Arg]) -> bool {
     false
 }
 
-/// The files `find` writes with its own actions: the value of `-fprint`,
-/// `-fprint0` and `-fls`, and the first of `-fprintf`'s two (the file, then
-/// the format, which may hold any text). Read as [`find_unread_primary`]
-/// walks the expression, so a test's value and the words an `-exec` runs are
-/// not taken for one.
+/// The files `find` writes with its own actions:
+///
+/// - the value of `-fprint`, `-fprint0` and `-fls`
+/// - the first of `-fprintf`'s two values: the file, then the format, which may
+///   hold any text
+///
+/// They are read as [`find_unread_primary`] walks the expression. So a test's
+/// value and the words an `-exec` runs are not taken for one.
 pub(crate) fn find_outputs(args: &[Arg]) -> Vec<&Arg> {
     const ALSO_VALUED: [&str; 7] = [
         "-printf", "-inum", "-uid", "-gid", "-fstype", "-used", "-context",
@@ -129,9 +132,10 @@ pub(crate) fn find_outputs(args: &[Arg]) -> Vec<&Arg> {
     outputs
 }
 
-/// Whether an argument of `find` starts its expression, after the places
-/// it searches: a test, an action, `(` or `!`, written or only known when
-/// it runs and starting with `-` (`"-$A"`, see [`option_start`]).
+/// Whether an argument of `find` starts its expression, after the places it
+/// searches. It does when it is a test, an action, `(` or `!`. It may be
+/// written, or only known when it runs and start with `-` (`"-$A"`, see
+/// [`option_start`]).
 fn starts_expression(arg: &Arg) -> bool {
     match arg.known() {
         Some(text) => text.starts_with('-') || text == "(" || text == "!",
@@ -141,11 +145,11 @@ fn starts_expression(arg: &Arg) -> bool {
 
 /// The paths a `find` acts on, for each folder it searches.
 ///
-/// - The folder handed on whole (the folder itself and what it holds, see
-///   [`crate::path::WHOLE`]), when its expression may act on `.git` there
-///   as a folder, or on an entry no name or path pattern picks out.
-/// - Else an entry inside it, and `.git` too when the expression may act on
-///   `.git` as a file or on one of the entries it holds (`-name HEAD`,
+/// - The folder handed on whole, when its expression may act on `.git` there as
+///   a folder, or on an entry no name or path pattern picks out. Whole means
+///   the folder itself and what it holds (see [`crate::path::WHOLE`]).
+/// - Else an entry inside it. Also `.git` itself, when the expression may act
+///   on `.git` as a file or on one of the entries it holds (`-name HEAD`,
 ///   `-name '*.pack'`). A name search finds those at any depth (see
 ///   [`search`]).
 pub(crate) fn find_targets(args: &[Arg]) -> Vec<Arg> {
@@ -155,25 +159,26 @@ pub(crate) fn find_targets(args: &[Arg]) -> Vec<Arg> {
     let mut targets = Vec::new();
     for (start, reach) in starts.into_iter().zip(reach) {
         match (start, reach) {
-            (Arg::Known(text), Reach::Whole) => {
+            (Arg::Known(text), FolderReach::Whole) => {
                 targets.push(Arg::Known(crate::path::whole_of(&text)));
             }
-            (start, Reach::Whole) => targets.push(start),
-            (Arg::Known(text), Reach::Inside { git }) => {
+            (start, FolderReach::Whole) => targets.push(start),
+            (Arg::Known(text), FolderReach::Inside { git }) => {
                 targets.push(Arg::Known(crate::path::found_in(&text)));
                 if git {
                     targets.push(Arg::Known(git_inside(&text)));
                 }
             }
-            (other, Reach::Inside { .. }) => targets.push(other),
+            (other, FolderReach::Inside { .. }) => targets.push(other),
         }
     }
     targets
 }
 
-/// Whether `find` with `args` may act on a file named `name` at any depth
-/// below a folder it searches, by the name tests of its expression alone: an
-/// expression that cannot be read may act on any. Each name is walked once.
+/// Whether `find` with `args` may act on a file named `name` at any depth below
+/// a folder it searches. This is judged by the name tests of its expression
+/// alone. An expression that cannot be read may act on any. Each name is walked
+/// once.
 pub(crate) fn find_may_act_on(args: &[Arg]) -> impl Fn(&str) -> bool {
     let search = Search::read(expression(args));
     let asked: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
@@ -220,9 +225,10 @@ fn options_end(args: &[Arg]) -> usize {
     at
 }
 
-/// Whether `find` follows a link among the places it searches: the last
-/// of its own `-H`, `-L` and `-P` is `-H` or `-L`, or its expression holds
-/// `-follow` or an argument only known when it runs, which may be either.
+/// Whether `find` follows a link among the places it searches. It does when the
+/// last of its own `-H`, `-L` and `-P` is `-H` or `-L`. It also does when its
+/// expression holds `-follow`, or an argument only known when it runs, which
+/// may be either.
 pub(in crate::launch) fn follows_starts(args: &[Arg]) -> bool {
     let options = &args[..options_end(args).min(args.len())];
     let last = options.iter().rev().find_map(|arg| match arg.known() {

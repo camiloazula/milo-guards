@@ -51,8 +51,10 @@ impl Split {
     }
 
     /// Turn one option off, when the line is `certain` to run that in this
-    /// shell: a pipeline stage runs in a subshell and a branch may not run,
-    /// so neither can be counted on to. The other shell's option stays.
+    /// shell.
+    ///
+    /// A pipeline stage runs in a subshell, and a branch may not run. So
+    /// neither can be counted on to. The other shell's option stays.
     pub(crate) fn show(&mut self, flag: Flag, certain: bool) {
         if certain && self.depth.branches == 0 {
             match flag {
@@ -62,9 +64,11 @@ impl Split {
         }
     }
 
-    /// After the walk: a function body or a loop may run after the line has
-    /// turned the option on, so when it ever did, what they hold is judged
-    /// with it on.
+    /// After the walk, judge bodies with the option on when the line ever
+    /// turned it on.
+    ///
+    /// A function body or a loop may run after the line has turned the option
+    /// on. So what they hold is judged with it on.
     pub(crate) fn hide_bodies(&mut self) {
         if !self.options.dotglob.ever {
             return;

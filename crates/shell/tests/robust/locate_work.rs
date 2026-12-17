@@ -34,6 +34,7 @@ pub(crate) fn placed_within(line: &str, shell: Shell, paths: &Paths) -> Option<S
 }
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "a list of lines, one each")]
 fn locate_works_within_a_bound_of_the_text_it_reads() {
     // The lines held to their counts above and in `tests/timing/`, which
     // read the most for their length: nested traps, wide ones, an alias

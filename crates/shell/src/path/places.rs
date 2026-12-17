@@ -4,7 +4,7 @@ use milo_guards_core::{Flavour, Place, Spelling};
 
 use super::{
     brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
-    user_homes, within, Access, Hold, PlacedKey, Reading, ShellResolver, Start, FOUND,
+    user_homes, within, Access, Hold, LocateMode, PlacedKey, ShellResolver, Start, FOUND,
     LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
 use crate::unit::{Arg, Scope};
@@ -24,7 +24,13 @@ impl ShellResolver {
         hidden: bool,
         access: Access,
     ) -> Place {
-        self.locate(Scope { dir, hidden }, arg, shell, access, Reading::Holding)
+        self.locate(
+            Scope { dir, hidden },
+            arg,
+            shell,
+            access,
+            LocateMode::Holding,
+        )
     }
 
     /// As [`place`](Self::place), for what a search finds (see [`FOUND`]).
@@ -45,7 +51,7 @@ impl ShellResolver {
             arg,
             shell,
             Access::Item,
-            Reading::Picked(picks),
+            LocateMode::Picked(picks),
         )
     }
 
@@ -59,12 +65,14 @@ impl ShellResolver {
         hidden: bool,
         access: Access,
     ) -> Place {
-        self.locate(Scope { dir, hidden }, arg, shell, access, Reading::Into)
+        self.locate(Scope { dir, hidden }, arg, shell, access, LocateMode::Into)
     }
 
     /// As [`place`](Self::place), for what acts on the name itself (`rm`,
-    /// `unlink`, `mv`): a path that ends at a link the caller named is the
-    /// link, unless a trailing separator says to go through it.
+    /// `unlink`, `mv`).
+    ///
+    /// A path that ends at a link the caller named is the link. That is not so
+    /// when a trailing separator says to go through it.
     pub(crate) fn place_name(
         &self,
         dir: Option<&Arg>,
@@ -75,9 +83,9 @@ impl ShellResolver {
     ) -> Place {
         let through = arg.known().is_some_and(|text| text.ends_with(['/', '\\']));
         let reading = if through {
-            Reading::Holding
+            LocateMode::Holding
         } else {
-            Reading::Name
+            LocateMode::Name
         };
         self.locate(Scope { dir, hidden }, arg, shell, access, reading)
     }
@@ -90,7 +98,7 @@ impl ShellResolver {
             arg,
             shell,
             Access::Item,
-            Reading::Holding,
+            LocateMode::Holding,
         )
     }
 
@@ -101,7 +109,7 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         access: Access,
-        reading: Reading<'_>,
+        reading: LocateMode<'_>,
     ) -> Place {
         let Scope { dir, hidden } = scope;
         if matches!(arg, Arg::Null) {
@@ -123,10 +131,10 @@ impl ShellResolver {
         match arg.known() {
             Some(text) => {
                 let (holding, picks) = match reading {
-                    Reading::Into => (Hold::Into, None),
-                    Reading::Holding => (Hold::Whole, None),
-                    Reading::Picked(picks) => (Hold::Whole, Some(picks)),
-                    Reading::Name => (Hold::Name, None),
+                    LocateMode::Into => (Hold::Into, None),
+                    LocateMode::Holding => (Hold::Whole, None),
+                    LocateMode::Picked(picks) => (Hold::Whole, Some(picks)),
+                    LocateMode::Name => (Hold::Name, None),
                 };
                 self.place_found(text, shell, hidden, holding, picks)
             }
@@ -178,12 +186,13 @@ impl ShellResolver {
         }
     }
 
-    /// Where `text` lands, kept for the line: the drives the line makes are
-    /// known before any path is placed, so a spelling lands at one place for
-    /// the whole line. A pattern is matched against every protected and
-    /// secret path, a tenth of a millisecond, so PowerShell's `sc *a x;.\b;`
-    /// repeated to the length limit placed `*a` thousands of times, half a
-    /// second.
+    /// Where `text` lands, kept for the line.
+    ///
+    /// The drives the line makes are known before any path is placed. So a
+    /// spelling lands at one place for the whole line. A pattern is matched
+    /// against every protected and secret path, a tenth of a millisecond each
+    /// time. Without the cache, PowerShell's `sc *a x;.\b;` repeated to the
+    /// length limit placed `*a` thousands of times: half a second.
     pub(super) fn place_spelled(
         &self,
         text: &str,
@@ -270,11 +279,11 @@ impl ShellResolver {
             // `Function:` change what a later command runs, and any other
             // provider's items are beyond the workspace.
             Start::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
-            // cmd keeps a working directory for every drive and the line
-            // never shows where each is, so `C:x` is a place only known when
+            // cmd keeps a working directory for every drive, and the line
+            // never shows where each is. So `C:x` is a place only known when
             // it runs, whichever drive the line is on. Read from the line's
-            // own folder it may land somewhere that matters (`C:..\..\.ssh`):
-            // then that is what it is judged as.
+            // own folder it may land somewhere that matters (`C:..\..\.ssh`).
+            // Then that is what it is judged as.
             Start::DriveRelative(letter, rest) if shell == Shell::Cmd => self
                 .on_cwd_drive(letter, rest)
                 .map(|rest| place_core(Spelling::Plain(rest), flavour))

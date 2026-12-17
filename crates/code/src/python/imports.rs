@@ -25,15 +25,17 @@ impl<'s> Reader<'s> {
     }
 
     /// Whether literal code that `exec`, `eval` or a profiler runs shares names
-    /// with this code, in a way the reader would not see. The code runs in this
-    /// code's namespace. So a name it binds is a name here (`exec("import
-    /// shutil as j")`, then `j.rmtree(…)`). And a name this code bound is one
-    /// there (`import shutil as s`, then `exec("s.rmtree(…)")` ). The nested
-    /// code is read apart, from a table of its own. So when it binds a name to
-    /// what the reader follows other than the name stands for here, or uses a
-    /// name bound here to such a thing, the line is not read. The same is asked
-    /// of the code inside the nested code, at any depth; past the depth that
-    /// can be read, it is yes.
+    /// with this code, in a way the reader would not see.
+    ///
+    /// The code runs in this code's namespace. So a name it binds is a name
+    /// here (`exec("import shutil as j")`, then `j.rmtree(…)`). And a name this
+    /// code bound is one there (`import shutil as s`, then
+    /// `exec("s.rmtree(…)")` ). The nested code is read apart, from a table of
+    /// its own. It may bind a name to something the reader follows, other than
+    /// what the name stands for here. Or it may use a name bound here to such
+    /// a thing. Either way the line is not read. The same is asked of the code
+    /// inside the nested code, at any depth. Past the depth that can be read,
+    /// the answer is yes.
     pub(super) fn shares_names(&mut self, text: &str) -> bool {
         if self.nesting >= parse_budget::MAX_DEPTH {
             return true;
@@ -112,74 +114,90 @@ impl<'s> Reader<'s> {
                 node.kind(),
                 node_kinds::ASSIGNMENT | node_kinds::NAMED_EXPRESSION
             ) {
-                let (left, right) = if node.kind() == node_kinds::ASSIGNMENT {
-                    (
-                        node.child_by_field_name("left"),
-                        node.child_by_field_name("right"),
-                    )
-                } else {
-                    (
-                        node.child_by_field_name("name"),
-                        node.child_by_field_name("value"),
-                    )
-                };
-                if let (Some(left), Some(right)) = (left, right) {
-                    if left.kind() == node_kinds::IDENTIFIER {
-                        if let Some(name) = self.qualified(right, 0) {
-                            self.bind(self.text(left), name, node);
-                        }
-                    }
-                }
+                self.bind_assigned(node);
                 continue;
             }
-            let mut cursor = node.walk();
             if node.kind() == node_kinds::IMPORT_STATEMENT {
-                for name in node.children_by_field_name("name", &mut cursor) {
-                    if name.kind() == node_kinds::ALIASED_IMPORT {
-                        if let (Some(real), Some(alias)) = (
-                            name.child_by_field_name("name"),
-                            name.child_by_field_name("alias"),
-                        ) {
-                            self.bind(self.text(alias), self.text(real).to_string(), node);
-                            self.modules.insert(self.text(real).to_string());
-                        }
-                    } else {
-                        // `import a.b.c` binds `a`.
-                        let text = self.text(name);
-                        let first = text.split('.').next().unwrap_or(text);
-                        self.bind(first, first.to_string(), node);
-                        self.modules.insert(first.to_string());
-                    }
-                }
+                self.bind_imported(node);
                 continue;
             }
-            let Some(module) = node.child_by_field_name("module_name") else {
-                continue;
+            self.bind_imported_from(node);
+        }
+    }
+
+    /// Bind the name an assignment or a walrus gives a module or a call.
+    fn bind_assigned(&mut self, node: Node<'_>) {
+        let (left, right) = if node.kind() == node_kinds::ASSIGNMENT {
+            (
+                node.child_by_field_name("left"),
+                node.child_by_field_name("right"),
+            )
+        } else {
+            (
+                node.child_by_field_name("name"),
+                node.child_by_field_name("value"),
+            )
+        };
+        if let (Some(left), Some(right)) = (left, right) {
+            if left.kind() == node_kinds::IDENTIFIER {
+                if let Some(name) = self.qualified(right, 0) {
+                    self.bind(self.text(left), name, node);
+                }
+            }
+        }
+    }
+
+    /// Bind the names an `import` statement gives its modules.
+    fn bind_imported(&mut self, node: Node<'_>) {
+        let mut cursor = node.walk();
+        for name in node.children_by_field_name("name", &mut cursor) {
+            if name.kind() == node_kinds::ALIASED_IMPORT {
+                if let (Some(real), Some(alias)) = (
+                    name.child_by_field_name("name"),
+                    name.child_by_field_name("alias"),
+                ) {
+                    self.bind(self.text(alias), self.text(real).to_string(), node);
+                    self.modules.insert(self.text(real).to_string());
+                }
+            } else {
+                // `import a.b.c` binds `a`.
+                let text = self.text(name);
+                let first = text.split('.').next().unwrap_or(text);
+                self.bind(first, first.to_string(), node);
+                self.modules.insert(first.to_string());
+            }
+        }
+    }
+
+    /// Bind the names a `from … import` statement gives what it imports.
+    fn bind_imported_from(&mut self, node: Node<'_>) {
+        let mut cursor = node.walk();
+        let Some(module) = node.child_by_field_name("module_name") else {
+            return;
+        };
+        let module = self.text(module).to_string();
+        if node
+            .children(&mut cursor)
+            .any(|child| child.kind() == node_kinds::WILDCARD_IMPORT)
+        {
+            self.star_import(&module);
+        }
+        let mut cursor = node.walk();
+        for name in node.children_by_field_name("name", &mut cursor) {
+            let (real, alias) = if name.kind() == node_kinds::ALIASED_IMPORT {
+                (
+                    name.child_by_field_name("name"),
+                    name.child_by_field_name("alias"),
+                )
+            } else {
+                (Some(name), Some(name))
             };
-            let module = self.text(module).to_string();
-            if node
-                .children(&mut cursor)
-                .any(|child| child.kind() == node_kinds::WILDCARD_IMPORT)
-            {
-                self.star_import(&module);
-            }
-            let mut cursor = node.walk();
-            for name in node.children_by_field_name("name", &mut cursor) {
-                let (real, alias) = if name.kind() == node_kinds::ALIASED_IMPORT {
-                    (
-                        name.child_by_field_name("name"),
-                        name.child_by_field_name("alias"),
-                    )
-                } else {
-                    (Some(name), Some(name))
-                };
-                if let (Some(real), Some(alias)) = (real, alias) {
-                    self.bind(
-                        self.text(alias),
-                        format!("{module}.{}", self.text(real)),
-                        node,
-                    );
-                }
+            if let (Some(real), Some(alias)) = (real, alias) {
+                self.bind(
+                    self.text(alias),
+                    format!("{module}.{}", self.text(real)),
+                    node,
+                );
             }
         }
     }

@@ -217,8 +217,10 @@ impl Walker<'_> {
     }
 
     /// Note what the word `word`, written as `source`, hands the programs the
-    /// line starts in their environment, when it is not an assignment of a
-    /// variable that is read in full.
+    /// line starts in their environment.
+    ///
+    /// This is skipped when it is an assignment of a variable that is read in
+    /// full.
     fn exported_environment(&mut self, word: &Arg, source: &str) {
         match word.known() {
             Some(text) => {
@@ -441,7 +443,7 @@ impl Walker<'_> {
             source
         };
         self.exported_word(&word, &source);
-        let written = shell_startup::Written {
+        let written = shell_startup::AssignmentForm {
             expanded: source.contains(['$', '`']),
             pwd: source.contains("PWD"),
         };
@@ -568,41 +570,53 @@ impl Walker<'_> {
             } else if name == "PYTHONPATH" {
                 self.split.program_env.python_path.push(value);
             } else if name == "NODE_OPTIONS" {
-                // `NODE_OPTIONS+=…` adds to the value the line gave it, which
-                // may make an option of the two (`--req` and `uire`).
-                let appends = unit::text(&assignment, self.source)
-                    .get(name.len()..)
-                    .is_some_and(|rest| rest.starts_with("+="));
-                let value = if appends {
-                    match (self.split.program_env.node_options.values().last(), &value) {
-                        (Some(Arg::Known(before)), Arg::Known(after)) => {
-                            Arg::Known(format!("{before}{after}"))
-                        }
-                        (None, _) => value,
-                        _ => Arg::Unknown(unit::text(&assignment, self.source).to_string()),
-                    }
-                } else {
-                    value
-                };
-                self.split.program_env.node_options.push(value);
+                self.note_node_options(assignment, name, value);
             } else {
                 // `ZIPOPT+=…` adds to the value the line gave it.
                 let appends = unit::text(&assignment, self.source)
                     .get(name.len()..)
                     .is_some_and(|rest| rest.starts_with("+="));
                 let sure = !locked && (scoped || self.split.depth.sure());
-                if appends {
-                    self.split
-                        .program_env
-                        .zip_env
-                        .append(name, &value, Names::Exact, sure);
-                } else {
-                    self.split
-                        .program_env
-                        .zip_env
-                        .set(name, &value, Names::Exact, sure);
-                }
+                self.note_zip_env(name, &value, appends, sure);
             }
+        }
+    }
+
+    /// Note a value `assignment` gives `NODE_OPTIONS`.
+    ///
+    /// `NODE_OPTIONS+=…` adds to the value the line gave it, which may make
+    /// an option of the two (`--req` and `uire`).
+    fn note_node_options(&mut self, assignment: Node<'_>, name: &str, value: Arg) {
+        let appends = unit::text(&assignment, self.source)
+            .get(name.len()..)
+            .is_some_and(|rest| rest.starts_with("+="));
+        let value = if appends {
+            match (self.split.program_env.node_options.values().last(), &value) {
+                (Some(Arg::Known(before)), Arg::Known(after)) => {
+                    Arg::Known(format!("{before}{after}"))
+                }
+                (None, _) => value,
+                _ => Arg::Unknown(unit::text(&assignment, self.source).to_string()),
+            }
+        } else {
+            value
+        };
+        self.split.program_env.node_options.push(value);
+    }
+
+    /// Note a value given `ZIPOPT` or `ZIP`, which `appends` to the value
+    /// the line gave it with `+=`.
+    fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, sure: bool) {
+        if appends {
+            self.split
+                .program_env
+                .zip_env
+                .append(name, value, Names::Exact, sure);
+        } else {
+            self.split
+                .program_env
+                .zip_env
+                .set(name, value, Names::Exact, sure);
         }
     }
 
@@ -621,7 +635,7 @@ impl Walker<'_> {
         ) {
             // The words are values already, so the line can no longer say
             // whether `$PWD` was one of them: it is taken as if it was.
-            let written = shell_startup::Written {
+            let written = shell_startup::AssignmentForm {
                 expanded: true,
                 pwd: true,
             };
@@ -782,7 +796,7 @@ impl Walker<'_> {
 
     /// The `NAME=value` words of `words`, read as assignments that set a
     /// variable the shell runs later.
-    pub(super) fn startup_words(&mut self, words: &[Arg], written: shell_startup::Written) {
+    pub(super) fn startup_words(&mut self, words: &[Arg], written: shell_startup::AssignmentForm) {
         for word in words {
             if let Some((name, mut value)) = shell_startup::word(word) {
                 if shell_startup::appends(word) && unit::names_one_path(&name) {
@@ -807,7 +821,7 @@ impl Walker<'_> {
         }
         let written = node.child_by_field_name("value")?;
         let text = unit::text(&written, source);
-        let how = shell_startup::Written {
+        let how = shell_startup::AssignmentForm {
             expanded: text.contains(['$', '`']),
             pwd: text.contains("PWD"),
         };

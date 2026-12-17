@@ -27,12 +27,16 @@ pub(super) fn pnpm_word(text: &str) -> Word {
 /// `launch`, which the runner `key` runs, started in its options' folder.
 ///
 /// The runner runs it from its arguments `args`, with the program (or the
-/// script) at `end`. The folder comes from the runner's own options before
-/// it: pnpm's `--dir` (`-C`), yarn's and bun's `--cwd`, uv's `--directory`.
-/// `uv run --project DIR` finds its project in `DIR`. By the uv in use, it
-/// may run the command there or where the line is, so both are judged. So
-/// are npm's and npx's `--prefix` (`-C`). It names the project, and whether
-/// `npm exec` runs the command there or where the line is has changed
+/// script) at `end`. The folder comes from the runner's own options before it:
+///
+/// - pnpm's `--dir` (`-C`)
+/// - yarn's and bun's `--cwd`
+/// - uv's `--directory`
+///
+/// With `uv run --project DIR`, uv finds its project in `DIR`. By the uv in
+/// use, it may run the command there or where the line is, so both are judged.
+/// So are npm's and npx's `--prefix` (`-C`). That option names the project.
+/// Whether `npm exec` runs the command there or where the line is has changed
 /// between versions of npm. npm 11 runs it where the line is.
 pub(crate) fn runner_in(key: &str, args: &[Arg], end: usize, launch: Launch) -> Launch {
     let own = args.get(..end).unwrap_or_default();
@@ -263,9 +267,9 @@ fn unread_subcommand(key: &str, args: &[Arg]) -> Option<Launch> {
         .map(|word| Launch::Unread(word.clone()))
 }
 
-/// `rvm-exec [VERSION] CMD`: the Ruby to use is optional, so the first word
-/// may be the version and the command the one after it, or be the command
-/// itself; each is judged.
+/// `rvm-exec [VERSION] CMD`: the Ruby to use is optional. So the first word may
+/// be the version, with the command after it, or be the command itself. Each
+/// reading is judged.
 fn rvm_exec(key: &str, unit: &Unit) -> Launch {
     let args = unit.args.as_slice();
     let Some(first) = after_options(args, &[]) else {
@@ -292,10 +296,9 @@ fn rvm_exec(key: &str, unit: &Unit) -> Launch {
 fn chruby_exec(key: &str, unit: &Unit) -> Launch {
     let args = unit.args.as_slice();
     let at = args.iter().position(|arg| arg.known() == Some("--"));
-    // The words before the `--` are in the same line (`chruby VERSION &&
-    // CMD`), which a shell splits and expands: only a version's own
-    // characters are read, and any other word is a script the line does not
-    // show.
+    // The words before the `--` are in the same line (`chruby VERSION && CMD`),
+    // which a shell splits and expands. So only a version's own characters are
+    // read, and any other word is a script the line does not show.
     if let Some(word) = args[..at.unwrap_or(args.len())].iter().find(|word| {
         word.known().is_none_or(|text| {
             !text
@@ -333,7 +336,7 @@ fn runs_located_program(key: &str, unit: &Unit) -> Launch {
     let Some((from, program)) = located(key, &unit.args) else {
         return Launch::Itself;
     };
-    let found = Found {
+    let found = RunnerProgram {
         key,
         unit,
         from,
@@ -355,7 +358,7 @@ fn runs_located_program(key: &str, unit: &Unit) -> Launch {
 
 /// Where the program of a package runner stands among the arguments of the
 /// line, as [`located`] finds it.
-struct Found<'a> {
+struct RunnerProgram<'a> {
     key: &'a str,
     unit: &'a Unit,
     /// Where the runner's own options start.
@@ -364,7 +367,7 @@ struct Found<'a> {
     program: Option<usize>,
 }
 
-impl Found<'_> {
+impl RunnerProgram<'_> {
     fn args(&self) -> &[Arg] {
         &self.unit.args
     }
@@ -422,9 +425,9 @@ impl Found<'_> {
             })
     }
 
-    /// `-c` (`--call`) runs a script in place of a program, wherever the
-    /// option stands among npm's: in a bundle (`-yc`), spelt `--c`, with its
-    /// value after `=`, and for npm also before `exec`.
+    /// `-c` (`--call`) runs a script in place of a program, wherever the option
+    /// stands among npm's. It may be in a bundle (`-yc`), spelt `--c`, or have
+    /// its value after `=`. For npm it may also stand before `exec`.
     fn npm_script(&self) -> Option<Launch> {
         let options = if self.key == "npm" {
             &self.args()[..self.end()]
@@ -469,9 +472,9 @@ impl Found<'_> {
             .then(|| self.in_project(Launch::Reads(Reads::Interpreter)))
     }
 
-    /// The program the runner names, run in its place; and each of the words
-    /// that may be the program too, where an option the runner's table does
-    /// not list may take the word after it or not.
+    /// The program the runner names, run in its place. Also each of the words
+    /// that may be the program too, where an option the runner's table does not
+    /// list may take the word after it or not.
     fn program_launch(&self) -> Launch {
         let Some(program) = self.program else {
             return Launch::Itself;

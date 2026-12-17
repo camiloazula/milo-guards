@@ -11,7 +11,7 @@ use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
 use super::{Walker, DOWNLOADED_INPUT};
 use crate::posix::node_kinds;
-use crate::unit::{self, Arg, OpensFrom, Stage, Unit, Written};
+use crate::unit::{self, Arg, OpensFrom, RedirectForm, Stage, Unit};
 use crate::words::source_text;
 use crate::{Rule, Shell};
 
@@ -128,10 +128,10 @@ impl Walker<'_> {
 
     /// The words the grammar took for more files of the redirects of `statement`.
     ///
-    /// See [`Lost`]. With them comes the command they are arguments of.
-    /// `None` when there are none. `None` too when the statement's body is a
-    /// group, a loop, a branch or a subshell, which takes no arguments. The
-    /// redirects are then unreadable (see the `file_redirect` arm of
+    /// See [`Lost`]. With them comes the command they are arguments of. It is
+    /// `None` when there are none. It is `None` too when the statement's body
+    /// is a group, a loop, a branch or a subshell, which takes no arguments.
+    /// The redirects are then unreadable (see the `file_redirect` arm of
     /// [`Self::node`]).
     pub(super) fn lost_words(&self, statement: Node<'_>) -> Option<Lost> {
         let mut redirects = Vec::new();
@@ -198,9 +198,11 @@ impl Walker<'_> {
         })
     }
 
-    /// The redirects of the input at `redirect`, also the ones the tree
-    /// nests inside a here-document: each is its text when it is one, and
-    /// `None` when the program reads something else.
+    /// The redirects of the input at `redirect`, with the ones the tree nests
+    /// inside a here-document.
+    ///
+    /// Each is its text when it is one, and `None` when the program reads
+    /// something else.
     fn inputs(&self, redirect: Node<'_>, inputs: &mut Vec<Option<Arg>>) {
         let on_input = match redirect.child_by_field_name("descriptor") {
             Some(descriptor) => unit::text(&descriptor, self.source) == "0",
@@ -249,9 +251,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The text of a here-document, when it is plain text: the delimiter is
-    /// quoted, or the body has nothing the shell would expand. `<<-` takes
-    /// the tabs off the front of each line.
+    /// The text of a here-document, when it is plain text.
+    ///
+    /// It is plain when the delimiter is quoted, or the body has nothing the
+    /// shell would expand. A `<<-` takes the tabs off the front of each line.
     fn heredoc(&self, redirect: Node<'_>) -> Option<Arg> {
         let mut cursor = redirect.walk();
         let children: Vec<Node<'_>> = redirect.named_children(&mut cursor).collect();
@@ -282,9 +285,11 @@ impl Walker<'_> {
     }
 
     /// Walk `redirect`, a redirect of a file on a command whose own units are
-    /// `own`. The shell opens the file before the command runs, so when the
-    /// command moves the line (`cd sub < f`) the file is read from the folder
-    /// the command starts in, not the one it goes to.
+    /// `own`.
+    ///
+    /// The shell opens the file before the command runs. So when the command
+    /// moves the line (`cd sub < f`), the file is read from the folder the
+    /// command starts in, not the one it goes to.
     pub(super) fn walk_redirect(
         &mut self,
         redirect: Node<'_>,
@@ -435,8 +440,8 @@ impl Walker<'_> {
 
     /// How `redirect` is written on `node`, the command, group or loop it
     /// is on.
-    pub(super) fn written(&self, redirect: Node<'_>, node: Node<'_>) -> Written {
-        Written {
+    pub(super) fn written(&self, redirect: Node<'_>, node: Node<'_>) -> RedirectForm {
+        RedirectForm {
             descriptor: self.descriptor(redirect),
             width: node.end_byte().saturating_sub(node.start_byte()),
             from: self.opened.get(&redirect.id()).cloned().unwrap_or_default(),
@@ -553,9 +558,10 @@ impl Walker<'_> {
         (!text.is_empty()).then_some(Arg::Unknown(text))
     }
 
-    /// The text a here-string or a here-document feeds, as written, whether
-    /// or not it holds an expansion (a template when it does): the
-    /// statements a database client reads from its input.
+    /// The text a here-string or a here-document feeds, as written.
+    ///
+    /// It is given whether or not it holds an expansion, and is a template when
+    /// it does. It is the statements a database client reads from its input.
     pub(super) fn fed_literal(&self, node: Node<'_>) -> Option<Arg> {
         let mut cursor = node.walk();
         match node.kind() {

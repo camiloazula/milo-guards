@@ -24,9 +24,11 @@ pub(super) fn holds_code(name: &str) -> bool {
 }
 
 /// Whether `unit` makes the shell keep the physical path as its working
-/// directory: `cd -P` and `pushd -P`, `set -P`, `set -o physical`, `shopt -so
-/// physical`, and a bash that starts with the same option. Read loosely: an
-/// option turned off again still counts.
+/// directory.
+///
+/// That is `cd -P` and `pushd -P`, `set -P`, `set -o physical`, `shopt -so
+/// physical`, and a bash that starts with the same option. It is read
+/// loosely: an option turned off again still counts.
 pub(super) fn makes_physical(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
         return false;
@@ -230,10 +232,12 @@ pub(super) fn cdable(unit: &Unit) -> bool {
     })
 }
 
-/// Whether `unit` is a PowerShell cmdlet that sets a variable, or an item
-/// of the `Variable:` drive, by its name, and names
-/// `$PSDefaultParameterValues` (`Set-Variable PSDefaultParameterValues
-/// @{…}`, `Set-Item Variable:PSDefaultParameterValues $d`): see
+/// Whether `unit` is a PowerShell cmdlet that names
+/// `$PSDefaultParameterValues` when it sets a variable.
+///
+/// It sets a variable, or an item of the `Variable:` drive, by its name.
+/// Examples are `Set-Variable PSDefaultParameterValues @{…}` and `Set-Item
+/// Variable:PSDefaultParameterValues $d`. See
 /// [`PowerShellState::sets_defaults`].
 pub(super) fn names_defaults(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
@@ -327,10 +331,12 @@ pub(super) fn too_long(text: &str) -> bool {
     text.len() > MAX_DIR_LEN || text.matches(['/', '\\']).count() > MAX_DIR_PARTS
 }
 
-/// `text`, a folder the `cd`s joined, with each `..` after a name folded
-/// into it (`a/b/../..` is `.`), as a `cd` folds it, and each empty part
-/// past the first dropped. The part after a root (`/`, `C:`, `~`) is not
-/// folded, so the folder stays one below it.
+/// `text`, a folder the `cd`s joined, with its `..` parts folded as a `cd`
+/// folds them.
+///
+/// Each `..` after a name is folded into it, so `a/b/../..` is `.`. Each
+/// empty part past the first is dropped. The part after a root (`/`, `C:`,
+/// `~`) is not folded, so the folder stays one below it.
 ///
 /// `None` for a text the walk does not fold: one that starts with two
 /// separators (`\\server\share`, `//x`) or names a provider path (`a::b`).
@@ -453,7 +459,7 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
         }
         (Shell::PowerShell, "set-location" | "push-location") => location_target(unit, key),
         // A string the line writes out is read as a script run in the
-        // session (see `launch`), whose `cd` moves the line; any other may
+        // session (see `launch`), whose `cd` moves the line. Any other may
         // hold one the guard does not see.
         (Shell::PowerShell, "invoke-expression") => {
             let params = crate::powershell::Params::read(&unit.args);

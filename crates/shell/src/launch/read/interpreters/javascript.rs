@@ -13,15 +13,15 @@ use crate::{inline_code, Shell};
 
 /// The options of `bun` before its subcommand that take the next argument.
 ///
-/// They are the ones `bun --help` lists as `--option=<val>` that bun also
-/// gives the next word as their value. `-c`, `--config` and `--inspect` are
-/// left out, since their value only follows `=` (`bun -c rimraf a` runs
+/// They are the options `bun --help` lists as `--option=<val>` that also take
+/// the next word as their value. The options `-c`, `--config` and `--inspect`
+/// are left out, since their value only follows `=` (`bun -c rimraf a` runs
 /// `rimraf`).
 ///
-/// This is the guard's reading of the options, and bun's own is different.
-/// Bun takes the first word that does not start with a dash as its
-/// subcommand, before any option reads its value (`bun -F x echo` runs
-/// `bunx echo`). [`bun_launch`] judges that subcommand as well.
+/// This is the guard's reading of the options, and bun's own is different. Bun
+/// takes the first word that does not start with a dash as its subcommand,
+/// before any option reads its value (`bun -F x echo` runs `bunx echo`). The
+/// function [`bun_launch`] judges that subcommand as well.
 pub(crate) const BUN_VALUES: [&str; 44] = [
     "--cwd",
     "-r",
@@ -70,9 +70,9 @@ pub(crate) const BUN_VALUES: [&str; 44] = [
 ];
 
 /// The options of `deno` and `deno run` that take the next argument, from
-/// deno's own option definitions (`libs/cli_parser/src/defs.rs`); every one
-/// takes exactly one value. `--reload` and `--env-file` are not among them:
-/// their value only follows `=`.
+/// deno's own option definitions (`libs/cli_parser/src/defs.rs`). Every one
+/// takes exactly one value. The options `--reload` and `--env-file` are not
+/// among them: their value only follows `=`.
 pub(crate) const DENO_VALUES: [&str; 20] = [
     "-c",
     "--config",
@@ -101,9 +101,9 @@ pub(crate) fn reads_input(arg: &Arg) -> bool {
     arg.known().is_some_and(is_stdin)
 }
 
-/// What `bun run file` and `deno run file` hand on: the arguments after the
-/// `run` that follows the options (`bun --hot run file`), or after deno's
-/// `watch`, which is `run --hmr`; all of them when there is no `run`.
+/// What `bun run file` and `deno run file` hand on. It is the arguments after
+/// the `run` that follows the options (`bun --hot run file`), or after deno's
+/// `watch`, which is `run --hmr`. With no `run`, it is all of them.
 pub(crate) fn after_run<'a>(key: &str, args: &'a [Arg]) -> &'a [Arg] {
     let (values, words): (&[&str], &[&str]) = if key == "bun" {
         (&BUN_VALUES, &["run"])
@@ -152,8 +152,8 @@ pub(super) fn bun_inline(text: &str) -> bool {
 pub(crate) fn bun(unit: &Unit, input: bool) -> Launch {
     let evals = unit.args.iter().filter_map(Arg::known).any(bun_evals);
     // `bun run -e CODE` is `bun -e CODE`: the code is read without the
-    // subcommand in front of it. `bun run` loads `.env` first, so the code
-    // is not all bun is given.
+    // subcommand in front of it. Bun's `run` loads `.env` first, so the code is
+    // not all bun is given.
     let mut args = unit.args.clone();
     let mut run = false;
     if let Some(first) = after_options(&args, &BUN_VALUES) {
@@ -205,15 +205,15 @@ pub(super) fn repl(unit: &Unit, input: bool) -> Launch {
 
 /// What `bun` and `deno` start, as a line for cmd reads it.
 ///
-/// cmd reads what they start as the other shells do: a package runner, a
-/// delete tool, an npm specifier, `bun run name`, the shell script of `bun
-/// exec`. A script read from the input is read only when the program is
-/// handed one, as for any interpreter in cmd. `reads` is whether it is
-/// handed one (something piped into it, a file redirected onto it). It is
-/// also true when the line carries a flag that runs inline code. When the
-/// code itself cannot be told (a module the options load, a subcommand in
-/// between), the line still runs code the guard does not read. It stays
-/// `unknown` in cmd as it is in the others. Inline code is not read in cmd.
+/// cmd reads what they start as the other shells do: a package runner, a delete
+/// tool, an npm specifier, `bun run name`, the shell script of `bun exec`. A
+/// script read from the input is read only when the program is handed one, as
+/// for any interpreter in cmd. The flag `reads` is whether it is handed one
+/// (something piped into it, a file redirected onto it). It is also true when
+/// the line carries a flag that runs inline code. When the code itself cannot
+/// be told (a module the options load, a subcommand in between), the line still
+/// runs code the guard does not read. It stays `unknown` in cmd as it is in the
+/// others. Inline code is not read in cmd.
 pub(super) fn only_runs(unit: &Unit, reads: bool, launch: Launch) -> Launch {
     match launch {
         Launch::Replace(_)
@@ -256,9 +256,9 @@ pub(super) fn bun_launch(unit: &Unit, input: bool) -> Launch {
     }
     let by_value = first.map_or(Launch::Itself, |at| bun_subcommand(unit, at, input));
     // Bun itself takes the first word that does not start with a dash as the
-    // subcommand, before any option reads its value (`bun -F x echo` runs
-    // `bunx echo`, `bun --title repl` opens the REPL). The options that take
-    // a value are skipped above, so when the two readings differ and bun's
+    // subcommand. It does so before any option reads its value (`bun -F x echo`
+    // runs `bunx echo`, `bun --title repl` opens the REPL). The options that
+    // take a value are skipped above. So when the two readings differ and bun's
     // is one that starts a program, both are judged and the riskier counts.
     let Some(plain) = after_options(args, &[]).filter(|plain| Some(*plain) != first) else {
         return by_value;
@@ -305,17 +305,17 @@ pub(super) fn bun_subcommand(unit: &Unit, first: usize, input: bool) -> Launch {
             first,
             Launch::Replace(Box::new(running(unit, "bun", first))),
         ),
-        // `bun run name` runs a script of the project, a bin of it, or else
-        // any program on the path (`bun run rm -rf x` deletes): a word that
-        // is no file is judged as the program.
+        // `bun run name` runs a script of the project, a bin of it, or else any
+        // program on the path (`bun run rm -rf x` deletes). So a word that is
+        // no file is judged as the program.
         "run" => match args
             .get(first + 1..)
             .and_then(|rest| after_options(rest, &BUN_VALUES))
             .map(|at| first + 1 + at)
         {
-            // A code flag among the options of `run` (`bun -F x run -e
-            // CODE`, also with the code joined to it: `-e'CODE'`,
-            // `--eval=CODE`) is code given inline, read as `bun -e CODE` is.
+            // A code flag among the options of `run` is code given inline, read
+            // as `bun -e CODE` is. An example is `bun -F x run -e CODE`, also
+            // with the code joined to the flag (`-e'CODE'`, `--eval=CODE`).
             at if args[first + 1..at.unwrap_or(args.len())]
                 .iter()
                 .filter_map(Arg::known)
@@ -446,9 +446,10 @@ pub(super) fn data_url(spec: &str) -> bool {
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
 }
 
-/// What the modules `deno test` and `deno bench` are given (the words that
-/// are not options, before a `--`) do: one deno fetches is a download, one
-/// in a `data:` URL is not read; files are their own business.
+/// What the modules `deno test` and `deno bench` are given do. The modules are
+/// the words that are not options, before a `--`. One deno fetches is a
+/// download, and one in a `data:` URL is not read. Files are their own
+/// business.
 pub(super) fn deno_modules(args: &[Arg]) -> Launch {
     let mut words = args.iter();
     while let Some(arg) = words.next() {
@@ -551,9 +552,9 @@ pub(super) fn deno_target(unit: &Unit, at: usize) -> Launch {
     }
 }
 
-/// Whether deno fetches the module `spec` from the network: a URL of
-/// `http:` or `https:` (its scheme in any case, as a URL parser reads it)
-/// or a package of the `jsr:` registry.
+/// Whether deno fetches the module `spec` from the network. That is a URL of
+/// `http:` or `https:`, its scheme in any case as a URL parser reads it, or a
+/// package of the `jsr:` registry.
 pub(super) fn fetched(spec: &str) -> bool {
     let scheme = spec
         .split_once(':')

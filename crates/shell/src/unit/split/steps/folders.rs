@@ -7,17 +7,20 @@ use crate::unit::cd_target::{
     fold_dots, holds_code, names_after_dots, renames_location, steps_up, too_long, whole_path, Dir,
 };
 use crate::unit::limits::MAX_ELSEWHERE;
-use crate::unit::split::{Place, Saved, Split, Stack};
+use crate::unit::split::{Saved, SavedLocation, Split, Stack};
 use crate::unit::{Arg, Unit, Write};
 use crate::{Rule, Shell};
 
 impl Split {
-    /// Whether `$PWD` is plain text here: the line has not moved, or moved to
-    /// a name it wrote out that holds no code (`sub`). After a `cd` to one
-    /// that may (`d$(rm -rf ~)`, `d\044(…)`, `"$x"`, a wildcard that matches
-    /// a name the line made: `d*`) it is that name. So it is when the line
-    /// makes `PWD` the physical path (`cd -P`, `set -P`: a link's target is
-    /// the name) or sets `CDPATH` and moves (the folder it finds is the name).
+    /// Whether `$PWD` is plain text here.
+    ///
+    /// It is when the line has not moved, or moved to a name it wrote out
+    /// that holds no code (`sub`). After a `cd` to a name that may hold code,
+    /// `$PWD` is that name. Such names are `d$(rm -rf ~)`, `d\044(…)`, `"$x"`,
+    /// and a wildcard that matches a name the line made (`d*`). The same holds
+    /// when the line makes `PWD` the physical path (`cd -P`, `set -P`). Then a
+    /// link's target is the name. It also holds when the line sets `CDPATH`
+    /// and moves. Then the folder it finds is the name.
     pub(crate) fn pwd_is_plain(&self) -> bool {
         !(self.locations.pwd.physical || self.moves_by_cdpath() || self.locations.dir_holds_code)
     }
@@ -88,9 +91,9 @@ impl Split {
                 .collect();
             stayed.extend(added.iter().cloned());
         }
-        // The folder holds code when the target does (it replaced the
-        // folder, or was put after it), or when the folder did and the
-        // target was put after it: a join is longer than its target.
+        // The folder holds code when the target does, since it replaced the
+        // folder or was put after it. It also does when the folder did and
+        // the target was put after it: a join is longer than its target.
         // Only the target is read, never the whole folder again.
         let target_text = target.known();
         self.locations.dir_holds_code = match &dir {
@@ -148,22 +151,42 @@ impl Split {
             return None;
         }
         self.powershell.stack_steps += 1;
-        let certain = self.depth.branches == self.depth.always_taken
-            && self.depth.repeats == 0
-            && self.depth.bodies == 0
-            && unit.wrappers.is_empty()
-            && !piped
-            && crate::powershell::location_binds(&unit.args, &key);
-        if !certain {
+        if !self.location_step_is_certain(unit, &key, piped) {
             self.powershell.stacks.lost = true;
             if key == "set-location" {
                 self.powershell.stacks.default = Stack::Unknown;
             }
             return None;
         }
-        // The stack it names, in lower case; `None` when that is only known
-        // when it runs (`-StackName $s`, or no value at all).
-        let name = if named {
+        let name = self.stack_name(&params, named);
+        match key.as_str() {
+            "set-location" => {
+                self.powershell.stacks.default = name.map_or(Stack::Unknown, Stack::Named);
+                None
+            }
+            "push-location" => {
+                self.push_location(name);
+                None
+            }
+            _ => self.pop_location(name),
+        }
+    }
+
+    /// Whether a location step surely runs once, here, with its own words:
+    /// on a path always taken, outside loops and bodies, not wrapped or piped.
+    fn location_step_is_certain(&self, unit: &Unit, key: &str, piped: bool) -> bool {
+        self.depth.branches == self.depth.always_taken
+            && self.depth.repeats == 0
+            && self.depth.bodies == 0
+            && unit.wrappers.is_empty()
+            && !piped
+            && crate::powershell::location_binds(&unit.args, key)
+    }
+
+    /// The stack a location step names, in lower case; `None` when that is
+    /// only known when it runs (`-StackName $s`, or no value at all).
+    fn stack_name(&self, params: &crate::powershell::Params<'_>, named: bool) -> Option<String> {
+        if named {
             match params.values(&["stackname"]).first() {
                 Some(Arg::Known(name)) => Some(name.to_ascii_lowercase()),
                 _ => None,
@@ -174,59 +197,58 @@ impl Split {
                 Stack::Named(name) => Some(name.clone()),
                 Stack::Unknown => None,
             }
-        };
-        match key.as_str() {
-            "set-location" => {
-                self.powershell.stacks.default = name.map_or(Stack::Unknown, Stack::Named);
-                None
-            }
-            "push-location" => {
-                let Some(name) = name else {
-                    self.powershell.stacks.lost = true;
-                    return None;
-                };
-                let saved = Saved {
-                    dir: self.locations.dir.clone(),
-                    dir_code: self.locations.dir_holds_code,
-                    elsewhere: self.locations.elsewhere.clone(),
-                    stayed: self.locations.stayed.clone(),
-                };
-                match self
-                    .powershell
-                    .stacks
-                    .stacks
-                    .iter_mut()
-                    .find(|(n, _)| *n == name)
-                {
-                    Some((_, stack)) => stack.push(saved),
-                    None => self.powershell.stacks.stacks.push((name, vec![saved])),
-                }
-                None
-            }
-            _ => {
-                let Some(name) = name else {
-                    self.powershell.stacks.lost = true;
-                    return None;
-                };
-                if self.powershell.stacks.lost {
-                    return None;
-                }
-                let stack = self
-                    .powershell
-                    .stacks
-                    .stacks
-                    .iter_mut()
-                    .find(|(n, _)| *n == name)
-                    .map(|(_, stack)| stack);
-                // A stack the line did not fill holds what the session saved
-                // before it: from here on no stack can be read.
-                let saved = stack.and_then(Vec::pop);
-                if saved.is_none() {
-                    self.powershell.stacks.lost = true;
-                }
-                saved
-            }
         }
+    }
+
+    /// Save where the line is on the stack `name` (`Push-Location`); an
+    /// unknown name leaves every stack unknown.
+    fn push_location(&mut self, name: Option<String>) {
+        let Some(name) = name else {
+            self.powershell.stacks.lost = true;
+            return;
+        };
+        let saved = Saved {
+            dir: self.locations.dir.clone(),
+            dir_code: self.locations.dir_holds_code,
+            elsewhere: self.locations.elsewhere.clone(),
+            stayed: self.locations.stayed.clone(),
+        };
+        match self
+            .powershell
+            .stacks
+            .by_name
+            .iter_mut()
+            .find(|(n, _)| *n == name)
+        {
+            Some((_, stack)) => stack.push(saved),
+            None => self.powershell.stacks.by_name.push((name, vec![saved])),
+        }
+    }
+
+    /// Take the last folder saved on the stack `name` (`Pop-Location`), or
+    /// `None` when no stack can be read.
+    fn pop_location(&mut self, name: Option<String>) -> Option<Saved> {
+        let Some(name) = name else {
+            self.powershell.stacks.lost = true;
+            return None;
+        };
+        if self.powershell.stacks.lost {
+            return None;
+        }
+        let stack = self
+            .powershell
+            .stacks
+            .by_name
+            .iter_mut()
+            .find(|(n, _)| *n == name)
+            .map(|(_, stack)| stack);
+        // A stack the line did not fill holds what the session saved
+        // before it: from here on no stack can be read.
+        let saved = stack.and_then(Vec::pop);
+        if saved.is_none() {
+            self.powershell.stacks.lost = true;
+        }
+        saved
     }
 
     /// Where a `cd` to `target` takes the line from `from`.
@@ -288,7 +310,7 @@ impl Split {
     /// was.
     fn written_by_name(&mut self) {
         // A write placed from one of the other folders the line may be in
-        // is not one of the files written (see [`Write::also`]).
+        // is not one of the files written (see [`Write::in_other_folder`]).
         let redirects = self
             .output
             .writes
@@ -296,7 +318,7 @@ impl Split {
             .unwrap_or_default();
         let mut named: Vec<Write> = redirects
             .iter()
-            .filter(|write| !write.also)
+            .filter(|write| !write.in_other_folder)
             .cloned()
             .collect();
         for unit in self
@@ -313,10 +335,10 @@ impl Split {
                         target,
                         dir: unit.dir.clone(),
                         hidden: unit.standing.hidden,
-                        place: unit.place.clone(),
+                        line_part: unit.line_part.clone(),
                         spot: None,
-                        also: false,
-                        valued: false,
+                        in_other_folder: false,
+                        other_folder_by_value: false,
                     }),
             );
         }
@@ -325,9 +347,10 @@ impl Split {
         self.output.unsure_writes.extend(named);
     }
 
-    /// Start what is read next in `target`, as a process started there
-    /// does (a PowerShell job's `-WorkingDirectory`): it is no `cd` of this
-    /// shell, so the caller puts the line back where it was afterwards.
+    /// Start what is read next in `target`, as a process started there does.
+    ///
+    /// An example is a PowerShell job's `-WorkingDirectory`. It is no `cd` of
+    /// this shell, so the caller puts the line back where it was afterwards.
     pub(crate) fn enter(&mut self, target: &Arg, shell: Shell) {
         let dir = self.moved_to(self.locations.dir.as_deref(), target, shell);
         let elsewhere = self
@@ -420,10 +443,12 @@ impl Split {
         }
     }
 
-    /// Run what comes next from a folder only known when it runs, `why`, as
-    /// a `cd` there would: the script a program runs in a folder of its own
-    /// choosing (`git submodule foreach`). Put back with
-    /// [`Self::restore_dir`] from a [`Self::dir_snapshot`] taken before.
+    /// Run what comes next from a folder only known when it runs, `why`, as a
+    /// `cd` there would.
+    ///
+    /// It is for the script a program runs in a folder of its own choosing
+    /// (`git submodule foreach`). Put the line back with [`Self::restore_dir`]
+    /// from a [`Self::dir_snapshot`] taken before.
     pub(crate) fn move_unknown(&mut self, why: &str) {
         self.cds.count();
         self.note_moved();
@@ -437,8 +462,8 @@ impl Split {
 
     /// Where the line has moved to, to put back after a subshell or a nested
     /// script whose `cd` must not reach the rest of the line.
-    pub(crate) fn dir_snapshot(&self) -> Place {
-        Place {
+    pub(crate) fn dir_snapshot(&self) -> SavedLocation {
+        SavedLocation {
             dir: self.locations.dir.clone(),
             dir_code: self.locations.dir_holds_code,
             drive: self.cmd.current,
@@ -452,10 +477,12 @@ impl Split {
         }
     }
 
-    /// Put the line back where it was. An action that runs later, set inside
-    /// what ended, is settled by the `cd`s inside it, and the rest of the
-    /// line counts against it as it would against one set before.
-    pub(crate) fn restore_dir(&mut self, place: Place) {
+    /// Put the line back where it was.
+    ///
+    /// An action that runs later, set inside what ended, is settled by the
+    /// `cd`s inside it. The rest of the line counts against it as it would
+    /// against one set before.
+    pub(crate) fn restore_dir(&mut self, place: SavedLocation) {
         let inside = self.bodies.later.split_off(place.later);
         for mut later in inside {
             if later.moved_since(self.cds.in_shell, self.cds.all) {

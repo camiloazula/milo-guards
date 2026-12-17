@@ -6,9 +6,11 @@ use crate::unit::Arg;
 use crate::Shell;
 
 /// The keys and credentials the system itself keeps, by their names from the
-/// root of the disk: the places core marks under a Windows drive and under
-/// the root of a POSIX system. Which of them this machine has is core's to
-/// say (see [`ShellResolver::system_secret_below_unknown_folder`]).
+/// root of the disk.
+///
+/// They are the places core marks under a Windows drive and under the root of
+/// a POSIX system. Which of them this machine has is core's to say (see
+/// [`ShellResolver::system_secret_below_unknown_folder`]).
 pub(super) const SYSTEM_SECRETS: [&[&str]; 23] = [
     &["Windows", "System32", "config"],
     &["Windows", "Repair"],
@@ -89,12 +91,12 @@ pub(super) fn below_unknown_folder_then(
     };
     let separators: &[char] = if posix { &['/'] } else { &['/', '\\'] };
     // The name of a server only known when it runs, and a share of it that
-    // is named: what is below them is on the server, not in the home
+    // is named. What is below them is on the server, not in the home
     // directory. A share that is a drive of this machine is read where the
     // path is placed. A share that is only known when it runs may be the
     // drive of this machine. So what is below it is read as below any folder
     // only known when it runs. A POSIX line has no share unless it runs on
-    // Windows (`windows`): `//` is a folder of the root there.
+    // Windows (`windows`). There `//` is a folder of the root.
     let mut start = text.splitn(5, separators);
     if let (Some(""), Some(""), Some(server), share) =
         (start.next(), start.next(), start.next(), start.next())
@@ -153,12 +155,14 @@ pub(super) fn below_unknown_folder_then(
 }
 
 /// `arg` as it is when the values only known when it runs inside it are
-/// empty, as a variable an agent's shell has not set is: `~/.ssh$Y/id_rsa`
-/// is `~/.ssh/id_rsa`. Each value after the start of the word is taken out;
-/// one that starts it stays, a folder only known when it runs that
-/// [`below_unknown_folder`] reads. A POSIX word only: an unset variable of
-/// cmd stays as it is written. `None` for a word that starts as an option,
-/// and when no value is past the start.
+/// empty.
+///
+/// That is how a variable an agent's shell has not set reads. So
+/// `~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`. Each value after the start of the
+/// word is taken out. One that starts it stays: it is a folder only known
+/// when it runs, which [`below_unknown_folder`] reads. This is for a POSIX
+/// word only. An unset variable of cmd stays as it is written. It is `None`
+/// for a word that starts as an option, and when no value is past the start.
 pub(crate) fn emptied(arg: &Arg, shell: Shell) -> Option<Arg> {
     use crate::posix::OPAQUE;
     let Arg::Template { text, source, runs } = arg else {

@@ -34,12 +34,15 @@ pub(crate) fn alone(text: &str, start: usize, end: usize) -> bool {
         && !after(text, end).is_some_and(|c| c.is_ascii_alphanumeric())
 }
 
-/// Whether the last 32 characters of `secret`, after the fixed prefix of the
-/// provider (what ends at the last `_`, `-` or `.` of its first 16 characters:
-/// `sk_live_`, `glpat-`, `sk-ant-api03-`), have six different ones at least. A
-/// key is random; a placeholder (`xxxxxxxx`, `00000000`, `abababab`, after
-/// however long a prefix) is not, and writing one in a README is not a leak. A
-/// key that is random in its front and repeats at its end is still a key.
+/// Whether the last 32 characters of `secret` have six different ones at
+/// least.
+///
+/// They are counted after the provider's fixed prefix. The prefix is what
+/// ends at the last `_`, `-` or `.` of the first 16 characters: `sk_live_`,
+/// `glpat-`, `sk-ant-api03-`. A key is random. A placeholder (`xxxxxxxx`,
+/// `00000000`, `abababab`, after however long a prefix) is not. Writing one
+/// in a README is not a leak. A key that is random in its front and repeats
+/// at its end is still a key.
 pub(crate) fn varied(secret: &str) -> bool {
     let prefix = secret
         .char_indices()
@@ -59,10 +62,15 @@ pub(crate) fn varied(secret: &str) -> bool {
     body.len() >= 6
 }
 
-/// Whether `value` is no value at all but a stand-in for one: a reference to
-/// a variable (`$TOKEN`, `${TOKEN}`, `{{ token }}`), a template field
-/// (`<password>`, `%s`), a redaction (`[REDACTED]`) or a mask (`****`,
-/// `xxxxxxxx`). Such a text names where a secret comes from, and holds none.
+/// Whether `value` is no value at all but a stand-in for one.
+///
+/// A stand-in is one of these:
+/// - a reference to a variable (`$TOKEN`, `${TOKEN}`, `{{ token }}`);
+/// - a template field (`<password>`, `%s`);
+/// - a redaction (`[REDACTED]`);
+/// - a mask (`****`, `xxxxxxxx`).
+///
+/// Such a text names where a secret comes from, and holds none.
 pub(crate) fn is_reference(value: &str) -> bool {
     let mut chars = value.chars();
     let Some(first) = chars.next() else {
@@ -187,7 +195,7 @@ pub(crate) struct Standin<'a> {
 /// Whether `value` is a stand-in for a value.
 ///
 /// **A stand-in is recognised by the shape of the whole value, never by a
-/// prefix or by what it contains.** Anything else is a value, since a
+/// prefix or by what it contains**. Anything else is a value, since a
 /// password missed costs more than a mask too many. The shapes:
 ///
 /// - **its own name**, all of it: `api_key=api_key`, `password=PASSWORD`,

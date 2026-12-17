@@ -89,9 +89,11 @@ pub enum Access {
 /// every finding.
 pub type Assessment = milo_guards_core::Assessment<Rule>;
 
-/// One reason a read or a write is risky: the rule that found it, what it
-/// would do in a few words a permission prompt can show (`reads your SSH
-/// keys`), and the path as written.
+/// One reason a read or a write is risky.
+///
+/// It holds the rule that found it, and the path as written. It also says
+/// what the act would do, in a few words a permission prompt can show
+/// (`reads your SSH keys`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
 /// The rules a path is judged by. Each finding names one.
@@ -211,18 +213,11 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
     let resolver = Resolver::new(paths);
     let flavour = resolver.flavour();
     let mut share = network(path, flavour);
-    let mut findings = Vec::new();
-    let target = (path.len() <= MAX_PATH_LEN).then(|| path.to_string());
-    let mut add = |rule: Rule, reason: String| {
-        if !findings.iter().any(|found: &Finding| found.rule == rule) {
-            findings.push(Finding {
-                rule,
-                reason,
-                target: target.clone(),
-                instead: None,
-            });
-        }
+    let mut found = Found {
+        findings: Vec::new(),
+        target: (path.len() <= MAX_PATH_LEN).then(|| path.to_string()),
     };
+    let mut add = |rule: Rule, reason: String| found.add(rule, reason);
 
     let readings = match readings(path, flavour) {
         Ok(readings) => readings,
@@ -231,11 +226,11 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
             if share {
                 add(Rule::NetworkShare, SHARE.to_string());
             }
-            return findings.into_iter().collect();
+            return found.findings.into_iter().collect();
         }
     };
     // A bracket class (`app/[id]/page.tsx`) is read as the resolver reads a
-    // pattern; where that is not the agent's own place it names more than
+    // pattern. Where that is not the agent's own place, it names more than
     // one file, which is not one literal path.
     let class = glob::has_wildcard(body(path, flavour));
     let mut inside = false;
@@ -265,9 +260,9 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
                 Access::Write => also = Some(words),
             }
         }
-        // A bracket in a named or a protected path's own name is that path,
-        // judged as the literal path it is (a read of a protected one is
-        // safe, a write `write_protected`), not as a pattern.
+        // A bracket in a named or a protected path's own name is that path.
+        // It is judged as the literal path it is, not as a pattern. A read of
+        // a protected one is safe, and a write is `write_protected`.
         let literal = named.is_some()
             || (class
                 && (resolver.named_protected(*reading, flavour).is_some()
@@ -279,22 +274,7 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
             );
             continue;
         }
-        // A git folder at any depth, a hook named for what it does.
-        if let Some(words) = resolver
-            .git(*reading, flavour)
-            .filter(|_| access == Access::Write)
-        {
-            add(Rule::WriteSensitive, format!("writes to {words}"));
-        }
-        // A file a tool runs on its own, in a workspace folder at any depth
-        // (`.vscode/tasks.json`, `.envrc`, `.github/workflows/ci.yml`): to
-        // write one is to plant code. Reading one is everyday work.
-        if let Some(words) = resolver
-            .startup(*reading, flavour, true)
-            .filter(|_| access == Access::Write)
-        {
-            add(Rule::WriteSensitive, format!("writes to {words}"));
-        }
+        add_code_folder_writes(&mut add, &resolver, *reading, flavour, access);
         if let Some((rule, reason)) = of_place(access, &place) {
             add(rule, reason);
         }
@@ -302,27 +282,91 @@ fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
             add(Rule::WriteSensitive, format!("writes to {words}"));
         }
         // A share of a disk is outside as spelled, and the disk it may be is
-        // judged too: the more serious place of the two is not the only
-        // thing a write to it is.
+        // judged too. The more serious place of the two is not the only thing
+        // a write to it is.
         if access == Access::Write && resolver.on_foreign_disk_share(*reading, flavour) {
             if let Some((rule, reason)) = of_place(access, &Place::Outside) {
                 add(rule, reason);
             }
         }
-        // What the kernel serves is a file only by name: to read it is to
-        // read what it holds, and to write it is to write whatever it is
-        // (`/dev/fd/3` is any file the process has open).
-        if let Some(words) = resolver.kernel(*reading, flavour) {
-            match access {
-                Access::Read => add(Rule::ReadSecret, format!("reads {words}")),
-                Access::Write => add(Rule::WriteOutside, format!("writes to {words}")),
-            }
-        }
+        add_kernel_file(&mut add, &resolver, *reading, flavour, access);
     }
     if share && !inside {
         add(Rule::NetworkShare, SHARE.to_string());
     }
-    findings.into_iter().collect()
+    found.findings.into_iter().collect()
+}
+
+/// The findings of one judged path, each rule once, and the path they name.
+struct Found {
+    /// The findings so far, in the order they were found.
+    findings: Vec<Finding>,
+    /// The path, when it is short enough to name in a finding.
+    target: Option<String>,
+}
+
+impl Found {
+    /// Add a finding of `rule`, unless one of that rule is already found.
+    fn add(&mut self, rule: Rule, reason: String) {
+        if !self
+            .findings
+            .iter()
+            .any(|found: &Finding| found.rule == rule)
+        {
+            self.findings.push(Finding {
+                rule,
+                reason,
+                target: self.target.clone(),
+                instead: None,
+            });
+        }
+    }
+}
+
+/// Add a write to a git folder, or to a file a tool runs on its own.
+fn add_code_folder_writes(
+    add: &mut dyn FnMut(Rule, String),
+    resolver: &Resolver,
+    reading: Spelling<'_>,
+    flavour: Flavour,
+    access: Access,
+) {
+    // A git folder at any depth, a hook named for what it does.
+    if let Some(words) = resolver
+        .git(reading, flavour)
+        .filter(|_| access == Access::Write)
+    {
+        add(Rule::WriteSensitive, format!("writes to {words}"));
+    }
+    // A file a tool runs on its own, in a workspace folder at any depth
+    // (`.vscode/tasks.json`, `.envrc`, `.github/workflows/ci.yml`): to
+    // write one is to plant code. Reading one is everyday work.
+    if let Some(words) = resolver
+        .startup(reading, flavour, true)
+        .filter(|_| access == Access::Write)
+    {
+        add(Rule::WriteSensitive, format!("writes to {words}"));
+    }
+}
+
+/// Add a read or a write of a file the kernel serves.
+///
+/// Such a file is a file only by name. To read it is to read what it holds,
+/// and to write it is to write whatever it is. So `/dev/fd/3` is any file
+/// the process has open.
+fn add_kernel_file(
+    add: &mut dyn FnMut(Rule, String),
+    resolver: &Resolver,
+    reading: Spelling<'_>,
+    flavour: Flavour,
+    access: Access,
+) {
+    if let Some(words) = resolver.kernel(reading, flavour) {
+        match access {
+            Access::Read => add(Rule::ReadSecret, format!("reads {words}")),
+            Access::Write => add(Rule::WriteOutside, format!("writes to {words}")),
+        }
+    }
 }
 
 /// Whether a place is one the caller itself works in or gates with: a share
@@ -434,10 +478,16 @@ fn body(path: &str, flavour: Flavour) -> &str {
 }
 
 /// Whether `path` holds a variable or a command a shell or an API would
-/// replace: `$` and a name (`$HOME`, `${X}`, `$(cmd)`, `$env:X`), `%name%`,
-/// or a backtick (`` `cmd` ``, PowerShell's escape). A `$` is a plain
-/// character only at the end of the path, or before a separator, a space or
-/// a dot; a `%` only when no `%` closes a name after it.
+/// replace.
+///
+/// That is one of these:
+/// - `$` and a name (`$HOME`, `${X}`, `$(cmd)`, `$env:X`);
+/// - `%name%`;
+/// - a backtick (`` `cmd` ``, PowerShell's escape).
+///
+/// A `$` is a plain character only at the end of the path, or before a
+/// separator, a space or a dot. A `%` is one only when no `%` closes a name
+/// after it.
 fn has_variable(path: &str) -> bool {
     let bytes = path.as_bytes();
     path.bytes().enumerate().any(|(at, byte)| match byte {

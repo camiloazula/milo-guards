@@ -33,6 +33,10 @@ impl Checker<'_> {
     ///
     /// Stopping any other unit is everyday work (`stop docker`), and `--user`
     /// units are the user's own.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "a table of systemctl commands, one arm each"
+    )]
     pub(super) fn systemctl(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, SYSTEMCTL_SHORT, &SYSTEMCTL_LONG);
         let mut user = false;
@@ -75,11 +79,10 @@ impl Checker<'_> {
                         self.stop_service(verb, unit);
                     }
                 }
-                // `isolate` starts the target and stops every unit it does
-                // not want; a target that shuts the computer down or leaves
-                // a rescue shell stops the system as `systemctl poweroff`
-                // and `rescue` do.
-                // Without a target it is an error.
+                // `isolate` starts the target and stops every unit the target
+                // does not want. A target that shuts the computer down or
+                // leaves a rescue shell stops the system, as `systemctl
+                // poweroff` and `rescue` do. Without a target it is an error.
                 "isolate" => {
                     let Some(target) = words.get(1).copied() else {
                         return;
@@ -195,13 +198,16 @@ impl Checker<'_> {
     }
 
     /// `service name action` is `systemctl stop` when the action stops the
-    /// service ([`stops`]); `invoke-rc.d name action`, Debian's way for
-    /// package scripts, reads the same. An action only known when it runs
-    /// may be `stop`; a name only known when it runs may protect the
-    /// machine. `shorts` are the options that take a value (`-j jail`,
-    /// `-jjail`). A word only known when it runs before the name may be an
-    /// option, and the word after it its value, so the name and the action
-    /// may be the words after either (`service $opt sshd onedisable`).
+    /// service ([`stops`]). `invoke-rc.d name action`, Debian's way for package
+    /// scripts, reads the same.
+    ///
+    /// An action only known when it runs may be `stop`. A name only known when
+    /// it runs may protect the machine. `shorts` are the options that take a
+    /// value (`-j jail`, `-jjail`).
+    ///
+    /// A word only known when it runs before the name may be an option, and the
+    /// word after it its value. So the name and the action may be the words
+    /// after either (`service $opt sshd onedisable`).
     pub(super) fn service(&mut self, args: &[Arg], shorts: &str) {
         let words = getopt_operands(args, shorts, &[]);
         let unknown_option = |arg: &Arg| arg.known().is_none() && may_be_option(arg);
@@ -220,9 +226,11 @@ impl Checker<'_> {
     }
 
     /// The `action` of `service`, `invoke-rc.d` or an init script on the
-    /// service `name`: a stop ([`stops`]) is `systemctl stop`, a disable
-    /// ([`disables`]) is `systemctl disable`, and an action only known when
-    /// it runs may be either.
+    /// service `name`.
+    ///
+    /// - A stop ([`stops`]) is `systemctl stop`.
+    /// - A disable ([`disables`]) is `systemctl disable`.
+    /// - An action only known when it runs may be either.
     fn service_action(&mut self, name: &Arg, action: &Arg) {
         match action.known() {
             None => {
@@ -268,9 +276,10 @@ impl Checker<'_> {
             .unwrap_or_else(|| Arg::Unknown(text.to_string()))
     }
 
-    /// A script a shell runs (`sh /etc/init.d/ufw stop`, `bash -x …`) or the
-    /// line sources (`. /etc/init.d/ufw stop`, `source …`) is read as the
-    /// script run as the program: the operands after it are its own.
+    /// A script a shell runs (`sh /etc/init.d/ufw stop`, `bash -x …`) is read
+    /// as the script run as the program. So is a script the line sources (`.
+    /// /etc/init.d/ufw stop`, `source …`). The operands after the script are
+    /// its own.
     pub(super) fn shell_runs_init_script(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let sourced = unit.shell == Shell::Posix && matches!(key, "source" | ".");
@@ -284,9 +293,9 @@ impl Checker<'_> {
         let Some(at) = args.iter().position(|arg| std::ptr::eq(arg, script)) else {
             return;
         };
-        // `-c` runs its operand as a line of its own, which is read as one,
-        // and no script. (`-rcfile` of bash is an option of its own, not a
-        // cluster of flags.)
+        // `-c` runs its operand as a line of its own, and no script. That line
+        // is read as one. Bash's `-rcfile` is an option of its own, not a
+        // cluster of flags.
         let dashed = dashed_options(key, &args[..at]);
         let command = args[..at].iter().enumerate().any(|(at, arg)| {
             !dashed.contains(&at) && has_flag(std::slice::from_ref(arg), Some('c'), None)
@@ -301,12 +310,13 @@ impl Checker<'_> {
     /// A program run from an init script folder is the service of its name.
     ///
     /// Examples are `/etc/init.d/ufw stop` and `/etc/rc.d/pf stop`. Its first
-    /// operand is the action, as in `service ufw stop`. One run from a
-    /// runlevel folder is the service its link names (`/etc/rc2.d/K01ufw
-    /// stop`). The program is placed where it lands, so `cd /etc/init.d &&
-    /// ./ufw stop` is the same.
-    /// `bare` says a name without a folder is a file in the working folder,
-    /// as it is to a shell given a script.
+    /// operand is the action, as in `service ufw stop`. One run from a runlevel
+    /// folder is the service its link names (`/etc/rc2.d/K01ufw stop`). The
+    /// program is placed where it lands, so `cd /etc/init.d && ./ufw stop` is
+    /// the same.
+    ///
+    /// With `bare`, a name without a folder is a file in the working folder, as
+    /// it is to a shell given a script.
     pub(super) fn init_script(&mut self, unit: &Unit, program: &Arg, args: &[Arg], bare: bool) {
         let Some(text) = program.known() else {
             return;
@@ -375,9 +385,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `update-rc.d name disable|remove` takes a service out of what starts
-    /// at boot, and so does the legacy `update-rc.d name stop NN runlevel...
-    /// .` of a runlevel the system runs in ([`services::legacy_stops`]).
+    /// `update-rc.d name disable|remove` takes a service out of what starts at
+    /// boot. So does the legacy `update-rc.d name stop NN runlevel... .` for a
+    /// runlevel the system runs in ([`services::legacy_stops`]).
     pub(super) fn update_rc(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let Some(action) = words.get(1) else { return };
@@ -443,36 +453,17 @@ impl Checker<'_> {
             }
         };
         let rest = &words[1..];
-        // `kill signal target` and `stop label` end the process of a
-        // service: one the system needs is `stop_system`, one that protects
-        // the machine is `system_settings`, and one only known when it runs
-        // is `stop_unknown`. The target is the last operand.
+        // `kill signal target` and `stop label` end the process of a service.
+        // The target is the last operand.
+        //
+        // - A service the system needs is `stop_system`.
+        // - One that protects the machine is `system_settings`.
+        // - One only known when it runs is `stop_unknown`.
         if matches!(sub.as_str(), "kill" | "stop") {
             self.launchctl_stops(rest);
             return;
         }
-        // `config system|user KEY VALUE` sets what launchd starts every
-        // service with, for good.
-        if sub == "config" {
-            if !rest.is_empty() {
-                self.add(
-                    Rule::SystemSettings,
-                    "changes how the system starts services",
-                    None,
-                );
-            }
-            return;
-        }
-        // `setenv NAME VALUE` and `unsetenv NAME` change what launchd gives
-        // every process it starts for the user, from then on.
-        if matches!(sub.as_str(), "setenv" | "unsetenv") {
-            if !rest.is_empty() {
-                self.add(
-                    Rule::SystemSettings,
-                    "changes environment variables of the user's later sessions",
-                    None,
-                );
-            }
+        if self.launchctl_defaults(&sub, rest) {
             return;
         }
         let paths: &[&Arg] = match sub.as_str() {
@@ -523,6 +514,36 @@ impl Checker<'_> {
                 paths.first().copied(),
             );
         }
+    }
+
+    /// Judge a `launchctl` command `sub` that sets what launchd starts every
+    /// service or process with; `false` when `sub` is no such command.
+    fn launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
+        // `config system|user KEY VALUE` sets what launchd starts every
+        // service with, for good.
+        if sub == "config" {
+            if !rest.is_empty() {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes how the system starts services",
+                    None,
+                );
+            }
+            return true;
+        }
+        // `setenv NAME VALUE` and `unsetenv NAME` change what launchd gives
+        // every process it starts for the user, from then on.
+        if matches!(sub, "setenv" | "unsetenv") {
+            if !rest.is_empty() {
+                self.add(
+                    Rule::SystemSettings,
+                    "changes environment variables of the user's later sessions",
+                    None,
+                );
+            }
+            return true;
+        }
+        false
     }
 
     /// `kill signal target` and `stop label` end the process of a service.

@@ -1,10 +1,11 @@
 //! The lists of names the JavaScript reader knows: methods, functions and options.
 
-/// The calls of a module, by the start of their name, that touch nothing:
-/// they only look at a name, give back a string made of it, compute, or look
-/// at the metadata of a file or list a folder. A call of a module the reader
-/// has no row for that is not one of these may read, write or delete a file or
-/// run anything, so the line is unknown.
+/// The calls of a module, by the start of their name, that touch nothing.
+///
+/// They only look at a name, give back a string made of it, or compute. Or
+/// they look at the metadata of a file, or list a folder. A call of a module
+/// the reader has no row for, that is not one of these, may read, write or
+/// delete a file, or run anything. So the line is unknown.
 pub(super) const NAMES_ONLY: &[&str] = &[
     "console.",
     "path.",
@@ -97,9 +98,11 @@ pub(super) const NAMES_ONLY: &[&str] = &[
     "Deno.env.",
 ];
 
-/// The methods of strings, arrays, maps, sets, streams and loggers that are
-/// given a path as text or as an argument and open nothing: they cut it,
-/// compare it, hold it, or write it as a message.
+/// The methods that are given a path and open nothing.
+///
+/// They are methods of strings, arrays, maps, sets, streams and loggers. They
+/// take the path as text or as an argument. They cut it, compare it, hold it,
+/// or write it as a message.
 pub(super) const METHODS_OF_TEXT: &[&str] = &[
     "startsWith",
     "endsWith",

@@ -367,7 +367,7 @@ pub fn declaration(words: &[Word]) -> Result<Declaration, String> {
         windows_home: None,
         links: Vec::new(),
     };
-    let mut pending: Vec<(bool, bool, PathBuf, Option<String>)> = Vec::new();
+    let mut pending: Vec<PendingNamed> = Vec::new();
     let mut links: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
     for word in &words[1..] {
         let (field, value) = match word {
@@ -376,41 +376,7 @@ pub fn declaration(words: &[Word]) -> Result<Declaration, String> {
                 return Err(format!("an unknown word `{bare}` in a `paths` declaration"))
             }
         };
-        match field.as_str() {
-            "base" => declared.base = Some(value.clone()),
-            "cwd" => declared.cwd = Some(PathBuf::from(value)),
-            "home" => declared.home = Some(PathBuf::from(value)),
-            "workspace" => declared.workspaces.push(PathBuf::from(value)),
-            "folder" | "file" | "secret_folder" | "secret_file" => pending.push((
-                field.starts_with("secret_"),
-                field.ends_with("folder"),
-                PathBuf::from(value),
-                None,
-            )),
-            "words" => match pending.last_mut() {
-                Some((.., words @ None)) => *words = Some(value.clone()),
-                _ => {
-                    return Err("`words` must follow its `folder` or `file` \
-                         (or `secret_folder` or `secret_file`)"
-                        .to_string())
-                }
-            },
-            "drive_mount" => declared.drive_mounts.push(PathBuf::from(value)),
-            "windows_home" if declared.windows_home.is_some() => {
-                return Err("`windows_home` twice in a `paths` declaration".to_string())
-            }
-            "windows_home" => declared.windows_home = Some(PathBuf::from(value)),
-            "link" => links.push((PathBuf::from(value), None)),
-            "to" => match links.last_mut() {
-                Some((_, target @ None)) => *target = Some(PathBuf::from(value)),
-                _ => return Err("`to` must follow its `link`".to_string()),
-            },
-            other => {
-                return Err(format!(
-                    "an unknown field `{other}` in a `paths` declaration"
-                ))
-            }
-        }
+        read_field(&mut declared, &mut pending, &mut links, field, value)?;
     }
     let whole = matches!(
         (&declared.base, &declared.cwd, &declared.home),
@@ -436,6 +402,57 @@ pub fn declaration(words: &[Word]) -> Result<Declaration, String> {
         declared.links.push((link, target));
     }
     Ok(declared)
+}
+
+/// A protected path a declaration names, before its `words`: whether it is a
+/// secret, whether it is a folder, the path and the words.
+type PendingNamed = (bool, bool, PathBuf, Option<String>);
+
+/// Reads one `field=value` of a `paths` declaration into `declared`, or
+/// into `pending` and `links` when it waits for the field after it.
+fn read_field(
+    declared: &mut Declaration,
+    pending: &mut Vec<PendingNamed>,
+    links: &mut Vec<(PathBuf, Option<PathBuf>)>,
+    field: &str,
+    value: &str,
+) -> Result<(), String> {
+    match field {
+        "base" => declared.base = Some(value.to_string()),
+        "cwd" => declared.cwd = Some(PathBuf::from(value)),
+        "home" => declared.home = Some(PathBuf::from(value)),
+        "workspace" => declared.workspaces.push(PathBuf::from(value)),
+        "folder" | "file" | "secret_folder" | "secret_file" => pending.push((
+            field.starts_with("secret_"),
+            field.ends_with("folder"),
+            PathBuf::from(value),
+            None,
+        )),
+        "words" => match pending.last_mut() {
+            Some((.., words @ None)) => *words = Some(value.to_string()),
+            _ => {
+                return Err("`words` must follow its `folder` or `file` \
+                     (or `secret_folder` or `secret_file`)"
+                    .to_string())
+            }
+        },
+        "drive_mount" => declared.drive_mounts.push(PathBuf::from(value)),
+        "windows_home" if declared.windows_home.is_some() => {
+            return Err("`windows_home` twice in a `paths` declaration".to_string())
+        }
+        "windows_home" => declared.windows_home = Some(PathBuf::from(value)),
+        "link" => links.push((PathBuf::from(value), None)),
+        "to" => match links.last_mut() {
+            Some((_, target @ None)) => *target = Some(PathBuf::from(value)),
+            _ => return Err("`to` must follow its `link`".to_string()),
+        },
+        other => {
+            return Err(format!(
+                "an unknown field `{other}` in a `paths` declaration"
+            ))
+        }
+    }
+    Ok(())
 }
 
 /// The cases that repeat an earlier one: each `(at, key)` whose key an

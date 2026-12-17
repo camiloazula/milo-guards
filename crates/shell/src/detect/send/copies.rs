@@ -1,7 +1,7 @@
 //! Copying to another machine: `scp`, `rsync`, `sftp`, `rclone` and the cloud copiers, with the
 //! files each reads and what a copy leaves out.
 
-use super::archives::{archive, tar_members};
+use super::archives::{archive, tar_members, Archive};
 use super::echo::{ansi_c, printed};
 use super::secrets::Lookup;
 use super::tables::{
@@ -22,7 +22,7 @@ use milo_guards_core::Flavour;
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-/// How `sftp` reads its options, for its `-b`: every short option of its
+/// How `sftp` reads its options, for its `-b`. Every short option of its
 /// `getopt` string that takes a value takes the rest of the word or the next
 /// word, whatever it looks like.
 const SFTP_BATCH: OptionSpec<'static> = OptionSpec::new().shorts("bBcDFiJloPRsSX");
@@ -112,46 +112,13 @@ impl Checker<'_> {
             _ => return,
         };
         let all = operands(&unit.args, values);
-        let verb = |at: usize, verbs: &[&str]| {
-            all.get(at)
-                .and_then(|arg| arg.known())
-                .is_some_and(|word| verbs.contains(&word))
-        };
-        // gcloud's release track stands before its group.
-        let track = crate::programs::cloud_copies::gcloud_track(
-            key,
-            all.first().and_then(|arg| arg.known()),
-        );
-        let skip = match key {
-            "rclone" if verb(0, &["copy", "sync", "move", "copyto", "moveto", "bisync"]) => 1,
-            "aws" if verb(0, &["s3"]) && verb(1, &["cp", "mv", "sync"]) => 2,
-            "gsutil" if verb(0, &["cp", "mv", "rsync"]) => 1,
-            "gcloud" if verb(track, &["storage"]) && verb(track + 1, &["cp", "mv", "rsync"]) => {
-                track + 2
-            }
-            "azcopy" if verb(0, &["copy", "cp", "sync"]) => 1,
-            "scp" | "sftp" | "rsync" => 0,
-            _ => return,
+        let Some(skip) = copy_verbs(key, &all) else {
+            return;
         };
         let args = unit.args.as_slice();
-        let whole = match key {
-            "scp" => has_flag(args, Some('r'), None),
-            "rsync" => {
-                has_flag(args, Some('r'), Some("recursive"))
-                    || has_flag(args, Some('a'), Some("archive"))
-            }
-            "rclone" => true,
-            "aws" => verb(1, &["sync"]) || has_flag(args, None, Some("recursive")),
-            "azcopy" => verb(0, &["sync"]) || has_flag(args, None, Some("recursive")),
-            "gsutil" | "gcloud" => {
-                verb(skip - 1, &["rsync"])
-                    || has_flag(args, Some('r'), Some("recursive"))
-                    || has_flag(args, Some('R'), None)
-            }
-            _ => false,
-        } && !leaves_out_dotenv(args);
+        let whole = copies_whole_folder(key, &all, args, skip);
         let from_input = matches!(key, "gsutil" | "gcloud")
-            && verb(skip - 1, &["cp", "mv"])
+            && verb_at(&all, skip - 1, &["cp", "mv"])
             && has_flag(args, Some('I'), Some("read-paths-from-stdin"));
         // A word that names a place of this machine as a remote one is the
         // place.
@@ -169,6 +136,20 @@ impl Checker<'_> {
         if !to_other_machine(destination, matches!(key, "scp" | "sftp"), unit.shell) {
             return;
         }
+        self.send_copied_sources(unit, sources, whole);
+        // `gsutil cp -I` and `gcloud storage cp -I` upload the files their
+        // input names, which are not on the line.
+        if from_input {
+            self.input_sources(unit);
+        }
+    }
+
+    /// Send each source of a copy to another machine that is on this one:
+    ///
+    /// - a secret it names
+    /// - the workspace, when `whole` copies a folder that holds it
+    /// - a secret a search found
+    fn send_copied_sources(&mut self, unit: &Unit, sources: &[Cow<'_, Arg>], whole: bool) {
         self.follows.set(Some(
             unit.key()
                 .is_some_and(|key| crate::effect::follows_links(unit, &key)),
@@ -186,11 +167,6 @@ impl Checker<'_> {
             }
         }
         self.follows.set(None);
-        // `gsutil cp -I` and `gcloud storage cp -I` upload the files their
-        // input names, which are not on the line.
-        if from_input {
-            self.input_sources(unit);
-        }
     }
 
     /// The secret a name the stage before `unit` lists is.
@@ -226,7 +202,7 @@ impl Checker<'_> {
     }
 
     /// The secret a file `find -exec` hands on stands for, for a copier that
-    /// names it in its sources: the listing the piped form is (see
+    /// names it in its sources. It is the listing the piped form is (see
     /// [`Self::listed_secret`]), with the names that start with a dot.
     fn found_secret(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         runs_for_find(unit)
@@ -266,9 +242,10 @@ impl Checker<'_> {
 }
 
 /// The files an `sftp` batch puts, each with whether it is put whole (`put
-/// -r`): the first operand of each `put` and `reput` (the second is where
-/// it lands), and every operand of `mput`. A line is split into words as
-/// sftp splits it, with quotes and backslashes read.
+/// -r`). They are the first operand of each `put` and `reput`, and every
+/// operand of `mput`. The second operand of `put` and `reput` is where the file
+/// lands. A line is split into words as sftp splits it, with quotes and
+/// backslashes read.
 fn sftp_puts(text: &str) -> Vec<(String, bool)> {
     let mut files = Vec::new();
     for line in text.lines() {
@@ -332,10 +309,10 @@ fn sftp_words(line: &str) -> Vec<String> {
 /// one of each kind: an exclude list has to leave every one out.
 const SECRET_SAMPLES: [&str; 4] = [".env", ".env.local", ".envrc", "prod.env"];
 
-/// Whether a copy leaves out every file that holds secrets by its name:
-/// its `--exclude` patterns together match each of [`SECRET_SAMPLES`]
-/// (`--exclude '.env*' --exclude '*.env'`). `--exclude .env` alone still
-/// sends `.env.local` and `.envrc`.
+/// Whether a copy leaves out every file that holds secrets by its name. It does
+/// when its `--exclude` patterns together match each of [`SECRET_SAMPLES`]
+/// (`--exclude '.env*' --exclude '*.env'`). A lone `--exclude .env` still sends
+/// `.env.local` and `.envrc`.
 fn leaves_out_dotenv(args: &[Arg]) -> bool {
     let mut patterns = Vec::new();
     let mut iter = args.iter();
@@ -349,6 +326,56 @@ fn leaves_out_dotenv(args: &[Arg]) -> bool {
         patterns.extend(pattern.map(str::to_string));
     }
     leaves_out_secrets(&patterns)
+}
+
+/// Whether the operand at `at` is one of `verbs`.
+fn verb_at(all: &[&Arg], at: usize, verbs: &[&str]) -> bool {
+    all.get(at)
+        .and_then(|arg| arg.known())
+        .is_some_and(|word| verbs.contains(&word))
+}
+
+/// How many operands of a copier `key` name its verb, before its sources;
+/// `None` when the verb is not a copy.
+fn copy_verbs(key: &str, all: &[&Arg]) -> Option<usize> {
+    let verb = |at: usize, verbs: &[&str]| verb_at(all, at, verbs);
+    // gcloud's release track stands before its group.
+    let track =
+        crate::programs::cloud_copies::gcloud_track(key, all.first().and_then(|arg| arg.known()));
+    let skip = match key {
+        "rclone" if verb(0, &["copy", "sync", "move", "copyto", "moveto", "bisync"]) => 1,
+        "aws" if verb(0, &["s3"]) && verb(1, &["cp", "mv", "sync"]) => 2,
+        "gsutil" if verb(0, &["cp", "mv", "rsync"]) => 1,
+        "gcloud" if verb(track, &["storage"]) && verb(track + 1, &["cp", "mv", "rsync"]) => {
+            track + 2
+        }
+        "azcopy" if verb(0, &["copy", "cp", "sync"]) => 1,
+        "scp" | "sftp" | "rsync" => 0,
+        _ => return None,
+    };
+    Some(skip)
+}
+
+/// Whether a copier `key` copies whole folders, and keeps their `.env` files.
+fn copies_whole_folder(key: &str, all: &[&Arg], args: &[Arg], skip: usize) -> bool {
+    let verb = |at: usize, verbs: &[&str]| verb_at(all, at, verbs);
+    let whole = match key {
+        "scp" => has_flag(args, Some('r'), None),
+        "rsync" => {
+            has_flag(args, Some('r'), Some("recursive"))
+                || has_flag(args, Some('a'), Some("archive"))
+        }
+        "rclone" => true,
+        "aws" => verb(1, &["sync"]) || has_flag(args, None, Some("recursive")),
+        "azcopy" => verb(0, &["sync"]) || has_flag(args, None, Some("recursive")),
+        "gsutil" | "gcloud" => {
+            verb(skip - 1, &["rsync"])
+                || has_flag(args, Some('r'), Some("recursive"))
+                || has_flag(args, Some('R'), None)
+        }
+        _ => false,
+    };
+    whole && !leaves_out_dotenv(args)
 }
 
 /// Whether the exclude patterns together match each of [`SECRET_SAMPLES`],
@@ -412,38 +439,7 @@ pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
 /// bytes long would place gigabytes. With `None`, the files the command writes are not named.
 pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool, bool)>> {
     let args = unit.args.as_slice();
-    let mut found = Vec::new();
-    // The bytes of the paths found so far, and whether they went past the
-    // bound.
-    let mut landed = 0_usize;
-    let mut over = false;
-    let mut land = |bytes: usize| {
-        landed = landed.saturating_add(bytes);
-        over |= landed > crate::detect::MAX_LANDING_BYTES;
-        !over
-    };
-    let mut into = |sources: Vec<&Arg>, destination: &str, whole: bool, workspace: bool| {
-        let folder = destination.trim_end_matches('/');
-        let mut seen = HashSet::new();
-        for source in sources {
-            if source.known().is_some_and(|text| !seen.insert(text)) {
-                continue;
-            }
-            let name = source.known().map(|text| {
-                let name = text.trim_end_matches('/');
-                name.rsplit('/').next().unwrap_or(name)
-            });
-            let name = name.filter(|name| !name.is_empty() && !matches!(*name, "." | ".."));
-            let bytes = name.map_or(0, |name| folder.len().saturating_add(name.len()) + 1);
-            if !land(destination.len().saturating_add(bytes)) {
-                return;
-            }
-            found.push((source.clone(), destination.to_string(), whole, workspace));
-            if let Some(name) = name {
-                found.push((source.clone(), format!("{folder}/{name}"), whole, workspace));
-            }
-        }
-    };
+    let mut copies = Copies::default();
     match key {
         "cp" | "mv" | "install" | "ditto" | "ln" => {
             let (sources, destination) = crate::detect::sources_and_destination(
@@ -456,31 +452,10 @@ pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool
                 || has_flag(args, Some('R'), None)
                 || has_flag(args, Some('a'), Some("archive"));
             if let Some(destination) = destination.as_ref().and_then(Arg::known) {
-                into(sources, destination, whole, whole);
+                copies.note_into_folder(sources, destination, whole, whole);
             }
         }
-        "rsync" => {
-            let all = operands(args, &RSYNC_VALUES);
-            if let Some((destination, sources)) = all.split_last() {
-                if !to_other_machine(destination, false, unit.shell) {
-                    let whole = has_flag(args, Some('r'), Some("recursive"))
-                        || has_flag(args, Some('a'), Some("archive"));
-                    let sources = sources
-                        .iter()
-                        .copied()
-                        .filter(|source| !to_other_machine(source, false, unit.shell))
-                        .collect();
-                    if let Some(destination) = destination.known() {
-                        into(
-                            sources,
-                            destination,
-                            whole,
-                            whole && !leaves_out_dotenv(args),
-                        );
-                    }
-                }
-            }
-        }
+        "rsync" => copies.rsync_here(unit),
         "dd" => {
             let value = |name: &str| {
                 args.iter()
@@ -489,28 +464,119 @@ pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool
                     .next_back()
             };
             if let (Some(from), Some(to)) = (value("if="), value("of=")) {
-                found.push((Arg::Known(from.to_string()), to.to_string(), false, false));
+                copies
+                    .found
+                    .push((Arg::Known(from.to_string()), to.to_string(), false, false));
             }
         }
         _ => {
             if let Some(archive) = archive(unit, key) {
-                for name in archive.to.iter().filter(|name| *name != "-") {
-                    let mut seen = HashSet::new();
-                    for member in &archive.members {
-                        if member.known().is_some_and(|text| !seen.insert(text)) {
-                            continue;
-                        }
-                        if !land(name.len()) {
-                            return None;
-                        }
-                        let workspace = archive.whole && !archive.leaves_out;
-                        found.push((member.clone(), name.clone(), archive.whole, workspace));
-                    }
+                copies.archive_members(&archive)?;
+            }
+        }
+    }
+    (!copies.over).then_some(copies.found)
+}
+
+/// The copies one command makes, gathered by [`copied_by`], and the bytes
+/// of the paths they land at.
+#[derive(Default)]
+struct Copies {
+    /// Each copy: the file it reads, the file it writes, whether it copies
+    /// a whole folder, and whether that folder may hold the workspace.
+    found: Vec<(Arg, String, bool, bool)>,
+    /// The bytes of the paths found so far.
+    landed: usize,
+    /// Whether they went past the bound.
+    over: bool,
+}
+
+impl Copies {
+    /// Count `bytes` more of the paths found; `false` once they are past
+    /// the bound.
+    fn land(&mut self, bytes: usize) -> bool {
+        self.landed = self.landed.saturating_add(bytes);
+        self.over |= self.landed > crate::detect::MAX_LANDING_BYTES;
+        !self.over
+    }
+
+    /// Note a copy of each of `sources` into `destination`, as the folder
+    /// itself and under the source's name there.
+    fn note_into_folder(
+        &mut self,
+        sources: Vec<&Arg>,
+        destination: &str,
+        whole: bool,
+        workspace: bool,
+    ) {
+        let folder = destination.trim_end_matches('/');
+        let mut seen = HashSet::new();
+        for source in sources {
+            if source.known().is_some_and(|text| !seen.insert(text)) {
+                continue;
+            }
+            let name = source.known().map(|text| {
+                let name = text.trim_end_matches('/');
+                name.rsplit('/').next().unwrap_or(name)
+            });
+            let name = name.filter(|name| !name.is_empty() && !matches!(*name, "." | ".."));
+            let bytes = name.map_or(0, |name| folder.len().saturating_add(name.len()) + 1);
+            if !self.land(destination.len().saturating_add(bytes)) {
+                return;
+            }
+            self.found
+                .push((source.clone(), destination.to_string(), whole, workspace));
+            if let Some(name) = name {
+                self.found
+                    .push((source.clone(), format!("{folder}/{name}"), whole, workspace));
+            }
+        }
+    }
+
+    /// Note the copies an `rsync` to a place on this machine makes.
+    fn rsync_here(&mut self, unit: &Unit) {
+        let args = unit.args.as_slice();
+        let all = operands(args, &RSYNC_VALUES);
+        if let Some((destination, sources)) = all.split_last() {
+            if !to_other_machine(destination, false, unit.shell) {
+                let whole = has_flag(args, Some('r'), Some("recursive"))
+                    || has_flag(args, Some('a'), Some("archive"));
+                let sources = sources
+                    .iter()
+                    .copied()
+                    .filter(|source| !to_other_machine(source, false, unit.shell))
+                    .collect();
+                if let Some(destination) = destination.known() {
+                    self.note_into_folder(
+                        sources,
+                        destination,
+                        whole,
+                        whole && !leaves_out_dotenv(args),
+                    );
                 }
             }
         }
     }
-    (!over).then_some(found)
+
+    /// Note each member of `archive` as copied into each file it writes;
+    /// `None` once the paths are past the bound.
+    fn archive_members(&mut self, archive: &Archive) -> Option<()> {
+        for name in archive.to.iter().filter(|name| *name != "-") {
+            let mut seen = HashSet::new();
+            for member in &archive.members {
+                if member.known().is_some_and(|text| !seen.insert(text)) {
+                    continue;
+                }
+                if !self.land(name.len()) {
+                    return None;
+                }
+                let workspace = archive.whole && !archive.leaves_out;
+                self.found
+                    .push((member.clone(), name.clone(), archive.whole, workspace));
+            }
+        }
+        Some(())
+    }
 }
 
 /// Whether the path is a network connection bash opens in its own
@@ -587,11 +653,11 @@ pub(super) fn candidates<'u>(unit: &'u Unit, key: &str) -> Vec<Cow<'u, Arg>> {
 
 /// Whether the interpreter `key`'s option or command takes its code as the next word.
 ///
-/// That is an option that carries code (see
-/// [`crate::launch::code_options`]), alone or ending a bundle of short
-/// options (`perl -lne`). It is not one after an option that takes a value
-/// of its own (`php -d e`, `python3 -Wignore`). php's `-F` names a file it
-/// runs, which it reads. `deno eval` and `bun -p` take code too.
+/// That is an option that carries code (see [`crate::launch::code_options`]),
+/// alone or ending a bundle of short options (`perl -lne`). It is not one after
+/// an option that takes a value of its own (`php -d e`, `python3 -Wignore`).
+/// The `-F` of php names a file it runs, which it reads. Both `deno eval` and
+/// `bun -p` take code too.
 fn takes_code(key: &str, text: &str) -> bool {
     if (key == "deno" && text == "eval") || (key == "bun" && text == "-p") {
         return true;

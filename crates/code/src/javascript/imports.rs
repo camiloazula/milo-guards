@@ -30,16 +30,17 @@ impl<'s> Reader<'s> {
         kind(name).is_some() || self.holds_calls(name)
     }
 
-    /// Whether literal code `eval` runs shares names with this code, in a way
-    /// the reader would not see. The code runs in this code's scope. So a name
-    /// it binds is a name here (`eval("var m = require('fs')")`, then
-    /// `m.rm(…)`). And a name this code bound is one there (`const f =
-    /// require('fs')`, then `eval("f.rm(…)")`). The nested code is read apart,
-    /// from a table of its own. So when it binds a name to what the reader
-    /// follows other than the name stands for here, or uses a name bound here
-    /// to such a thing, the line is not read. The same is asked of the code
-    /// inside the nested code, at any depth; past the depth that can be read,
-    /// it is yes.
+    /// Whether literal code that `eval` runs shares names with this code, in
+    /// a way the reader would not see.
+    ///
+    /// The code runs in this code's scope. So a name it binds is a name here
+    /// (`eval("var m = require('fs')")`, then `m.rm(…)`). And a name this code
+    /// bound is one there (`const f = require('fs')`, then `eval("f.rm(…)")`).
+    /// The nested code is read apart, from a table of its own. It may bind a
+    /// name to something the reader follows, other than what the name stands
+    /// for here. Or it may use a name bound here to such a thing. Either way
+    /// the line is not read. The same is asked of the code inside the nested
+    /// code, at any depth. Past the depth that can be read, the answer is yes.
     pub(super) fn shares_names(&mut self, text: &str) -> bool {
         if self.nesting >= parse_budget::MAX_DEPTH {
             return true;
@@ -273,8 +274,9 @@ impl<'s> Reader<'s> {
     }
 
     /// Whether `name` is a module, or a member of one that is a namespace of
-    /// its own (`fs.promises`): an object a key looked up on is a call the
-    /// reader looks for.
+    /// its own (`fs.promises`).
+    ///
+    /// A key looked up on such an object is a call the reader looks for.
     pub(super) fn holds_calls(&self, name: &str) -> bool {
         self.is_module(name)
             || ROOTS.iter().any(|root| {

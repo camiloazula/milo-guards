@@ -10,12 +10,11 @@ impl Checker<'_> {
     /// What a build sends to the builder.
     ///
     /// The builder may be a daemon on another machine (`DOCKER_HOST`), and it
-    /// runs the steps of the file. The build sends the context folder
-    /// (`docker build ~`), the file `-f` names as the Dockerfile, and the keys
-    /// or the agent `--ssh` gives the build. The context and the file are
-    /// judged as a mount of them is: `unreadable` beyond the workspace, or
-    /// when only known when it runs. `--ssh` is judged as a mount of the SSH
-    /// keys.
+    /// runs the steps of the file. The build sends the context folder (`docker
+    /// build ~`), the file `-f` names as the Dockerfile, and the keys or the
+    /// agent `--ssh` gives the build. The context and the file are judged as a
+    /// mount of them is: `unreadable` beyond the workspace, or when only known
+    /// when it runs. The `--ssh` option is judged as a mount of the SSH keys.
     pub(crate) fn builds(&mut self, unit: &Unit, key: &str) {
         let Some(options) = build_options(resources::read_as(key), &unit.args) else {
             return;
@@ -50,10 +49,13 @@ impl Checker<'_> {
     }
 }
 
-/// The arguments after `build` of a build: `docker build`, `docker buildx
-/// build`, `docker builder build` and `docker image build` (also `podman` and
-/// `nerdctl`), and `buildah`'s `build`, `bud` and `build-using-dockerfile`.
-/// `None` for any other command.
+/// The arguments after `build` of a build:
+///
+/// - `docker build`, `docker buildx build`, `docker builder build` and `docker
+///   image build`, also for `podman` and `nerdctl`
+/// - `buildah`'s `build`, `bud` and `build-using-dockerfile`
+///
+/// It is `None` for any other command.
 pub(super) fn build_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     match key {
         "docker" | "podman" | "nerdctl" => {

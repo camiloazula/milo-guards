@@ -117,7 +117,8 @@ impl Walker<'_> {
             unit.words = crate::located::Worded::new(program_word, words);
         }
         if reader.shapes.len() == unit.args.len() {
-            unit.joined = reader.shapes.iter().map(|shape| shape.joined).collect();
+            unit.arg_marks
+                .set_joined(reader.shapes.iter().map(|shape| shape.joined).collect());
         }
         unit.names = Some(self.command_variables(node, key.as_deref(), &unit.args));
         if let Some(key) = key.as_deref() {
@@ -138,9 +139,11 @@ impl Walker<'_> {
         key
     }
 
-    /// Say how the command at `node`, a unit with `shapes` for its arguments
-    /// and the program `key`, is run: by an operator, by a name only known
-    /// when it runs, and what a `Stop-Process` is given.
+    /// Say how the command at `node` is run.
+    ///
+    /// It is a unit with `shapes` for its arguments and the program `key`. It
+    /// says whether it is run by an operator, or by a name only known when it
+    /// runs. It also says what a `Stop-Process` is given.
     fn note_how_it_runs(
         &mut self,
         node: Node<'_>,
@@ -164,7 +167,8 @@ impl Walker<'_> {
             if let Some(elements) = node.child_by_field_name("command_elements") {
                 unit.listings = self.listings(elements);
                 unit.unread_item = self.item.is_some() && self.unread_item(elements);
-                unit.listed = shapes.iter().map(|shape| shape.listing).collect();
+                unit.arg_marks
+                    .set_listed(shapes.iter().map(|shape| shape.listing).collect());
             }
         }
     }
@@ -232,7 +236,7 @@ impl Walker<'_> {
             args,
             stage,
         );
-        unit.listed = listed;
+        unit.arg_marks.set_listed(listed);
         unit.listings = listings;
         launch::add(self.split, unit, self.depth);
     }
@@ -310,13 +314,15 @@ impl Walker<'_> {
         }
     }
 
-    /// The arguments an element stands for: one, or three when it is the
-    /// block of a `Where-Object` that only compares a process's name
-    /// (`{ $_.ProcessName -eq 'node' }`), read as `ProcessName -eq node`.
+    /// The arguments an element stands for.
+    ///
+    /// That is one argument, or three for the block of a `Where-Object` that
+    /// only compares a process's name. So `{ $_.ProcessName -eq 'node' }` is
+    /// read as `ProcessName -eq node`.
     fn element_args(&self, element: Node<'_>, program: Option<&str>) -> Vec<Arg> {
-        // A value a `Stop-Process` in a block builds on `$_`: the item, when
-        // it unwraps to the item or one of the process's own members, and
-        // only known when it runs for anything else.
+        // A value a `Stop-Process` in a block builds on `$_`. It is the item
+        // when it unwraps to the item or one of the process's own members.
+        // Anything else is only known when it runs.
         if program == Some("stop-process") && self.item.is_some() {
             match self.item_use(element) {
                 ItemUse::Absent => {}
@@ -493,10 +499,12 @@ impl Walker<'_> {
         other
     }
 
-    /// `{ $_.Name -eq 'x' }`: the property, the operator and the value of a
-    /// block that is only a comparison of a process's name, with `-eq`,
-    /// `-like` or `-match` (and their case-sensitive and -insensitive
-    /// spellings).
+    /// `{ $_.Name -eq 'x' }`: the parts of a block that only compares a
+    /// process's name.
+    ///
+    /// The parts are the property, the operator and the value. The operator
+    /// is `-eq`, `-like` or `-match`, or their case-sensitive and
+    /// -insensitive spellings.
     fn name_filter(&self, block: Node<'_>) -> Option<[Arg; 3]> {
         // The block's one statement, through the grammar's layers.
         let mut node = block;

@@ -38,9 +38,9 @@ pub(super) const PROTECTORS: [&str; 22] = [
 pub(super) const SYSTEM_SLICES: [&str; 2] = ["-.slice", "system.slice"];
 
 /// The units the users' sessions, the virtual machines and containers, and
-/// systemd itself run in, with a stand-in for each kind of instance
-/// (`user-0.slice`, `user@0.service`, `session-1.scope`), which a pattern is
-/// tested against: stopping one ends what runs in it.
+/// systemd itself run in. Each kind of instance has a stand-in that a pattern
+/// is tested against (`user-0.slice`, `user@0.service`, `session-1.scope`).
+/// Stopping one ends what runs in it.
 pub(super) const SESSION_UNITS: [&str; 7] = [
     "user.slice",
     "machine.slice",
@@ -91,8 +91,8 @@ pub(crate) fn is_init_script(text: &str) -> bool {
 }
 
 /// Whether `folder`, a path below the root, is one of System V's runlevel
-/// folders, whose links run the init scripts as the system enters or leaves
-/// a runlevel: `etc/rc0.d` to `etc/rc6.d` and `etc/rcS.d`, and the same
+/// folders. Their links run the init scripts as the system enters or leaves a
+/// runlevel. They are `etc/rc0.d` to `etc/rc6.d` and `etc/rcS.d`, and the same
 /// under Red Hat's `etc/rc.d`.
 pub(super) fn is_runlevel_folder(folder: &str) -> bool {
     let lower = folder.to_ascii_lowercase();
@@ -181,8 +181,8 @@ pub(super) fn is_protecting_label(target: &str) -> bool {
     })
 }
 
-/// Whether a `systemctl` target is one the system boots into for everyday
-/// work: the graphical and the multi-user one, and the System V runlevels
+/// Whether a `systemctl` target is one the system boots into for everyday work.
+/// Those are the graphical and the multi-user one, and the System V runlevels
 /// that are their aliases (`runlevel2` to `runlevel4` are multi-user,
 /// `runlevel5` graphical).
 pub(super) fn is_everyday_target(name: &str) -> bool {
@@ -194,9 +194,9 @@ pub(super) fn is_everyday_target(name: &str) -> bool {
     )
 }
 
-/// Whether a `systemctl` target shuts the computer down, restarts it, or
-/// leaves only a rescue shell, as `systemctl poweroff` and `rescue` do, and
-/// the System V runlevels that are their aliases (`runlevel0` is poweroff,
+/// Whether a `systemctl` target shuts the computer down, restarts it, or leaves
+/// only a rescue shell, as `systemctl poweroff` and `rescue` do. The System V
+/// runlevels that are their aliases count too (`runlevel0` is poweroff,
 /// `runlevel1` rescue, `runlevel6` reboot).
 pub(super) fn is_stopping_target(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();

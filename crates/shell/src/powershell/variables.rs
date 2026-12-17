@@ -267,9 +267,9 @@ impl<'s> Scan<'s> {
 
     /// A member, an item or a call.
     fn access(&mut self, node: Node<'_>, set: bool) {
-        // `$h.Add(…)`, `$h['e'] = …`, `$t.e = …`: a method may
-        // change what it is called on, and a member or item set
-        // changes a table or list another variable may hold.
+        // `$h.Add(…)`, `$h['e'] = …`, `$t.e = …`: a method may change what
+        // it is called on. A member or item set changes a table or list that
+        // another variable may hold.
         self.changes |= node.kind() == node_kinds::INVOKATION_EXPRESSION || set;
         if let Some(object) = node.named_child(0) {
             let object = unwrap_parens(object);
@@ -480,9 +480,11 @@ impl Variables {
     }
 }
 
-/// A variable's name as PowerShell looks it up: without `$`, `@` or braces,
-/// in lower case, and without a scope that names the line's own variables
-/// (`$global:x`, `${script:x}`, `$variable:x`). `$using:x` is another.
+/// A variable's name as PowerShell looks it up.
+///
+/// It is without `$`, `@` or braces, and in lower case. It is also without a
+/// scope that names the line's own variables (`$global:x`, `${script:x}`,
+/// `$variable:x`). A `$using:x` is another variable.
 fn normal(text: &str) -> String {
     let lower = text.to_ascii_lowercase();
     let name = lower.trim_start_matches(['$', '@']);

@@ -69,6 +69,14 @@ pub(crate) fn scripts_in_scripts() -> Vec<(String, Shell, String)> {
         assert!(line.len() <= MAX_LINE, "{name}: {}", line.len());
         lines.push((name, shell, line));
     };
+    posix_scripts_in_scripts(&mut add);
+    powershell_scripts_in_scripts(&mut add);
+    cmd_scripts_in_scripts(&mut add);
+    lines
+}
+
+/// The POSIX lines of [`scripts_in_scripts`]: a shell in a shell, nested.
+fn posix_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     let count = 397;
     // A shell in a shell, as a word in single or double quotes, `eval`, a
     // trap, and the command a variable sets.
@@ -104,6 +112,11 @@ pub(crate) fn scripts_in_scripts() -> Vec<(String, Shell, String)> {
             }
         }
     }
+}
+
+/// The PowerShell lines of [`scripts_in_scripts`]: `iex` and `pwsh -c`,
+/// nested.
+fn powershell_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     // PowerShell: a script of `iex` or `pwsh -c` inside a long chain of
     // assignments, and `iex` in blocks of `if`.
     for runner in ["iex", "pwsh -c"] {
@@ -135,6 +148,10 @@ pub(crate) fn scripts_in_scripts() -> Vec<(String, Shell, String)> {
         }
         add(format!("iex ifs {count} x 7"), Shell::PowerShell, line);
     }
+}
+
+/// The cmd lines of [`scripts_in_scripts`]: `call` and `cmd /c`, nested.
+fn cmd_scripts_in_scripts(add: &mut impl FnMut(String, Shell, String)) {
     // cmd: `call` as far as it reads, and `cmd /c` around each kind.
     add(
         "call x 199".to_string(),
@@ -158,7 +175,6 @@ pub(crate) fn scripts_in_scripts() -> Vec<(String, Shell, String)> {
             }
         }
     }
-    lines
 }
 
 /// `inner` inside `count` of `open` and `close`, inside a shell of `sh -c`

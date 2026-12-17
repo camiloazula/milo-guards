@@ -283,11 +283,13 @@ const BROTLI: Spec = Spec {
     ..BASE
 };
 
-/// `pixz` deletes the file unless `-k` keeps it, writes `x.tar` as
-/// `x.tpxz`, and ignores `-c`; `-t` says the input is no tarball, and `-l`
-/// (list) and `-x` (extract to the screen) write no file of their own. A
-/// second operand is the file it writes, and then it keeps the first; with
-/// one operand, `-o` gives way to the name it makes.
+/// `pixz` deletes the file unless `-k` keeps it, writes `x.tar` as `x.tpxz`,
+/// and ignores `-c`.
+///
+/// - `-t` says the input is no tarball.
+/// - `-l` (list) and `-x` (extract to the screen) write no file of their own.
+/// - A second operand is the file it writes, and then it keeps the first.
+/// - With one operand, `-o` gives way to the name it makes.
 const PIXZ: Spec = Spec {
     suffix: ".xz",
     renames: &[(".tar", ".tpxz")],
@@ -304,10 +306,12 @@ const PIXZ: Spec = Spec {
     ..BASE
 };
 
-/// `bzip3` keeps the file unless `--rm` says not to; `-r` (`--recover`)
-/// decompresses, `-e` (`--encode`) compresses, and a second operand is the
-/// file it writes, `-c` or not, unless `-B` (`--batch`) makes every operand
-/// an input.
+/// `bzip3` keeps the file unless `--rm` says not to.
+///
+/// - `-r` (`--recover`) decompresses.
+/// - `-e` (`--encode`) compresses.
+/// - A second operand is the file it writes, `-c` or not, unless `-B`
+///   (`--batch`) makes every operand an input.
 const BZIP3: Spec = Spec {
     suffix: ".bz3",
     strips: &[(".bz3", "")],
@@ -340,8 +344,8 @@ const ZOPFLI: Spec = Spec {
 };
 
 /// How the compressor `key` reads its arguments, or `None` for any other
-/// program. `compress` and `uncompress` are the POSIX programs; in cmd and
-/// PowerShell `compress` is Windows' own, which writes the file it is given
+/// program. The POSIX programs are `compress` and `uncompress`. In cmd and
+/// PowerShell, `compress` is Windows' own, which writes the file it is given
 /// second and keeps the first.
 pub(super) fn spec(key: &str, shell: Shell) -> Option<Spec> {
     let decompressing = |spec: Spec| Spec {
@@ -776,42 +780,50 @@ impl Checker<'_> {
                 self.write_folder(shell, scope, folder, "writes into");
             }
         } else if run.outputs.is_empty() {
-            let mut seen = HashSet::new();
-            let mut written = Vec::new();
-            // A format only known when it runs may give any of the suffixes.
-            let mut suffixes = vec![run.suffix.clone()];
-            if run.maybe_format {
-                suffixes.extend(
-                    spec.formats
-                        .iter()
-                        .map(|(_, suffix)| Some(Arg::Known((*suffix).to_string()))),
-                );
-            }
-            let modes: &[bool] = if run.maybe_decompress {
-                &[run.decompress, !run.decompress]
-            } else {
-                std::slice::from_ref(&run.decompress)
-            };
-            for input in &inputs {
-                for found in self.expand(unit, input).0 {
-                    for &decompress in modes {
-                        for suffix in &suffixes {
-                            let name = written_for(spec, &found, decompress, suffix.as_ref());
-                            let name = match &run.folder {
-                                Some(folder) => in_folder(folder, &name, shell),
-                                None => name,
-                            };
-                            if seen.insert(name.clone()) {
-                                written.push(name);
-                            }
-                        }
-                    }
-                }
-            }
+            let written = self.written_beside(unit, spec, run, &inputs);
             for name in &written {
                 self.write(shell, scope, name, "writes to");
             }
         }
+    }
+
+    /// The files a compressor writes beside each of its `inputs`: each name
+    /// with the suffix it adds or takes off, in `-o`'s folder if one is named.
+    fn written_beside(&mut self, unit: &Unit, spec: &Spec, run: &Run, inputs: &[Arg]) -> Vec<Arg> {
+        let shell = unit.shell;
+        let mut seen = HashSet::new();
+        let mut written = Vec::new();
+        // A format only known when it runs may give any of the suffixes.
+        let mut suffixes = vec![run.suffix.clone()];
+        if run.maybe_format {
+            suffixes.extend(
+                spec.formats
+                    .iter()
+                    .map(|(_, suffix)| Some(Arg::Known((*suffix).to_string()))),
+            );
+        }
+        let modes: &[bool] = if run.maybe_decompress {
+            &[run.decompress, !run.decompress]
+        } else {
+            std::slice::from_ref(&run.decompress)
+        };
+        for input in inputs {
+            for found in self.expand(unit, input).0 {
+                for &decompress in modes {
+                    for suffix in &suffixes {
+                        let name = written_for(spec, &found, decompress, suffix.as_ref());
+                        let name = match &run.folder {
+                            Some(folder) => in_folder(folder, &name, shell),
+                            None => name,
+                        };
+                        if seen.insert(name.clone()) {
+                            written.push(name);
+                        }
+                    }
+                }
+            }
+        }
+        written
     }
 }
 
@@ -840,11 +852,11 @@ fn renamed(name: &Arg) -> Arg {
 }
 
 impl Checker<'_> {
-    /// Windows' own `compress`, in cmd and PowerShell: `compress src dst`
-    /// writes `dst`, a file or a folder, and keeps `src`; with one operand
+    /// Windows' own `compress`, in cmd and PowerShell. `compress src dst`
+    /// writes `dst`, a file or a folder, and keeps `src`. With one operand
     /// (`compress -r x.dll`) it writes `x.dl_` beside it. Its options start
-    /// with `-` (`-r`, `-d`, `-z`, `-zx`) and take no value, and a word only
-    /// known when it runs is an operand unless it starts as an option.
+    /// with `-` (`-r`, `-d`, `-z`, `-zx`) and take no value. A word only known
+    /// when it runs is an operand unless it starts as an option.
     pub(super) fn windows_compress(&mut self, unit: &Unit) {
         let shell = unit.shell;
         let operands: Vec<&Arg> = unit

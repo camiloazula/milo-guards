@@ -8,9 +8,10 @@ use crate::spelling::glob::{self};
 use std::path::PathBuf;
 
 impl Resolver {
-    /// A string that is the same for two spellings of the one file, for
-    /// matching a script a line both writes and runs. `None` when `path` is
-    /// not one definite file: a device or a wildcard.
+    /// A string that is the same for two spellings of the one file.
+    ///
+    /// It is for matching a script a line both writes and runs. It is `None`
+    /// when `path` is not one definite file: a device or a wildcard.
     #[must_use]
     pub fn key(&self, path: Spelling<'_>, flavour: Flavour) -> Option<String> {
         let device = matches!(path, Spelling::Plain(text) if device(text, flavour).is_some());
@@ -87,9 +88,11 @@ impl Resolver {
         }
     }
 
-    /// Whether `path` is on a drive's own working directory (`C:x`, `C:`)
-    /// and the working directory is not on that drive, so which folder it
-    /// is depends on the process: known only when it runs.
+    /// Whether `path` is on a drive's own working directory (`C:x`, `C:`),
+    /// and the working directory is not on that drive.
+    ///
+    /// Then which folder it is depends on the process: known only when it
+    /// runs.
     pub(super) fn elsewhere(&self, path: Spelling<'_>, flavour: Flavour) -> bool {
         let Spelling::Plain(text) = path else {
             return false;

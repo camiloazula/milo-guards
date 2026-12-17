@@ -1,28 +1,28 @@
 //! The subset of Perl that is read whole, written as a small recursive
 //! descent over the text and not over the grammar's tree.
 //!
-//! Perl's lexer decides whether `/` divides or starts a pattern, whether `<`
-//! is less-than or a glob, and whether `{` is a block or a hash from the
-//! tokens before it, and no grammar reproduces that. So the subset is what
-//! one pass over the bytes accepts, with the same state (a term or an
-//! operator comes next) kept by the parser, and everything it does not name
-//! is outside it. The caller has already parsed the code with the grammar and
-//! found no error, so what this accepts is also code the reader found the
-//! acts of.
+//! Perl's lexer decides three things from the tokens before it. It decides
+//! whether `/` divides or starts a pattern, whether `<` is less-than or a
+//! glob, and whether `{` is a block or a hash. No grammar reproduces that. So the
+//! subset is what one pass over the bytes accepts. The pass keeps the same
+//! state as the parser: whether a term or an operator comes next. Everything
+//! it does not name is outside the subset. The caller has already parsed the
+//! code with the grammar and found no error. So what this accepts is also
+//! code the reader found the acts of.
 //!
 //! In the subset:
 //!
-//! - text: ASCII only, no control character but a line feed and a tab, no
-//!   `#!` line, no line that starts with `=` and a letter (a document), and
-//!   no `__END__` or `__DATA__`;
+//! - text: ASCII only, with no control character but a line feed and a tab.
+//!   It has no `#!` line, no `__END__` or `__DATA__`, and no line that starts
+//!   with `=` and a letter (a document);
 //! - statements: an expression, `my` of `$x`, `@a`, `%h` or a list of them
 //!   with or without `=`, `if`/`elsif`/`else` and `unless` with blocks,
 //!   and the modifiers `if` and `unless`;
 //! - values:
 //!   - numbers, strings in `'…'`;
-//!   - strings in `"…"` with the escapes `\n \t \r \0 \\ \" \$ \@ \e \a`,
-//!     and the names of what the code declared (`$x`, `${x}`, `@a`, not
-//!     followed by `[ { - : '`);
+//!   - strings in `"…"` with the escapes `\n \t \r \0 \\ \" \$ \@ \e \a`, and
+//!     the names of what the code declared (`$x`, `${x}`, `@a`). A name may
+//!     not be followed by `[ { - : '`;
 //!   - parenthesised lists, `=>` after a plain word;
 //!   - `$a[…]` and `$h{…}` of declared names;
 //! - operators: arithmetic, `.`, `x` before a number, comparison, logical,
@@ -38,12 +38,15 @@
 //!   - `keys`/`values` of a declared hash, `exists`/`delete` of an element
 //!     of one.
 //!
-//! Not in it: loops, `sub`, `package`, `use`, `require`, `do`, `eval`, `local`,
-//! `our`, `return`, `die`, `exit`, labels, quote-like operators, patterns,
-//! `=~`, here-documents, backticks, `<…>`, file tests, `->`, `\`, `&name`,
-//! `*name`, `$$x` and `${ … }`. Nor is a name nothing declared, so no `%ENV`,
-//! `@ARGV`, `$_` or punctuation variable. Nor is a bareword that is not a call
-//! on the list, a hash key or `STDOUT`/`STDERR` after `print`.
+//! Not in it:
+//! - loops, `sub`, `package`, `use`, `require`, `do`, `eval`;
+//! - `local`, `our`, `return`, `die`, `exit`, labels;
+//! - quote-like operators, patterns, `=~`, here-documents, backticks, `<…>`;
+//! - file tests, `->`, `\`, `&name`, `*name`, `$$x` and `${ … }`;
+//! - a name nothing declared, so no `%ENV`, `@ARGV`, `$_` or punctuation
+//!   variable;
+//! - a bareword that is not a call on the list, a hash key, or
+//!   `STDOUT`/`STDERR` after `print`.
 
 use std::collections::HashMap;
 
@@ -83,8 +86,10 @@ fn starts_a_document(code: &str) -> bool {
 }
 
 /// The calls on the list, with no more asked of their arguments than that
-/// they are terms (`push`, `pop`, `shift`, `unshift`, `sort`, `keys`,
-/// `values`, `exists` and `delete` are held to a declared name besides).
+/// they are terms.
+///
+/// `push`, `pop`, `shift`, `unshift`, `sort`, `keys`, `values`, `exists` and
+/// `delete` must also be given a declared name.
 const CALLS: [&str; 33] = [
     "print", "printf", "say", "sprintf", "length", "uc", "lc", "ucfirst", "lcfirst", "join",
     "reverse", "abs", "int", "sqrt", "sin", "cos", "atan2", "exp", "log", "hex", "oct", "ord",

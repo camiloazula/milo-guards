@@ -14,10 +14,10 @@ use milo_guards_core::spelling::glob;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-/// Whether an argument is a splat (`@p`, `@args`): a hashtable of parameters
-/// only known when it runs, which may bind any parameter, a path among them.
-/// `@(...)`, `@{...}`, `@'...'` and `@"..."` are arrays, hashtables and
-/// strings, not splats.
+/// Whether an argument is a splat (`@p`, `@args`). A splat is a hashtable of
+/// parameters only known when it runs, so it may bind any parameter, a path
+/// among them. The forms `@(...)`, `@{...}`, `@'...'` and `@"..."` are arrays,
+/// hashtables and strings, not splats.
 pub(super) fn is_splat(arg: &Arg) -> bool {
     matches!(arg, Arg::Unknown(text)
         if text.strip_prefix('@')
@@ -29,10 +29,10 @@ pub(crate) fn splatted(args: &[Arg]) -> bool {
     args.iter().any(is_splat)
 }
 
-/// The parameters of a cmdlet that writes into items or makes them, by its
-/// key, which [`Params::cmdlet`] reads its arguments by: a prefix is looked
-/// up among the cmdlet's own names (`Set-Content -Fil` is `-Filter`, as it
-/// has no `-FilePath`).
+/// The parameters of a cmdlet that writes into items or makes them, by its key.
+/// The reader [`Params::cmdlet`] reads the cmdlet's arguments by these. A
+/// prefix is looked up among the cmdlet's own names (`Set-Content -Fil` is
+/// `-Filter`, as it has no `-FilePath`).
 pub(super) fn content_params(key: &str) -> &'static [Param] {
     match key {
         "clear-content" => &CLEAR_CONTENT,
@@ -62,7 +62,7 @@ pub(crate) fn item_paths<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]
     if items.is_empty() {
         items.extend(positionals.next().unwrap_or_default());
     }
-    if params.unbound || unit.joined.len() != unit.args.len() {
+    if params.unbound || !unit.knows_lists() {
         items.extend(positionals.flatten());
     }
     items.extend(unit.args.iter().filter(|arg| is_splat(arg)));
@@ -188,7 +188,7 @@ pub(super) fn from_pipe(unit: &Unit) -> bool {
 /// The operands of a `Copy-Item` or `Move-Item`, the paths its parameters
 /// name, and the readings of its positions.
 #[derive(Clone, Copy)]
-struct Readings<'a> {
+struct ItemArgs<'a> {
     operands: &'a [&'a Arg],
     paths: &'a [&'a Arg],
     positions: &'a [Vec<&'a Arg>],
@@ -239,10 +239,10 @@ impl Checker<'_> {
             .first()
             .copied()
             .or_else(|| alone.then_some(&here));
-        // A splat (`@p`) with no `-Destination` named may bind it: it is
-        // judged as a place too, beside a destination that is known
-        // (`Copy-Item @p src\a`, where `@p` may be the `-Destination` and
-        // `src\a` the `-Path`).
+        // A splat (`@p`) with no `-Destination` named may bind it. So it is
+        // judged as a place too, beside a destination that is known. In
+        // `Copy-Item @p src\a`, `@p` may be the `-Destination` and `src\a` the
+        // `-Path`.
         if destination.is_none() && splatted(args) {
             for splat in params
                 .positional
@@ -273,7 +273,7 @@ impl Checker<'_> {
             self.copy_to(shell, unit.scope(), &leaves, &destination, recursive);
             return;
         }
-        let readings = Readings {
+        let readings = ItemArgs {
             operands: &operands,
             paths: &paths,
             positions: &positions,
@@ -288,10 +288,10 @@ impl Checker<'_> {
         unit: &Unit,
         key: &str,
         params: &Params<'_>,
-        readings: &Readings<'_>,
+        readings: &ItemArgs<'_>,
         recursive: bool,
     ) {
-        let Readings {
+        let ItemArgs {
             operands,
             paths,
             positions,

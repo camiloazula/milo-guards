@@ -18,9 +18,9 @@ pub(crate) struct ToolLoads {
     /// What each tool reads, judged by where it is, a temporary folder too.
     ///
     /// These are rspec's default path and its patterns, and rubocop's
-    /// configuration file and the files and folders it inspects. rubocop reads
-    /// their own configuration, which may load code, from the folder each is
-    /// in and those above it.
+    /// configuration file and the files and folders it inspects. The rubocop
+    /// tool reads their own configuration, which may load code, from the folder
+    /// each is in and those above it.
     pub(crate) places: Vec<Arg>,
 }
 
@@ -52,9 +52,9 @@ pub(super) const RSPEC_VALUES: [&str; 16] = [
     "--drb-port",
 ];
 
-/// The options of rspec that name where it looks for its examples: the
-/// default path and the patterns of the files it loads (a list at its commas,
-/// and a part joined to the default path unless it is absolute).
+/// The options of rspec that name where it looks for its examples: the default
+/// path and the patterns of the files it loads. A pattern is a list at its
+/// commas. Each part is joined to the default path unless it is absolute.
 pub(super) const RSPEC_PLACES: [&str; 3] = ["default-path", "pattern", "exclude-pattern"];
 
 /// The most paths a value of rspec's patterns is expanded to; a value with
@@ -222,9 +222,9 @@ pub(super) fn expand_braces(text: &str) -> Option<Vec<String>> {
 /// command. The count saturates. It is never less than the paths
 /// [`expand_braces`] makes of a word.
 pub(crate) fn pattern_places(text: &str) -> usize {
-    // Each open group, the text itself the first: the places of its
-    // alternatives before the one it is in, of that one so far, and whether
-    // that one has a group (for the text, a group or a comma).
+    // Each open group, the text itself first. For each it holds the places of
+    // its alternatives before the one it is in, and of that one so far. It also
+    // holds whether that one has a group (for the text, a group or a comma).
     let mut frames = vec![(0usize, 1usize, false)];
     // The group that closes is one more factor of the alternative it is in.
     let fold = |frames: &mut Vec<(usize, usize, bool)>| {
@@ -308,8 +308,8 @@ pub(super) const RUBOCOP_LIBRARIES: [&str; 2] = ["require", "plugin"];
 
 pub(super) const RUBOCOP_CONFIG: [&str; 1] = ["config"];
 
-/// The short options of rspec and of rubocop (other than `-r`, `-I`, `-O` and
-/// rubocop's `-c`) that take a value: in a bundle of flags (`-wf doc`) the
+/// The short options of rspec and of rubocop that take a value, other than
+/// `-r`, `-I`, `-O` and rubocop's `-c`. In a bundle of flags (`-wf doc`), the
 /// rest of the bundle, or the next word, is theirs.
 pub(super) const RSPEC_SHORT_VALUES: [char; 6] = ['e', 'E', 'f', 'o', 't', 'P'];
 
@@ -329,13 +329,13 @@ pub(super) fn ruby_script<'a>(key: &str, args: &'a [Arg]) -> Option<(String, &'a
 ///
 /// They load:
 /// - `-r` and `--require`, as `OptionParser` reads them: the value joined,
-///   after `=` or as the next word, in a bundle of flags, and as any start of
-///   the long name;
+///   after `=`, or as the next word. They are also read in a bundle of flags,
+///   and as any start of the long name;
 /// - rubocop's `--plugin` and `-c`/`--config`, a file that names libraries
 ///   to load, judged by where it is;
 /// - rspec's `-I` and `-O` (`--options`), and its default path and patterns;
-/// - the spec files rspec runs and the files and folders rubocop inspects:
-///   the words that are no option and no option's value. rubocop reads the
+/// - the spec files rspec runs and the files and folders rubocop inspects: the
+///   words that are no option and no option's value. The rubocop tool reads the
 ///   configuration of the folders each is in.
 ///
 /// `ruby bin/rspec` is rspec.

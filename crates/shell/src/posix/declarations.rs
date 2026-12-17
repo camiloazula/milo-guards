@@ -8,7 +8,7 @@ use super::assignments::{
 use super::Walker;
 use crate::posix::node_kinds;
 use crate::unit::{Arg, Flag, Stage};
-use crate::words::brace_expansion::Spelled;
+use crate::words::brace_expansion::BraceSpelling;
 use crate::{shell_startup, unit, words::brace_expansion, words::dotglob};
 
 impl Walker<'_> {
@@ -202,10 +202,10 @@ impl Walker<'_> {
                 // What the declaration is given is read as written: a brace
                 // list in it makes words the guard does not read for what it
                 // sets.
-                if brace_expansion::spell(text, self.split) != Spelled::Plain {
+                if brace_expansion::spell(text, self.split) != BraceSpelling::Plain {
                     self.split.unspelled(Some(text));
                 }
-                let written = shell_startup::Written {
+                let written = shell_startup::AssignmentForm {
                     expanded: text.contains(['$', '`']),
                     pwd: text.contains("PWD"),
                 };

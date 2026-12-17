@@ -8,17 +8,19 @@ use crate::source::shorten;
 #[cfg(test)]
 mod tests;
 
-/// The argument lists a call that starts a program may run with, when a word of
-/// the list may be any of several strings (a name a loop sets to each of them).
-/// There is one list for each choice of one string for each word, so each is
-/// judged. The lists are bounded to [`MAX_CHOICES`] lists, or [`MAX_LISTED`]
-/// arguments and [`MAX_LISTED_BYTES`] bytes in all of them. The bytes count the
-/// lists as they would end, with every word of the call in each. Past the
-/// bounds, each word that is left is one word only known when it runs. So a
-/// call of thousands of words with a name of two strings among them is one
-/// list, not hundreds that each hold the thousands. A word with no choice is
-/// one only known when it runs too, and so is a word that would take the lists
-/// past the bytes they may hold.
+/// The argument lists a call that starts a program may run with.
+///
+/// A word of the list may be any of several strings, such as a name a loop
+/// sets to each of them. There is one list for each choice of one string for
+/// each word, so each is judged. The lists are bounded to [`MAX_CHOICES`]
+/// lists. They are also bounded to [`MAX_LISTED`] arguments and
+/// [`MAX_LISTED_BYTES`] bytes in all of them. The bytes count the lists as
+/// they would end, with every word of the call in each. Past the bounds, each
+/// word that is left is one word only known when it runs. So a call of
+/// thousands of words with a name of two strings among them is one list. It
+/// is not hundreds of lists that each hold the thousands. A word with no
+/// choice is one only known when it runs too. So is a word that would take the
+/// lists past the bytes they may hold.
 ///
 /// A word with one choice is put at the end of each list as it is. So a list of
 /// many words is built in time that grows with its words, not with their
@@ -62,19 +64,22 @@ pub(crate) fn charged(word: &Arg) -> usize {
 /// few KB put in each of thousands of calls is not copied into each.
 pub(crate) const LONG_WORD: usize = 256;
 
-/// The most arguments all the lists of one call may hold together, as they
-/// would end: a count of the lists times the words of the call, never of
-/// what the code writes, so it holds on every machine.
+/// The most arguments all the lists of one call may hold together.
+///
+/// They are counted as the lists would end: the count of lists times the
+/// words of the call. It never counts what the code writes, so it holds on
+/// every machine.
 pub(crate) const MAX_LISTED: usize = 32 * 1024;
 
 /// The most bytes of the arguments all the lists of one call may hold
 /// together.
 pub(crate) const MAX_LISTED_BYTES: usize = 256 * 1024;
 
-/// [`argument_lists`] with `left` bytes of the budget of the lists to spend,
-/// and how many arguments it put in a list, copied or for the first time: the
-/// work it did. The paths of the words it made ones only known when the code
-/// runs are put in `collapsed`.
+/// [`argument_lists`] with `left` bytes of the lists' budget to spend.
+///
+/// It also returns the work it did: how many arguments it put in a list,
+/// copied or for the first time. Some words it turns into words only known
+/// when the code runs. Their paths are put in `collapsed`.
 pub(crate) fn argument_lists_counted(
     words: Vec<Vec<Arg>>,
     left: usize,
@@ -108,9 +113,9 @@ pub(crate) fn argument_lists_counted(
         };
         if choices.len() == 1 {
             if let Some(mut only) = choices.pop() {
-                // A word that would take the lists past the bytes they may
-                // hold is only known when the code runs, and so is a long
-                // one once the budget of the lists is spent.
+                // Some words are only known when the code runs. One is a word
+                // that would take the lists past the bytes they may hold.
+                // Another is a long word once the lists' budget is spent.
                 if held.saturating_add(lists.len().saturating_mul(charged(&only)))
                     > MAX_LISTED_BYTES
                     || (left == 0 && only.text().len() > LONG_WORD)

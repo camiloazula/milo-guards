@@ -149,8 +149,8 @@ impl Walker<'_> {
     /// Read one element into `reader`. Whether the element holds more than
     /// the word it is read as (a redirect operator with its word).
     fn element(&mut self, element: Node<'_>, reader: &mut ElementReader<'_>) -> bool {
-        // `--%` passes the rest verbatim, but only up to a `|`: the grammar
-        // runs it to the end of the line, so what follows the pipe is read
+        // `--%` passes the rest verbatim, but only up to a `|`. The grammar
+        // runs it to the end of the line. So what follows the pipe is read
         // again as the next command.
         let source = unit::text(&element, self.source);
         if let Some(verbatim) = source.strip_prefix("--%") {
@@ -237,10 +237,11 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether `element` is the rest of a parameter that ends in a `$`
-    /// (`--execute=$(…)` and `--execute=${q}`): the grammar ends the
-    /// parameter at its `$`, and the rest of the word is the next element.
-    /// They are one word, which is only known when it runs.
+    /// Whether `element` is the rest of a parameter that ends in a `$`.
+    ///
+    /// Examples are `--execute=$(…)` and `--execute=${q}`. The grammar ends
+    /// the parameter at its `$`, and the rest of the word is the next
+    /// element. They are one word, which is only known when it runs.
     fn joins_dangling(element: Node<'_>, reader: &mut ElementReader<'_>, source: &str) -> bool {
         let Some(dangling) = reader.dangling.take() else {
             return false;

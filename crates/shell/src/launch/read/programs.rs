@@ -12,7 +12,7 @@ use crate::unit::{OptionArgs, OptionSpec};
 use crate::{unit, Shell};
 
 /// `aria2c`: itself alone, or with the programs its hook options run
-/// (`--on-download-complete` and the others): each is run with the download's
+/// (`--on-download-complete` and the others). Each is run with the download's
 /// number and files as its arguments, which are only known when it runs.
 #[inline(never)]
 /// The string of code `Invoke-Expression` runs: its `-Command`, or the first
@@ -82,10 +82,10 @@ pub(super) fn strip_program(args: &[Arg]) -> Launch {
 /// `mapfile -C CALLBACK` (`readarray`) runs the callback as a command.
 ///
 /// bash evaluates the callback each time it has read as many lines as `-c`
-/// says. Its arguments are the index of the next element and the line,
-/// which are only known when it runs. The options are read as bash reads
-/// them: a letter that takes a value (`d n O s u C c`) takes the rest of its
-/// word or the next one.
+/// says. Its arguments are the index of the next element and the line, which
+/// are only known when it runs. The options are read as bash reads them. A
+/// letter that takes a value (`d n O s u C c`) takes the rest of its word or
+/// the next one.
 #[inline(never)]
 pub(super) fn mapfile(args: &[Arg]) -> Launch {
     let mut commands = Vec::new();
@@ -185,60 +185,64 @@ pub(super) fn mapped(program: Launch) -> Launch {
     }
 }
 
+/// The options of `bwrap` that take one value.
+const BWRAP_ONE: [&str; 33] = [
+    "--args",
+    "--argv0",
+    "--userns",
+    "--userns2",
+    "--pidns",
+    "--uid",
+    "--gid",
+    "--hostname",
+    "--chdir",
+    "--unsetenv",
+    "--lock-file",
+    "--sync-fd",
+    "--remount-ro",
+    "--overlay-src",
+    "--tmp-overlay",
+    "--ro-overlay",
+    "--exec-label",
+    "--file-label",
+    "--proc",
+    "--dev",
+    "--tmpfs",
+    "--mqueue",
+    "--dir",
+    "--seccomp",
+    "--add-seccomp-fd",
+    "--block-fd",
+    "--userns-block-fd",
+    "--info-fd",
+    "--json-status-fd",
+    "--cap-add",
+    "--cap-drop",
+    "--perms",
+    "--size",
+];
+
+/// The options of `bwrap` that take two values.
+const BWRAP_TWO: [&str; 14] = [
+    "--setenv",
+    "--bind",
+    "--bind-try",
+    "--dev-bind",
+    "--dev-bind-try",
+    "--ro-bind",
+    "--ro-bind-try",
+    "--bind-fd",
+    "--ro-bind-fd",
+    "--file",
+    "--bind-data",
+    "--ro-bind-data",
+    "--symlink",
+    "--chmod",
+];
+
 /// `bwrap [OPTIONS] PROGRAM…`: its options take none, one, two or three
 /// values; past one it does not know, where the program starts is not read.
 pub(super) fn bwrap(args: &[Arg]) -> Launch {
-    const ONE: [&str; 33] = [
-        "--args",
-        "--argv0",
-        "--userns",
-        "--userns2",
-        "--pidns",
-        "--uid",
-        "--gid",
-        "--hostname",
-        "--chdir",
-        "--unsetenv",
-        "--lock-file",
-        "--sync-fd",
-        "--remount-ro",
-        "--overlay-src",
-        "--tmp-overlay",
-        "--ro-overlay",
-        "--exec-label",
-        "--file-label",
-        "--proc",
-        "--dev",
-        "--tmpfs",
-        "--mqueue",
-        "--dir",
-        "--seccomp",
-        "--add-seccomp-fd",
-        "--block-fd",
-        "--userns-block-fd",
-        "--info-fd",
-        "--json-status-fd",
-        "--cap-add",
-        "--cap-drop",
-        "--perms",
-        "--size",
-    ];
-    const TWO: [&str; 14] = [
-        "--setenv",
-        "--bind",
-        "--bind-try",
-        "--dev-bind",
-        "--dev-bind-try",
-        "--ro-bind",
-        "--ro-bind-try",
-        "--bind-fd",
-        "--ro-bind-fd",
-        "--file",
-        "--bind-data",
-        "--ro-bind-data",
-        "--symlink",
-        "--chmod",
-    ];
     let mut at = 0;
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
@@ -247,8 +251,8 @@ pub(super) fn bwrap(args: &[Arg]) -> Launch {
         at += match text {
             "--" => return mapped(runs(args, Some(at + 1))),
             _ if !text.starts_with("--") => return mapped(runs(args, Some(at))),
-            _ if ONE.contains(&text) => 2,
-            _ if TWO.contains(&text) => 3,
+            _ if BWRAP_ONE.contains(&text) => 2,
+            _ if BWRAP_TWO.contains(&text) => 3,
             "--overlay" => 4,
             _ if text.starts_with("--unshare-")
                 || text.starts_with("--share-")
@@ -271,9 +275,9 @@ pub(super) fn bwrap(args: &[Arg]) -> Launch {
     mapped(Launch::Itself)
 }
 
-/// `proot [OPTIONS] PROGRAM…`: a root (`-r`, `-R`, `-S`) or a bind (`-b`,
-/// `-m`) maps the file system the program sees; without one it is the same.
-/// `-w DIR` starts the program in `DIR`.
+/// `proot [OPTIONS] PROGRAM…`: a root (`-r`, `-R`, `-S`) or a bind (`-b`, `-m`)
+/// maps the file system the program sees. Without one it is the same. `-w DIR`
+/// starts the program in `DIR`.
 pub(super) fn proot(args: &[Arg]) -> Launch {
     const VALUES: [&str; 20] = [
         "-r",
@@ -397,9 +401,9 @@ pub(super) fn fzf(args: &[Arg]) -> Launch {
     each_script(Shell::Posix, preview_commands(args)).unwrap_or(Launch::Itself)
 }
 
-/// The script zsh's `emulate` runs: the word after its `-c`, alone or among
-/// its other flags (`-c`, `-Lc`, `-LRc`), past the value of each `-o` and
-/// `+o`. `None` when there is none.
+/// The script zsh's `emulate` runs: the word after its `-c`, alone or among its
+/// other flags (`-c`, `-Lc`, `-LRc`). It is found past the value of each `-o`
+/// and `+o`. It is `None` when there is none.
 pub(super) fn emulated(args: &[Arg]) -> Option<Arg> {
     let mut words = args.iter();
     while let Some(arg) = words.next() {

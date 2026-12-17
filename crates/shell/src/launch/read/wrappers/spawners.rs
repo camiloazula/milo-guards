@@ -5,9 +5,12 @@ use crate::located::Source;
 use crate::unit::Arg;
 use crate::{unit, Shell};
 
-/// The long options of `xargs`, by whether each takes a value: `Some(true)`
-/// as the next word or after `=`, `Some(false)` only after `=` (`--eof`,
-/// `--max-lines` and `--replace`, whose value is optional), `None` none.
+/// The long options of `xargs`, by whether each takes a value:
+///
+/// - `Some(true)`: as the next word or after `=`
+/// - `Some(false)`: only after `=` (`--eof`, `--max-lines` and `--replace`,
+///   whose value is optional)
+/// - `None`: none
 pub(super) const XARGS_LONG: &[(&str, Option<bool>)] = &[
     ("arg-file", Some(true)),
     ("delimiter", Some(true)),
@@ -29,9 +32,11 @@ pub(super) const XARGS_LONG: &[(&str, Option<bool>)] = &[
     ("version", None),
 ];
 
-/// What the options of an `xargs` line say: where its own options end, the
-/// string `-I`, `-i` and `--replace` give to put each word in place of, and the
-/// file `-a` (`--arg-file`) gives the words from.
+/// What the options of an `xargs` line say:
+///
+/// - where its own options end
+/// - the string `-I`, `-i` and `--replace` give to put each word in place of
+/// - the file `-a` (`--arg-file`) gives the words from
 pub(super) struct XargsOptions {
     at: usize,
     replace: Option<String>,

@@ -31,15 +31,17 @@ pub(crate) struct Cds {
     /// whose `cd`s all go to a whole path (`cd /srv/app`) starts each pass
     /// in a folder its first pass may end in (see [`Split::end_body`]).
     pub(in crate::unit) relative: usize,
-    /// The units that move the line from a folder that is not certain (see
-    /// [`Locations::maybe_moved`]; a loop or a function body runs again from
-    /// where
-    /// its last `cd` went), by their place in `units`.
+    /// The units that move the line from a folder that is not certain, by
+    /// their place in `units`.
+    ///
+    /// See [`Locations::maybe_moved`]. A loop or a function body runs again
+    /// from where its last `cd` went.
     pub(in crate::unit) unsure_starts: HashSet<usize>,
-    /// The units that move the line from a folder that may hold code (see
-    /// [`Locations::dir_code`]), by their place in `units`: what the shell
-    /// expands
-    /// for one before it runs is read from there (see `Split::enter_start`).
+    /// The units that move the line from a folder that may hold code, by
+    /// their place in `units`.
+    ///
+    /// See [`Locations::dir_code`]. What the shell expands for one before it
+    /// runs is read from there (see `Split::enter_start`).
     pub(in crate::unit) code_starts: HashSet<usize>,
     /// For each `Split::enter_start` not yet put back, where the command it
     /// read from moved the line to; `None` for one that does not move it.
@@ -107,10 +109,10 @@ impl Cds {
         self.all > 0
     }
 
-    /// How many `cd`s this shell has run so far, for
-    /// `Split::opens_before`: a subshell
-    /// gives the count back, as it does the directory, so a `cd` in one has
-    /// not moved the line.
+    /// How many `cd`s this shell has run so far, for `Split::opens_before`.
+    ///
+    /// A subshell gives the count back, as it does the directory. So a `cd` in
+    /// one has not moved the line.
     pub(crate) fn moves_so_far(&self) -> usize {
         self.in_shell
     }
@@ -122,7 +124,9 @@ impl Cds {
     }
 
     /// Whether what was read since the last `Split::enter_start` moved the
-    /// line itself, when that one read from where a command started: a
+    /// line itself.
+    ///
+    /// This is asked when that call read from where a command started. A
     /// PowerShell `$()` argument runs in the session (`cd $(cd ..; 'x')`). A
     /// `cd` in a subshell or a POSIX substitution has not moved it.
     pub(crate) fn moved_since_start(&self) -> bool {

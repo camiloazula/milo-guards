@@ -28,9 +28,9 @@ pub(crate) struct Judged {
     /// Where each of `found` came from, in step with it, when the line is
     /// read for its ranges (see [`crate::located`]); empty otherwise.
     pub(crate) origins: Vec<Origin>,
-    /// For each finding, what its rule judged when that was a word of the
-    /// line, as the rule first said it (see [`Checker::idents`]); empty
-    /// when the line is not read for its ranges.
+    /// For each finding, what its rule judged when that was a word of the line,
+    /// as the rule first said it (see [`Checker::idents`]). It is empty when
+    /// the line is not read for its ranges.
     pub(crate) idents: HashMap<Finding, Option<Ident>>,
 }
 
@@ -125,8 +125,8 @@ struct WriteKey<'s> {
     dir: Option<&'s Arg>,
     hidden: bool,
     target: &'s Arg,
-    also: bool,
-    valued: bool,
+    in_other_folder: bool,
+    other_folder_by_value: bool,
 }
 
 impl<'s> WriteKey<'s> {
@@ -136,8 +136,8 @@ impl<'s> WriteKey<'s> {
             dir: write.dir.as_deref(),
             hidden: write.hidden,
             target: &write.target,
-            also: write.also,
-            valued: write.valued,
+            in_other_folder: write.in_other_folder,
+            other_folder_by_value: write.other_folder_by_value,
         }
     }
 }
@@ -235,9 +235,9 @@ impl<'a> Judging<'a> {
             self.checker.unit(at, &unit.in_folder(dir), false);
         }
         self.checker.moved_off(before, own);
-        // A loop or a function body may run it again from another folder,
-        // one the walk knows or one only known when it runs: what that finds
-        // is said as it is.
+        // A loop or a function body may run it again from another folder, one
+        // the walk knows or one only known when it runs. What that finds is
+        // said as it is.
         for dir in quiet.into_iter().chain(unit.again()) {
             let mine = self.checker.found.len();
             self.checker.unit(at, &unit.in_folder(dir), false);
@@ -274,7 +274,7 @@ impl<'a> Judging<'a> {
 
     /// What one redirect finds, from the folder it is written from.
     fn judge_write(&mut self, write: &'a Write, memo: &mut WriteMemo<'a>) -> Vec<Finding> {
-        if !write.also && memo.plain_target != Some(&write.target) {
+        if !write.in_other_folder && memo.plain_target != Some(&write.target) {
             memo.plain_target = Some(&write.target);
             memo.plain = Vec::new();
         }
@@ -287,7 +287,7 @@ impl<'a> Judging<'a> {
             memo.judged.insert(key, found.clone());
             found
         };
-        if !write.also {
+        if !write.in_other_folder {
             memo.plain.extend_from_slice(&found);
         }
         found
@@ -299,17 +299,17 @@ impl<'a> Judging<'a> {
         let before = self.checker.found.len();
         self.checker
             .write(write.shell, write.scope(), &write.target, "writes to");
-        if write.valued {
-            // The folder is only the one a value of a `cd` leads to,
-            // not one a `cd` that failed left the line in: what is
-            // found there is said as it is.
+        if write.other_folder_by_value {
+            // The folder is only the one a value of a `cd` leads to, not one a
+            // `cd` that failed left the line in. What is found there is said as
+            // it is.
             let others = self.checker.found.split_off(before);
             for finding in others {
                 if !plain.contains(&finding) && !self.checker.found[before..].contains(&finding) {
                     self.checker.found.push(finding);
                 }
             }
-        } else if write.also {
+        } else if write.in_other_folder {
             let mine = std::mem::take(plain);
             self.checker.moved_off_from(&mine, before);
             *plain = mine;
@@ -318,7 +318,7 @@ impl<'a> Judging<'a> {
     }
 
     /// Inline code the guard did not read whole is `unknown`, but only where
-    /// nothing else was found: a line that already asks, or that the guard is
+    /// nothing else was found. A line that already asks, or that the guard is
     /// certain of (a delete, a write, a key), says so.
     fn add_unread(&mut self) {
         if !self.checker.found.is_empty() {
@@ -443,17 +443,19 @@ impl Checker<'_> {
                 if !unit.elsewhere.is_empty() {
                     self.written_anywhere(&target, unit.shell);
                 }
-                // A file a write cmdlet names only when it runs (`$x` in `Set-Content
-                // a.txt,$x y`, which is not told from the value of `Set-Content a.txt
-                // $x`) may be any file: a script the line runs may be it.
+                // A file a write cmdlet names only when it runs may be any
+                // file, and a script the line runs may be it. An example is
+                // `$x` in `Set-Content a.txt,$x y`, which is not told from the
+                // value of `Set-Content a.txt $x`.
                 if by_cmdlet && matches!(target, Arg::Unknown(_) | Arg::Template { .. }) {
                     self.anywhere = true;
                 }
             }
         }
         // A file a database client writes (`psql -o`, `\o`, `.output`) is
-        // written as a redirect's is; one written after the client moved to a
-        // folder the line does not say (`\cd`) may be any file of its name.
+        // written as a redirect's is. The client may first move to a folder the
+        // line does not say (`\cd`). A file written after that may be any file
+        // of its name.
         let moved = Arg::Unknown("the folder a database client moves to".to_string());
         for (at, unit) in split.output.units.iter().enumerate() {
             for (target, moves) in self.client_writes(at, unit) {
@@ -470,7 +472,12 @@ impl Checker<'_> {
         }
         // A write placed from another folder the line may be in is read for a
         // later run from that folder already (see [`Unit::others`]).
-        for write in split.output.writes.iter().filter(|write| !write.also) {
+        for write in split
+            .output
+            .writes
+            .iter()
+            .filter(|write| !write.in_other_folder)
+        {
             self.written(write.dir.as_deref(), &write.target, write.shell);
         }
         for write in &split.output.unsure_writes {

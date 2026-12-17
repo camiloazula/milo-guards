@@ -34,9 +34,11 @@ pub(crate) struct Depth {
     /// (`type x.py | cmd /c python`, `cmd /c python < x.py`). What the script
     /// runs is handed that input.
     pub(crate) inherits_input: usize,
-    /// How deep the line is inside a subshell, a substitution, a pipeline
-    /// stage or a script in a process of its own, whose definitions of a
-    /// function do not reach the rest of the line.
+    /// How deep the line is inside a place whose function definitions do not
+    /// reach the rest of the line.
+    ///
+    /// Such a place is a subshell, a substitution, a pipeline stage, or a
+    /// script in a process of its own.
     pub(crate) subshell: usize,
     /// The tree levels of the scripts above the one being read.
     ///
@@ -66,13 +68,12 @@ pub(crate) struct Depth {
 impl Depth {
     /// Whether what the line does here is surely done, for the rest of the line.
     ///
-    /// It is not when it is on the right side of `&&` or `||`, or in a
-    /// branch, a loop, a function body, a subshell or a command of its own.
-    /// A value it
-    /// sets here takes the place of the ones before it; any other is one
-    /// more the variable may hold. A declaration that may fail and a
-    /// statement whose redirect may fail (see [`Depth::failing`]) are not
-    /// sure either: the variable then holds what it did.
+    /// It is not when it is on the right side of `&&` or `||`. Nor is it in a
+    /// branch, a loop, a function body, a subshell or a command of its own. A
+    /// value it sets here takes the place of the ones before it. Any other is
+    /// one more the variable may hold. A declaration that may fail is not sure
+    /// either. Nor is a statement whose redirect may fail (see
+    /// [`Depth::failing`]). The variable then holds what it did.
     pub(crate) fn sure(&self) -> bool {
         self.branches == 0
             && self.subshell == 0

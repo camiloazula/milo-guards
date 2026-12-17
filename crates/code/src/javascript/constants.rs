@@ -183,15 +183,22 @@ impl Reader<'_> {
         }
     }
 
-    /// Every name `root` binds, and, of those, the ones that are not set to a
-    /// string the reader can work out whole (`loose`). The loose ones are an
-    /// unpacking, a parameter, a `catch`, a function or a class, an increment,
-    /// and a property of the global object. Everything the literal code that
-    /// `eval` runs binds is loose too, at any depth, since it runs in this
-    /// code's scope. A name set by a plain declaration, assignment, `for` or
-    /// augmented assignment is left to [`Self::note_round`], which reads what
-    /// it is set to. `nested` is set for code inside `eval`: there every name
-    /// is loose. Whether the code nests too deeply to list them.
+    /// Every name `root` binds, and those of them that are `loose`.
+    ///
+    /// A loose name is not set to a string the reader can work out whole.
+    /// These are loose:
+    /// - an unpacking, a parameter or a `catch`;
+    /// - a function or a class;
+    /// - an increment;
+    /// - a property of the global object;
+    /// - everything bound by the literal code that `eval` runs, at any depth,
+    ///   since it runs in this code's scope.
+    ///
+    /// A name set by a plain declaration, assignment, `for` or augmented
+    /// assignment is left to [`Self::note_round`]. That reads what it is set
+    /// to. `nested` is set for code inside `eval`, where every name is loose.
+    /// The function also returns whether the code nests too deeply to list
+    /// them.
     pub(super) fn bindings(
         &mut self,
         root: Node<'_>,

@@ -17,12 +17,12 @@ impl Resolver {
     /// this is for a folder read whole, and for a pattern. Only a folder the
     /// caller named has something below its name for a pattern to go into.
     ///
-    /// With `deep`, what the path names is read with everything below it (a
-    /// recursive search, a listing of every name), so a folder holding a
-    /// secret reaches it, and so does a pattern that picks a folder holding
-    /// one. Without it only what the path names is read: a folder is not
-    /// opened, and a pattern reaches a secret only when it picks the secret
-    /// itself (or goes below it).
+    /// With `deep`, what the path names is read with everything below it.
+    /// That is a recursive search, or a listing of every name. So a folder
+    /// holding a secret reaches it, and so does a pattern that picks a folder
+    /// holding one. Without `deep` only what the path names is read. A folder
+    /// is not opened. A pattern reaches a secret only when it picks the
+    /// secret itself, or goes below it.
     ///
     /// A pattern is read as the shell reads it, with `hidden` for a shell
     /// whose wildcards match a leading dot (`dotglob`); Windows wildcards
@@ -104,9 +104,11 @@ impl Resolver {
             })
     }
 
-    /// Whether reading from `loc`, the folder before a pattern's first
-    /// wildcard part (or the whole path), with the pattern's parts `tail`
-    /// (none for a plain path), reaches a secret (see `reaches_secret`).
+    /// Whether reading from `loc` with the pattern's parts `tail` reaches a
+    /// secret (see `reaches_secret`).
+    ///
+    /// The `loc` is the folder before a pattern's first wildcard part, or the
+    /// whole path. The `tail` is empty for a plain path.
     pub(super) fn reaches_at(
         &self,
         loc: &Loc,

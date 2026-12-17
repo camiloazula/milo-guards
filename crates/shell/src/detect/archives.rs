@@ -127,12 +127,12 @@ impl Checker<'_> {
         };
         let before = self.found.len();
         // `7z` and `rar` match a wildcard themselves, quoted or not, and so
-        // does `zip` on Windows; `zip` on Unix does so only for `-x`, `-i`,
-        // `-R` and names inside the archive, so `zip -m x.zip 'a*'` there
+        // does `zip` on Windows. On Unix, `zip` does so only for `-x`, `-i`,
+        // `-R` and names inside the archive. So there `zip -m x.zip 'a*'`
         // deletes nothing. A line cannot show which shell's expansion a name
-        // went through, so every member is judged with names that start with
-        // a dot among the matches: a cautious choice, not how `zip` behaves
-        // on Unix.
+        // went through. So every member is judged with names that start with a
+        // dot among the matches. That is a cautious choice, not how `zip`
+        // behaves on Unix.
         self.delete_matching(
             unit,
             &members.iter().collect::<Vec<_>>(),
@@ -192,8 +192,8 @@ struct Unpack {
     /// -rw`).
     verb: &'static str,
     /// The reason when the paths stored in the archive are kept as they are,
-    /// absolute and with their `..`, or renamed by a rule the line gives
-    /// (`pax -s`): they land wherever those say.
+    /// absolute and with their `..`, or renamed by a rule the line gives (`pax
+    /// -s`). They land wherever those say.
     anywhere: Option<&'static str>,
 }
 

@@ -62,10 +62,12 @@ impl Split {
         }
     }
 
-    /// Note that the definition which began at `defining` has been read. A
-    /// call to a function whose body moves the line, or that calls one that
-    /// does, or whose definition is redirected, starts in a folder the walk
-    /// has to work out from where the function was defined.
+    /// Note that the definition which began at `defining` has been read.
+    ///
+    /// Some calls start in a folder the walk has to work out from where the
+    /// function was defined. That is a call to a function whose body moves
+    /// the line, or that calls one that does, or whose definition is
+    /// redirected.
     pub(crate) fn defined(&mut self, defining: Defining) {
         self.definitions.function_bodies.push((
             defining.name.clone(),
@@ -82,8 +84,8 @@ impl Split {
             ..
         } = defining;
         self.definitions.body(&name, first..self.output.units.len());
-        // The walk moves its own line for every `cd` it reads, so a body
-        // moves it as far as the walk is concerned unless a subshell or a
+        // The walk moves its own line for every `cd` it reads. So a body
+        // moves it as far as the walk is concerned, unless a subshell or a
         // substitution gave the `cd` back. A `cd` in a pipeline stage, the
         // background or behind a wrapper may or may not reach the line. The
         // walk reads it as moving. The call is placed from the folder of the
@@ -108,9 +110,9 @@ impl Split {
                         })
                 });
         if (moves || opens) && self.definitions.reaching.len() >= MAX_MOVING_FUNCTIONS {
-            // However the names are kept, a line that defines this many
-            // (a name defined again counts again) is not worked out call by
-            // call: it is not kept, and the line says so, once.
+            // However the names are kept, a line that defines this many is
+            // not worked out call by call. A name defined again counts again.
+            // The function is not kept, and the line says so, once.
             if self.notices.first(Notice::MovingFunctions) {
                 self.problem(
                     Rule::Unknown,
@@ -181,9 +183,12 @@ impl Split {
         }
     }
 
-    /// After the whole line is read: a function whose redirected definition
-    /// is called in a loop or a function body is called again after any `cd`
-    /// that comes later in it.
+    /// After the whole line is read, call some functions again after later
+    /// `cd`s.
+    ///
+    /// That is a function whose redirected definition is called in a loop or
+    /// a function body. It is called again after any `cd` that comes later in
+    /// it.
     pub(crate) fn settle_functions(&mut self) {
         let moved = self.cds.all;
         let mut unsure = Vec::new();

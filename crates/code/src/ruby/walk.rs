@@ -60,9 +60,10 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// Whether `node` holds what fetches code from the network: `Net::HTTP`,
-    /// `URI`, `OpenURI` and the HTTP clients, a URL of `http:`, `https:` or
-    /// `ftp:`, or a name set to one of those.
+    /// Whether `node` holds what fetches code from the network.
+    ///
+    /// That is `Net::HTTP`, `URI`, `OpenURI` and the HTTP clients, a URL of
+    /// `http:`, `https:` or `ftp:`, or a name set to one of those.
     pub(super) fn fetches(&self, node: Node<'_>) -> bool {
         let mut found = false;
         parse_budget::for_each_node(self.budget, node, |inner| {

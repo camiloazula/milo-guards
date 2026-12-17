@@ -34,7 +34,7 @@ use super::wrappers::{
 };
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, Form, OptionArgs, OptionSpec, Reads, Unit};
+use crate::unit::{has_flag, Arg, ArgMarks, Form, OptionArgs, OptionSpec, Reads, Unit};
 use crate::{unit, Shell};
 
 /// What a wrapper hands the program it runs, besides its arguments.
@@ -62,7 +62,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
         startup,
         depth,
         names,
-        place,
+        line_part,
         words,
         ..
     } = unit;
@@ -96,7 +96,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
     }
     wrappers.push(key);
     Unit {
-        lookalikes,
+        arg_marks: ArgMarks::of_lookalikes(lookalikes),
         form: Form {
             plain_time,
             ..Form::default()
@@ -106,7 +106,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
         startup,
         depth,
         names,
-        place,
+        line_part,
         words,
         ..Unit::new(shell, program, args, stage)
     }
@@ -169,9 +169,9 @@ pub(in crate::launch) fn launch(key: &str, unit: &Unit, launched: Launched) -> L
         .unwrap_or(Launch::Itself)
 }
 
-/// The families of programs that [`launch`] asks in turn, in the order the
-/// first that knows the program answers: a program that two of them could
-/// read is read by the earlier one.
+/// The families of programs that [`launch`] asks in turn. The first that knows
+/// the program answers, so a program two of them could read is read by the
+/// earlier one.
 const FAMILIES: &[fn(&Call<'_>) -> Option<Launch>] = &[
     rails_or_rake,
     options_only_wrappers,
@@ -297,9 +297,9 @@ fn command_words(call: &Call<'_>) -> Option<Launch> {
         // Git for Windows ships `env.exe`: cmd and PowerShell run it as a
         // wrapper too.
         "env" => env(unit),
-        // bash's and zsh's `time` times a whole command, which may be a
-        // group or a negation the grammar does not read after it (`time {
-        // cmd; }`, `time ! cmd`, `time X=1 cmd`).
+        // bash's and zsh's `time` times a whole command. That command may be a
+        // group or a negation the grammar does not read after it (`time { cmd;
+        // }`, `time ! cmd`, `time X=1 cmd`).
         "time" if not_cmd => {
             let start = after_options_by(args, |text, next| {
                 getopt(text, next, &tools::TIME_OPTIONS).0
@@ -378,14 +378,14 @@ fn tool_runners(call: &Call<'_>) -> Option<Launch> {
     })
 }
 
-/// `alias f='cat .env'`: a call of `f` runs the value, read as a script
-/// where it is defined, as a function's body is; each `NAME=VALUE` is read
-/// apart where the script is.
+/// `alias f='cat .env'`: a call of `f` runs the value. The value is read as a
+/// script where it is defined, as a function's body is. Each `NAME=VALUE` is
+/// read apart where the script is.
 ///
-/// A word only known when it runs (`alias x="$CMD"`) may define any alias
-/// with any value, so a later call of it runs a script the guard does not
-/// see: the definition is that script. The aliases it defines in full are
-/// read as well, so a call of one is judged by what it runs.
+/// A word only known when it runs (`alias x="$CMD"`) may define any alias with
+/// any value. So a later call of it runs a script the guard does not see, and
+/// the definition is that script. The aliases it defines in full are read as
+/// well, so a call of one is judged by what it runs.
 fn alias_definition(call: &Call<'_>) -> Option<Launch> {
     if call.key != "alias" || !call.posix() {
         return None;
@@ -426,11 +426,10 @@ fn command_starts(call: &Call<'_>) -> Option<Launch> {
         // rare enough to read the same way.
         "and" | "or" | "not" => runs(args, Some(0)),
         // zsh's precommand modifiers `noglob`, `nocorrect` and `-` take no
-        // options: the next word is the program (`noglob -- rm` runs a
-        // program named `--`). A POSIX program of one of these names is rare
-        // enough to read the same way.
-        // zsh reads `nocorrect` as part of the command, which takes its
-        // assignments after it too (`nocorrect NAME=v cmd`).
+        // options. The next word is the program (`noglob -- rm` runs a program
+        // named `--`). A POSIX program of one of these names is rare enough to
+        // read the same way. In zsh, `nocorrect` is part of the command, which
+        // takes its assignments after it too (`nocorrect NAME=v cmd`).
         "nocorrect" => command_after(call.operands(), 0, false),
         "noglob" | "-" => runs(args, Some(0)),
         // `coproc` starts a command in the background. A simple command
@@ -457,9 +456,9 @@ fn command_starts(call: &Call<'_>) -> Option<Launch> {
             Launch::Opaque("starts a compound command that cannot be read")
         }
         // The body of a loop or a conditional the grammar cut off from the
-        // words that open it: zsh's `repeat 3; do cmd; done` (zsh skips the
-        // separators after the count), or a loop after `time` or `!`. A
-        // line the shell runs never has a program of these names.
+        // words that open it. Examples are zsh's `repeat 3; do cmd; done` (zsh
+        // skips the separators after the count), or a loop after `time` or `!`.
+        // A line the shell runs never has a program of these names.
         key if BODY.contains(&key) => {
             Launch::Opaque("runs the body of a loop or a conditional that cannot be read")
         }
@@ -621,11 +620,12 @@ fn scripting_programs(call: &Call<'_>) -> Option<Launch> {
         // In every shell: a cmd line starts bash and its kin as the others
         // do (`bash -c "rm -rf /"`).
         key if is_shell(key) => shell(key, args, unit.shell),
-        // Also under cmd and PowerShell: the code they are given is not
-        // read there, which comes back as `unknown`. A line with nothing to
-        // run (`python --version`, a bare `python`) reads its input only
-        // where it did before: under any but cmd, and anywhere when
-        // something is piped into it or a file is redirected onto it.
+        // This holds under cmd and PowerShell too. There the code they are
+        // given is not read, and that comes back as `unknown`. A line with
+        // nothing to run (`python --version`, a bare `python`) reads its input
+        // only where it did before. That is under any shell but cmd, and
+        // anywhere when something is piped into it or a file is redirected onto
+        // it.
         key if is_interpreter(key) => interpreter(key, args, call.not_cmd(), Input::of(call.input)),
         _ => return None,
     })
@@ -738,9 +738,10 @@ fn file_finders(call: &Call<'_>) -> Option<Launch> {
 }
 
 /// `launch`, which runs the program at `start`, started in the folder the
-/// last of the options `names` among the wrapper's own, before `start`,
-/// gives (`sudo -D DIR`, `--chdir DIR`, `--chdir=DIR`, `-DDIR`); `values`
-/// are the options that take the next argument.
+/// options give. That folder is the one the last of the options `names` gives,
+/// among the wrapper's own before `start` (`sudo -D DIR`, `--chdir DIR`,
+/// `--chdir=DIR`, `-DDIR`). The options that take the next argument are
+/// `values`.
 pub(super) fn started_in(
     args: &[Arg],
     start: Option<usize>,
@@ -762,10 +763,10 @@ pub(super) fn started_in(
     in_folder(folder, launch)
 }
 
-/// The commands `su` runs, each `-c` or `--command`, wherever it stands in
-/// the options: util-linux runs the last, and each one is read so that no
+/// The commands `su` runs, each `-c` or `--command`, wherever it stands in the
+/// options. The util-linux `su` runs the last, and each one is read so that no
 /// other can hide behind it. A word that looks like an option is not taken as
-/// the value of another one, and a `--` does not end the search: the more
+/// the value of another one. A `--` does not end the search. Both are the more
 /// cautious reading.
 fn su(args: &[Arg]) -> Launch {
     let spec = OptionSpec::new()

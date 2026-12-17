@@ -282,8 +282,8 @@ pub(super) fn powershell_paths<'a>(key: &str, args: &'a [Arg]) -> Vec<&'a Arg> {
     let pattern = params.values(&["pattern"]);
     let skip = usize::from(searching && pattern.is_empty());
     // `Get-ChildItem` takes `-Depth` and `-Attributes` with a value, which is
-    // no place. The shared parameter table does not know them (a name there
-    // would swallow the target of a `Remove-Item -Depth ~`), so a value that
+    // no place. The shared parameter table does not know them. A name there
+    // would swallow the target of a `Remove-Item -Depth ~`. So a value that
     // follows one, and is a number or an attribute's name, is left out here.
     let swallowed: Vec<&Arg> = if key == "get-childitem" {
         args.windows(2)

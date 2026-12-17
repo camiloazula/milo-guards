@@ -80,12 +80,13 @@ impl Judge {
         Cow::Borrowed(text)
     }
 
-    /// A path's spelling as the resolver takes it, for a text already read
-    /// as the resolver reads it ([`Self::normal`]): `~` and `~/…` are the
-    /// home directory, as a shell reads them and as the reader gives them.
-    /// The caller's own home directory spelled with its name (`~me/x`) is
-    /// the home directory too. `None` for another user's home directory
-    /// (`~alice`), which the spelling does not place.
+    /// A path's spelling as the resolver takes it.
+    ///
+    /// The text is already read as the resolver reads it ([`Self::normal`]).
+    /// Here `~` and `~/…` are the home directory, as a shell reads them and as
+    /// the reader gives them. The caller's own home directory spelled with its
+    /// name (`~me/x`) is the home directory too. It is `None` for another
+    /// user's home directory (`~alice`), which the spelling does not place.
     pub(super) fn spelling<'t>(&self, text: &'t str) -> Option<Spelling<'t>> {
         match text.strip_prefix('~') {
             Some(rest) if rest.is_empty() || rest.starts_with(self.flavour.separators()) => {
@@ -120,9 +121,11 @@ impl Judge {
         }
     }
 
-    /// Where `arg` lands to what acts on the name itself (a delete, a
-    /// move): a path that ends at a link the caller named is the link, not
-    /// what it points to, unless a trailing separator goes through it.
+    /// Where `arg` lands, for an act on the name itself (a delete, a move).
+    ///
+    /// A path that ends at a link the caller named is the link, not what it
+    /// points to. It is what the link points to when a trailing separator
+    /// goes through the link.
     pub(super) fn place_name(&self, arg: &Arg) -> Place {
         let Some(text) = self.known(arg) else {
             return Place::Unknown;
@@ -219,9 +222,10 @@ impl Judge {
         };
     }
 
-    /// The folders a move that may have failed left the code in, but the one
-    /// it is in, each once; one only known when it runs once there were too
-    /// many to keep.
+    /// The folders a move that may have failed left the code in, each once.
+    ///
+    /// The folder the code is in is left out. Once there were too many to
+    /// keep, one folder only known when it runs is there instead.
     pub(super) fn moved_off(&self) -> Vec<Dir> {
         let mut folders: Vec<Dir> = Vec::new();
         for folder in &self.here.stayed {

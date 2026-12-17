@@ -187,9 +187,9 @@ impl Checker<'_> {
             for listing in &unit.listings {
                 self.judge_listing(&listing.args, &listing.between);
             }
-            // What is left is a process picked by an id, and it is judged
-            // as `taskkill /PID` is: an id written out is a process the
-            // agent picked, and any other value may be any process.
+            // What is left is a process picked by an id, and it is judged as
+            // `taskkill /PID` is. An id written out is a process the agent
+            // picked, and any other value may be any process.
             let values: Vec<&Arg> = params
                 .values(&["id", "inputobject"])
                 .into_iter()
@@ -229,12 +229,12 @@ impl Checker<'_> {
         }
     }
 
-    /// `wmic process where name="node.exe" call terminate` and
-    /// `wmic process where processid=1234 delete`: they stop the processes
-    /// the `where` clause picks, judged as `taskkill` judges a name and an
-    /// id. A clause that is not one of those two comparisons (a `like`, a
-    /// second condition), or none at all, picks processes only known when it
-    /// runs, and none is every process.
+    /// `wmic process where name="node.exe" call terminate` and `wmic process
+    /// where processid=1234 delete`. They stop the processes the `where` clause
+    /// picks, judged as `taskkill` judges a name and an id. A clause that is
+    /// not one of those two comparisons (a `like`, a second condition), or no
+    /// clause, picks processes only known when it runs. No clause is every
+    /// process.
     pub(crate) fn wmic_process(&mut self, args: &[Arg], shell: Shell) {
         let word = |arg: &Arg| arg.text().to_ascii_lowercase();
         if !args
@@ -481,9 +481,7 @@ fn is_listed(unit: &Unit, arg: &Arg) -> bool {
     unit.args
         .iter()
         .position(|candidate| std::ptr::eq(candidate, arg))
-        .and_then(|at| unit.listed.get(at))
-        .copied()
-        .unwrap_or(false)
+        .is_some_and(|at| unit.listed(at))
 }
 
 /// What a stage between a listing and a stop does to the processes.
@@ -555,7 +553,7 @@ fn filter_name(args: &[Arg]) -> Option<(&Arg, Names)> {
     let property = property.known()?.to_ascii_lowercase();
     let kind = compares?;
     // A `-match` pattern is a .NET expression, read here only in the POSIX
-    // subset: one that uses more is not read (a lookaround, an option, `\x6f`,
+    // subset. One that uses more is not read (a lookaround, an option, `\x6f`,
     // `\p{L}`, `\k<n>`), and the filter is any other.
     let dotnet =
         matches!(kind, Names::Regex { .. }) && value.known().is_some_and(regex::dotnet_only);

@@ -47,10 +47,10 @@ use crate::unit::{Arg, Flagged, Unit};
 /// - For AWS, `Stop-EC2Instance` with `-Terminate` (see [`terminates`]). It
 ///   counts too on a line that sets `$PSDefaultParameterValues` (`defaults`,
 ///   see [`PowerShellState::sets_defaults`]), which may give it the switch.
-/// - For AWS, the cmdlets of [`AWS_DESTROYS`] of other verbs: the `Stop-`
-///   cmdlets AWS's terminate operations are named, `Close-ORGAccount`, the
-///   deletes AWS names with another verb, and `Request-KMSKeyDeletion`,
-///   which schedules a key's deletion.
+/// - For AWS, the cmdlets of [`AWS_DESTROYS`] of other verbs. These are the
+///   `Stop-` cmdlets AWS's terminate operations are named, `Close-ORGAccount`,
+///   and the deletes AWS names with another verb. They also include
+///   `Request-KMSKeyDeletion`, which schedules a key's deletion.
 /// - Exchange's mobile devices ([`EXCHANGE_DEVICES`]), in Exchange and
 ///   Microsoft 365. `Clear-` wipes the phone (`Clear-ActiveSyncDevice`,
 ///   `Clear-MobileDevice`). `Remove-` takes the device, or a rule for
@@ -185,8 +185,8 @@ enum Cloud {
 }
 
 /// Whether a `Disable-` cmdlet's noun, after its cloud's prefix, names what
-/// keeps data: a key (`KMSKey`, ending in `key` or `keys`), a backup or a
-/// retention, which disabling makes unreadable or stops keeping.
+/// keeps data. That is a key (`KMSKey`, ending in `key` or `keys`), a backup or
+/// a retention. Disabling one makes it unreadable or stops keeping it.
 fn keeps(rest: &str) -> bool {
     rest.ends_with("key")
         || rest.ends_with("keys")
@@ -246,10 +246,10 @@ fn terminates(args: &[Arg]) -> (Flagged, bool) {
     (Flagged::written(false).or_unread(unread), named)
 }
 
-/// Whether the unit's program, after its folder or module qualifier, has a
-/// `.` in it (`clear-cache.cmd`, `Remove-Old.ps1`): a program or script found
-/// on the path, never a module's cmdlet, whose noun has none. Its key has
-/// the extension taken off, so the name as written is read.
+/// Whether the unit's program, after its folder or module qualifier, has a `.`
+/// in it (`clear-cache.cmd`, `Remove-Old.ps1`). Such a program is a program or
+/// script found on the path. It is never a module's cmdlet, whose noun has no
+/// `.`. Its key has the extension taken off, so the name as written is read.
 pub(super) fn has_extension(unit: &Unit) -> bool {
     unit.program.known().is_some_and(|program| {
         program

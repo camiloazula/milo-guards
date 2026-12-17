@@ -186,10 +186,12 @@ pub(super) const VARIABLES: &[Programs] = &[
         ],
         Through::System,
     ),
-    // The programs `cargo` runs for what it builds: the compiler and its
-    // wrappers, the documentation tool, a program that runs what it built
-    // (`CARGO_TARGET_<TRIPLE>_RUNNER`) and the linker (`_LINKER`), and the
-    // programs that give it a registry's credentials.
+    // The programs `cargo` runs for what it builds:
+    // - the compiler and its wrappers
+    // - the documentation tool
+    // - a program that runs what it built (`CARGO_TARGET_<TRIPLE>_RUNNER`)
+    // - the linker (`_LINKER`)
+    // - the programs that give it a registry's credentials
     (
         &["cargo"],
         &[
@@ -243,8 +245,8 @@ pub(super) const VARIABLES: &[Programs] = &[
 pub(super) const LIBRARIES: [&str; 3] = ["LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"];
 
 /// The library the line tells the program of `unit` to load first, in one of
-/// [`LIBRARIES`]: the value as written, or as the line spells it when only
-/// known when it runs. An empty value loads none.
+/// [`LIBRARIES`]. It is the value as written, or as the line spells it when
+/// only known when it runs. An empty value loads none.
 pub(crate) fn loaded_library(unit: &Unit) -> Option<String> {
     unit.argument_variables
         .loaded_library()
@@ -252,8 +254,8 @@ pub(crate) fn loaded_library(unit: &Unit) -> Option<String> {
 }
 
 /// Whether the line giving the variable `name` the value `value` makes the
-/// programs it starts load a library first: `name` is one of [`LIBRARIES`],
-/// and the value is not empty, or `Arg::Null`.
+/// programs it starts load a library first. That is when `name` is one of
+/// [`LIBRARIES`], and the value is not empty, or `Arg::Null`.
 pub(crate) fn loads_library(name: &str, value: &Arg) -> bool {
     LIBRARIES.contains(&name)
         && !matches!(value, Arg::Null)
@@ -278,8 +280,9 @@ pub(crate) fn is_command_variable(name: &str) -> bool {
 }
 
 /// What the value of `name` is when it is a variable of cargo that names the
-/// program of a target by the target's triple: `CARGO_TARGET_<TRIPLE>_RUNNER`
-/// runs what cargo built, `CARGO_TARGET_<TRIPLE>_LINKER` links it.
+/// program of a target by the target's triple. The variable
+/// `CARGO_TARGET_<TRIPLE>_RUNNER` runs what cargo built, and
+/// `CARGO_TARGET_<TRIPLE>_LINKER` links it.
 pub(super) fn cargo_target_variable(name: &str) -> Option<Value> {
     let triple = name.strip_prefix("CARGO_TARGET_")?;
     if triple

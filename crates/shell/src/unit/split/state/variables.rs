@@ -20,9 +20,10 @@ pub(crate) struct Variables {
     /// `export "PATH=./bin"`, `export PA''TH=./bin`, `export {PATH,X}=./bin`,
     /// `export "$v=./bin"`. So it may set any variable.
     pub(crate) declares_unread: bool,
-    /// Variables a `for` loop or a `read` sets (lower case): each holds one
-    /// item of what the loop walks, so a rule that counts what a command
-    /// reaches reads `"$c"` as every item, not one.
+    /// Variables a `for` loop or a `read` sets, in lower case.
+    ///
+    /// Each holds one item of what the loop walks. So a rule that counts what
+    /// a command reaches reads `"$c"` as every item, not one.
     pub(in crate::unit) loop_variables: Vec<String>,
     /// What a POSIX line sets its variables to, for the places bash reads a
     /// value again as code (arithmetic, `${!x}`, `${x@P}`).

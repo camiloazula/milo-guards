@@ -79,7 +79,7 @@ fn shell_of(through: Through, unit: &Unit) -> Shell {
 
 /// The commands a program runs that the line names, and the shell it hands
 /// them to.
-pub(in crate::launch) struct Named {
+pub(in crate::launch) struct NamedCommands {
     pub(in crate::launch) shell: Shell,
     /// Each command, with whether a variable named it.
     pub(in crate::launch) commands: Vec<(Arg, bool)>,
@@ -89,10 +89,9 @@ pub(in crate::launch) struct Named {
     pub(in crate::launch) libraries: Vec<Arg>,
 }
 
-/// The most values the line may give the variables one program reads: each
-/// is a command it may run, and a line that sets them again and again would
-/// have every value read at every program. Past it, the line is
-/// unreadable.
+/// The most values the line may give the variables one program reads. Each is a
+/// command it may run, and a line that sets them again and again would have
+/// every value read at every program. Past it, the line is unreadable.
 const MOST_VALUES: usize = 64;
 
 /// The most values of the variables that name a command any program runs
@@ -120,8 +119,10 @@ const RUBY_EDITOR: &str = "ruby-editor";
 const GEM_EDITOR: &str = "gem-editor";
 
 /// Whether the program `key` with `args` opens a file in the user's editor:
-/// `bundle open GEM` (`BUNDLER_EDITOR`, `VISUAL`, `EDITOR`), `gem open GEM`
-/// (`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`), and rails' `credentials:edit` and `encrypted:edit`.
+///
+/// - `bundle open GEM` (`BUNDLER_EDITOR`, `VISUAL`, `EDITOR`)
+/// - `gem open GEM` (`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`)
+/// - rails' `credentials:edit` and `encrypted:edit`
 fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
     if matches!(key, "bundle" | "bundler") {
         return super::wrappers::bundle_opens(key, args);
@@ -143,19 +144,8 @@ fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
 
 /// The commands the program `key` of `unit` runs that the line names, each
 /// with whether a variable named it, and the shell it hands them to.
-pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
-    // `sudo -e` runs the editor `sudoedit` runs.
-    let key = if key == "sudo" && super::sudo::sudo_edits(&unit.args).is_some() {
-        "sudoedit"
-    } else if opens_in_editor(key, &unit.args) {
-        if super::interpreters::is_gem(key) {
-            GEM_EDITOR
-        } else {
-            RUBY_EDITOR
-        }
-    } else {
-        key
-    };
+pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
+    let key = editing_key(key, unit);
     let mut found = Vec::new();
     let mut through = Through::System;
     let mut libraries = Vec::new();
@@ -170,29 +160,7 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
         // first, up to the most read. The walk follows the values of the
         // variables that name a command only, and stops past a bound on
         // those. So its cost is not the length of the line.
-        let mut given = Vec::new();
-        for (walked, (name, value)) in unit.argument_variables.commands_newest_first().enumerate() {
-            if walked == MOST_WALKED {
-                too_many = true;
-                break;
-            }
-            let kind = variables
-                .iter()
-                .find(|(variable, _)| variable == name)
-                .map(|&(_, kind)| kind)
-                .or_else(|| {
-                    (key == "cargo")
-                        .then(|| cargo_target_variable(name))
-                        .flatten()
-                });
-            if let Some(kind) = kind {
-                if given.len() == MOST_VALUES {
-                    too_many = true;
-                    break;
-                }
-                given.push((kind, value));
-            }
-        }
+        let given = given_values(key, unit, variables, &mut too_many);
         for (kind, value) in given.into_iter().rev() {
             // An empty value, or PowerShell's `$null`, which removes the
             // variable, names no command: the program runs its own. A value
@@ -237,7 +205,7 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
         _ => Vec::new(),
     };
     found.extend(options.into_iter().map(|line| (line, false)));
-    Named {
+    NamedCommands {
         shell: shell_of(through, unit),
         commands: found,
         too_many,
@@ -245,9 +213,64 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> Named {
     }
 }
 
-/// The command line a value of `kind` is: a line as it is, a program as a
-/// line of that one word, a preprocessor's line after the marks that say
-/// how less reads it. A value only known when it runs stays one.
+/// The program name `key` stands for as [`VARIABLES`] keys it. So `sudo -e`
+/// runs the editor `sudoedit` runs. A Ruby tool that opens an editor runs the
+/// editor of Ruby's tools.
+fn editing_key<'a>(key: &'a str, unit: &Unit) -> &'a str {
+    if key == "sudo" && super::sudo::sudo_edits(&unit.args).is_some() {
+        "sudoedit"
+    } else if opens_in_editor(key, &unit.args) {
+        if super::interpreters::is_gem(key) {
+            GEM_EDITOR
+        } else {
+            RUBY_EDITOR
+        }
+    } else {
+        key
+    }
+}
+
+/// The values the line gives the `variables` the program `key` reads, the
+/// newest first, with how each is read; `too_many` is set past the bounds.
+fn given_values<'u>(
+    key: &str,
+    unit: &'u Unit,
+    variables: &[(&str, Value)],
+    too_many: &mut bool,
+) -> Vec<(Value, &'u Arg)> {
+    let mut given = Vec::new();
+    for (walked, (name, value)) in unit.argument_variables.commands_newest_first().enumerate() {
+        if walked == MOST_WALKED {
+            *too_many = true;
+            break;
+        }
+        let kind = variables
+            .iter()
+            .find(|(variable, _)| variable == name)
+            .map(|&(_, kind)| kind)
+            .or_else(|| {
+                (key == "cargo")
+                    .then(|| cargo_target_variable(name))
+                    .flatten()
+            });
+        if let Some(kind) = kind {
+            if given.len() == MOST_VALUES {
+                *too_many = true;
+                break;
+            }
+            given.push((kind, value));
+        }
+    }
+    given
+}
+
+/// The command line a value of `kind` is:
+///
+/// - A line is as it is.
+/// - A program is a line of that one word.
+/// - A preprocessor's line comes after the marks that say how less reads it.
+///
+/// A value only known when it runs stays one.
 fn read_value(value: &Arg, kind: Value) -> Arg {
     let Some(text) = value.known() else {
         return value.clone();

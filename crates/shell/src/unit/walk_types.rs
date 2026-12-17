@@ -146,7 +146,7 @@ pub(crate) struct Redirect {
 pub(crate) struct Opening {
     /// The units it applies to, by index in [`Output::units`]: those the
     /// shell opens it for (a redirect after a list or a pipeline is the last
-    /// command's alone, see [`Written::placed`]).
+    /// command's alone, see [`RedirectForm::placed`]).
     pub(crate) units: Range<usize>,
     /// The number of the descriptor.
     pub(crate) number: u64,
@@ -165,21 +165,23 @@ pub(crate) struct Opening {
     pub(crate) from: Vec<Dir>,
 }
 
-/// How a redirect is written on a descriptor: its number, the width in
-/// bytes of what it is written on (see [`Opening`]) and the folders the
-/// shell opens its file from. The number is `None` when the redirect writes
-/// none and the operator names none either (`<&` is the input's, `>&` the
-/// output's), or when the number is no number (`{fd}`).
+/// How a redirect is written on a descriptor.
+///
+/// It holds the descriptor's number, the width in bytes of what it is written
+/// on (see [`Opening`]), and the folders the shell opens its file from. The
+/// number is `None` when the redirect writes none and the operator names none
+/// either. The operator `<&` names the input's, and `>&` the output's. The
+/// number is also `None` when it is no number (`{fd}`).
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Written {
+pub(crate) struct RedirectForm {
     pub(crate) descriptor: Option<u64>,
     pub(crate) width: usize,
     pub(crate) from: Vec<Dir>,
     /// The units the shell opens it on, when fewer than the redirect is held on.
     ///
-    /// That is the last command of a list or a pipeline that ends in it:
+    /// That is the last command of a list or a pipeline that ends in it. So
     /// `a | b 3< f` opens `f` for `b` only, though the redirect is held on
-    /// both. `None` when they are the same.
+    /// both. It is `None` when they are the same.
     pub(crate) placed: Option<Range<usize>>,
 }
 

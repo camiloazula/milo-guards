@@ -121,7 +121,7 @@ const MOST_MADE_BYTES: usize = 1 << 12;
 /// value of. It is read with the values the line gives the variables it
 /// names.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Made {
+struct ValueTemplate {
     /// The text between the expansions: one more than there are names.
     pieces: Vec<String>,
     /// The variable each expansion names, as [`Self::kept_by_use`] reads a
@@ -134,10 +134,11 @@ struct Made {
 struct Entry {
     /// The texts it is set to, to tell a value seen before.
     texts: Vec<String>,
-    /// The values made of other variables, besides [`Self::unknown`] for
-    /// them, which they are as well: where a command expands the variable,
-    /// each is read with the values of the variables it names.
-    made: Vec<Made>,
+    /// The values made of other variables.
+    ///
+    /// They are also in [`Self::unknown`]. Where a command expands the
+    /// variable, each is read with the values of the variables it names.
+    made: Vec<ValueTemplate>,
     /// A value only known when it runs, as written.
     unknown: Option<String>,
     /// Whether a text it was set to is not kept, past [`MOST_VALUES`].
@@ -306,7 +307,7 @@ impl Values {
             if let Some(first) = pieces.first_mut() {
                 first.insert_str(0, prefix);
             }
-            let made = Made {
+            let made = ValueTemplate {
                 pieces,
                 names: names.clone(),
             };
@@ -430,7 +431,7 @@ impl Values {
     /// gives. `true` when it comes to more than are kept.
     fn fill<'a>(
         &'a self,
-        made: &'a Made,
+        made: &'a ValueTemplate,
         trail: &mut Vec<&'a str>,
         steps: &mut usize,
         texts: &mut Vec<String>,
@@ -764,9 +765,10 @@ pub(crate) fn prompt(split: &mut Split, name: &str, site: &str, depth: usize) {
     }
 }
 
-/// `text`, an expression the line writes out where arithmetic reads it (the
-/// value of a variable with the integer attribute): the code in it runs, and
-/// the variables it names are read.
+/// Read `text`, an expression the line writes out where arithmetic reads it.
+///
+/// An example is the value of a variable with the integer attribute. The code
+/// in it runs, and the variables it names are read.
 pub(crate) fn expression(split: &mut Split, text: &str, depth: usize) {
     if holds_code(text) {
         run(split, text, depth);

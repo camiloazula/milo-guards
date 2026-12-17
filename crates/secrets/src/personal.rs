@@ -11,9 +11,10 @@ fn digits(text: &str) -> Vec<u32> {
         .collect()
 }
 
-/// A US social security number: `AAA-GG-SSSS`, where the area is not `000`,
-/// `666` or `9xx`, the group is not `00` and the serial is not `0000`; and
-/// no dash or digit joins it to a longer number.
+/// A US social security number: `AAA-GG-SSSS`.
+///
+/// The area is not `000`, `666` or `9xx`. The group is not `00`, and the
+/// serial is not `0000`. No dash or digit joins it to a longer number.
 pub(crate) fn is_ssn(candidate: &Candidate<'_>) -> bool {
     let parts: Vec<&str> = candidate.secret.split('-').collect();
     let [area, group, serial] = parts[..] else {
@@ -65,9 +66,11 @@ pub(crate) fn is_cpf(candidate: &Candidate<'_>) -> bool {
         && check(&[11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) == digits[10]
 }
 
-/// An email address that someone could have: not a name reserved for
-/// examples (RFC 2606), not the `@2x` of an image's file name, not the
-/// `git@github.com` of a remote written `host:path`.
+/// An email address that someone could have.
+///
+/// It is not a name reserved for examples (RFC 2606). It is not the `@2x` of
+/// an image's file name, nor the `git@github.com` of a remote written
+/// `host:path`.
 pub(crate) fn is_email(candidate: &Candidate<'_>) -> bool {
     let Some((local, domain)) = candidate.secret.rsplit_once('@') else {
         return false;
@@ -108,9 +111,10 @@ pub(crate) fn is_email(candidate: &Candidate<'_>) -> bool {
         && !in_url_authority(candidate.text, candidate.start)
 }
 
-/// Whether the text just before `start` is the front of a URL (`scheme://`,
-/// then what comes before the `@`): a user name or password there is the
-/// address's own, and the URL rows judge it.
+/// Whether the text just before `start` is the front of a URL.
+///
+/// The front is `scheme://`, then what comes before the `@`. A user name or
+/// password there is the address's own, and the URL rows judge it.
 fn in_url_authority(text: &str, start: usize) -> bool {
     let mut from = start.saturating_sub(256);
     while !text.is_char_boundary(from) {

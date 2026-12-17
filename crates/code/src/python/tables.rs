@@ -17,11 +17,12 @@ pub(super) const METHODS: [&str; 10] = [
     "open",
 ];
 
-/// The calls of a module, by the start of their name, that touch nothing:
-/// they only look at a name, compute, or give back a string made of it. A
-/// call of a module the reader has no row for that is not one of these (or of
-/// [`NAMES_ONLY_MORE`]) may read, write or delete a file or run anything, so
-/// the line is unknown.
+/// The calls of a module, by the start of their name, that touch nothing.
+///
+/// They only look at a name, compute, or give back a string made of it. A
+/// call of a module the reader has no row for may read, write or delete a
+/// file, or run anything. That holds unless it is one of these, or of
+/// [`NAMES_ONLY_MORE`]. So the line is unknown.
 pub(super) const NAMES_ONLY: &[&str] = &[
     "os.path.",
     "posixpath.",
@@ -146,9 +147,11 @@ pub(super) const NAMES_ONLY_MORE: &[&str] = &[
     "os.urandom",
 ];
 
-/// The methods of strings, lists, dictionaries, paths and loggers that are
-/// given a path as text or as an argument and open nothing: they cut it,
-/// compare it, hold it, or write it as a message.
+/// The methods that are given a path and open nothing.
+///
+/// They are methods of strings, lists, dictionaries, paths and loggers. They
+/// take the path as text or as an argument. They cut it, compare it, hold it,
+/// or write it as a message.
 pub(super) const METHODS_OF_TEXT: &[&str] = &[
     "startswith",
     "endswith",

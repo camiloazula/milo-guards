@@ -86,9 +86,10 @@ pub(super) fn reads_session(command: Node<'_>, source: &str) -> bool {
     )
 }
 
-/// Whether a command is `ForEach-Object` given no script block, which calls a
-/// member of each item by its name (`$h | % Add e $b`) or runs a block only
-/// known when it runs.
+/// Whether a command is `ForEach-Object` given no script block.
+///
+/// Then it calls a member of each item by its name (`$h | % Add e $b`), or
+/// runs a block only known when it runs.
 pub(super) fn calls_members(command: Node<'_>, source: &str) -> bool {
     if command_name(command, source)
         .as_deref()

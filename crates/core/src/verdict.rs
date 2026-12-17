@@ -11,12 +11,12 @@ use std::hash::Hash;
 /// what to do about each is the caller's policy and never a guard's.
 ///
 /// A guard's enum also has an inherent `name`, so a caller that holds the
-/// enum needs no import of this trait. The enum is exhaustive on purpose (a
+/// enum needs no import of this trait. The enum is exhaustive on purpose. A
 /// new rule must break each caller's `match` at compile time, so the caller
-/// decides what to do with it); see the guard's design page.
+/// decides what to do with it. See the guard's design page.
 ///
 /// The trait is called `RuleName`, not `Rule`, so that it never clashes with
-/// a guard's enum when both are in scope, as they are at the root of the
+/// a guard's enum when both are in scope. They both are at the root of the
 /// front-door crate.
 pub trait RuleName: Copy + Eq + Hash + Debug + 'static {
     /// Every rule of the guard, in the order its design page lists them.

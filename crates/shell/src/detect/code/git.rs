@@ -70,10 +70,11 @@ impl Checker<'_> {
         }
     }
 
-    /// What git's own options and config say before its subcommand: a
-    /// setting that makes it run a command, the files, repository and
-    /// programs folder it is pointed at, and a setting only known when it
-    /// runs.
+    /// What git's own options and config say before its subcommand:
+    ///
+    /// - a setting that makes it run a command
+    /// - the files, repository and programs folder it is pointed at
+    /// - a setting only known when it runs
     fn git_global_config(
         &mut self,
         unit: &Unit,
@@ -199,9 +200,9 @@ impl Subcommand<'_> {
         self.flag(short, long) || (maybe && self.unread(short, long))
     }
 
-    /// As [`Self::may`], but an argument only known when it runs is no
-    /// delete beside a listing (`git branch` and `git tag` refuse a delete
-    /// beside `-l`, and `-v` for a tag).
+    /// As [`Self::may`], but an argument only known when it runs is no delete
+    /// beside a listing. Both `git branch` and `git tag` refuse a delete beside
+    /// `-l`, and a tag beside `-v` too.
     fn deletes(
         &self,
         maybe: bool,
@@ -240,6 +241,10 @@ impl Subcommand<'_> {
     }
 
     /// The commands that throw away changes, a branch, a tag or a stash.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "a table of git commands, one arm each"
+    )]
     fn discards(&self, maybe: bool) -> Option<(Rule, Message)> {
         let first = self.first();
         let lists = self.flag(Some('l'), Some("list"));
@@ -380,13 +385,15 @@ impl Subcommand<'_> {
         pushes.then(|| (Rule::GitRemote, self.push(maybe)))
     }
 
-    /// What a push that rewrites or deletes says, with `maybe` as above: a
-    /// force says to lease instead, and a lease alone (`git push
-    /// --force-with-lease`), which rewrites a branch only when nobody
-    /// pushed to it since, says so. A lease beside anything that forces,
-    /// deletes or is only known when it runs is read as a plain force,
-    /// with no advice: the lease is already written, and leasing a
-    /// delete still deletes.
+    /// What a push that rewrites or deletes says, with `maybe` as above.
+    ///
+    /// - A force says to lease instead.
+    /// - A lease alone (`git push --force-with-lease`) rewrites a branch only
+    ///   when nobody pushed to it since, and says so.
+    /// - A lease beside anything that forces, deletes or is only known when it
+    ///   runs is read as a plain force, with no advice.
+    ///
+    /// The lease is already written there, and leasing a delete still deletes.
     fn push(&self, maybe: bool) -> Message {
         let forces = self.flag(Some('f'), Some("force"))
             || (maybe && self.unread(Some('f'), Some("force")))
@@ -432,9 +439,9 @@ const REWRITES: &str = "rewrites or deletes branches on the remote";
 
 /// Advice for a deleting `git clean` whose dry run cannot be spelled out.
 ///
-/// The dry run cannot be spelled out from the line when it moves git to
-/// another repository, or when an argument that may be an option is only
-/// known when it runs.
+/// The dry run cannot be spelled out from the line in two cases. One is when it
+/// moves git to another repository. The other is when an argument that may be
+/// an option is only known when it runs.
 const CLEAN_SAME: &str = "list what would go first with `git clean -n` and the same options";
 
 /// What to do instead of throwing changes away.

@@ -254,9 +254,11 @@ pub(super) const CMDLETS: [Cmdlet; 13] = [
     },
 ];
 
-/// A cmdlet that takes a property it reads from each item, which may be a
-/// script block or a table that holds one (a calculated property,
-/// `@{n='x';e={ … }}`), and runs it on each item.
+/// A cmdlet that takes a property it reads from each item, and runs it on
+/// each item.
+///
+/// The property may be a script block, or a table that holds one. Such a
+/// table is a calculated property, `@{n='x';e={ … }}`.
 pub(super) struct Properties {
     pub(super) names: &'static [&'static str],
     /// The parameters that take such a property; a prefix names one.
@@ -373,8 +375,10 @@ pub(super) const PROPERTIES: [Properties; 11] = [
 ];
 
 /// The member types `Add-Member` and `Update-TypeData` add that run no
-/// script of their own; any other (`ScriptMethod`, `ScriptProperty`, a number
-/// or a value only known when it runs) may run its value as a block.
+/// script of their own.
+///
+/// Any other may run its value as a block. That includes `ScriptMethod`,
+/// `ScriptProperty`, a number, and a value only known when it runs.
 pub(super) const PLAIN_MEMBERS: [&str; 8] = [
     "noteproperty",
     "aliasproperty",

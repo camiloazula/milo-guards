@@ -82,8 +82,8 @@ impl Walker<'_> {
     /// options. cmd reads the names of variables in any case.
     ///
     /// The value ends at an unquoted `&` or `|`. It is only known when it
-    /// runs when it has a switch (`set /p` reads it from the input), or a
-    /// variable cmd expands later (`!X!`). `set /a` gives a number, which
+    /// runs when it has a switch: `set /p` reads it from the input. So is a
+    /// variable cmd expands later (`!X!`). A `set /a` gives a number, which
     /// holds no flag.
     pub(super) fn tf_cli_args(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
@@ -183,8 +183,8 @@ impl Walker<'_> {
                 }
             });
         // A `%…%` that holds a quote or an operator is only known when it
-        // runs: what is written around it still is the value, and a flag
-        // there (`-destroy`) is read as written.
+        // runs. What is written around it still is the value. A flag there
+        // (`-destroy`) is read as written.
         let value = if let Scan::Opaque(end) = unquoted_any(source, &['&', '|']) {
             let after = source.split_once('=').map_or("", |(_, value)| value);
             let end = end

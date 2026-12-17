@@ -23,12 +23,15 @@ pub(in crate::launch) fn fed(unit: &Unit) -> bool {
     piped(unit) || unit.stdin.is_some()
 }
 
-/// What `coproc` runs: the first word past an optional name, the `{` words
-/// that open a group (`coproc NAME { { cmd; }; }`), and what stands before a
-/// command (`NAME=value` words, `!`). A loop, a conditional or a function
-/// after it (`coproc while …; do …; done`, also inside a group) is cut into
-/// pieces by the grammar, its body behind the program `do`, so it is not
-/// read.
+/// What `coproc` runs: its first word past all of these.
+///
+/// - an optional name
+/// - the `{` words that open a group (`coproc NAME { { cmd; }; }`)
+/// - what stands before a command (`NAME=value` words, `!`)
+///
+/// A loop, a conditional or a function after it is not read (`coproc while …;
+/// do …; done`, also inside a group). The grammar cuts it into pieces, with its
+/// body behind the program `do`.
 pub(crate) fn coproc(words: Operands<'_>) -> Launch {
     command_after(words, coproc_name(words.args), false)
 }
@@ -44,18 +47,18 @@ pub(crate) fn coproc_name(args: &[Arg]) -> usize {
     usize::from(!opens(0) && !stuck(0) && (opens(1) || stuck(1) || compound(1)))
 }
 
-/// How many groups a `coproc` opens when its words past the name are only
-/// `{` words, the group's commands on the lines after it (`coproc NAME {`,
-/// a newline, `ls`): `None` when it has other words, or none.
+/// How many groups a `coproc` opens when its words past the name are only `{`
+/// words. The group's commands are then on the lines after it (`coproc NAME {`,
+/// a newline, `ls`). `None` when it has other words, or none.
 pub(in crate::launch) fn coproc_opens_only(args: &[Arg]) -> Option<usize> {
     let rest = args.get(coproc_name(args)..).unwrap_or_default();
     (!rest.is_empty() && rest.iter().all(|arg| arg.known().is_some_and(opens_group)))
         .then(|| coproc_groups(rest))
 }
 
-/// The groups `args`, a zsh `repeat`'s, open, and whether they open a list
-/// after `do`, when nothing comes after them: `repeat 3 {` and `repeat 3
-/// do` with the body on the lines after them.
+/// The groups `args` open, for a zsh `repeat`, and whether they open a list
+/// after `do`. This holds only when nothing comes after them: `repeat 3 {` and
+/// `repeat 3 do` with the body on the lines after them.
 pub(in crate::launch) fn repeat_opens_only(args: &[Arg]) -> Option<(usize, bool)> {
     let rest = args.get(1..).unwrap_or_default();
     let mut opens_do = false;
@@ -81,11 +84,11 @@ pub(in crate::launch) fn repeat_opens_only(args: &[Arg]) -> Option<(usize, bool)
 pub(in crate::launch) fn command_after(words: Operands<'_>, mut at: usize, repeat: bool) -> Launch {
     let args = words.args;
     let word = |at: usize| args.get(at).and_then(Arg::known);
-    // An assignment is stepped over whatever its value: one only known when
-    // it runs (`X=$(f)`, `X="$y"`) is the command's own too. A word that
-    // only reads as one, by its value (`'X'=v`), is the program, and so is
-    // a word given to the program a wrapper runs: `command time X=v cmd`
-    // runs a program named `X=v`.
+    // An assignment is stepped over whatever its value. One only known when it
+    // runs (`X=$(f)`, `X="$y"`) is the command's own too. A word that only
+    // reads as one by its value (`'X'=v`) is the program. So is a word given to
+    // the program a wrapper runs: `command time X=v cmd` runs a program named
+    // `X=v`.
     while words.steps_over(at)
         || word(at).is_some_and(|text| opens_group(text) || text == "!" || (repeat && text == "do"))
     {
@@ -97,9 +100,9 @@ pub(in crate::launch) fn command_after(words: Operands<'_>, mut at: usize, repea
         Launch::Opaque("starts a group whose commands cannot be read")
     } else if word(at).is_some_and(|text| is_assignment(text) && !text.contains('/')) {
         // A word that reads as an assignment and was not stepped over is a
-        // program of that name, which no one writes on purpose (`time
-        // 'X'=1 cmd`, `command time X=1 cmd`); the guard does not say
-        // the line is safe. A path (`X=/../bin/rm`) is judged where it lands.
+        // program of that name. No one writes that on purpose (`time 'X'=1
+        // cmd`, `command time X=1 cmd`), so the guard does not say the line is
+        // safe. A path (`X=/../bin/rm`) is judged where it lands.
         Launch::Unsure(LOOKS_LIKE_ASSIGNMENT, Box::new(runs(args, Some(at))))
     } else {
         runs(args, Some(at))
@@ -121,9 +124,9 @@ pub(in crate::launch) fn coproc_groups(own: &[Arg]) -> usize {
         .sum()
 }
 
-/// Whether `key` is a word that starts a command of its own, which the
-/// grammar reads as a program: bash's and zsh's `time`, `!`, the `{` of a
-/// group, zsh's `repeat`.
+/// Whether `key` is a word that starts a command of its own, which the grammar
+/// reads as a program. These are bash's and zsh's `time`, `!`, the `{` of a
+/// group, and zsh's `repeat`.
 ///
 /// fish's `begin`, `and`, `or` and `not` start one too: each runs the
 /// command after the `NAME=value` words it is given, as `time` does.
@@ -166,9 +169,9 @@ pub(crate) fn is_assignment(text: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Whether `text` is a `NAME=value` assignment to fish: a name of letters,
-/// digits and `_` directly followed by `=`. fish has no `NAME+=value` and no
-/// `NAME[i]=value` before a command; the word is the program.
+/// Whether `text` is a `NAME=value` assignment to fish. Its name is letters,
+/// digits and `_`, directly followed by `=`. Before a command, fish has no
+/// `NAME+=value` and no `NAME[i]=value`; such a word is the program.
 pub(super) fn is_fish_assignment(text: &str) -> bool {
     text.split_once('=').is_some_and(|(name, _)| {
         name.chars()
@@ -178,10 +181,11 @@ pub(super) fn is_fish_assignment(text: &str) -> bool {
     })
 }
 
-/// Whether `arg` is a `NAME=value` assignment as it is written: a name that
-/// is not quoted, an optional `+`, an `=`, at the start of the word, and
-/// whatever value, one only known when it runs (`X=$(f)`, `X="$y"`, `X=$y`)
-/// included.
+/// Whether `arg` is a `NAME=value` assignment as it is written.
+///
+/// It starts with a name that is not quoted, an optional `+`, and an `=`. The
+/// value may be anything, including one only known when it runs (`X=$(f)`,
+/// `X="$y"`, `X=$y`).
 pub(crate) fn is_assignment_word(arg: &Arg) -> bool {
     match arg {
         Arg::Known(text) => is_assignment(text),
@@ -193,9 +197,9 @@ pub(crate) fn is_assignment_word(arg: &Arg) -> bool {
 
 /// Whether the argument at `at` of `unit` is a `NAME=value` assignment as written.
 ///
-/// It is not one that only reads as one by its value (`'X'=v`, `X\=v`),
-/// which the shell takes for the program. fish (`fish`) takes only a plain
-/// name before the `=`, which `+=` and `[i]=` are not.
+/// It is not one that only reads as one by its value (`'X'=v`, `X\=v`); the
+/// shell takes that for the program. The `fish` shell takes only a plain name
+/// before the `=`, and `+=` and `[i]=` are not plain names.
 pub(in crate::launch) fn assignment_at(unit: &Unit, at: usize, fish: bool) -> bool {
     unit.args.get(at).is_some_and(|arg| {
         let word = if fish {
@@ -218,10 +222,10 @@ pub(in crate::launch) fn assignment_at(unit: &Unit, at: usize, fish: bool) -> bo
 /// `repeat` and its `do`, and fish's `begin`, `and`, `or` and `not`.
 ///
 /// Any other wrapper (`command`, `env`, `sudo`, `timeout`, `xargs`, `find
-/// -exec`, ...) runs a program. A `time`, `!` or `not` after one is a
-/// program of that name, which takes no assignments: its first word is the
-/// program. fish's `command` and `builtin` are among those wrappers, and so
-/// is whatever the guard does not know.
+/// -exec`, ...) runs a program. A `time`, `!` or `not` after one is a program
+/// of that name, which takes no assignments; its first word is the program. The
+/// wrappers include fish's `command` and `builtin`, and whatever the guard does
+/// not know.
 pub(super) fn is_shell_word(wrapper: &str) -> bool {
     matches!(
         wrapper,
@@ -325,8 +329,8 @@ impl<'a> Operands<'a> {
         }
     }
 
-    /// Whether the word at `at` is one the word steps over: an assignment
-    /// as it is written, when the word is the shell's and every wrapper in
+    /// Whether the word at `at` is one that is stepped over. That is an
+    /// assignment as written, when the word is the shell's and every wrapper in
     /// front of it is a word of the shell too, never a program's.
     fn steps_over(&self, at: usize) -> bool {
         match self.unit {
@@ -350,12 +354,13 @@ pub(in crate::launch) fn runs_variable(key: &str, unit: &Unit, script: &Arg) -> 
             .any(|(name, value)| unit::npm_call(name) && value == script)
 }
 
-/// Whether the wrapper `key` may hand the program it runs an environment of
-/// its own (`env FOO=1`, `sudo FOO=1`, `xargs`): every wrapper but the few
-/// that only change how the program runs (`nice`, `timeout`). The words
-/// that start a command of their own (`time`, `!`, `{`, zsh's `repeat`)
-/// hand it the assignments among `own`, the words before it (`time FOO=1
-/// cmd`).
+/// Whether the wrapper `key` may hand the program it runs an environment of its
+/// own (`env FOO=1`, `sudo FOO=1`, `xargs`).
+///
+/// Every wrapper may, except the few that only change how the program runs
+/// (`nice`, `timeout`). The words that start a command of their own (`time`,
+/// `!`, `{`, zsh's `repeat`) hand it the assignments among `own`. Those are the
+/// words before it (`time FOO=1 cmd`).
 pub(in crate::launch) fn sets_environment(
     key: &str,
     unit: &Unit,

@@ -63,9 +63,11 @@ pub(super) struct Context<'a> {
     /// The folder the unit being read runs in, where a `cd` moved the line,
     /// as written.
     pub(super) dir: RefCell<Option<String>>,
-    /// Whether the unit being read is a `cd`, whose target the shell applies
-    /// the `..` of itself (bash and zsh fall back to the physical path when
-    /// the folded folder does not exist, so a target is also listed kept).
+    /// Whether the unit being read is a `cd`, whose target's `..` the shell
+    /// applies itself.
+    ///
+    /// Bash and zsh fall back to the physical path when the folded folder does
+    /// not exist. So a target is also listed as kept.
     pub(super) cd_target: Cell<bool>,
     /// What [`place_kind`] answered for each place read so far.
     ///
@@ -246,8 +248,8 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
             effect = Kind::Unknown;
         }
     }
-    // A cmdlet that takes a path from the pipeline by value or by property
-    // name reads whatever an earlier stage hands it, which is a path only
+    // A cmdlet that takes a path from the pipeline, by value or by property
+    // name, reads whatever an earlier stage hands it. That is a path only
     // when that stage lists known places.
     if unit.shell == Shell::PowerShell && binds_pipeline(key) {
         let text = matches!(key, "select-string" | "sls");
@@ -334,9 +336,11 @@ pub(super) fn takes_no_paths(shell: Shell, key: &str) -> bool {
 
 // What a pipeline hands on.
 
-/// Whether the unit's output is the names of what is in known places: `ls`,
-/// `fd`, `dir`, `Get-ChildItem`, `git ls-files`, and a `find` that prints only
-/// what it finds (`-printf` and `-exec` print any text).
+/// Whether the unit's output is the names of what is in known places.
+///
+/// Those units are `ls`, `fd`, `dir`, `Get-ChildItem`, `git ls-files`, and a
+/// `find` that prints only what it finds. A `find` with `-printf` or `-exec`
+/// prints any text.
 pub(crate) fn lists(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
         return false;
@@ -354,8 +358,9 @@ pub(crate) fn lists(unit: &Unit) -> bool {
     }
 }
 
-/// Whether the unit only selects, orders or shows part of what it is handed
-/// (so what it hands on is still what the stage before it listed): it reads
+/// Whether the unit only selects, orders or shows part of what it is handed.
+///
+/// Then what it hands on is still what the stage before it listed. It reads
 /// no file of its own.
 pub(crate) fn passes(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
@@ -388,10 +393,11 @@ pub(crate) fn passes(unit: &Unit) -> bool {
     }
 }
 
-/// Whether what the stage before `unit` hands it is names from a listing,
-/// through any stage that only passes them on. `text` says strings and
-/// search results do as well, for a cmdlet that searches them rather than
-/// opens them.
+/// Whether what the stage before `unit` hands it is names from a listing.
+///
+/// The names may pass through any stage that only passes them on. With
+/// `text`, strings and search results count as well. That is for a cmdlet
+/// that searches them rather than opens them.
 ///
 /// It also notes the stage that lists, in `context.followed`, for the paths.
 fn fed_by_listing(unit: &Unit, context: &Context<'_>, text: bool) -> bool {
@@ -540,7 +546,6 @@ fn paths_of<'a>(args: &'a [Arg], spec: &Spec) -> Opened<'a> {
     let mut given = false;
     let mut options = true;
     let mut iter = args.iter();
-    let known = |text: &str| Cow::Owned(Arg::Known(text.to_string()));
     while let Some(arg) = iter.next() {
         let flag =
             shape(arg).filter(|(head, _)| options && head.starts_with('-') && head.len() > 1);
@@ -553,70 +558,14 @@ fn paths_of<'a>(args: &'a [Arg], spec: &Spec) -> Opened<'a> {
             continue;
         }
         if let Some(long) = head.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            // `--name$x`: the name itself is not known.
-            if tail && value.is_none() {
-                operands.push(arg);
-                continue;
-            }
-            given |= spec.given_longs.contains(&name);
-            if spec.list_longs.contains(&name) {
-                paths.push(Cow::Owned(Arg::Unknown(head.to_string())));
-                if value.is_none() {
-                    iter.next();
-                }
-            } else if spec.file_longs.contains(&name) {
-                match value {
-                    // An unknown value is the argument itself; a known one
-                    // is judged as the place it is.
-                    Some(_) if tail => paths.push(Cow::Borrowed(arg)),
-                    Some(value) => paths.push(known(value)),
-                    None => paths.extend(taken(iter.next(), true)),
-                }
-            } else if value.is_some() {
-                if tail && !inert(arg) {
-                    paths.push(Cow::Borrowed(arg));
-                }
-            } else if spec.valued_longs.contains(&name) {
-                paths.extend(taken(iter.next(), false));
+            match long_option_paths(arg, (head, long), tail, spec, &mut iter, &mut paths) {
+                Some(found) => given |= found,
+                // `--name$x`: the name itself is not known.
+                None => operands.push(arg),
             }
             continue;
         }
-        let bundle = &head[1..];
-        for (at, letter) in bundle.char_indices() {
-            let rest = &bundle[at + letter.len_utf8()..];
-            let attached = !rest.is_empty() || tail;
-            given |= spec.given.contains(letter);
-            if spec.lists.contains(letter) {
-                paths.push(Cow::Owned(Arg::Unknown(head.to_string())));
-                if !attached {
-                    iter.next();
-                }
-                break;
-            }
-            if spec.files.contains(letter) {
-                if tail {
-                    paths.push(Cow::Borrowed(arg));
-                } else if attached {
-                    paths.push(known(rest));
-                } else {
-                    paths.extend(taken(iter.next(), true));
-                }
-                break;
-            }
-            if spec.valued.contains(letter) {
-                if attached {
-                    if tail && !inert(arg) {
-                        paths.push(Cow::Borrowed(arg));
-                    }
-                } else {
-                    paths.extend(taken(iter.next(), false));
-                }
-                break;
-            }
-        }
+        given |= bundle_paths(arg, head, tail, spec, &mut iter, &mut paths);
     }
     if spec.pattern && !given && !operands.is_empty() {
         let pattern = operands.remove(0);
@@ -631,6 +580,102 @@ fn paths_of<'a>(args: &'a [Arg], spec: &Spec) -> Opened<'a> {
         operands: count,
         ..Opened::default()
     }
+}
+
+/// A known text as an argument that is a place.
+fn known_place<'a>(text: &str) -> Cow<'a, Arg> {
+    Cow::Owned(Arg::Known(text.to_string()))
+}
+
+/// Add the places the long option `arg` names (`head`, and `long` after
+/// its `--`), taking its value from `iter` when it is not attached.
+///
+/// Gives whether it is an option that gives the pattern, or `None` when
+/// its name is not known (`--name$x`), so it counts as an operand.
+fn long_option_paths<'a>(
+    arg: &'a Arg,
+    (head, long): (&str, &str),
+    tail: bool,
+    spec: &Spec,
+    iter: &mut std::slice::Iter<'a, Arg>,
+    paths: &mut Vec<Cow<'a, Arg>>,
+) -> Option<bool> {
+    let (name, value) = long
+        .split_once('=')
+        .map_or((long, None), |(name, value)| (name, Some(value)));
+    if tail && value.is_none() {
+        return None;
+    }
+    let given = spec.given_longs.contains(&name);
+    if spec.list_longs.contains(&name) {
+        paths.push(Cow::Owned(Arg::Unknown(head.to_string())));
+        if value.is_none() {
+            iter.next();
+        }
+    } else if spec.file_longs.contains(&name) {
+        match value {
+            // An unknown value is the argument itself; a known one
+            // is judged as the place it is.
+            Some(_) if tail => paths.push(Cow::Borrowed(arg)),
+            Some(value) => paths.push(known_place(value)),
+            None => paths.extend(taken(iter.next(), true)),
+        }
+    } else if value.is_some() {
+        if tail && !inert(arg) {
+            paths.push(Cow::Borrowed(arg));
+        }
+    } else if spec.valued_longs.contains(&name) {
+        paths.extend(taken(iter.next(), false));
+    }
+    Some(given)
+}
+
+/// Add the places a bundle of short options `arg` (`head`) names, taking a
+/// value from `iter` when it is not attached. Gives whether one of them
+/// gives the pattern.
+fn bundle_paths<'a>(
+    arg: &'a Arg,
+    head: &str,
+    tail: bool,
+    spec: &Spec,
+    iter: &mut std::slice::Iter<'a, Arg>,
+    paths: &mut Vec<Cow<'a, Arg>>,
+) -> bool {
+    let mut given = false;
+    let bundle = &head[1..];
+    for (at, letter) in bundle.char_indices() {
+        let rest = &bundle[at + letter.len_utf8()..];
+        let attached = !rest.is_empty() || tail;
+        given |= spec.given.contains(letter);
+        if spec.lists.contains(letter) {
+            paths.push(Cow::Owned(Arg::Unknown(head.to_string())));
+            if !attached {
+                iter.next();
+            }
+            break;
+        }
+        if spec.files.contains(letter) {
+            if tail {
+                paths.push(Cow::Borrowed(arg));
+            } else if attached {
+                paths.push(known_place(rest));
+            } else {
+                paths.extend(taken(iter.next(), true));
+            }
+            break;
+        }
+        if spec.valued.contains(letter) {
+            if attached {
+                if tail && !inert(arg) {
+                    paths.push(Cow::Borrowed(arg));
+                }
+            } else {
+                paths.extend(taken(iter.next(), false));
+            }
+            break;
+        }
+    }
+    given
 }
 
 /// A PowerShell bare word with its quotes taken off as PowerShell takes them:

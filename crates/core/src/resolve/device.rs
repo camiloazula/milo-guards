@@ -141,7 +141,7 @@ pub fn device(text: &str, flavour: Flavour) -> Option<Place> {
             .filter(|part| !part.is_empty() && *part != ".")
             .collect();
         // A wildcard part with more parts after it can expand to a folder
-        // (`std*` and `*` match `stdout`), so a `..` after it lands beside
+        // (`std*` and `*` match `stdout`). So a `..` after it lands beside
         // that folder's parent, whatever the pattern is spelled as.
         if raw
             .split_last()
@@ -180,14 +180,16 @@ pub fn device(text: &str, flavour: Flavour) -> Option<Place> {
     None
 }
 
-/// Whether a POSIX path `text`, absolute, goes on past `/dev/fd` with
-/// anything but one final number (`/dev/fd/3` is a descriptor; `/dev/fd/..`,
-/// `/dev/fd/3/x` and `/dev/fd/x/../1` go on), `.` and `..` applied as the
-/// parts come, names without case. On Linux `/dev/fd` is a link to
-/// `/proc/self/fd`, so `/dev/fd/..` is `/proc/self` and what follows it is
-/// that process's folder; on a Mac it is a real folder, and a descriptor in
-/// it may be a folder too. Where such a path lands is only known to the
-/// system it runs on.
+/// Whether an absolute POSIX path `text` goes on past `/dev/fd` with anything
+/// but one final number.
+///
+/// `/dev/fd/3` is a descriptor. `/dev/fd/..`, `/dev/fd/3/x` and
+/// `/dev/fd/x/../1` go on. The `.` and `..` parts are applied as they come,
+/// and names have no case. On Linux `/dev/fd` is a link to `/proc/self/fd`.
+/// So `/dev/fd/..` is `/proc/self`, and what follows it is that process's
+/// folder. On a Mac it is a real folder, and a descriptor in it may be a
+/// folder too. Where such a path lands is only known to the system it runs
+/// on.
 pub(super) fn through_fd(text: &str) -> bool {
     if !text.starts_with('/') {
         return false;

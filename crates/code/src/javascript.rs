@@ -90,11 +90,13 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Whether `code` may hand a shell a list of words. One such call is given an
-/// array of words, and options that may hold `shell: true` because they are not
-/// an object written out without a spread (a name, a call, `{ ...o }`). Any
-/// call with a spread among its arguments is another. An object written out is
-/// read for `shell` where the call is read. Code that does not parse may.
+/// Whether `code` may hand a shell a list of words.
+///
+/// One such call is given an array of words, and options that may hold
+/// `shell: true`. The options may hold it when they are not an object written
+/// out without a spread (a name, a call, `{ ...o }`). Any call with a spread
+/// among its arguments is another. An object written out is read for `shell`
+/// where the call is read. Code that does not parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let code = end_hashbang(code);
     // Code not read, as code that does not parse, may.
@@ -169,8 +171,9 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
 }
 
 /// `code` with the line a hashbang (`#!…`) starts ended as JavaScript ends it.
+///
 /// JavaScript ends it at any line terminator: `\r`, U+2028 and U+2029 as well
-/// as `\n`. tree-sitter-javascript ends it at `\n` only, so the code after
+/// as `\n`. tree-sitter-javascript ends it at `\n` only. So the code after
 /// another terminator would be read as part of the comment, and not read.
 pub(crate) fn end_hashbang(code: &str) -> String {
     if code.starts_with("#!") {
@@ -199,9 +202,10 @@ struct Reader<'s> {
     right: u16,
     /// What the names the code binds stand for, and the names worked out.
     cache: NameCache,
-    /// The modules `require` and `import` named: an object that holds the
-    /// calls the reader looks for, which handed on as a value may come back
-    /// under a name it does not follow.
+    /// The modules `require` and `import` named.
+    ///
+    /// A module is an object that holds the calls the reader looks for. Handed
+    /// on as a value, it may come back under a name the reader does not follow.
     modules: HashSet<String>,
     reading: Reading,
     /// The paths of the words a bound made ones only known when the code
@@ -215,9 +219,11 @@ struct Reader<'s> {
     /// The strings each name is set to in the code, as the reader knows
     /// them.
     constants: Constants,
-    /// Every name the code binds itself (set, looped over, a parameter, a
-    /// function, a class, a `catch`): a call on one is a method of a value,
-    /// not a function of a module.
+    /// Every name the code binds itself.
+    ///
+    /// That is a name set, looped over, a parameter, a function, a class or a
+    /// `catch`. A call on one is a method of a value, not a function of a
+    /// module.
     bound: HashSet<String>,
     /// The names the code defines as something to call: a function, a class,
     /// or a name set to an arrow function. Their own calls are read where

@@ -1,11 +1,11 @@
 //! The clients with a command line of their own: `redis-cli`, `mysqladmin` and
 //! `Invoke-Sqlcmd`.
 
-use super::clients::Language;
+use super::clients::ClientLanguage;
 use super::feed::runs_file;
-use super::options::{read_text, Given};
+use super::options::{read_text, ClientStatements};
 use super::reader;
-use super::reader::Reading;
+use super::reader::SqlFindings;
 use crate::detect::Checker;
 use crate::unit::Arg;
 use crate::{Rule, Shell};
@@ -148,14 +148,18 @@ const INVOKE_SQLCMD: &[(&str, bool)] = &[
     ("pv", true),
 ];
 
-/// The queries an `Invoke-Sqlcmd` line gives: the value of `-Query`, and
-/// every argument no parameter takes, since the query is its first
-/// positional parameter; and the file of `-InputFile`. A parameter is any
-/// start of one name, in any case; one that starts several names is refused
-/// by PowerShell, and one that names none takes no value, so the argument
-/// after either is read as a query too.
-pub(super) fn invoke_sqlcmd_queries(args: &[Arg]) -> Given {
-    let mut given = Given::default();
+/// The queries an `Invoke-Sqlcmd` line gives:
+///
+/// - the value of `-Query`
+/// - every argument no parameter takes, since the query is its first positional
+///   parameter
+/// - the file of `-InputFile`
+///
+/// A parameter is any start of one name, in any case. PowerShell refuses one
+/// that starts several names, and one that names none takes no value. So the
+/// argument after either is read as a query too.
+pub(super) fn invoke_sqlcmd_queries(args: &[Arg]) -> ClientStatements {
+    let mut given = ClientStatements::default();
     let found = &mut given.statements;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -200,7 +204,7 @@ impl Checker<'_> {
     /// `KEYS` or `SCAN` on the same line finds.
     pub(super) fn redis(&mut self, at: usize, shell: Shell, args: &[Arg]) {
         let operands = redis_operands(args);
-        let mut reading = Reading::default();
+        let mut reading = SqlFindings::default();
         let target = operands.first().copied();
         if let Some(command) = operands.first() {
             match command.known() {
@@ -213,7 +217,7 @@ impl Checker<'_> {
                             .get(1)
                             .is_some_and(|script| script.known().is_none())
                     {
-                        reading.merge(Reading::UNREADABLE);
+                        reading.merge(SqlFindings::UNREADABLE);
                     }
                     let deletes = matches!(name.to_ascii_lowercase().as_str(), "del" | "unlink");
                     let found = operands
@@ -224,20 +228,20 @@ impl Checker<'_> {
                         reading.destroys = true;
                     }
                 }
-                None => reading.merge(Reading::UNREADABLE),
+                None => reading.merge(SqlFindings::UNREADABLE),
             }
         }
         for text in self.split.redirections.fed_to(at) {
-            reading.merge(read_text(Language::Redis, text));
+            reading.merge(read_text(ClientLanguage::Redis, text));
         }
         let up = self.upstream(at);
         for text in &up.texts {
-            reading.merge(read_text(Language::Redis, text));
+            reading.merge(read_text(ClientLanguage::Redis, text));
         }
         // With no command on the line it runs the commands of its input.
         let mut unseen = operands.is_empty() && up.unseen;
         for key in up.stages {
-            for said in self.stage_readings(key, Language::Redis).iter() {
+            for said in self.stage_readings(key, ClientLanguage::Redis).iter() {
                 reading.merge(said.clone());
             }
             unseen |= operands.is_empty() && self.stage_unseen(key);

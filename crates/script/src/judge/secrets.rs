@@ -51,8 +51,10 @@ impl Judge {
     }
 
     /// The key or credential a relative `text` names from a folder only known
-    /// when it runs: one in the home directory, which that folder may be, or
-    /// one the caller named, wherever it is.
+    /// when it runs.
+    ///
+    /// It may be one in the home directory, which that folder may be. Or it
+    /// may be one the caller named, wherever it is.
     pub(super) fn secret_in_unknown_folder(&self, text: &str) -> Option<Cow<'static, str>> {
         let climbs = text
             .split(self.flavour.separators())
@@ -117,9 +119,9 @@ impl Judge {
                     return Some(words);
                 }
             }
-            // A Windows name the spelling does not settle (a stream such as
-            // `id_rsa::$DATA`, a part that ends in a space or a dot) is read
-            // for the file it is a name of.
+            // A Windows name the spelling does not settle is read for the
+            // file it is a name of. That is a stream such as `id_rsa::$DATA`,
+            // or a part that ends in a space or a dot.
             Place::Unknown | Place::Outside if self.windows() => {
                 if let Some(named) = without_streams(text) {
                     let words = self

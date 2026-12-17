@@ -5,9 +5,11 @@ use crate::{Rule, Span};
 /// The shortest run read as a secret.
 const MIN_LENGTH: usize = 20;
 
-/// Spans of `text` that look random: each run of base64 and base64url
-/// characters at least 20 long, with a letter and a digit in it, whose
-/// Shannon entropy is at least `bits` per character.
+/// Spans of `text` that look random.
+///
+/// Each is a run of base64 and base64url characters at least 20 long, with a
+/// letter and a digit in it. Its Shannon entropy is at least `bits` per
+/// character.
 pub(crate) fn find(text: &str, bits: f64) -> Vec<Span> {
     let bytes = text.as_bytes();
     let mut spans = Vec::new();
@@ -50,8 +52,10 @@ fn is_edge(byte: u8) -> bool {
     matches!(byte, b'+' | b'/' | b'_' | b'-')
 }
 
-/// Whether the run has a letter and a digit and is none of the shapes known
-/// to be safe: a hash (32, 40, 56, 64, 96 or 128 hex digits), a UUID, a
+/// Whether the run has a letter and a digit, and is none of the shapes known
+/// to be safe.
+///
+/// Those are a hash (32, 40, 56, 64, 96 or 128 hex digits), a UUID, and a
 /// lockfile's integrity hash (`sha512-…`).
 fn is_candidate(token: &[u8]) -> bool {
     let letter = token.iter().any(u8::is_ascii_alphabetic);

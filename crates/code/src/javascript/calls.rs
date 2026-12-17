@@ -358,9 +358,11 @@ impl Reader<'_> {
         }
     }
 
-    /// A `require` of a module: code from the network or from a file outside
-    /// the workspace is an act, and a module named by a value only known when
-    /// it runs, or handed on as a value, is not read.
+    /// A `require` of a module.
+    ///
+    /// Code from the network or from a file outside the workspace is an act.
+    /// A module named by a value only known when it runs is not read. Nor is
+    /// one handed on as a value.
     fn on_require<'t>(&mut self, call: &Call<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let node = call.node;
         let source = call
@@ -459,9 +461,11 @@ impl Reader<'_> {
         }
     }
 
-    /// The `cwd` of an options object: `None` when it has none (or is
-    /// `null`), a directory only known when it runs when it is not a plain
-    /// value, or the options are not an object literal.
+    /// The `cwd` of an options object.
+    ///
+    /// It is `None` when the object has none, or it is `null`. It is a folder
+    /// only known when it runs when it is not a plain value, or when the
+    /// options are not an object literal.
     pub(super) fn cwd(&mut self, options: Option<Node<'_>>) -> Option<Arg> {
         let options = options?;
         match options.kind() {
@@ -574,11 +578,13 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether the options of a call that reads a file open it for writing:
-    /// a `flag` (`flags` for a stream) that writes, or one only known when it
-    /// runs, in an object literal. A string is the encoding and a callback
-    /// is not options; any other value, or an object with a spread, a
-    /// computed name or a method of that name, may hold a flag.
+    /// Whether the options of a call that reads a file open it for writing.
+    ///
+    /// They do when an object literal holds a `flag` that writes, or one only
+    /// known when it runs. For a stream the key is `flags`. A string is the
+    /// encoding, and a callback is not options. Any other value may hold a
+    /// flag. So may an object with a spread, a computed name or a method of
+    /// that name.
     pub(super) fn read_flag_writes(&mut self, options: Node<'_>) -> bool {
         match options.kind() {
             node_kinds::STRING | node_kinds::TEMPLATE_STRING => {
@@ -659,9 +665,10 @@ impl Reader<'_> {
         self.words_at(list, 0)
     }
 
-    /// [`Self::words`], `level` arrays deep: a spread of an array literal is
-    /// the words of that array, and a spread of anything else is a word only
-    /// known when the code runs.
+    /// [`Self::words`], `level` arrays deep.
+    ///
+    /// A spread of an array literal is the words of that array. A spread of
+    /// anything else is a word only known when the code runs.
     pub(super) fn words_at(&mut self, list: Node<'_>, level: usize) -> Vec<Vec<Arg>> {
         if list.kind() != node_kinds::ARRAY || level > MAX_TREE_DEPTH {
             return vec![vec![Arg::Unknown(crate::shorten(self.text(list)))]];
@@ -687,10 +694,12 @@ impl Reader<'_> {
         words
     }
 
-    /// An argument of a program as the strings it may be. A string the code
-    /// writes out is taken as it is. Otherwise it is each string a name the
-    /// code sets stands for, or the start it is known to have
-    /// (`'/home/me/.ssh/' + name`), or a word only known when the code runs.
+    /// An argument of a program as the strings it may be.
+    ///
+    /// A string the code writes out is taken as it is. Otherwise it is each
+    /// string a name the code sets stands for. Failing that, it is the start
+    /// it is known to have (`'/home/me/.ssh/' + name`), or a word only known
+    /// when the code runs.
     pub(super) fn word(&mut self, node: Node<'_>) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING {
             if let Some(text) = self.value(node, 0) {
@@ -715,13 +724,15 @@ impl Reader<'_> {
         }
     }
 
-    /// `fork('worker.js', ['arg'], { cwd })` runs node on the module, a file of
-    /// the workspace's own as `node worker.js` is. Not so in three cases. The
-    /// first is a module that is a word only known when it runs, or that starts
-    /// with `-`: node reads it as an option, and `fork('-e', ['code'])` runs
-    /// the code. The second is options that name the program (`execPath`) or
-    /// the options it is run with (`execArgv`: `['-e', 'code']`). The third is
-    /// options that are not an object literal that shows what it holds.
+    /// `fork('worker.js', ['arg'], { cwd })` runs node on the module.
+    ///
+    /// The module is a file of the workspace's own, as with `node
+    /// worker.js`. It is not so in three cases:
+    /// - The module is a word only known when it runs, or it starts with `-`.
+    ///   Node reads it as an option, and `fork('-e', ['code'])` runs the code.
+    /// - The options name the program (`execPath`) or the options it is run
+    ///   with (`execArgv`: `['-e', 'code']`).
+    /// - The options are not an object literal that shows what it holds.
     pub(super) fn fork(&mut self, args: &Args<'_>, call: Node<'_>) {
         let module = args.get(0).and_then(|node| self.value(node, 0));
         // A module outside the workspace is not the workspace's own code.
@@ -745,8 +756,11 @@ impl Reader<'_> {
     }
 
     /// Whether the options of a `fork` leave the program and its options as
-    /// they are: an object literal with no `execPath` or `execArgv`, and no
-    /// member that could be one (a spread, a computed name, a method).
+    /// they are.
+    ///
+    /// They do when they are an object literal with no `execPath` or
+    /// `execArgv`. It must hold no member that could be one: a spread, a
+    /// computed name or a method.
     pub(super) fn fork_options(&mut self, options: Node<'_>) -> bool {
         let mut cursor = options.walk();
         let members: Vec<Node<'_>> = options.named_children(&mut cursor).collect();

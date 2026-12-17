@@ -11,9 +11,11 @@ use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
 impl Resolver {
-    /// The words of a protected path that a program which changes files in
-    /// a folder only known when it runs can reach: any of them, so the
-    /// first's. `None` when no path is protected.
+    /// The words of a protected path that a program can reach when it changes
+    /// files in a folder only known when it runs.
+    ///
+    /// It can reach any of them, so these are the first one's. `None` when no
+    /// path is protected.
     #[must_use]
     pub fn any_protected(&self) -> Option<Cow<'static, str>> {
         self.protected.first().map(|(_, words, _)| words.clone())
@@ -21,11 +23,11 @@ impl Resolver {
 
     /// The caller's words for a protected path that `path` is or is under.
     ///
-    /// `path` is read literally, as [`named_secret`](Self::named_secret)
+    /// The `path` is read literally, as [`named_secret`](Self::named_secret)
     /// reads it. A file API takes one literal path. So `app/[id]/x.json` is
-    /// the protected file of that name, which [`place`](Self::place) reads as
-    /// a pattern. `None` for a path no protected path is at, a device and a
-    /// path known only when it runs.
+    /// the protected file of that name. [`place`](Self::place) reads it as a
+    /// pattern. The answer is `None` for a path no protected path is at, a
+    /// device, and a path known only when it runs.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Protected, Resolver, Spelling};
@@ -136,9 +138,11 @@ impl Resolver {
             .or_else(|| self.protected_secret(path, flavour))
     }
 
-    /// The words of a key or a credential of core's own that `path`, read
-    /// literally, is under a path the caller protects: what `judge` would
-    /// call it were it not protected (see [`named_secret`](Self::named_secret)).
+    /// The words of a key or a credential of core's own that `path` is, under
+    /// a path the caller protects.
+    ///
+    /// The `path` is read literally. The words are what `judge` would call it
+    /// were it not protected (see [`named_secret`](Self::named_secret)).
     pub(super) fn protected_secret(
         &self,
         path: Spelling<'_>,
@@ -186,10 +190,11 @@ impl Resolver {
     /// The folder may be anywhere, so the name is not read from it. A name
     /// that does not spell the named path's own last name is not counted
     /// (`signing.pem` alone, for a folder `keys`). The folder would have to
-    /// be that folder, which every name could be. `.` and `..` are applied
-    /// first. A `..` above the first name is dropped, since the folder it
-    /// climbs to is only known when it runs too. `None` for a path with a
-    /// root, a drive or a `~`, and when no secret is named.
+    /// be that folder, which every name could be. The `.` and `..` parts are
+    /// applied first. A `..` above the first name is dropped, since the
+    /// folder it climbs to is only known when it runs too. The answer is
+    /// `None` for a path with a root, a drive or a `~`, and when no secret is
+    /// named.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Resolver, Secret};

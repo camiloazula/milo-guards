@@ -38,9 +38,10 @@ const MOST: usize = 16;
 /// eighteen digits are below 2^63, so they cannot wrap.
 const MOST_DIGITS: usize = 18;
 
-/// The POSIX special builtins: an assignment in front of one stays set after
-/// it, and is exported (in POSIX mode, and for the `EXIT` and `RETURN` traps
-/// bash runs after it).
+/// The POSIX special builtins.
+///
+/// An assignment in front of one stays set after it. It is exported in POSIX
+/// mode, and for the `EXIT` and `RETURN` traps bash runs after it.
 pub(crate) const SPECIAL: [&str; 15] = [
     ":", ".", "break", "continue", "eval", "exec", "exit", "export", "readonly", "return", "set",
     "shift", "times", "trap", "unset",
@@ -105,9 +106,9 @@ const PLAIN: [&str; 11] = [
 
 /// Places the shell sets, plain text until the line sets them.
 ///
-/// They are `HOME` and `TMPDIR`, when the line does not assign them. `PWD`
-/// is one too, while the line has not moved to a name that may hold code
-/// (see [`Split::pwd_is_plain`]).
+/// They are `HOME` and `TMPDIR`, when the line does not assign them. The
+/// variable `PWD` is one too, while the line has not moved to a name that may
+/// hold code (see [`Split::pwd_is_plain`]).
 const PLACES: [&str; 3] = ["HOME", "PWD", "TMPDIR"];
 
 /// The variable an assignment to `name` sets, when it is one of [`VARIABLES`].
@@ -235,7 +236,7 @@ pub(crate) fn prompt(text: &str) -> Prompt<'_> {
 
 /// How an assignment was written.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Written {
+pub(crate) struct AssignmentForm {
     /// Whether the name was written with an expansion in it.
     pub(crate) expanded: bool,
     /// Whether the value may hold `$PWD`: it is judged against every `cd` of
@@ -260,9 +261,10 @@ const FUNCTIONS: &str = "BASH_FUNC_";
 /// `__BASH_FUNC<name>()`.
 const MAC_FUNCTIONS: &str = "__BASH_FUNC<";
 
-/// Whether the variable `name` holds a function for a bash to import: its
-/// name starts with [`FUNCTIONS`] or [`MAC_FUNCTIONS`], in any case when
-/// `fold` (Windows reads the names of variables so).
+/// Whether the variable `name` holds a function for a bash to import.
+///
+/// Its name starts with [`FUNCTIONS`] or [`MAC_FUNCTIONS`]. With `fold` the
+/// match is in any case, since Windows reads the names of variables so.
 pub(crate) fn function_variable(name: &str, fold: bool) -> bool {
     [FUNCTIONS, MAC_FUNCTIONS].iter().any(|prefix| {
         name.get(..prefix.len()).is_some_and(|head| {
@@ -275,10 +277,11 @@ pub(crate) fn function_variable(name: &str, fold: bool) -> bool {
     })
 }
 
-/// The function a variable of [`function_variable`] defines, when its name
-/// is the shape bash imports and the name of a function is a plain one:
-/// `BASH_FUNC_name%%`, `BASH_FUNC_name()` (older bash) and
-/// `__BASH_FUNC<name>()`.
+/// The function a variable of [`function_variable`] defines.
+///
+/// The name must be a shape bash imports, and the function's name a plain
+/// one. The shapes are `BASH_FUNC_name%%`, `BASH_FUNC_name()` (older bash)
+/// and `__BASH_FUNC<name>()`.
 fn function_name(name: &str, fold: bool) -> Option<&str> {
     let after = |prefix: &str| {
         name.get(..prefix.len())
@@ -310,9 +313,11 @@ pub(crate) fn named_file(name: &str) -> bool {
     name.eq_ignore_ascii_case("BASH_ENV") || name.eq_ignore_ascii_case(SH_ENV)
 }
 
-/// Note `value`, given to the variable `name` by PowerShell (`$env:BASH_ENV
-/// = …`, `Set-Item Env:BASH_ENV …`, .NET) or cmd (`set BASH_ENV=…`), when the
-/// variable names a file a shell the line starts runs (see [`entry`]).
+/// Note `value`, given to the variable `name`, when the variable names a file
+/// a shell the line starts runs (see [`entry`]).
+///
+/// The value is given by PowerShell (`$env:BASH_ENV = …`, `Set-Item
+/// Env:BASH_ENV …`, .NET) or by cmd (`set BASH_ENV=…`).
 pub(crate) fn environment(split: &mut Split, name: Option<&str>, value: Arg, depth: usize) {
     if let Some(name) = name.filter(|name| function_variable(name, true)) {
         function(split, name, &value, depth, true);
@@ -356,7 +361,7 @@ pub(crate) fn read(
     name: &str,
     value: &Arg,
     depth: usize,
-    written: Written,
+    written: AssignmentForm,
 ) -> Option<Startup> {
     // `CDPATH=x cd sub` moves to a folder the line made: `PWD` is its name.
     if name == "CDPATH" {
@@ -379,7 +384,7 @@ pub(crate) fn read(
     if !VARIABLES.contains(&name) {
         return None;
     }
-    let Written { expanded, pwd } = written;
+    let AssignmentForm { expanded, pwd } = written;
     let bash_env = name == "BASH_ENV";
     let command = name == PROMPT_COMMAND;
     let text = match value {
@@ -485,7 +490,7 @@ pub(crate) fn env(split: &mut Split, words: &[Arg], depth: usize) -> Vec<Startup
                 &name,
                 &value,
                 depth,
-                Written {
+                AssignmentForm {
                     expanded: false,
                     pwd: true,
                 },
@@ -627,14 +632,15 @@ fn subscripted(name: &str) -> &str {
     }
 }
 
-/// Read `text`, the value of a variable the shell expands later, as the
-/// script its `$(…)` and backticks are: in double quotes, as the shell
-/// expands it, the text around them harmless. It runs when something
-/// happens, in this shell or a subshell that has moved.
+/// Read `text`, the value of a variable the shell expands later.
+///
+/// It is read as the script its `$(…)` and backticks are: in double quotes,
+/// as the shell expands it, with the text around them harmless. It runs when
+/// something happens, in this shell or a subshell that has moved.
 ///
 /// Only the text around the code is quoted. Inside `$(…)` and backticks the
-/// shell reads a script of its own, in which a quote or a backslash means
-/// what it means anywhere (`$(rm -rf "$HOME")`), so it is kept as written.
+/// shell reads a script of its own. There a quote or a backslash means what
+/// it means anywhere (`$(rm -rf "$HOME")`), so it is kept as written.
 fn later(split: &mut Split, text: &str, depth: usize) {
     let Some(quoted) = quote(text) else {
         split.problem(
@@ -647,9 +653,10 @@ fn later(split: &mut Split, text: &str, depth: usize) {
     later_script(split, &quoted, depth);
 }
 
-/// Read `script`, the value of a variable the shell runs as it is (a
-/// `PROMPT_COMMAND`), as the action of a `trap` is: a body, run when something
-/// happens, in this shell.
+/// Read `script`, the value of a variable the shell runs as it is.
+///
+/// An example is `PROMPT_COMMAND`. It is read as the action of a `trap` is: a
+/// body, run when something happens, in this shell.
 fn later_script(split: &mut Split, script: &str, depth: usize) {
     split.depth.branches += 1;
     split.depth.bodies += 1;
@@ -692,9 +699,9 @@ pub(crate) fn quote(text: &str) -> Option<String> {
         }
         // One character, which may be more than one byte.
         let width = text[at..].chars().next().map_or(1, char::len_utf8);
-        // A `$` that opens no code is text: written `\$` it cannot join the
+        // A `$` that opens no code is text. Written `\$`, it cannot join the
         // `$(` that follows it into a `$$` (the shell's number) and a `(`.
-        // `${` stays, so a funsub is still seen.
+        // But `${` stays, so a funsub is still seen.
         let text_dollar = bytes[at] == b'$' && bytes.get(at + 1) != Some(&b'{');
         if text_dollar || matches!(bytes[at], b'"' | b'\\') {
             quoted.push('\\');
@@ -722,8 +729,8 @@ enum Closer {
 /// The index after what closes the construct opened just before `at`.
 ///
 /// It is read as the shell does. A backslash takes the next character.
-/// Quotes, `${…}`, `$(…)` and backticks are read to their ends. `None` when
-/// it does not end, is nested too deep, or holds what the guard does not
+/// Quotes, `${…}`, `$(…)` and backticks are read to their ends. It is `None`
+/// when it does not end, is nested too deep, or holds what the guard does not
 /// read to its end (see [`quote`]).
 fn skip(text: &[u8], start: usize, closer: Closer, depth: usize) -> Option<usize> {
     if depth > NESTING {

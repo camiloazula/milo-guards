@@ -7,9 +7,11 @@ use super::{Here, Kind, Placing};
 use crate::unit::Split;
 use crate::{Finding, Reading};
 
-/// An argument of the split, by its place: the program or an argument of
-/// a unit, or the file of a redirect. [`crate::detect`] tells which one a
-/// rule was handed by where it is in memory.
+/// An argument of the split, by its place.
+///
+/// It is the program or an argument of a unit, or the file of a redirect.
+/// [`crate::detect`] tells which one a rule was handed by where it is in
+/// memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Owned {
     Arg {
@@ -33,9 +35,10 @@ pub(crate) enum Owned {
 pub(crate) enum Ident {
     Is(Owned),
     Holds(Owned),
-    /// The finding is about what the unit at this place in `Split::units`
-    /// does and what the unit it was found in does together (a secret one
-    /// reads and the other sends): it holds both.
+    /// The finding is about what two units do together: the one at this
+    /// place in `Split::units`, and the one it was found in.
+    ///
+    /// For example one reads a secret and the other sends it. It holds both.
     Spans(usize),
 }
 
@@ -210,7 +213,7 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
                     .output
                     .writes
                     .get(at)
-                    .and_then(|write| write.place.0.as_deref()),
+                    .and_then(|write| write.line_part.0.as_deref()),
                 Some(Origin::Unread(at)) => placing.unread.get(at).map(Rc::as_ref),
                 Some(Origin::Importing(at)) => split
                     .output
@@ -234,7 +237,7 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
 /// Where the unit at `at` is: its own place, and the redirects it holds
 /// (see [`held`]).
 pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
-    let place = split.output.units.get(at)?.place.0.as_deref()?;
+    let place = split.output.units.get(at)?.line_part.0.as_deref()?;
     Some(match held.get(at).cloned().flatten() {
         Some(redirect) => Here {
             range: place.range.start.min(redirect.start)..place.range.end.max(redirect.end),
@@ -295,8 +298,10 @@ pub(super) fn held(
 }
 
 /// `range` held inside `line` and on its character boundaries, wider where
-/// it is not: a range the walk works out is on them, and this keeps a
-/// slip from ever making a caller's slice panic.
+/// it is not.
+///
+/// A range the walk works out is on them. This keeps a slip from ever making
+/// a caller's slice panic.
 pub(super) fn within_line(line: &str, range: Range<usize>) -> Range<usize> {
     let mut start = range.start.min(line.len());
     let mut end = range.end.clamp(start, line.len());

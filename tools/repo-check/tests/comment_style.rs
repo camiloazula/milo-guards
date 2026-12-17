@@ -1,7 +1,10 @@
-//! No more comment sentences over 40 words than each crate holds today.
+//! No more long comment sentences than each crate holds today.
 //!
-//! The count is per crate, over the comments of `crates/<name>/src`. A
-//! count above its ceiling fails. A pull request that shortens comments
+//! Two counts are kept per crate, over the comments of `crates/<name>/src`:
+//! - sentences over 40 words, which no comment should hold;
+//! - sentences over 30 words, past the guideline's limit.
+//!
+//! A count above its ceiling fails. A pull request that shortens comments
 //! lowers the ceiling to its new count, so the limit only goes down. The
 //! frozen lexer files, whose comments stay as they are, are not counted.
 //!
@@ -22,11 +25,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The most words a comment sentence has before it is counted.
+/// The most words a comment sentence has before it is counted as too long.
 const MOST_WORDS: usize = 40;
 
 /// The most sentences over [`MOST_WORDS`] each crate may hold: the count of
 /// today. Lower a ceiling when a change brings its count down.
+///
+/// The two in `code` are comments inside function bodies of
+/// `pre_parse_scan.rs`, which are frozen.
 const CEILINGS: [(&str, usize); 8] = [
     ("code", 2),
     ("core", 0),
@@ -34,7 +40,30 @@ const CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 1),
+    ("shell", 0),
+    ("url", 0),
+];
+
+/// The most words the guideline allows a comment sentence.
+const GUIDELINE_WORDS: usize = 30;
+
+/// The most sentences over [`GUIDELINE_WORDS`] each crate may hold: the count
+/// of today. Lower a ceiling when a change brings its count down.
+///
+/// What is left is in frozen function bodies:
+/// - in `code`, two comments of `pre_parse_scan.rs`;
+/// - in `shell`, three comments of the lexers in `pre_parse_limits/`.
+///
+/// The rest of `shell`'s count is in the modules `detect`, `launch` and
+/// `programs`, which a sweep of their own shortens.
+const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
+    ("code", 2),
+    ("core", 0),
+    ("file", 0),
+    ("guards", 0),
+    ("script", 0),
+    ("secrets", 0),
+    ("shell", 3),
     ("url", 0),
 ];
 
@@ -150,8 +179,8 @@ fn sentences(text: &str) -> Vec<&str> {
     found
 }
 
-/// How many sentences of `source`'s comments are over [`MOST_WORDS`] words.
-fn long_sentences(source: &str) -> usize {
+/// How many sentences of `source`'s comments are over `most` words.
+fn long_sentences(source: &str, most: usize) -> usize {
     comment_runs(source)
         .iter()
         .flat_map(|run| {
@@ -160,12 +189,12 @@ fn long_sentences(source: &str) -> usize {
                 .map(str::to_string)
                 .collect::<Vec<_>>()
         })
-        .filter(|sentence| sentence.split_whitespace().count() > MOST_WORDS)
+        .filter(|sentence| sentence.split_whitespace().count() > most)
         .count()
 }
 
-/// The count of long comment sentences in `crates/<name>/src`.
-fn count_of(root: &Path, name: &str) -> Result<usize, String> {
+/// The count of comment sentences over `most` words in `crates/<name>/src`.
+fn count_of(root: &Path, name: &str, most: usize) -> Result<usize, String> {
     let mut files = Vec::new();
     sources(&root.join("crates").join(name).join("src"), &mut files)?;
     let mut total = 0;
@@ -180,24 +209,41 @@ fn count_of(root: &Path, name: &str) -> Result<usize, String> {
         }
         let source = fs::read_to_string(&file)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
-        total += long_sentences(&source);
+        total += long_sentences(&source, most);
     }
     Ok(total)
 }
 
-#[test]
-fn no_crate_holds_more_long_comment_sentences_than_its_ceiling() -> Result<(), String> {
-    let root = root();
+/// The crates whose count of sentences over `most` words is above their
+/// ceiling in `ceilings`, each as a line that says so.
+fn over_ceilings(
+    root: &Path,
+    ceilings: &[(&str, usize)],
+    most: usize,
+) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
-    for (name, ceiling) in CEILINGS {
-        let count = count_of(&root, name)?;
+    for &(name, ceiling) in ceilings {
+        let count = count_of(root, name, most)?;
         if count > ceiling {
             problems.push(format!(
-                "crates/{name} has {count} comment sentences over {MOST_WORDS} words, \
+                "crates/{name} has {count} comment sentences over {most} words, \
                  above its ceiling of {ceiling}: split the new one"
             ));
         }
     }
+    Ok(problems)
+}
+
+#[test]
+fn no_crate_holds_more_long_comment_sentences_than_its_ceiling() -> Result<(), String> {
+    let problems = over_ceilings(&root(), &CEILINGS, MOST_WORDS)?;
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn no_crate_holds_more_sentences_past_the_guideline_than_its_ceiling() -> Result<(), String> {
+    let problems = over_ceilings(&root(), &GUIDELINE_CEILINGS, GUIDELINE_WORDS)?;
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     Ok(())
 }
@@ -214,6 +260,11 @@ fn every_crate_has_a_ceiling() -> Result<(), String> {
     folders.sort();
     let named: Vec<&str> = CEILINGS.iter().map(|(name, _)| *name).collect();
     assert_eq!(folders, named, "CEILINGS names each crate under `crates/`");
+    let named: Vec<&str> = GUIDELINE_CEILINGS.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        folders, named,
+        "GUIDELINE_CEILINGS names each crate under `crates/`"
+    );
     Ok(())
 }
 
@@ -221,9 +272,19 @@ fn every_crate_has_a_ceiling() -> Result<(), String> {
 fn a_sentence_is_long_only_past_forty_words() {
     let forty = "word ".repeat(40);
     let source = format!("/// {}.\n/// Short one.\n", forty.trim_end());
-    assert_eq!(long_sentences(&source), 0);
+    assert_eq!(long_sentences(&source, MOST_WORDS), 0);
     let source = format!("/// {forty}more.\nfn f() {{}}\n");
-    assert_eq!(long_sentences(&source), 1);
+    assert_eq!(long_sentences(&source, MOST_WORDS), 1);
+}
+
+#[test]
+fn a_sentence_is_past_the_guideline_only_past_thirty_words() {
+    let thirty = "word ".repeat(30);
+    let source = format!("/// {}.\n/// Short one.\n", thirty.trim_end());
+    assert_eq!(long_sentences(&source, GUIDELINE_WORDS), 0);
+    let source = format!("/// {thirty}more.\nfn f() {{}}\n");
+    assert_eq!(long_sentences(&source, GUIDELINE_WORDS), 1);
+    assert_eq!(long_sentences(&source, MOST_WORDS), 0);
 }
 
 #[test]
@@ -231,20 +292,20 @@ fn comments_are_read_by_run_and_code_in_them_is_left_out() {
     let long = "word ".repeat(30);
     // A run is cut at a blank comment line: 30 + 30 words stay two sentences.
     let source = format!("// {long}\n//\n// {long}\n");
-    assert_eq!(long_sentences(&source), 0);
+    assert_eq!(long_sentences(&source, MOST_WORDS), 0);
     // Without the blank line they join into one.
     let source = format!("// {long}\n// {long}\n");
-    assert_eq!(long_sentences(&source), 1);
+    assert_eq!(long_sentences(&source, MOST_WORDS), 1);
     // A fenced block is not prose.
     let source = format!("/// ```\n/// {long} {long}\n/// ```\n");
-    assert_eq!(long_sentences(&source), 0);
+    assert_eq!(long_sentences(&source, MOST_WORDS), 0);
     // Each list item and table row is read apart from the others.
     let item = "word ".repeat(25);
     let source = format!("/// - {item}\n/// - {item}\n/// | {item} |\n/// 1. {item}\n");
-    assert_eq!(long_sentences(&source), 0);
+    assert_eq!(long_sentences(&source, MOST_WORDS), 0);
     // A trailing comment after code is not read.
     let source = format!("let x = 1; // {long} {long}\n");
-    assert_eq!(long_sentences(&source), 0);
+    assert_eq!(long_sentences(&source, MOST_WORDS), 0);
 }
 
 #[test]

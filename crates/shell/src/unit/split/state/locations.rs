@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use crate::unit::cd_target::{add_folder, folder_key, others, Dir};
 use crate::unit::limits::MAX_ELSEWHERE;
-use crate::unit::split::{BodyStart, Place, Pwd};
+use crate::unit::split::{BodyStart, Pwd, SavedLocation};
 use crate::unit::walk_types::OpensFrom;
 use crate::unit::Arg;
 use crate::Shell;
@@ -22,10 +22,11 @@ pub(crate) struct Locations {
     /// is only known when it runs. It is kept as the `cd`s are read, so the
     /// folder's whole name is not read again after each one.
     pub(in crate::unit) dir_holds_code: bool,
-    /// Whether a `cd` read so far may not have moved the line: it sits in a
-    /// branch, a loop, a function body, a pipeline stage or the background,
-    /// or is the left side of `||`. Where the next `cd` starts is then not
-    /// certain.
+    /// Whether a `cd` read so far may not have moved the line.
+    ///
+    /// That is when it sits in a branch, a loop, a function body, a pipeline
+    /// stage or the background, or is the left side of `||`. Where the next
+    /// `cd` starts is then not certain.
     pub(in crate::unit) maybe_moved: bool,
     /// Whether a failed plain `cd` once left more than [`MAX_ELSEWHERE`] folders.
     ///
@@ -54,9 +55,10 @@ pub(crate) struct Locations {
     /// it may be the one the line runs. At most [`MAX_ELSEWHERE`]; past
     /// that, one folder only known when it runs.
     pub(in crate::unit) elsewhere: Vec<Dir>,
-    /// The folders the line is still in when a plain `cd` failed: one that
-    /// is not in a branch, a loop, a function body, a pipeline stage or
-    /// behind a wrapper (those are [`Locations::elsewhere`]'s).
+    /// The folders the line is still in when a plain `cd` failed.
+    ///
+    /// A plain `cd` is not in a branch, a loop, a function body or a pipeline
+    /// stage, nor behind a wrapper. Those are [`Locations::elsewhere`]'s.
     ///
     /// A `cd` to a folder that is not there prints an error. The shell
     /// (POSIX, cmd, PowerShell) then runs the next command where it was. So
@@ -64,14 +66,14 @@ pub(crate) struct Locations {
     /// as well (see [`Unit::others`]). A file written before the `cd` and
     /// run after it may be the one the line runs (see [`Unit::stayed`]).
     ///
-    /// Each is moved on by
-    /// every `cd` read since; a command on the right side of `&&` after the
-    /// `cd` runs only when it ran, so the list keeps them until it ends (see
-    /// [`Chain::stayed`]). A `cd` that only steps up (`cd ..`) goes back
-    /// through a folder the line came through and is taken as run. At most
-    /// [`MAX_ELSEWHERE`]; past that, each file written so far is judged by
-    /// its name (see `Split::written_by_name`), none are kept, and the line
-    /// is [`Locations::adrift`].
+    /// Each is moved on by every `cd` read since. A command on the right side
+    /// of `&&` after the `cd` runs only when it ran. So the list keeps them
+    /// until it ends (see [`Chain::stayed`]). A `cd` that only steps up
+    /// (`cd ..`) goes back through a folder the line came through, and is
+    /// taken as run. There are at most [`MAX_ELSEWHERE`]. Past that, each
+    /// file written so far is judged by its name (see
+    /// `Split::written_by_name`). None are kept, and the line is
+    /// [`Locations::adrift`].
     pub(in crate::unit) stayed: Vec<Dir>,
     /// The folders the last unit added to [`Locations::stayed`], when it is a
     /// plain `cd`: the right side of `&&` after it runs only when it ran.
@@ -91,7 +93,7 @@ pub(crate) struct Locations {
     /// Where the line was before each folder a wrapper started its program
     /// in (see `Split::start_in`), to put it back once that program is
     /// read.
-    pub(in crate::unit) wrapped_from: Vec<Place>,
+    pub(in crate::unit) wrapped_from: Vec<SavedLocation>,
 }
 
 impl Locations {
@@ -160,8 +162,10 @@ impl Locations {
     }
 
     /// Say the line may also be in each of `folders` (see
-    /// [`Locations::elsewhere`]), once each and not where the walk has it; more
-    /// than [`MAX_ELSEWHERE`] is one folder only known when it runs.
+    /// [`Locations::elsewhere`]).
+    ///
+    /// Each is kept once, and not where the walk has the line. More than
+    /// [`MAX_ELSEWHERE`] is one folder only known when it runs.
     pub(in crate::unit::split) fn set_elsewhere(&mut self, folders: Vec<Dir>) {
         let mut kept = self.distinct(folders);
         if kept.len() > MAX_ELSEWHERE {
@@ -247,10 +251,12 @@ impl Locations {
     }
 
     /// Where the line is now, with the other folders it may be in (see
-    /// [`Unit::others`]): where a redirect on the last command of a list
-    /// opens when that command does not move the line. The list itself may
-    /// have stopped elsewhere, or a plain `cd` before `&&` failed, but then
-    /// its last command does not run.
+    /// [`Unit::others`]).
+    ///
+    /// This is where a redirect on the last command of a list opens, when
+    /// that command does not move the line. The list itself may have stopped
+    /// elsewhere, or a plain `cd` before `&&` failed. But then its last
+    /// command does not run.
     pub(crate) fn opens_now(&self) -> OpensFrom {
         OpensFrom::start(self.dir.clone(), self.others(), !self.elsewhere.is_empty())
     }

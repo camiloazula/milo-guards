@@ -99,11 +99,11 @@ pub(crate) enum Varies {
 ///   space.
 ///
 /// It does not count inside single quotes, a `$'…'` or a comment. Nor does
-/// it count in a run of text in double quotes. Where that run starts, goes
-/// on (after the quote, an escape or a line break) or follows an expansion,
-/// it is text in every shell, and the grammar is handed none. The text is
-/// read in one pass, with a stack and no recursion. So its cost grows with
-/// its length however it nests.
+/// it count in a run of text in double quotes. That run may start, go on
+/// (after the quote, an escape or a line break) or follow an expansion. In
+/// each case it is text in every shell, and the grammar is handed none. The
+/// text is read in one pass, with a stack and no recursion. So its cost
+/// grows with its length however it nests.
 pub(crate) fn posix_varies(text: &str) -> Varies {
     if text.is_ascii() && !holds_control_blank(text) {
         return Varies::No;
@@ -120,7 +120,7 @@ enum Stop {
 }
 
 /// Where the pass stands in a word, a command and a line.
-struct Place {
+struct PassPosition {
     /// Whether a word starts here.
     word_start: bool,
     /// Whether a command's name or a prefix assignment may stand here.
@@ -135,7 +135,7 @@ struct Scan {
     /// Where the pass stands.
     i: usize,
     unknown: bool,
-    place: Place,
+    place: PassPosition,
     /// Here-documents whose bodies are still to come.
     waiting: VecDeque<Document>,
     /// The body being read: its delimiter and where the stack stood.
@@ -152,7 +152,7 @@ impl Scan {
             }],
             i: 0,
             unknown: false,
-            place: Place {
+            place: PassPosition {
                 word_start: true,
                 cmd_pos: true,
                 line_start: true,
@@ -311,8 +311,8 @@ impl Scan {
                 open(&mut self.stack, Posix::Brace);
                 self.i += 1;
             }
-            // A `$` before a blank: the grammar reads one that some
-            // library classes as a space as the end of a bare `$`,
+            // A `$` before a blank. Some library classes the blank as a
+            // space. The grammar reads such a blank as the end of a bare `$`,
             // and the next word as its name (`"$ x"` is `$x` to it).
             '$' if next.is_some_and(blank) => self.unknown = true,
             '`' => {
@@ -373,6 +373,7 @@ impl Scan {
 
     /// What a character does to the stack and the position where commands
     /// are read.
+    #[allow(clippy::too_many_lines, reason = "a table of characters, one arm each")]
     fn code_char(&mut self, c: char, context: Posix) -> Result<(), Stop> {
         let arith = self.stack.last().is_some_and(|frame| frame.arith);
         let next = self.at(self.i + 1);

@@ -22,9 +22,12 @@ pub(crate) struct FishCodes {
     /// is handed, or to read its input.
     pub commands: usize,
     pub unknown: Option<Arg>,
-    /// The files it writes its own output to: `-o` (`--debug-output`) the
-    /// debug output, `-p` (`--profile`) and `--profile-startup` the profile
-    /// of what it runs, each a file as `getopt_long` reads its value.
+    /// The files it writes its own output to, each a file as `getopt_long`
+    /// reads its value:
+    ///
+    /// - `-o` (`--debug-output`): the debug output
+    /// - `-p` (`--profile`) and `--profile-startup`: the profile of what it
+    ///   runs
     pub files: Vec<Arg>,
 }
 

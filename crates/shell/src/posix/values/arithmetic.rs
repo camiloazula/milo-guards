@@ -8,9 +8,11 @@ use crate::posix::Walker;
 use crate::{unit, variable_values, Rule};
 
 impl Walker<'_> {
-    /// `$((x))` in the body of a here-document, which the grammar reads as a
-    /// command substitution of a subshell: it is arithmetic, and is read as
-    /// arithmetic as well as the command the grammar found.
+    /// `$((x))` in the body of a here-document.
+    ///
+    /// The grammar reads it as a command substitution of a subshell. It is
+    /// arithmetic, so it is read as arithmetic as well as the command the
+    /// grammar found.
     pub(super) fn misread_arithmetic(&mut self, node: Node<'_>) {
         let text = unit::text(&node, self.source);
         let Some(inner) = text

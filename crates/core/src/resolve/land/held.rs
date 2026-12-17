@@ -38,10 +38,11 @@ impl Tree {
         self.names_lent(loc, budget, false)
     }
 
-    /// [`names_of`](Self::names_of); with `again`, for a name already lent,
-    /// without the links named below where they land themselves (`up` a
-    /// link to `..`), which would lend every name below them again, without
-    /// end.
+    /// [`names_of`](Self::names_of), with `again` for a name already lent.
+    ///
+    /// With `again` it leaves out the links named below where they land
+    /// themselves (`up`, a link to `..`). Those would lend every name below
+    /// them again, without end.
     pub(super) fn names_lent(&self, loc: &Loc, budget: &Budget, again: bool) -> Vec<Loc> {
         let mut names = Vec::new();
         let Some(mut at) = landed_root(&self.landed_roots, &loc.root) else {

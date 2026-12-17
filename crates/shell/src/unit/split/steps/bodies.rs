@@ -94,7 +94,7 @@ impl Split {
 
     /// Note that a command has been read, and end the `repeat`s it started.
     ///
-    /// The walk of the command began with `open` `repeat` bodies open.
+    /// The walk of the command began with `open` `repeat` bodies open. The
     /// `chain` is the node id of the chain of `&&`, `||` and `|` the command
     /// is in, if it is in one. Of the `repeat`s the command started:
     /// - one whose body is that command alone (`repeat 3 eval '…'`) ends here;
@@ -332,8 +332,8 @@ impl Split {
                     {
                         writes.push(Write {
                             dir: folder.clone(),
-                            also: false,
-                            valued: false,
+                            in_other_folder: false,
+                            other_folder_by_value: false,
                             ..write.clone()
                         });
                     }

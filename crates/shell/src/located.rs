@@ -47,11 +47,13 @@ pub(crate) use self::resolve::counted;
 pub use self::resolve::Covers;
 pub(crate) use self::resolve::{locate, Ident, Origin, Owned};
 use self::words::{Cut, Text};
-pub(crate) use self::words::{Here, Kind, Placed, Source, Spot, Uncompared, Worded};
+pub(crate) use self::words::{Here, Kind, LinePart, Source, Spot, Uncompared, Worded};
 
 /// Where the script or code about to be read comes from (see
-/// [`Split::launch`]): a part of one word, from where in its value it
-/// starts, or the words of arguments joined by a space.
+/// [`Split::launch`]).
+///
+/// It is a part of one word, from where in its value it starts. Or it is the
+/// words of arguments joined by a space.
 #[derive(Debug)]
 enum From {
     /// The word, and where in its value the script starts.

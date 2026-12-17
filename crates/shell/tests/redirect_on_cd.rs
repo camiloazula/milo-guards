@@ -91,7 +91,7 @@ fn many_redirects_and_substitutions_on_one_command_are_read_alike_by_each_readin
         let big = line(subs, redirects);
         assert!(big.len() <= 64 * 1024, "{}", big.len());
         let small = line(subs / 4, redirects / 4);
-        let _ = common::classify(&small, shell, &paths);
-        let _ = common::classify(&big, shell, &paths);
+        let _ = common::judge_agreeing(&small, shell, &paths);
+        let _ = common::judge_agreeing(&big, shell, &paths);
     }
 }

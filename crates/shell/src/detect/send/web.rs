@@ -217,9 +217,9 @@ fn curl_glob(value: &str) -> Vec<String> {
     names.into_iter().map(|name| name + rest).collect()
 }
 
-/// What `wget` posts from a file: `--post-file f`, `--body-file f`, each by
-/// any start of its name that no other option is, a file only known when it
-/// runs read as curl's is (see [`unknown_curl_files`]).
+/// What `wget` posts from a file: `--post-file f` and `--body-file f`, each by
+/// any start of its name that no other option is. A file only known when it
+/// runs is read as curl's is (see [`unknown_curl_files`]).
 pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     let mut files: Vec<Upload> = wget_commands(written)
         .into_iter()
@@ -257,10 +257,10 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The wgetrc commands `wget -e` (`--execute`) runs, as wget reads them: a
-/// name, whose case, `_` and `-` do not count (`post_file`, `postFile`,
-/// `post-file` are `postfile`), and its value after `=`, white space around
-/// either taken off.
+/// The wgetrc commands `wget -e` (`--execute`) runs, as wget reads them. Each
+/// is a name and its value after `=`, with white space around either taken off.
+/// The case of the name, and `_` and `-` in it, do not count (`post_file`,
+/// `postFile`, `post-file` are `postfile`).
 pub(crate) fn wget_commands(args: &[Arg]) -> Vec<(String, String)> {
     let args = &crate::programs::downloaders::expanded("wget", args);
     option_values(args, "e", &["execute"], WGET_VALUES)

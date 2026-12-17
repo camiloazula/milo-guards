@@ -22,9 +22,10 @@ fn read_listing(unit: &Unit) -> Params<'_> {
     }
 }
 
-/// Whether a PowerShell listing is `-Force` or `-Hidden` (`-ah`), or has an
-/// `-Attributes` value that may name hidden files (any it cannot read does),
-/// which hands on the hidden files and folders (`.git`) as well.
+/// Whether a PowerShell listing hands on the hidden files and folders (`.git`)
+/// as well. It does when it is `-Force` or `-Hidden` (`-ah`), or has an
+/// `-Attributes` value that may name hidden files. Any value it cannot read
+/// may.
 pub(super) fn lists_hidden(unit: &Unit) -> bool {
     if unit.shell != Shell::PowerShell
         || !matches!(unit.key().as_deref(), Some("get-childitem" | "get-item"))
@@ -211,10 +212,10 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
             patterns.extend(include.iter().copied().map(pattern(false)));
             let mut filtered = !patterns.is_empty();
             if lists_hidden(unit) {
-                // `-Include a,b` and `-Attributes Directory,Hidden` leave
-                // `b` among the positionals: it is not known to be a place,
-                // so the folder listed is a place too, and what is left of
-                // an `-Include` list is a pattern as well.
+                // `-Include a,b` and `-Attributes Directory,Hidden` leave `b`
+                // among the positionals. It is not known to be a place, so the
+                // folder listed is a place too. What is left of an `-Include`
+                // list is a pattern as well.
                 let list = !include.is_empty()
                     || params
                         .named
@@ -249,7 +250,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     let whole = unit.key()?.as_str() != "get-item";
     let mut found = found_by(
         places,
-        path::Found {
+        path::ListingShape {
             filtered,
             recurses,
             whole,
@@ -261,8 +262,11 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
 
 /// Whether the stage at `index` of `pipeline` is one PowerShell command that
 /// hands on only some of the objects it is handed, unchanged:
-/// `Where-Object`, `Sort-Object`, a `Select-Object` that only picks (see
-/// [`Between::select`]) and `Get-Unique` (see [`Checker::source_stage`]).
+///
+/// - `Where-Object`
+/// - `Sort-Object`
+/// - a `Select-Object` that only picks (see [`Between::select`])
+/// - `Get-Unique` (see [`Checker::source_stage`])
 pub(super) fn passes_on(
     split: &Split,
     stages: &HashMap<(usize, usize), Vec<usize>>,
@@ -286,7 +290,7 @@ pub(super) fn passes_on(
 }
 
 /// What a listing of `places` finds, as paths the resolver reads.
-fn found_by(places: Vec<Arg>, found: path::Found) -> Vec<Arg> {
+fn found_by(places: Vec<Arg>, found: path::ListingShape) -> Vec<Arg> {
     places
         .into_iter()
         .flat_map(|place| match place {
@@ -300,11 +304,11 @@ fn found_by(places: Vec<Arg>, found: path::Found) -> Vec<Arg> {
 }
 
 impl Checker<'_> {
-    /// The items a PowerShell item cmdlet works on: its `-Path` or
-    /// `-LiteralPath`, else its first positional argument, else what the
-    /// stage before it lists; `$_` in a `ForEach-Object` block is that too.
-    /// A listing that takes in the whole workspace hands on what is inside
-    /// it, so those are not the workspace itself.
+    /// The items a PowerShell item cmdlet works on. They are its `-Path` or
+    /// `-LiteralPath`, else its first positional argument, else what the stage
+    /// before it lists. In a `ForEach-Object` block, `$_` is that too. A
+    /// listing that takes in the whole workspace hands on what is inside it, so
+    /// those are not the workspace itself.
     pub(super) fn items(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
         let mut paths = params.values(&["path", "literalpath"]);
         if paths.is_empty() {

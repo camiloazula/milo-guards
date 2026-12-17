@@ -235,12 +235,7 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
         .filter(|count| *count <= LIMIT)?;
     // The values of `IFS` each combination is read split at: the default, then
     // each the line sets, one after the other.
-    let mut sets: Vec<Option<&str>> = vec![None];
-    for text in enclosing.iter().flat_map(|binding| &binding.ifs.texts) {
-        if !sets.contains(&Some(text.as_str())) {
-            sets.push(Some(text.as_str()));
-        }
-    }
+    let sets = ifs_values(enclosing);
     let mut set = 0;
     // The words of each copy, to leave out one that a value of `IFS` splits
     // as an earlier did.
@@ -249,31 +244,8 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
     let mut chosen = vec![0_usize; enclosing.len()];
     loop {
         let ifs = sets.get(set).copied().flatten();
-        let pairs: Vec<(&str, &str)> = enclosing
-            .iter()
-            .zip(&chosen)
-            .filter_map(|(binding, &word)| {
-                Some((binding.variable.as_str(), binding.words.get(word)?.as_str()))
-            })
-            .collect();
-        let mut changed = false;
-        let posix = unit.shell == Shell::Posix;
-        let args: Vec<Arg> = unit
-            .args
-            .iter()
-            .flat_map(|arg| {
-                substitute(arg, &pairs, posix, ifs).map_or_else(
-                    || vec![arg.clone()],
-                    |words| {
-                        changed = true;
-                        words
-                    },
-                )
-            })
-            .collect();
-        if !changed {
-            return None;
-        }
+        let pairs = chosen_pairs(enclosing, &chosen);
+        let args = substituted_args(unit, &pairs, ifs)?;
         // A value with blanks, expanded unquoted, is more words: the words
         // of the unit are no longer in step with its arguments.
         let split = args.len() != unit.args.len();
@@ -284,10 +256,10 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
         if !again {
             copies.push(Unit {
                 args,
-                lookalikes: if split {
-                    Vec::new()
+                arg_marks: if split {
+                    unit.arg_marks.with_lookalikes(Vec::new())
                 } else {
-                    unit.lookalikes.clone()
+                    unit.arg_marks.clone()
                 },
                 words: if split {
                     crate::located::Worded::default()
@@ -318,6 +290,53 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
             place += 1;
         }
     }
+}
+
+/// The values of `IFS` each combination is read split at: the default, then
+/// each the line sets, one after the other.
+fn ifs_values<'a>(enclosing: &[&'a Binding]) -> Vec<Option<&'a str>> {
+    let mut sets: Vec<Option<&str>> = vec![None];
+    for text in enclosing.iter().flat_map(|binding| &binding.ifs.texts) {
+        if !sets.contains(&Some(text.as_str())) {
+            sets.push(Some(text.as_str()));
+        }
+    }
+    sets
+}
+
+/// Each loop's variable, with the word `chosen` picks for it.
+fn chosen_pairs<'a>(enclosing: &[&'a Binding], chosen: &[usize]) -> Vec<(&'a str, &'a str)> {
+    enclosing
+        .iter()
+        .zip(chosen)
+        .filter_map(|(binding, &word)| {
+            Some((binding.variable.as_str(), binding.words.get(word)?.as_str()))
+        })
+        .collect()
+}
+
+/// The arguments of `unit` with each variable of `pairs` put in, split at
+/// `ifs`; `None` when no argument refers to one.
+fn substituted_args(unit: &Unit, pairs: &[(&str, &str)], ifs: Option<&str>) -> Option<Vec<Arg>> {
+    let mut changed = false;
+    let posix = unit.shell == Shell::Posix;
+    let args: Vec<Arg> = unit
+        .args
+        .iter()
+        .flat_map(|arg| {
+            substitute(arg, pairs, posix, ifs).map_or_else(
+                || vec![arg.clone()],
+                |words| {
+                    changed = true;
+                    words
+                },
+            )
+        })
+        .collect();
+    if !changed {
+        return None;
+    }
+    Some(args)
 }
 
 /// The most words `arg` comes to when the variables in `group` are replaced.
@@ -382,14 +401,15 @@ pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize
     bytes
 }
 
-/// `arg` with the loop variables in `pairs` replaced by their words, the
-/// rest its text; `None` when it holds none of them, or an expansion that is
-/// no variable. An expansion of another variable stays one, only known when
-/// it runs, so that the word is a template (`-T$Y/…` once `$X` is `-T`). A
-/// word with blanks in it, expanded outside quotes in a POSIX shell, is split
-/// at them into the words the shell makes of it (`posix`), so the word is more
-/// than one, or none. A word is split at the characters of `ifs`, a space, a
-/// tab and a newline for `None`.
+/// `arg` with the loop variables in `pairs` replaced by their words.
+///
+/// The rest is its text. It is `None` when it holds none of them, or an
+/// expansion that is no variable. An expansion of another variable stays
+/// one, only known when it runs. So the word is a template (`-T$Y/…` once
+/// `$X` is `-T`). In a POSIX shell (`posix`), a word with blanks in it,
+/// expanded outside quotes, is split at them. It becomes the words the shell
+/// makes of it, so the word is more than one, or none. A word is split at
+/// the characters of `ifs`. For `None` that is a space, a tab and a newline.
 pub(super) fn substitute(
     arg: &Arg,
     pairs: &[(&str, &str)],

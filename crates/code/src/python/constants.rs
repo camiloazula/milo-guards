@@ -14,15 +14,18 @@ use super::tables::{CONFIG, PATH, TAR, ZIP};
 use super::{parse, translate_newlines, Reader};
 
 impl Reader<'_> {
-    /// Note each string a name is set to anywhere in the code, for the reads of
-    /// files ([`Self::read_target`]): by an assignment, or by a loop over
-    /// strings written out, or a folder it is somewhere under (`for p in
+    /// Note each string a name is set to anywhere in the code.
+    ///
+    /// This is for the reads of files ([`Self::read_target`]). A name is set
+    /// by an assignment, or by a loop over strings written out. A loop may
+    /// also set it to a folder it is somewhere under (`for p in
     /// Path(d).glob('*')`). Every string is noted, up to a number of bytes in
-    /// all and a length for each ([`Constants`]). A name set to more, or to a
-    /// string built from one of those, is dropped. A read of it is code the
-    /// reader does not follow. A name grown in place (`k += …`) is dropped too.
-    /// Whatever else the name is set to adds none. The names the code sets to
-    /// an archive or a config parser are noted here as well.
+    /// all and a length for each ([`Constants`]). A name set to more is
+    /// dropped. So is a name set to a string built from one of those. A read
+    /// of it is code the reader does not follow. A name grown in place
+    /// (`k += …`) is dropped too. Whatever else the name is set to adds none.
+    /// The names the code sets to an archive or a config parser are noted here
+    /// as well.
     pub(super) fn collect_constants(&mut self, root: Node<'_>) {
         // Every way a name is bound other than the ones read below as a
         // string it is set to: those names are not worked out whole.
@@ -114,40 +117,7 @@ impl Reader<'_> {
                 self.note_object(value, target);
             }
             self.constants.lost = false;
-            let mut values = Vec::new();
-            let mut folder = None;
-            // Whether every value the name is set to is a string the reader
-            // gives whole (or a folder it stands for a path below).
-            let mut whole = true;
-            if !looped {
-                for parts in self.all_parts(&[value]) {
-                    whole &= parts.whole;
-                    values.extend(parts.value());
-                }
-            } else if matches!(
-                value.kind(),
-                node_kinds::LIST | node_kinds::TUPLE | node_kinds::SET
-            ) {
-                // `for f in ['a', 'b']`: each in turn.
-                let mut cursor = value.walk();
-                let items: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
-                for item in items {
-                    if item.kind() == node_kinds::COMMENT {
-                        continue;
-                    }
-                    for parts in self.all_parts(&[item]) {
-                        whole &= parts.whole;
-                        values.extend(parts.value());
-                    }
-                }
-            } else {
-                self.constants.begin();
-                folder = self.listed_under(value, 0);
-                // A folder that is one of several is not one.
-                self.constants.lost |= self.constants.pending();
-                self.constants.begin();
-                whole = folder.is_some();
-            }
+            let (values, folder, whole) = self.values_set(value, looped);
             if std::mem::take(&mut self.constants.lost) {
                 self.constants.mark(name);
                 self.constants.drop_name(name);
@@ -164,6 +134,49 @@ impl Reader<'_> {
             }
         }
         self.cache.constants_on = false;
+    }
+
+    /// The strings `value` sets a name to.
+    ///
+    /// For a loop (`for f in ['a', 'b']`) these are each in turn. It also
+    /// returns the folder it stands for a path below, and whether every one is
+    /// a string the reader gives whole.
+    fn values_set(&mut self, value: Node<'_>, looped: bool) -> (Vec<String>, Option<String>, bool) {
+        let mut values = Vec::new();
+        let mut folder = None;
+        // Whether every value the name is set to is a string the reader
+        // gives whole (or a folder it stands for a path below).
+        let mut whole = true;
+        if !looped {
+            for parts in self.all_parts(&[value]) {
+                whole &= parts.whole;
+                values.extend(parts.value());
+            }
+        } else if matches!(
+            value.kind(),
+            node_kinds::LIST | node_kinds::TUPLE | node_kinds::SET
+        ) {
+            // `for f in ['a', 'b']`: each in turn.
+            let mut cursor = value.walk();
+            let items: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
+            for item in items {
+                if item.kind() == node_kinds::COMMENT {
+                    continue;
+                }
+                for parts in self.all_parts(&[item]) {
+                    whole &= parts.whole;
+                    values.extend(parts.value());
+                }
+            }
+        } else {
+            self.constants.begin();
+            folder = self.listed_under(value, 0);
+            // A folder that is one of several is not one.
+            self.constants.lost |= self.constants.pending();
+            self.constants.begin();
+            whole = folder.is_some();
+        }
+        (values, folder, whole)
     }
 
     /// The names a binding pattern sets: `x`, `x, y`, `(x, y)`, `[x, *y]`,
@@ -204,15 +217,21 @@ impl Reader<'_> {
         }
     }
 
-    /// Every name `root` binds, and, of those, the ones that are not set to a
-    /// string the reader can work out whole (`loose`). The loose ones are an
-    /// unpacking, an `as`, a parameter, a `def`, a `class`, a `del` and a
-    /// `case` pattern. Everything the literal code that `exec` and `eval` run
-    /// binds is loose too, at any depth, since it runs in this code's names. A
-    /// name set by plain assignment, a walrus, a `for` or an augmented
-    /// assignment is left to [`Self::note_round`], which reads what it is set
-    /// to. `nested` is set for code inside `exec`: there every name is loose.
-    /// Whether the code nests too deeply to list them.
+    /// Every name `root` binds, and those of them that are `loose`.
+    ///
+    /// A loose name is not set to a string the reader can work out whole.
+    /// These are loose:
+    /// - an unpacking, an `as`, a parameter;
+    /// - a `def`, a `class`, a `del`;
+    /// - a `case` pattern;
+    /// - everything bound by the literal code that `exec` and `eval` run, at
+    ///   any depth, since it runs in this code's names.
+    ///
+    /// A name set by plain assignment, a walrus, a `for` or an augmented
+    /// assignment is left to [`Self::note_round`]. That reads what it is set
+    /// to. `nested` is set for code inside `exec`, where every name is loose.
+    /// The function also returns whether the code nests too deeply to list
+    /// them.
     pub(super) fn bindings(
         &mut self,
         root: Node<'_>,
@@ -242,84 +261,92 @@ impl Reader<'_> {
         });
         let mut deep = false;
         for node in found {
-            let mut names = Vec::new();
-            // Whether the names are read by `note_round` when they are one
-            // identifier.
-            let mut read = false;
-            match node.kind() {
-                node_kinds::ASSIGNMENT => {
-                    // `x: int` binds nothing.
-                    if node.child_by_field_name("right").is_none() {
-                        continue;
-                    }
-                    if let Some(left) = node.child_by_field_name("left") {
-                        self.pattern_names(left, &mut names);
-                        read = left.kind() == node_kinds::IDENTIFIER;
-                    }
-                    if node
-                        .child_by_field_name("right")
-                        .is_some_and(|right| right.kind() == node_kinds::LAMBDA)
-                    {
-                        self.callables.extend(names.iter().cloned());
-                    }
-                }
-                node_kinds::NAMED_EXPRESSION => {
-                    if let Some(name) = node.child_by_field_name("name") {
-                        self.pattern_names(name, &mut names);
-                        read = true;
-                    }
-                }
-                node_kinds::FOR_STATEMENT | node_kinds::FOR_IN_CLAUSE => {
-                    if let Some(left) = node.child_by_field_name("left") {
-                        self.pattern_names(left, &mut names);
-                        read = left.kind() == node_kinds::IDENTIFIER;
-                    }
-                }
-                node_kinds::AUGMENTED_ASSIGNMENT => {
-                    if let Some(left) = node.child_by_field_name("left") {
-                        self.pattern_names(left, &mut names);
-                        read = true;
-                    }
-                }
-                node_kinds::AS_PATTERN => {
-                    if let Some(alias) = node.child_by_field_name("alias") {
-                        self.pattern_names(alias, &mut names);
-                    }
-                }
-                node_kinds::PARAMETERS
-                | node_kinds::LAMBDA_PARAMETERS
-                | node_kinds::DELETE_STATEMENT => {
-                    self.pattern_names(node, &mut names);
-                }
-                node_kinds::FUNCTION_DEFINITION | node_kinds::CLASS_DEFINITION => {
-                    if let Some(name) = node.child_by_field_name("name") {
-                        self.pattern_names(name, &mut names);
-                        self.callables.extend(names.iter().cloned());
-                        if node.kind() == node_kinds::FUNCTION_DEFINITION {
-                            self.methods.extend(names.iter().cloned());
-                        }
-                    }
-                }
-                node_kinds::CASE_PATTERN => {
-                    // A capture pattern, and a name of a class in one.
-                    parse_budget::for_each_node(self.budget, node, |inner| {
-                        if inner.kind() == node_kinds::IDENTIFIER {
-                            names.push(self.text(inner).to_string());
-                        }
-                    });
-                }
-                node_kinds::CALL | node_kinds::EXEC_STATEMENT => {
-                    deep |= self.nested_bindings(node, all, loose);
-                    continue;
-                }
-                _ => {}
+            if matches!(node.kind(), node_kinds::CALL | node_kinds::EXEC_STATEMENT) {
+                deep |= self.nested_bindings(node, all, loose);
+                continue;
             }
+            let Some((names, read)) = self.names_bound(node) else {
+                continue;
+            };
             all.extend(names.iter().cloned());
             if nested || !read {
                 loose.extend(names);
             }
         }
         deep
+    }
+
+    /// The names one binding `node` sets, and whether [`Self::note_round`]
+    /// reads them when they are one identifier; `None` when it binds
+    /// nothing (`x: int`).
+    fn names_bound(&mut self, node: Node<'_>) -> Option<(Vec<String>, bool)> {
+        let mut names = Vec::new();
+        // Whether the names are read by `note_round` when they are one
+        // identifier.
+        let mut read = false;
+        match node.kind() {
+            node_kinds::ASSIGNMENT => {
+                // `x: int` binds nothing.
+                node.child_by_field_name("right")?;
+                if let Some(left) = node.child_by_field_name("left") {
+                    self.pattern_names(left, &mut names);
+                    read = left.kind() == node_kinds::IDENTIFIER;
+                }
+                if node
+                    .child_by_field_name("right")
+                    .is_some_and(|right| right.kind() == node_kinds::LAMBDA)
+                {
+                    self.callables.extend(names.iter().cloned());
+                }
+            }
+            node_kinds::NAMED_EXPRESSION => {
+                if let Some(name) = node.child_by_field_name("name") {
+                    self.pattern_names(name, &mut names);
+                    read = true;
+                }
+            }
+            node_kinds::FOR_STATEMENT | node_kinds::FOR_IN_CLAUSE => {
+                if let Some(left) = node.child_by_field_name("left") {
+                    self.pattern_names(left, &mut names);
+                    read = left.kind() == node_kinds::IDENTIFIER;
+                }
+            }
+            node_kinds::AUGMENTED_ASSIGNMENT => {
+                if let Some(left) = node.child_by_field_name("left") {
+                    self.pattern_names(left, &mut names);
+                    read = true;
+                }
+            }
+            node_kinds::AS_PATTERN => {
+                if let Some(alias) = node.child_by_field_name("alias") {
+                    self.pattern_names(alias, &mut names);
+                }
+            }
+            node_kinds::PARAMETERS
+            | node_kinds::LAMBDA_PARAMETERS
+            | node_kinds::DELETE_STATEMENT => {
+                self.pattern_names(node, &mut names);
+            }
+            node_kinds::FUNCTION_DEFINITION | node_kinds::CLASS_DEFINITION => {
+                if let Some(name) = node.child_by_field_name("name") {
+                    self.pattern_names(name, &mut names);
+                    self.callables.extend(names.iter().cloned());
+                    if node.kind() == node_kinds::FUNCTION_DEFINITION {
+                        self.methods.extend(names.iter().cloned());
+                    }
+                }
+            }
+            node_kinds::CASE_PATTERN => {
+                // A capture pattern, and a name of a class in one.
+                parse_budget::for_each_node(self.budget, node, |inner| {
+                    if inner.kind() == node_kinds::IDENTIFIER {
+                        names.push(self.text(inner).to_string());
+                    }
+                });
+            }
+            _ => {}
+        }
+        Some((names, read))
     }
 
     /// The names bound by literal code that the call (or Python 2's `exec`

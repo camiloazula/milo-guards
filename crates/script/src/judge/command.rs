@@ -138,9 +138,10 @@ impl Judge {
     }
 }
 
-/// Whether cmd reads a program's name as its own, in a command's place: a
-/// keyword (`if`, `for`, `rem`), a leading `@`, or a leading `/` or `-`,
-/// which it reads as a switch.
+/// Whether cmd reads a program's name as its own, in a command's place.
+///
+/// It does for a keyword (`if`, `for`, `rem`) and a leading `@`. It also does
+/// for a leading `/` or `-`, which it reads as a switch.
 pub(super) fn cmd_reads_as_its_own(name: &str) -> bool {
     name.starts_with(['@', '/', '-'])
         || ["if", "for", "rem"]

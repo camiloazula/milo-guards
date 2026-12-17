@@ -221,9 +221,9 @@ const LONG_UNREAD: &[&str] = &[
     "slotreplace",
 ];
 
-/// The options that put more than one value, or values from several sources
-/// in step, into one job: a job's numbered replacement string (`{2}`) then
-/// names a value the guard does not pair.
+/// The options that put more than one value, or values from several sources in
+/// step, into one job. A job's numbered replacement string (`{2}`) then names a
+/// value the guard does not pair.
 const LONG_GROUPING: [&str; 7] = [
     "max-args",
     "max-replace-args",
@@ -412,11 +412,13 @@ fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<Value>]) -> Opti
 }
 
 /// What the program `name`, given `args`, reads from its input when it is
-/// handed one: a shell (or `powershell`) reads commands and an interpreter
-/// code, when it is read as reading its input or cannot be read. A word
-/// that may be any (`None`) is read both as `-`, the word that has a shell
-/// or an interpreter read its input where it stands, and as a word only
-/// known when it runs.
+/// handed one.
+///
+/// A shell (or `powershell`) reads commands, and an interpreter reads code.
+/// That holds when it is read as reading its input, or cannot be read. A word
+/// that may be any (`None`) is read two ways. One is `-`, the word that has a
+/// shell or an interpreter read its input where it stands. The other is a word
+/// only known when it runs.
 fn reads_input(name: &str, args: &[Option<&str>]) -> Option<Reads> {
     let key = unit::key(name, Shell::Posix);
     let shell_reads = is_shell(&key);
@@ -518,11 +520,11 @@ fn run(command: &[Arg], options: &Options, sources: &[Vec<Value>], grouping: boo
             Source::NONE,
         ))
     };
-    // The command's words as its shell gets them: with `-q` each word kept
-    // whole, its values put in before it is quoted; otherwise joined with
-    // spaces, so a word with a space in it splits. The guard also reads such
-    // a word after the program kept whole, as `-q` would (`parallel sh -c
-    // 'rm -rf {}'`), and the riskier reading counts. A program word kept
+    // The command's words as its shell gets them. With `-q` each word is kept
+    // whole, its values put in before it is quoted. Otherwise the words are
+    // joined with spaces, so a word with a space in it splits. The guard also
+    // reads such a word after the program kept whole, as `-q` would (`parallel
+    // sh -c 'rm -rf {}'`). The riskier reading counts. A program word kept
     // whole names no program, so it is read split in both.
     let readings = if options.quote {
         script(&words, 0).map(|kept| (kept, None))
@@ -625,14 +627,20 @@ fn jobs(sources: &[Vec<Value>]) -> Option<Vec<Job<'_>>> {
     Some(jobs)
 }
 
-/// The line one job runs: the command's `words` with each replacement
-/// string replaced by its values, quoted, or the values after them when
-/// there is none. Each word from the one at `quote` on (every word with
-/// `-q`) is one word of the line, its text quoted around the values; a word
-/// before it is text the shell reads as it is. A value only known when it runs stands as `"$1"`, which the
-/// shell's grammar reads as one. Why not, for a `{= … =}` expression, which
-/// is Perl, for a numbered string when `grouping` pairs values the guard
-/// does not, and for a line longer than `budget`.
+/// The line one job runs.
+///
+/// It is the command's `words` with each replacement string replaced by its
+/// values, quoted. When there is none, the values come after the words. Each
+/// word from the one at `quote` on (every word with `-q`) is one word of the
+/// line, its text quoted around the values. A word before it is text the shell
+/// reads as it is. A value only known when it runs stands as `"$1"`, which the
+/// shell's grammar reads as one.
+///
+/// Why not, in these cases:
+///
+/// - a `{= … =}` expression, which is Perl
+/// - a numbered string when `grouping` pairs values the guard does not
+/// - a line longer than `budget`
 fn fill(
     words: &[&str],
     quote: usize,
@@ -802,9 +810,10 @@ fn dirname(value: &str) -> String {
     }
 }
 
-/// The options before the command, read as `parallel` reads them: bundled
-/// short letters, long options also by an unambiguous start of their name.
-/// `None` for one that changes how jobs are built, or that it does not know.
+/// The options before the command, read as `parallel` reads them. Short letters
+/// may be bundled, and a long option may be given by an unambiguous start of
+/// its name. It is `None` for an option that changes how jobs are built, or
+/// that it does not know.
 fn read_options(args: &[Arg]) -> Option<Options> {
     let mut options = Options {
         start: args.len(),
@@ -827,79 +836,14 @@ fn read_options(args: &[Arg]) -> Option<Options> {
             break;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            let name = long_name(name)?;
-            if LONG_UNREAD.contains(&name) {
-                return None;
-            }
-            options.grouping |= LONG_GROUPING.contains(&name);
-            options.quote |= name == "quote";
-            // As `--semaphore` does, these start semaphore mode, and so does
-            // `--fg` without `--tmux`.
-            options.semaphore |= SEMAPHORE.contains(&name);
+            let name = read_long_option(&mut options, args, &mut at, long)?;
             fg |= name == "fg";
             tmux |= name == "tmux";
-            options.files += usize::from(name == "arg-file");
-            // `--replace` alone is `{}`; its own string only follows `=`.
-            if name == "replace" {
-                options.replace = replacement(value.unwrap_or("{}"))?;
-            }
-            if value.is_none() && LONG_VALUES.contains(&name) {
-                at += 1;
-                args.get(at)?;
-            }
-            if name == "trim" {
-                let sides = value.map_or_else(|| args.get(at)?.known(), Some)?;
-                if !sides.chars().all(|side| "nlr".contains(side)) {
-                    return None;
-                }
-                options.trim = sides.to_string();
-            }
             at += 1;
             continue;
         }
         if text.len() > 1 && text.starts_with('-') {
-            let bundle = &text[1..];
-            for (index, letter) in bundle.char_indices() {
-                let rest = &bundle[index + letter.len_utf8()..];
-                if SHORT_VALUES.contains(letter) {
-                    let value = if rest.is_empty() {
-                        at += 1;
-                        args.get(at)?.clone()
-                    } else {
-                        Arg::Known(rest.to_string())
-                    };
-                    match letter {
-                        'I' => options.replace = replacement(value.known()?)?,
-                        'a' => options.files += 1,
-                        'n' | 'N' | 'L' => options.grouping = true,
-                        _ => {}
-                    }
-                    break;
-                }
-                if !SHORT_FLAGS.contains(letter) {
-                    return None;
-                }
-                match letter {
-                    'q' => options.quote = true,
-                    'X' | 'm' => options.grouping = true,
-                    // `-l` and `-i` take what follows them in the bundle.
-                    'l' => {
-                        options.grouping = true;
-                        break;
-                    }
-                    'i' => {
-                        if !rest.is_empty() {
-                            options.replace = replacement(rest)?;
-                        }
-                        break;
-                    }
-                    'e' => break,
-                    _ => {}
-                }
-            }
+            read_short_bundle(&mut options, args, &mut at, &text[1..])?;
             at += 1;
             continue;
         }
@@ -908,6 +852,96 @@ fn read_options(args: &[Arg]) -> Option<Options> {
     }
     options.semaphore |= fg && !tmux;
     Some(options)
+}
+
+/// Read the long option `long` (its text after `--`) at `at` into
+/// `options`, moving `at` past a value it takes as the next word. Gives the
+/// option's full name, or `None` for one `read_options` refuses.
+fn read_long_option(
+    options: &mut Options,
+    args: &[Arg],
+    at: &mut usize,
+    long: &str,
+) -> Option<&'static str> {
+    let (name, value) = long
+        .split_once('=')
+        .map_or((long, None), |(name, value)| (name, Some(value)));
+    let name = long_name(name)?;
+    if LONG_UNREAD.contains(&name) {
+        return None;
+    }
+    options.grouping |= LONG_GROUPING.contains(&name);
+    options.quote |= name == "quote";
+    // As `--semaphore` does, these start semaphore mode, and so does
+    // `--fg` without `--tmux`.
+    options.semaphore |= SEMAPHORE.contains(&name);
+    options.files += usize::from(name == "arg-file");
+    // `--replace` alone is `{}`; its own string only follows `=`.
+    if name == "replace" {
+        options.replace = replacement(value.unwrap_or("{}"))?;
+    }
+    if value.is_none() && LONG_VALUES.contains(&name) {
+        *at += 1;
+        args.get(*at)?;
+    }
+    if name == "trim" {
+        let sides = value.map_or_else(|| args.get(*at)?.known(), Some)?;
+        if !sides.chars().all(|side| "nlr".contains(side)) {
+            return None;
+        }
+        options.trim = sides.to_string();
+    }
+    Some(name)
+}
+
+/// Read the bundle of short letters `bundle` (its text after `-`) at `at` into
+/// `options`. Move `at` past a value a letter takes as the next word. `None`
+/// for a letter `read_options` refuses.
+fn read_short_bundle(
+    options: &mut Options,
+    args: &[Arg],
+    at: &mut usize,
+    bundle: &str,
+) -> Option<()> {
+    for (index, letter) in bundle.char_indices() {
+        let rest = &bundle[index + letter.len_utf8()..];
+        if SHORT_VALUES.contains(letter) {
+            let value = if rest.is_empty() {
+                *at += 1;
+                args.get(*at)?.clone()
+            } else {
+                Arg::Known(rest.to_string())
+            };
+            match letter {
+                'I' => options.replace = replacement(value.known()?)?,
+                'a' => options.files += 1,
+                'n' | 'N' | 'L' => options.grouping = true,
+                _ => {}
+            }
+            break;
+        }
+        if !SHORT_FLAGS.contains(letter) {
+            return None;
+        }
+        match letter {
+            'q' => options.quote = true,
+            'X' | 'm' => options.grouping = true,
+            // `-l` and `-i` take what follows them in the bundle.
+            'l' => {
+                options.grouping = true;
+                break;
+            }
+            'i' => {
+                if !rest.is_empty() {
+                    options.replace = replacement(rest)?;
+                }
+                break;
+            }
+            'e' => break,
+            _ => {}
+        }
+    }
+    Some(())
 }
 
 /// The long option `name` stands for: its own name, or the one it is an
@@ -933,9 +967,9 @@ fn long_name(name: &str) -> Option<&'static str> {
     }
 }
 
-/// A replacement string an option names. `None` for an empty one, which
-/// would stand everywhere, and for one longer than [`MAX_REPLACE`], which
-/// would be looked for at every byte of the command.
+/// A replacement string an option names. `None` for an empty one, which would
+/// stand everywhere. It is also `None` for one longer than [`MAX_REPLACE`],
+/// which would be looked for at every byte of the command.
 fn replacement(text: &str) -> Option<String> {
     (!text.is_empty() && text.len() <= MAX_REPLACE).then(|| text.to_string())
 }

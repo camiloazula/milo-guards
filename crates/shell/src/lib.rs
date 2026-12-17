@@ -185,8 +185,8 @@ pub enum Rule {
     /// a disk, and what the kernel serves, is found too. Not the
     /// repository's history, not a shell startup file, and not a file named
     /// only when the line runs.
-    /// `effect` still calls such a line reads-only, as it does for
-    /// [`Elevated`](Rule::Elevated): the line only reads.
+    /// The function `effect` still calls such a line reads-only, as it does
+    /// for [`Elevated`](Rule::Elevated): the line only reads.
     ReadSecret,
     /// Runs as root or administrator.
     Elevated,
@@ -290,9 +290,10 @@ enum Purpose {
     Effect,
 }
 
-/// A line read once: split into units and judged by the rules. [`judge`],
-/// [`effect`] and [`explain`] each take their answer from it, so they cannot
-/// disagree about what the units are or what they found.
+/// A line read once: split into units and judged by the rules.
+///
+/// Each of [`judge`], [`effect`] and [`explain`] takes its answer from it. So
+/// they cannot disagree about what the units are or what they found.
 struct Reading {
     split: unit::Split,
     judged: detect::Judged,
@@ -302,12 +303,12 @@ struct Reading {
     /// That is with a link, a drive mount or a Windows home named
     /// (`Paths::also_judged_on`). `judged` keeps every finding of each. So
     /// naming what only the disk can say never makes an answer less serious.
-    spelled: Option<Spelled>,
+    other_paths: Option<OtherPathsJudged>,
 }
 
 /// A line judged on the paths as given and on each other set, each on its
 /// own.
-struct Spelled {
+struct OtherPathsJudged {
     /// The findings on the paths as given, before the others joined them.
     own: Vec<Finding>,
     /// The resolver of each other set, and its findings.
@@ -315,9 +316,11 @@ struct Spelled {
 }
 
 impl Reading {
-    /// What the line does: with other sets of the paths too, the most
-    /// cautious of what each judging says on its own and of what they say
-    /// together, so that one never hides another's `Unknown`.
+    /// What the line does.
+    ///
+    /// The line is also judged with the other sets of paths. The answer is
+    /// the most cautious of all of them, each alone and all together. So one
+    /// never hides another's `Unknown`.
     fn effect(&self) -> Effect {
         // A `start` read as cmd's because the caller names the mount is, to
         // the line without it, a program the guard does not know.
@@ -325,7 +328,7 @@ impl Reading {
             return Effect::Unknown;
         }
         let merged = effect::of(&self.split, &self.judged.found, &self.resolver);
-        let Some(spelled) = &self.spelled else {
+        let Some(spelled) = &self.other_paths else {
             return merged;
         };
         std::iter::once(effect::of(&self.split, &spelled.own, &self.resolver))
@@ -365,7 +368,7 @@ impl Reading {
         }
         let mut judged = detect::findings(&split, &resolver);
         let others = paths.also_judged_on();
-        let spelled = (!others.is_empty()).then(|| {
+        let other_paths = (!others.is_empty()).then(|| {
             let own = judged.found.clone();
             let others = others
                 .iter()
@@ -381,13 +384,13 @@ impl Reading {
                     (resolver, each)
                 })
                 .collect();
-            Spelled { own, others }
+            OtherPathsJudged { own, others }
         });
         Self {
             split,
             judged,
             resolver,
-            spelled,
+            other_paths,
         }
     }
 }
@@ -440,11 +443,11 @@ pub struct Located {
 /// Judge `command` as [`judge`] does, and say where in it each finding
 /// is: the byte range of the line, as given, that the finding is about.
 ///
-/// It gives [`judge`]'s findings, in the same order, from the same
-/// reading of the line. [`judge`] is this without the ranges, and a test
-/// holds the two equal for every case the guard is tested with. A caller
-/// that only wants the answer calls [`judge`], which keeps nothing the
-/// ranges need.
+/// It gives the findings of [`judge`], in the same order, from the same
+/// reading of the line. The function [`judge`] is this without the ranges. A
+/// test holds the two equal for every case the guard is tested with. A
+/// caller that only wants the answer calls [`judge`], which keeps nothing
+/// the ranges need.
 ///
 /// A range covers one of three things:
 ///

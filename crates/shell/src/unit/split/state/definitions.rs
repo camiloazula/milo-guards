@@ -26,8 +26,8 @@ pub(crate) struct Definitions {
     /// For each name an `alias` defines, the last command of each value, by its unit.
     ///
     /// A use of the name with words of its own runs that command with them
-    /// after its own words. `None` once the name is defined more times than
-    /// [`MAX_BODIES`] (see [`Split::alias_command`]).
+    /// after its own words. It is `None` once the name is defined more times
+    /// than [`MAX_BODIES`] (see [`Split::alias_command`]).
     pub(in crate::unit) alias_commands: HashMap<String, Option<Vec<usize>>>,
     /// How many words the uses of aliases have taken from the aliases'
     /// commands so far (see [`MAX_ALIAS_WORDS`]).
@@ -60,11 +60,12 @@ pub(crate) struct Definitions {
 }
 
 impl Definitions {
-    /// Note that `units` are the body of the function or alias `name`: a
-    /// call may run any body of its name the line defines. Past
-    /// [`MAX_BODIES`] for one name, the two first are kept as one range from
-    /// the start of the first to the end of the second, which holds both
-    /// and whatever the line runs between them.
+    /// Note that `units` are the body of the function or alias `name`.
+    ///
+    /// A call may run any body of its name the line defines. Past
+    /// [`MAX_BODIES`] for one name, the first two are kept as one range. It
+    /// runs from the start of the first to the end of the second. So it holds
+    /// both, and whatever the line runs between them.
     pub(crate) fn body(&mut self, name: &str, units: Range<usize>) {
         if units.is_empty() {
             return;

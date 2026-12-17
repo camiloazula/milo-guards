@@ -239,9 +239,11 @@ impl Mounts {
             .map(|(_, node)| *node)
     }
 
-    /// What a name is looked up by on `root`: itself where names compare
-    /// with case, and folded where they do not (a drive or a share, and a
-    /// Mac): by the widest fold, in either canonical spelling.
+    /// What a name is looked up by on `root`.
+    ///
+    /// It is the name itself where names compare with case. Where they do
+    /// not, it is folded by the widest fold, in either canonical spelling.
+    /// Names do not compare with case on a drive, a share and a Mac.
     fn key(&self, name: &str, root: &Root) -> String {
         if !self.mac && matches!(root, Root::Unix) {
             return name.to_string();
@@ -252,9 +254,11 @@ impl Mounts {
         canonical::decomposed(name).into_iter().map(fold).collect()
     }
 
-    /// The node below `node` that `name` is, on `root`: by its key, and on
-    /// Windows by its 8.3 short name too (`PROGRA~1` for `Program Files`),
-    /// each name below counted against the budget.
+    /// The node below `node` that `name` is, on `root`.
+    ///
+    /// It is found by its key, and on Windows by its 8.3 short name too
+    /// (`PROGRA~1` for `Program Files`). Each name below is counted against
+    /// the budget.
     fn child(&self, node: usize, name: &str, root: &Root, budget: &Budget) -> Option<usize> {
         if let Some(&child) = self.nodes[node].children.get(&self.key(name, root)) {
             return Some(child);
@@ -286,9 +290,9 @@ impl Mounts {
     ///
     /// Under a mount, a folder of one letter is that drive. `mapping` says
     /// where a POSIX path is read, that is which root `/` is on. A `..` above
-    /// the drive's root is the mount's folder again. `entered` says the walk
-    /// starts on a drive read through that folder, as a relative path in Git
-    /// Bash does. `None` past the budget.
+    /// the drive's root is the mount's folder again. The flag `entered` says
+    /// the walk starts on a drive read through that folder. A relative path in
+    /// Git Bash does that. The answer is `None` past the budget.
     pub(super) fn land(
         &self,
         raw: Loc,
@@ -306,7 +310,7 @@ impl Mounts {
     ///
     /// One mount's folder may be below another's (`/mnt` and `/mnt/c`). Then
     /// a folder of one letter in the first is both its drive and the way to
-    /// the second, so each is read. `None` among them is a walk past the
+    /// the second, so each is read. A `None` among them is a walk past the
     /// budget.
     pub(super) fn lands(
         &self,

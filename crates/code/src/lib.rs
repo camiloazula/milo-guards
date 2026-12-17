@@ -124,8 +124,10 @@ pub enum Act {
     /// copy): judged as `cat PATH` is, so a key it names is a read of one.
     Read(Arg),
     /// Reads a folder and everything under it (`TarFile.add`, the folder
-    /// `shutil.make_archive` packs): judged as `grep -r` is, so a folder that
-    /// holds a key, or the home directory, is a read of one.
+    /// `shutil.make_archive` packs).
+    ///
+    /// It is judged as `grep -r` is. So a folder that holds a key, or the home
+    /// directory, is a read of one.
     ReadTree(Arg),
     /// A path handed to a call the reader does not know. The call may read it,
     /// write it or delete it, so the caller cannot take the code for
@@ -158,9 +160,10 @@ pub enum Act {
     /// The process moves to another directory: the paths after it are read
     /// from there.
     Chdir(Arg),
-    /// What a call that starts a program does, run from the directory its
-    /// `cwd` option names: judged as if the code had moved there first, and
-    /// back where it was after.
+    /// What a call that starts a program does, run from the folder its `cwd`
+    /// option names.
+    ///
+    /// It is judged as if the code had moved there first, and back after.
     In(Arg, Vec<Act>),
     /// A command line a shell runs: `os.system`, `child_process.exec`.
     Script(Arg),
@@ -182,8 +185,10 @@ pub enum Act {
     /// is given the variable.
     Environment,
     /// What a call that starts a program does, given an environment the code
-    /// sets: it may hold a variable that loads code (`PYTHONPATH`,
-    /// `NODE_OPTIONS`), so the caller cannot take the program for the one it
+    /// sets.
+    ///
+    /// The environment may hold a variable that loads code (`PYTHONPATH`,
+    /// `NODE_OPTIONS`). So the caller cannot take the program for the one it
     /// reads.
     Started(Vec<Act>),
 }
@@ -288,10 +293,10 @@ impl Budget {
 /// JavaScript is read with a hashbang line ended where the language ends it.
 ///
 /// Code that does not parse is not read through its error: [`read`] gives an
-/// [`Act::Unread`] alone. A caller that tells such code from code it parses
-/// but does not follow asks this. Code whose parse is stopped, past the work
-/// the grammar may do for it, is not said to parse either: it is code not
-/// read. [`Budget`] and the crate's design page say what that work is.
+/// [`Act::Unread`] alone. A caller asks this to tell such code from code that
+/// parses but is not followed. Code whose parse is stopped, past the work the
+/// grammar may do for it, is not said to parse either. It is code not read.
+/// [`Budget`] and the crate's design page say what that work is.
 #[must_use]
 pub fn parses(language: Language, code: &str) -> bool {
     parses_counted(language, code).0
@@ -389,9 +394,10 @@ pub(crate) fn gives_shell_a_list_counted(
 /// Whether the code is read whole (see [`understand`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Understanding {
-    /// Something in the code is outside the allow-list: it does not parse,
-    /// holds no statement, or has a function, a loop, a call or an import the
-    /// reader has no row for.
+    /// Something in the code is outside the allow-list.
+    ///
+    /// The code does not parse, holds no statement, or has a function, a loop,
+    /// a call or an import the reader has no row for.
     NotUnderstood,
     /// The code is a few plain statements that compute, and its only acts are
     /// the ones [`read`] gives.

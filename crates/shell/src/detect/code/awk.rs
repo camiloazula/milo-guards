@@ -397,13 +397,14 @@ enum Directive {
     Load,
 }
 
-/// The directives in awk code, read as gawk's lexer reads them: `@` is a
-/// token of its own, and the word after it, past spaces, tabs, carriage
+/// The directives in awk code, read as gawk's lexer reads them.
+///
+/// `@` is a token of its own. The word after it, past spaces, tabs, carriage
 /// returns and backslash-newlines, is a directive when it is `include` or
 /// `load`. Only a word made of ASCII letters, digits and `_` is a name, so
-/// `@loader` is no directive. An `@include` whose name is not a plain
-/// string is a library the guard does not read. A directive is found in a
-/// string or regex too, where gawk reads none: risky, not safe.
+/// `@loader` is no directive. An `@include` whose name is not a plain string is
+/// a library the guard does not read. A directive is found in a string or regex
+/// too, where gawk reads none: risky, not safe.
 fn directives(code: &str) -> Vec<Directive> {
     code.split('@')
         .skip(1)
@@ -454,9 +455,12 @@ fn assigns(text: &str) -> bool {
     })
 }
 
-/// Whether awk code runs a command or writes a file: `system`, a single
-/// `|` (`"cmd" | getline`, `print | "sh"`; `||` is a logical or), or `>`
-/// into a quoted file other than `/dev/stdout` or `/dev/stderr`.
+/// Whether awk code runs a command or writes a file:
+///
+/// - `system`
+/// - a single `|` (`"cmd" | getline`, `print | "sh"`), where `||` is a logical
+///   or
+/// - `>` into a quoted file other than `/dev/stdout` or `/dev/stderr`
 fn awk_runs_commands(code: &str) -> bool {
     if code.contains("system") {
         return true;

@@ -128,25 +128,28 @@ impl Checker<'_> {
         }
     }
 
-    /// The file of config the line points git at, or the folder it looks
-    /// for one in, is config the guard does not read, which can run a
-    /// command as `-c` can (`core.fsmonitor`, `core.pager`, an alias,
-    /// `core.hooksPath`). A relative path is never the workspace's: git
-    /// moves to the repository `-C`, `--git-dir`, `GIT_DIR` or an operand
-    /// names (`git-upload-pack /tmp/x`, `git fetch /tmp/x`), or to the top
-    /// folder of the work tree, and reads it from there.
+    /// The config file the line points git at, or the folder git looks in for
+    /// one, is config the guard does not read. Such config can run a command as
+    /// `-c` can (`core.fsmonitor`, `core.pager`, an alias, `core.hooksPath`).
+    ///
+    /// A relative path is never the workspace's. Git moves to the repository
+    /// `-C`, `--git-dir`, `GIT_DIR` or an operand names (`git-upload-pack
+    /// /tmp/x`, `git fetch /tmp/x`). Or it moves to the top folder of the work
+    /// tree. It reads the path from there.
     pub(super) fn git_config_files(&mut self, unit: &Unit) {
         if let Some(file) = self.settings_from_variable("git", unit, unit.shell) {
             self.add(Rule::Unknown, GIT_CONFIG_FILE, Some(&file));
         }
     }
 
-    /// The files `git -c include.path=…` (`includeIf.<condition>.path`, in any
-    /// case, also given through the environment) reads config from: git reads
-    /// a file outside the workspace as it reads its own config, which can
-    /// run a command (`core.fsmonitor`, `core.pager`, an alias). A relative
-    /// path is no place the line shows, as for the files of config the line
-    /// points git at (see [`Self::git_config_files`]).
+    /// The files `git -c include.path=…` reads config from. The same holds for
+    /// `includeIf.<condition>.path`, in any case, and for both given through
+    /// the environment.
+    ///
+    /// Git reads a file outside the workspace as it reads its own config, which
+    /// can run a command (`core.fsmonitor`, `core.pager`, an alias). A relative
+    /// path is no place the line shows, as for the config files the line points
+    /// git at (see [`Self::git_config_files`]).
     pub(super) fn git_config_includes(&mut self, unit: &Unit, configs: &[&str]) {
         let outside = configs.iter().any(|config| {
             let Some((key, file)) = config.split_once('=') else {
@@ -277,8 +280,8 @@ pub(super) fn config_set(rest: &[Arg], shell: Shell) -> Option<(Rule, &'static s
     (may_split(value, shell) || !harmless_key(&lower)).then_some(UNREAD)
 }
 
-/// The config the line gives git through the variables it reads as its own
-/// `-c` (see [`crate::unit::git_config_variable`]), each variable read as
+/// The config the line gives git through the variables git reads as its own
+/// `-c` (see [`crate::unit::git_config_variable`]). Each variable is read as
 /// every value the line may have given it where git runs.
 pub(super) struct Environment {
     /// The `key=value` settings, as `-c` takes them: one for each value a
@@ -331,6 +334,26 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
         unread: None,
     };
     // One walk of the line's values, as every variable is read from it.
+    let held = held_config_values(unit);
+    let past = held.iter().find(|(_, held)| held.past);
+    if let Some((name, _)) = past {
+        note_unread(&mut found, &Arg::Unknown((*name).to_string()));
+    }
+    let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
+    for value in values(GIT_CONFIG_PARAMETERS).unwrap_or_default() {
+        match value.known().and_then(parameters) {
+            Some(configs) => found.configs.extend(configs),
+            None => note_unread(&mut found, value),
+        }
+    }
+    let indices = config_pair_indices(&held, &mut found);
+    add_config_pairs(&held, indices, &mut found);
+    found
+}
+
+/// The values the line may have given each variable git takes config
+/// from, by its name.
+fn held_config_values(unit: &Unit) -> BTreeMap<&str, Held<'_>> {
     let mut held: BTreeMap<&str, Held<'_>> = BTreeMap::new();
     for (name, value, sure) in unit.argument_variables.git_config_newest_sure_first() {
         let held = held.entry(name.as_str()).or_default();
@@ -346,29 +369,29 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
         }
         held.sure = sure;
     }
-    let unread = |found: &mut Environment, arg: &Arg| {
-        if found.unread.is_none() {
-            found.unread = Some(arg.clone());
-        }
-    };
-    let past = held.iter().find(|(_, held)| held.past);
-    if let Some((name, _)) = past {
-        unread(&mut found, &Arg::Unknown((*name).to_string()));
+    held
+}
+
+/// Note `arg` as the config the line gives that is not read, unless one
+/// is noted already.
+fn note_unread(found: &mut Environment, arg: &Arg) {
+    if found.unread.is_none() {
+        found.unread = Some(arg.clone());
     }
+}
+
+/// The indices of the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs
+/// to read: those below `GIT_CONFIG_COUNT`, or every pair the line sets when
+/// it sets no count.
+fn config_pair_indices(held: &BTreeMap<&str, Held<'_>>, found: &mut Environment) -> Vec<usize> {
     let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
-    for value in values(GIT_CONFIG_PARAMETERS).unwrap_or_default() {
-        match value.known().and_then(parameters) {
-            Some(configs) => found.configs.extend(configs),
-            None => unread(&mut found, value),
-        }
-    }
     let mut indices: Vec<usize> = Vec::new();
     if let Some(counts) = values(GIT_CONFIG_COUNT) {
         let mut most = 0;
         for count in counts {
             match count.known().and_then(pair_count) {
                 Some(count) if count <= MOST_PAIRS => most = most.max(count),
-                _ => unread(&mut found, count),
+                _ => note_unread(found, count),
             }
         }
         indices.extend(0..most);
@@ -385,12 +408,20 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
         indices.dedup();
         if indices.len() > MOST_PAIRS {
             let named = Arg::Unknown(GIT_CONFIG_COUNT.to_string());
-            unread(&mut found, &named);
+            note_unread(found, &named);
             indices.clear();
         }
     }
-    // Each key may go with each value; none the line gives is the key or
-    // value the environment holds.
+    indices
+}
+
+/// Add the config of each key and value pair at `indices`, at most
+/// [`MOST_PAIRS`] pairs.
+///
+/// Each key may go with each value; none the line gives is the key or value
+/// the environment holds.
+fn add_config_pairs(held: &BTreeMap<&str, Held<'_>>, indices: Vec<usize>, found: &mut Environment) {
+    let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
     let alternatives = |name: &str| -> Vec<Option<&Arg>> {
         values(name).map_or_else(
             || vec![None],
@@ -406,13 +437,13 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
             for &value in &values {
                 if pairs == MOST_PAIRS {
                     let named = Arg::Unknown(GIT_CONFIG_COUNT.to_string());
-                    unread(&mut found, &named);
+                    note_unread(found, &named);
                     break 'indices;
                 }
                 pairs += 1;
                 let Some(written) = key.and_then(Arg::known) else {
                     let named = Arg::Unknown(key_name.clone());
-                    unread(&mut found, key.or(value).unwrap_or(&named));
+                    note_unread(found, key.or(value).unwrap_or(&named));
                     continue;
                 };
                 match value.and_then(Arg::known) {
@@ -420,20 +451,19 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
                     None if harmless_key(&written.trim().to_ascii_lowercase()) => {}
                     None => {
                         let named = Arg::Unknown(value_name.clone());
-                        unread(&mut found, value.unwrap_or(&named));
+                        note_unread(found, value.unwrap_or(&named));
                     }
                 }
             }
         }
     }
-    found
 }
 
 /// What the line gives `GIT_TEMPLATE_DIR` where git runs.
 struct TemplateVariable<'a> {
-    /// Each value the line may have given it, the newest first, back to the
-    /// newest the line surely gives (a value in a branch, a subshell, after
-    /// `||`, or a command's own, does not hide the one before it).
+    /// Each value the line may have given it, the newest first. It goes back to
+    /// the newest value the line surely gives. A value in a branch, a subshell,
+    /// after `||`, or a command's own, does not hide the one before it.
     pub(super) values: Vec<&'a Arg>,
     /// Whether no value is sure, so the variable may be unset.
     unset: bool,
@@ -441,9 +471,9 @@ struct TemplateVariable<'a> {
     past: bool,
 }
 
-/// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init`
-/// of `unit`, as `GIT_SSH_COMMAND`'s are read: every one the line may have
-/// given, and one that surely follows hides those before it. At most
+/// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init` of
+/// `unit`. They are read as `GIT_SSH_COMMAND`'s are: every one the line may
+/// have given, and one that surely follows hides those before it. At most
 /// [`MOST_PAIRS`] are read.
 fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
     let mut found = TemplateVariable {
@@ -471,9 +501,10 @@ fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
     found
 }
 
-/// The value of the last `--template` (any prefix of it, `--templ=`) a `git
-/// clone` or `git init` is given, with the word that gives it: joined with
-/// `=`, or the word after. An empty value is no template.
+/// The value of the last `--template` a `git clone` or `git init` is given,
+/// with the word that gives it. Any prefix of the option counts (`--templ=`).
+/// The value is joined with `=`, or is the word after. An empty value is no
+/// template.
 fn template_option(args: &[Arg]) -> Option<(Arg, Option<&Arg>)> {
     let mut found = None;
     let mut words = args.iter();

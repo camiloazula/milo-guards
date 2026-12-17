@@ -71,23 +71,23 @@ impl Hash for ReadPath {
 ///
 /// Empty parts and `.` are no parts, as `Path` reads them.
 #[derive(Debug, Clone)]
-struct Spelled(PathBuf);
+struct PartsPath(PathBuf);
 
-impl PartialEq for Spelled {
+impl PartialEq for PartsPath {
     fn eq(&self, other: &Self) -> bool {
         compare(&self.0, &other.0) == Ordering::Equal
     }
 }
 
-impl Eq for Spelled {}
+impl Eq for PartsPath {}
 
-impl PartialOrd for Spelled {
+impl PartialOrd for PartsPath {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-impl Ord for Spelled {
+impl Ord for PartsPath {
     fn cmp(&self, other: &Self) -> Ordering {
         compare(&self.0, &other.0)
     }
@@ -100,7 +100,7 @@ fn windows_spelled(text: &str) -> bool {
     matches!(bytes, [letter, b':', ..] if letter.is_ascii_alphabetic()) || text.starts_with('\\')
 }
 
-/// The parts of `text`, split as [`Spelled`] says, after whether it is a
+/// The parts of `text`, split as [`PartsPath`] says, after whether it is a
 /// Windows path.
 fn parts(text: &str) -> (bool, impl Iterator<Item = &str>) {
     let windows = windows_spelled(text);
@@ -111,7 +111,7 @@ fn parts(text: &str) -> (bool, impl Iterator<Item = &str>) {
     (windows, parts)
 }
 
-/// The order of two paths by their parts (see [`Spelled`]): a POSIX path
+/// The order of two paths by their parts (see [`PartsPath`]): a POSIX path
 /// before a Windows one, then part by part.
 fn compare(a: &Path, b: &Path) -> Ordering {
     let (a, b) = (a.to_string_lossy(), b.to_string_lossy());
@@ -133,8 +133,8 @@ fn hash_parts<H: Hasher>(path: &Path, state: &mut H) {
 /// How a program reads a [`ReadPath`], which says what a caller checks on
 /// the disk.
 ///
-/// This enum is exhaustive on purpose: a way of reading the caller does not
-/// handle would be a way past its check, so a new one must break every
+/// This enum is exhaustive on purpose. A way of reading the caller does not
+/// handle would be a way past its check. So a new one must break every
 /// caller's `match` at compile time.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum How {
@@ -210,13 +210,13 @@ pub(super) fn resolve(
     resolver: &ShellResolver,
 ) -> Vec<ReadPath> {
     let mut exact = BTreeSet::new();
-    let mut trees: BTreeMap<Spelled, bool> = BTreeMap::new();
+    let mut trees: BTreeMap<PartsPath, bool> = BTreeMap::new();
     let mut globs = BTreeSet::new();
     for read in landed {
         let Some(path) = opened(read, resolver) else {
             continue;
         };
-        let path = Spelled(path);
+        let path = PartsPath(path);
         let handed = read
             .stage
             .is_some_and(|stage| followed.contains(&(stage.pipeline, stage.index)));
@@ -316,9 +316,9 @@ mod tests {
         assert_eq!(read(r"C:\a\b", How::Exact), read("C:\\a/b", How::Exact));
         assert!(read("/r/a", How::Exact) < read("/r/a", How::Glob("*".to_string())));
         let mut set = BTreeSet::new();
-        set.insert(Spelled(PathBuf::from("/r/a/b")));
-        set.insert(Spelled(PathBuf::from("/r/a\\b")));
-        set.insert(Spelled(PathBuf::from("/r//a/b")));
+        set.insert(PartsPath(PathBuf::from("/r/a/b")));
+        set.insert(PartsPath(PathBuf::from("/r/a\\b")));
+        set.insert(PartsPath(PathBuf::from("/r//a/b")));
         assert_eq!(set.len(), 2);
     }
 }

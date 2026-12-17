@@ -62,9 +62,11 @@ pub(crate) struct ZshRepeat {
     /// Examples are `repeat 3; do …; done`, and `repeat 3` with a group on
     /// the line after it. The walk reads the statement after it as its body.
     pub(crate) bare_count: bool,
-    /// Set when the walk reads a statement that starts with `do` as the
-    /// list of a `repeat N` before it (`repeat 3; do …; done`): that `do`
-    /// runs the command after it.
+    /// Set when the walk reads a statement that starts with `do` as the list
+    /// of a `repeat N` before it.
+    ///
+    /// An example is `repeat 3; do …; done`. That `do` runs the command after
+    /// it.
     pub(crate) do_next: bool,
 }
 

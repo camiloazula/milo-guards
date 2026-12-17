@@ -67,14 +67,15 @@ pub(super) const PYTHON_CALLS: [&str; 40] = [
 /// Every other module is looked up in that folder first, and an import of
 /// one makes the code not read whole. That is `json`, `re`, `math` (a file on
 /// many builds), and the modules each of them loads in turn. `builtins` is
-/// not on the list: it is `__builtin__` in Python 2, so a planted
+/// not on the list. It is `__builtin__` in Python 2, so a planted
 /// `./builtins.py` would run there. Code may use none of its members anyway.
 pub(super) const PYTHON_MODULES: [&str; 4] = ["errno", "itertools", "sys", "time"];
 
-/// The modules an import may name in Python 2, where only `sys` and `errno`
-/// are built into the binary: `time` and `itertools` are shared files of
-/// `lib-dynload`, which the import path reaches after the folder the code
-/// runs in.
+/// The modules an import may name in Python 2.
+///
+/// There only `sys` and `errno` are built into the binary. `time` and
+/// `itertools` are shared files of `lib-dynload`. The import path reaches
+/// them after the folder the code runs in.
 pub(super) const PYTHON2_MODULES: [&str; 2] = ["errno", "sys"];
 
 /// The modules an import may name, for Python 2 or Python 3.
@@ -113,7 +114,7 @@ pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool>
         return None;
     }
     // The names the code sets, none of which may be a name the reader gives a
-    // meaning to, and the modules it imports: a member of a module is only
+    // meaning to. And the modules it imports: a member of a module is only
     // read once the code has named the module.
     let mut assigned = HashSet::new();
     let mut imported = HashSet::new();
@@ -181,6 +182,7 @@ pub(super) struct KnownNames<'a> {
     python2: bool,
 }
 
+#[allow(clippy::too_many_lines, reason = "a table of node kinds, one arm each")]
 pub(super) fn python_node(
     node: Node<'_>,
     field: Option<&str>,

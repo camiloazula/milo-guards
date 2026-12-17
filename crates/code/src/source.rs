@@ -14,11 +14,11 @@ pub(crate) struct Ancestor<'t> {
 
 /// Visit every node under `root`, in the order the code reads.
 ///
-/// The walk has no recursion, so a deep tree cannot overflow the stack.
-/// `visit` is given the node, the field it fills in its parent, and the nodes
-/// above it (the root first). So no reader asks the tree for a node's parent,
-/// which walks it from the top. `visit` returns whether to go on. The walk
-/// stops where `budget` is spent.
+/// The walk has no recursion, so a deep tree cannot overflow the stack. The
+/// callback `visit` is given the node, the field it fills in its parent, and
+/// the nodes above it (the root first). So no reader asks the tree for a
+/// node's parent, which walks it from the top. The callback returns whether to
+/// go on. The walk stops where `budget` is spent.
 pub(crate) fn walk<'t>(
     budget: &Budget,
     root: Node<'t>,
@@ -71,10 +71,12 @@ pub(crate) fn path(value: Option<String>, code: &str) -> Arg {
     }
 }
 
-/// A string the code gives, as far as the reader knows it: the text up to
-/// the first part only known when it runs, and whether that was all of it.
-/// A concatenation, a join and a template keep the start they know
-/// (`'/home/me/.ssh/' + name`), as a shell word with `$name` in it does.
+/// A string the code gives, as far as the reader knows it.
+///
+/// It holds the text up to the first part only known when it runs, and
+/// whether that was all of it. A concatenation, a join and a template keep
+/// the start they know (`'/home/me/.ssh/' + name`). A shell word with `$name`
+/// in it does the same.
 #[derive(Debug, Default)]
 pub(crate) struct Parts {
     pub(crate) text: String,
@@ -120,9 +122,10 @@ pub(crate) fn under(known: &str, code: &str) -> Option<Arg> {
     })
 }
 
-/// A path read from the start of `parts`: its text when whole, the folder it
-/// is under when only the start is known, else a path only known when the
-/// code runs.
+/// A path read from the start of `parts`.
+///
+/// It is the path's text when whole, and the folder it is under when only the
+/// start is known. Otherwise it is a path only known when the code runs.
 pub(crate) fn read_path(parts: Parts, code: &str) -> Arg {
     if parts.whole {
         Arg::Known(parts.text)

@@ -79,8 +79,8 @@ pub struct UnitExplanation {
     /// It is the number the depth limit counts:
     /// - `0` for the line itself;
     /// - one more for each `bash -c`, `eval` or `cmd /c`;
-    /// - one more for a part of the line that the grammar reads again: what
-    ///   follows the `&&` in cmd's `set X=1 && del y`, or the stage after
+    /// - one more for a part of the line that the grammar reads again. That is
+    ///   what follows the `&&` in cmd's `set X=1 && del y`, or the stage after
     ///   `--%` in PowerShell.
     pub depth: usize,
     /// The program as written, after its wrappers came off.
@@ -193,7 +193,7 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
     // word is placed once for each folder. A runner read many ways hands
     // thousands of copies of a few words on. A loop runs one word in
     // thousands of units.
-    let mut placed = Placed::new();
+    let mut placed = LandingCache::new();
     let mut folders = Folders::new();
     Explanation {
         command: command.to_string(),
@@ -266,17 +266,19 @@ fn resolved(
     Some(place.words().to_string())
 }
 
-/// Where each word lands, by the folder it runs from, its shell, whether its
-/// wildcards match hidden names, and its text. The folder is the whole
-/// [`Arg`], not its text: `cd '$Y'` and `cd $Y` spell the same text, but one
-/// is a folder the text names and the other one only known when it runs.
-type Placed<'a> = HashMap<(Option<&'a Arg>, &'static str, bool, &'a str), Option<String>>;
+/// Where each word lands, keyed by four things.
+///
+/// The keys are the folder it runs from, its shell, whether its wildcards
+/// match hidden names, and its text. The folder is the whole [`Arg`], not its
+/// text. So `cd '$Y'` and `cd $Y` spell the same text. But one is a folder
+/// the text names, and the other one only known when it runs.
+type LandingCache<'a> = HashMap<(Option<&'a Arg>, &'static str, bool, &'a str), Option<String>>;
 
 fn of_unit<'a>(
     unit: &'a Unit,
     findings: &[Finding],
     resolver: &ShellResolver,
-    placed: &mut Placed<'a>,
+    placed: &mut LandingCache<'a>,
     folders: &mut Folders,
 ) -> UnitExplanation {
     // In a POSIX shell the first `--` ends the options: what follows it is an
@@ -368,10 +370,11 @@ fn is_option(text: &str, shell: Shell) -> bool {
 /// it is read. The fields stay raw; only the tree escapes.
 struct Escaped<'a>(&'a str);
 
-/// The format characters of Unicode 17.0 (general category `Cf`, from its
-/// `DerivedGeneralCategory.txt`): they draw nothing, and the bidi controls
-/// among them (U+202A to U+202E, U+2066 to U+2069) reorder the text around
-/// them.
+/// The format characters of Unicode 17.0.
+///
+/// They are the general category `Cf`, from its `DerivedGeneralCategory.txt`.
+/// They draw nothing. The bidi controls among them (U+202A to U+202E, U+2066
+/// to U+2069) reorder the text around them.
 const FORMAT: [(char, char); 21] = [
     ('\u{00ad}', '\u{00ad}'),
     ('\u{0600}', '\u{0605}'),
@@ -464,9 +467,11 @@ impl fmt::Display for Explanation {
 /// text.
 type Shown = HashMap<*const u8, usize>;
 
-/// Writes the line of the folder `dir`, in full the first time, and after
-/// that as the folder of the unit that wrote it; `number` is the unit
-/// writing it, `None` for a redirect.
+/// Writes the line of the folder `dir`.
+///
+/// The first time it is written in full. After that it is written as the
+/// folder of the unit that wrote it. The `number` is the unit writing it, and
+/// `None` for a redirect.
 fn write_dir(
     f: &mut fmt::Formatter<'_>,
     dir: Option<&Arc<str>>,

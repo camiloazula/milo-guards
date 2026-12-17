@@ -103,9 +103,9 @@ fn yarn_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     })
 }
 
-/// Where the program of `bun x` is: `x` after bun's options, which may take
-/// a value (`bun --cwd DIR x`), or as the first word with no dash, as bun
-/// finds its subcommand (`bun -F x echo` runs `bunx echo`).
+/// Where the program of `bun x` is. It is `x` after bun's options, which may
+/// take a value (`bun --cwd DIR x`). Or it is the first word with no dash, as
+/// bun finds its subcommand (`bun -F x echo` runs `bunx echo`).
 fn bun_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     locate(
         args,
@@ -203,9 +203,9 @@ fn asdf_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
 fn rvm_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     let at = args.iter().position(|arg| match arg.known() {
         Some("do" | "exec") => true,
-        // Not the word of an rvm command (`rvm install ruby`): `rvm 3.3 ruby
-        // x.rb`, `rvm 3.3 rake test`, `rvm 3.3 gem install x` run the
-        // program with the Ruby of the version.
+        // Not the word of an rvm command (`rvm install ruby`). The lines `rvm
+        // 3.3 ruby x.rb`, `rvm 3.3 rake test` and `rvm 3.3 gem install x` run
+        // the program with the Ruby of the version.
         Some("ruby" | "rake" | "gem" | "irb" | "rails" | "bundle" | "bundler") => !args
             .first()
             .and_then(Arg::known)
@@ -320,9 +320,9 @@ pub(super) fn uv_run(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     )
 }
 
-/// The file `uv run` hands to Python: the command when it is a `.py` or
-/// `.pyw` file, or whatever follows `--script`, `-s` or `--gui-script`.
-/// `None` for anything else, and for a module (`-m`).
+/// The file `uv run` hands to Python: the command when it is a `.py` or `.pyw`
+/// file, or whatever follows `--script`, `-s` or `--gui-script`. It is `None`
+/// for anything else, and for a module (`-m`).
 pub(crate) fn uv_script(args: &[Arg], shell: Shell) -> Option<&Arg> {
     let (from, at) = uv_run(args)?;
     let at = at?;
@@ -343,9 +343,9 @@ pub(crate) fn uv_script(args: &[Arg], shell: Shell) -> Option<&Arg> {
         return None;
     }
     let file = program.known().is_some_and(|text| {
-        // Read as the shell's system reads it and as a POSIX one does, so a
-        // word whose last name is only the extension on Windows (`C:.py` is
-        // the name `.py` there) is still the Python file the line wrote.
+        // Read as the shell's system reads it and as a POSIX one does. So a
+        // word whose last name is only the extension on Windows is still the
+        // Python file the line wrote (`C:.py` is the name `.py` there).
         [shell, Shell::Posix].into_iter().any(|shell| {
             crate::path::extension(text, shell).is_some_and(|ext| {
                 ext.eq_ignore_ascii_case("py") || ext.eq_ignore_ascii_case("pyw")
@@ -375,19 +375,19 @@ pub(super) fn pnpm_direct(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     (!PNPM_COMMANDS.contains(&name)).then_some((at, Some(at)))
 }
 
-/// `yarn NAME args` where NAME is no command of yarn: it runs the script
-/// NAME of the project or the program of that name the project has (`yarn
-/// rimraf dist`, `yarn cdk destroy`), read as that program.
+/// `yarn NAME args` where NAME is no command of yarn. It runs the script NAME
+/// of the project, or the program of that name the project has (`yarn rimraf
+/// dist`, `yarn cdk destroy`). It is read as that program.
 pub(super) fn direct(args: &[Arg], opts: Opts) -> Option<(usize, Option<usize>)> {
     let at = opts.after(args)?;
     yarn_program(args, at).then_some((at, Some(at)))
 }
 
-/// Whether the word at `at`, after `yarn` or `yarn run`, is read as a
-/// program: it is no command of yarn, and words follow it (`yarn cdk
+/// Whether the word at `at`, after `yarn` or `yarn run`, is read as a program.
+/// It is when it is no command of yarn, and words follow it (`yarn cdk
 /// destroy`) or it is a delete tool (`yarn rimraf`). A name alone (`yarn
-/// format`, `yarn shutdown`) runs the project's script by that name first,
-/// which is the project's own business.
+/// format`, `yarn shutdown`) runs the project's script by that name first. That
+/// is the project's own business.
 pub(super) fn yarn_program(args: &[Arg], at: usize) -> bool {
     args.get(at).and_then(Arg::known).is_some_and(|name| {
         !packages::yarn_command(name) && (at + 1 < args.len() || DELETERS.contains(&name))

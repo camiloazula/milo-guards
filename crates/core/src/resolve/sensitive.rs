@@ -12,21 +12,24 @@ impl Resolver {
     /// the agent's own workspace.
     ///
     /// The path has nothing in it that climbs (no `..`), no `~`, no drive and
-    /// no variable. It can only land there when the working directory is in a
-    /// workspace folder that holds no key, startup file or other sensitive
-    /// place, and is not under `/dev` or `/proc`. Such a path is not a
-    /// secret. A guard that asks of many paths may skip resolving it.
+    /// no variable. It can only land in the working directory's folder. That
+    /// folder is in a workspace folder that holds no key, startup file or
+    /// other sensitive place, and is not under `/dev` or `/proc`. Such a path
+    /// is not a secret. A guard that asks of many paths may skip resolving
+    /// it.
     #[must_use]
     pub fn cwd_is_clear(&self) -> bool {
         self.cwd_clear == CwdClear::Clear
     }
 
-    /// As [`cwd_is_clear`](Self::cwd_is_clear) with no secret named in
-    /// `Paths::secrets`: whether a plain path from the working directory can
-    /// land on no key of core's own, so the secrets the caller names are the
-    /// only ones it can be. A guard that skips resolving such a path when the
-    /// working directory is clear looks it up among the named ones instead
-    /// when only this is true.
+    /// As [`cwd_is_clear`](Self::cwd_is_clear), with no secret named in
+    /// `Paths::secrets`.
+    ///
+    /// It says whether a plain path from the working directory can land on no
+    /// key of core's own. Then the secrets the caller names are the only ones
+    /// it can be. Some guards skip resolving such a path when the working
+    /// directory is clear. When only this is true, they look it up among the
+    /// named secrets instead.
     #[must_use]
     pub fn cwd_is_clear_but_for_named(&self) -> bool {
         self.cwd_clear != CwdClear::No

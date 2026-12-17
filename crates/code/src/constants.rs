@@ -6,12 +6,14 @@ use crate::parse_budget::Arg;
 use crate::source::{shorten, under};
 use crate::{parse_budget, Act};
 
-/// The longest string worked out from names the code sets: a longer one is
-/// no string the reader knows. A name set to a string built from itself, or
-/// from another that was (`a = a + a`, repeated), doubles it with each line,
-/// so without a limit a few hundred bytes of code take seconds and gigabytes.
-/// Only where a name is put back as its strings, which is where that
-/// growth comes from; a path is not longer than this.
+/// The longest string worked out from names the code sets.
+///
+/// A longer one is no string the reader knows. A name may be set to a string
+/// built from itself, or from another name that was (`a = a + a`, repeated).
+/// That doubles the string with each line. Without a limit, a few hundred
+/// bytes of code would take seconds and gigabytes. The limit applies only
+/// where a name is put back as its strings, which is where that growth comes
+/// from. A path is not longer than this.
 pub(crate) const MAX_STRING: usize = 4 * 1024;
 
 /// The most bytes of strings noted for all names together: past it the name
@@ -62,14 +64,15 @@ pub(crate) enum Expansion {
     Lost,
 }
 
-/// The paths a bound made words only known when the code runs. They are the
-/// strings a name holds past the paths read out of names ([`MAX_EXPANDED`]), or
-/// the words of a call past the bounds of its lists. They are kept as paths
-/// handed to a call the reader does not know ([`Act::Opaque`]). The reading is
-/// not understood either way, but a key among them is judged as `cat PATH` is,
-/// not lost. Each path is kept once for a reading, and all of them hold at most
-/// [`MAX_NOTED`] bytes, so a name read thousands of times past the bound is not
-/// thousands of acts.
+/// The paths that a bound made into words only known when the code runs.
+///
+/// They are the strings a name holds past the paths read out of names
+/// ([`MAX_EXPANDED`]), or the words of a call past the bounds of its lists.
+/// They are kept as paths handed to a call the reader does not know
+/// ([`Act::Opaque`]). The reading is not understood either way. But a key
+/// among them is judged as `cat PATH` is, not lost. Each path is kept once for
+/// a reading, and all of them hold at most [`MAX_NOTED`] bytes. So a name read
+/// thousands of times past the bound is not thousands of acts.
 #[derive(Debug, Default)]
 pub(crate) struct Collapsed {
     /// The paths kept, each as whether it is a folder, and its text.
@@ -91,9 +94,11 @@ pub(crate) struct Constants {
     /// Evaluations made, one for each choice of a string for each name that
     /// holds more than one, in all.
     pub(super) evaluations: usize,
-    /// The names that hold more than one string which the value being worked
-    /// out used, in the order it met them, and the string each is read as in
-    /// this evaluation.
+    /// The names holding more than one string that the value being worked out
+    /// used.
+    ///
+    /// They are in the order it met them. Each comes with the string it is
+    /// read as in this evaluation.
     pub(super) multi: Vec<String>,
     pub(super) picks: HashMap<String, usize>,
     /// Set when what was just worked out used a string that was dropped, or
@@ -128,9 +133,11 @@ pub(crate) const MAX_CHOICES: usize = 256;
 pub(crate) const MAX_EVALUATIONS: usize = 64 * 1024;
 
 impl Collapsed {
-    /// Keep `path`, which a bound made a word only known when the code runs,
-    /// as an [`Act::Opaque`] of `acts`, unless it was kept already, is only
-    /// known when the code runs, or is past the bytes all may hold.
+    /// Keep `path` as an [`Act::Opaque`] of `acts`.
+    ///
+    /// A bound made `path` a word only known when the code runs. It is not
+    /// kept when it was kept already, when it is only known when the code
+    /// runs, or when it is past the bytes all paths may hold.
     pub(crate) fn keep(&mut self, acts: &mut Vec<Act>, path: Arg) {
         let key = match &path {
             Arg::Known(text) => (false, text.clone()),

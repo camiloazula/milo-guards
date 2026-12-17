@@ -134,11 +134,12 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Whether `code` may hand a shell a list of words: a call that starts a
-/// program (`system`, `exec`, `spawn`, `IO.popen`, `Open3`) given more than
-/// one word, an array, or words spread from a name. On Windows Ruby joins
-/// such words into a line a shell may read (a batch file's). Code that does
-/// not parse may.
+/// Whether `code` may hand a shell a list of words.
+///
+/// That is a call that starts a program (`system`, `exec`, `spawn`,
+/// `IO.popen`, `Open3`). It counts when given more than one word, an array,
+/// or words spread from a name. On Windows Ruby joins such words into a line
+/// a shell may read (a batch file's). Code that does not parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     // Code not read, as code that does not parse, may.
     let Parsed::Tree(tree) = parse(budget, code) else {
@@ -184,11 +185,13 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     })
 }
 
-/// Whether Ruby reads `code` as other text than the reader does: a magic
-/// comment in its first line (its second after a `#!` line) declares an
-/// encoding other than UTF-8 (`# encoding: shift_jis`), for code that is
-/// not all ASCII. Ruby reads no source in an encoding that is not
-/// ASCII-compatible, so ASCII code reads the same in any.
+/// Whether Ruby reads `code` as other text than the reader does.
+///
+/// It does when a magic comment declares an encoding other than UTF-8
+/// (`# encoding: shift_jis`) and the code is not all ASCII. The comment is in
+/// the first line, or the second after a `#!` line. Ruby reads no source in
+/// an encoding that is not ASCII-compatible. So ASCII code reads the same in
+/// any.
 pub(super) fn declares_other_encoding(code: &str) -> bool {
     if code.is_ascii() {
         return false;

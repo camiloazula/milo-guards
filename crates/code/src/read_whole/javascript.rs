@@ -138,6 +138,7 @@ pub(super) fn javascript(code: &str, budget: &Budget) -> bool {
     whole
 }
 
+#[allow(clippy::too_many_lines, reason = "a table of node kinds, one arm each")]
 pub(super) fn javascript_node(
     node: Node<'_>,
     field: Option<&str>,

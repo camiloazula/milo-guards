@@ -204,8 +204,8 @@ pub(super) const PNPM_VALUES: &[&str] = &[
 ];
 
 /// The options of `yarn` (version 1), before and after `dlx` and `exec`, that
-/// take the next argument: `--cwd`, `-p`, `--package` and the global options
-/// of `yarn --help` that name a folder, a host, a number or a type.
+/// take the next argument. They are `--cwd`, `-p`, `--package`, and the global
+/// options of `yarn --help` that name a folder, a host, a number or a type.
 pub(super) const YARN_VALUES: &[&str] = &[
     "--cwd",
     "-p",

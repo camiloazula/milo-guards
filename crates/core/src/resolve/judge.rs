@@ -72,8 +72,10 @@ impl Resolver {
     }
 
     /// How a pattern part is matched against a protected or a named path's
-    /// name: as [`named_matches`] where one may be a pattern spelled out, and
-    /// as [`pattern_matches`] otherwise, which gives the same answer.
+    /// name.
+    ///
+    /// It is [`named_matches`] where one may be a pattern spelled out. It is
+    /// [`pattern_matches`] otherwise, which gives the same answer.
     pub(super) fn matcher(&self) -> fn(&str, &str, Flavour, Dotglob, bool) -> bool {
         if self.wild_names {
             named_matches

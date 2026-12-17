@@ -10,6 +10,9 @@ use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self, Shape};
 use crate::{Place, Sensitivity};
 
+/// A user's name in another home directory: any part picks it.
+const USER: &str = "\u{0}user";
+
 impl Resolver {
     /// The words of a key or a credential that a pattern can pick.
     ///
@@ -106,42 +109,71 @@ impl Resolver {
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
         let hidden = hidden.on(flavour);
         let windows = folder.windows();
-        // A user's name in another home directory: any part picks it.
-        const USER: &str = "\u{0}user";
         let matches = |part: &str, name: &str| {
             name == USER || pattern_matches(part, name, flavour, hidden, windows)
         };
         // The first part of the pattern must pick the first name below the
-        // folder, or nothing below it is picked: the cheap test that keeps
-        // the whole table from being walked for each pattern.
+        // folder, or nothing below it is picked. This cheap test keeps the
+        // whole table from being walked for each pattern.
         let first = *tail.first()?;
         let starts = |name: &str| is_globstar(first) || matches(first, name);
         let reaches = |names: &[String]| picks(&tail, names, true, true, &matches);
-        // The secrets the caller named, read as a protected path is: only a
-        // folder has something below its name for the pattern to go into,
-        // and a part also picks the name spelled out (see `named_matches`).
+        // The secrets the caller named, read as a protected path is. Only a
+        // folder has something below its name for the pattern to go into. A
+        // part also picks the name spelled out (see `named_matches`).
         if !self.secrets.is_empty() {
             let named =
                 |part: &str, name: &str| named_matches(part, name, flavour, hidden, windows);
-            for (entry, words, is_folder) in &self.secrets {
-                if !above(folder, entry) {
-                    continue;
-                }
-                let names = &entry.parts[folder.parts.len()..];
-                // The cheap test core's own table has: the first part must
-                // pick the first name.
-                if names
-                    .first()
-                    .is_some_and(|name| !is_globstar(first) && !named(first, name))
-                {
-                    continue;
-                }
-                if picks(&tail, names, true, *is_folder, &named) {
-                    return Some(words.clone());
-                }
+            if let Some(words) = self.picks_named_secret(folder, &tail, first, &named) {
+                return Some(words);
             }
         }
-        // This home directory's and the system's own, by their full place.
+        if let Some(words) = self.picks_own_sensitive(folder, &starts, &reaches) {
+            return Some(words);
+        }
+        if let Some(words) = self.picks_in_other_homes(folder, windows, &starts, &reaches) {
+            return Some(words);
+        }
+        None
+    }
+
+    /// The words of a secret the caller named that `tail` picks from
+    /// `folder`, matching each part with `named`.
+    fn picks_named_secret(
+        &self,
+        folder: &Loc,
+        tail: &[&str],
+        first: &str,
+        named: &dyn Fn(&str, &str) -> bool,
+    ) -> Option<Cow<'static, str>> {
+        for (entry, words, is_folder) in &self.secrets {
+            if !above(folder, entry) {
+                continue;
+            }
+            let names = &entry.parts[folder.parts.len()..];
+            // The cheap test core's own table has: the first part must
+            // pick the first name.
+            if names
+                .first()
+                .is_some_and(|name| !is_globstar(first) && !named(first, name))
+            {
+                continue;
+            }
+            if picks(tail, names, true, *is_folder, named) {
+                return Some(words.clone());
+            }
+        }
+        None
+    }
+
+    /// The words of this home directory's or the system's own secret place,
+    /// by its full place, that the pattern picks from `folder`.
+    fn picks_own_sensitive(
+        &self,
+        folder: &Loc,
+        starts: &dyn Fn(&str) -> bool,
+        reaches: &dyn Fn(&[String]) -> bool,
+    ) -> Option<Cow<'static, str>> {
         for (entry, words, kind) in &self.sensitive {
             if *kind != Sensitivity::Secret || !above(folder, entry) {
                 continue;
@@ -152,8 +184,21 @@ impl Resolver {
                 return Some(words.clone());
             }
         }
-        // The same places under another user's home directory and the root
-        // user's: the folder holding the homes, a user's name, then the place.
+        None
+    }
+
+    /// The words of a secret place under another user's home directory or
+    /// the root user's that the pattern picks from `folder`.
+    ///
+    /// Such a place is the folder holding the homes, a user's name, then
+    /// the place.
+    fn picks_in_other_homes(
+        &self,
+        folder: &Loc,
+        windows: bool,
+        starts: &dyn Fn(&str) -> bool,
+        reaches: &dyn Fn(&[String]) -> bool,
+    ) -> Option<Cow<'static, str>> {
         let homes = self
             .neighbours
             .iter()
@@ -239,7 +284,7 @@ impl Resolver {
                 Shape::Entries if place == (Place::Workspace { exact: true }) => {
                     // A PowerShell or cmd wildcard directly in the workspace
                     // folder can match the dot name `.git`, and reach what is
-                    // in it; deeper down no `.git` is the model's to protect.
+                    // in it. Deeper down, no `.git` is the model's to protect.
                     let hidden = hidden.on(flavour);
                     let reaches = tail.is_some_and(|tail| {
                         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();

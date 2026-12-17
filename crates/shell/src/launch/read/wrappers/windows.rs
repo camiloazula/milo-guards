@@ -14,9 +14,9 @@ use std::rc::Rc;
 /// cmd its words as one command line (see [`command_line`]), which cmd reads
 /// by its own rules.
 pub(crate) fn cmd(args: &[Arg], shell: Shell) -> Launch {
-    // MSYS2 and Git Bash hand a word that starts with `//` to a Windows
-    // program with one `/` off, so a POSIX line writes cmd's switches so
-    // (`cmd //c "rd /s /q x"`, `cmd //c del //q x`).
+    // MSYS2 and Git Bash hand a word that starts with `//` to a Windows program
+    // with one `/` off. So a POSIX line writes cmd's switches that way (`cmd
+    // //c "rd /s /q x"`, `cmd //c del //q x`).
     let unescaped: Vec<Arg>;
     let args = if shell == Shell::Posix {
         unescaped = args
@@ -69,9 +69,9 @@ pub(crate) fn cmd(args: &[Arg], shell: Shell) -> Launch {
 
 /// The words `args` as `cmd` reads them when a PowerShell or POSIX line starts it.
 ///
-/// The shell builds one command line, putting a word that holds white space
-/// in double quotes. cmd splits it again, keeping the quotes, by its own
-/// rule for those around the command after `/c` (see [`native::words`]). So
+/// The shell builds one command line, putting a word that holds white space in
+/// double quotes. Then cmd splits it again, keeping the quotes, by its own rule
+/// for the quotes around the command after `/c` (see [`native::words`]). So
 /// `cmd /c bash -c "rm -rf ~"` runs `bash -c "rm -rf ~"` from any shell, not
 /// `bash -c rm -rf ~`.
 ///
@@ -163,9 +163,9 @@ pub(crate) fn powershell(args: &[Arg]) -> Launch {
 
 /// The script file `powershell` or `pwsh` runs from its arguments.
 ///
-/// It is the one `-File` names, or the first word that is not a parameter.
-/// `pwsh` runs that word as a file, and Windows PowerShell as a command.
-/// `None` when it is not known now, or no file is run.
+/// It is the one `-File` names, or the first word that is not a parameter. The
+/// `pwsh` shell runs that word as a file, and Windows PowerShell runs it as a
+/// command. It is `None` when it is not known now, or no file is run.
 pub(crate) fn powershell_file(args: &[Arg]) -> Option<Arg> {
     match powershell_entry(args).0 {
         Entry::File(file) => Some(file),
@@ -252,41 +252,10 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
         {
             return Entry::Launch(Launch::Encoded);
         } else if "command".starts_with(&name) {
-            let rest = &args[at + 1..];
-            return Entry::Launch(match rest {
-                [] => Launch::Itself,
-                [only] if only.known() == Some("-") => Launch::Reads(Reads::Shell),
-                rest => Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
-            });
+            return command_entry(&args[at + 1..]);
         } else if "file".starts_with(&name) {
-            return match args.get(at + 1) {
-                Some(Arg::Known(stdin)) if is_stdin(stdin) => {
-                    Entry::Launch(Launch::Reads(Reads::Shell))
-                }
-                Some(Arg::Known(file)) => Entry::File(file_arg(file, moved)),
-                None => Entry::Launch(Launch::Itself),
-                Some(script) => Entry::Launch(Launch::Script(
-                    Shell::PowerShell,
-                    script.clone(),
-                    Source::arg(script),
-                )),
-            };
-        } else if working_directory(&name)
-            || matches!(
-                name.as_str(),
-                "windowstyle"
-                    | "w"
-                    | "win"
-                    | "configurationname"
-                    | "outputformat"
-                    | "of"
-                    | "o"
-                    | "inputformat"
-                    | "if"
-                    | "settingsfile"
-                    | "custompipename"
-            )
-        {
+            return file_entry(args.get(at + 1), moved);
+        } else if working_directory(&name) || takes_a_value(&name) {
             if working_directory(&name) {
                 moved = true;
                 *folder = args.get(at + 1).cloned();
@@ -297,6 +266,49 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
         }
     }
     Entry::Launch(Launch::Reads(Reads::Shell))
+}
+
+/// What PowerShell runs for `-Command` and the words `rest` after it.
+fn command_entry(rest: &[Arg]) -> Entry<'_> {
+    Entry::Launch(match rest {
+        [] => Launch::Itself,
+        [only] if only.known() == Some("-") => Launch::Reads(Reads::Shell),
+        rest => Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
+    })
+}
+
+/// What PowerShell runs for `-File` and the word `next` after it; `moved`
+/// says `-WorkingDirectory` moved the folder the file is read from.
+fn file_entry<'a>(next: Option<&Arg>, moved: bool) -> Entry<'a> {
+    match next {
+        Some(Arg::Known(stdin)) if is_stdin(stdin) => Entry::Launch(Launch::Reads(Reads::Shell)),
+        Some(Arg::Known(file)) => Entry::File(file_arg(file, moved)),
+        None => Entry::Launch(Launch::Itself),
+        Some(script) => Entry::Launch(Launch::Script(
+            Shell::PowerShell,
+            script.clone(),
+            Source::arg(script),
+        )),
+    }
+}
+
+/// Whether PowerShell's parameter `name` (in lower case) takes the word
+/// after it as its value, besides `-WorkingDirectory`.
+fn takes_a_value(name: &str) -> bool {
+    matches!(
+        name,
+        "windowstyle"
+            | "w"
+            | "win"
+            | "configurationname"
+            | "outputformat"
+            | "of"
+            | "o"
+            | "inputformat"
+            | "if"
+            | "settingsfile"
+            | "custompipename"
+    )
 }
 
 /// Whether `name`, a parameter of `pwsh` or `powershell` in lower case,
@@ -317,11 +329,14 @@ pub(super) fn file_arg(file: &str, moved: bool) -> Arg {
     }
 }
 
-/// `Start-Process`: the program in `-FilePath` (or its aliases `-Path` and
-/// `-PSPath`; or first), its arguments in `-ArgumentList` (or after it), split
-/// again by the program (see [`native::words`]), and `-Verb RunAs` to run it
-/// elevated. Every other parameter that takes a value takes it
-/// (`-WindowStyle Hidden`).
+/// `Start-Process`:
+///
+/// - the program in `-FilePath`, or its aliases `-Path` and `-PSPath`, or first
+/// - its arguments in `-ArgumentList`, or after it, split again by the program
+///   (see [`native::words`])
+/// - `-Verb RunAs` to run it elevated
+///
+/// Every other parameter that takes a value takes it (`-WindowStyle Hidden`).
 pub(crate) fn start_process(unit: &Unit) -> Launch {
     let params = Params::start_process(&unit.args);
     let mut positional = params.positional.iter();
@@ -376,7 +391,7 @@ pub(crate) fn start_process(unit: &Unit) -> Launch {
         startup: Rc::clone(&unit.startup),
         depth: unit.depth,
         names: unit.names.clone(),
-        place: unit.place.clone(),
+        line_part: unit.line_part.clone(),
         // Its arguments are not the unit's.
         words: crate::located::Worded::default(),
         ..Unit::new(unit.shell, program.clone(), args, unit.stage)

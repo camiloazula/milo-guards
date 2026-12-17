@@ -13,7 +13,7 @@
 
 use crate::common;
 
-use common::{classify, posix};
+use common::{judge_agreeing, posix};
 use milo_guards_shell::{Rule, Shell};
 
 #[test]
@@ -36,7 +36,7 @@ fn a_finding_names_its_argument() {
         ("cp ~/.ssh/id_ed25519 keys/", "~/.ssh/id_ed25519"),
         ("ls ~/.ssh | xargs cat", "<input>"),
     ] {
-        let assessment = classify(line, Shell::Posix, &paths);
+        let assessment = judge_agreeing(line, Shell::Posix, &paths);
         let finding = assessment
             .findings()
             .iter()
@@ -58,7 +58,7 @@ fn a_key_below_a_long_path_only_known_when_it_runs_is_read() {
         format!("cat \"${{X}}/{long}x$Y/{long}.ssh/id_rsa\""),
         format!("cd \"$X/{long}\" && cat .ssh/id_rsa"),
     ] {
-        let rules: Vec<Rule> = classify(&line, Shell::Posix, &paths)
+        let rules: Vec<Rule> = judge_agreeing(&line, Shell::Posix, &paths)
             .findings()
             .iter()
             .map(|finding| finding.rule)
@@ -66,5 +66,5 @@ fn a_key_below_a_long_path_only_known_when_it_runs_is_read() {
         assert_eq!(rules, [Rule::ReadSecret], "{}", &line[..40]);
     }
     let safe = format!("cat \"$X/{long}notes.txt\"");
-    assert!(classify(&safe, Shell::Posix, &paths).is_safe());
+    assert!(judge_agreeing(&safe, Shell::Posix, &paths).is_safe());
 }

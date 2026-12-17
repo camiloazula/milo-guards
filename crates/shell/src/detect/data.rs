@@ -25,7 +25,7 @@ use crate::{Rule, Shell};
 
 mod reader;
 
-use reader::{Acts, Dialect, Program, Reading};
+use reader::{Acts, Dialect, Program, SqlFindings};
 
 mod behind;
 mod clients;
@@ -35,12 +35,12 @@ mod feed;
 mod options;
 mod tools;
 
-use clients::{Client, Language, CLICKHOUSE, CLIENTS, CQLSH, MONGO, MYSQL, PSQL, SQLCMD};
+use clients::{Client, ClientLanguage, CLICKHOUSE, CLIENTS, CQLSH, MONGO, MYSQL, PSQL, SQLCMD};
 use embedded::{embedded, DUCKDB, SQLITE};
 pub(crate) use feed::Nest;
 pub(super) use feed::{feeding, Cache};
 use feed::{is_stdin, runs_file, Upstream};
-use options::{given_programs, program_split, read_text, Asked, Given};
+use options::{given_programs, program_split, read_text, Asked, ClientStatements};
 use tools::{asks_help, invoke_sqlcmd_queries};
 
 /// The reason for a client that runs statements the line does not show.
@@ -70,6 +70,7 @@ const MAX_BEHIND: usize = 8;
 
 impl Checker<'_> {
     /// Database clients and the tools that drop a database.
+    #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn data(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         // `Start-Process` joins its arguments into one command line, which
@@ -160,9 +161,10 @@ impl Checker<'_> {
         }
     }
 
-    /// A statement as a reader of its text takes it: a PowerShell
-    /// double-quoted string whose expansions are only known when it runs is
-    /// read as a template, as a POSIX one is (`psql -c "… WHERE id = $id"`).
+    /// A statement as a reader of its text takes it. A PowerShell double-quoted
+    /// string whose expansions are only known when it runs is read as a
+    /// template. A POSIX one is read the same way (`psql -c "… WHERE id =
+    /// $id"`).
     fn template(&self, unit: &Unit, statement: &Arg) -> Arg {
         match statement {
             Arg::Unknown(source) if unit.shell == Shell::PowerShell => self
@@ -174,16 +176,16 @@ impl Checker<'_> {
         }
     }
 
-    /// The arguments of a client as [`Checker::template`] reads each: a
-    /// PowerShell double-quoted word is a template, so that an option and
-    /// its value in one (`"--execute=DROP TABLE $t"`, `"-c$q"`) is read as a
-    /// POSIX shell's is.
+    /// The arguments of a client as [`Checker::template`] reads each. A
+    /// PowerShell double-quoted word is a template, so an option and its value
+    /// in one word is read as a POSIX shell's is (`"--execute=DROP TABLE $t"`,
+    /// `"-c$q"`).
     fn templates(&self, unit: &Unit, args: &[Arg]) -> Vec<Arg> {
         args.iter().map(|arg| self.template(unit, arg)).collect()
     }
 
     /// Say what a client's statements do.
-    fn judge(&mut self, reading: &Reading, target: Option<&Arg>, own: bool) {
+    fn judge(&mut self, reading: &SqlFindings, target: Option<&Arg>, own: bool) {
         if reading.unreadable {
             self.add(
                 Rule::Unknown,
@@ -202,11 +204,12 @@ impl Checker<'_> {
         }
     }
 
-    /// What the database client `key` (the program of `unit`) is given on
-    /// its command line, or `None` for a program that is no such client. A
-    /// client of a database server is judged by [`Self::client_given`]:
-    /// every database on a server is risky, since the line cannot tell a
-    /// scratch one from production. `sqlite3` and `duckdb` open a file, which
+    /// What the database client `key` (the program of `unit`) is given on its
+    /// command line. It is `None` for a program that is no such client.
+    ///
+    /// A client of a database server is judged by [`Self::client_given`]. Every
+    /// database on a server is risky, since the line cannot tell a scratch one
+    /// from production. The programs `sqlite3` and `duckdb` open a file, which
     /// may be the agent's own ([`Self::embedded_client`]).
     fn asked<'u>(&self, unit: &'u Unit, key: &str) -> Option<Asked<'u>> {
         let args = unit.args.as_slice();
@@ -228,7 +231,7 @@ impl Checker<'_> {
             // and its `-InputFile`.
             "invoke-sqlcmd" if unit.shell == Shell::PowerShell => Asked::Server(
                 invoke_sqlcmd_queries(&self.templates(unit, args)),
-                Language::Sql(Dialect::SqlServer),
+                ClientLanguage::Sql(Dialect::SqlServer),
             ),
             "sqlite3" => Asked::Embedded(embedded(args, &SQLITE), Dialect::Sqlite),
             "duckdb" => Asked::Embedded(embedded(args, &DUCKDB), Dialect::DuckDb),
@@ -255,7 +258,7 @@ impl Checker<'_> {
         let Some(key) = unit.key() else {
             return Vec::new();
         };
-        let mut acts = Reading::default();
+        let mut acts = SqlFindings::default();
         let (own, mut files, exits, language) = match self.asked(unit, &key) {
             Some(Asked::Server(given, language)) => {
                 given_programs(&mut acts, unit, &given.programs, language);
@@ -263,9 +266,12 @@ impl Checker<'_> {
                 let outputs = given.outputs.into_iter().map(|file| (file, false));
                 (given.statements, outputs.collect(), exits, language)
             }
-            Some(Asked::Embedded(found, dialect)) => {
-                (found.statements, Vec::new(), false, Language::Sql(dialect))
-            }
+            Some(Asked::Embedded(found, dialect)) => (
+                found.statements,
+                Vec::new(),
+                false,
+                ClientLanguage::Sql(dialect),
+            ),
             None => return Vec::new(),
         };
         let mut statements: Vec<Arg> = own
@@ -303,8 +309,8 @@ impl Checker<'_> {
     }
 
     /// Add to `statements` what the line feeds the unit at `at` (a
-    /// here-document, a here-string) and what the commands it runs for are
-    /// fed, and say where else its input comes from.
+    /// here-document, a here-string). Also add what the commands it runs for
+    /// are fed. Say where else its input comes from.
     fn fed(&mut self, at: usize, statements: &mut Vec<Arg>) -> Upstream {
         statements.extend(self.split.redirections.fed_to(at).cloned());
         let mut up = self.upstream(at);
@@ -314,7 +320,13 @@ impl Checker<'_> {
 
     /// What a client of a database server is given, its statements written
     /// in `language`, and what it reads from its input.
-    fn client_given(&mut self, at: usize, unit: &Unit, given: Given, language: Language) {
+    fn client_given(
+        &mut self,
+        at: usize,
+        unit: &Unit,
+        given: ClientStatements,
+        language: ClientLanguage,
+    ) {
         let mut statements: Vec<Arg> = given
             .statements
             .iter()
@@ -325,7 +337,7 @@ impl Checker<'_> {
             .iter()
             .filter(|file| runs_file(file, unit.shell))
         {
-            self.judge(&Reading::UNSEEN, Some(file), false);
+            self.judge(&SqlFindings::UNSEEN, Some(file), false);
         }
         // The files its options tell it to write its output to.
         if self.data.behind == 0 {
@@ -335,11 +347,11 @@ impl Checker<'_> {
         }
         // What every statement writes and runs, gathered so that a `\cd` or
         // a `\setenv` in one counts for the others.
-        let mut acts = Reading::default();
+        let mut acts = SqlFindings::default();
         given_programs(&mut acts, unit, &given.programs, language);
         // A client given a statement that it runs and then exits (`psql -c`,
-        // `mysql -e`) does not read its input, unless a file of statements
-        // it is given is its input (`-f -`).
+        // `mysql -e`) does not read its input. The exception is a file of
+        // statements it is given that is its input (`-f -`).
         if given.exits && !given.files.iter().any(is_stdin) {
             for statement in &statements {
                 let reading = read_text(language, statement);
@@ -356,7 +368,7 @@ impl Checker<'_> {
             acts.add_acts(reading.acts);
         }
         if up.unseen {
-            self.judge(&Reading::UNSEEN, Some(&unit.program), false);
+            self.judge(&SqlFindings::UNSEEN, Some(&unit.program), false);
         }
         // What the stage before it says is judged once: every client of the
         // same language finds the same. What it writes and runs is judged
@@ -374,7 +386,7 @@ impl Checker<'_> {
                 self.judge(reading, Some(statement), false);
             }
             if self.stage_unseen(key) {
-                self.judge(&Reading::UNSEEN, Some(&unit.program), false);
+                self.judge(&SqlFindings::UNSEEN, Some(&unit.program), false);
             }
         }
         self.judge_acts(unit, &acts);
@@ -388,7 +400,7 @@ impl Checker<'_> {
     /// [`Self::run_program`]). A file a client in a container or on another
     /// machine writes is not on this machine. But a database it replaces there
     /// is not the agent's own.
-    fn judge_acts(&mut self, unit: &Unit, acts: &Reading) {
+    fn judge_acts(&mut self, unit: &Unit, acts: &SqlFindings) {
         if acts.program {
             self.add(Rule::Unknown, PROGRAM, Some(&unit.program));
         }
@@ -466,13 +478,15 @@ impl Checker<'_> {
             && !acts.environment
     }
 
-    /// Note the files a program the client of `unit` runs writes as files
-    /// the line writes: a later run of one, by the line or by another
-    /// program of the client, runs a script the same line writes. It is
-    /// read as [`Self::run_program`] reads it, with what it writes and what
-    /// the programs of its own clients write, on a budget of its own as
-    /// large as theirs; one past it may write any file. A program that is
-    /// not read is `unknown` already.
+    /// Note the files a program the client of `unit` runs writes, as files the
+    /// line writes.
+    ///
+    /// A later run of one, by the line or by another program of the client,
+    /// runs a script the same line writes. The program is read as
+    /// [`Self::run_program`] reads it, with what it writes and what the
+    /// programs of its own clients write. It has a budget of its own as large
+    /// as theirs, and one past it may write any file. A program that is not
+    /// read is `unknown` already.
     fn program_writes(&mut self, unit: &Unit, program: &Program, acts: &Acts) {
         if !self.reads_program(unit, acts) || !self.data.gathered.insert(program.clone()) {
             return;

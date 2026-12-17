@@ -22,9 +22,9 @@ use crate::Shell;
 /// rule's) or not given.
 pub(super) struct Fetched {
     pub(super) sources: Vec<Arg>,
-    /// Where it lands: the last operand, or, when an option the guard does
-    /// not know may have taken a word as its value, every operand on this
-    /// machine that may be it.
+    /// Where it lands: the last operand. When an option the guard does not know
+    /// may have taken a word as its value, it is every operand on this machine
+    /// that may be it.
     pub(super) destinations: Vec<Arg>,
     pub(super) recursive: bool,
 }
@@ -40,8 +40,8 @@ pub(super) struct Valued {
     /// options are all known: any other letter may take the next word.
     letters: Option<&'static str>,
     /// The short letters that take a value after the program's command word
-    /// (`gsutil cp`), where its own options are not those it takes before
-    /// it; the same as `short` when none.
+    /// (`gsutil cp`), where its own options differ from those it takes before
+    /// it. The same as `short` when there are none.
     after_command: Option<&'static str>,
 }
 
@@ -377,18 +377,17 @@ const GSUTIL_VALUED: Valued = Valued {
     long: &[],
     short: "ohui",
     flags: &[],
-    // `-i` and `-u` are flags of `rsync` and `cp`; the letters that take a
-    // value are `-a`, `-j`, `-L`, `-s`, `-x` and `-z`, and every other
-    // letter the guard does not know may take the next word.
+    // `-i` and `-u` are flags of `rsync` and `cp`. The letters that take a
+    // value are `-a`, `-j`, `-L`, `-s`, `-x` and `-z`. Any other letter the
+    // guard does not know may take the next word.
     letters: Some("cCdDeIJnNpPrRUvmMiuq"),
     after_command: Some("ajLsxz"),
 };
 
-/// The operands of a copy tool, its options and their values left out, and
-/// whether an option the guard does not know stood where it may have taken
-/// the next word as its value.
-/// The values an option takes when it takes one at all, for the options of
-/// `aws` whose value is optional.
+/// The operands of a copy tool, its options and their values left out. Also
+/// whether an option the guard does not know stood where it may have taken the
+/// next word as its value. The values an option takes when it takes one at all,
+/// for the options of `aws` whose value is optional.
 fn optional_choices(long: &str) -> Option<&'static [&'static str]> {
     match long {
         "sse" => Some(&["AES256", "aws:kms", "aws:kms:dsse"]),
@@ -631,6 +630,10 @@ pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
 
 /// The operands the transfer tool `key` is given, and what its command line
 /// says of them, or none when it is no copy of files.
+#[allow(
+    clippy::too_many_lines,
+    reason = "a table of transfer tools, one arm each"
+)]
 fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
     match key {
         "scp" => {

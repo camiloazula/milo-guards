@@ -16,13 +16,13 @@
 //! (`http://2130706433/`, `http://0x7f.1/`, `http://[::ffff:127.0.0.1]/`), so
 //! the guard judges the host a WHATWG URL parser reads, never the text.
 //!
-//! - **The parser decides the host.** All of these become one host before
-//!   it is judged: decimal, octal, hex and shortened IPv4, IPv6 with an IPv4
-//!   inside, percent-escapes, full-width digits and the ideographic full
-//!   stop, international names. A spelling where another client could read
-//!   another host is [`Rule::Unreadable`]. Examples are a backslash,
-//!   `http:/host`, a percent sign in the host, and an IPv4 address spelled
-//!   any way but four plain numbers.
+//! - **The parser decides the host**. All of these become one host before
+//!   it is judged. They are decimal, octal, hex and shortened IPv4, IPv6 with
+//!   an IPv4 inside, percent-escapes, full-width digits and the ideographic
+//!   full stop, and international names. A spelling where another client
+//!   could read another host is [`Rule::Unreadable`]. Examples are a
+//!   backslash, `http:/host`, a percent sign in the host, and an IPv4 address
+//!   spelled any way but four plain numbers.
 //! - **The host is public only by a whitelist.** A public name, or an address
 //!   in none of the special ranges. A host this cannot place is a finding,
 //!   never safe.
@@ -98,9 +98,9 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 /// - the rule that found it;
 /// - what fetching it would do, in a few words a permission prompt can show
 ///   (`fetches your own machine`);
-/// - the part of the URL it is about: the host or the address as the parser
-///   reads it, the scheme, the file's path, or the URL with the user-info
-///   replaced.
+/// - the part of the URL it is about. That is the host or the address as the
+///   parser reads it, the scheme, the file's path, or the URL with the
+///   user-info replaced.
 ///
 /// Never the password, and never a copy of an unreadable URL or address.
 pub type Finding = milo_guards_core::Finding<Rule>;
@@ -260,8 +260,8 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
 /// cannot be read.
 ///
 /// It cannot be read when it is empty, longer than a URL is read, or holds a
-/// control character. [`judge`] and [`judge_address`] read their text with
-/// it, so a host is read the same way by both.
+/// control character. Both [`judge`] and [`judge_address`] read their text
+/// with it, so a host is read the same way by both.
 fn readable(text: &str) -> Result<&str, Assessment> {
     // White space around a URL changes no host: the parser drops it, and a
     // client that does not fails to read the URL at all.
@@ -412,10 +412,11 @@ pub fn judge_address(address: &str) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// A finding when the URL carries a user name or a password. Its target is
-/// the URL with the user-info replaced by `…`, built from what the parser
-/// read so that no spelling of the password is left in it; with nothing safe
-/// to show it has no target.
+/// A finding when the URL carries a user name or a password.
+///
+/// Its target is the URL with the user-info replaced by `…`. It is built from
+/// what the parser read, so that no spelling of the password is left in it.
+/// With nothing safe to show, it has no target.
 fn credentials(parsed: &Url) -> Option<Finding> {
     if parsed.username().is_empty() && parsed.password().is_none() {
         return None;

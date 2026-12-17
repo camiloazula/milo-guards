@@ -1,9 +1,10 @@
-//! What the firewall programs load and add beyond a flush or a policy: a
-//! ruleset loaded from a file or from the program's input, which replaces
-//! the rules, and a rule that lets everything in.
+//! What the firewall programs load and add beyond a flush or a policy.
+//!
+//! That is a ruleset loaded from a file or from the program's input, which
+//! replaces the rules, and a rule that lets everything in.
 
 use super::filters::{nft_commands, NftWord};
-use super::options::{getopt_operands, has_long, is_option, short_options, Given};
+use super::options::{getopt_operands, has_long, is_option, short_options, ShortOptionValue};
 use crate::detect::data::feeding;
 use crate::detect::Checker;
 use crate::launch::is_stdin;
@@ -273,10 +274,13 @@ fn long_values<'a>(args: &'a [Arg], full: &str, least: usize) -> Vec<Value<'a>> 
     found
 }
 
-/// The iptables arguments of `firewall-cmd --direct`: what `--passthrough
-/// FAMILY ARGS` (and `--add-passthrough`) hands iptables, and the rule
-/// `--add-rule FAMILY TABLE CHAIN PRIORITY ARGS` inserts, as `-t TABLE -I
-/// CHAIN ARGS`. `None` when it has neither.
+/// The iptables arguments of `firewall-cmd --direct`:
+///
+/// - what `--passthrough FAMILY ARGS` (and `--add-passthrough`) hands iptables
+/// - the rule `--add-rule FAMILY TABLE CHAIN PRIORITY ARGS` inserts, as `-t
+///   TABLE -I CHAIN ARGS`
+///
+/// It is `None` when it has neither.
 pub(super) fn direct_rule(args: &[Arg]) -> Option<Vec<Arg>> {
     for (at, arg) in args.iter().enumerate() {
         let Some(long) = arg.known().and_then(|text| text.strip_prefix("--")) else {
@@ -610,9 +614,9 @@ pub(in crate::detect) fn netsh_opens(args: &[Arg]) -> bool {
     inbound && allows
 }
 
-/// Whether a ruleset `nft` loads adds nothing: every command lists, and a
-/// `#` that starts a word comments out the rest of its line (on a line with
-/// no quote, where it may be inside a string).
+/// Whether a ruleset `nft` loads adds nothing. It adds nothing when every
+/// command lists. A `#` that starts a word comments out the rest of its line,
+/// but only on a line with no quote, where it may be inside a string.
 fn nft_lists_only(text: &str) -> bool {
     let mut stripped = String::new();
     for line in text.lines() {
@@ -763,8 +767,8 @@ impl Checker<'_> {
         let mut source = Source::Nothing;
         for (letter, given) in &shorts {
             source = match (letter, given) {
-                ('f', Given::Attached(file)) => source.and(&Value::Is(file)),
-                ('f', Given::Next(file)) => source.and(&Value::of(Some(file))),
+                ('f', ShortOptionValue::Attached(file)) => source.and(&Value::Is(file)),
+                ('f', ShortOptionValue::Next(file)) => source.and(&Value::of(Some(file))),
                 ('i', _) => source.and(&Value::Is("-")),
                 _ => source,
             };

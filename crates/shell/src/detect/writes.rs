@@ -20,9 +20,9 @@ use milo_guards_core::spelling::glob;
 pub(super) const CONTENTS: &str = ".";
 
 /// The cmdlets whose files
-/// [`written_by`](crate::programs::written_files::written_by) reads from
-/// their operands, where a word in a list of paths is not told from a value:
-/// a file one of them names only when it runs may be any file.
+/// [`written_by`](crate::programs::written_files::written_by) reads from their
+/// operands, where a word in a list of paths is not told from a value. A file
+/// one of them names only when it runs may be any file.
 pub(super) fn writes_by_cmdlet(unit: &Unit) -> bool {
     matches!(
         unit.key().as_deref(),
@@ -259,9 +259,9 @@ impl Checker<'_> {
             folder
         };
         self.selinux_landing((shell, scope.dir), (into, leaves), recursive, destination);
-        // Each name is placed with the whole folder in front of it, so the
-        // work is the names times the folder: past a bound the line is not
-        // read name by name.
+        // Each name is placed with the whole folder in front of it, so the work
+        // is the names times the folder. Past a bound the line is not read name
+        // by name.
         if !landings_in_bound(folder, leaves) {
             self.add(Rule::Unreadable, "names too many paths to read", None);
             return;
@@ -279,9 +279,9 @@ impl Checker<'_> {
             }
             // The file lands at its own name, which can be one a tool runs on
             // its own (`cp lefthook.yml sub/`). Only a destination that is a
-            // folder for certain is read here. A destination that may be a
-            // file as well as a folder (`cp .envrc .envrc.bak`) is not read as
-            // a folder, nor is a source that is a pattern read as a name.
+            // folder for certain is read here. A destination that may be a file
+            // as well as a folder (`cp .envrc .envrc.bak`) is not read as a
+            // folder. Nor is a source that is a pattern read as a name.
             let started = self
                 .startup(
                     shell,

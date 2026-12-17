@@ -38,10 +38,11 @@ pub(super) fn closing(open: char) -> char {
     }
 }
 
-/// The text of a single-quoted string as Ruby reads it: `\\` is a backslash
-/// and a backslash before its delimiters (the quote, or a `%q` literal's
-/// opening and closing ones) is the delimiter; any other backslash is
-/// itself.
+/// The text of a single-quoted string as Ruby reads it.
+///
+/// `\\` is a backslash. A backslash before a delimiter is the delimiter. The
+/// delimiters are the quote, or a `%q` literal's opening and closing ones. Any
+/// other backslash is itself.
 pub(super) fn unescape_single(content: &str, open: char, close: char) -> String {
     let mut text = String::with_capacity(content.len());
     let mut chars = content.chars().peekable();

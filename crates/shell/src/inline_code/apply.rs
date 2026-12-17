@@ -1,7 +1,8 @@
-//! What the reader of inline code found, in the shell's own terms: a delete
-//! is `rm -rf PATH`, a move `mv`, a command line a script `sh -c` reads, a
-//! literal argument list a unit. The code itself is read by
-//! `milo-guards-code`; nothing here knows a language.
+//! What the reader of inline code found, in the shell's own terms.
+//!
+//! A delete is `rm -rf PATH`, and a move is `mv`. A command line is a script
+//! `sh -c` reads, and a literal argument list is a unit. The code itself is
+//! read by `milo-guards-code`. Nothing here knows a language.
 
 use milo_guards_code::{self as reader, Act, Budget, Language};
 use milo_guards_core::reasons::{
@@ -92,9 +93,10 @@ pub(crate) fn apply_all(
             ),
         }
     }
-    // Nothing found is only safe for code read whole: written whole on the
-    // line, with no option and no environment around the interpreter, and
-    // nothing in it outside the subset (see `milo_guards_code::understand`).
+    // Nothing found is only safe for code read whole. It must be written
+    // whole on the line, with no option and no environment around the
+    // interpreter. Nothing in it may be outside the subset (see
+    // `milo_guards_code::understand`).
     let read = match pieces.as_slice() {
         [Arg::Known(text)] if code.plain && !split.program_env.environment_set() => {
             let understood = if code.python2 {
@@ -125,13 +127,15 @@ pub(crate) fn apply_all(
     split.restore_dir(outer);
 }
 
-/// Read code an interpreter takes from its input (a here-document or
-/// here-string), run `depth` levels deep, and add what it does to the split.
-/// What it finds is kept, but code that is not written whole on the line is
+/// Read code an interpreter takes from its input, and add what it does to the
+/// split.
+///
+/// The input is a here-document or here-string, run `depth` levels deep.
+/// What it finds is kept. But code that is not written whole on the line is
 /// never read whole, so a line it finds nothing in is `unknown`. Python reads
-/// its input as bytes, and honours a coding declaration in the first two
-/// lines that decodes them to other text than the reader sees: such code is
-/// not read.
+/// its input as bytes. It honours a coding declaration in the first two
+/// lines, which may decode them to other text than the reader sees. Such
+/// code is not read.
 pub(crate) fn apply_input(split: &mut Split, language: Language, code: &str, depth: usize) {
     split.unread_code(code);
     if language == Language::Python && reader::declares_other_encoding(code) {
@@ -423,9 +427,9 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, unplace
         split.problem(Rule::Unknown, UNPLACED_RUN, Some(&shown));
     }
     let program = words.remove(0);
-    // A word only known when the code runs, or known in part, is
-    // a word the guard cannot judge: the line is `unknown`, unless
-    // the unit finds a key in the part that is known.
+    // A word only known when the code runs, or known in part, is a word the
+    // guard cannot judge. The line is `unknown`, unless the unit finds a key
+    // in the part that is known.
     let finding = words
         .iter()
         .find(|word| word.known().is_none())
@@ -469,15 +473,16 @@ fn after(unplaced: bool, dirs: &[Arg]) -> bool {
     })
 }
 
-/// Why a read of `path` is `unknown`, if it is: the path is only known when
-/// the code runs, or known in part, or counts from a directory only known
-/// when it runs (`unplaced`). A path of the home directory or an absolute one
-/// is the same wherever the code is, and so is a key it names (which the unit
-/// finds and says as `read_secret`).
-/// A path the code reads that starts with `~` as the name in the working
-/// directory it also is: Python and JavaScript do not expand a `~`, so
-/// `open('~/x')` opens `./~/x`. The path is read as the home directory's
-/// too (`os.path.expanduser` gives the same text), so each is judged.
+/// Why a read of `path` is `unknown`, if it is.
+///
+/// The path may be only known when the code runs, or known in part. Or it
+/// counts from a folder only known when it runs (`unplaced`). A path of the
+/// home directory, or an absolute one, is the same wherever the code is. So
+/// is a key it names, which the unit finds and says as `read_secret`.
+/// A path the code reads that starts with `~` is also the name in the working
+/// directory. Python and JavaScript do not expand a `~`, so `open('~/x')`
+/// opens `./~/x`. The path is read as the home directory's too
+/// (`os.path.expanduser` gives the same text), so each is judged.
 fn literal_tilde(path: &Arg) -> Option<Arg> {
     let text = path.known().filter(|text| text.starts_with('~'))?;
     Some(Arg::Known(format!("./{text}")))

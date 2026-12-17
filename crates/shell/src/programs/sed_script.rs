@@ -4,9 +4,9 @@
 //! - `w` and `W` and the `w` flag of `s` write a file;
 //! - `r` and `R` read one.
 //!
-//! The script is split only as far as it takes to find them: its addresses,
-//! its commands and their flags, the text of `a`, `i` and `c`, and the parts
-//! of `s` and `y` between their delimiters.
+//! The script is split only as far as it takes to find them. That means its
+//! addresses, its commands and their flags, the text of `a`, `i` and `c`, and
+//! the parts of `s` and `y` between their delimiters.
 //!
 //! A script that cannot be split cleanly is unread, and so is a script a
 //! file holds. A script cannot be split cleanly when it has:
@@ -27,9 +27,8 @@ use std::collections::HashSet;
 use crate::posix::OPAQUE;
 use crate::unit::Arg;
 
-/// What stands for a shell expansion in a script that holds some: the text
-/// it expands to is not known, and only a place where any text may stand
-/// takes it.
+/// What stands for a shell expansion in a script that holds some. The text it
+/// expands to is not known, so only a place where any text may stand takes it.
 const HOLE: char = '\u{1}';
 
 /// The delimiters of `s` and `y` that are read: any other is unusual.
@@ -61,7 +60,7 @@ struct Piece {
 
 /// What the parts of one reading of a script found.
 #[derive(Default)]
-struct Found {
+struct SedEffects {
     runs: bool,
     writes: Vec<Arg>,
     reads: Vec<Arg>,
@@ -86,29 +85,7 @@ pub(crate) fn read(args: &[Arg]) -> Acts<'_> {
             break;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            match name {
-                "expression" => {
-                    given = true;
-                    match value {
-                        Some(_) => scripts.push((arg, "--expression=".len())),
-                        None => scripts.extend(iter.next().map(|script| (script, 0))),
-                    }
-                }
-                "file" => {
-                    given = true;
-                    acts.script_file = acts.script_file.or(Some(arg));
-                    if value.is_none() {
-                        iter.next();
-                    }
-                }
-                "line-length" if value.is_none() => {
-                    iter.next();
-                }
-                _ => {}
-            }
+            given |= read_long(arg, long, &mut iter, &mut scripts, &mut acts);
             continue;
         }
         if text.len() < 2 || !text.starts_with('-') {
@@ -164,6 +141,43 @@ pub(crate) fn read(args: &[Arg]) -> Acts<'_> {
     acts
 }
 
+/// Read the long option `arg` of `sed` (`long` after its `--`), taking its
+/// value from `iter` when it is not attached. Gives whether it gives a
+/// script.
+fn read_long<'a>(
+    arg: &'a Arg,
+    long: &str,
+    iter: &mut std::iter::Peekable<std::slice::Iter<'a, Arg>>,
+    scripts: &mut Vec<(&'a Arg, usize)>,
+    acts: &mut Acts<'a>,
+) -> bool {
+    let mut given = false;
+    let (name, value) = long
+        .split_once('=')
+        .map_or((long, None), |(name, value)| (name, Some(value)));
+    match name {
+        "expression" => {
+            given = true;
+            match value {
+                Some(_) => scripts.push((arg, "--expression=".len())),
+                None => scripts.extend(iter.next().map(|script| (script, 0))),
+            }
+        }
+        "file" => {
+            given = true;
+            acts.script_file = acts.script_file.or(Some(arg));
+            if value.is_none() {
+                iter.next();
+            }
+        }
+        "line-length" if value.is_none() => {
+            iter.next();
+        }
+        _ => {}
+    }
+    given
+}
+
 /// Read the scripts, joined in the order they were given, one to a line.
 fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut Acts<'a>) {
     let mut pieces = Vec::with_capacity(scripts.len());
@@ -195,15 +209,15 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut Acts<'a>) {
         }
         before.push(count);
     }
-    let mut found: Option<Found> = None;
+    let mut found: Option<SedEffects> = None;
     for brackets in [false, true] {
-        let mut reading = Reading {
+        let mut reading = SedPass {
             chars: &chars,
             at: 0,
             brackets,
             holes: &holes,
             before: &before,
-            found: Found::default(),
+            found: SedEffects::default(),
         };
         if reading.script().is_some() {
             let one = reading.found;
@@ -269,7 +283,7 @@ fn piece(arg: &Arg, skip: usize) -> Option<Piece> {
 }
 
 /// One reading of the joined script.
-struct Reading<'a> {
+struct SedPass<'a> {
     chars: &'a [char],
     at: usize,
     /// Whether a bracket expression holds a delimiter (BSD's and POSIX's
@@ -279,10 +293,10 @@ struct Reading<'a> {
     /// script how many expansions come before it.
     holes: &'a [String],
     before: &'a [usize],
-    found: Found,
+    found: SedEffects,
 }
 
-impl Reading<'_> {
+impl SedPass<'_> {
     fn peek(&self) -> Option<char> {
         self.chars.get(self.at).copied()
     }
@@ -492,9 +506,11 @@ impl Reading<'_> {
         None
     }
 
-    /// Past a bracket expression, its `[` read: a `^` and a `]` first belong
-    /// to it, `[:class:]`, `[.symbol.]` and `[=class=]` are read whole, and a
-    /// backslash is a character like any other.
+    /// Past a bracket expression, its `[` read.
+    ///
+    /// - A `^` and a `]` first belong to it.
+    /// - `[:class:]`, `[.symbol.]` and `[=class=]` are read whole.
+    /// - A backslash is a character like any other.
     fn bracket(&mut self) -> Option<()> {
         if self.peek() == Some('^') {
             self.at += 1;

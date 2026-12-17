@@ -17,15 +17,15 @@ use crate::resolve::Prepared;
 /// `#[non_exhaustive]`, so a field added later does not break a caller; the
 /// fields stay public to read and to set.
 ///
-/// Paths are judged by their spelling alone, so these must be spelled the
-/// way the paths being judged will resolve: absolute, and either all
-/// canonical or all as the user wrote them. A relative `cwd` puts every
-/// relative path outside the workspace, and so does a `cwd` read through a
-/// symlink (`/private/tmp/…`) when the workspace is spelled without it
-/// (`/tmp/…`). Naming that link does not change it: a guard judges a path
-/// as spelled too, where the two spellings differ, and keeps that answer.
-/// The caller names the workspace by the path the agent's `cwd` uses. With
-/// no workspace at all, every path is outside.
+/// Paths are judged by their spelling alone. So these must be spelled the way
+/// the paths being judged will resolve: absolute, and either all canonical or
+/// all as the user wrote them. A relative `cwd` puts every relative path
+/// outside the workspace. So does a `cwd` read through a symlink
+/// (`/private/tmp/…`) when the workspace is spelled without it (`/tmp/…`).
+/// Naming that link does not change it. Where the two spellings differ, a
+/// guard judges a path as spelled too, and keeps that answer. The caller
+/// names the workspace by the path the agent's `cwd` uses. With no workspace
+/// at all, every path is outside.
 ///
 /// ```
 /// use milo_guards_core::Paths;
@@ -46,9 +46,10 @@ pub struct Paths {
     /// of it is a finding, even inside a workspace folder.
     pub protected: Vec<Protected>,
     /// What the caller knows holds a secret on this machine, such as a
-    /// project's `.env`: reading any of it is a finding, even inside a
-    /// workspace folder, as reading a key core knows of is. See [`Secret`]
-    /// for what is not.
+    /// project's `.env`.
+    ///
+    /// Reading any of it is a finding, even inside a workspace folder. The
+    /// same holds for a key core knows of. See [`Secret`] for what is not.
     pub secrets: Vec<Secret>,
     /// The folders this machine's POSIX paths show each Windows drive in.
     ///
@@ -153,9 +154,10 @@ impl Link {
         }
     }
 
-    /// A link at `path` whose target the caller could not read: every path
-    /// through it is only known when it runs, which no guard calls safe to
-    /// read, write or delete.
+    /// A link at `path` whose target the caller could not read.
+    ///
+    /// Every path through it is only known when it runs. No guard calls such
+    /// a path safe to read, write or delete.
     #[must_use]
     pub fn unknown(path: impl Into<PathBuf>) -> Self {
         Self {
@@ -373,13 +375,13 @@ pub enum ProtectedKind {
 ///
 /// - A recursive read or copy of a folder that holds one (`grep -r KEY .`,
 ///   `tar czf x.tgz .`, `cp -r . /tmp/b`). It is safe to the shell guard's
-///   `judge`, which names only the home directory, a folder holding it and
-///   the root of a disk. Its `effect` answers `ReadsOnly(Reach::Beyond)` for
-///   a line that only reads so (`grep -r KEY .`); the archive and the copy
-///   are `Changes`. Once a secret is named inside the workspace, every
-///   reader that walks the working directory answers `Beyond` so: `git
+///   `judge`. That names only the home directory, a folder holding it and the
+///   root of a disk. Its `effect` answers `ReadsOnly(Reach::Beyond)` for a
+///   line that only reads so (`grep -r KEY .`). The archive and the copy are
+///   `Changes`. Once a secret is named inside the workspace, every reader that
+///   walks the working directory answers `Beyond` so. These readers are `git
 ///   status`, `git log`, `git diff`, `git ls-files` and the rest of git,
-///   `find .`, `ls -R`, `rg`, `fd`, `Get-ChildItem -Recurse`.
+///   `find .`, `ls -R`, `rg`, `fd` and `Get-ChildItem -Recurse`.
 /// - A folder handed whole to a sender (`scp -r app host:`), for the same
 ///   reason.
 /// - A one-level listing handed to a reader: `ls | xargs cat`, `ls -a |
@@ -408,9 +410,11 @@ pub enum ProtectedKind {
 pub struct Secret {
     /// The file or folder, spelled like the workspace folders.
     pub path: PathBuf,
-    /// What a reason calls it, such as `the project's environment file`: it
-    /// follows `reads` in the reason (`reads the project's environment
-    /// file`), as `your SSH keys` does in `reads your SSH keys`.
+    /// What a reason calls it, such as `the project's environment file`.
+    ///
+    /// It follows `reads` in the reason (`reads the project's environment
+    /// file`). In the same way `your SSH keys` follows it in `reads your SSH
+    /// keys`.
     pub words: Cow<'static, str>,
     /// Whether it is a file or a folder.
     pub kind: ProtectedKind,

@@ -42,8 +42,10 @@ pub const MOST_CLIMBING: usize = crate::resolve::MOST_CLIMBING;
 pub const MOST_ROUNDS: usize = crate::resolve::MOST_ROUNDS;
 
 /// The work of placing one path through the links and the drive mounts the
-/// caller names, as counts that are the same on every machine, for a test
-/// that holds it to a bound.
+/// caller names.
+///
+/// It is given as counts that are the same on every machine, for a test that
+/// holds it to a bound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkWork {
     /// The counted work `place` spent of the resolver's budget: each part a
@@ -80,9 +82,10 @@ pub fn picks_work_of_each(
     Resolver::picks_work_of_each(paths, spellings, flavour)
 }
 
-/// The work each of `spellings` spends, placed in turn by one resolver (one
-/// judged call), and the place of each: the budget is shared, so past it a
-/// path is only known when it runs.
+/// The work each of `spellings` spends, and the place of each.
+///
+/// They are placed in turn by one resolver, as in one judged call. The budget
+/// is shared, so past it a path is only known when it runs.
 #[must_use]
 pub fn work_of_each(
     paths: &Paths,
@@ -125,9 +128,11 @@ pub fn windows() -> Paths {
     )
 }
 
-/// A guard's `RuleName` keeps its promises: every rule is listed once in
-/// `ALL`, every wire name is unique and `snake_case`, and `from_name` gives
-/// each rule back by its name and nothing for any other.
+/// A guard's `RuleName` keeps its promises.
+///
+/// Every rule is listed once in `ALL`. Every wire name is unique and
+/// `snake_case`. `from_name` gives each rule back by its name, and nothing
+/// for any other.
 ///
 /// The names themselves are pinned by each guard's own test, which names
 /// each one.
@@ -156,7 +161,7 @@ pub fn check_rule_names<R: RuleName>() {
 
 /// Checks that a rule type's `ALL` lists every variant, each once.
 ///
-/// Name every variant: the `match` inside has no fallback arm, so a variant
+/// Name every variant. The `match` inside has no fallback arm. So a variant
 /// left out of the list fails to compile, and a variant left out of `ALL`
 /// fails the test. The variants must be fieldless.
 ///

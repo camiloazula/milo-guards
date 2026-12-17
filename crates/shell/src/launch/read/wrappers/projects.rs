@@ -4,7 +4,7 @@ use super::{
     bundle_command, bundle_word, folder_option, gem_file, gemfile_folder, locate, located,
     packages, rake_values, requires_bundler, uv_run, variable_values, Opts, Word, UV_VALUES,
 };
-use crate::unit::{Arg, Unit};
+use crate::unit::{Arg, ArgMarks, Unit};
 use crate::Shell;
 use std::rc::Rc;
 
@@ -14,13 +14,13 @@ pub(crate) fn running(unit: &Unit, key: &str, program: usize) -> Unit {
     let mut wrappers = unit.wrappers.clone();
     wrappers.push(key.to_string());
     Unit {
-        lookalikes: unit.lookalikes_after(program),
+        arg_marks: ArgMarks::of_lookalikes(unit.lookalikes_after(program)),
         wrappers,
         stdin: unit.stdin.clone(),
         startup: Rc::clone(&unit.startup),
         depth: unit.depth,
         names: unit.names.clone(),
-        place: unit.place.clone(),
+        line_part: unit.line_part.clone(),
         words: unit.words.after(program),
         ..Unit::new(
             unit.shell,
@@ -152,57 +152,11 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     // `bundler/setup` is among them. That Ruby evaluates the one of the
     // folder it runs in (after `-C`) when none is named.
     if !matches!(key, "uv" | "bundle" | "bundler") {
-        let moved = ruby_moved(key, unit);
-        let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
-            .into_iter()
-            .chain(rake_values(key, unit, "BUNDLE_GEMFILE"))
-            .map(|(gemfile, other)| {
-                (
-                    joined(moved.as_ref(), gemfile_folder(&gemfile), unit.shell),
-                    other,
-                )
-            })
-            .collect();
-        if let Some(other) = requires_bundler(key, unit) {
-            if !found.iter().any(|(_, other)| !other) {
-                found.push((moved.unwrap_or_else(|| Arg::Known(".".to_string())), other));
-            }
-        }
-        return found;
+        return ruby_gemfile_folders(key, unit);
     }
     let args = unit.args.as_slice();
-    let values = |list: &'static [&'static str]| {
-        move |text: &str, _: Option<&Arg>| {
-            if list.contains(&text) {
-                Word::Value
-            } else {
-                Word::Flag
-            }
-        }
-    };
     if key == "uv" {
-        let Some((_, program)) = located(key, args) else {
-            return Vec::new();
-        };
-        let own = args
-            .get(..program.unwrap_or(args.len()))
-            .unwrap_or_default();
-        // `uv run` builds the project of the folder it runs in; `uv tool
-        // run` runs a tool of its own.
-        let runs = locate(args, &[(Opts::List(&[]), &["run"])], Opts::List(UV_VALUES))
-            .or_else(|| uv_run(args))
-            .is_some();
-        let directory = folder_option(own, &["--directory"], false, values(UV_VALUES));
-        let project = folder_option(own, &["--project"], false, values(UV_VALUES));
-        let folder = match (directory, project) {
-            (Some(directory), Some(project)) => {
-                Some(crate::path::within(Some(&directory), &project, unit.shell))
-            }
-            (directory, project) => project
-                .or(directory)
-                .or_else(|| runs.then(|| Arg::Known(".".to_string()))),
-        };
-        return folder.map(|folder| (folder, false)).into_iter().collect();
+        return uv_project_folder(key, unit);
     }
     // `bundle exec CMD` and every other subcommand but `version`, `help`,
     // `config` and `init` set up the bundle the `Gemfile` names. So does no
@@ -231,7 +185,7 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         match word.and_then(Arg::known).and_then(bundle_command) {
             Some("version" | "help" | "config") => return Vec::new(),
             Some("init") => {
-                let gemspec = folder_option(args, &["--gemspec"], false, values(values_list));
+                let gemspec = folder_option(args, &["--gemspec"], false, value_words(values_list));
                 return gemspec
                     .map(|gemspec| (gemfile_folder(&gemspec), false))
                     .into_iter()
@@ -240,7 +194,7 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
             _ => args,
         }
     };
-    if let Some(gemfile) = folder_option(own, &["--gemfile"], false, values(values_list)) {
+    if let Some(gemfile) = folder_option(own, &["--gemfile"], false, value_words(values_list)) {
         return vec![(gemfile_folder(&gemfile), false)];
     }
     let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
@@ -251,4 +205,67 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         found.push((Arg::Known(".".to_string()), false));
     }
     found
+}
+
+/// How an option of `list` is read: one in it takes a value, any other is a
+/// flag.
+fn value_words(list: &'static [&'static str]) -> impl Fn(&str, Option<&Arg>) -> Word {
+    move |text: &str, _: Option<&Arg>| {
+        if list.contains(&text) {
+            Word::Value
+        } else {
+            Word::Flag
+        }
+    }
+}
+
+/// The folders of the `Gemfile` a Ruby that `key` may start evaluates: the
+/// one `BUNDLE_GEMFILE` names, or the one of the folder it runs in when it
+/// requires `bundler`.
+fn ruby_gemfile_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
+    let moved = ruby_moved(key, unit);
+    let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
+        .into_iter()
+        .chain(rake_values(key, unit, "BUNDLE_GEMFILE"))
+        .map(|(gemfile, other)| {
+            (
+                joined(moved.as_ref(), gemfile_folder(&gemfile), unit.shell),
+                other,
+            )
+        })
+        .collect();
+    if let Some(other) = requires_bundler(key, unit) {
+        if !found.iter().any(|(_, other)| !other) {
+            found.push((moved.unwrap_or_else(|| Arg::Known(".".to_string())), other));
+        }
+    }
+    found
+}
+
+/// The folder of the project `uv` builds: the one `--project` or
+/// `--directory` names, or the one it runs in for `uv run`.
+fn uv_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
+    let args = unit.args.as_slice();
+    let Some((_, program)) = located(key, args) else {
+        return Vec::new();
+    };
+    let own = args
+        .get(..program.unwrap_or(args.len()))
+        .unwrap_or_default();
+    // `uv run` builds the project of the folder it runs in; `uv tool
+    // run` runs a tool of its own.
+    let runs = locate(args, &[(Opts::List(&[]), &["run"])], Opts::List(UV_VALUES))
+        .or_else(|| uv_run(args))
+        .is_some();
+    let directory = folder_option(own, &["--directory"], false, value_words(UV_VALUES));
+    let project = folder_option(own, &["--project"], false, value_words(UV_VALUES));
+    let folder = match (directory, project) {
+        (Some(directory), Some(project)) => {
+            Some(crate::path::within(Some(&directory), &project, unit.shell))
+        }
+        (directory, project) => project
+            .or(directory)
+            .or_else(|| runs.then(|| Arg::Known(".".to_string()))),
+    };
+    folder.map(|folder| (folder, false)).into_iter().collect()
 }

@@ -40,10 +40,10 @@ pub(crate) struct Unread<'a> {
     pub(crate) prefix: &'static str,
 }
 
-/// Read git's own options, up to its subcommand. They take no abbreviation.
-/// A long option written with its value joined to it, where the value is
-/// only known when it runs (`--git-dir="$D"`, `--work-tree=$W`), is one of
-/// them all the same: the subcommand comes after it.
+/// Read git's own options, up to its subcommand. They take no abbreviation. A
+/// long option may have its value joined to it, where the value is only known
+/// when it runs (`--git-dir="$D"`, `--work-tree=$W`). It is one of them all the
+/// same, and the subcommand comes after it.
 pub(crate) fn global(args: &[Arg]) -> Global<'_> {
     let mut at = 0;
     let mut repository = None;
@@ -55,20 +55,7 @@ pub(crate) fn global(args: &[Arg]) -> Global<'_> {
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
             if joined_option(arg.text()) {
-                // The value is only known when it runs.
-                if let Some(value) = unit::unknown_joined(arg, |name| name == "--exec-path") {
-                    exec_paths.push(value);
-                } else if let Some(value) =
-                    unit::unknown_joined(arg, |name| matches!(name, "--git-dir" | "--work-tree"))
-                {
-                    places.push(value);
-                }
-                if arg.text().starts_with(CONFIG_ENV) {
-                    unread.push(Unread {
-                        arg,
-                        prefix: CONFIG_ENV,
-                    });
-                }
+                read_unknown_joined(arg, &mut exec_paths, &mut places, &mut unread);
                 at += 1;
                 continue;
             }
@@ -135,6 +122,29 @@ pub(crate) fn global(args: &[Arg]) -> Global<'_> {
     }
 }
 
+/// Read a git option `arg` whose value, joined to it, is only known when it
+/// runs: an `--exec-path`, a `--git-dir` or `--work-tree`, or a config.
+fn read_unknown_joined<'a>(
+    arg: &'a Arg,
+    exec_paths: &mut Vec<Arg>,
+    places: &mut Vec<Arg>,
+    unread: &mut Vec<Unread<'a>>,
+) {
+    if let Some(value) = unit::unknown_joined(arg, |name| name == "--exec-path") {
+        exec_paths.push(value);
+    } else if let Some(value) =
+        unit::unknown_joined(arg, |name| matches!(name, "--git-dir" | "--work-tree"))
+    {
+        places.push(value);
+    }
+    if arg.text().starts_with(CONFIG_ENV) {
+        unread.push(Unread {
+            arg,
+            prefix: CONFIG_ENV,
+        });
+    }
+}
+
 /// git's `--config-env` joined to its value.
 const CONFIG_ENV: &str = "--config-env=";
 
@@ -151,9 +161,9 @@ fn joined_option(text: &str) -> bool {
         })
 }
 
-/// The long options of git that are the whole name of one and also the start
-/// of the name of another the guard reads: `send-email`'s `--to` and `--cc`
-/// (not `--to-cmd` and `--cc-cmd`).
+/// The long options of git that are the whole name of one and also the start of
+/// the name of another the guard reads. These are `send-email`'s `--to` and
+/// `--cc`, not `--to-cmd` and `--cc-cmd`.
 const WHOLE: [&str; 2] = ["to", "cc"];
 
 /// Whether a git long option `--name` or `--name=value`, as written, is `long`.

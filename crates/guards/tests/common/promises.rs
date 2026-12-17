@@ -578,9 +578,39 @@ pub fn code(language: Language, code: &str) {
             "stopped, but understood: {what}"
         );
     }
-    // One budget asked twice: the reading is `read`'s, asked again it is
-    // answered the same, and once it is spent every reading after it is
-    // stopped.
+    budget_promises(language, code, &acts, understood, &what);
+    // Understood code parses, holds no odd character, and only opens files.
+    if let Understanding::Understood { imports } = understood {
+        assert_eq!(
+            imports,
+            language == Language::Python,
+            "understood, with imports {imports}: {what}"
+        );
+        assert!(
+            code::parses(language, code),
+            "understood, but no parse: {what}"
+        );
+        assert!(
+            !odd_characters(code),
+            "understood, with a control character: {what}"
+        );
+        assert!(
+            reading.acts.iter().all(opens_only),
+            "understood, but does more than open a file: {what}: {acts}"
+        );
+    }
+}
+
+/// One budget asked twice: the reading is `read`'s, asked again it is
+/// answered the same, and once it is spent every reading after it is
+/// stopped.
+fn budget_promises(
+    language: Language,
+    code: &str,
+    acts: &str,
+    understood: Understanding,
+    what: &str,
+) {
     let budget = Budget::new(code.len());
     assert_eq!(
         format!("{:?}", budget.read(language, code).acts),
@@ -606,27 +636,7 @@ pub fn code(language: Language, code: &str) {
             "a budget asked again answers otherwise: {what}"
         );
     }
-    within(&code::testing::spent(&budget), code.len(), &what);
-    // Understood code parses, holds no odd character, and only opens files.
-    if let Understanding::Understood { imports } = understood {
-        assert_eq!(
-            imports,
-            language == Language::Python,
-            "understood, with imports {imports}: {what}"
-        );
-        assert!(
-            code::parses(language, code),
-            "understood, but no parse: {what}"
-        );
-        assert!(
-            !odd_characters(code),
-            "understood, with a control character: {what}"
-        );
-        assert!(
-            reading.acts.iter().all(opens_only),
-            "understood, but does more than open a file: {what}: {acts}"
-        );
-    }
+    within(&code::testing::spent(&budget), code.len(), what);
 }
 
 // ---- the script guard ----

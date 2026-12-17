@@ -38,8 +38,12 @@ pub(super) fn is_open_mode(mode: &str) -> bool {
 }
 
 /// Whether a string handed to a method called `open` opens a file for
-/// writing: an `open` mode that writes (`w`, `a`, `x`, `+`), a `tarfile` mode
-/// (`w:gz`, `a:`), or a `dbm` flag that makes a database (`c`, `n`).
+/// writing.
+///
+/// It does when it is one of these:
+/// - an `open` mode that writes (`w`, `a`, `x`, `+`);
+/// - a `tarfile` mode (`w:gz`, `a:`);
+/// - a `dbm` flag that makes a database (`c`, `n`).
 pub(super) fn opens_for_writing(literal: &str) -> bool {
     (is_open_mode(literal) && writes(Some(literal)))
         || literal
@@ -308,12 +312,17 @@ impl Reader<'_> {
         MODULES.contains(&name) || HOLDERS.contains(&name) || self.modules.contains(name)
     }
 
-    /// Whether a module is put where the reader loses it. The reader keeps a
-    /// module that is the object of an attribute (`os.remove`), the value of a
-    /// name it records (`o = os`, also in a chain), a name being set, or a
-    /// statement of its own. Anywhere else loses it. Handed to a call, held in
-    /// a list, a dict or a loop, returned or given as a default it may come
-    /// back under a name the reader does not follow (`f(os)` with `def f(o):
+    /// Whether a module is put where the reader loses it.
+    ///
+    /// The reader keeps a module in these places:
+    /// - the object of an attribute (`os.remove`);
+    /// - the value of a name it records (`o = os`, also in a chain);
+    /// - a name being set;
+    /// - a statement of its own.
+    ///
+    /// Anywhere else loses it. It may be handed to a call, held in a list, a
+    /// dict or a loop, returned, or given as a default. Then it may come back
+    /// under a name the reader does not follow (`f(os)` with `def f(o):
     /// o.remove(...)`).
     pub(super) fn escapes<'t>(
         &mut self,

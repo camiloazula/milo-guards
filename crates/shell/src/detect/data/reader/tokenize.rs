@@ -314,9 +314,10 @@ impl Tokenizer<'_> {
             {
                 self.mysql_command_line();
             }
-            // `sqlcmd`'s commands at the start of a line: `!!` (and `:!!`)
-            // runs the rest of the line in the system's shell, `:out`,
-            // `:error` and `:perftrace` send what follows to a file.
+            // `sqlcmd`'s commands at the start of a line:
+            // - `!!` (and `:!!`) runs the rest of the line in the system's
+            //   shell
+            // - `:out`, `:error` and `:perftrace` send what follows to a file
             '!' | ':' if dialect == Dialect::SqlServer && at_line_start(&self.chars, at) => {
                 self.sqlcmd_line(c);
             }

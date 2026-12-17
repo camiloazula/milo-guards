@@ -1,6 +1,7 @@
-//! Reading the argument nodes of a command into the arguments it is given,
-//! with the words the shell makes of a brace list and of the words the
-//! grammar took for a redirect's files.
+//! Reading the argument nodes of a command into the arguments it is given.
+//!
+//! This includes the words the shell makes of a brace list, and of the words
+//! the grammar took for a redirect's files.
 
 use std::ops::Range;
 
@@ -136,9 +137,10 @@ impl Walker<'_> {
         read
     }
 
-    /// `$"text"`: the word is only known when it runs, and a `~` in the
-    /// text, which is a locale's translation (the text itself where there is
-    /// none), is a plain character there.
+    /// `$"text"`: the word is only known when it runs.
+    ///
+    /// The text is a locale's translation, or the text itself where there is
+    /// none. So a `~` in the text is a plain character there.
     fn translated_word(&mut self, arg: Node<'_>, string: Node<'_>, read: &mut Arguments) {
         let range = arg.start_byte()..string.end_byte();
         let word = source_text::slice(self.source, range.clone());

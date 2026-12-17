@@ -178,9 +178,10 @@ impl Reader<'_> {
         })
     }
 
-    /// Whether `node` is the name of a module the code imported (`copy`,
-    /// `np` for `import numpy as np`): a call on it is a function of the
-    /// module, not a method of a path.
+    /// Whether `node` is the name of a module the code imported.
+    ///
+    /// Examples are `copy`, and `np` for `import numpy as np`. A call on it is
+    /// a function of the module, not a method of a path.
     pub(super) fn names_module(&mut self, node: Node<'_>) -> bool {
         matches!(node.kind(), node_kinds::IDENTIFIER | node_kinds::ATTRIBUTE)
             && self
@@ -216,6 +217,33 @@ impl Reader<'_> {
             }
             // `Path.read_text()` and `Path.read_bytes()`.
             "read_text" | "read_bytes" => self.read_receiver(receiver),
+            "rename" | "replace" | "move" | "move_into" | "copy" | "copy_into" => {
+                self.path_move_or_copy(receiver, args, self.text(attribute));
+            }
+            "open" => self.open_method(receiver, args),
+            "symlink_to" | "hardlink_to" | "link_to" => {
+                let link = self.arg(receiver);
+                let target = args.positional.first().map(|node| self.arg(*node));
+                self.act(target.map(|target| Act::Link { target, link }));
+            }
+            "chmod" | "lchmod" if !args.positional.is_empty() => {
+                let path = self.arg(receiver);
+                let mode = self.mode(args, 0);
+                self.reading.acts.push(Act::Chmod { path, mode });
+            }
+            "extractall" => {
+                let target = self.target(args, 0, &["path"]);
+                self.act(target.map(Act::Write));
+            }
+            "add" | "write" | "read" => self.archive_method(receiver, args, self.text(attribute)),
+            _ => {}
+        }
+    }
+
+    /// A `Path` method that moves or copies its file: `rename`, `replace`,
+    /// `move`, `move_into`, `copy` and `copy_into`, called as `name`.
+    fn path_move_or_copy(&mut self, receiver: Node<'_>, args: &Args<'_>, name: &str) {
+        match name {
             // `Path.rename(target)` and `Path.replace(target=…)`; a string's
             // `replace(old, new)` has two.
             "rename" | "replace"
@@ -276,22 +304,6 @@ impl Reader<'_> {
             {
                 self.reading.unread(self.text(receiver));
             }
-            "open" => self.open_method(receiver, args),
-            "symlink_to" | "hardlink_to" | "link_to" => {
-                let link = self.arg(receiver);
-                let target = args.positional.first().map(|node| self.arg(*node));
-                self.act(target.map(|target| Act::Link { target, link }));
-            }
-            "chmod" | "lchmod" if !args.positional.is_empty() => {
-                let path = self.arg(receiver);
-                let mode = self.mode(args, 0);
-                self.reading.acts.push(Act::Chmod { path, mode });
-            }
-            "extractall" => {
-                let target = self.target(args, 0, &["path"]);
-                self.act(target.map(Act::Write));
-            }
-            "add" | "write" | "read" => self.archive_method(receiver, args, self.text(attribute)),
             _ => {}
         }
     }

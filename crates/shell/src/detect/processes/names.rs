@@ -41,11 +41,11 @@ pub(super) const SYSTEM_PROCESSES: [&str; 26] = [
 /// The command lines the system processes usually start with.
 ///
 /// Each is the program and the arguments it is started with, where there are
-/// any. launchd's job for `loginwindow` runs it as `loginwindow console`, and
-/// the one for `WindowServer` as `WindowServer -daemon`. A match that goes on
-/// past the end is read as more arguments, which are not known. `pkill -f`
-/// searches these as a whole. So a pattern that is part of one
-/// (`/System/Library`, `console`, `-daemon`) stops the process.
+/// any. The job launchd runs for `loginwindow` starts it as `loginwindow
+/// console`, and the one for `WindowServer` as `WindowServer -daemon`. A match
+/// that goes on past the end is read as more arguments, which are not known.
+/// The `pkill -f` search reads these as a whole. So a pattern that is part of
+/// one (`/System/Library`, `console`, `-daemon`) stops the process.
 pub(super) const SYSTEM_COMMAND_LINES: [&str; 17] = [
     "/sbin/launchd",
     "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow console",
@@ -106,8 +106,8 @@ pub(super) const PROTECTING_PROCESSES: [&str; 21] = [
 ];
 
 /// The command lines the protecting processes usually start with, as
-/// [`SYSTEM_COMMAND_LINES`] are for the system's: `pkill -f` searches these
-/// as a whole, so a pattern that runs past a daemon's name into its
+/// [`SYSTEM_COMMAND_LINES`] are for the system's. The `pkill -f` search reads
+/// these as a whole. So a pattern that runs past a daemon's name into its
 /// arguments (`'auditd '`, `'firewalld --nofork'`) stops it.
 pub(super) const PROTECTING_COMMAND_LINES: [&str; 20] = [
     "/sbin/auditd",
@@ -199,10 +199,10 @@ fn may_match_anything(pattern: &str) -> bool {
             .any(|piece| pattern.contains(piece))
 }
 
-/// `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`.
-/// A `{` with no `}` after it is a plain character, as the shell reads it;
-/// one whose list is not closed takes the rest of the pattern, which a `*`
-/// matches too.
+/// `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`. A
+/// `{` with no `}` after it is a plain character, as the shell reads it. One
+/// whose list is not closed takes the rest of the pattern, which a `*` matches
+/// too.
 fn braces_as_stars(pattern: &str) -> String {
     let last_close = pattern.rfind('}');
     let mut out = String::with_capacity(pattern.len());
@@ -353,10 +353,10 @@ pub(super) fn names_process<const N: usize>(
             full,
             dotnet,
         } => {
-            // Each alternative of a pattern, without its anchors and
-            // brackets, and its folder when it is a command line's program,
-            // compared whole (`Explorer`, `explorer.exe`); and the
-            // expression itself, which may match the name in part.
+            // Each alternative of a pattern, without its anchors and brackets,
+            // compared whole (`Explorer`, `explorer.exe`). Its folder is kept
+            // too when it is a command line's program. Also the expression
+            // itself, which may match the name in part.
             let alternatives: Vec<String> = text
                 .split('|')
                 .map(|alternative| {
@@ -454,9 +454,9 @@ fn wildcard_pieces(pattern: &str) -> Vec<Piece> {
 /// Whether the wildcard `pieces` match `name`, in time proportional to
 /// their number times the name's length.
 fn wildcard_matches(pieces: &[Piece], name: &[char]) -> bool {
-    // Every piece but a star takes one character, so a name shorter than
-    // that many pieces is not matched; this also keeps the work below to the
-    // name's length, however long the wildcard is.
+    // Every piece but a star takes one character, so a name shorter than that
+    // many pieces is not matched. This also keeps the work below to the name's
+    // length, however long the wildcard is.
     let needed = pieces
         .iter()
         .filter(|piece| !matches!(piece, Piece::Star))

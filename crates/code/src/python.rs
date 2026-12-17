@@ -32,7 +32,7 @@ pub(crate) use self::encoding::declares_other_encoding;
 
 pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     // CPython turns CRLF and a lone CR into a newline before it reads code
-    // (`translate_newlines`); tree-sitter-python does not, so a comment that
+    // (`translate_newlines`). tree-sitter-python does not. So a comment that
     // ends at a CR would swallow the code after it.
     let translated = translate_newlines(code);
     let code = translated.as_str();
@@ -227,8 +227,9 @@ struct Reader<'s> {
     right: u16,
     /// What the names the code binds stand for, and the names worked out.
     cache: NameCache,
-    /// The modules `import` and `__import__` bound, by their real names: a
-    /// module reaches the modules it imported, so one handed on as a value
+    /// The modules `import` and `__import__` bound, by their real names.
+    ///
+    /// A module reaches the modules it imported. So one handed on as a value
     /// can be used under a name the reader does not follow.
     modules: HashSet<String>,
     reading: Reading,
@@ -244,12 +245,16 @@ struct Reader<'s> {
     /// them.
     constants: Constants,
     /// What the names the code sets to an archive or a config parser stand
-    /// for (`TAR`, `ZIP`, `CONFIG`, or more than one): a method call on one
-    /// of them reads a file.
+    /// for.
+    ///
+    /// The values are `TAR`, `ZIP`, `CONFIG`, or more than one. A method call
+    /// on one of them reads a file.
     objects: HashMap<String, u8>,
-    /// Every name the code binds itself (set, looped over, a parameter, a
-    /// function, a class, `as`): a call on one is a method of a value, not a
-    /// function of a module.
+    /// Every name the code binds itself.
+    ///
+    /// That is a name set, looped over, a parameter, a function, a class or
+    /// an `as`. A call on one is a method of a value, not a function of a
+    /// module.
     bound: HashSet<String>,
     /// The names the code defines as something to call: a function, a class,
     /// or a name set to a `lambda`. Their own calls are read where written.

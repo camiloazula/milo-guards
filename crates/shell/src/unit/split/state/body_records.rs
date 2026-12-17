@@ -126,9 +126,11 @@ pub(crate) struct Bodies {
     /// For each loop and function body the walk is reading, where it began
     /// (see [`Split::end_body`]).
     pub(in crate::unit) began: Vec<BodyStart>,
-    /// Each function body read: once the line is read, a body a `cd` came
-    /// after runs from a folder only known when it runs, and from where each
-    /// call is made (see [`Split::settle_bodies`]).
+    /// Each function body read.
+    ///
+    /// Once the line is read, a body a `cd` came after runs from a folder only
+    /// known when it runs. It also runs from where each call is made (see
+    /// [`Split::settle_bodies`]).
     pub(in crate::unit) function_runs: Vec<FunctionRun>,
     /// The loops and function bodies that may run again from a folder only
     /// known when it runs (see [`Split::settle_bodies`]).

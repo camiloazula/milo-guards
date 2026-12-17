@@ -211,17 +211,7 @@ impl Walker<'_> {
         let Some(left) = node.named_child(0) else {
             return;
         };
-        let text = unit::text(&left, self.source).trim();
-        let name = text
-            .strip_prefix("${")
-            .and_then(|rest| rest.strip_suffix('}'))
-            .or_else(|| text.strip_prefix('$'))
-            .unwrap_or(text);
-        let Some(name) = name
-            .get(..4)
-            .filter(|head| head.eq_ignore_ascii_case("env:"))
-            .and_then(|_| name.get(4..))
-        else {
+        let Some(name) = env_variable_name(unit::text(&left, self.source).trim()) else {
             return;
         };
         let zip = name.eq_ignore_ascii_case("ZIPOPT") || name.eq_ignore_ascii_case("ZIP");
@@ -242,13 +232,8 @@ impl Walker<'_> {
                 .is_some_and(|between| between.trim() == "=")
         });
         let value = match right {
-            Some(mut right) if plain => {
-                while right.kind() != node_kinds::STRING_LITERAL && right.named_child_count() == 1 {
-                    match right.named_child(0) {
-                        Some(only) => right = only,
-                        None => break,
-                    }
-                }
+            Some(right) if plain => {
+                let right = string_or_innermost(right);
                 match self.expr(right) {
                     // A `~` a string starts with is a folder of that name,
                     // not the home directory, which PowerShell does not
@@ -367,9 +352,9 @@ impl Walker<'_> {
             let name = name.as_str();
             let value = Arg::Unknown(text.to_string());
             let spelled = if arg.known().is_none() {
-                Spelled::OnlyWhenRun
+                NameKnown::OnlyWhenRun
             } else {
-                Spelled::Written
+                NameKnown::Written
             };
             self.env_name_unread(name, spelled, &value, Shells::Started);
         }
@@ -379,11 +364,11 @@ impl Walker<'_> {
     ///
     /// It is set by `Set-Item`, `New-Item` or a table of `Start-Process`.
     /// The name is written `name`, which may be a wildcard. Or it is only
-    /// known when it runs (`Spelled::OnlyWhenRun`), and any variable may be
+    /// known when it runs (`NameKnown::OnlyWhenRun`), and any variable may be
     /// it. The file a shell runs first (`BASH_ENV`) is noted for every shell
     /// the line starts when `shells` is `Started`.
-    fn env_name_unread(&mut self, name: &str, spelled: Spelled, value: &Arg, shells: Shells) {
-        let unknown = spelled == Spelled::OnlyWhenRun;
+    fn env_name_unread(&mut self, name: &str, spelled: NameKnown, value: &Arg, shells: Shells) {
+        let unknown = spelled == NameKnown::OnlyWhenRun;
         let startup = shells == Shells::Started;
         let pattern = name.contains(['*', '?', '[']);
         let is = |special: &str| {
@@ -510,9 +495,9 @@ impl Walker<'_> {
                 set.push((name, value));
             }
         }
-        // `NODE_OPTIONS` is node's: the program it starts is judged by it
-        // when it is node, a runner that starts it, a shell or a wrapper
-        // that starts programs, or only known when it runs.
+        // `NODE_OPTIONS` is node's. The program it starts is judged by it when
+        // it is node, a runner that starts it, or a shell or a wrapper that
+        // starts programs. So is a program only known when it runs.
         let starts_node = launch::starts_node(unit);
         for (name, value) in set {
             // The program it starts reads the others from its environment
@@ -525,7 +510,7 @@ impl Walker<'_> {
                         .note_variable(name, value.clone(), true, self.depth);
                 }
                 Some(_) => {}
-                None => self.env_name_unread("", Spelled::OnlyWhenRun, &value, Shells::Left),
+                None => self.env_name_unread("", NameKnown::OnlyWhenRun, &value, Shells::Left),
             }
             if let Some(entry) = shell_startup::entry(self.split, name.as_deref(), value) {
                 if !shell_startup::push(&mut unit.startup, entry.clone()) {
@@ -544,11 +529,11 @@ impl Walker<'_> {
     /// known when it runs (see `Variables::reassign`), here and in a cmd the
     /// line starts.
     ///
-    /// Each word is read as the walk reads it, its escapes and quotes taken
-    /// off (`` Env`:TEMP ``, a here-string). It is read only where a cmdlet
-    /// changes an item: the paths and names of an item or content cmdlet,
-    /// and what the stages before it in its pipeline hand it. A read
-    /// (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
+    /// Each word is read as the walk reads it, with its escapes and quotes
+    /// taken off (`` Env`:TEMP ``, a here-string). It is read only where a
+    /// cmdlet changes an item. That is the paths and names of an item or
+    /// content cmdlet, and what the stages before it in its pipeline hand it.
+    /// A read (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
     ///
     /// What each word changes:
     /// - a name written out changes that variable;
@@ -593,32 +578,7 @@ impl Walker<'_> {
                 changing.insert(node.id());
             }
         }
-        // `Get-ChildItem Env:TE* | Remove-Item`: what a listing before an
-        // item cmdlet names, written out, is what it changes.
-        for chain in chains {
-            let mut cursor = chain.walk();
-            let stages: Vec<Node<'_>> = chain
-                .named_children(&mut cursor)
-                .filter(|stage| stage.kind() == node_kinds::COMMAND)
-                .collect();
-            let Some(last) = stages
-                .iter()
-                .rposition(|stage| changing.contains(&stage.id()))
-            else {
-                continue;
-            };
-            for &stage in &stages[..last] {
-                let key = self.command_key(stage);
-                let args = self.plain_args(stage, key.as_deref());
-                let words = Params::read(&args)
-                    .positional
-                    .into_iter()
-                    .filter(|arg| arg.known().is_some())
-                    .cloned()
-                    .collect();
-                changes.push((words, false));
-            }
-        }
+        self.add_listed_changes(chains, &changing, &mut changes);
         let mut changed = SessionChanges::default();
         for (words, moves) in &changes {
             let on = |drive: Session| {
@@ -661,6 +621,41 @@ impl Walker<'_> {
         }
         self.env_location = location[Session::Environment as usize];
         self.variable_location = location[Session::Variables as usize];
+    }
+
+    /// Add what each listing before an item cmdlet in a pipeline names,
+    /// written out, as what that cmdlet changes (`Get-ChildItem Env:TE* |
+    /// Remove-Item`); `changing` holds the item cmdlets by node.
+    fn add_listed_changes(
+        &mut self,
+        chains: Vec<Node<'_>>,
+        changing: &HashSet<usize>,
+        changes: &mut Vec<(Vec<Arg>, bool)>,
+    ) {
+        for chain in chains {
+            let mut cursor = chain.walk();
+            let stages: Vec<Node<'_>> = chain
+                .named_children(&mut cursor)
+                .filter(|stage| stage.kind() == node_kinds::COMMAND)
+                .collect();
+            let Some(last) = stages
+                .iter()
+                .rposition(|stage| changing.contains(&stage.id()))
+            else {
+                continue;
+            };
+            for &stage in &stages[..last] {
+                let key = self.command_key(stage);
+                let args = self.plain_args(stage, key.as_deref());
+                let words = Params::read(&args)
+                    .positional
+                    .into_iter()
+                    .filter(|arg| arg.known().is_some())
+                    .cloned()
+                    .collect();
+                changes.push((words, false));
+            }
+        }
     }
 
     /// The keys of the command `node` may run: its own, and each the line
@@ -839,10 +834,11 @@ impl Walker<'_> {
         defaults
     }
 
-    /// Whether a method call adds an entry to `$PSDefaultParameterValues`
-    /// (`.Add(key, value)`, `.set_Item(key, value)`); as for an assignment
-    /// (see [`Self::sets_defaults`]), a value that may be a block only known
-    /// when it runs is unknown.
+    /// Whether a method call adds an entry to `$PSDefaultParameterValues`.
+    ///
+    /// Such calls are `.Add(key, value)` and `.set_Item(key, value)`. As for
+    /// an assignment (see [`Self::sets_defaults`]), a value that may be a
+    /// block only known when it runs is unknown.
     pub(super) fn adds_default(&mut self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -891,7 +887,7 @@ impl Walker<'_> {
 
 /// How the name of a variable is known.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Spelled {
+enum NameKnown {
     /// Written out in the line.
     Written,
     /// Only known when the line runs, so any variable may be it.
@@ -905,4 +901,29 @@ enum Shells {
     Started,
     /// Only the variable itself is noted.
     Left,
+}
+
+/// The name of the environment variable `text`, a variable written `$env:X`
+/// or `${env:X}`; `None` for another variable.
+fn env_variable_name(text: &str) -> Option<&str> {
+    let name = text
+        .strip_prefix("${")
+        .and_then(|rest| rest.strip_suffix('}'))
+        .or_else(|| text.strip_prefix('$'))
+        .unwrap_or(text);
+    name.get(..4)
+        .filter(|head| head.eq_ignore_ascii_case("env:"))
+        .and_then(|_| name.get(4..))
+}
+
+/// The string literal `right` holds as its only child, at any depth, or the
+/// innermost node of single children.
+fn string_or_innermost(mut right: Node<'_>) -> Node<'_> {
+    while right.kind() != node_kinds::STRING_LITERAL && right.named_child_count() == 1 {
+        match right.named_child(0) {
+            Some(only) => right = only,
+            None => break,
+        }
+    }
+    right
 }

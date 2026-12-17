@@ -55,18 +55,22 @@ pub const MAX_DEPTH: usize = 8;
 /// nests 36 deep at most.
 pub const MAX_TREE_DEPTH: usize = 400;
 
-/// The longest code the reader reads, 64 KiB: longer code is not read, before
-/// it is scanned or parsed. It is a limit set by measurement. The grammars read some code in time and
-/// memory that grow faster than the code. The scan and the budget below hold
-/// every such shape found. So do the bounds on what a reading keeps: the names
-/// it has worked out (`NAMES_KEPT`), the argument lists of a call
-/// (`MAX_LISTED`), the lists of all the calls (`LISTED_BYTES`), and the bytes
-/// of each name it works out (`WALK_NAME_BYTES`). At this length every shape
-/// measured costs at most a quarter of a second and a quarter of a gibibyte. It
-/// also fits a thread of 1 MiB, whatever the scan before a parse makes of it.
-/// The shell guard's own limit on a line is the
-/// same (64 KiB), so a line holds inline code of any length the reader reads,
-/// less the words around it.
+/// The longest code the reader reads, 64 KiB.
+///
+/// Longer code is not read, before it is scanned or parsed. The limit was set
+/// by measurement. The grammars read some code in time and memory that grow
+/// faster than the code. The scan and the budget below hold every such shape
+/// found. So do the bounds on what a reading keeps:
+/// - the names it has worked out (`NAMES_KEPT`);
+/// - the argument lists of a call (`MAX_LISTED`);
+/// - the lists of all the calls (`LISTED_BYTES`);
+/// - the bytes of each name it works out (`WALK_NAME_BYTES`).
+///
+/// At this length every shape measured costs at most a quarter of a second
+/// and a quarter of a gibibyte. It also fits a thread of 1 MiB, whatever the
+/// scan before a parse makes of it. The shell guard's own limit on a line is
+/// the same (64 KiB). So a line holds inline code of any length the reader
+/// reads, less the words around it.
 pub const MAX_LEN: usize = 64 * 1024;
 
 /// The longest code the budget's counts were measured to: 64 KiB. The reader's own
@@ -86,10 +90,11 @@ pub(crate) const fn longest() -> usize {
 /// refuses whole.
 const _: () = assert!(MAX_LEN >= MEASURED_LEN);
 
-/// The reports of its progress tree-sitter makes (one each 100 steps of its
-/// parser) that the parses of a [`Budget`] may make in all: one for each
-/// this many bytes it is made for. A count, never a clock, so the answer is
-/// the same on every machine.
+/// How many progress reports the parses of a [`Budget`] may make in all.
+///
+/// tree-sitter makes one report each 100 steps of its parser. A budget allows
+/// one report for each this many bytes it is made for. It is a count, never a
+/// clock, so the answer is the same on every machine.
 ///
 /// This allows some three parses of the densest real code. Each question asked
 /// of the same code is answered from one parse (see [`KEPT`]). But the code
@@ -106,24 +111,28 @@ pub(crate) const REPORT_BYTES: usize = 6;
 pub(crate) const REPORT_BASE: usize = 64;
 
 /// The bytes the lexers may be handed for the parses of a [`Budget`], for
-/// each byte it is made for, beside [`HANDED_BASE`]; 256 bytes at a time
-/// ([`PIECE`]), so what a lexer reads again is counted to within a piece.
-/// A byte handed while the log is kept counts as [`LOGGED_WEIGHT`] bytes.
-/// Past it the text ends where the lexer is, and the parse is stopped. A
-/// lexer can go back over the same text: tree-sitter-python's scanner reads
-/// the rest of a run of comment lines in a block again at each line of it,
-/// so a run of `n` lines is handed some `4·n²` bytes.
+/// each byte it is made for.
+///
+/// It comes on top of [`HANDED_BASE`]. Bytes are handed 256 at a time
+/// ([`PIECE`]), so what a lexer reads again is counted to within a piece. A
+/// byte handed while the log is kept counts as [`LOGGED_WEIGHT`] bytes. Past
+/// the limit, the text ends where the lexer is, and the parse is stopped. A
+/// lexer can go back over the same text. tree-sitter-python's scanner reads
+/// the rest of a run of comment lines in a block again at each line of it. So
+/// a run of `n` lines is handed some `4·n²` bytes.
 pub(crate) const HANDED_BYTES: usize = 64;
 
-/// The bytes the lexers may be handed for any [`Budget`], beside
-/// [`HANDED_BYTES`] for each byte. It is little enough that a lexer that goes
-/// over the same text again is handed it all in about 0.13 s (0.2 s with the
-/// walk and the rest of a reading).
+/// The bytes the lexers may be handed for any [`Budget`], on top of
+/// [`HANDED_BYTES`] for each byte.
+///
+/// It is small enough that a lexer that reads the same text again is handed it
+/// all in about 0.13 s. With the walk and the rest of a reading, that is 0.2 s.
 pub(crate) const HANDED_BASE: usize = 16 * 1024 * 1024;
 
-/// How many bytes each byte handed to a lexer while the log is kept counts
-/// for (see [`HANDED_BYTES`]): the log writes an entry for each character a
-/// lexer moves over, which costs some eight times the move itself.
+/// How many bytes each byte handed to a lexer counts for while the log is kept.
+///
+/// See [`HANDED_BYTES`]. The log writes an entry for each character a lexer
+/// moves over, which costs some eight times the move itself.
 pub(crate) const LOGGED_WEIGHT: usize = 12;
 
 /// The most bytes a grammar is handed at once (more only to end where a
@@ -153,36 +162,40 @@ pub(crate) const TANGLE_RATE: usize = 256;
 /// at most 31).
 pub(crate) const TANGLE_BASE: usize = 384;
 
-/// How many times one parse may choose between the trees of two ways a step
-/// went back through, as its log says (`select_…`), before the parse is
-/// stopped; and [`SELECTED_IN_ALL`] for a [`Budget`]. A reduce that goes back
-/// through versions merged before builds a tree for each way through them, and
-/// keeps one. The work of each step grows with the ways, so each step costs
-/// more than the last. No count of steps sees that. Real code chooses so at
-/// most 44 times in a file, and most files never do. This bound stops Python
-/// that calls a function with a starred argument at the start of a statement
-/// (`print(*a)`) more than some 500 times, after a kilobyte or two of other
-/// code.
+/// How many times one parse may choose between the trees of two paths a step
+/// went back through, before the parse is stopped.
+///
+/// The log names these choices (`select_…`). [`SELECTED_IN_ALL`] is the limit
+/// for a whole [`Budget`]. A reduce that goes back through versions merged
+/// before builds a tree for each path through them, and keeps one. The work of
+/// each step grows with the paths, so each step costs more than the last. No
+/// count of steps sees that. Real code chooses so at most 44 times in a file,
+/// and most files never do. This bound stops some Python after a kilobyte or
+/// two of other code. That Python calls a function with a starred argument at
+/// the start of a statement (`print(*a)`) more than some 500 times.
 pub(crate) const MAX_SELECTED: usize = 512;
 
 /// See [`MAX_SELECTED`].
 pub(crate) const SELECTED_IN_ALL: usize = 2 * MAX_SELECTED;
 
-/// How many reports of its progress one parse may make before it keeps the log.
+/// How many progress reports one parse may make before it keeps the log.
+///
 /// The log makes a parse some four times slower. So a parse is first run
-/// without it, for as many reports as this, and stops at the first report that
+/// without it, for as many reports as this. It stops at the first report that
 /// says it is in error. Code it reads to its end in them is read at the
-/// grammar's own speed. Any other is read again from its start with the log,
-/// which sees an error the moment the parser starts to recover from it, and two
-/// ways of reading the code that never part. Without the log these reports are
-/// what such code can cost: some milliseconds.
+/// grammar's own speed. Any other code is read again from its start with the
+/// log. The log sees an error the moment the parser starts to recover from
+/// it. It also sees two ways of reading the code that never part. Without the
+/// log these reports are what such code can cost: some milliseconds.
 pub(crate) const MAX_QUIET: usize = 32;
 
 /// How many reports the parses of a [`Budget`] may make without the log in
-/// all (see [`MAX_QUIET`]): past them each parse keeps the log from its
-/// start. Code read in many pieces, each short enough to be read to its end
-/// without the log, would otherwise cost what no count sees once for each
-/// piece, and a line holds a hundred of them.
+/// all.
+///
+/// See [`MAX_QUIET`]. Past them each parse keeps the log from its start.
+/// Otherwise, code read in many pieces would cost what no count sees once for
+/// each piece. Each piece could be short enough to be read to its end without
+/// the log, and a line holds a hundred of them.
 pub(crate) const QUIET_IN_ALL: usize = 2 * MAX_QUIET;
 
 /// How many of the trees its parses built a [`Budget`] keeps, the last ones, to
@@ -215,26 +228,30 @@ pub(crate) const WALK_NAME_BYTES: usize = 256;
 pub(crate) const WALK_BASE: usize = 64 * 1024;
 
 /// The bytes of argument lists the readings within a [`Budget`] may build for
-/// the calls that start a program, for each byte it is made for, beside
-/// [`LISTED_BASE`]. It counts the lists of each call as they end, with every
-/// word of the call in each. Each word counts its bytes or [`LISTED_WORD`],
-/// whichever is more. A call is bounded alone (`MAX_LISTED`,
-/// `MAX_LISTED_BYTES`). But many calls that each hold names of two long strings
-/// among their words each build the most, and the shell guard judges every
-/// list. At the length limit, 4,900 lists of 15 KB were 76 MB and 0.33 s. The
-/// same with names of two short strings among sixty words took 0.3 s. What is
-/// left of it bounds the lists a call forks into. Once it is spent, a call is
-/// one list. Then each word of several choices, and each word longer than
-/// `LONG_WORD`, is a word only known when the code runs. The reading is never
-/// stopped for it: every act after such a call is read as it was, a later `rm
-/// -rf ~` too, so no act is lost, only the lists of the later calls are fewer.
-/// Real code writes few words, short: a call of a few hundred bytes, a hundred
-/// times in a file of 16 KiB, takes a few tens of KB.
+/// the calls that start a program, for each byte it is made for.
+///
+/// It comes on top of [`LISTED_BASE`]. It counts the lists of each call as
+/// they end, with every word of the call in each. Each word counts its bytes
+/// or [`LISTED_WORD`], whichever is more. A call is bounded alone
+/// (`MAX_LISTED`, `MAX_LISTED_BYTES`). But many calls may each hold names of
+/// two long strings among their words. Each such call builds the most, and the
+/// shell guard judges every list. At the length limit, 4,900 lists of 15 KB
+/// were 76 MB and 0.33 s. The same with names of two short strings among sixty
+/// words took 0.3 s.
+///
+/// What is left of it bounds the lists a call forks into. Once it is spent, a
+/// call is one list. Then each word of several choices is a word only known
+/// when the code runs. So is each word longer than `LONG_WORD`. The reading is
+/// never stopped for it. Every act after such a call is read as it was, a
+/// later `rm -rf ~` too. So no act is lost: only the lists of the later calls
+/// are fewer. Real code writes few words, and short ones. A call of a few
+/// hundred bytes, a hundred times in a file of 16 KiB, takes a few tens of KB.
 pub(crate) const LISTED_BYTES: usize = 16;
 
-/// The bytes a word of a list counts at least (see [`LISTED_BYTES`]): what
-/// a list costs to build and to judge is in its words as much as in their
-/// bytes.
+/// The bytes a word of a list counts at least.
+///
+/// See [`LISTED_BYTES`]. What a list costs to build and to judge is in its
+/// words as much as in their bytes.
 pub(crate) const LISTED_WORD: usize = 8;
 
 /// See [`LISTED_BYTES`]: what any code may build whatever its length. It is as
@@ -413,9 +430,9 @@ impl Budget {
     /// Spend `units` of the reader's own work: `false`, and the budget
     /// spent, when that is more than it may do.
     ///
-    /// A parse stopped within the budget stops every later parse, not the
-    /// walk of what was parsed, so the acts beside a piece of code inside
-    /// the code that is not read are still found.
+    /// A parse stopped within the budget stops every later parse. It does not
+    /// stop the walk of what was parsed. So the acts beside a piece of code
+    /// that is not read are still found.
     pub(crate) fn walk(&self, units: usize) -> bool {
         let mut spent = self.spent.get();
         spent.walked = spent.walked.saturating_add(units);
@@ -457,8 +474,10 @@ pub(crate) enum Parsed {
     /// not read through the error, and does not parse.
     Error,
     /// The parse went past its [`Budget`], or an earlier one of the same
-    /// budget did: the code is not read, and is not taken for code that does
-    /// not parse (which raises before it runs a thing).
+    /// budget did.
+    ///
+    /// The code is not read. It is not taken for code that does not parse,
+    /// which raises before it runs anything.
     Stopped,
     /// The grammar gave nothing back.
     Failed,
@@ -540,8 +559,8 @@ fn parse_anew(budget: &Budget, language: &tree_sitter::Language, code: &str) -> 
         return Parsed::Failed;
     }
     // Short code may make as few reports without the log as it may make in
-    // all, so it costs no more than it would with it; and the budget's
-    // reports without the log may be spent.
+    // all. So it costs no more than it would with the log. The budget's
+    // reports without the log may then be spent.
     let quiet = MAX_QUIET
         .min(code.len() / REPORT_BYTES)
         .min(QUIET_IN_ALL.saturating_sub(budget.spent.get().quiet));
@@ -565,9 +584,10 @@ struct Logged {
     /// version read the code to its end.
     erred: bool,
     accepted: bool,
-    /// The drops and merges left over the code moved through, in
-    /// thousandths (see [`TANGLE_RATE`]), the most they came to, and how
-    /// far into the code the lexers were when they were last counted.
+    /// The drops and merges left over the code moved through, in thousandths.
+    ///
+    /// See [`TANGLE_RATE`]. It also holds the most they came to, and how far
+    /// into the code the lexers were when they were last counted.
     level: usize,
     most_level: usize,
     counted_at: usize,
@@ -582,10 +602,10 @@ impl Logged {
     fn parse_entry(&mut self, message: &str) {
         if message.starts_with("resume version") {
             // tree-sitter writes this when the best version of the parse has
-            // met an error (one alone may meet one, and is dropped, where
-            // the grammar reads the code two ways): it is about to recover,
-            // and every recovery starts here. Once a version has read the
-            // code to its end, another that recovers there loses to it.
+            // met an error. A version alone may meet one where the grammar
+            // reads the code two ways, and is then dropped. The parse is about
+            // to recover, and every recovery starts here. Once a version has
+            // read the code to its end, another that recovers there loses.
             self.erred |= !self.accepted;
         } else if message == "accept" {
             self.accepted = true;

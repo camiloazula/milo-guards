@@ -1,25 +1,29 @@
-//! What only the shell guard's own tests read, behind the `__testing` feature:
-//! its tests turn it on (the crate's dev-dependency on itself), and so does
-//! the repository's `tools/grammar-check`, which is never published. It is not
-//! part of the API and not for callers: it is hidden from the docs, and may
+//! What only the shell guard's own tests read, behind the `__testing` feature.
+//!
+//! Its tests turn it on (the crate's dev-dependency on itself). So does the
+//! repository's `tools/grammar-check`, which is never published. It is not
+//! part of the API and not for callers. It is hidden from the docs, and may
 //! change or go without notice. Nothing here changes what the guard does or
-//! answers; it reads what the guard keeps anyway.
+//! answers. It reads what the guard keeps anyway.
 
 use crate::unit::Parsed;
 use crate::{Assessment, Paths, Purpose, Reading, Shell};
 
 /// How many times the bytes of text the grammars parse for a line their
-/// lexers may be handed, beside [`MAX_LEXED_BASE`], before the line is
-/// stopped and unreadable ("takes too long to read").
+/// lexers may be handed.
+///
+/// It comes on top of [`MAX_LEXED_BASE`]. Past it the line is stopped and
+/// unreadable ("takes too long to read").
 pub const MAX_LEXED: usize = crate::unit::MAX_LEXED;
 
 /// The bytes the grammars' lexers may be handed for any line, beside
 /// [`MAX_LEXED`] times its text.
 pub const MAX_LEXED_BASE: usize = crate::unit::MAX_LEXED_BASE;
 
-/// The most bytes a grammar is handed at once (more only to end where a
-/// character does): a parse sees that it is past [`MAX_LEXED`] only after
-/// the piece that took it there.
+/// The most bytes a grammar is handed at once.
+///
+/// It is handed more only to end where a character does. A parse sees that
+/// it is past [`MAX_LEXED`] only after the piece that took it there.
 pub const LEXED_PIECE: usize = crate::unit::LEXED_PIECE;
 
 /// What the grammars read for a line, and what the guard answered for it.
@@ -131,10 +135,11 @@ pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
 pub struct Ranges {
     /// What [`crate::locate`] answers for the line, from the same read.
     pub located: Vec<crate::Located>,
-    /// The steps the walk and the ranges took: the words it kept, the
-    /// pieces of its maps, the arguments it read for where a script comes
-    /// from, one for each finding. It depends on the line, the shell and the
-    /// paths only.
+    /// The steps the walk and the ranges took.
+    ///
+    /// They count the words it kept, the pieces of its maps, and the arguments
+    /// it read for where a script comes from, one for each finding. It depends
+    /// on the line, the shell and the paths only.
     pub work: usize,
     /// The bytes of text the grammars parsed for the line (see
     /// [`Lexed::parsed`]).

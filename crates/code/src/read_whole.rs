@@ -85,9 +85,10 @@ pub(super) fn reads_whole_python2(code: &str, budget: &Budget) -> Option<bool> {
     python(code, true, budget)
 }
 
-/// Whether a node with `above` over it is within [`MAX_TREE_DEPTH`]: the
-/// readers stop walking past it (`deep`), so the acts of code nested deeper
-/// are not all found, and such code is never read whole.
+/// Whether a node with `above` over it is within [`MAX_TREE_DEPTH`].
+///
+/// The readers stop walking past it (`deep`). So the acts of code nested
+/// deeper are not all found, and such code is never read whole.
 fn shallow(above: &[Ancestor<'_>]) -> bool {
     above.len() <= MAX_TREE_DEPTH
 }

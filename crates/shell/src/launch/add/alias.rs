@@ -12,12 +12,14 @@ use crate::{unit, words::fish_words, Rule, Shell};
 /// in, with where in it the value starts.
 type Definition = (String, String, Option<(usize, usize)>);
 
-/// Read each `NAME=VALUE` of the `alias` at `shell_at` as a body of its
-/// own. A use of the name runs the value in this shell, where the line is
-/// then, as a call runs a function's body: it is read as one (see
-/// [`Split::end_body`]), and its `cd` moves the line. A function of its own,
-/// so that what it holds is not on the stack of [`add_launched`] in the
-/// deepest walk of a nested line.
+/// Read each `NAME=VALUE` of the `alias` at `shell_at` as a body of its own.
+///
+/// A use of the name runs the value in this shell, where the line is then, as a
+/// call runs a function's body. So it is read as one (see [`Split::end_body`]),
+/// and its `cd` moves the line.
+///
+/// This is a function of its own, so that what it holds is not on the stack of
+/// [`add_launched`]. That matters in the deepest walk of a nested line.
 #[inline(never)]
 pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, depth: usize) {
     // Each name and value, and where the value is: the argument it is a
@@ -182,16 +184,14 @@ pub(super) fn joined(used: &Unit, last: &Unit) -> Unit {
     unit.form.plain_time = last.form.plain_time;
     unit.args = last.args.iter().chain(&used.args).cloned().collect();
     // Which words only read as assignments, when both units know theirs.
-    unit.lookalikes =
-        if last.lookalikes.len() == last.args.len() && used.lookalikes.len() == used.args.len() {
-            last.lookalikes
-                .iter()
-                .chain(&used.lookalikes)
-                .copied()
-                .collect()
+    let (last_looks, used_looks) = (last.arg_marks.lookalikes(), used.arg_marks.lookalikes());
+    unit.arg_marks.set_lookalikes(
+        if last_looks.len() == last.args.len() && used_looks.len() == used.args.len() {
+            last_looks.iter().chain(&used_looks).copied().collect()
         } else {
             Vec::new()
-        };
+        },
+    );
     unit.wrappers.extend(last.wrappers.iter().cloned());
     unit
 }

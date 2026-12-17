@@ -2,8 +2,9 @@
 //!
 //! A part of a path holding `*`, `?` or `[` stands for the entries that
 //! match it. The resolver judges a pattern by the folder before its first
-//! wildcard; [`shape`] says how much of that folder the pattern takes, and
-//! [`matches()`] tells whether one pattern part can match one name.
+//! wildcard. The function [`shape`] says how much of that folder the pattern
+//! takes. The function [`matches()`] tells whether one pattern part can match
+//! one name.
 
 use crate::Flavour;
 

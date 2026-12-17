@@ -3,8 +3,9 @@
 use crate::unit::Arg;
 
 /// The files `perl -pi -e CODE FILE…` edits in place, when every piece of
-/// `CODE` is a plain substitution or transliteration (`s/a/b/g`, `tr/a-z/A-Z/`)
-/// that runs nothing; `None` for any other perl line.
+/// `CODE` runs nothing. Each piece must be a plain substitution or
+/// transliteration (`s/a/b/g`, `tr/a-z/A-Z/`). It is `None` for any other perl
+/// line.
 pub(crate) fn perl_edits(args: &[Arg]) -> Option<Vec<&Arg>> {
     let mut in_place = false;
     let mut each_line = false;

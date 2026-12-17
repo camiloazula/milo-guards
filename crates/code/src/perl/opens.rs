@@ -66,9 +66,10 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The two-argument `open(FH, EXPR)`, whose mode is the start of its
-    /// path: leading spaces are dropped, `>`, `>>`, `+<`, `+>` write, `<` or
-    /// none reads, a leading or a trailing `|` runs a command.
+    /// The two-argument `open(FH, EXPR)`, whose mode is the start of its path.
+    ///
+    /// Leading spaces are dropped. `>`, `>>`, `+<` and `+>` write. `<` or no
+    /// mode reads. A leading or a trailing `|` runs a command.
     pub(super) fn open_two(&mut self, call: &Shape<'_>, expression: Node<'_>) {
         let parts = self.parts(expression, 1);
         let text = parts.text.trim_start();
@@ -157,9 +158,11 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `system` and `exec`: one string is a line a shell reads, more are a
-    /// program and its arguments; a program in a block (`system { $p } @a`)
-    /// is a program only known when it runs.
+    /// `system` and `exec`.
+    ///
+    /// One string is a line a shell reads. More are a program and its
+    /// arguments. A program in a block (`system { $p } @a`) is a program only
+    /// known when it runs.
     pub(super) fn spawn(&mut self, call: &Shape<'_>) {
         if let Some(block) = call.indirect {
             let program = block

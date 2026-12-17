@@ -26,9 +26,11 @@ pub(super) enum Linked {
     Wild,
 }
 
-/// Whether `text` starts with a drive and a separator (`C:/x`, `C:\x`), or
-/// with one behind the prefix of a device or long path (`//./C:/x`,
-/// `//?/C:/x`), which Windows opens as the drive's own.
+/// Whether `text` starts with a drive and a separator (`C:/x`, `C:\x`).
+///
+/// It also does when the drive comes behind the prefix of a device or long
+/// path (`//./C:/x`, `//?/C:/x`). Windows opens such a path as the drive's
+/// own.
 pub(super) fn starts_with_drive(text: &str) -> bool {
     let plain = |text: &str| drive_of(text).is_some() && text[2..].starts_with(['/', '\\']);
     let rest = ["//./", "//?/", "\\\\.\\", "\\\\?\\"]

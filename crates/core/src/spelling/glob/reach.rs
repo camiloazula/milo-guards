@@ -24,9 +24,9 @@ pub(super) const TABLE_SIZE: usize = 128;
 /// `git`.
 ///
 /// The pattern is matched against a whole path as `find -path` matches one,
-/// where a `*` and a `?` take a `/` too. `git` is the path of a repository's
-/// `.git` as the search spells it, `./.git`. The pattern can match in two
-/// ways:
+/// where a `*` and a `?` take a `/` too. Here `git` is the path of a
+/// repository's `.git` as the search spells it, `./.git`. The pattern can
+/// match in two ways:
 ///
 /// - It matches a path made of the names of what `.git` holds, up to six of
 ///   them (see [`can_match_git_entry`](super::can_match_git_entry)). So

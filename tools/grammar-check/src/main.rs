@@ -98,8 +98,32 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, St
             root.join("crates/guards/tests/cases"),
         ];
     }
+    let shells = shell_statuses(&paths, &with, &without, &required);
+    Ok(Some(Options {
+        root,
+        cases,
+        known,
+        scratch,
+        shells,
+        required,
+        generated,
+        private,
+        entries,
+        jobs,
+        unsandboxed,
+    }))
+}
+
+/// Each shell's status in a run: off unless asked for (PowerShell) or left
+/// out, else where it is, given or found on `PATH`, or not installed.
+fn shell_statuses(
+    paths: &[(Kind, PathBuf)],
+    with: &[Kind],
+    without: &[Kind],
+    required: &[Kind],
+) -> Vec<(Kind, Status)> {
     let path_var = std::env::var_os("PATH");
-    let shells = Kind::ALL
+    Kind::ALL
         .into_iter()
         .map(|kind| {
             // PowerShell's half has not run anywhere yet: it is asked only
@@ -118,18 +142,5 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, St
                 None => (kind, Status::NotInstalled),
             }
         })
-        .collect();
-    Ok(Some(Options {
-        root,
-        cases,
-        known,
-        scratch,
-        shells,
-        required,
-        generated,
-        private,
-        entries,
-        jobs,
-        unsandboxed,
-    }))
+        .collect()
 }

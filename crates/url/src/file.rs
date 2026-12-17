@@ -22,9 +22,10 @@ fn flavour(paths: &Paths) -> Flavour {
     }
 }
 
-/// The path a `file:` URL names, as text the resolver reads: percent-escapes
-/// undone (`%2e%2e` is `..`, `%2f` a separator, both read as what they
-/// become), and on a Windows machine `/C:/x` is `C:/x`.
+/// The path a `file:` URL names, as text the resolver reads.
+///
+/// Percent-escapes are undone: `%2e%2e` is `..`, and `%2f` a separator. Both
+/// are read as what they become. On a Windows machine `/C:/x` is `C:/x`.
 fn path_of(url: &Url, flavour: Flavour) -> String {
     let decoded = percent_decode_str(url.path()).decode_utf8_lossy();
     let mut path = decoded.into_owned();

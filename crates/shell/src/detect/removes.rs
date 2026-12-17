@@ -9,9 +9,9 @@ use crate::path::{Access, Place};
 use crate::unit::{Arg, Scope, Unit};
 use crate::{path, Rule};
 
-/// How the wildcards of a delete match: whether the program matches names
-/// that start with a dot itself, and which names of file it may act on, when
-/// it is a search.
+/// How the wildcards of a delete match. It holds whether the program matches
+/// names that start with a dot itself. When it is a search, it also holds which
+/// names of file it may act on.
 #[derive(Clone, Copy, Default)]
 struct DeleteMatch<'a> {
     hidden: bool,
@@ -174,9 +174,9 @@ impl Checker<'_> {
     }
 
     /// [`Checker::move_away`] by POSIX `mv`, which moves a link it is given,
-    /// not what it points to: a source that ends at a link the caller named
-    /// is the link, unless a trailing separator says to go through it. Every
-    /// other move is judged through the link.
+    /// not what it points to. A source that ends at a link the caller named is
+    /// the link, unless a trailing separator says to go through it. Every other
+    /// move is judged through the link.
     pub(super) fn move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
         self.move_from(unit, sources, verb, !unit.acts.followed);
     }

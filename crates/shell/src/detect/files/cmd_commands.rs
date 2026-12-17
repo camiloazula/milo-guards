@@ -14,10 +14,10 @@ impl Checker<'_> {
     ///
     /// It deletes the files of every folder below it that its name pattern
     /// matches. It takes `.git`'s own files (`HEAD`, `config`, `index`, ...)
-    /// when the pattern can match one. cmd is taken to search hidden folders
-    /// too: that is not checked on Windows, and a false safe is the worse
-    /// mistake. A pattern deeper in the workspace is the agent's, as `.git`
-    /// there is not the model's to protect.
+    /// when the pattern can match one. The guard takes cmd to search hidden
+    /// folders too. That is not checked on Windows, and a false safe is the
+    /// worse mistake. A pattern deeper in the workspace is the agent's, as
+    /// `.git` there is not the model's to protect.
     pub(super) fn search_deletes(&mut self, unit: &Unit, targets: &[Arg]) {
         for target in targets {
             let Arg::Known(text) = target else {
@@ -98,9 +98,9 @@ pub(super) fn valued(arg: &Arg, names: &[&str]) -> bool {
 
 /// The text of `arg` as the program reads a switch.
 ///
-/// It is its value. For one known only when it runs, it is its text with
-/// each expansion as written and without the quotes a program never sees
-/// (`/LOG:%X%`, `"/LOG:%X%"`). `None` for the input of a pipeline and
+/// It is its value. For one known only when it runs, it is its text with each
+/// expansion as written and without the quotes a program never sees
+/// (`/LOG:%X%`, `"/LOG:%X%"`). It is `None` for the input of a pipeline and for
 /// `$null`.
 pub(super) fn written(arg: &Arg) -> Option<Cow<'_, str>> {
     match arg {
@@ -114,10 +114,10 @@ pub(super) fn written(arg: &Arg) -> Option<Cow<'_, str>> {
 ///
 /// `program` is one of cmd's built-in commands, or `xcopy`. A switch has its
 /// shape (see [`crate::unit::is_switch`]), and its every name is one of the
-/// program's. cmd's built-ins never read a quoted word as a switch, and the
-/// quotes are gone by here. So `rd /s /q "/Users"` names the folder
-/// `\Users`. A name the program does not take is a path, judged where it
-/// lands (`del /Users` is no switch either, only an error).
+/// program's. The built-ins of cmd never read a quoted word as a switch, and
+/// the quotes are gone by here. So `rd /s /q "/Users"` names the folder
+/// `\Users`. A name the program does not take is a path, judged where it lands
+/// (`del /Users` is no switch either, only an error).
 pub(super) fn takes(program: &str, text: &str) -> bool {
     let names: &[&str] = match program {
         "del" | "erase" => &["p", "f", "s", "q"],
@@ -179,8 +179,11 @@ pub(super) fn builtin<'a>(
 }
 
 /// The folder a `del` pattern is searched from, given what comes before the
-/// pattern's name: `.` for none, the text without its last separator, and the
-/// root of a drive (`C:\`) or a drive's own folder (`C:`) as written.
+/// pattern's name:
+///
+/// - `.` for none
+/// - the text without its last separator
+/// - the root of a drive (`C:\`) or a drive's own folder (`C:`), as written
 pub(super) fn folder_of(before: &str) -> String {
     match before {
         "" => ".".to_string(),

@@ -6,10 +6,10 @@
 //! `bunx`) is a wrapper for the program it names.
 //!
 //! The work is in two layers. `read/` says what a program does with its
-//! arguments, as a [`Launch`], and never touches the split. `add/` is the
-//! driver: it takes `&mut Split` and applies each `Launch`. This file holds the
-//! entry points, `Launch`, the limits, and the names the rest of the crate
-//! reads.
+//! arguments, as a [`Launch`], and never touches the split. The folder `add/`
+//! is the driver: it takes `&mut Split` and applies each `Launch`. This file
+//! holds the entry points, `Launch`, the limits, and the names the rest of the
+//! crate reads.
 
 use crate::inline_code::{Code, Language};
 use crate::located::Source;
@@ -93,8 +93,8 @@ pub(super) enum Launch {
     Encoded,
     /// It reads its commands from its input.
     Reads(Reads),
-    /// It is the program the rules judge, and it runs each of these
-    /// commands through `shell` besides (`tar --to-command`, `zip -TT`),
+    /// It is the program the rules judge. Besides, it runs each of these
+    /// commands through `shell` (`tar --to-command`, `zip -TT`). It runs them
     /// from a folder only known when it runs when `moves` (`tar -C`).
     Commands {
         shell: Shell,
@@ -111,16 +111,16 @@ pub(super) enum Launch {
     Unread(Arg),
     /// It runs commands the grammar cannot read, said in the reason.
     Opaque(&'static str),
-    /// It is read as the inner launch says, as far as it can be, and the
-    /// line is unknown for the reason: what is read is not all it says
-    /// (fish syntax the guard cannot spell as POSIX).
+    /// It is read as the inner launch says, as far as it can be. The line is
+    /// unknown for the reason: what is read is not all it says (fish syntax the
+    /// guard cannot spell as POSIX).
     Unsure(&'static str, Box<Launch>),
     /// The line reads two ways and each is judged, so the riskier one
     /// counts.
     Either(Box<Launch>, Box<Launch>),
     /// It does what the inner launch says, with the `time` of the script it
-    /// runs the program and not the shell's word: the second reading of a
-    /// script handed to a `sh`, which may be dash (see `both_readings`, in
+    /// runs the program and not the shell's word. This is the second reading of
+    /// a script handed to a `sh`, which may be dash (see `both_readings`, in
     /// `add/scripts.rs`).
     Plain(Box<Launch>),
     /// It does what the inner launch says, started in the folder its own option names.
@@ -194,11 +194,11 @@ pub(crate) fn starts_node(unit: &Unit) -> bool {
         )
 }
 
-/// Add `units`, the readings of one command (cmd's `echo\x.exe` may run
-/// `echo` or the file): each is judged, so the riskier one counts. Each of
-/// two or more may be the one that does not run, so each is read as a
-/// branch: a `cd` among them may not have moved the line (`cd.\a\b.bat`
-/// moves it or runs the file).
+/// Add `units`, the readings of one command (cmd's `echo\x.exe` may run `echo`
+/// or the file). Each is judged, so the riskier one counts. Each of two or more
+/// may be the one that does not run, so each is read as a branch. So a `cd`
+/// among them may not have moved the line (`cd.\a\b.bat` moves it or runs the
+/// file).
 pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
     let mut units = units.into_iter();
     let Some(mut first) = units.next() else {

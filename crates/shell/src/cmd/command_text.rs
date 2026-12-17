@@ -6,9 +6,11 @@ use std::ops::Range;
 use super::{percent_expansion, place};
 use crate::unit::{Arg, Split};
 
-/// How many bytes of `rest`, the text after a `^`, the caret escapes: the
-/// character after it, and when that is a line break (`\r\n` or `\n`), which
-/// joins the next line, the first character of that line too.
+/// How many bytes of `rest`, the text after a `^`, the caret escapes.
+///
+/// It escapes the character after it. When that is a line break (`\r\n` or
+/// `\n`), it joins the next line, and escapes the first character of that
+/// line too.
 pub(super) fn caret_escapes(rest: &str) -> usize {
     let line = if rest.starts_with("\r\n") {
         2
@@ -18,9 +20,11 @@ pub(super) fn caret_escapes(rest: &str) -> usize {
     line + rest[line..].chars().next().map_or(0, char::len_utf8)
 }
 
-/// Where the first character of `text` that `stop` takes is, outside
-/// double quotes and `%…%` (cmd puts a variable's value in before it reads
-/// the word) and not escaped with `^`.
+/// Where the first character of `text` that `stop` takes is.
+///
+/// It is looked for outside double quotes and `%…%`, since cmd puts a
+/// variable's value in before it reads the word. A character escaped with
+/// `^` does not count.
 pub(super) fn find_unquoted(text: &str, stop: impl Fn(char) -> bool) -> Option<usize> {
     let mut quoted = false;
     let mut skip = 0;
@@ -47,11 +51,12 @@ pub(super) fn find_unquoted(text: &str, stop: impl Fn(char) -> bool) -> Option<u
 /// The text cmd runs for `text`, a comment the grammar reads, with `'VBS` escaped.
 ///
 /// A caret goes before each `'VBS` outside double quotes, so the grammar no
-/// longer reads a comment for it. cmd takes the caret off: `rd /s /q C:\ ^'VBS`
-/// runs as `rd /s /q C:\ 'VBS` does. In quotes a caret stays. So a `'VBS`
-/// there that the grammar may read a comment for cannot be read: `None`.
-/// That is one after a space or a tab, or at the start. A comment with no
-/// `'VBS` outside quotes to put a caret before is `None` too.
+/// longer reads a comment for it. Then cmd takes the caret off:
+/// `rd /s /q C:\ ^'VBS` runs as `rd /s /q C:\ 'VBS` does. In quotes a caret
+/// stays. So a `'VBS` there that the grammar may read a comment for cannot be
+/// read: the answer is `None`. That is one after a space or a tab, or at the
+/// start. A comment with no `'VBS` outside quotes to put a caret before is
+/// `None` too.
 pub(super) fn vbs_read(text: &str) -> Option<String> {
     let mut read = String::with_capacity(text.len() + 16);
     let mut quoted = false;
@@ -81,7 +86,7 @@ pub(super) fn vbs_read(text: &str) -> Option<String> {
 }
 
 /// An argument and where it is in the source.
-pub(super) type Placed = (Arg, Range<usize>);
+pub(super) type ArgInSource = (Arg, Range<usize>);
 
 /// One way cmd may read a command's first word (see [`Walker::word`]).
 ///
@@ -184,9 +189,11 @@ pub(super) fn expand_variables(text: &str, split: &Split) -> Option<String> {
     Some(value)
 }
 
-/// `text` as cmd hands it to a program: the carets outside double quotes
-/// taken off (`^"` is a quote cmd does not read as one, but the program
-/// does), the ones inside kept. A caret and a line break go together.
+/// `text` as cmd hands it to a program.
+///
+/// The carets outside double quotes are taken off, and the ones inside kept.
+/// So `^"` is a quote cmd does not read as one, but the program does. A
+/// caret and a line break go together.
 pub(super) fn uncaret(text: &str) -> String {
     let mut value = String::with_capacity(text.len());
     let mut quoted = false;

@@ -19,9 +19,11 @@ pub(super) fn is_function(kind: &str) -> bool {
     )
 }
 
-/// Note the names one binding sets: all of them are bound, and they are not
-/// worked out as strings (`loose`) unless one plain identifier is set by a
-/// declaration or assignment the reader reads (`read`).
+/// Note the names one binding sets.
+///
+/// All of them are bound. They are not worked out as strings (`loose`),
+/// unless one plain identifier is set by a declaration or assignment the
+/// reader reads (`read`).
 pub(super) fn record(
     names: &mut Vec<String>,
     all: &mut Vec<String>,

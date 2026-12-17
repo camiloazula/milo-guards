@@ -1,6 +1,7 @@
 //! The driver of the walk: how a line is split into units, parsed with the
 //! grammar of its shell and walked node by node.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use milo_guards_core::reasons::{TAKES_TOO_LONG, TOO_LONG, UNSEEN_SCRIPT};
@@ -16,9 +17,11 @@ use super::{Arg, Unit};
 use crate::located::{Placing, Ranges};
 use crate::{Purpose, Rule, Shell};
 
-/// Where a line runs: the drive its working directory is on, the drive its
-/// home is on, and whether the caller names a root of Git Bash or Cygwin as a
-/// mount of the drives.
+/// Where a line runs.
+///
+/// It holds the drive its working directory is on, and the drive its home is
+/// on. It also says whether the caller names a root of Git Bash or Cygwin as
+/// a mount of the drives.
 pub(crate) type Host = (Option<char>, Option<char>, bool);
 
 /// [`split_on`] a host that names no mount.
@@ -245,9 +248,11 @@ fn start_again_extended(split: &mut Split) {
     split.placing = Ranges(placing);
 }
 
-/// Whether `text`, a script or inline code `depth` levels deep, may be read:
-/// not nested too deeply, not too long, and not the one that takes the
-/// line past the budget of nested text. A finding says why when not.
+/// Whether `text`, a script or inline code `depth` levels deep, may be read.
+///
+/// It must not be nested too deeply, nor be too long. It must not be the one
+/// that takes the line past the budget of nested text. A finding says why
+/// when not.
 pub(crate) fn within_limits(split: &mut Split, text: &str, depth: usize) -> bool {
     if depth > MAX_DEPTH {
         split.problem(
@@ -533,44 +538,8 @@ fn parse_reporting(
     } else {
         text
     };
-    // A grammar's scanner asks the host's C library whether a character past
-    // ASCII is a space or a letter, and the libraries disagree. So the
-    // grammar is handed none of them (see [`crate::words::host_char_classes`]). Each
-    // is written as ASCII or as a letter of the same length. A text that
-    // holds one where a scanner asks is `unknown`. So is one that holds an
-    // ASCII control some library classes as a space (U+001C to U+001F). The
-    // walk reads the text as written.
-    let hosted;
-    let posix = *language == tree_sitter_bash::LANGUAGE.into();
-    let text = if text.is_ascii()
-        && !(posix && crate::words::host_char_classes::holds_control_blank(text))
-    {
-        text
-    } else if posix {
-        hosted = match crate::words::host_char_classes::posix_varies(text) {
-            crate::words::host_char_classes::Varies::No => {
-                crate::words::host_char_classes::posix_stand_in(text)
-            }
-            crate::words::host_char_classes::Varies::Unknown => {
-                split.problem(Rule::Unknown, crate::words::host_char_classes::VARIES, None);
-                crate::words::host_char_classes::posix_stand_in(text)
-            }
-            // A text the grammar would read as another is never safe. But
-            // what the line does beside the here-document is still found, so
-            // it is read all the same. A blank is read as a space where it may
-            // end the delimiter, so the lines after the document are code.
-            crate::words::host_char_classes::Varies::Unreadable => {
-                split.problem(Rule::Unreadable, "cannot be read in full", None);
-                crate::words::host_char_classes::posix_stand_in_spaced(text)
-            }
-        };
-        hosted.as_ref()
-    } else if *language == tree_sitter_powershell::LANGUAGE.into() {
-        hosted = crate::words::host_char_classes::powershell_stand_in(text);
-        hosted.as_ref()
-    } else {
-        text
-    };
+    let hosted = host_safe_text(split, text, language);
+    let text = hosted.as_ref();
     let bytes = text.as_bytes();
     // The budgets are the line's, shared by every script and piece of code
     // in it, so a line that starts many cannot spend them many times over.
@@ -642,6 +611,48 @@ fn parse_reporting(
     }
 }
 
+/// The text a grammar is handed for `text`, with no character the host's C
+/// library may class one way on one system and another way on the next.
+fn host_safe_text<'a>(
+    split: &mut Split,
+    text: &'a str,
+    language: &tree_sitter::Language,
+) -> Cow<'a, str> {
+    // A grammar's scanner asks the host's C library whether a character past
+    // ASCII is a space or a letter, and the libraries disagree. So the
+    // grammar is handed none of them (see [`crate::words::host_char_classes`]). Each
+    // is written as ASCII or as a letter of the same length. A text that
+    // holds one where a scanner asks is `unknown`. So is one that holds an
+    // ASCII control some library classes as a space (U+001C to U+001F). The
+    // walk reads the text as written.
+    let posix = *language == tree_sitter_bash::LANGUAGE.into();
+    if text.is_ascii() && !(posix && crate::words::host_char_classes::holds_control_blank(text)) {
+        Cow::Borrowed(text)
+    } else if posix {
+        match crate::words::host_char_classes::posix_varies(text) {
+            crate::words::host_char_classes::Varies::No => {
+                crate::words::host_char_classes::posix_stand_in(text)
+            }
+            crate::words::host_char_classes::Varies::Unknown => {
+                split.problem(Rule::Unknown, crate::words::host_char_classes::VARIES, None);
+                crate::words::host_char_classes::posix_stand_in(text)
+            }
+            // A text the grammar would read as another is never safe. But
+            // what the line does beside the here-document is still found, so
+            // it is read all the same. A blank is read as a space where it may
+            // end the delimiter, so the lines after the document are code.
+            crate::words::host_char_classes::Varies::Unreadable => {
+                split.problem(Rule::Unreadable, "cannot be read in full", None);
+                crate::words::host_char_classes::posix_stand_in_spaced(text)
+            }
+        }
+    } else if *language == tree_sitter_powershell::LANGUAGE.into() {
+        crate::words::host_char_classes::powershell_stand_in(text)
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
 /// How one run of a grammar over a text is watched (see [`parse`]).
 #[derive(Clone, Copy)]
 enum Log {
@@ -697,9 +708,9 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
         lexed.get() > budget || logged[0].get() > scan_budget || logged[1].get() > recovery_budget
     };
     let mut read = |at: usize, _: tree_sitter::Point| -> &[u8] {
-        // Past a budget the text ends here, so a lexer that reads on to the
-        // end of the line at every token stops at once, not at the next
-        // look the parser takes at its progress.
+        // Past a budget the text ends here. So a lexer that reads on to the
+        // end of the line at every token stops at once. It does not wait for
+        // the next look the parser takes at its progress.
         if over() {
             lexed.set(lexed.get().saturating_add(1));
             return &[];

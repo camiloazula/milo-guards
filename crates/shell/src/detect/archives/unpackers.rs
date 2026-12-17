@@ -115,10 +115,9 @@ struct Cpio {
 }
 
 impl Cpio {
-    /// The long option `name`, with its value attached with `=` if any;
-    /// GNU cpio takes a unique prefix, and the modes and the options that
-    /// write nothing are read only from a prefix no other option starts
-    /// with.
+    /// The long option `name`, with its value attached with `=` if any. GNU
+    /// cpio takes a unique prefix. The modes and the options that write nothing
+    /// are read only from a prefix no other option starts with.
     fn long<'a>(
         &mut self,
         name: &str,
@@ -416,13 +415,12 @@ fn pax(args: &[Arg]) -> Archiving {
 /// The folders `unrar`, `rar` and `WinRAR.exe` unpack into with `x` and `e`.
 ///
 /// An operand after the archive's name that ends with a separator is the
-/// folder. Any other may be a folder that exists, which the line does not
-/// show, so each is a folder. With none that ends with a separator, and no
-/// `-op`, the working directory is one too. `-op<path>` names it as well, and
+/// folder. Any other may be a folder that exists, which the line does not show,
+/// so each is a folder. With none that ends with a separator, and no `-op`, the
+/// working directory is one too. The switch `-op<path>` names it as well, and
 /// `-ep3` restores the full paths stored in the archive. Switches are single
-/// words, not case-sensitive, anywhere before `--`. A command only known
-/// when it runs may be `x`, and a switch only known when it runs may be
-/// `-op`.
+/// words, not case-sensitive, anywhere before `--`. A command only known when
+/// it runs may be `x`, and a switch only known when it runs may be `-op`.
 fn rar(args: &[Arg]) -> Option<Unpack> {
     let mut positional: Vec<&Arg> = Vec::new();
     let mut folders = Vec::new();
@@ -562,20 +560,7 @@ fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
 /// that starts with `@` names a file of more arguments, which the line does
 /// not show.
 fn jar(args: &[Arg]) -> Archiving {
-    const LONG_VALUES: [&str; 9] = [
-        "--file",
-        "--manifest",
-        "--main-class",
-        "--module-version",
-        "--hash-modules",
-        "--module-path",
-        "--release",
-        "--date",
-        "--generate-index",
-    ];
-    let mut extract = false;
-    let mut other_mode = false;
-    let mut writes = false;
+    let mut modes = JarModes::default();
     let mut absolute = false;
     let mut unknown = false;
     let mut folders = vec![here()];
@@ -588,32 +573,14 @@ fn jar(args: &[Arg]) -> Archiving {
             continue;
         };
         if let Some(long) = text.strip_prefix("--") {
-            let (name, attached) = match long.split_once('=') {
-                Some((name, value)) => (name, Some(Arg::Known(value.to_string()))),
-                None => (long, None),
-            };
-            match name {
-                "extract" => extract = true,
-                "create" | "update" => {
-                    other_mode = true;
-                    writes = true;
-                }
-                "list" | "describe-module" | "validate" => other_mode = true,
-                "generate-index" => {
-                    other_mode = true;
-                    if attached.is_none() {
-                        iter.next();
-                    }
-                }
-                "dir" => folders.extend(attached.or_else(|| iter.next().map(|(_, v)| v.clone()))),
-                "file" => {
-                    archives.extend(attached.or_else(|| iter.next().map(|(_, v)| v.clone())));
-                }
-                _ if attached.is_none() && LONG_VALUES.contains(&text) => {
-                    iter.next();
-                }
-                _ => {}
-            }
+            jar_long_option(
+                long,
+                text,
+                &mut iter,
+                &mut modes,
+                &mut folders,
+                &mut archives,
+            );
             continue;
         }
         if text == "-C" {
@@ -628,24 +595,13 @@ fn jar(args: &[Arg]) -> Archiving {
         else {
             continue;
         };
-        for letter in letters.chars() {
-            match letter {
-                'x' => extract = true,
-                'c' | 'u' => {
-                    other_mode = true;
-                    writes = true;
-                }
-                't' | 'i' | 'd' => other_mode = true,
-                'P' => absolute = true,
-                // The value of each comes in the arguments after the bundle.
-                'f' => archives.extend(iter.next().map(|(_, archive)| archive.clone())),
-                'm' | 'e' | 'p' => {
-                    iter.next();
-                }
-                _ => {}
-            }
-        }
+        jar_letters(letters, &mut iter, &mut modes, &mut absolute, &mut archives);
     }
+    let JarModes {
+        extract,
+        other_mode,
+        writes,
+    } = modes;
     let mode_unknown = unknown && !extract && !other_mode;
     let written = if writes || mode_unknown {
         archives
@@ -660,6 +616,95 @@ fn jar(args: &[Arg]) -> Archiving {
         unread,
         may_write: mode_unknown && !writes,
         ..Archiving::default()
+    }
+}
+
+/// The long options of `jar` that take a value.
+const JAR_LONG_VALUES: [&str; 9] = [
+    "--file",
+    "--manifest",
+    "--main-class",
+    "--module-version",
+    "--hash-modules",
+    "--module-path",
+    "--release",
+    "--date",
+    "--generate-index",
+];
+
+/// The modes a `jar` line names.
+#[derive(Default)]
+struct JarModes {
+    /// `x`: it unpacks.
+    extract: bool,
+    /// Any other mode: it lists, creates or updates.
+    other_mode: bool,
+    /// `c` or `u`: it writes the archive.
+    writes: bool,
+}
+
+/// Read one long option of `jar`, `long` after its `--` (`text` whole),
+/// taking its value from `iter` when it is not attached.
+fn jar_long_option(
+    long: &str,
+    text: &str,
+    iter: &mut std::iter::Enumerate<std::slice::Iter<'_, Arg>>,
+    modes: &mut JarModes,
+    folders: &mut Vec<Arg>,
+    archives: &mut Vec<Arg>,
+) {
+    let (name, attached) = match long.split_once('=') {
+        Some((name, value)) => (name, Some(Arg::Known(value.to_string()))),
+        None => (long, None),
+    };
+    match name {
+        "extract" => modes.extract = true,
+        "create" | "update" => {
+            modes.other_mode = true;
+            modes.writes = true;
+        }
+        "list" | "describe-module" | "validate" => modes.other_mode = true,
+        "generate-index" => {
+            modes.other_mode = true;
+            if attached.is_none() {
+                iter.next();
+            }
+        }
+        "dir" => folders.extend(attached.or_else(|| iter.next().map(|(_, v)| v.clone()))),
+        "file" => {
+            archives.extend(attached.or_else(|| iter.next().map(|(_, v)| v.clone())));
+        }
+        _ if attached.is_none() && JAR_LONG_VALUES.contains(&text) => {
+            iter.next();
+        }
+        _ => {}
+    }
+}
+
+/// Read a bundle of `jar`'s letters, each value taken from `iter`.
+fn jar_letters(
+    letters: &str,
+    iter: &mut std::iter::Enumerate<std::slice::Iter<'_, Arg>>,
+    modes: &mut JarModes,
+    absolute: &mut bool,
+    archives: &mut Vec<Arg>,
+) {
+    for letter in letters.chars() {
+        match letter {
+            'x' => modes.extract = true,
+            'c' | 'u' => {
+                modes.other_mode = true;
+                modes.writes = true;
+            }
+            't' | 'i' | 'd' => modes.other_mode = true,
+            'P' => *absolute = true,
+            // The value of each comes in the arguments after the bundle.
+            'f' => archives.extend(iter.next().map(|(_, archive)| archive.clone())),
+            'm' | 'e' | 'p' => {
+                iter.next();
+            }
+            _ => {}
+        }
     }
 }
 
@@ -684,9 +729,9 @@ struct ModuleArgs {
     filtered: bool,
 }
 
-/// What `python -m zipfile` or `python -m tarfile` writes: the folder
-/// `unpack` reads from the module's arguments, or the archive `-c`
-/// (`--create`) makes, the word after it (or attached to it).
+/// What `python -m zipfile` or `python -m tarfile` writes. It is the folder
+/// `unpack` reads from the module's arguments, or the archive `-c` (`--create`)
+/// makes. That archive is the word after `-c`, or attached to it.
 fn python_module(args: &[Arg], unpack: fn(ModuleArgs) -> Option<Unpack>) -> Archiving {
     match module_args(args) {
         Ok(read) => Archiving::unpacking(unpack(read)),

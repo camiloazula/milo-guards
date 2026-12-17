@@ -187,13 +187,13 @@ impl Walker<'_> {
     /// before a here-document.
     pub(super) fn heredoc_input(&self, node: Node<'_>, args: &mut Vec<Arg>) -> Option<Arg> {
         // The grammar leaves a `-` that is the last word before a
-        // here-document out of the tree (`cat a - <<EOF` has the argument
-        // `a` only): it is an argument all the same.
+        // here-document out of the tree. So `cat a - <<EOF` has the argument
+        // `a` only. It is an argument all the same.
         let lost = dashes_before_heredoc(source_text::slice(self.source, node.end_byte()..));
         args.extend(std::iter::repeat_n(Arg::Known("-".to_string()), lost));
         // A here-document or here-string is the program's input. tree-sitter
         // drops a lone `-` before the redirect (`python3 - <<'PY'`), which
-        // names that input, so it is put back when the lines above did not.
+        // names that input. So it is put back when the lines above did not.
         let (input, from) = self.input(node)?;
         let gap = source_text::slice(self.source, node.start_byte()..from);
         if lost == 0

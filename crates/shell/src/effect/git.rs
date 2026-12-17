@@ -393,7 +393,7 @@ impl Opts {
 
 /// What reading a subcommand's arguments found: its effect, and the places it
 /// names.
-pub(super) struct Reading<'a> {
+pub(super) struct GitArgsEffect<'a> {
     pub(super) effect: Kind,
     pub(super) paths: Vec<Cow<'a, Arg>>,
     /// The operands that are not options: revisions and pathspecs.
@@ -407,7 +407,7 @@ pub(super) struct Reading<'a> {
 /// revision or a pathspec, which git does not take outside the work tree.
 /// The exceptions are the operands of `--no-index` and what follows `--`,
 /// which are places.
-pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<Reading<'a>> {
+pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<GitArgsEffect<'a>> {
     let mut scan = Scan {
         opts: opts(subcommand)?,
         changes: false,
@@ -544,7 +544,7 @@ impl<'a> Scan<'a> {
         }
     }
 
-    fn finish(mut self) -> Reading<'a> {
+    fn finish(mut self) -> GitArgsEffect<'a> {
         if self.no_index {
             self.paths
                 .extend(self.operands.iter().copied().map(Cow::Borrowed));
@@ -556,7 +556,7 @@ impl<'a> Scan<'a> {
         } else {
             Kind::Reads
         };
-        Reading {
+        GitArgsEffect {
             effect,
             paths: self.paths,
             operands: self.operands,

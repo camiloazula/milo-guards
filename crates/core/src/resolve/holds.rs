@@ -46,9 +46,9 @@ impl Resolver {
     /// guard's.
     ///
     /// A pattern is read as for `place`. It holds one when it can pick the
-    /// path or a folder that holds it, or go below a protected folder. `None`
-    /// when no protected path is there, and for a path known only when it
-    /// runs (`place` says so).
+    /// path or a folder that holds it, or go below a protected folder. It is
+    /// `None` when no protected path is there. It is also `None` for a path
+    /// known only when it runs, which `place` says.
     #[must_use]
     pub fn holds_protected(
         &self,
@@ -61,11 +61,13 @@ impl Resolver {
     }
 
     /// As [`holds_protected`](Self::holds_protected), for the files a search
-    /// picks by name below `path`: a protected file below `path` (not `path`
-    /// itself) whose name `acts_on` says the search never acts on is not
-    /// counted. A protected folder is, whatever its name, since what it
-    /// holds may have any name; and so is a file on Windows, which a
-    /// pattern may also pick by its short name.
+    /// picks by name below `path`.
+    ///
+    /// Some protected files below `path` (not `path` itself) are not counted.
+    /// Those are files whose name `acts_on` says the search never acts on. A
+    /// protected folder is counted, whatever its name, since what it holds may
+    /// have any name. So is a file on Windows, which a pattern may also pick by
+    /// its short name.
     #[must_use]
     pub fn holds_protected_picked(
         &self,

@@ -136,9 +136,9 @@ impl Checker<'_> {
         }
     }
 
-    /// A command run in a container or on another machine, as its words:
-    /// read as the line would read it here (wrappers come off, a shell's
-    /// `-c` line is split), each database client in it judged as running
+    /// A command run in a container or on another machine, as its words. It is
+    /// read as the line would read it here: wrappers come off, and a shell's
+    /// `-c` line is split. Each database client in it is judged as running
     /// there.
     pub(super) fn behind(&mut self, at: usize, words: &[Arg]) {
         let Some((program, args)) = words.split_first() else {
@@ -180,9 +180,10 @@ impl Checker<'_> {
     }
 }
 
-/// Where the command starts when the options of a `podman exec`, before the
-/// first word that is not one, take `-l` (`--latest`), alone or bundled: at
-/// the first operand of the same read. `None` without `-l`.
+/// Where the command starts when the options of a `podman exec` take `-l`
+/// (`--latest`), alone or bundled. Those are the options before the first word
+/// that is not one. The command then starts at the first operand of the same
+/// read. It is `None` without `-l`.
 fn latest_start(args: &[Arg], values: &[&str]) -> Option<usize> {
     let shorts: String = values
         .iter()

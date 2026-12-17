@@ -3,7 +3,7 @@
 
 use super::options::{
     first_word, getopt_operands, has_long, is_option, short_options, takes_value, unknown_option,
-    Given, Word,
+    ShortOptionValue, Word,
 };
 use super::valued::{firewall_cmd_valued, socketfilterfw_valued, PFCTL_VALUED};
 use super::{firewall, FIREWALL_UNKNOWN};
@@ -15,9 +15,9 @@ use crate::Rule;
 /// is only known when the line runs.
 pub(super) type NftWord = Option<String>;
 
-/// The commands in the operands of `nft`, which joins its arguments with
-/// spaces and reads them as one line: a command ends at `;` or a newline,
-/// whichever argument it is in.
+/// The commands in the operands of `nft`, which joins its arguments with spaces
+/// and reads them as one line. A command ends at `;` or a newline, whichever
+/// argument it is in.
 pub(super) fn nft_commands(words: &[&Arg]) -> Vec<Vec<NftWord>> {
     let mut commands = Vec::new();
     let mut current = Vec::new();
@@ -301,8 +301,8 @@ impl Checker<'_> {
         for (letter, given) in short_options(args, PFCTL_VALUED) {
             risky |= match (letter, given) {
                 ('d', _) => true,
-                ('F', Given::Attached(modifier)) => flushes(modifier),
-                ('F', Given::Next(modifier)) => modifier.known().is_none_or(flushes),
+                ('F', ShortOptionValue::Attached(modifier)) => flushes(modifier),
+                ('F', ShortOptionValue::Next(modifier)) => modifier.known().is_none_or(flushes),
                 _ => false,
             };
             loads |= letter == 'f';

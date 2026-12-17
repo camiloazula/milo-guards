@@ -16,7 +16,7 @@ use crate::launch::read::interpreters::{is_shell, trap_inherited, ShellFamily};
 use crate::launch::read::option_readers::runs_users_shell;
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{Arg, ReadingShell, Reads, Split, Unit};
+use crate::unit::{Arg, Hidden, ReadingShell, Reads, Split, Unit};
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
 
@@ -125,9 +125,10 @@ pub(super) fn runs_sh(key: &str) -> bool {
 }
 
 /// `launched`, what the program `key` does, read both ways when it hands a
-/// script that names `time` to a `sh` (see [`runs_sh`]): as bash reads it,
-/// and as dash does, where `time` is the program. A line takes the findings
-/// of both. A script that does not name `time` reads the same either way.
+/// script that names `time` to a `sh` (see [`runs_sh`]). One way is as bash
+/// reads it. The other is as dash does, where `time` is the program. A line
+/// takes the findings of both. A script that does not name `time` reads the
+/// same either way.
 pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
     fn names_time(launch: &Launch) -> bool {
         match launch {
@@ -181,20 +182,22 @@ pub(super) fn add_plain(
 
 /// Which reading of a script a `sh` is given is made.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Reading {
+pub(super) enum ScriptReading {
     /// The first, as bash or any other shell reads it.
     First,
     /// The second, as dash reads it (see [`both_readings`]).
     Second,
 }
 
-/// Whether `time` in the script the program `key` runs is the program, not
-/// the shell's word: in dash and ash, which have none, and in the second
-/// reading (`second`) of what a `sh` is given (see [`both_readings`]). Any
-/// other shell has the word, and what is not a shell (`eval`, `trap`) runs
-/// its script where it stands (`outer`).
-pub(super) fn time_is_program(key: &str, outer: bool, reading: Reading) -> bool {
-    let second = reading == Reading::Second;
+/// Whether `time` in the script the program `key` runs is the program, not the
+/// shell's word.
+///
+/// It is the program in dash and ash, which have no such word. It is also the
+/// program in the second reading (`second`) of what a `sh` is given (see
+/// [`both_readings`]). Any other shell has the word. What is not a shell
+/// (`eval`, `trap`) runs its script where it stands (`outer`).
+pub(super) fn time_is_program(key: &str, outer: bool, reading: ScriptReading) -> bool {
+    let second = reading == ScriptReading::Second;
     match ShellFamily::of(key) {
         Some(ShellFamily::Dash) if !key.starts_with("posh") => true,
         Some(ShellFamily::Ash) => true,
@@ -224,9 +227,9 @@ pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell
         key,
         outer.plain,
         if plain {
-            Reading::Second
+            ScriptReading::Second
         } else {
-            Reading::First
+            ScriptReading::First
         },
     );
     outer
@@ -235,11 +238,12 @@ pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell
 /// The script `script` the program `key` runs, as it is read, and the text it
 /// was written as when that is not what is read.
 ///
-/// A `trap` action in double quotes is expanded when the trap is set and its
-/// result read as code when it runs, as `eval "…"` does: whatever an
-/// expansion holds becomes code. The text around the expansions is still
+/// A `trap` action in double quotes is expanded when the trap is set, and its
+/// result is read as code when it runs. This is what `eval "…"` does: whatever
+/// an expansion holds becomes code. The text around the expansions is still
 /// read. A script written as an ANSI-C word (`bash -c $'…'`) is the text it
-/// decodes to, where the line is read in a shell that has them (`posix`).
+/// decodes to. That holds where the line is read in a shell that has them
+/// (`posix`).
 fn script_to_read(
     split: &mut Split,
     key: &str,
@@ -262,8 +266,9 @@ fn script_to_read(
     }
 }
 
-/// What launches a script: the program, the shell it runs the script in, whether
-/// it runs it in a folder the line does not name, and how deep the line is.
+/// What launches a script. It holds the program, the shell it runs the script
+/// in, and whether it runs it in a folder the line does not name. It also holds
+/// how deep the line is.
 #[derive(Clone, Copy)]
 pub(super) struct Launching<'a> {
     pub(super) key: &'a str,
@@ -272,11 +277,13 @@ pub(super) struct Launching<'a> {
     pub(super) depth: usize,
 }
 
-/// Add `unit`, a program that runs `script` in `shell` (`bash -c '…'`,
-/// `eval '…'`, `trap '…' EXIT`, `alias x='…'`), and what the script runs.
-/// `elsewhere` says it runs it in a folder the line does not name (`git
-/// submodule foreach`). A function of its own, so that what it holds is not
-/// on the stack of [`add_launched`] in the deepest walk of a nested line.
+/// Add `unit`, a program that runs `script` in `shell`, and what the script
+/// runs. Examples are `bash -c '…'`, `eval '…'`, `trap '…' EXIT` and `alias
+/// x='…'`. `elsewhere` says it runs it in a folder the line does not name (`git
+/// submodule foreach`).
+///
+/// This is a function of its own, so that what it holds is not on the stack of
+/// [`add_launched`]. That matters in the deepest walk of a nested line.
 #[inline(never)]
 pub(super) fn add_script(
     split: &mut Split,
@@ -290,31 +297,13 @@ pub(super) fn add_script(
         elsewhere,
         depth,
     } = launching;
-    // A shell started with the option on (`bash -O dotglob -c`,
-    // `zsh -o globdots -c`) runs its script with it on.
-    let is_posix_shell = is_shell(key) && shell == Shell::Posix;
-    let starts_hidden = is_posix_shell && dotglob::starts_with(&unit.args);
-    // And `zsh -o extendedglob -c` with zsh's extended patterns.
-    let starts_extended =
-        is_posix_shell && extended_glob::starts_with(extended_glob::EXTENDED_GLOB, &unit.args);
-    // And `zsh -o autocd -c` with a command of one word run as a
-    // `cd` to it.
-    let starts_autocd =
-        is_posix_shell && extended_glob::starts_with(extended_glob::AUTO_CD, &unit.args);
+    let starts = StartOptions::of(&unit, key, shell);
     let stage = unit.stage;
     // A shell handed a file or a pipe on its input hands it on
     // to what its script runs (`cmd /c python < x.py`).
     let hands_input = key != "trap" && fed(&unit);
     let inherited = key == "trap" && trap_inherited(&unit.args);
-    // A script `xargs` or `parallel` hands to a shell runs once
-    // for each item it reads, as a loop body runs: its `$1` and
-    // `$@` are a different value each time, only known when it
-    // runs.
-    let per_item = key == "parallel"
-        || unit
-            .wrappers
-            .iter()
-            .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"));
+    let per_item = runs_per_item(&unit, key);
     let posix = unit.shell == Shell::Posix;
     let shell_at = split.output.units.len();
     split.push(unit);
@@ -326,17 +315,17 @@ pub(super) fn add_script(
             // they are a stage of a pipeline, which can turn the option on but
             // not off. A `GLOBIGNORE` in front of any is in its environment.
             let outer = split.options.hidden_snapshot();
-            if starts_hidden || split.options.scoped_hidden() {
+            if starts.hidden || split.options.scoped_hidden() {
                 split.options.hide_for_script();
             }
-            if starts_extended {
+            if starts.extended {
                 split.options.extend_glob();
             }
             // `autocd` too, which an `eval`, a `trap` or an
             // alias turns on for the line, as each runs in
             // this shell.
             let outer_autocd = split.options.autocd.on;
-            if starts_autocd {
+            if starts.autocd {
                 split.options.turn_autocd_on();
             }
             // A `trap`'s script runs later: when the line ends,
@@ -396,17 +385,71 @@ pub(super) fn add_script(
                 }
                 split.end_later(began, inherited);
             }
-            if !matches!(key, "eval" | "trap" | "alias") {
-                split.options.autocd.on = outer_autocd;
-            }
-            if !matches!(key, "eval" | "trap") {
-                split.options.restore_hidden(outer);
-            } else if stage.is_some() {
-                split
-                    .options
-                    .restore_hidden(outer.or(split.options.hidden_snapshot()));
-            }
+            restore_script_options(split, key, outer, outer_autocd, stage.is_some());
         }
         other => unread_script(split, &other),
+    }
+}
+
+/// The shell options a shell started with them on turns on for its script.
+#[derive(Clone, Copy)]
+struct StartOptions {
+    /// `bash -O dotglob -c`, `zsh -o globdots -c`: names that start with a
+    /// dot match.
+    hidden: bool,
+    /// `zsh -o extendedglob -c`: zsh's extended patterns.
+    extended: bool,
+    /// `zsh -o autocd -c`: a command of one word runs as a `cd` to it.
+    autocd: bool,
+}
+
+impl StartOptions {
+    /// The options `unit`, the program `key`, starts its `shell` script with.
+    fn of(unit: &Unit, key: &str, shell: Shell) -> Self {
+        let is_posix_shell = is_shell(key) && shell == Shell::Posix;
+        Self {
+            hidden: is_posix_shell && dotglob::starts_with(&unit.args),
+            extended: is_posix_shell
+                && extended_glob::starts_with(extended_glob::EXTENDED_GLOB, &unit.args),
+            autocd: is_posix_shell
+                && extended_glob::starts_with(extended_glob::AUTO_CD, &unit.args),
+        }
+    }
+}
+
+/// Whether the script `unit` hands on runs once for each item it reads.
+///
+/// A script `xargs` or `parallel` hands to a shell runs as a loop body
+/// runs: its `$1` and `$@` are a different value each time, only known when
+/// it runs.
+fn runs_per_item(unit: &Unit, key: &str) -> bool {
+    key == "parallel"
+        || unit
+            .wrappers
+            .iter()
+            .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"))
+}
+
+/// Put back the shell options a script of `key` changed, once it is read.
+///
+/// A script in a process of its own sets them for itself. The builtins `eval`
+/// and `trap` run in this shell, or in a subshell when `in_pipeline`. That can
+/// turn an option on but not off.
+fn restore_script_options(
+    split: &mut Split,
+    key: &str,
+    outer: Hidden,
+    outer_autocd: bool,
+    in_pipeline: bool,
+) {
+    if !matches!(key, "eval" | "trap" | "alias") {
+        split.options.autocd.on = outer_autocd;
+    }
+    if !matches!(key, "eval" | "trap") {
+        split.options.restore_hidden(outer);
+    } else if in_pipeline {
+        split
+            .options
+            .restore_hidden(outer.or(split.options.hidden_snapshot()));
     }
 }

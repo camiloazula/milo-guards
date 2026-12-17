@@ -11,9 +11,10 @@ pub(crate) enum Fit {
     /// Its two ends land where they are, but some byte between is not the
     /// line's (a non-ASCII space written as an ASCII one).
     Ends,
-    /// An end fell inside a part of the text that is not the line's byte
-    /// for byte (a script decoded, an escape read), and the range was
-    /// widened to the whole of that part.
+    /// An end fell inside a part of the text that is not the line's byte for
+    /// byte, and the range was widened to the whole of that part.
+    ///
+    /// Such a part is a script decoded, or an escape read.
     Wide,
 }
 
@@ -117,7 +118,9 @@ impl Map {
     }
 
     /// A text of `len` bytes that lands in `range` of the line only as a
-    /// whole: a script decoded, joined from several words or read from a
+    /// whole.
+    ///
+    /// It is a script decoded, joined from several words, or read from a
     /// word with escapes in it.
     pub(crate) fn whole(len: usize, range: Range<usize>) -> Self {
         let pieces = if len == 0 {
@@ -247,8 +250,9 @@ impl Map {
         }
     }
 
-    /// The pieces that overlap `range` of the text, found by halving: the
-    /// pieces are in order and apart, so a slice or an edit costs the
+    /// The pieces that overlap `range` of the text, found by halving.
+    ///
+    /// The pieces are in order and apart. So a slice or an edit costs the
     /// pieces it keeps, not every piece of the text.
     pub(super) fn overlapping(&self, range: Range<usize>) -> &[Piece] {
         let first = self.pieces.partition_point(|piece| piece.to <= range.start);
@@ -256,9 +260,11 @@ impl Map {
         self.pieces.get(first..last.max(first)).unwrap_or_default()
     }
 
-    /// Where the line goes on after `to` of the text when the guard took
-    /// bytes out of it there: the start of the piece that starts at `to`,
-    /// when a gap is before it.
+    /// Where the line goes on after `to` of the text, when the guard took
+    /// bytes out of it there.
+    ///
+    /// It is the start of the piece that starts at `to`, when a gap is before
+    /// it.
     pub(super) fn past_cut(&self, to: usize) -> Option<usize> {
         let at = self.pieces.partition_point(|piece| piece.from < to);
         let before = at

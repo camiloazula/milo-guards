@@ -20,8 +20,10 @@ use std::path::Path;
 struct LinkReading {
     home: Loc,
     /// A relative link is read from the first workspace folder, or the home
-    /// directory when there is none: never from the working directory, which
-    /// the caller may change from call to call.
+    /// directory when there is none.
+    ///
+    /// It is never read from the working directory, which the caller may
+    /// change from call to call.
     base: Loc,
     flavour: Flavour,
     mac: bool,
@@ -358,9 +360,11 @@ impl Tree {
         tree
     }
 
-    /// The tree of where each link lands, each `(lands, place)` keeping
-    /// `place`, a link, as a name of `lands`: built in one pass, each name's
-    /// children sorted once, so the cost is the same for each link.
+    /// The tree of where each link lands.
+    ///
+    /// Each `(lands, place)` keeps `place`, a link, as a name of `lands`. The
+    /// tree is built in one pass, and each name's children are sorted once.
+    /// So the cost is the same for each link.
     pub(super) fn alias_all(&mut self, lent: &[(&Loc, &Loc)]) {
         let mut building = Building::default();
         let mut aliases: HashMap<u32, Vec<Loc>> = HashMap::new();

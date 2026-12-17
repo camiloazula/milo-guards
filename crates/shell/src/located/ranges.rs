@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use super::split_ranges::code_here;
-use super::{Edit, Fit, Here, Kind, Map, Placed, Placing, Spot, Text, Uncompared};
+use super::{Edit, Fit, Here, Kind, LinePart, Map, Placing, Spot, Text, Uncompared};
 use crate::unit::Arg;
 
 /// What the walk keeps for the ranges of the line's findings, when
@@ -34,9 +34,11 @@ impl Ranges {
         self.0.as_deref_mut()
     }
 
-    /// Begin reading the text a grammar is handed, which the guard made
-    /// from `text` in `steps`: each the text it made and the edits that
-    /// made it of the one before. The last is what the grammar reads.
+    /// Begin reading the text a grammar is handed, which the guard made from
+    /// `text` in `steps`.
+    ///
+    /// Each step is the text it made and the edits that made it of the one
+    /// before. The last is what the grammar reads.
     #[inline(never)]
     pub(crate) fn begin_text(&mut self, text: &str, steps: &[(&str, Vec<Edit>)]) {
         let Some(placing) = self.as_deref_mut() else {
@@ -154,9 +156,9 @@ impl Ranges {
         };
         let here = code_here(placing);
         placing.heres.push(here);
-        // Counted as a text, so `leave_command` does not take it off; it
-        // holds no text of the line a grammar reads, and a script the code
-        // runs is placed at the code's word as a whole.
+        // Counted as a text, so `leave_command` does not take it off. It
+        // holds no text of the line a grammar reads. A script the code runs
+        // is placed at the code's word as a whole.
         placing.texts.push(Text {
             at: 0,
             len: 0,
@@ -266,7 +268,7 @@ impl Ranges {
     /// Where the walk is now, for a unit, a redirect or a finding read
     /// here.
     #[inline(never)]
-    pub(crate) fn placed_here(&self) -> Placed {
+    pub(crate) fn placed_here(&self) -> LinePart {
         Uncompared(self.as_deref().map(|placing| Rc::new(placing.here())))
     }
 

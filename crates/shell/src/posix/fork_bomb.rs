@@ -1,6 +1,8 @@
 //! Fork bombs: the functions a line defines that start copies of themselves
-//! without end, alone (`:(){ :|:& };:`) or through each other (`f() { g & };
-//! g() { f & }`).
+//! without end.
+//!
+//! They do so alone (`:(){ :|:& };:`) or through each other
+//! (`f() { g & }; g() { f & }`).
 //!
 //! Each function's body is read for the calls it makes to the functions the
 //! line defines. For each call it reads where the call stands:
@@ -46,16 +48,17 @@ struct Edge<'a> {
 
 /// Where a command stands in a function's body.
 #[derive(Clone, Default)]
-struct Scope {
+struct BodyPosition {
     /// It starts a process of its own: in the background, as a stage of a
     /// pipeline, in a subshell or a substitution, or through `coproc`.
     forks: bool,
     /// It runs only when a condition that reads a value known when it runs
     /// holds (`[ -d "$d" ] && …`, `case $1 in …`).
     conditional: bool,
-    /// It may run more than once each time the function runs: in a `while`
-    /// or `until` loop, a `select`, a `for ((…))`, or a loop over two or more
-    /// words or a brace list.
+    /// It may run more than once each time the function runs.
+    ///
+    /// That is in a `while` or `until` loop, a `select`, a `for ((…))`, or a
+    /// loop over two or more words or a brace list.
     many: bool,
     /// The loops over a word known only when it runs, or over the arguments,
     /// it is in: innermost first.
@@ -109,15 +112,7 @@ impl Walker<'_> {
         }
         // One function to a name, in the order the line first defines them:
         // a name defined twice has the calls of both bodies.
-        let mut names: Vec<&str> = Vec::new();
-        let mut index: HashMap<&str, usize> = HashMap::new();
-        for (name, _) in &definitions {
-            let name = unit::text(name, self.source);
-            index.entry(name).or_insert_with(|| {
-                names.push(name);
-                names.len() - 1
-            });
-        }
+        let (names, index) = distinct_names(&definitions, self.source);
         let varies = varying(root, self.source);
         let mut calls = Vec::new();
         for (name, body) in &definitions {
@@ -128,7 +123,7 @@ impl Walker<'_> {
                 from,
                 index: &index,
             };
-            self.calls_in(*body, Scope::default(), &caller, &varies, &mut calls);
+            self.calls_in(*body, BodyPosition::default(), &caller, &varies, &mut calls);
         }
         let mut graph = vec![Vec::new(); names.len()];
         for call in &calls {
@@ -138,42 +133,12 @@ impl Walker<'_> {
         }
         let component = components(&graph);
         let count = component.iter().max().map_or(0, |last| last + 1);
-        // For each cycle: whether a call in it starts a process, whether a
-        // function in it starts two or more copies, and whether a call in it
-        // is guarded.
-        let mut forks = vec![false; count];
-        let mut guarded = vec![false; count];
-        let mut copies = vec![0_usize; names.len()];
-        let mut cyclic = vec![false; count];
-        for call in &calls {
-            let (Some(&from), Some(&to)) = (component.get(call.from), component.get(call.to))
-            else {
-                continue;
-            };
-            if from != to {
-                continue;
-            }
-            if let Some(cycle) = cyclic.get_mut(from) {
-                *cycle = true;
-            }
-            if let Some(forks) = forks.get_mut(from) {
-                *forks |= call.forks;
-            }
-            if let Some(guarded) = guarded.get_mut(from) {
-                *guarded |= call.guarded;
-            }
-            if let Some(copies) = copies.get_mut(call.from) {
-                *copies += if call.many { 2 } else { 1 };
-            }
-        }
-        let mut branches = vec![false; count];
-        for (function, &made) in copies.iter().enumerate() {
-            if made >= 2 {
-                if let Some(branch) = component.get(function).and_then(|c| branches.get_mut(*c)) {
-                    *branch = true;
-                }
-            }
-        }
+        let Cycles {
+            forks,
+            guarded,
+            cyclic,
+            branches,
+        } = cycles(&calls, &component, count, names.len());
         let mut reported = vec![false; count];
         for (function, name) in names.iter().enumerate() {
             let Some(&cycle) = component.get(function) else {
@@ -204,7 +169,7 @@ impl Walker<'_> {
     fn calls_in(
         &mut self,
         body: Node<'_>,
-        outer: Scope,
+        outer: BodyPosition,
         caller: &Caller<'_>,
         varies: &HashSet<usize>,
         calls: &mut Vec<Call>,
@@ -250,15 +215,21 @@ impl Walker<'_> {
 
     /// The calls in `line`, which `eval` runs at `scope`: read as a line of
     /// its own, each command at its own place in it.
-    fn eval_calls(&mut self, line: &str, scope: Scope, caller: &Caller<'_>, calls: &mut Vec<Call>) {
+    fn eval_calls(
+        &mut self,
+        line: &str,
+        scope: BodyPosition,
+        caller: &Caller<'_>,
+        calls: &mut Vec<Call>,
+    ) {
         // The walk reads the same line, and says when it is too deep or too
         // long to read.
         if self.depth >= unit::MAX_DEPTH || line.len() > unit::MAX_LEN {
             return;
         }
         // The grammar is handed the line as the guard hands it to every parse
-        // (see `crate::words::host_char_classes`), of the same length, so each range of the
-        // tree is one of the line as written.
+        // (see `crate::words::host_char_classes`). It has the same length, so
+        // each range of the tree is one of the line as written.
         let hosted = crate::words::host_char_classes::posix_stand_in(line);
         let mut parser = tree_sitter::Parser::new();
         let language = tree_sitter_bash::LANGUAGE.into();
@@ -309,7 +280,7 @@ impl Walker<'_> {
     /// In such a loop it starts many copies otherwise. It does too when the
     /// loop is over the arguments and it passes two or more words, which may
     /// grow with each copy.
-    fn placed(&self, scope: &Scope, edge: &Edge<'_>, varies: &HashSet<usize>) -> Call {
+    fn placed(&self, scope: &BodyPosition, edge: &Edge<'_>, varies: &HashSet<usize>) -> Call {
         let Edge {
             from,
             to,
@@ -466,11 +437,11 @@ impl Inner {
                 inner.varies = reads(&value);
                 inner.condition = value.iter().map(Node::id).collect();
             }
-            // `for x in a b` runs once for each word, so more than once for
-            // two or more words or a brace list, which may stand for many;
-            // `select` until the user stops it. A word known only when it
-            // runs, or the arguments (`for x; do`, `for x in "$@"`), give as
-            // many names as they hold.
+            // `for x in a b` runs once for each word. So it runs more than
+            // once for two or more words, or a brace list, which may stand
+            // for many. A `select` runs until the user stops it. A word known
+            // only when it runs gives as many names as it holds. So do the
+            // arguments (`for x; do`, `for x in "$@"`).
             node_kinds::FOR_STATEMENT => {
                 let values: Vec<Node<'_>> =
                     node.children_by_field_name("value", &mut cursor).collect();
@@ -506,7 +477,7 @@ impl Inner {
     }
 
     /// Where `child`, a child of `node`, stands, inside `outer`.
-    fn scope(&self, outer: &Scope, node: Node<'_>, child: Node<'_>) -> Scope {
+    fn scope(&self, outer: &BodyPosition, node: Node<'_>, child: Node<'_>) -> BodyPosition {
         let mut scope = outer.clone();
         match node.kind() {
             // Each stage of a pipeline of two or more runs as a process.
@@ -541,10 +512,11 @@ impl Inner {
     }
 }
 
-/// The loops `outer` with one over `variable` inside them. A loop whose
-/// variable an outer one already asks for, as strictly, asks nothing more,
-/// so a call is checked against each variable at most twice however deep
-/// the loops nest.
+/// The loops `outer` with one over `variable` inside them.
+///
+/// A loop whose variable an outer one already asks for, as strictly, asks
+/// nothing more. So a call is checked against each variable at most twice,
+/// however deep the loops nest.
 fn enter(outer: Option<&Rc<Loop>>, variable: &str, over_arguments: bool) -> Rc<Loop> {
     let mut at = outer.map(Rc::as_ref);
     while let Some(lp) = at {
@@ -616,6 +588,79 @@ fn variables<'s>(args: &[Node<'_>], source: &'s str) -> HashSet<&'s str> {
         });
     }
     read
+}
+
+/// The name of each function the line defines, once, in the order the line
+/// first defines it, and each name's index in that list.
+fn distinct_names<'s>(
+    definitions: &[(Node<'_>, Node<'_>)],
+    source: &'s str,
+) -> (Vec<&'s str>, HashMap<&'s str, usize>) {
+    let mut names: Vec<&str> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    for (name, _) in definitions {
+        let name = unit::text(name, source);
+        index.entry(name).or_insert_with(|| {
+            names.push(name);
+            names.len() - 1
+        });
+    }
+    (names, index)
+}
+
+/// What each cycle of calls between functions does, by its component.
+struct Cycles {
+    /// Whether a call in it starts a process.
+    forks: Vec<bool>,
+    /// Whether a call in it is guarded.
+    guarded: Vec<bool>,
+    /// Whether it is a cycle: a function in it calls one in it.
+    cyclic: Vec<bool>,
+    /// Whether a function in it starts two or more copies.
+    branches: Vec<bool>,
+}
+
+/// What each of the `count` components of `component` does through the
+/// `calls` within it, among `functions` functions.
+fn cycles(calls: &[Call], component: &[usize], count: usize, functions: usize) -> Cycles {
+    let mut forks = vec![false; count];
+    let mut guarded = vec![false; count];
+    let mut copies = vec![0_usize; functions];
+    let mut cyclic = vec![false; count];
+    for call in calls {
+        let (Some(&from), Some(&to)) = (component.get(call.from), component.get(call.to)) else {
+            continue;
+        };
+        if from != to {
+            continue;
+        }
+        if let Some(cycle) = cyclic.get_mut(from) {
+            *cycle = true;
+        }
+        if let Some(forks) = forks.get_mut(from) {
+            *forks |= call.forks;
+        }
+        if let Some(guarded) = guarded.get_mut(from) {
+            *guarded |= call.guarded;
+        }
+        if let Some(copies) = copies.get_mut(call.from) {
+            *copies += if call.many { 2 } else { 1 };
+        }
+    }
+    let mut branches = vec![false; count];
+    for (function, &made) in copies.iter().enumerate() {
+        if made >= 2 {
+            if let Some(branch) = component.get(function).and_then(|c| branches.get_mut(*c)) {
+                *branch = true;
+            }
+        }
+    }
+    Cycles {
+        forks,
+        guarded,
+        cyclic,
+        branches,
+    }
 }
 
 /// The function definitions in the tree under `root`, inside others

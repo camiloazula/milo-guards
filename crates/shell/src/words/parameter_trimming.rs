@@ -158,46 +158,7 @@ impl Trimmed<'_> {
             }
             // An empty pattern matches nothing: the value is as it is.
             Op::Replace { .. } if self.pattern.is_empty() => Some(value.to_string()),
-            Op::Replace { all, anchor } => {
-                let mut out: Vec<char> = Vec::with_capacity(len);
-                let mut from = 0;
-                let mut replaced = false;
-                while from <= len {
-                    let starts_here = anchor != Anchor::Start || from == 0;
-                    let mut longest = None;
-                    if starts_here && (all || !replaced) {
-                        let ends: Vec<usize> = match anchor {
-                            Anchor::End => vec![len],
-                            _ => (from..=len).rev().collect(),
-                        };
-                        for to in ends {
-                            // `//` goes past an empty match, as bash does.
-                            if all && to == from {
-                                continue;
-                            }
-                            if found(from, to)? {
-                                longest = Some(to);
-                                break;
-                            }
-                        }
-                    }
-                    if longest.is_some() {
-                        out.extend(&with);
-                        replaced = true;
-                    }
-                    if let Some(to) = longest.filter(|to| *to > from) {
-                        from = to;
-                    } else {
-                        out.extend(text.get(from));
-                        from += 1;
-                    }
-                    if replaced && !all {
-                        out.extend(text.get(from..).unwrap_or_default());
-                        break;
-                    }
-                }
-                Some(out.into_iter().collect())
-            }
+            Op::Replace { all, anchor } => replace_matches(&text, &with, all, anchor, &mut found),
         }
     }
 }
@@ -322,6 +283,59 @@ fn matches(pattern: &[Part], text: &[char], work: &mut usize) -> Option<bool> {
         }
     }
     Some(pattern[p..].iter().all(|part| *part == Part::Any))
+}
+
+/// The text `text` with what the pattern matches replaced by `with`.
+///
+/// It replaces the first match, or `all`, where `anchor` lets one start. The
+/// `found` test says whether the pattern matches between two places. It is
+/// `None` past the work allowed.
+fn replace_matches(
+    text: &[char],
+    with: &[char],
+    all: bool,
+    anchor: Anchor,
+    found: &mut dyn FnMut(usize, usize) -> Option<bool>,
+) -> Option<String> {
+    let len = text.len();
+    let mut out: Vec<char> = Vec::with_capacity(len);
+    let mut from = 0;
+    let mut replaced = false;
+    while from <= len {
+        let starts_here = anchor != Anchor::Start || from == 0;
+        let mut longest = None;
+        if starts_here && (all || !replaced) {
+            let ends: Vec<usize> = match anchor {
+                Anchor::End => vec![len],
+                _ => (from..=len).rev().collect(),
+            };
+            for to in ends {
+                // `//` goes past an empty match, as bash does.
+                if all && to == from {
+                    continue;
+                }
+                if found(from, to)? {
+                    longest = Some(to);
+                    break;
+                }
+            }
+        }
+        if longest.is_some() {
+            out.extend(with);
+            replaced = true;
+        }
+        if let Some(to) = longest.filter(|to| *to > from) {
+            from = to;
+        } else {
+            out.extend(text.get(from));
+            from += 1;
+        }
+        if replaced && !all {
+            out.extend(text.get(from..).unwrap_or_default());
+            break;
+        }
+    }
+    Some(out.into_iter().collect())
 }
 
 #[cfg(test)]

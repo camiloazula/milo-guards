@@ -145,10 +145,12 @@ impl Folders {
         }
     }
 
-    /// Add the Windows side of a POSIX machine that sees Windows drives
-    /// (WSL, through a mount) or names the user's Windows home: it is judged
-    /// as a Windows machine judges it. Without the Windows home, its drive
-    /// is `C:`, and the folders under `C:\Users` are homes, as they always
+    /// Add the Windows side of a POSIX machine that sees Windows drives or
+    /// names the user's Windows home.
+    ///
+    /// The machine sees the drives in WSL, through a mount. That side is
+    /// judged as a Windows machine judges it. Without the Windows home, its
+    /// drive is `C:`. The folders under `C:\Users` are homes, as they always
     /// are on Windows, so a key in any of them is one.
     fn add_windows_side(&mut self, windows_home: Option<&Loc>) {
         let drive = Loc::at(windows_home.map_or(Root::Drive('C'), |home| home.root.clone()));
@@ -367,8 +369,8 @@ impl Resolver {
         let mac = is_mac(&home);
         let cwd = Loc::absolute(&paths.cwd.to_string_lossy());
         let cwd = if mac { cwd.firm() } else { cwd };
-        // The drive mounts the caller names (see `mount`): each directory is
-        // compared both as spelled and where it lands, and keeps its spelling
+        // The drive mounts the caller names (see `mount`). Each folder is
+        // compared both as spelled and where it lands. It keeps its spelling
         // for what is walked from it and handed back.
         let windows_home = paths
             .windows_home

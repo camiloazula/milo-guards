@@ -34,9 +34,9 @@ impl Checker<'_> {
             let place = self
                 .resolver
                 .place_into(None, &home, shell, scope.hidden, Access::Content);
-            // A path under a folder the caller protects is `Protected` to
-            // core, which hides a key it is: the write keeps the caller's
-            // words, as a write of the key written out does.
+            // A path under a folder the caller protects is `Protected` to core,
+            // which hides a key it is. So the write keeps the caller's words,
+            // as a write of the key written out does.
             let words = match place {
                 Place::Sensitive(words, _) => Some(words),
                 Place::Protected(words) => self

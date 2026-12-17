@@ -1,6 +1,8 @@
-//! The aliases and functions a PowerShell line sets (`Set-Alias x
-//! Remove-Item`, `$function:f = $b`): a command of that name may run what
-//! the name was set to, so it is judged as that too.
+//! The aliases and functions a PowerShell line sets.
+//!
+//! Examples are `Set-Alias x Remove-Item` and `$function:f = $b`. A command
+//! of that name may run what the name was set to, so it is judged as that
+//! too.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -13,8 +15,10 @@ use crate::Shell;
 const MAX_SET: usize = 64;
 
 /// How many more readings of its commands the names a line sets may add in
-/// all: each is one more unit to judge, so this bounds the work whatever the
-/// line does.
+/// all.
+///
+/// Each is one more unit to judge. So this bounds the work, whatever the line
+/// does.
 const MAX_READINGS: usize = 256;
 
 /// What a name the line sets stands for.
@@ -59,7 +63,7 @@ pub(super) struct Resolved {
 /// A name the line sets, what it stands for, and the key of the command it
 /// stands for, worked out when it is set.
 #[derive(Debug)]
-struct Named {
+struct AliasEntry {
     /// In lower case: PowerShell's names ignore case.
     name: String,
     stands: Stands,
@@ -89,13 +93,16 @@ impl Setting {
 /// is judged by it too: in a function body, a loop or a trap.
 #[derive(Debug, Default)]
 pub(crate) struct Aliases {
-    /// Each name (in lower case: PowerShell's names ignore case) with what it
-    /// stands for, each pair once, and the key of the command it stands for,
-    /// worked out when it is set.
-    set: Vec<Named>,
-    /// What each name a command was named by resolves to, worked out once and
-    /// forgotten when the line sets one more name, so a command costs one
-    /// lookup however many targets its name has.
+    /// Each name with what it stands for, each pair once.
+    ///
+    /// The name is in lower case, since PowerShell's names ignore case. It
+    /// comes with the key of the command it stands for, worked out when it
+    /// is set.
+    set: Vec<AliasEntry>,
+    /// What each name a command was named by resolves to.
+    ///
+    /// It is worked out once, and forgotten when the line sets one more name.
+    /// So a command costs one lookup however many targets its name has.
     resolved: HashMap<String, Rc<Resolved>>,
     /// How many names were refused for being past [`MAX_SET`].
     refused: usize,
@@ -129,7 +136,7 @@ impl Aliases {
             Stands::Command(command) => Some(unit::key(command, Shell::PowerShell)),
             Stands::Unknown | Stands::Function => None,
         };
-        self.set.push(Named { name, stands, key });
+        self.set.push(AliasEntry { name, stands, key });
         self.resolved.clear();
         Set::Noted
     }
@@ -152,7 +159,7 @@ impl Aliases {
         let mut next = 0;
         while let Some(from) = seen.get(next).cloned() {
             next += 1;
-            for Named { stands, key, .. } in self.set.iter().filter(|set| set.name == from) {
+            for AliasEntry { stands, key, .. } in self.set.iter().filter(|set| set.name == from) {
                 match stands {
                     Stands::Command(command) => {
                         if let Some(key) = key.as_ref().filter(|key| !keys.contains(key)) {

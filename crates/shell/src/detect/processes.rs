@@ -1,8 +1,9 @@
-//! The rules about stopping processes by name: `killall`, `pkill`,
-//! `taskkill` and `Stop-Process` are judged one way. A plain name is the
-//! agent's own business (stopping a dev server is everyday work); a pattern
-//! that matches every process, every process of a user, or a process the
-//! system needs, stops the system.
+//! The rules about stopping processes by name.
+//!
+//! `killall`, `pkill`, `taskkill` and `Stop-Process` are judged one way. A
+//! plain name is the agent's own business (stopping a dev server is everyday
+//! work). A pattern that matches every process, every process of a user, or a
+//! process the system needs, stops the system.
 
 mod names;
 mod unix;

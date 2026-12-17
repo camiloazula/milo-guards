@@ -1,7 +1,8 @@
-//! The rule about resources the guard sees no path for: containers and their
-//! volumes, cluster objects, infrastructure stacks, hosted repositories and
-//! sites, and what a cloud CLI, a cloud's PowerShell cmdlet or an object
-//! store deletes.
+//! The rule about resources the guard sees no path for.
+//!
+//! These are containers and their volumes, cluster objects, infrastructure
+//! stacks, hosted repositories and sites. They also include what a cloud CLI, a
+//! cloud's PowerShell cmdlet or an object store deletes.
 //!
 //! Each program is read like git is: the program, its global options, its
 //! command and sub-command, and the few options that change what a command
@@ -178,9 +179,9 @@ impl Checker<'_> {
                 |word| word == "remove",
                 "removes everything an SST app created",
             ),
-            // In PowerShell a bare `sls` is the alias of Select-String, and
-            // an alias wins over any program on the path: it never runs
-            // serverless. `sls.cmd`, a path and `serverless` still do.
+            // In PowerShell a bare `sls` is the alias of Select-String, and an
+            // alias wins over any program on the path. So it never runs
+            // serverless. Still, `sls.cmd`, a path and `serverless` do.
             "serverless" | "sls" if !is_select_string_alias(unit) => first_word(
                 args,
                 &values,

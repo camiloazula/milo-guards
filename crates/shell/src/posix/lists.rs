@@ -36,9 +36,11 @@ pub(super) fn last_simple(node: Node<'_>) -> Option<Node<'_>> {
 }
 
 /// Whether `node` is a plain word, or holds only plain words and the
-/// descriptor of a redirect: nothing in it runs when the shell expands it (no
-/// substitution, expansion or here-document). A command and a redirect are
-/// plain when each of their parts is.
+/// descriptor of a redirect.
+///
+/// Then nothing in it runs when the shell expands it: no substitution,
+/// expansion or here-document. A command and a redirect are plain when each
+/// of their parts is.
 pub(super) fn plain(node: Node<'_>) -> bool {
     let kind = node.kind();
     // A word holds no part; a number may (`1$(x)`), and is then not plain.
@@ -113,9 +115,11 @@ fn last_child(node: Node<'_>) -> Option<Node<'_>> {
     last
 }
 
-/// Whether a redirect the grammar holds on a statement whose last command
-/// is the last command of the list `node` is on that command (`a || b 2> e`
-/// is `a || (b 2> e)`).
+/// Whether a redirect the grammar holds on a statement is on the list's last
+/// command.
+///
+/// The statement's last command is the last command of the list `node`. So
+/// `a || b 2> e` is `a || (b 2> e)`.
 fn redirected_last(node: Node<'_>) -> bool {
     let mut node = node;
     while let Some(parent) = node.parent() {
@@ -203,8 +207,10 @@ pub(super) fn piped_heredoc(node: Node<'_>) -> bool {
 }
 
 /// How many words of `rest`, the text after a command, are a lone `-` that
-/// the grammar leaves out: those that stand between the command and a
-/// here-document (`<<`, not the here-string `<<<`).
+/// the grammar leaves out.
+///
+/// Those are the ones that stand between the command and a here-document
+/// (`<<`, not the here-string `<<<`).
 pub(super) fn dashes_before_heredoc(rest: &str) -> usize {
     let mut rest = rest.trim_start_matches([' ', '\t']);
     let mut found = 0;

@@ -29,7 +29,7 @@ pub(crate) fn code_options(key: &str) -> (&'static [char], &'static [&'static st
 }
 
 /// The short options of the interpreter `key` that take a value which is
-/// neither code nor a file it reads, and so end a bundle: python's `-W
+/// neither code nor a file it reads. Such an option ends a bundle: python's `-W
 /// ignore`, php's `-d foo=1`, perl's `-I lib`.
 pub(crate) fn valued_options(key: &str) -> &'static [char] {
     if is_python(key) {
@@ -73,8 +73,9 @@ pub(super) struct Table {
     /// as Python's `argparse` takes it (xonsh's `--r` is `--rc`).
     abbreviated: bool,
     /// Short options of more than one letter, as whole words, that take the
-    /// next word as their value when no `=` gives them one (xonsh's `-st`,
-    /// and `-s`, which `argparse` takes as a shorter start of it).
+    /// next word as their value when no `=` gives them one. Examples are
+    /// xonsh's `-st`, and `-s`, which `argparse` takes as a shorter start of
+    /// it.
     short_words: &'static [&'static str],
     /// Whether every long option is in the table or an error: python, perl,
     /// ruby, php and lua. Node also passes any option it does not know to V8,
@@ -86,10 +87,10 @@ pub(super) struct Table {
     /// The short option that names the module to run in place of a script
     /// (`python3 -m pytest`), or the script itself (php's `-f x.php`).
     names_script: Option<char>,
-    /// The long options known to run nothing, when every other may run code:
-    /// `ipython` reads any `--Class.trait=value` as a setting, and
-    /// `--InteractiveShellApp.code_to_run`, `exec_lines`, `exec_files` and
-    /// `--ext` run code before the script.
+    /// The long options known to run nothing, when every other may run code.
+    /// Here `ipython` reads any `--Class.trait=value` as a setting. Some run
+    /// code before the script: `--InteractiveShellApp.code_to_run`,
+    /// `exec_lines`, `exec_files` and `--ext`.
     harmless_long: Option<&'static [&'static str]>,
 }
 
@@ -380,14 +381,15 @@ pub(crate) struct Options {
     /// Whether a long option the interpreter may run code by stands before
     /// the script (`ipython`'s `--InteractiveShellApp.exec_lines=…`, `--ext`).
     pub(crate) runs_code: bool,
-    /// The files loaded before the script, code that runs as the script
-    /// does: the modules node and the runners built on it load (`-r`,
-    /// `--require`, `--import`, `--loader`, `--experimental-loader`), and the
-    /// files php's `-d auto_prepend_file=` and `auto_append_file=` name.
+    /// The files loaded before the script, code that runs as the script does.
+    /// They are the modules node and the runners built on it load (`-r`,
+    /// `--require`, `--import`, `--loader`, `--experimental-loader`). They are
+    /// also the files php's `-d auto_prepend_file=` and `auto_append_file=`
+    /// name.
     pub(crate) preloads: Vec<Arg>,
-    /// The libraries ruby's `-r` and perl's `-M` and `-m` load by name
-    /// before the script, looked up in [`Options::includes`] (and as a path
-    /// by ruby, when one starts with `./`): `-r s` is `s.rb`, `-MFoo::Bar`
+    /// The libraries ruby's `-r` and perl's `-M` and `-m` load by name before
+    /// the script. They are looked up in [`Options::includes`], and by ruby as
+    /// a path when one starts with `./`. So `-r s` is `s.rb`, and `-MFoo::Bar`
     /// is `Foo/Bar.pm`.
     pub(crate) requires: Vec<Arg>,
     /// The folders ruby's and perl's `-I` put first where a library is
@@ -404,9 +406,9 @@ pub(crate) struct Options {
 }
 
 impl Options {
-    /// Note the value of the short option `letter` of `key` (one that takes
-    /// a value, [`valued_options`]) when it loads code before the script or
-    /// names where a library is looked up.
+    /// Note the value of the short option `letter` of `key` when it loads code
+    /// before the script or names where a library is looked up. The option is
+    /// one that takes a value ([`valued_options`]).
     fn short_value(&mut self, key: &str, letter: char, value: Arg) {
         match (key, letter) {
             (key, 'r') if is_node(key) => self.preloads.push(value),
@@ -438,7 +440,7 @@ impl Options {
 /// Read the options of the interpreter `key`, its own arguments (see
 /// [`own_args`]), up to the script, the module, or the code it is given.
 pub(crate) fn options(key: &str, args: &[Arg]) -> Options {
-    let mut reading = Reading::new(key, args);
+    let mut reading = InterpreterOptionReader::new(key, args);
     while let Some(arg) = args.get(reading.at) {
         if reading.word(arg) == Step::Stop {
             break;
@@ -455,7 +457,7 @@ enum Step {
 }
 
 /// The options of an interpreter being read, one word at a time.
-struct Reading<'a> {
+struct InterpreterOptionReader<'a> {
     key: &'a str,
     args: &'a [Arg],
     /// The interpreter's own table of the options that take a value.
@@ -474,7 +476,7 @@ struct Reading<'a> {
     at: usize,
 }
 
-impl<'a> Reading<'a> {
+impl<'a> InterpreterOptionReader<'a> {
     fn new(key: &'a str, args: &'a [Arg]) -> Self {
         let (code_short, code_long) = code_options(key);
         Self {
@@ -676,9 +678,10 @@ impl<'a> Reading<'a> {
         let found = &mut self.found;
         match letter {
             'S' => found.searches = true,
-            // `JRuby`'s `-Xname=value` is an option of its own; one with no
-            // name is not placed: it may move the folder. `TruffleRuby`'s is
-            // not known to be one or the other, so no `-X` of it is placed.
+            // `JRuby`'s `-Xname=value` is an option of its own. One with no
+            // name is not placed, since it may move the folder. In
+            // `TruffleRuby`, an `-X` is not known to be one or the other, so
+            // none is placed.
             'X' if is_jruby(self.key) => {
                 if rest.is_empty() || self.key.starts_with("truffleruby") {
                     found.loads = true;
@@ -730,9 +733,10 @@ impl<'a> Reading<'a> {
 
 /// What ruby's `-0`, `-T`, `-W` and `-K` take of the rest of their word, in bytes.
 ///
-/// Examples are `-0777`, `-T3`, `-W2`, `-W:no-deprecated` and `-Ku`. `None`
-/// for any other letter. `CRuby` reads the switches after them in the word,
-/// so the bundle goes on past what they take (`-We`, `-0r./x`).
+/// Examples are `-0777`, `-T3`, `-W2`, `-W:no-deprecated` and `-Ku`. It is
+/// `None` for any other letter. The `CRuby` interpreter reads the switches
+/// after them in the word, so the bundle goes on past what they take (`-We`,
+/// `-0r./x`).
 pub(crate) fn ruby_tail(letter: char, rest: &str) -> Option<usize> {
     let digits = || rest.bytes().take_while(u8::is_ascii_digit).count();
     match letter {
@@ -779,12 +783,15 @@ pub(super) fn preloads(name: &str) -> bool {
     )
 }
 
-/// The modules python's `-m` runs that run what they are given: the code
-/// `timeit` times, the script `cProfile`, `profile` and `trace` run under
-/// them, and the input `pdb` and `code` read.
-/// The REPLs `asyncio`, `IPython`, `bpython` and `ptpython` read code from
-/// the input as `code` does, and `xonsh`, the shell `xonsh` is, runs its
-/// `-c` code or reads what to run from the input.
+/// The modules python's `-m` runs that run what they are given:
+///
+/// - `timeit` times code.
+/// - `cProfile`, `profile` and `trace` run a script under them.
+/// - `pdb` and `code` read the input.
+///
+/// The REPLs `asyncio`, `IPython`, `bpython` and `ptpython` read code from the
+/// input as `code` does. The `xonsh` module, which is the `xonsh` shell, runs
+/// its `-c` code or reads what to run from the input.
 pub(super) const RUNS_GIVEN: [&str; 11] = [
     "timeit", "cProfile", "profile", "pdb", "trace", "code", "asyncio", "IPython", "bpython",
     "ptpython", "xonsh",

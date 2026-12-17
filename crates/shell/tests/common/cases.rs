@@ -282,20 +282,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
             .and_then(|group| group.first())
             .and_then(|rule| findings.iter().find(|finding| finding.rule == *rule)),
     };
-    if let Some(reason) = &expect.reason {
-        if of.map(|finding| finding.reason.as_str()) != Some(reason.as_str()) {
-            missed.push(format!("reason {reason:?}"));
-        }
-    }
-    if let Some(instead) = &expect.instead {
-        if of
-            .map(|finding| Instead::of(finding.instead.as_ref()))
-            .as_ref()
-            != Some(instead)
-        {
-            missed.push(format!("instead {instead:?}"));
-        }
-    }
+    missed.extend(missed_words(expect, of));
     missed.extend(missed_placement(case, findings, of));
     if let Some(want) = expect.effect {
         let got = effect(line, *shell, paths);
@@ -310,6 +297,27 @@ pub fn wrong(case: &Case) -> Vec<String> {
         ));
     }
     wrong
+}
+
+/// The expectations of the words of `of`, the finding they are about, that
+/// it misses: its `reason` and its `instead`.
+fn missed_words(expect: &Expect, of: Option<&milo_guards_shell::Finding>) -> Vec<String> {
+    let mut missed = Vec::new();
+    if let Some(reason) = &expect.reason {
+        if of.map(|finding| finding.reason.as_str()) != Some(reason.as_str()) {
+            missed.push(format!("reason {reason:?}"));
+        }
+    }
+    if let Some(instead) = &expect.instead {
+        if of
+            .map(|finding| Instead::of(finding.instead.as_ref()))
+            .as_ref()
+            != Some(instead)
+        {
+            missed.push(format!("instead {instead:?}"));
+        }
+    }
+    missed
 }
 
 /// The expectations about where `of`, the finding `reason` and `instead` are

@@ -35,9 +35,9 @@ fn literals_are_skipped_and_what_cannot_be_followed_is_counted() {
         ("echo $((1<<2))\n'('", "echo $((1<<2))\nx"),
         ("cat <<$x\n'('\n$x\n", "cat <<$x\n'('\n$x\n"),
         ("cat <<'A' <<B\na\nA\n(\nB\n'('", "cat <<'A' <<B\nx"),
-        // A body that starts with a backslash (after blank lines) is
-        // read by the grammar as code, so it is counted; one whose first
-        // line is anything else is a literal, a later backslash or not.
+        // A body that starts with a backslash (after blank lines) is read by
+        // the grammar as code, so it is counted. One whose first line is
+        // anything else is a literal, a later backslash or not.
         ("cat <<'E'\n\\x(\nE\necho", "cat <<'E'\n\\x(\nE\necho"),
         ("cat <<'E'\n \n\t\\x(\nE\n", "cat <<'E'\n \n\t\\x(\nE\n"),
         ("cat <<E\n\\x(\nE\n", "cat <<E\n\\x(\nE\n"),
@@ -207,8 +207,8 @@ fn the_first_word_of_a_line_is_in_command_position() {
 #[test]
 fn an_escaped_operator_is_a_word_and_a_pipe_after_it_is_a_pipe() {
     let pipes = |text: &str| over_pre_parse_limit(text, Shell::Posix, &mut 0).is_some();
-    // `\||` is an escaped pipe, which counts as one as `\|` does, and
-    // a pipe: not a `||`, which the grammar reads as a pipeline of this
+    // `\||` is an escaped pipe, which counts as one as `\|` does, and a
+    // pipe. It is not a `||`. The grammar reads that as a pipeline of this
     // many stages (4 GB at the length limit).
     for unit in ["\\||", "\\|\\||"] {
         let stages = if unit.len() == 3 { 100 } else { 67 };

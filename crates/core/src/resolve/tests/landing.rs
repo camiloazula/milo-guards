@@ -357,6 +357,7 @@ fn a_device_is_named_by_its_spelling() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "a table of cases, one row each")]
 fn only_a_real_device_path_is_a_device() {
     for (text, flavour, found) in [
         ("/dev/fd/0", POSIX, Some(Place::Null)),

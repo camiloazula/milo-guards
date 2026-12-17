@@ -326,9 +326,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Each unit that calls a function or an alias the line defines, with
-    /// the bodies the call may run: a body runs where its call stands, in
-    /// its stage of a pipeline.
+    /// Each unit that calls a function or an alias the line defines, with the
+    /// bodies the call may run. A body runs where its call stands, in its stage
+    /// of a pipeline.
     pub(super) fn calls(&self) -> Vec<(usize, &[Range<usize>])> {
         self.split
             .output
@@ -343,13 +343,14 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// What each body a call may run does, found once for each body however
-    /// many calls run it: the first secret it reads, and whether it sends
-    /// anything. A body that calls another does what that one does, followed
-    /// through the calls between bodies to any depth, each body once. Each
-    /// call then reads what its bodies read, in its own place in the line
-    /// (`f | nc host 1`, `curl -d "$(f)"`, `k=$(f)`), and is noted as
-    /// sending when one of them sends.
+    /// What each body a call may run does: the first secret it reads, and
+    /// whether it sends anything.
+    ///
+    /// It is found once for each body, however many calls run it. A body that
+    /// calls another does what that one does. The calls between bodies are
+    /// followed to any depth, each body once. Each call then reads what its
+    /// bodies read, in its own place in the line (`f | nc host 1`, `curl -d
+    /// "$(f)"`, `k=$(f)`). It is noted as sending when one of its bodies sends.
     fn follow_calls(&self, flow: &mut Flow, calls: &[(usize, &[Range<usize>])]) {
         if calls.is_empty() {
             return;
@@ -358,33 +359,9 @@ impl Checker<'_> {
         let count = units.len();
         // The first unit from each index on that reads a secret, and how many
         // units before each index can send: a body's own answers are a lookup.
-        let mut next_read = vec![count; count + 1];
-        for at in (0..count).rev() {
-            next_read[at] = if flow.own(at).is_some() {
-                at
-            } else {
-                next_read[at + 1]
-            };
-        }
-        let mut senders = vec![0usize; count + 1];
-        for (at, unit) in units.iter().enumerate() {
-            let sends = unit.key().is_some_and(|key| {
-                let key = key.as_str();
-                NETWORK.contains(&key) || SINKS.contains(&key) || COPIERS.contains(&key)
-            }) || flow.to_network.get(at).copied().unwrap_or(false);
-            senders[at + 1] = senders[at] + usize::from(sends);
-        }
-        // Every body, once.
-        let mut ids: HashMap<(usize, usize), usize> = HashMap::new();
-        let mut bodies: Vec<Range<usize>> = Vec::new();
-        for (_, called) in calls {
-            for body in *called {
-                ids.entry((body.start, body.end)).or_insert_with(|| {
-                    bodies.push(body.clone());
-                    bodies.len() - 1
-                });
-            }
-        }
+        let next_read = next_reads(flow, count);
+        let senders = senders_before(units, flow);
+        let (ids, bodies) = distinct_bodies(calls);
         let mut read: Vec<Option<Hit>> = bodies
             .iter()
             .map(|body| {
@@ -402,61 +379,9 @@ impl Checker<'_> {
                 senders[end] > senders[start]
             })
             .collect();
-        // Which bodies call each body: a call that stands inside a body.
-        let mut callers: Vec<Vec<usize>> = vec![Vec::new(); bodies.len()];
-        for (caller, body) in bodies.iter().enumerate() {
-            let first = calls.partition_point(|(at, _)| *at < body.start);
-            for (_, called) in calls[first..].iter().take_while(|(at, _)| *at < body.end) {
-                for callee in *called {
-                    if let Some(&callee) = ids.get(&(callee.start, callee.end)) {
-                        if let Some(list) = callers.get_mut(callee) {
-                            list.push(caller);
-                        }
-                    }
-                }
-            }
-        }
-        // What a body does reaches every body that calls it: each body is
-        // settled once, so a cycle of calls ends.
-        let mut work: Vec<usize> = (0..bodies.len()).collect();
-        while let Some(callee) = work.pop() {
-            let hit = read.get(callee).cloned().flatten();
-            let sending = sends.get(callee).copied().unwrap_or(false);
-            for &caller in callers.get(callee).into_iter().flatten() {
-                let mut changed = false;
-                if let (Some(hit), Some(slot)) = (&hit, read.get_mut(caller)) {
-                    if slot.is_none() {
-                        *slot = Some(hit.clone());
-                        changed = true;
-                    }
-                }
-                if let Some(slot) = sends.get_mut(caller).filter(|slot| sending && !**slot) {
-                    *slot = true;
-                    changed = true;
-                }
-                if changed {
-                    work.push(caller);
-                }
-            }
-        }
-        for (at, called) in calls {
-            let ids: Vec<usize> = called
-                .iter()
-                .filter_map(|body| ids.get(&(body.start, body.end)).copied())
-                .collect();
-            let hit = ids.iter().find_map(|&id| read.get(id).cloned().flatten());
-            if let (Some(hit), Some(slot)) = (hit, flow.own.get_mut(*at)) {
-                if slot.is_none() {
-                    *slot = Some(hit);
-                }
-            }
-            if ids
-                .iter()
-                .any(|&id| sends.get(id).copied().unwrap_or(false))
-            {
-                flow.calls.entry(*at).or_default().sends = true;
-            }
-        }
+        let callers = callers_of(&bodies, calls, &ids);
+        spread_to_callers(&callers, &mut read, &mut sends);
+        apply_to_calls(flow, calls, &ids, &read, &sends);
     }
 
     /// The files the line writes from a secret it reads or is handed, by their key.
@@ -589,9 +514,9 @@ impl Checker<'_> {
                 readers.entry(name).or_default().push(at);
             }
         }
-        // `read k < .env`, `cat .env | while read l`, `mapfile -t a < .env`,
-        // `printf -v k '%s' "$(cat .env)"`: the names a builtin sets from
-        // what it reads or is handed.
+        // The names a builtin sets from what it reads or is handed. Examples
+        // are `read k < .env`, `cat .env | while read l`, `mapfile -t a < .env`
+        // and `printf -v k '%s' "$(cat .env)"`.
         for (at, unit) in units.iter().enumerate() {
             let names = sets(unit);
             if names.is_empty() {
@@ -791,28 +716,31 @@ pub(super) fn sourced(flow: &Flow, at: usize, unit: &Unit) -> Option<Hit> {
     (at > *from && reads).then(|| hit.clone())
 }
 
-/// Whether a word of `export`, `declare` and the like is a substitution
-/// whose output it reads as `NAME=VALUE` words (`export $(cat .env |
-/// xargs)`), not an assignment of its own (`export k=$(cat .env)`, which
-/// sets `k` alone).
+/// Whether a word of `export`, `declare` and the like is a substitution whose
+/// output it reads as `NAME=VALUE` words (`export $(cat .env | xargs)`). Such a
+/// word is not an assignment of its own (`export k=$(cat .env)`, which sets `k`
+/// alone).
 fn sets_from_output(arg: &Arg) -> bool {
     let text = arg.text().trim_start_matches('"');
     arg.is_unknown() && (text.starts_with("$(") || text.starts_with('`'))
 }
 
-/// Whether `unit` is `exec` with no program, which makes its redirects the
-/// shell's own for the rest of the line: `exec < .env`, and with only
-/// options, `exec -a name < .env`, `exec -- < .env`.
+/// Whether `unit` is `exec` with no program. That makes its redirects the
+/// shell's own for the rest of the line: `exec < .env`, and with only options,
+/// `exec -a name < .env`, `exec -- < .env`.
 fn replaces_input(unit: &Unit) -> bool {
     unit.form.bare_exec
 }
 
-/// The variables a builtin sets from what it reads: `read`'s names (or
-/// `REPLY`) and the array of `-a`, `mapfile`'s and `readarray`'s array (or
-/// `MAPFILE`), and the name `printf -v` prints into. In PowerShell, the
-/// variable `Set-Variable` sets from what it is handed (`gc .env | sv k`),
-/// and the one a cmdlet's `-OutVariable` or `-PipelineVariable` sets from
-/// what it prints (see [`crate::powershell::variables_set`]).
+/// The variables a builtin sets from what it reads:
+///
+/// - `read`'s names (or `REPLY`) and the array of `-a`
+/// - `mapfile`'s and `readarray`'s array (or `MAPFILE`)
+/// - the name `printf -v` prints into
+/// - in PowerShell, the variable `Set-Variable` sets from what it is handed
+///   (`gc .env | sv k`)
+/// - in PowerShell, the one a cmdlet's `-OutVariable` or `-PipelineVariable`
+///   sets from what it prints (see [`crate::powershell::variables_set`])
 fn sets(unit: &Unit) -> Vec<String> {
     if unit.shell == Shell::PowerShell {
         return unit
@@ -886,10 +814,134 @@ pub(super) fn is_parameter(text: &str) -> bool {
     })
 }
 
-/// The array `read -a` fills: the value of its last `-a`, alone, in a bundle
-/// (`-ra arr`) or attached (`-aarr`), past the values of the options of `read`
-/// that take one.
+/// The array `read -a` fills: the value of its last `-a`. The `-a` may stand
+/// alone, in a bundle (`-ra arr`) or attached (`-aarr`). It is found past the
+/// values of the options of `read` that take one.
 fn array_option(args: &[Arg]) -> Option<Arg> {
     let spec = OptionSpec::new().shorts("a").looking_at("dinNptu");
     OptionArgs::read(args, spec).last_value("a", &[])
+}
+
+/// Each body's id, by the start and end of its range of units.
+type BodyIds = HashMap<(usize, usize), usize>;
+
+/// For each unit index, the first unit from there on that reads a secret
+/// itself, or `count` when none does.
+fn next_reads(flow: &Flow, count: usize) -> Vec<usize> {
+    let mut next_read = vec![count; count + 1];
+    for at in (0..count).rev() {
+        next_read[at] = if flow.own(at).is_some() {
+            at
+        } else {
+            next_read[at + 1]
+        };
+    }
+    next_read
+}
+
+/// For each unit index, how many units before it can send anything.
+fn senders_before(units: &[Unit], flow: &Flow) -> Vec<usize> {
+    let mut senders = vec![0usize; units.len() + 1];
+    for (at, unit) in units.iter().enumerate() {
+        let sends = unit.key().is_some_and(|key| {
+            let key = key.as_str();
+            NETWORK.contains(&key) || SINKS.contains(&key) || COPIERS.contains(&key)
+        }) || flow.to_network.get(at).copied().unwrap_or(false);
+        senders[at + 1] = senders[at] + usize::from(sends);
+    }
+    senders
+}
+
+/// Every body the calls may run, once: each body's id by its range, and
+/// the bodies in the order of their ids.
+fn distinct_bodies(calls: &[(usize, &[Range<usize>])]) -> (BodyIds, Vec<Range<usize>>) {
+    let mut ids: BodyIds = HashMap::new();
+    let mut bodies: Vec<Range<usize>> = Vec::new();
+    for (_, called) in calls {
+        for body in *called {
+            ids.entry((body.start, body.end)).or_insert_with(|| {
+                bodies.push(body.clone());
+                bodies.len() - 1
+            });
+        }
+    }
+    (ids, bodies)
+}
+
+/// Which bodies call each body: a call that stands inside a body.
+fn callers_of(
+    bodies: &[Range<usize>],
+    calls: &[(usize, &[Range<usize>])],
+    ids: &BodyIds,
+) -> Vec<Vec<usize>> {
+    let mut callers: Vec<Vec<usize>> = vec![Vec::new(); bodies.len()];
+    for (caller, body) in bodies.iter().enumerate() {
+        let first = calls.partition_point(|(at, _)| *at < body.start);
+        for (_, called) in calls[first..].iter().take_while(|(at, _)| *at < body.end) {
+            for callee in *called {
+                if let Some(&callee) = ids.get(&(callee.start, callee.end)) {
+                    if let Some(list) = callers.get_mut(callee) {
+                        list.push(caller);
+                    }
+                }
+            }
+        }
+    }
+    callers
+}
+
+/// Pass what each body reads and sends on to every body that calls it.
+///
+/// Each body is settled once, so a cycle of calls ends.
+fn spread_to_callers(callers: &[Vec<usize>], read: &mut [Option<Hit>], sends: &mut [bool]) {
+    let mut work: Vec<usize> = (0..callers.len()).collect();
+    while let Some(callee) = work.pop() {
+        let hit = read.get(callee).cloned().flatten();
+        let sending = sends.get(callee).copied().unwrap_or(false);
+        for &caller in callers.get(callee).into_iter().flatten() {
+            let mut changed = false;
+            if let (Some(hit), Some(slot)) = (&hit, read.get_mut(caller)) {
+                if slot.is_none() {
+                    *slot = Some(hit.clone());
+                    changed = true;
+                }
+            }
+            if let Some(slot) = sends.get_mut(caller).filter(|slot| sending && !**slot) {
+                *slot = true;
+                changed = true;
+            }
+            if changed {
+                work.push(caller);
+            }
+        }
+    }
+}
+
+/// Give each call what its bodies read, in its own place in the line, and
+/// note it as sending when one of its bodies sends.
+fn apply_to_calls(
+    flow: &mut Flow,
+    calls: &[(usize, &[Range<usize>])],
+    ids: &BodyIds,
+    read: &[Option<Hit>],
+    sends: &[bool],
+) {
+    for (at, called) in calls {
+        let ids: Vec<usize> = called
+            .iter()
+            .filter_map(|body| ids.get(&(body.start, body.end)).copied())
+            .collect();
+        let hit = ids.iter().find_map(|&id| read.get(id).cloned().flatten());
+        if let (Some(hit), Some(slot)) = (hit, flow.own.get_mut(*at)) {
+            if slot.is_none() {
+                *slot = Some(hit);
+            }
+        }
+        if ids
+            .iter()
+            .any(|&id| sends.get(id).copied().unwrap_or(false))
+        {
+            flow.calls.entry(*at).or_default().sends = true;
+        }
+    }
 }

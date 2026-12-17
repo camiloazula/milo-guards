@@ -49,6 +49,54 @@ pub(crate) fn conhost(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
+/// The options of `wt` itself, before its first subcommand.
+const WT_GLOBAL: Table = Table {
+    values: &["-w", "--window", "--pos", "--size"],
+    flags: &["-M", "--maximized", "-F", "--fullscreen", "-f", "--focus"],
+};
+
+/// The options of a `new-tab` or `split-pane`, which `wt` takes before them too.
+const WT_PANE: Table = Table {
+    values: &[
+        "-p",
+        "--profile",
+        "-d",
+        "--startingDirectory",
+        "--title",
+        "--tabColor",
+        "--colorScheme",
+        "-s",
+        "--size",
+    ],
+    flags: &[
+        "--suppressApplicationTitle",
+        "--useApplicationTitle",
+        "-H",
+        "--horizontal",
+        "-V",
+        "--vertical",
+        "-D",
+        "--duplicate",
+        "--inheritEnvironment",
+    ],
+};
+
+/// The subcommands of `wt` that run a command line.
+const WT_RUNS: [&str; 4] = ["new-tab", "nt", "split-pane", "sp"];
+
+/// The subcommands of `wt` that only move the focus or a pane.
+const WT_MOVES: [&str; 9] = [
+    "focus-tab",
+    "ft",
+    "move-focus",
+    "mf",
+    "move-pane",
+    "mp",
+    "swap-pane",
+    "focus-pane",
+    "fp",
+];
+
 /// Windows Terminal, `wt [OPTIONS] [SUBCOMMAND [OPTIONS] [COMMAND…]] [; …]`.
 ///
 /// Each `new-tab` (`nt`) and `split-pane` (`sp`) runs the command line
@@ -58,46 +106,6 @@ pub(crate) fn conhost(args: &[Arg]) -> Launch {
 /// focus or a pane run nothing. Every command is judged, so the riskiest
 /// counts.
 pub(crate) fn wt(unit: &Unit) -> Launch {
-    const GLOBAL: Table = Table {
-        values: &["-w", "--window", "--pos", "--size"],
-        flags: &["-M", "--maximized", "-F", "--fullscreen", "-f", "--focus"],
-    };
-    const PANE: Table = Table {
-        values: &[
-            "-p",
-            "--profile",
-            "-d",
-            "--startingDirectory",
-            "--title",
-            "--tabColor",
-            "--colorScheme",
-            "-s",
-            "--size",
-        ],
-        flags: &[
-            "--suppressApplicationTitle",
-            "--useApplicationTitle",
-            "-H",
-            "--horizontal",
-            "-V",
-            "--vertical",
-            "-D",
-            "--duplicate",
-            "--inheritEnvironment",
-        ],
-    };
-    const RUNS: [&str; 4] = ["new-tab", "nt", "split-pane", "sp"];
-    const MOVES: [&str; 9] = [
-        "focus-tab",
-        "ft",
-        "move-focus",
-        "mf",
-        "move-pane",
-        "mp",
-        "swap-pane",
-        "focus-pane",
-        "fp",
-    ];
     let args = &unit.args;
     let mut readings = Vec::new();
     let mut start = 0;
@@ -111,7 +119,7 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
         let mut at = 0;
         if first {
             match after_known(segment, 0, |text| {
-                GLOBAL.read(text).or_else(|| PANE.read(text))
+                WT_GLOBAL.read(text).or_else(|| WT_PANE.read(text))
             }) {
                 Ok(next) => at = next,
                 Err(_) => return Launch::Opaque(UNKNOWN_OPTION),
@@ -119,14 +127,14 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
         }
         first = false;
         let sub = segment.get(at).and_then(Arg::known);
-        if sub.is_some_and(|sub| MOVES.contains(&sub)) {
+        if sub.is_some_and(|sub| WT_MOVES.contains(&sub)) {
             start = end + 1;
             continue;
         }
-        if sub.is_some_and(|sub| RUNS.contains(&sub)) {
+        if sub.is_some_and(|sub| WT_RUNS.contains(&sub)) {
             at += 1;
         }
-        let Ok(program) = after_known(segment, at, |text| PANE.read(text)) else {
+        let Ok(program) = after_known(segment, at, |text| WT_PANE.read(text)) else {
             return Launch::Opaque(UNKNOWN_OPTION);
         };
         if program < segment.len() {
@@ -134,7 +142,7 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
             run.args.truncate(end - start - program - 1);
             let own = &segment[..program];
             let folder = folder_option(own, &["-d", "--startingDirectory"], false, |text, _| {
-                if PANE.read(text) == Some(2) {
+                if WT_PANE.read(text) == Some(2) {
                     Word::Value
                 } else {
                     Word::Flag
@@ -155,12 +163,14 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
         .unwrap_or(Launch::Itself)
 }
 
-/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]` (Sysinternals'
-/// `PsExec`, `PsExec64`, and `PAExec`, which reads the same options and some
-/// more): it runs the program, here or on the computer it names, through a
-/// service it installs, so as an administrator. Its options start with `-`
-/// or `/` and compare without case; `-w DIR` starts the program in `DIR`,
-/// and `-i` takes a session only when a number follows it.
+/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`. This covers
+/// Sysinternals' `PsExec` and `PsExec64`, and `PAExec`, which reads the same
+/// options and some more.
+///
+/// It runs the program, here or on the computer it names, through a service it
+/// installs, so as an administrator. Its options start with `-` or `/` and
+/// compare without case. With `-w DIR` it starts the program in `DIR`, and `-i`
+/// takes a session only when a number follows it.
 pub(crate) fn psexec(args: &[Arg]) -> Launch {
     const VALUES: &[&str] = &[
         "u", "p", "n", "r", "w", "a", "lo", "rlo", "to", "csrc", "clist", "share", "sname",
