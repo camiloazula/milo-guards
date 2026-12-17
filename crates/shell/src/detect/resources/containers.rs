@@ -222,25 +222,7 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
     let operands = words(rest, KUBECTL_VALUES);
     let target = operands.first().copied();
     match name {
-        "delete" => {
-            let kind = operands
-                .first()
-                .and_then(|arg| arg.known())
-                .map(str::to_ascii_lowercase);
-            let kind = kind
-                .as_deref()
-                .map(|kind| kind.split('/').next().unwrap_or(kind));
-            let reason = if matches!(kind, Some("namespace" | "namespaces" | "ns")) {
-                "deletes a namespace and everything in it"
-            } else if has_flag(rest, Some('A'), Some("all-namespaces")) {
-                "deletes objects in every namespace"
-            } else if has_flag(rest, None, Some("all")) || kind == Some("all") {
-                "deletes every object of a kind"
-            } else {
-                "deletes cluster objects"
-            };
-            Destroys(reason, target)
-        }
+        "delete" => Destroys(kubectl_delete_reason(&operands, rest), target),
         "drain" => Destroys("evicts every pod from a node", target),
         "scale" => match count_of(rest, "--replicas", KUBECTL_VALUES) {
             Replicas::Zero => Destroys("scales a workload down to nothing", target),
@@ -271,6 +253,27 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
             target,
         ),
         _ => Safe,
+    }
+}
+
+/// What a `kubectl delete` of `operands` deletes, in words: a namespace,
+/// objects in every namespace, every object of a kind, or cluster objects.
+fn kubectl_delete_reason(operands: &[&Arg], rest: &[Arg]) -> &'static str {
+    let kind = operands
+        .first()
+        .and_then(|arg| arg.known())
+        .map(str::to_ascii_lowercase);
+    let kind = kind
+        .as_deref()
+        .map(|kind| kind.split('/').next().unwrap_or(kind));
+    if matches!(kind, Some("namespace" | "namespaces" | "ns")) {
+        "deletes a namespace and everything in it"
+    } else if has_flag(rest, Some('A'), Some("all-namespaces")) {
+        "deletes objects in every namespace"
+    } else if has_flag(rest, None, Some("all")) || kind == Some("all") {
+        "deletes every object of a kind"
+    } else {
+        "deletes cluster objects"
     }
 }
 

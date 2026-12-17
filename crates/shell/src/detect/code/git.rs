@@ -240,6 +240,10 @@ impl Subcommand<'_> {
     }
 
     /// The commands that throw away changes, a branch, a tag or a stash.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "a table of git commands, one arm each"
+    )]
     fn discards(&self, maybe: bool) -> Option<(Rule, Message)> {
         let first = self.first();
         let lists = self.flag(Some('l'), Some("list"));

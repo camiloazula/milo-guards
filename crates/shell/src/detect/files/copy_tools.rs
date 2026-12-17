@@ -631,6 +631,10 @@ pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
 
 /// The operands the transfer tool `key` is given, and what its command line
 /// says of them, or none when it is no copy of files.
+#[allow(
+    clippy::too_many_lines,
+    reason = "a table of transfer tools, one arm each"
+)]
 fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
     match key {
         "scp" => {

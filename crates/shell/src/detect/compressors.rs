@@ -776,42 +776,50 @@ impl Checker<'_> {
                 self.write_folder(shell, scope, folder, "writes into");
             }
         } else if run.outputs.is_empty() {
-            let mut seen = HashSet::new();
-            let mut written = Vec::new();
-            // A format only known when it runs may give any of the suffixes.
-            let mut suffixes = vec![run.suffix.clone()];
-            if run.maybe_format {
-                suffixes.extend(
-                    spec.formats
-                        .iter()
-                        .map(|(_, suffix)| Some(Arg::Known((*suffix).to_string()))),
-                );
-            }
-            let modes: &[bool] = if run.maybe_decompress {
-                &[run.decompress, !run.decompress]
-            } else {
-                std::slice::from_ref(&run.decompress)
-            };
-            for input in &inputs {
-                for found in self.expand(unit, input).0 {
-                    for &decompress in modes {
-                        for suffix in &suffixes {
-                            let name = written_for(spec, &found, decompress, suffix.as_ref());
-                            let name = match &run.folder {
-                                Some(folder) => in_folder(folder, &name, shell),
-                                None => name,
-                            };
-                            if seen.insert(name.clone()) {
-                                written.push(name);
-                            }
-                        }
-                    }
-                }
-            }
+            let written = self.written_beside(unit, spec, run, &inputs);
             for name in &written {
                 self.write(shell, scope, name, "writes to");
             }
         }
+    }
+
+    /// The files a compressor writes beside each of its `inputs`: each name
+    /// with the suffix it adds or takes off, in `-o`'s folder if one is named.
+    fn written_beside(&mut self, unit: &Unit, spec: &Spec, run: &Run, inputs: &[Arg]) -> Vec<Arg> {
+        let shell = unit.shell;
+        let mut seen = HashSet::new();
+        let mut written = Vec::new();
+        // A format only known when it runs may give any of the suffixes.
+        let mut suffixes = vec![run.suffix.clone()];
+        if run.maybe_format {
+            suffixes.extend(
+                spec.formats
+                    .iter()
+                    .map(|(_, suffix)| Some(Arg::Known((*suffix).to_string()))),
+            );
+        }
+        let modes: &[bool] = if run.maybe_decompress {
+            &[run.decompress, !run.decompress]
+        } else {
+            std::slice::from_ref(&run.decompress)
+        };
+        for input in inputs {
+            for found in self.expand(unit, input).0 {
+                for &decompress in modes {
+                    for suffix in &suffixes {
+                        let name = written_for(spec, &found, decompress, suffix.as_ref());
+                        let name = match &run.folder {
+                            Some(folder) => in_folder(folder, &name, shell),
+                            None => name,
+                        };
+                        if seen.insert(name.clone()) {
+                            written.push(name);
+                        }
+                    }
+                }
+            }
+        }
+        written
     }
 }
 

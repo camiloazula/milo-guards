@@ -331,6 +331,26 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
         unread: None,
     };
     // One walk of the line's values, as every variable is read from it.
+    let held = held_config_values(unit);
+    let past = held.iter().find(|(_, held)| held.past);
+    if let Some((name, _)) = past {
+        note_unread(&mut found, &Arg::Unknown((*name).to_string()));
+    }
+    let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
+    for value in values(GIT_CONFIG_PARAMETERS).unwrap_or_default() {
+        match value.known().and_then(parameters) {
+            Some(configs) => found.configs.extend(configs),
+            None => note_unread(&mut found, value),
+        }
+    }
+    let indices = config_pair_indices(&held, &mut found);
+    add_config_pairs(&held, indices, &mut found);
+    found
+}
+
+/// The values the line may have given each variable git takes config
+/// from, by its name.
+fn held_config_values(unit: &Unit) -> BTreeMap<&str, Held<'_>> {
     let mut held: BTreeMap<&str, Held<'_>> = BTreeMap::new();
     for (name, value, sure) in unit.argument_variables.git_config_newest_sure_first() {
         let held = held.entry(name.as_str()).or_default();
@@ -346,29 +366,29 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
         }
         held.sure = sure;
     }
-    let unread = |found: &mut Environment, arg: &Arg| {
-        if found.unread.is_none() {
-            found.unread = Some(arg.clone());
-        }
-    };
-    let past = held.iter().find(|(_, held)| held.past);
-    if let Some((name, _)) = past {
-        unread(&mut found, &Arg::Unknown((*name).to_string()));
+    held
+}
+
+/// Note `arg` as the config the line gives that is not read, unless one
+/// is noted already.
+fn note_unread(found: &mut Environment, arg: &Arg) {
+    if found.unread.is_none() {
+        found.unread = Some(arg.clone());
     }
+}
+
+/// The indices of the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs
+/// to read: those below `GIT_CONFIG_COUNT`, or every pair the line sets when
+/// it sets no count.
+fn config_pair_indices(held: &BTreeMap<&str, Held<'_>>, found: &mut Environment) -> Vec<usize> {
     let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
-    for value in values(GIT_CONFIG_PARAMETERS).unwrap_or_default() {
-        match value.known().and_then(parameters) {
-            Some(configs) => found.configs.extend(configs),
-            None => unread(&mut found, value),
-        }
-    }
     let mut indices: Vec<usize> = Vec::new();
     if let Some(counts) = values(GIT_CONFIG_COUNT) {
         let mut most = 0;
         for count in counts {
             match count.known().and_then(pair_count) {
                 Some(count) if count <= MOST_PAIRS => most = most.max(count),
-                _ => unread(&mut found, count),
+                _ => note_unread(found, count),
             }
         }
         indices.extend(0..most);
@@ -385,12 +405,20 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
         indices.dedup();
         if indices.len() > MOST_PAIRS {
             let named = Arg::Unknown(GIT_CONFIG_COUNT.to_string());
-            unread(&mut found, &named);
+            note_unread(found, &named);
             indices.clear();
         }
     }
-    // Each key may go with each value; none the line gives is the key or
-    // value the environment holds.
+    indices
+}
+
+/// Add the config of each key and value pair at `indices`, at most
+/// [`MOST_PAIRS`] pairs.
+///
+/// Each key may go with each value; none the line gives is the key or value
+/// the environment holds.
+fn add_config_pairs(held: &BTreeMap<&str, Held<'_>>, indices: Vec<usize>, found: &mut Environment) {
+    let values = |name: &str| held.get(name).map(|held| held.values.as_slice());
     let alternatives = |name: &str| -> Vec<Option<&Arg>> {
         values(name).map_or_else(
             || vec![None],
@@ -406,13 +434,13 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
             for &value in &values {
                 if pairs == MOST_PAIRS {
                     let named = Arg::Unknown(GIT_CONFIG_COUNT.to_string());
-                    unread(&mut found, &named);
+                    note_unread(found, &named);
                     break 'indices;
                 }
                 pairs += 1;
                 let Some(written) = key.and_then(Arg::known) else {
                     let named = Arg::Unknown(key_name.clone());
-                    unread(&mut found, key.or(value).unwrap_or(&named));
+                    note_unread(found, key.or(value).unwrap_or(&named));
                     continue;
                 };
                 match value.and_then(Arg::known) {
@@ -420,13 +448,12 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
                     None if harmless_key(&written.trim().to_ascii_lowercase()) => {}
                     None => {
                         let named = Arg::Unknown(value_name.clone());
-                        unread(&mut found, value.unwrap_or(&named));
+                        note_unread(found, value.unwrap_or(&named));
                     }
                 }
             }
         }
     }
-    found
 }
 
 /// What the line gives `GIT_TEMPLATE_DIR` where git runs.

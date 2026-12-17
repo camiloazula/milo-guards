@@ -70,6 +70,7 @@ const MAX_BEHIND: usize = 8;
 
 impl Checker<'_> {
     /// Database clients and the tools that drop a database.
+    #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn data(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         // `Start-Process` joins its arguments into one command line, which

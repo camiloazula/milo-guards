@@ -562,20 +562,7 @@ fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
 /// that starts with `@` names a file of more arguments, which the line does
 /// not show.
 fn jar(args: &[Arg]) -> Archiving {
-    const LONG_VALUES: [&str; 9] = [
-        "--file",
-        "--manifest",
-        "--main-class",
-        "--module-version",
-        "--hash-modules",
-        "--module-path",
-        "--release",
-        "--date",
-        "--generate-index",
-    ];
-    let mut extract = false;
-    let mut other_mode = false;
-    let mut writes = false;
+    let mut modes = JarModes::default();
     let mut absolute = false;
     let mut unknown = false;
     let mut folders = vec![here()];
@@ -588,32 +575,14 @@ fn jar(args: &[Arg]) -> Archiving {
             continue;
         };
         if let Some(long) = text.strip_prefix("--") {
-            let (name, attached) = match long.split_once('=') {
-                Some((name, value)) => (name, Some(Arg::Known(value.to_string()))),
-                None => (long, None),
-            };
-            match name {
-                "extract" => extract = true,
-                "create" | "update" => {
-                    other_mode = true;
-                    writes = true;
-                }
-                "list" | "describe-module" | "validate" => other_mode = true,
-                "generate-index" => {
-                    other_mode = true;
-                    if attached.is_none() {
-                        iter.next();
-                    }
-                }
-                "dir" => folders.extend(attached.or_else(|| iter.next().map(|(_, v)| v.clone()))),
-                "file" => {
-                    archives.extend(attached.or_else(|| iter.next().map(|(_, v)| v.clone())));
-                }
-                _ if attached.is_none() && LONG_VALUES.contains(&text) => {
-                    iter.next();
-                }
-                _ => {}
-            }
+            jar_long_option(
+                long,
+                text,
+                &mut iter,
+                &mut modes,
+                &mut folders,
+                &mut archives,
+            );
             continue;
         }
         if text == "-C" {
@@ -628,24 +597,13 @@ fn jar(args: &[Arg]) -> Archiving {
         else {
             continue;
         };
-        for letter in letters.chars() {
-            match letter {
-                'x' => extract = true,
-                'c' | 'u' => {
-                    other_mode = true;
-                    writes = true;
-                }
-                't' | 'i' | 'd' => other_mode = true,
-                'P' => absolute = true,
-                // The value of each comes in the arguments after the bundle.
-                'f' => archives.extend(iter.next().map(|(_, archive)| archive.clone())),
-                'm' | 'e' | 'p' => {
-                    iter.next();
-                }
-                _ => {}
-            }
-        }
+        jar_letters(letters, &mut iter, &mut modes, &mut absolute, &mut archives);
     }
+    let JarModes {
+        extract,
+        other_mode,
+        writes,
+    } = modes;
     let mode_unknown = unknown && !extract && !other_mode;
     let written = if writes || mode_unknown {
         archives
@@ -660,6 +618,95 @@ fn jar(args: &[Arg]) -> Archiving {
         unread,
         may_write: mode_unknown && !writes,
         ..Archiving::default()
+    }
+}
+
+/// The long options of `jar` that take a value.
+const JAR_LONG_VALUES: [&str; 9] = [
+    "--file",
+    "--manifest",
+    "--main-class",
+    "--module-version",
+    "--hash-modules",
+    "--module-path",
+    "--release",
+    "--date",
+    "--generate-index",
+];
+
+/// The modes a `jar` line names.
+#[derive(Default)]
+struct JarModes {
+    /// `x`: it unpacks.
+    extract: bool,
+    /// Any other mode: it lists, creates or updates.
+    other_mode: bool,
+    /// `c` or `u`: it writes the archive.
+    writes: bool,
+}
+
+/// Read one long option of `jar`, `long` after its `--` (`text` whole),
+/// taking its value from `iter` when it is not attached.
+fn jar_long_option(
+    long: &str,
+    text: &str,
+    iter: &mut std::iter::Enumerate<std::slice::Iter<'_, Arg>>,
+    modes: &mut JarModes,
+    folders: &mut Vec<Arg>,
+    archives: &mut Vec<Arg>,
+) {
+    let (name, attached) = match long.split_once('=') {
+        Some((name, value)) => (name, Some(Arg::Known(value.to_string()))),
+        None => (long, None),
+    };
+    match name {
+        "extract" => modes.extract = true,
+        "create" | "update" => {
+            modes.other_mode = true;
+            modes.writes = true;
+        }
+        "list" | "describe-module" | "validate" => modes.other_mode = true,
+        "generate-index" => {
+            modes.other_mode = true;
+            if attached.is_none() {
+                iter.next();
+            }
+        }
+        "dir" => folders.extend(attached.or_else(|| iter.next().map(|(_, v)| v.clone()))),
+        "file" => {
+            archives.extend(attached.or_else(|| iter.next().map(|(_, v)| v.clone())));
+        }
+        _ if attached.is_none() && JAR_LONG_VALUES.contains(&text) => {
+            iter.next();
+        }
+        _ => {}
+    }
+}
+
+/// Read a bundle of `jar`'s letters, each value taken from `iter`.
+fn jar_letters(
+    letters: &str,
+    iter: &mut std::iter::Enumerate<std::slice::Iter<'_, Arg>>,
+    modes: &mut JarModes,
+    absolute: &mut bool,
+    archives: &mut Vec<Arg>,
+) {
+    for letter in letters.chars() {
+        match letter {
+            'x' => modes.extract = true,
+            'c' | 'u' => {
+                modes.other_mode = true;
+                modes.writes = true;
+            }
+            't' | 'i' | 'd' => modes.other_mode = true,
+            'P' => *absolute = true,
+            // The value of each comes in the arguments after the bundle.
+            'f' => archives.extend(iter.next().map(|(_, archive)| archive.clone())),
+            'm' | 'e' | 'p' => {
+                iter.next();
+            }
+            _ => {}
+        }
     }
 }
 

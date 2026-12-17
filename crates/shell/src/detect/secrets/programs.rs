@@ -23,6 +23,7 @@ pub(super) fn opens(shell: Shell, key: &str) -> bool {
 }
 
 /// Whether the POSIX program `key` opens the files it is given.
+#[allow(clippy::too_many_lines, reason = "a list of programs, one row each")]
 fn opens_posix(key: &str) -> bool {
     matches!(
         key,

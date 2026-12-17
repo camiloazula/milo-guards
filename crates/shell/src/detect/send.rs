@@ -304,36 +304,7 @@ impl Checker<'_> {
             .collect();
         let copies = crate::effect::operands::substituted(unit, &enclosing).unwrap_or_default();
         self.send_emptied(unit, key);
-        for (index, unit) in std::iter::once(unit).chain(&copies).enumerate() {
-            for file in uploads(unit, key) {
-                if let Some(hit) = self.secret(
-                    unit,
-                    &file.arg,
-                    Lookup {
-                        home: false,
-                        glob: file.word,
-                    },
-                ) {
-                    self.sent(&hit);
-                } else if matches!(key, "curl" | "wget")
-                    && file.arg.known().is_none()
-                    // The words a loop's variable takes are read in the
-                    // copies, and the words a function is called with in its
-                    // call.
-                    && (index > 0 || copies.is_empty())
-                    && !(unit.standing.repeated && is_parameter(file.arg.text()))
-                {
-                    // A file only known when it runs, or one the value of an
-                    // `--expand-…` option names where it runs, to send: any
-                    // of them may be a secret.
-                    self.add(
-                        Rule::Unknown,
-                        "sends a file only known when it runs",
-                        Some(&file.arg),
-                    );
-                }
-            }
-        }
+        self.send_uploads(unit, key, &copies);
         if key == "sftp" {
             self.sftp_batch(at, unit);
         }
@@ -342,23 +313,7 @@ impl Checker<'_> {
         }
         let network = NETWORK.contains(&key);
         let to_network = self.flow.to_network.get(at).copied().unwrap_or(false);
-        let sink =
-            takes_input(unit, key) || to_network || (network && unit.args.contains(&Arg::Input));
-        if sink {
-            let piped = self
-                .flow
-                .stage_of(at)
-                .and_then(|stage| self.flow.piped(stage));
-            let own = if to_network {
-                self.flow.own(at).or(self.flow.fed(at))
-            } else {
-                None
-            };
-            let hit = piped.or(self.flow.stdin(at)).or(own).cloned();
-            if let Some(hit) = hit {
-                self.sent(&hit);
-            }
-        }
+        self.send_input(at, unit, key, to_network);
         // `ls ~/.ssh/* | xargs -I{} curl -T {} url`: the names the stage
         // before lists are the files it is handed.
         if network
@@ -388,6 +343,64 @@ impl Checker<'_> {
         }
         if network {
             if let Some(hit) = self.flow.fed(at).cloned() {
+                self.sent(&hit);
+            }
+        }
+    }
+
+    /// Send each file `unit` uploads that is a secret, in `unit` and in each
+    /// of its `copies` with a loop's words put in; one only known when it
+    /// runs may be any secret.
+    fn send_uploads(&mut self, unit: &Unit, key: &str, copies: &[Unit]) {
+        for (index, unit) in std::iter::once(unit).chain(copies).enumerate() {
+            for file in uploads(unit, key) {
+                if let Some(hit) = self.secret(
+                    unit,
+                    &file.arg,
+                    Lookup {
+                        home: false,
+                        glob: file.word,
+                    },
+                ) {
+                    self.sent(&hit);
+                } else if matches!(key, "curl" | "wget")
+                && file.arg.known().is_none()
+                // The words a loop's variable takes are read in the
+                // copies, and the words a function is called with in its
+                // call.
+                && (index > 0 || copies.is_empty())
+                && !(unit.standing.repeated && is_parameter(file.arg.text()))
+                {
+                    // A file only known when it runs, or one the value of an
+                    // `--expand-…` option names where it runs, to send: any
+                    // of them may be a secret.
+                    self.add(
+                        Rule::Unknown,
+                        "sends a file only known when it runs",
+                        Some(&file.arg),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Send what `unit` is handed on its input, when it sends its input.
+    fn send_input(&mut self, at: usize, unit: &Unit, key: &str, to_network: bool) {
+        let network = NETWORK.contains(&key);
+        let sink =
+            takes_input(unit, key) || to_network || (network && unit.args.contains(&Arg::Input));
+        if sink {
+            let piped = self
+                .flow
+                .stage_of(at)
+                .and_then(|stage| self.flow.piped(stage));
+            let own = if to_network {
+                self.flow.own(at).or(self.flow.fed(at))
+            } else {
+                None
+            };
+            let hit = piped.or(self.flow.stdin(at)).or(own).cloned();
+            if let Some(hit) = hit {
                 self.sent(&hit);
             }
         }
