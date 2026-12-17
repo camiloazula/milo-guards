@@ -4,6 +4,8 @@ use tree_sitter::Node;
 
 use crate::parse_budget;
 
+use super::node_kinds;
+
 /// The arguments of `call`, as the grammar gives them.
 pub(super) fn arguments(call: Node<'_>) -> Vec<Node<'_>> {
     let Some(list) = call.child_by_field_name("arguments") else {
@@ -12,7 +14,7 @@ pub(super) fn arguments(call: Node<'_>) -> Vec<Node<'_>> {
     let mut cursor = list.walk();
     let found: Vec<Node<'_>> = list
         .named_children(&mut cursor)
-        .filter(|node| node.kind() != "comment")
+        .filter(|node| node.kind() != node_kinds::COMMENT)
         .collect();
     found
 }

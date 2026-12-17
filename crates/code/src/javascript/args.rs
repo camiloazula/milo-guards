@@ -5,13 +5,17 @@ use tree_sitter::Node;
 use crate::Ancestor;
 
 use super::call_kinds::{kind, Kind};
+use super::node_kinds;
 
 /// Whether a node of this kind is a function or a class, which a name set to
 /// it is something to call.
 pub(super) fn is_function(kind: &str) -> bool {
     matches!(
         kind,
-        "arrow_function" | "function_expression" | "generator_function" | "class"
+        node_kinds::ARROW_FUNCTION
+            | node_kinds::FUNCTION_EXPRESSION
+            | node_kinds::GENERATOR_FUNCTION
+            | node_kinds::CLASS
     )
 }
 
@@ -53,7 +57,7 @@ pub(super) fn require_source<'t>(name: Option<&str>, args: &Args<'t>) -> Option<
         if kind(base) == Some(Kind::Require) {
             return Some(Source(
                 args.get(1)
-                    .filter(|list| list.kind() == "array")
+                    .filter(|list| list.kind() == node_kinds::ARRAY)
                     .and_then(|list| list.named_child(0)),
             ));
         }
@@ -67,8 +71,8 @@ pub(super) fn value_used(above: &[Ancestor<'_>]) -> bool {
     above
         .iter()
         .rev()
-        .find(|parent| parent.node.kind() != "parenthesized_expression")
-        .is_some_and(|parent| parent.node.kind() != "expression_statement")
+        .find(|parent| parent.node.kind() != node_kinds::PARENTHESIZED_EXPRESSION)
+        .is_some_and(|parent| parent.node.kind() != node_kinds::EXPRESSION_STATEMENT)
 }
 
 /// The arguments of a call.
@@ -91,18 +95,18 @@ impl<'t> Args<'t> {
         let Some(list) = call.child_by_field_name("arguments") else {
             return args;
         };
-        if list.kind() == "template_string" {
+        if list.kind() == node_kinds::TEMPLATE_STRING {
             args.positional.push(list);
             return args;
         }
         let mut cursor = list.walk();
         for child in list.named_children(&mut cursor) {
             match child.kind() {
-                "spread_element" => {
+                node_kinds::SPREAD_ELEMENT => {
                     args.splat = true;
                     args.splat_at.get_or_insert(args.positional.len());
                 }
-                "comment" => {}
+                node_kinds::COMMENT => {}
                 _ => args.positional.push(child),
             }
         }

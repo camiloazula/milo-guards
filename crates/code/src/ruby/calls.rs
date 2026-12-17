@@ -7,6 +7,7 @@ use crate::ruby_perl_shared::ScriptReader;
 use crate::{kill, named_path, Act};
 
 use super::known::{known, Known, Owner};
+use super::node_kinds;
 use super::strings::arguments;
 use super::tables::{
     is_fileutils, EVALS, INDIRECT, INDIRECT_RECEIVERS, LOADS, READS_ENVIRONMENT, TRAP_WORDS,
@@ -68,7 +69,7 @@ impl Reader<'_, '_> {
         let load_path = call
             .child_by_field_name("receiver")
             .is_some_and(|receiver| {
-                receiver.kind() == "global_variable"
+                receiver.kind() == node_kinds::GLOBAL_VARIABLE
                     && matches!(self.text(receiver), "$LOAD_PATH" | "$:" | "$-I")
             });
         // Code loaded from data: `YAML.unsafe_load`, `Marshal.load`.
@@ -174,13 +175,13 @@ impl Reader<'_, '_> {
     fn pipelines(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         for command in args
             .iter()
-            .filter(|arg| !matches!(arg.kind(), "pair" | "hash"))
+            .filter(|arg| !matches!(arg.kind(), node_kinds::PAIR | node_kinds::HASH))
         {
-            if command.kind() == "array" {
+            if command.kind() == node_kinds::ARRAY {
                 let mut cursor = command.walk();
                 let words: Vec<Node<'_>> = command
                     .named_children(&mut cursor)
-                    .filter(|word| !matches!(word.kind(), "pair" | "hash"))
+                    .filter(|word| !matches!(word.kind(), node_kinds::PAIR | node_kinds::HASH))
                     .collect();
                 if let [program] = words.as_slice() {
                     let program = self.arg(*program);
@@ -225,11 +226,11 @@ impl Reader<'_, '_> {
     /// `IO.copy_stream(src, dst)`. Only paths: an `IO` given is no file the
     /// call opens.
     fn copy_stream(&mut self, args: &[Node<'_>]) {
-        if let Some(from) = args.first().filter(|arg| arg.kind() == "string") {
+        if let Some(from) = args.first().filter(|arg| arg.kind() == node_kinds::STRING) {
             let source = self.read_arg(*from);
             self.act(Act::Read(source));
         }
-        if let Some(to) = args.get(1).filter(|arg| arg.kind() == "string") {
+        if let Some(to) = args.get(1).filter(|arg| arg.kind() == node_kinds::STRING) {
             let target = self.arg(*to);
             self.act(Act::Write(target));
         }
@@ -280,7 +281,7 @@ impl Reader<'_, '_> {
     /// A path given to a call the reader has no row for: it may open it.
     pub(super) fn opaque(&mut self, args: &[Node<'_>]) {
         for arg in args {
-            if arg.kind() != "string" {
+            if arg.kind() != node_kinds::STRING {
                 continue;
             }
             if let Some(found) = self.parts(*arg, 1).value().as_deref().and_then(named_path) {

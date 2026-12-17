@@ -4,6 +4,7 @@ use tree_sitter::Node;
 
 use crate::ruby_perl_shared::ScriptReader;
 
+use super::node_kinds;
 use super::tables::MAX_ITEMS;
 use super::Reader;
 
@@ -50,12 +51,12 @@ impl Reader<'_, '_> {
                 break;
             }
             match next.kind() {
-                "list_expression" | "parenthesized_expression" => {
+                node_kinds::LIST_EXPRESSION | node_kinds::PARENTHESIZED_EXPRESSION => {
                     let mut cursor = next.walk();
                     let children: Vec<Node<'t>> = next.named_children(&mut cursor).collect();
                     stack.extend(children.into_iter().rev());
                 }
-                "comment" => {}
+                node_kinds::COMMENT => {}
                 _ => found.push(next),
             }
         }
@@ -65,7 +66,8 @@ impl Reader<'_, '_> {
     /// What `node` is as a call, if it is one.
     pub(super) fn shape<'t>(&self, node: Node<'t>) -> Option<Shape<'t>> {
         let (function, args, indirect) = match node.kind() {
-            "function_call_expression" | "ambiguous_function_call_expression" => {
+            node_kinds::FUNCTION_CALL_EXPRESSION
+            | node_kinds::AMBIGUOUS_FUNCTION_CALL_EXPRESSION => {
                 let function = node.child_by_field_name("function")?;
                 let args = node
                     .child_by_field_name("arguments")
@@ -74,10 +76,10 @@ impl Reader<'_, '_> {
                 let mut cursor = node.walk();
                 let indirect = node
                     .named_children(&mut cursor)
-                    .find(|child| child.kind() == "indirect_object");
+                    .find(|child| child.kind() == node_kinds::INDIRECT_OBJECT);
                 (function, args, indirect)
             }
-            "func1op_call_expression" | "func0op_call_expression" => {
+            node_kinds::FUNC1OP_CALL_EXPRESSION | node_kinds::FUNC0OP_CALL_EXPRESSION => {
                 let function = node.child_by_field_name("function")?;
                 let mut cursor = node.walk();
                 let children: Vec<Node<'t>> = node.named_children(&mut cursor).collect();
@@ -108,9 +110,9 @@ impl Reader<'_, '_> {
             .filter(|rest| !rest.starts_with("GLOBAL::"))
             .unwrap_or(name);
         // `&foo` names a sub; `&$f` and `&{"x"}` hold what they call.
-        let dynamic = function
-            .named_child(0)
-            .is_some_and(|inner| inner.kind() != "varname" || inner.named_child_count() > 0);
+        let dynamic = function.named_child(0).is_some_and(|inner| {
+            inner.kind() != node_kinds::VARNAME || inner.named_child_count() > 0
+        });
         Shape {
             name: name.to_string(),
             node,

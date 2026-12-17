@@ -8,6 +8,7 @@ use crate::{environment, join, path, read_path, Expansion, Holds, Parts};
 
 use super::args::Args;
 use super::call_kinds::{extend, kind, rebase, Kind, PATHS};
+use super::node_kinds;
 use super::walk::unescape;
 use super::Reader;
 
@@ -39,7 +40,7 @@ impl Reader<'_> {
         };
         let text = self.text(first);
         if let [node] = nodes {
-            if node.kind() == "identifier" {
+            if node.kind() == node_kinds::IDENTIFIER {
                 match self.constants.paths(text, text) {
                     Expansion::Paths(paths) => return paths,
                     Expansion::Lost => {
@@ -102,13 +103,13 @@ impl Reader<'_> {
     /// The files a call reads, given as one path or a list of them
     /// (`ConfigParser.read`, `fileinput.input`).
     pub(super) fn read_files(&mut self, node: Node<'_>) -> Vec<Arg> {
-        if !matches!(node.kind(), "list" | "tuple") {
+        if !matches!(node.kind(), node_kinds::LIST | node_kinds::TUPLE) {
             return self.read_arg(node);
         }
         let mut cursor = node.walk();
         let items: Vec<Node<'_>> = node
             .named_children(&mut cursor)
-            .filter(|item| !matches!(item.kind(), "comment" | "list_splat"))
+            .filter(|item| !matches!(item.kind(), node_kinds::COMMENT | node_kinds::LIST_SPLAT))
             .collect();
         items
             .into_iter()
@@ -131,7 +132,7 @@ impl Reader<'_> {
         let mut value = node;
         let mut level = level;
         let name = loop {
-            if value.kind() != "assignment" {
+            if value.kind() != node_kinds::ASSIGNMENT {
                 break self.qualified(value, level);
             }
             if level > MAX_TREE_DEPTH {
@@ -185,7 +186,7 @@ impl Reader<'_> {
         // bytes of the names the links work out are work too.
         // Plain identifiers are not charged: their copies are held by the
         // measured "long name read many times" shape (131 ms, 48 MB at 64 KiB).
-        if node.kind() != "identifier"
+        if node.kind() != node_kinds::IDENTIFIER
             && !self.budget.walk_name(name.as_ref().map_or(0, String::len))
         {
             return None;
@@ -198,7 +199,7 @@ impl Reader<'_> {
 
     pub(super) fn name(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         match node.kind() {
-            "identifier" => {
+            node_kinds::IDENTIFIER => {
                 let name = self.text(node);
                 Some(rebase(
                     &self.cache.aliases.get(name).cloned().unwrap_or_else(|| {
@@ -210,19 +211,19 @@ impl Reader<'_> {
                     }),
                 ))
             }
-            "attribute" => {
+            node_kinds::ATTRIBUTE => {
                 let object = node.child_by_field_name("object")?;
                 let attribute = node.child_by_field_name("attribute")?;
                 let object = self.qualified(object, level + 1)?;
                 Some(extend(&object, self.text(attribute)))
             }
-            "parenthesized_expression" => {
+            node_kinds::PARENTHESIZED_EXPRESSION => {
                 let inner = node.named_child(0)?;
                 self.qualified(inner, level + 1)
             }
             // `a = b = os`: `a` is `os` too.
-            "assignment" => self.qualified_chain(node, level),
-            "call" => self.qualified_call(node, level),
+            node_kinds::ASSIGNMENT => self.qualified_chain(node, level),
+            node_kinds::CALL => self.qualified_call(node, level),
             _ => None,
         }
     }
@@ -247,12 +248,12 @@ impl Reader<'_> {
                     let whole = match args.get(3, &["fromlist"]) {
                         None => false,
                         Some(list) => match list.kind() {
-                            "none" => false,
-                            "list" | "tuple" => {
+                            node_kinds::NONE => false,
+                            node_kinds::LIST | node_kinds::TUPLE => {
                                 let mut cursor = list.walk();
                                 let items = list
                                     .named_children(&mut cursor)
-                                    .filter(|item| item.kind() != "comment")
+                                    .filter(|item| item.kind() != node_kinds::COMMENT)
                                     .count();
                                 items > 0
                             }
@@ -304,8 +305,8 @@ impl Reader<'_> {
             return Parts::unknown();
         }
         match node.kind() {
-            "string" => self.string(node, level),
-            "concatenated_string" => {
+            node_kinds::STRING => self.string(node, level),
+            node_kinds::CONCATENATED_STRING => {
                 let mut cursor = node.walk();
                 let items: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
                 let mut text = String::new();
@@ -318,11 +319,11 @@ impl Reader<'_> {
                 }
                 Parts::whole(text)
             }
-            "parenthesized_expression" => match node.named_child(0) {
+            node_kinds::PARENTHESIZED_EXPRESSION => match node.named_child(0) {
                 Some(inner) => self.parts(inner, level + 1),
                 None => Parts::unknown(),
             },
-            "binary_operator" => {
+            node_kinds::BINARY_OPERATOR => {
                 let (Some(left), Some(right), Some(operator)) = (
                     node.child_by_field_name("left"),
                     node.child_by_field_name("right"),
@@ -358,15 +359,15 @@ impl Reader<'_> {
                     _ => Parts::unknown(),
                 }
             }
-            "call" => self.parts_of_call(node, level),
-            "identifier" if self.cache.constants_on => {
+            node_kinds::CALL => self.parts_of_call(node, level),
+            node_kinds::IDENTIFIER if self.cache.constants_on => {
                 match self.constants.holds(self.text(node)) {
                     Holds::One(text) => Parts::whole(text),
                     Holds::Below(folder) => Parts::partial(folder),
                     Holds::Nothing | Holds::Lost => Parts::unknown(),
                 }
             }
-            "attribute" => {
+            node_kinds::ATTRIBUTE => {
                 let (Some(object), Some(attribute)) = (
                     node.child_by_field_name("object"),
                     node.child_by_field_name("attribute"),
@@ -382,7 +383,7 @@ impl Reader<'_> {
                     Parts::unknown()
                 }
             }
-            "subscript" => {
+            node_kinds::SUBSCRIPT => {
                 let (Some(object), Some(index)) = (
                     node.child_by_field_name("value"),
                     node.child_by_field_name("subscript"),
@@ -437,7 +438,7 @@ impl Reader<'_> {
         let parts: Vec<Node<'_>> = node.children(&mut cursor).collect();
         let prefix = parts
             .iter()
-            .find(|part| part.kind() == "string_start")
+            .find(|part| part.kind() == node_kinds::STRING_START)
             .map(|start| self.text(*start).to_ascii_lowercase())
             .unwrap_or_default();
         let raw = prefix.contains('r');
@@ -445,7 +446,7 @@ impl Reader<'_> {
         let mut text = String::new();
         for part in parts {
             match part.kind() {
-                "string_content" => {
+                node_kinds::STRING_CONTENT => {
                     let content = self.text(part);
                     // An escape the reader does not decode makes the string
                     // one only known when it runs, never a guess.
@@ -462,10 +463,15 @@ impl Reader<'_> {
                         content
                     });
                 }
-                "interpolation" => {
+                node_kinds::INTERPOLATION => {
                     let mut inner = part.walk();
                     if part.children(&mut inner).any(|child| {
-                        matches!(child.kind(), "type_conversion" | "format_specifier" | "=")
+                        matches!(
+                            child.kind(),
+                            node_kinds::TYPE_CONVERSION
+                                | node_kinds::FORMAT_SPECIFIER
+                                | node_kinds::EQUALS
+                        )
                     }) {
                         return Parts::partial(text);
                     }
@@ -541,7 +547,10 @@ impl Reader<'_> {
         ) else {
             return Parts::unknown();
         };
-        let literal = matches!(receiver.kind(), "string" | "concatenated_string");
+        let literal = matches!(
+            receiver.kind(),
+            node_kinds::STRING | node_kinds::CONCATENATED_STRING
+        );
         match self.text(attribute) {
             "expanduser" | "resolve" | "absolute" => self.parts(receiver, level + 1),
             "joinpath" => {
@@ -593,14 +602,14 @@ impl Reader<'_> {
             .positional
             .first()
             .copied()
-            .filter(|list| matches!(list.kind(), "list" | "tuple"));
+            .filter(|list| matches!(list.kind(), node_kinds::LIST | node_kinds::TUPLE));
         let (true, Some(list)) = (separator.whole, list) else {
             return Parts::unknown();
         };
         let mut cursor = list.walk();
         let items: Vec<Node<'_>> = list
             .named_children(&mut cursor)
-            .filter(|item| item.kind() != "comment")
+            .filter(|item| item.kind() != node_kinds::COMMENT)
             .collect();
         let mut text = String::new();
         for (at, item) in items.into_iter().enumerate() {

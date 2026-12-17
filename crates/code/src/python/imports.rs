@@ -6,6 +6,7 @@ use crate::parse_budget::Parsed;
 use crate::{parse_budget, walk, Act, Language};
 
 use super::call_kinds::{kind, module_named, rebase, PATHS};
+use super::node_kinds;
 use super::tables::{fresh, HOLDERS};
 use super::{parse, translate_newlines, Reader};
 
@@ -63,7 +64,7 @@ impl<'s> Reader<'s> {
                     rebase(value) != self.resolve(name) && inner.followed(value)
                 });
         walk(self.budget, root, |node, field, _| {
-            if node.kind() == "identifier" && field != Some("attribute") {
+            if node.kind() == node_kinds::IDENTIFIER && field != Some("attribute") {
                 let name = self.text_of(node, &translated);
                 if let Some(value) = self.cache.aliases.get(name) {
                     shares |= self.resolve(name) != fresh(name) && self.followed(value);
@@ -96,7 +97,10 @@ impl<'s> Reader<'s> {
     pub(super) fn collect_imports(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
         parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
-            "import_statement" | "import_from_statement" | "assignment" | "named_expression" => {
+            node_kinds::IMPORT_STATEMENT
+            | node_kinds::IMPORT_FROM_STATEMENT
+            | node_kinds::ASSIGNMENT
+            | node_kinds::NAMED_EXPRESSION => {
                 found.push(node);
             }
             _ => {}
@@ -104,8 +108,11 @@ impl<'s> Reader<'s> {
         for node in found {
             // `o = os`, `m = __import__('os')`: a name for a module or call;
             // also `(o := os)`.
-            if matches!(node.kind(), "assignment" | "named_expression") {
-                let (left, right) = if node.kind() == "assignment" {
+            if matches!(
+                node.kind(),
+                node_kinds::ASSIGNMENT | node_kinds::NAMED_EXPRESSION
+            ) {
+                let (left, right) = if node.kind() == node_kinds::ASSIGNMENT {
                     (
                         node.child_by_field_name("left"),
                         node.child_by_field_name("right"),
@@ -117,7 +124,7 @@ impl<'s> Reader<'s> {
                     )
                 };
                 if let (Some(left), Some(right)) = (left, right) {
-                    if left.kind() == "identifier" {
+                    if left.kind() == node_kinds::IDENTIFIER {
                         if let Some(name) = self.qualified(right, 0) {
                             self.bind(self.text(left), name, node);
                         }
@@ -126,9 +133,9 @@ impl<'s> Reader<'s> {
                 continue;
             }
             let mut cursor = node.walk();
-            if node.kind() == "import_statement" {
+            if node.kind() == node_kinds::IMPORT_STATEMENT {
                 for name in node.children_by_field_name("name", &mut cursor) {
-                    if name.kind() == "aliased_import" {
+                    if name.kind() == node_kinds::ALIASED_IMPORT {
                         if let (Some(real), Some(alias)) = (
                             name.child_by_field_name("name"),
                             name.child_by_field_name("alias"),
@@ -152,13 +159,13 @@ impl<'s> Reader<'s> {
             let module = self.text(module).to_string();
             if node
                 .children(&mut cursor)
-                .any(|child| child.kind() == "wildcard_import")
+                .any(|child| child.kind() == node_kinds::WILDCARD_IMPORT)
             {
                 self.star_import(&module);
             }
             let mut cursor = node.walk();
             for name in node.children_by_field_name("name", &mut cursor) {
-                let (real, alias) = if name.kind() == "aliased_import" {
+                let (real, alias) = if name.kind() == node_kinds::ALIASED_IMPORT {
                     (
                         name.child_by_field_name("name"),
                         name.child_by_field_name("alias"),

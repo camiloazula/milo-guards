@@ -26,6 +26,7 @@ use crate::pre_parse_scan;
 use crate::ruby_perl_shared::ScriptReader;
 
 mod calls;
+pub(crate) mod node_kinds;
 mod opens;
 mod shape;
 mod tables;
@@ -138,7 +139,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         };
         found |= call.indirect.is_some()
             || words.len() > 1
-            || words.iter().any(|word| word.kind() == "array");
+            || words.iter().any(|word| word.kind() == node_kinds::ARRAY);
     });
     found || budget.is_spent()
 }
@@ -169,7 +170,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     };
     let mut closed = true;
     parse_budget::for_each_node(budget, tree.root_node(), |node| {
-        if node.kind() == "unterminated_quote"
+        if node.kind() == node_kinds::UNTERMINATED_QUOTE
             || (node.child_count() == 0
                 && !node.is_named()
                 && node.start_byte() == node.end_byte()

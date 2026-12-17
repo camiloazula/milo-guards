@@ -20,6 +20,7 @@ mod constants;
 mod environment;
 mod imports;
 mod methods;
+pub(crate) mod node_kinds;
 mod tables;
 mod values;
 mod walk;
@@ -73,10 +74,11 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     let mut found = false;
     parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let name = match node.kind() {
-            "pair" | "pair_pattern" => node.child_by_field_name("key"),
-            "member_expression" => node.child_by_field_name("property"),
-            "subscript_expression" => node.child_by_field_name("index"),
-            "shorthand_property_identifier" | "shorthand_property_identifier_pattern" => Some(node),
+            node_kinds::PAIR | node_kinds::PAIR_PATTERN => node.child_by_field_name("key"),
+            node_kinds::MEMBER_EXPRESSION => node.child_by_field_name("property"),
+            node_kinds::SUBSCRIPT_EXPRESSION => node.child_by_field_name("index"),
+            node_kinds::SHORTHAND_PROPERTY_IDENTIFIER
+            | node_kinds::SHORTHAND_PROPERTY_IDENTIFIER_PATTERN => Some(node),
             _ => None,
         };
         found |= name.is_some_and(|name| {
@@ -101,7 +103,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     };
     let mut found = false;
     parse_budget::for_each_node(budget, tree.root_node(), |node| {
-        if node.kind() != "call_expression" {
+        if node.kind() != node_kinds::CALL_EXPRESSION {
             return;
         }
         let Some(arguments) = node.child_by_field_name("arguments") else {
@@ -111,25 +113,30 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         let given: Vec<Node<'_>> = arguments.named_children(&mut cursor).collect();
         if given
             .iter()
-            .any(|argument| argument.kind() == "spread_element")
+            .any(|argument| argument.kind() == node_kinds::SPREAD_ELEMENT)
         {
             found = true;
             return;
         }
-        let Some(array) = given.iter().position(|argument| argument.kind() == "array") else {
+        let Some(array) = given
+            .iter()
+            .position(|argument| argument.kind() == node_kinds::ARRAY)
+        else {
             return;
         };
         found |= given[array + 1..]
             .iter()
             .any(|argument| match argument.kind() {
-                "object" => {
+                node_kinds::OBJECT => {
                     let mut cursor = argument.walk();
                     let spread = argument
                         .named_children(&mut cursor)
-                        .any(|member| member.kind() == "spread_element");
+                        .any(|member| member.kind() == node_kinds::SPREAD_ELEMENT);
                     spread
                 }
-                "arrow_function" | "function_expression" | "function" => false,
+                node_kinds::ARROW_FUNCTION
+                | node_kinds::FUNCTION_EXPRESSION
+                | node_kinds::FUNCTION => false,
                 _ => true,
             });
     });

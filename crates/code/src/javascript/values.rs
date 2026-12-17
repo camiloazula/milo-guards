@@ -8,6 +8,7 @@ use crate::{environment, join, path, read_path, Act, Expansion, Holds, Parts};
 
 use super::args::{require_source, Args};
 use super::call_kinds::{kind, member, module, Kind, GLOBAL, THIS};
+use super::node_kinds;
 use super::Reader;
 
 /// A JavaScript escape sequence's character: `\n`, `\x41`, `é`,
@@ -87,7 +88,7 @@ impl Reader<'_> {
     /// `node` as the paths to read (see [`Self::read_target`]).
     pub(super) fn read_node(&mut self, node: Node<'_>) -> Vec<Arg> {
         let text = self.text(node);
-        if node.kind() == "identifier" {
+        if node.kind() == node_kinds::IDENTIFIER {
             match self.constants.paths(text, text) {
                 Expansion::Paths(paths) => return paths,
                 Expansion::Lost => {
@@ -163,7 +164,7 @@ impl Reader<'_> {
         let mut value = node;
         let mut level = level;
         let name = loop {
-            if value.kind() != "assignment_expression" {
+            if value.kind() != node_kinds::ASSIGNMENT_EXPRESSION {
                 break self.qualified(value, level);
             }
             if level > MAX_TREE_DEPTH {
@@ -217,7 +218,7 @@ impl Reader<'_> {
         // bytes of the names the links work out are work too.
         // Plain identifiers are not charged: their copies are held by the
         // measured "long name read many times" shape (131 ms, 48 MB at 64 KiB).
-        if node.kind() != "identifier"
+        if node.kind() != node_kinds::IDENTIFIER
             && !self.budget.walk_name(name.as_ref().map_or(0, String::len))
         {
             return None;
@@ -230,7 +231,7 @@ impl Reader<'_> {
 
     pub(super) fn name(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         match node.kind() {
-            "identifier" | "shorthand_property_identifier" => {
+            node_kinds::IDENTIFIER | node_kinds::SHORTHAND_PROPERTY_IDENTIFIER => {
                 let name = self.text(node);
                 Some(self.cache.aliases.get(name).cloned().unwrap_or_else(|| {
                     if matches!(name, "global" | "window") {
@@ -241,30 +242,30 @@ impl Reader<'_> {
                 }))
             }
             // `this` is the global object in `node -e`.
-            "this" => Some(THIS.to_string()),
+            node_kinds::THIS => Some(THIS.to_string()),
             // Bun's `import.meta.require`.
-            "meta_property" => Some("import.meta".to_string()),
-            "member_expression" => {
+            node_kinds::META_PROPERTY => Some("import.meta".to_string()),
+            node_kinds::MEMBER_EXPRESSION => {
                 let object = node.child_by_field_name("object")?;
                 let property = node.child_by_field_name("property")?;
                 let property = self.text(property).to_string();
                 let object = self.qualified(object, level + 1)?;
                 Some(member(&object, &property))
             }
-            "subscript_expression" => {
+            node_kinds::SUBSCRIPT_EXPRESSION => {
                 let object = node.child_by_field_name("object")?;
                 let index = node.child_by_field_name("index")?;
                 let index = self.literal(index)?;
                 let object = self.qualified(object, level + 1)?;
                 Some(member(&object, &index))
             }
-            "parenthesized_expression" | "await_expression" => {
+            node_kinds::PARENTHESIZED_EXPRESSION | node_kinds::AWAIT_EXPRESSION => {
                 let inner = node.named_child(0)?;
                 self.qualified(inner, level + 1)
             }
             // `a = b = require('fs')`: `a` is the module too.
-            "assignment_expression" => self.qualified_chain(node, level),
-            "call_expression" => {
+            node_kinds::ASSIGNMENT_EXPRESSION => self.qualified_chain(node, level),
+            node_kinds::CALL_EXPRESSION => {
                 let function = node.child_by_field_name("function")?;
                 let called = self.qualified(function, level + 1);
                 // `require.bind(null)` is `require` again.
@@ -294,7 +295,7 @@ impl Reader<'_> {
     /// A string literal, or a template without substitutions.
     pub(super) fn literal(&mut self, node: Node<'_>) -> Option<String> {
         match node.kind() {
-            "string" | "template_string" => self.value(node, 0),
+            node_kinds::STRING | node_kinds::TEMPLATE_STRING => self.value(node, 0),
             _ => None,
         }
     }
@@ -324,13 +325,13 @@ impl Reader<'_> {
             return Parts::unknown();
         }
         match node.kind() {
-            "string" => {
+            node_kinds::STRING => {
                 let mut text = String::new();
                 let mut cursor = node.walk();
                 for part in node.named_children(&mut cursor) {
                     match part.kind() {
-                        "string_fragment" => text.push_str(self.text(part)),
-                        "escape_sequence" => match unescape(self.text(part)) {
+                        node_kinds::STRING_FRAGMENT => text.push_str(self.text(part)),
+                        node_kinds::ESCAPE_SEQUENCE => match unescape(self.text(part)) {
                             Some(decoded) => text.push_str(&decoded),
                             None => return Parts::partial(text),
                         },
@@ -339,18 +340,18 @@ impl Reader<'_> {
                 }
                 Parts::whole(text)
             }
-            "template_string" => {
+            node_kinds::TEMPLATE_STRING => {
                 let mut text = String::new();
                 let mut cursor = node.walk();
                 let parts: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
                 for part in parts {
                     match part.kind() {
-                        "string_fragment" => text.push_str(self.text(part)),
-                        "escape_sequence" => match unescape(self.text(part)) {
+                        node_kinds::STRING_FRAGMENT => text.push_str(self.text(part)),
+                        node_kinds::ESCAPE_SEQUENCE => match unescape(self.text(part)) {
                             Some(decoded) => text.push_str(&decoded),
                             None => return Parts::partial(text),
                         },
-                        "template_substitution" => {
+                        node_kinds::TEMPLATE_SUBSTITUTION => {
                             let Some(expression) = part.named_child(0) else {
                                 return Parts::partial(text);
                             };
@@ -368,11 +369,13 @@ impl Reader<'_> {
                 }
                 Parts::whole(text)
             }
-            "parenthesized_expression" | "await_expression" => match node.named_child(0) {
-                Some(inner) => self.parts(inner, level + 1),
-                None => Parts::unknown(),
-            },
-            "binary_expression" => {
+            node_kinds::PARENTHESIZED_EXPRESSION | node_kinds::AWAIT_EXPRESSION => {
+                match node.named_child(0) {
+                    Some(inner) => self.parts(inner, level + 1),
+                    None => Parts::unknown(),
+                }
+            }
+            node_kinds::BINARY_EXPRESSION => {
                 let (Some(operator), Some(left), Some(right)) = (
                     node.child_by_field_name("operator"),
                     node.child_by_field_name("left"),
@@ -393,8 +396,10 @@ impl Reader<'_> {
                     whole: right.whole,
                 }
             }
-            "member_expression" | "identifier" | "subscript_expression" => {
-                if self.cache.constants_on && node.kind() == "identifier" {
+            node_kinds::MEMBER_EXPRESSION
+            | node_kinds::IDENTIFIER
+            | node_kinds::SUBSCRIPT_EXPRESSION => {
+                if self.cache.constants_on && node.kind() == node_kinds::IDENTIFIER {
                     match self.constants.holds(self.text(node)) {
                         Holds::One(text) => return Parts::whole(text),
                         Holds::Below(folder) => return Parts::partial(folder),
@@ -410,7 +415,7 @@ impl Reader<'_> {
                     .and_then(environment)
                     .map_or_else(Parts::unknown, Parts::whole)
             }
-            "call_expression" => self.parts_of_call(node, level),
+            node_kinds::CALL_EXPRESSION => self.parts_of_call(node, level),
             _ => Parts::unknown(),
         }
     }
@@ -487,7 +492,12 @@ impl Reader<'_> {
                 match self.text(property) {
                     "toString" if args.positional.is_empty() => self.parts(receiver, level + 1),
                     // `'/home/me/.ssh/'.concat(name)`.
-                    "concat" if matches!(receiver.kind(), "string" | "template_string") => {
+                    "concat"
+                        if matches!(
+                            receiver.kind(),
+                            node_kinds::STRING | node_kinds::TEMPLATE_STRING
+                        ) =>
+                    {
                         let mut parts = self.parts(receiver, level + 1);
                         let known = args.splat_at.unwrap_or(args.positional.len());
                         for node in args.positional.iter().take(known) {
@@ -510,7 +520,7 @@ impl Reader<'_> {
                         parts
                     }
                     // `['/home/me/.ssh', name].join('/')`.
-                    "join" if receiver.kind() == "array" => {
+                    "join" if receiver.kind() == node_kinds::ARRAY => {
                         let separator = match args.positional.first().copied() {
                             Some(node) => self.parts(node, level + 1).value(),
                             None => Some(",".to_string()),
@@ -521,7 +531,7 @@ impl Reader<'_> {
                         let mut cursor = receiver.walk();
                         let items: Vec<Node<'_>> = receiver
                             .named_children(&mut cursor)
-                            .filter(|item| item.kind() != "comment")
+                            .filter(|item| item.kind() != node_kinds::COMMENT)
                             .collect();
                         let mut text = String::new();
                         for (at, item) in items.into_iter().enumerate() {
@@ -565,14 +575,14 @@ impl Reader<'_> {
     /// The operand of a call to `new Deno.Command(…)`/`Bun.file(…)`: what
     /// `node` is when it is such a call, with its first argument.
     pub(super) fn constructed<'t>(&mut self, node: Node<'t>, name: &str) -> Option<Args<'t>> {
-        let node = if node.kind() == "parenthesized_expression" {
+        let node = if node.kind() == node_kinds::PARENTHESIZED_EXPRESSION {
             node.named_child(0)?
         } else {
             node
         };
         let function = match node.kind() {
-            "call_expression" => node.child_by_field_name("function")?,
-            "new_expression" => node.child_by_field_name("constructor")?,
+            node_kinds::CALL_EXPRESSION => node.child_by_field_name("function")?,
+            node_kinds::NEW_EXPRESSION => node.child_by_field_name("constructor")?,
             _ => return None,
         };
         (self.qualified(function, 0).as_deref() == Some(name)).then(|| Args::read(node))

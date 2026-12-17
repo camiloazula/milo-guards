@@ -5,6 +5,7 @@ use tree_sitter::Node;
 use crate::{walk, Ancestor};
 
 use super::call_kinds::{kind, readable_member, Kind, ROOTS};
+use super::node_kinds;
 use super::Reader;
 
 impl Reader<'_> {
@@ -23,25 +24,27 @@ impl Reader<'_> {
                 self.reading.unread(self.text(node));
             }
             match node.kind() {
-                "import_statement" | "export_statement" => self.module_source(node),
-                "call_expression" | "new_expression" => {
+                node_kinds::IMPORT_STATEMENT | node_kinds::EXPORT_STATEMENT => {
+                    self.module_source(node);
+                }
+                node_kinds::CALL_EXPRESSION | node_kinds::NEW_EXPRESSION => {
                     self.member_definition(node);
                     self.call(node, field, above);
                 }
-                "assignment_expression" | "augmented_assignment_expression" => {
+                node_kinds::ASSIGNMENT_EXPRESSION | node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION => {
                     self.member_assignment(node);
                     self.environment_assignment(node);
                 }
-                "member_expression"
-                | "identifier"
-                | "shorthand_property_identifier"
-                | "subscript_expression" => self.reference(node, field, above),
+                node_kinds::MEMBER_EXPRESSION
+                | node_kinds::IDENTIFIER
+                | node_kinds::SHORTHAND_PROPERTY_IDENTIFIER
+                | node_kinds::SUBSCRIPT_EXPRESSION => self.reference(node, field, above),
                 // `with (require('fs')) rmSync(…)`: every name in the block
                 // may be a member of the object.
-                "with_statement" => self.reading.unread(self.text(node)),
+                node_kinds::WITH_STATEMENT => self.reading.unread(self.text(node)),
                 _ => {}
             }
-            if node.kind() == "subscript_expression" {
+            if node.kind() == node_kinds::SUBSCRIPT_EXPRESSION {
                 self.subscript(node);
             }
             !self.reading.deep
@@ -66,23 +69,29 @@ impl Reader<'_> {
         while let Some(parent) = at.checked_sub(1).and_then(|index| above.get(index)) {
             let is = |name: &str| field == Some(name);
             let names = |parent: &Ancestor<'t>, side: &str| {
-                parent
-                    .node
-                    .child_by_field_name(side)
-                    .is_some_and(|name| matches!(name.kind(), "identifier" | "object_pattern"))
+                parent.node.child_by_field_name(side).is_some_and(|name| {
+                    matches!(
+                        name.kind(),
+                        node_kinds::IDENTIFIER | node_kinds::OBJECT_PATTERN
+                    )
+                })
             };
             match parent.node.kind() {
-                "parenthesized_expression" | "await_expression" => {
+                node_kinds::PARENTHESIZED_EXPRESSION | node_kinds::AWAIT_EXPRESSION => {
                     field = parent.field;
                     at -= 1;
                 }
-                "member_expression" | "subscript_expression" => return !is("object"),
-                "expression_statement" => return false,
-                "variable_declarator" => return !(is("value") && names(parent, "name")),
-                "assignment_expression" => {
+                node_kinds::MEMBER_EXPRESSION | node_kinds::SUBSCRIPT_EXPRESSION => {
+                    return !is("object")
+                }
+                node_kinds::EXPRESSION_STATEMENT => return false,
+                node_kinds::VARIABLE_DECLARATOR => return !(is("value") && names(parent, "name")),
+                node_kinds::ASSIGNMENT_EXPRESSION => {
                     return !(is("left") || (is("right") && names(parent, "left")));
                 }
-                "unary_expression" => return !self.text(parent.node).starts_with("typeof"),
+                node_kinds::UNARY_EXPRESSION => {
+                    return !self.text(parent.node).starts_with("typeof")
+                }
                 _ => return true,
             }
         }
@@ -97,10 +106,10 @@ impl Reader<'_> {
         pairs.into_iter().find_map(|pair| {
             let name = pair.child_by_field_name("key")?;
             let name = match name.kind() {
-                "property_identifier" => self.text(name).to_string(),
+                node_kinds::PROPERTY_IDENTIFIER => self.text(name).to_string(),
                 _ => self.literal(name)?,
             };
-            (pair.kind() == "pair" && name == key)
+            (pair.kind() == node_kinds::PAIR && name == key)
                 .then(|| pair.child_by_field_name("value"))
                 .flatten()
         })
@@ -119,25 +128,29 @@ impl Reader<'_> {
         };
         let is = |name: &str| field == Some(name);
         let skipped = match parent.node.kind() {
-            "call_expression" => is("function"),
-            "new_expression" => is("constructor"),
-            "member_expression" => is("property"),
-            "variable_declarator" => is("name"),
+            node_kinds::CALL_EXPRESSION => is("function"),
+            node_kinds::NEW_EXPRESSION => is("constructor"),
+            node_kinds::MEMBER_EXPRESSION => is("property"),
+            node_kinds::VARIABLE_DECLARATOR => is("name"),
             // A name a pattern or a parameter list sets is not a use of it.
-            "pair_pattern" | "assignment_pattern" | "catch_clause" => {
-                is("value") || is("left") || is("parameter")
-            }
-            "array_pattern" | "rest_pattern" => true,
+            node_kinds::PAIR_PATTERN
+            | node_kinds::ASSIGNMENT_PATTERN
+            | node_kinds::CATCH_CLAUSE => is("value") || is("left") || is("parameter"),
+            node_kinds::ARRAY_PATTERN | node_kinds::REST_PATTERN => true,
             // What an `import` binds.
-            "import_clause" | "namespace_import" | "import_specifier" => true,
-            "assignment_expression" => is("left") && node.kind() != "member_expression",
-            "function_declaration"
-            | "function_expression"
-            | "class_declaration"
-            | "formal_parameters"
-            | "pair"
-            | "object_pattern"
-            | "arrow_function" => {
+            node_kinds::IMPORT_CLAUSE
+            | node_kinds::NAMESPACE_IMPORT
+            | node_kinds::IMPORT_SPECIFIER => true,
+            node_kinds::ASSIGNMENT_EXPRESSION => {
+                is("left") && node.kind() != node_kinds::MEMBER_EXPRESSION
+            }
+            node_kinds::FUNCTION_DECLARATION
+            | node_kinds::FUNCTION_EXPRESSION
+            | node_kinds::CLASS_DECLARATION
+            | node_kinds::FORMAL_PARAMETERS
+            | node_kinds::PAIR
+            | node_kinds::OBJECT_PATTERN
+            | node_kinds::ARROW_FUNCTION => {
                 is("name") || is("alias") || is("key") || is("left") || is("parameter")
             }
             _ => false,
@@ -157,7 +170,7 @@ impl Reader<'_> {
         if matches!(
             name.as_str(),
             "cross-spawn" | "cross-spawn.default" | "execa.$"
-        ) && parent.node.kind() == "member_expression"
+        ) && parent.node.kind() == node_kinds::MEMBER_EXPRESSION
             && is("object")
             && parent
                 .node

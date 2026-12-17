@@ -10,6 +10,7 @@ use crate::{mode, writes, Act, Ancestor};
 use super::args::Args;
 use super::call_kinds::{kind, Kind};
 use super::encoding::declares_other_encoding;
+use super::node_kinds;
 use super::Reader;
 
 /// A call being read: its node, its arguments and the dotted name of what
@@ -294,8 +295,11 @@ impl Reader<'_> {
             self.reading.unread(self.text(call));
             return;
         };
-        if !matches!(files.kind(), "list" | "tuple") {
-            if matches!(files.kind(), "string" | "concatenated_string") {
+        if !matches!(files.kind(), node_kinds::LIST | node_kinds::TUPLE) {
+            if matches!(
+                files.kind(),
+                node_kinds::STRING | node_kinds::CONCATENATED_STRING
+            ) {
                 let target = self.arg(files);
                 self.reading.acts.push(Act::Write(target));
             } else {
@@ -306,12 +310,12 @@ impl Reader<'_> {
         let mut cursor = files.walk();
         let elements: Vec<Node<'_>> = files
             .named_children(&mut cursor)
-            .filter(|element| element.kind() != "comment")
+            .filter(|element| element.kind() != node_kinds::COMMENT)
             .collect();
         if elements.is_empty()
             || elements
                 .iter()
-                .any(|element| element.kind() == "list_splat")
+                .any(|element| element.kind() == node_kinds::LIST_SPLAT)
         {
             self.reading.unread(self.text(call));
             return;
@@ -362,8 +366,9 @@ impl Reader<'_> {
         let mut cursor = node.walk();
         let parts: Vec<Node<'_>> = node.children(&mut cursor).collect();
         match node.kind() {
-            "string" => parts.iter().any(|part| {
-                part.kind() == "string_start" && self.text(*part).to_ascii_lowercase().contains('b')
+            node_kinds::STRING => parts.iter().any(|part| {
+                part.kind() == node_kinds::STRING_START
+                    && self.text(*part).to_ascii_lowercase().contains('b')
             }),
             _ => parts.iter().any(|part| self.is_bytes(*part)),
         }
@@ -376,13 +381,13 @@ impl Reader<'_> {
         let mut at = above.len();
         while let Some(parent) = at.checked_sub(1).and_then(|index| above.get(index)) {
             match parent.node.kind() {
-                "parenthesized_expression" => at -= 1,
-                "expression_statement" => return false,
-                "argument_list" => {
+                node_kinds::PARENTHESIZED_EXPRESSION => at -= 1,
+                node_kinds::EXPRESSION_STATEMENT => return false,
+                node_kinds::ARGUMENT_LIST => {
                     let printed = at
                         .checked_sub(2)
                         .and_then(|index| above.get(index))
-                        .filter(|outer| outer.node.kind() == "call")
+                        .filter(|outer| outer.node.kind() == node_kinds::CALL)
                         .and_then(|outer| outer.node.child_by_field_name("function"))
                         .and_then(|function| self.qualified(function, 0))
                         .as_deref()
@@ -399,7 +404,7 @@ impl Reader<'_> {
     /// anything else is code only known when it runs.
     pub(super) fn eval(&mut self, args: &Args<'_>, call: Node<'_>) {
         match args.positional.first().and_then(|node| match node.kind() {
-            "string" | "concatenated_string" => self.code_literal(*node),
+            node_kinds::STRING | node_kinds::CONCATENATED_STRING => self.code_literal(*node),
             _ => None,
         }) {
             Some(text) => self.literal_code(text, call),
@@ -422,11 +427,13 @@ impl Reader<'_> {
         let mut unread = args.splat;
         for node in pieces {
             match node.kind() {
-                "lambda" => {}
-                "string" | "concatenated_string" => match self.code_literal(node) {
-                    Some(text) => self.literal_code(text, call),
-                    None => unread = true,
-                },
+                node_kinds::LAMBDA => {}
+                node_kinds::STRING | node_kinds::CONCATENATED_STRING => {
+                    match self.code_literal(node) {
+                        Some(text) => self.literal_code(text, call),
+                        None => unread = true,
+                    }
+                }
                 _ => unread = true,
             }
         }
@@ -441,7 +448,7 @@ impl Reader<'_> {
             Some(node) => {
                 let text = self.text(node);
                 match mode(text) {
-                    Some(octal) if node.kind() == "integer" => Arg::Known(octal),
+                    Some(octal) if node.kind() == node_kinds::INTEGER => Arg::Known(octal),
                     _ => Arg::Unknown(crate::shorten(text)),
                 }
             }
@@ -483,15 +490,15 @@ impl Reader<'_> {
             let program = self.arg(executable);
             if shell || program.known().is_none() {
                 self.reading.unread(self.text(executable));
-            } else if matches!(command.kind(), "list" | "tuple") {
+            } else if matches!(command.kind(), node_kinds::LIST | node_kinds::TUPLE) {
                 let mut cursor = command.walk();
                 let elements: Vec<Node<'_>> = command
                     .named_children(&mut cursor)
-                    .filter(|element| element.kind() != "comment")
+                    .filter(|element| element.kind() != node_kinds::COMMENT)
                     .collect();
                 if elements
                     .iter()
-                    .any(|element| element.kind() == "list_splat")
+                    .any(|element| element.kind() == node_kinds::LIST_SPLAT)
                 {
                     self.reading.unread(self.text(command));
                     return;
@@ -504,15 +511,15 @@ impl Reader<'_> {
             }
             return;
         }
-        if matches!(command.kind(), "list" | "tuple") {
+        if matches!(command.kind(), node_kinds::LIST | node_kinds::TUPLE) {
             let mut cursor = command.walk();
             let elements: Vec<Node<'_>> = command
                 .named_children(&mut cursor)
-                .filter(|element| element.kind() != "comment")
+                .filter(|element| element.kind() != node_kinds::COMMENT)
                 .collect();
             if elements
                 .iter()
-                .any(|element| matches!(element.kind(), "list_splat"))
+                .any(|element| matches!(element.kind(), node_kinds::LIST_SPLAT))
             {
                 self.reading.unread(self.text(command));
                 return;
@@ -553,7 +560,7 @@ impl Reader<'_> {
     /// the start it is known to have (`'/home/me/.ssh/' + name`), or a word
     /// only known when the code runs.
     pub(super) fn word(&mut self, node: Node<'_>) -> Vec<Arg> {
-        if node.kind() == "string" {
+        if node.kind() == node_kinds::STRING {
             if let Some(text) = self.value(node, 0) {
                 return vec![Arg::Known(text)];
             }

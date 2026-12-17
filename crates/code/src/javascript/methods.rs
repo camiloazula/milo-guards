@@ -7,6 +7,7 @@ use crate::{named_path, Act};
 
 use super::args::Args;
 use super::call_kinds::DISTINCT;
+use super::node_kinds;
 use super::tables::{GLOBAL_FUNCTIONS, METHODS_OF_TEXT, NAMES_ONLY};
 use super::Reader;
 
@@ -18,10 +19,10 @@ impl Reader<'_> {
     /// `Bun.file(path)`.
     pub(super) fn method(&mut self, function: Node<'_>, name: Option<&str>, call: Node<'_>) {
         let property = match function.kind() {
-            "member_expression" => function
+            node_kinds::MEMBER_EXPRESSION => function
                 .child_by_field_name("property")
                 .map(|property| self.text(property).to_string()),
-            "subscript_expression" => function
+            node_kinds::SUBSCRIPT_EXPRESSION => function
                 .child_by_field_name("index")
                 .and_then(|index| self.literal(index)),
             _ => None,
@@ -37,7 +38,7 @@ impl Reader<'_> {
             self.reading.unread(self.text(call));
             return;
         }
-        if function.kind() != "member_expression" {
+        if function.kind() != node_kinds::MEMBER_EXPRESSION {
             return;
         }
         let (Some(receiver), Some(property)) = (
@@ -84,8 +85,8 @@ impl Reader<'_> {
         for node in &args.positional {
             let mut cursor = node.walk();
             match node.kind() {
-                "array" => given.extend(node.named_children(&mut cursor)),
-                "object" => given.extend(
+                node_kinds::ARRAY => given.extend(node.named_children(&mut cursor)),
+                node_kinds::OBJECT => given.extend(
                     node.named_children(&mut cursor)
                         .filter_map(|pair| pair.child_by_field_name("value")),
                 ),
@@ -115,7 +116,7 @@ impl Reader<'_> {
     pub(super) fn touches_nothing(&mut self, function: Node<'_>, name: Option<&str>) -> bool {
         let mut function = function;
         // `(function () {…})()`, `(x => …)()`.
-        while function.kind() == "parenthesized_expression" {
+        while function.kind() == node_kinds::PARENTHESIZED_EXPRESSION {
             let Some(inner) = function.named_child(0) else {
                 return false;
             };
@@ -124,20 +125,20 @@ impl Reader<'_> {
         match function.kind() {
             // A function written where it is called: its body is read there.
             // `super(…)` and `import(…)` are read where they are.
-            "arrow_function"
-            | "function_expression"
-            | "generator_function"
-            | "class"
-            | "super"
-            | "import" => true,
-            "identifier" => {
+            node_kinds::ARROW_FUNCTION
+            | node_kinds::FUNCTION_EXPRESSION
+            | node_kinds::GENERATOR_FUNCTION
+            | node_kinds::CLASS
+            | node_kinds::SUPER
+            | node_kinds::IMPORT => true,
+            node_kinds::IDENTIFIER => {
                 let text = self.text(function);
                 match self.cache.aliases.get(text) {
                     Some(resolved) => Self::names_only(resolved),
                     None => GLOBAL_FUNCTIONS.contains(&text) || self.callables.contains(text),
                 }
             }
-            "member_expression" => {
+            node_kinds::MEMBER_EXPRESSION => {
                 let Some(property) = function.child_by_field_name("property") else {
                     return false;
                 };
@@ -148,16 +149,16 @@ impl Reader<'_> {
                     let mut root = function;
                     while let Some(object) = root
                         .child_by_field_name("object")
-                        .filter(|_| root.kind() == "member_expression")
+                        .filter(|_| root.kind() == node_kinds::MEMBER_EXPRESSION)
                     {
                         root = object;
                     }
                     let module = match root.kind() {
-                        "identifier" => {
+                        node_kinds::IDENTIFIER => {
                             let root = self.text(root);
                             self.cache.aliases.contains_key(root) || !self.bound.contains(root)
                         }
-                        "this" => false,
+                        node_kinds::THIS => false,
                         _ => true,
                     };
                     if module {

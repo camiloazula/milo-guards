@@ -1292,3 +1292,10 @@ it and the rest) judge whole lines through the reader and hold the verdicts:
 the reader moved out of the shell guard with none of them changing, and the
 one whose code has a syntax error beside a line's other code (a nested
 `eval` of the endless recovery) now reads as code that does not parse.
+
+The readers name each node kind they compare with as a constant, never as a
+bare string. Each language keeps its kinds in its own `node_kinds.rs` (for
+example `src/python/node_kinds.rs`), since the grammars differ. A unit test
+beside each list asks the grammar for every kind on it. A kind the grammar
+renames or drops then fails a test, where a bare string would quietly match
+nothing.

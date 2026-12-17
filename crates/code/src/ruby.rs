@@ -21,6 +21,7 @@ use crate::ruby_perl_shared::ScriptReader;
 
 mod calls;
 mod known;
+pub(crate) mod node_kinds;
 mod opens;
 mod processes;
 mod strings;
@@ -111,12 +112,12 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     };
     let mut found = false;
     parse_budget::for_each_node(budget, tree.root_node(), |node| match node.kind() {
-        "pair" => {
+        node_kinds::PAIR => {
             found |= node
                 .child_by_field_name("key")
                 .is_some_and(|key| matches!(key_name(key, code), "in" | "stdin_data" | "stdin"));
         }
-        "call" => {
+        node_kinds::CALL => {
             let name = node
                 .child_by_field_name("method")
                 .map_or("", |method| parse_budget::text(&method, code));
@@ -146,7 +147,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     };
     let mut found = false;
     parse_budget::for_each_node(budget, tree.root_node(), |node| {
-        if node.kind() != "call" {
+        if node.kind() != node_kinds::CALL {
             return;
         }
         let name = node
@@ -157,12 +158,12 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         }
         let words: Vec<Node<'_>> = arguments(node)
             .into_iter()
-            .filter(|argument| !matches!(argument.kind(), "pair" | "hash"))
+            .filter(|argument| !matches!(argument.kind(), node_kinds::PAIR | node_kinds::HASH))
             .collect();
         found |= words.len() > 1
             || words
                 .iter()
-                .any(|word| matches!(word.kind(), "array" | "splat_argument"));
+                .any(|word| matches!(word.kind(), node_kinds::ARRAY | node_kinds::SPLAT_ARGUMENT));
     });
     // A walk cut short has not read the code: it may.
     found || budget.is_spent()

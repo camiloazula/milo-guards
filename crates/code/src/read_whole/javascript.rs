@@ -8,6 +8,7 @@ use crate::parse_budget::{Budget, Parsed};
 use crate::{walk, Ancestor};
 
 use super::{has_statement, plain_name, shallow, text};
+use crate::javascript::node_kinds;
 
 /// The calls of a name alone that only compute.
 pub(super) const JAVASCRIPT_CALLS: [&str; 7] = [
@@ -102,21 +103,21 @@ pub(super) fn javascript(code: &str, budget: &Budget) -> bool {
         return false;
     };
     let root = tree.root_node();
-    if !has_statement(root) {
+    if !has_statement(root, node_kinds::COMMENT) {
         return false;
     }
     let mut assigned = HashSet::new();
     let mut clean = true;
     walk(budget, root, |node, _, _| {
         let name = match node.kind() {
-            "variable_declarator" => node.child_by_field_name("name"),
-            "assignment_expression" | "augmented_assignment_expression" => {
+            node_kinds::VARIABLE_DECLARATOR => node.child_by_field_name("name"),
+            node_kinds::ASSIGNMENT_EXPRESSION | node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION => {
                 node.child_by_field_name("left")
             }
-            "update_expression" => node.child_by_field_name("argument"),
+            node_kinds::UPDATE_EXPRESSION => node.child_by_field_name("argument"),
             _ => None,
         };
-        if let Some(name) = name.filter(|name| name.kind() == "identifier") {
+        if let Some(name) = name.filter(|name| name.kind() == node_kinds::IDENTIFIER) {
             let name = text(name, code);
             clean &= plain_name(name)
                 && !name.starts_with('_')
@@ -150,69 +151,80 @@ pub(super) fn javascript_node(
     }
     let parent = above.last().map(|ancestor| ancestor.node.kind());
     match node.kind() {
-        "program"
-        | "comment"
-        | "expression_statement"
-        | "lexical_declaration"
-        | "variable_declaration"
-        | "if_statement"
-        | "else_clause"
-        | "parenthesized_expression"
-        | "sequence_expression"
-        | "ternary_expression"
-        | "binary_expression"
-        | "number"
-        | "string"
-        | "string_fragment"
-        | "escape_sequence"
-        | "template_string"
-        | "template_substitution"
-        | "regex"
-        | "regex_pattern"
-        | "regex_flags"
-        | "true"
-        | "false"
-        | "null"
-        | "undefined"
-        | "array"
-        | "object"
-        | "pair"
-        | "arguments"
-        | "optional_chain" => true,
-        "statement_block" => {
+        node_kinds::PROGRAM
+        | node_kinds::COMMENT
+        | node_kinds::EXPRESSION_STATEMENT
+        | node_kinds::LEXICAL_DECLARATION
+        | node_kinds::VARIABLE_DECLARATION
+        | node_kinds::IF_STATEMENT
+        | node_kinds::ELSE_CLAUSE
+        | node_kinds::PARENTHESIZED_EXPRESSION
+        | node_kinds::SEQUENCE_EXPRESSION
+        | node_kinds::TERNARY_EXPRESSION
+        | node_kinds::BINARY_EXPRESSION
+        | node_kinds::NUMBER
+        | node_kinds::STRING
+        | node_kinds::STRING_FRAGMENT
+        | node_kinds::ESCAPE_SEQUENCE
+        | node_kinds::TEMPLATE_STRING
+        | node_kinds::TEMPLATE_SUBSTITUTION
+        | node_kinds::REGEX
+        | node_kinds::REGEX_PATTERN
+        | node_kinds::REGEX_FLAGS
+        | node_kinds::TRUE
+        | node_kinds::FALSE
+        | node_kinds::NULL
+        | node_kinds::UNDEFINED
+        | node_kinds::ARRAY
+        | node_kinds::OBJECT
+        | node_kinds::PAIR
+        | node_kinds::ARGUMENTS
+        | node_kinds::OPTIONAL_CHAIN => true,
+        node_kinds::STATEMENT_BLOCK => {
             let mut cursor = node.walk();
             let filled = node
                 .named_children(&mut cursor)
-                .any(|child| child.kind() != "comment");
-            filled && matches!(parent, Some("if_statement" | "else_clause"))
+                .any(|child| child.kind() != node_kinds::COMMENT);
+            filled
+                && matches!(
+                    parent,
+                    Some(node_kinds::IF_STATEMENT | node_kinds::ELSE_CLAUSE)
+                )
         }
-        "variable_declarator" => node
+        node_kinds::VARIABLE_DECLARATOR => node
             .child_by_field_name("name")
-            .is_some_and(|name| name.kind() == "identifier"),
-        "assignment_expression" | "augmented_assignment_expression" => node
+            .is_some_and(|name| name.kind() == node_kinds::IDENTIFIER),
+        node_kinds::ASSIGNMENT_EXPRESSION | node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION => node
             .child_by_field_name("left")
-            .is_some_and(|left| left.kind() == "identifier"),
-        "update_expression" => node
+            .is_some_and(|left| left.kind() == node_kinds::IDENTIFIER),
+        node_kinds::UPDATE_EXPRESSION => node
             .child_by_field_name("argument")
-            .is_some_and(|argument| argument.kind() == "identifier"),
-        "unary_expression" => node
-            .child_by_field_name("operator")
-            .is_some_and(|operator| {
-                matches!(text(operator, code), "!" | "-" | "+" | "~" | "typeof")
-            }),
-        "property_identifier" => javascript_property(node, field, parent, code),
-        "shorthand_property_identifier" => {
+            .is_some_and(|argument| argument.kind() == node_kinds::IDENTIFIER),
+        node_kinds::UNARY_EXPRESSION => {
+            node.child_by_field_name("operator")
+                .is_some_and(|operator| {
+                    matches!(text(operator, code), "!" | "-" | "+" | "~" | "typeof")
+                })
+        }
+        node_kinds::PROPERTY_IDENTIFIER => javascript_property(node, field, parent, code),
+        node_kinds::SHORTHAND_PROPERTY_IDENTIFIER => {
             let name = text(node, code);
             plain_name(name) && assigned.contains(name)
         }
-        "identifier" => javascript_identifier(node, field, parent, code, assigned),
-        "member_expression" => javascript_member_node(node, field, parent, code),
-        "subscript_expression" => node
+        node_kinds::IDENTIFIER => javascript_identifier(node, field, parent, code, assigned),
+        node_kinds::MEMBER_EXPRESSION => javascript_member_node(node, field, parent, code),
+        node_kinds::SUBSCRIPT_EXPRESSION => node
             .child_by_field_name("index")
-            .is_some_and(|index| index.kind() == "number"),
-        "call_expression" => node
-            .child_by_field_name("function")
-            .is_some_and(|function| matches!(function.kind(), "identifier" | "member_expression")),
+            .is_some_and(|index| index.kind() == node_kinds::NUMBER),
+        node_kinds::CALL_EXPRESSION => {
+            node.child_by_field_name("function")
+                .is_some_and(|function| {
+                    matches!(
+                        function.kind(),
+                        node_kinds::IDENTIFIER | node_kinds::MEMBER_EXPRESSION
+                    )
+                })
+        }
         _ => false,
     }
 }
@@ -227,8 +239,8 @@ fn javascript_property(
     let name = text(node, code);
     plain_name(name)
         && match (parent, field) {
-            (Some("member_expression"), Some("property")) => true,
-            (Some("pair"), Some("key")) => {
+            (Some(node_kinds::MEMBER_EXPRESSION), Some("property")) => true,
+            (Some(node_kinds::PAIR), Some("key")) => {
                 !name.starts_with('_') && !matches!(name, "constructor" | "prototype")
             }
             _ => false,
@@ -247,13 +259,13 @@ fn javascript_identifier(
     let name = text(node, code);
     plain_name(name)
         && match (parent, field) {
-            (Some("call_expression"), Some("function")) => {
+            (Some(node_kinds::CALL_EXPRESSION), Some("function")) => {
                 JAVASCRIPT_CALLS.contains(&name) && !assigned.contains(name)
             }
-            (Some("member_expression"), Some("object")) => {
+            (Some(node_kinds::MEMBER_EXPRESSION), Some("object")) => {
                 JAVASCRIPT_MODULES.contains(&name) || assigned.contains(name)
             }
-            (Some("variable_declarator"), Some("name")) => true,
+            (Some(node_kinds::VARIABLE_DECLARATOR), Some("name")) => true,
             _ => assigned.contains(name),
         }
 }
@@ -273,11 +285,11 @@ fn javascript_member_node(
         return false;
     };
     let name = text(property, code);
-    let call = parent == Some("call_expression") && field == Some("function");
-    if property.kind() != "property_identifier" || name.starts_with('_') {
+    let call = parent == Some(node_kinds::CALL_EXPRESSION) && field == Some("function");
+    if property.kind() != node_kinds::PROPERTY_IDENTIFIER || name.starts_with('_') {
         return false;
     }
-    if object.kind() == "identifier" && JAVASCRIPT_MODULES.contains(&text(object, code)) {
+    if object.kind() == node_kinds::IDENTIFIER && JAVASCRIPT_MODULES.contains(&text(object, code)) {
         return javascript_member(text(object, code), name, call);
     }
     if call {

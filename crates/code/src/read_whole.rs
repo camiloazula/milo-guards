@@ -115,12 +115,13 @@ fn text<'a>(node: Node<'_>, code: &'a str) -> &'a str {
     code.get(node.byte_range()).unwrap_or_default()
 }
 
-/// Whether the tree holds a statement that is not a comment.
-fn has_statement(root: Node<'_>) -> bool {
+/// Whether the tree holds a statement that is not a comment, a node of the
+/// kind `comment` in its grammar.
+fn has_statement(root: Node<'_>, comment: &str) -> bool {
     let mut cursor = root.walk();
     let found = root
         .named_children(&mut cursor)
-        .any(|child| child.kind() != "comment");
+        .any(|child| child.kind() != comment);
     found
 }
 

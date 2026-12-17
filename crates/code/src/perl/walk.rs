@@ -6,6 +6,7 @@ use crate::parse_budget::Arg;
 use crate::ruby_perl_shared::ScriptReader;
 use crate::{parse_budget, path, Act, Ancestor, Language};
 
+use super::node_kinds;
 use super::tables::{HANDLE_METHODS, POSIX_PURE, SIGNAL_WORDS, SPEC_METHODS};
 use super::values::is_plain_string;
 use super::Reader;
@@ -18,7 +19,8 @@ impl<'s> Reader<'s, '_> {
         parse_budget::for_each_node(self.budget, root, |node| {
             if matches!(
                 node.kind(),
-                "subroutine_declaration_statement" | "method_declaration_statement"
+                node_kinds::SUBROUTINE_DECLARATION_STATEMENT
+                    | node_kinds::METHOD_DECLARATION_STATEMENT
             ) {
                 if let Some(name) = node.child_by_field_name("name") {
                     names.push(parse_budget::text(&name, self.src).to_string());
@@ -49,67 +51,69 @@ impl<'s> Reader<'s, '_> {
         }
         let parent = above.last().map(|ancestor| ancestor.node);
         match node.kind() {
-            "function_call_expression"
-            | "ambiguous_function_call_expression"
-            | "func1op_call_expression"
-            | "func0op_call_expression" => {
+            node_kinds::FUNCTION_CALL_EXPRESSION
+            | node_kinds::AMBIGUOUS_FUNCTION_CALL_EXPRESSION
+            | node_kinds::FUNC1OP_CALL_EXPRESSION
+            | node_kinds::FUNC0OP_CALL_EXPRESSION => {
                 if let Some(call) = self.shape(node) {
                     self.call(&call);
                 }
             }
             // A call with no arguments and no parentheses (`die`, `unlink`).
-            "function" if field != Some("function") => self.bare_function(node, parent),
-            "bareword" if self.text(node) == "dump" => self.unread(node),
-            "method_call_expression" => self.method(node),
+            node_kinds::FUNCTION if field != Some("function") => self.bare_function(node, parent),
+            node_kinds::BAREWORD if self.text(node) == "dump" => self.unread(node),
+            node_kinds::METHOD_CALL_EXPRESSION => self.method(node),
             // `$f->(…)`: a call of what a value holds.
-            "coderef_call_expression" | "goto_expression" => self.unread(node),
-            "sort_expression" => self.sort(node),
-            "eval_expression" => self.eval(node),
-            "require_expression" => self.unread(node),
-            "use_statement" => self.use_statement(node),
-            "command_string" => self.command_string(node),
-            "command_heredoc_token" => {
+            node_kinds::CODEREF_CALL_EXPRESSION | node_kinds::GOTO_EXPRESSION => self.unread(node),
+            node_kinds::SORT_EXPRESSION => self.sort(node),
+            node_kinds::EVAL_EXPRESSION => self.eval(node),
+            node_kinds::REQUIRE_EXPRESSION => self.unread(node),
+            node_kinds::USE_STATEMENT => self.use_statement(node),
+            node_kinds::COMMAND_STRING => self.command_string(node),
+            node_kinds::COMMAND_HEREDOC_TOKEN => {
                 let shown = crate::shorten(self.text(node));
                 self.act(Act::Script(Arg::Unknown(shown)));
             }
             // What Perl runs by its own rules.
-            "format_statement"
-            | "class_statement"
-            | "role_statement"
-            | "async_block_expression"
-            | "await_expression" => self.unread(node),
+            node_kinds::FORMAT_STATEMENT
+            | node_kinds::CLASS_STATEMENT
+            | node_kinds::ROLE_STATEMENT
+            | node_kinds::ASYNC_BLOCK_EXPRESSION
+            | node_kinds::AWAIT_EXPRESSION => self.unread(node),
             // `<>` and `<ARGV>` open the files the command line names, as a
             // two-argument `open` does.
-            "readline_expression" => self.readline(node),
-            "substitution_regexp" => self.substitution(node),
-            "match_regexp" | "quoted_regexp" => {
+            node_kinds::READLINE_EXPRESSION => self.readline(node),
+            node_kinds::SUBSTITUTION_REGEXP => self.substitution(node),
+            node_kinds::MATCH_REGEXP | node_kinds::QUOTED_REGEXP => {
                 if self.holds_code(node) {
                     self.unread(node);
                 }
             }
-            "assignment_expression" => self.assignment(node),
-            "localization_expression" => self.localization(node, field, parent),
-            "postinc_expression" | "preinc_expression" | "postdec_expression"
-            | "predec_expression" => {
+            node_kinds::ASSIGNMENT_EXPRESSION => self.assignment(node),
+            node_kinds::LOCALIZATION_EXPRESSION => self.localization(node, field, parent),
+            node_kinds::POSTINC_EXPRESSION | node_kinds::PREINC_EXPRESSION => {
                 if let Some(operand) = node.child_by_field_name("operand").or(node.named_child(0)) {
                     self.target(operand, None);
                 }
             }
-            "undef_expression" => self.undef(node),
-            "refgen_expression" => {
+            node_kinds::UNDEF_EXPRESSION => self.undef(node),
+            node_kinds::REFGEN_EXPRESSION => {
                 // A reference to the environment may be written through.
                 if node.named_child(0).is_some_and(|inner| self.is_env(inner)) {
                     self.act(Act::Environment);
                 }
             }
-            "pod" => self.pod(node, parent),
-            "array" | "hash" | "container_variable" | "slice_container_variable"
+            node_kinds::POD => self.pod(node, parent),
+            node_kinds::ARRAY
+            | node_kinds::HASH
+            | node_kinds::CONTAINER_VARIABLE
+            | node_kinds::SLICE_CONTAINER_VARIABLE
                 if self.container_of(node, "INC") =>
             {
                 // Where a `require` and a `use` look.
                 self.unread(node);
             }
-            "scalar" if self.varname(node) == Some("^I") => self.unread(node),
+            node_kinds::SCALAR if self.varname(node) == Some("^I") => self.unread(node),
             _ => {}
         }
     }
@@ -121,12 +125,14 @@ impl<'s> Reader<'s, '_> {
         let text = self.text(node);
         // `\&foo` and `defined &foo` name a sub and do not call it;
         // `sort foo @list` is read where `sort` is.
-        let named_only = matches!(parent_kind, "refgen_expression" | "sort_expression")
-            || (text.starts_with('&')
-                && parent.is_some_and(|parent| {
-                    let name = self.text(parent);
-                    name.starts_with("defined") || name.starts_with("exists")
-                }));
+        let named_only = matches!(
+            parent_kind,
+            node_kinds::REFGEN_EXPRESSION | node_kinds::SORT_EXPRESSION
+        ) || (text.starts_with('&')
+            && parent.is_some_and(|parent| {
+                let name = self.text(parent);
+                name.starts_with("defined") || name.starts_with("exists")
+            }));
         if !named_only {
             let call = self.shape_of(node, node, Vec::new(), None);
             self.call(&call);
@@ -136,7 +142,7 @@ impl<'s> Reader<'s, '_> {
     /// `sort NAME LIST` and `sort $by LIST` call a sub by name.
     fn sort(&mut self, node: Node<'_>) {
         let by = node.child_by_field_name("callback");
-        if by.is_some_and(|by| by.kind() != "block") {
+        if by.is_some_and(|by| by.kind() != node_kinds::BLOCK) {
             self.unread(node);
         }
     }
@@ -175,7 +181,7 @@ impl<'s> Reader<'s, '_> {
         parent: Option<Node<'_>>,
     ) {
         let assigned = field == Some("left")
-            && parent.is_some_and(|parent| parent.kind() == "assignment_expression");
+            && parent.is_some_and(|parent| parent.kind() == node_kinds::ASSIGNMENT_EXPRESSION);
         if !assigned {
             if let Some(inner) = node.named_child(0) {
                 self.target(inner, None);
@@ -202,7 +208,9 @@ impl<'s> Reader<'s, '_> {
                 matches!(self.text(before).trim_end().chars().last(), Some(';' | '}'))
             }
         };
-        let at_top = parent.is_none_or(|parent| matches!(parent.kind(), "source_file" | "block"));
+        let at_top = parent.is_none_or(|parent| {
+            matches!(parent.kind(), node_kinds::SOURCE_FILE | node_kinds::BLOCK)
+        });
         if !after_statement || !at_top {
             self.unread(node);
         }
@@ -213,7 +221,7 @@ impl<'s> Reader<'s, '_> {
         let mut cursor = node.walk();
         let name = node
             .named_children(&mut cursor)
-            .find(|child| child.kind() == "varname" && child.named_child_count() == 0)?;
+            .find(|child| child.kind() == node_kinds::VARNAME && child.named_child_count() == 0)?;
         Some(self.text(name))
     }
 
@@ -221,13 +229,16 @@ impl<'s> Reader<'s, '_> {
     /// `name` (`@INC`, `$INC{x}`, `%INC`).
     pub(super) fn container_of(&self, node: Node<'_>, name: &str) -> bool {
         match node.kind() {
-            "array" | "hash" | "container_variable" | "slice_container_variable" => {
-                self.varname(node) == Some(name)
-            }
-            "hash_element_expression" | "slice_expression" | "keyval_expression" => node
+            node_kinds::ARRAY
+            | node_kinds::HASH
+            | node_kinds::CONTAINER_VARIABLE
+            | node_kinds::SLICE_CONTAINER_VARIABLE => self.varname(node) == Some(name),
+            node_kinds::HASH_ELEMENT_EXPRESSION
+            | node_kinds::SLICE_EXPRESSION
+            | node_kinds::KEYVAL_EXPRESSION => node
                 .child_by_field_name("hash")
                 .is_some_and(|inner| self.varname(inner) == Some(name)),
-            "array_element_expression" => node
+            node_kinds::ARRAY_ELEMENT_EXPRESSION => node
                 .child_by_field_name("array")
                 .is_some_and(|inner| self.varname(inner) == Some(name)),
             _ => false,
@@ -259,16 +270,18 @@ impl<'s> Reader<'s, '_> {
                 break;
             }
             match next.kind() {
-                "list_expression"
-                | "parenthesized_expression"
-                | "localization_expression"
-                | "variable_declaration" => {
+                node_kinds::LIST_EXPRESSION
+                | node_kinds::PARENTHESIZED_EXPRESSION
+                | node_kinds::LOCALIZATION_EXPRESSION
+                | node_kinds::VARIABLE_DECLARATION => {
                     let mut cursor = next.walk();
                     let children: Vec<Node<'_>> = next.named_children(&mut cursor).collect();
                     stack.extend(children);
                 }
-                "glob" | "glob_deref_expression" | "glob_slot_expression" => self.unread(next),
-                "scalar" if matches!(self.varname(next), Some("0" | "^X" | "^I")) => {
+                node_kinds::GLOB
+                | node_kinds::GLOB_DEREF_EXPRESSION
+                | node_kinds::GLOB_SLOT_EXPRESSION => self.unread(next),
+                node_kinds::SCALAR if matches!(self.varname(next), Some("0" | "^X" | "^I")) => {
                     self.unread(next);
                 }
                 _ if self.is_env(next) => environment = true,
@@ -296,11 +309,11 @@ impl<'s> Reader<'s, '_> {
     /// `IGNORE`, `DEFAULT`.
     pub(super) fn harmless_signal(&mut self, value: Node<'_>) -> bool {
         match value.kind() {
-            "anonymous_subroutine_expression" | "undef_expression" => true,
-            "refgen_expression" => value
+            node_kinds::ANONYMOUS_SUBROUTINE_EXPRESSION | node_kinds::UNDEF_EXPRESSION => true,
+            node_kinds::REFGEN_EXPRESSION => value
                 .named_child(0)
-                .is_some_and(|inner| inner.kind() == "function"),
-            "string_literal" | "interpolated_string_literal" => {
+                .is_some_and(|inner| inner.kind() == node_kinds::FUNCTION),
+            node_kinds::STRING_LITERAL | node_kinds::INTERPOLATED_STRING_LITERAL => {
                 let parts = self.literal(value, 1);
                 parts
                     .value()
@@ -328,8 +341,8 @@ impl<'s> Reader<'s, '_> {
             return;
         };
         match first.kind() {
-            "block" => {}
-            "filename" => self.unread(node),
+            node_kinds::BLOCK => {}
+            node_kinds::FILENAME => self.unread(node),
             _ => {
                 let parts = self.parts(first, 1);
                 if let Some(code) = parts.value().filter(|_| is_plain_string(first)) {
@@ -353,7 +366,9 @@ impl<'s> Reader<'s, '_> {
         let mut cursor = node.walk();
         let imports: Vec<Node<'_>> = node
             .named_children(&mut cursor)
-            .filter(|child| child.kind() != "package" && child.kind() != "comment")
+            .filter(|child| {
+                child.kind() != node_kinds::PACKAGE && child.kind() != node_kinds::COMMENT
+            })
             .collect();
         let allowed: &[&str] = match module {
             "strict" | "warnings" | "utf8" | "integer" | "feature" | "File::Spec"
@@ -386,8 +401,8 @@ impl<'s> Reader<'s, '_> {
         let mut found = Vec::new();
         for item in self.items(node) {
             match item.kind() {
-                "stub_expression" => {}
-                "quoted_word_list" => {
+                node_kinds::STUB_EXPRESSION => {}
+                node_kinds::QUOTED_WORD_LIST => {
                     let text = self.text(item);
                     let content = item
                         .child_by_field_name("content")
@@ -397,7 +412,7 @@ impl<'s> Reader<'s, '_> {
                     }
                     found.extend(content.split_whitespace().map(str::to_string));
                 }
-                "string_literal" | "interpolated_string_literal" => {
+                node_kinds::STRING_LITERAL | node_kinds::INTERPOLATED_STRING_LITERAL => {
                     found.push(self.literal(item, 1).value()?);
                 }
                 _ => return None,

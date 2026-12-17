@@ -6,6 +6,7 @@ use crate::act_sink::ActSink;
 use crate::{named_path, Act};
 
 use super::args::Args;
+use super::node_kinds;
 use super::tables::{
     BUILTINS, CONFIG, METHODS_OF_PATHS, METHODS_OF_TEXT, NAMES_ONLY, NAMES_ONLY_MORE, TAR, ZIP,
 };
@@ -36,8 +37,10 @@ impl Reader<'_> {
         for node in nodes {
             let mut cursor = node.walk();
             match node.kind() {
-                "list" | "tuple" => given.extend(node.named_children(&mut cursor)),
-                "dictionary" => given.extend(
+                node_kinds::LIST | node_kinds::TUPLE => {
+                    given.extend(node.named_children(&mut cursor));
+                }
+                node_kinds::DICTIONARY => given.extend(
                     node.named_children(&mut cursor)
                         .filter_map(|pair| pair.child_by_field_name("value")),
                 ),
@@ -70,13 +73,13 @@ impl Reader<'_> {
         args: &Args<'_>,
     ) -> bool {
         match function.kind() {
-            "identifier" => match name {
+            node_kinds::IDENTIFIER => match name {
                 Some(name) if name.contains('.') => self.names_only(name, args),
                 Some(name) => BUILTINS.contains(&name) || self.callables.contains(name),
                 None => false,
             },
             // `getattr(os, 'getcwd')()`: a call that is a name.
-            "call" => match name {
+            node_kinds::CALL => match name {
                 Some(name) => {
                     let root = name.split('.').next().unwrap_or(name);
                     if self.cache.aliases.contains_key(root) || !self.bound.contains(root) {
@@ -89,10 +92,10 @@ impl Reader<'_> {
                 None => false,
             },
             // `(lambda: …)()`: the body is read where it is written.
-            "parenthesized_expression" => function
+            node_kinds::PARENTHESIZED_EXPRESSION => function
                 .named_child(0)
-                .is_some_and(|inner| inner.kind() == "lambda"),
-            "attribute" => {
+                .is_some_and(|inner| inner.kind() == node_kinds::LAMBDA),
+            node_kinds::ATTRIBUTE => {
                 let Some(method) = function.child_by_field_name("attribute") else {
                     return false;
                 };
@@ -103,11 +106,11 @@ impl Reader<'_> {
                     let mut root = function;
                     while let Some(object) = root
                         .child_by_field_name("object")
-                        .filter(|_| root.kind() == "attribute")
+                        .filter(|_| root.kind() == node_kinds::ATTRIBUTE)
                     {
                         root = object;
                     }
-                    let module = root.kind() != "identifier" || {
+                    let module = root.kind() != node_kinds::IDENTIFIER || {
                         let root = self.text(root);
                         self.cache.aliases.contains_key(root) || !self.bound.contains(root)
                     };
@@ -159,12 +162,12 @@ impl Reader<'_> {
     /// or a list of them.
     pub(super) fn entries_stay(&mut self, node: Node<'_>, list: bool) -> bool {
         let items: Vec<Node<'_>> = if list {
-            if !matches!(node.kind(), "list" | "tuple") {
+            if !matches!(node.kind(), node_kinds::LIST | node_kinds::TUPLE) {
                 return false;
             }
             let mut cursor = node.walk();
             node.named_children(&mut cursor)
-                .filter(|item| item.kind() != "comment")
+                .filter(|item| item.kind() != node_kinds::COMMENT)
                 .collect()
         } else {
             vec![node]
@@ -179,7 +182,7 @@ impl Reader<'_> {
     /// `np` for `import numpy as np`): a call on it is a function of the
     /// module, not a method of a path.
     pub(super) fn names_module(&mut self, node: Node<'_>) -> bool {
-        matches!(node.kind(), "identifier" | "attribute")
+        matches!(node.kind(), node_kinds::IDENTIFIER | node_kinds::ATTRIBUTE)
             && self
                 .qualified(node, 0)
                 .is_some_and(|name| self.is_module(&name))
@@ -188,7 +191,7 @@ impl Reader<'_> {
     /// A method call on something the reader cannot name: `Path` methods,
     /// and files' and archives' own.
     pub(super) fn method(&mut self, function: Node<'_>, args: &Args<'_>) {
-        if function.kind() != "attribute" {
+        if function.kind() != node_kinds::ATTRIBUTE {
             return;
         }
         let (Some(receiver), Some(attribute)) = (
@@ -315,7 +318,7 @@ impl Reader<'_> {
             .take(2)
             .copied()
             .chain(keywords)
-            .filter(|node| node.kind() == "string")
+            .filter(|node| node.kind() == node_kinds::STRING)
             .collect();
         let mut writes_file = false;
         for node in nodes {
@@ -332,7 +335,7 @@ impl Reader<'_> {
             writes_file = args.splat_at == Some(0)
                 || match mode {
                     Some(node) => {
-                        node.kind() != "string"
+                        node.kind() != node_kinds::STRING
                             || self
                                 .value(node, 0)
                                 .is_none_or(|literal| opens_for_writing(&literal))
@@ -386,5 +389,8 @@ impl Reader<'_> {
 
 /// Whether `node` is a string literal, written in one piece or in several.
 fn is_string_literal(node: Node<'_>) -> bool {
-    matches!(node.kind(), "string" | "concatenated_string")
+    matches!(
+        node.kind(),
+        node_kinds::STRING | node_kinds::CONCATENATED_STRING
+    )
 }

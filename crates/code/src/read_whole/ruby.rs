@@ -6,6 +6,7 @@ use crate::parse_budget::{Budget, Parsed};
 use crate::{walk, Ancestor};
 
 use super::{has_statement, plain_name, shallow, text};
+use crate::ruby::node_kinds;
 
 /// The calls of a name alone that only compute and print, in Ruby.
 #[cfg(feature = "ruby")]
@@ -112,7 +113,7 @@ pub(super) fn ruby_file_call(call: Node<'_>, code: &str) -> bool {
         return false;
     };
     let path_text = text(path, code);
-    if path.kind() != "string"
+    if path.kind() != node_kinds::STRING
         || path_text.contains(['\\', '#'])
         || path_text
             .get(1..)
@@ -135,20 +136,20 @@ pub(super) fn ruby_file_call(call: Node<'_>, code: &str) -> bool {
         })
     };
     args.all(|arg| match arg.kind() {
-        "pair" => !reads || reading_key(arg),
-        "hash" => {
+        node_kinds::PAIR => !reads || reading_key(arg),
+        node_kinds::HASH => {
             let mut inner = arg.walk();
             let all = arg
                 .named_children(&mut inner)
-                .all(|pair| pair.kind() == "pair" && (!reads || reading_key(pair)));
+                .all(|pair| pair.kind() == node_kinds::PAIR && (!reads || reading_key(pair)));
             all
         }
-        "hash_splat_argument" | "block_argument" => false,
+        node_kinds::HASH_SPLAT_ARGUMENT | node_kinds::BLOCK_ARGUMENT => false,
         // A read is given its length, its offset, a separator and its options
         // only as literals: any other value (a local, a call, a conditional)
         // may be the hash of a mode that writes, which Ruby 2 takes for
         // keywords.
-        "string" | "integer" | "nil" => true,
+        node_kinds::STRING | node_kinds::INTEGER | node_kinds::NIL => true,
         _ => !reads,
     })
 }
@@ -192,7 +193,7 @@ pub(super) fn ruby(code: &str, budget: &Budget) -> bool {
         return false;
     };
     let root = tree.root_node();
-    if !has_statement(root) {
+    if !has_statement(root, node_kinds::COMMENT) {
         return false;
     }
     // Where each name the code sets is first set: past it, the name is a
@@ -202,10 +203,12 @@ pub(super) fn ruby(code: &str, budget: &Budget) -> bool {
     walk(budget, root, |node, field, above| {
         let target = matches!(
             (above.last().map(|a| a.node.kind()), field),
-            (Some("assignment" | "operator_assignment"), Some("left"))
-                | (Some("left_assignment_list"), _)
+            (
+                Some(node_kinds::ASSIGNMENT | node_kinds::OPERATOR_ASSIGNMENT),
+                Some("left")
+            ) | (Some(node_kinds::LEFT_ASSIGNMENT_LIST), _)
         );
-        if target && node.kind() == "identifier" {
+        if target && node.kind() == node_kinds::IDENTIFIER {
             let name = text(node, code);
             clean &= plain_name(name)
                 && !name.starts_with('_')
@@ -302,66 +305,69 @@ pub(super) fn ruby_node(
     }
     let parent = above.last().map(|ancestor| ancestor.node.kind());
     match node.kind() {
-        "comment" => ruby_comment(text(node, code)),
-        "escape_sequence" => ruby_escape(text(node, code)),
-        "program"
-        | "integer"
-        | "float"
-        | "true"
-        | "false"
-        | "nil"
-        | "string_content"
-        | "interpolation"
-        | "argument_list"
-        | "array"
-        | "hash"
-        | "hash_key_symbol"
-        | "simple_symbol"
-        | "parenthesized_statements"
-        | "conditional"
-        | "if"
-        | "unless"
-        | "then"
-        | "else"
-        | "elsif"
-        | "if_modifier"
-        | "unless_modifier"
-        | "left_assignment_list"
-        | "right_assignment_list"
-        | "element_reference"
-        | "empty_statement" => true,
+        node_kinds::COMMENT => ruby_comment(text(node, code)),
+        node_kinds::ESCAPE_SEQUENCE => ruby_escape(text(node, code)),
+        node_kinds::PROGRAM
+        | node_kinds::INTEGER
+        | node_kinds::FLOAT
+        | node_kinds::TRUE
+        | node_kinds::FALSE
+        | node_kinds::NIL
+        | node_kinds::STRING_CONTENT
+        | node_kinds::INTERPOLATION
+        | node_kinds::ARGUMENT_LIST
+        | node_kinds::ARRAY
+        | node_kinds::HASH
+        | node_kinds::HASH_KEY_SYMBOL
+        | node_kinds::SIMPLE_SYMBOL
+        | node_kinds::PARENTHESIZED_STATEMENTS
+        | node_kinds::CONDITIONAL
+        | node_kinds::IF
+        | node_kinds::UNLESS
+        | node_kinds::THEN
+        | node_kinds::ELSE
+        | node_kinds::ELSIF
+        | node_kinds::IF_MODIFIER
+        | node_kinds::UNLESS_MODIFIER
+        | node_kinds::LEFT_ASSIGNMENT_LIST
+        | node_kinds::RIGHT_ASSIGNMENT_LIST
+        | node_kinds::ELEMENT_REFERENCE
+        | node_kinds::EMPTY_STATEMENT => true,
         // A key with its value: `{exit:}`, a key alone, calls the method of
         // its name when no local holds it.
-        "pair" => node.child_by_field_name("value").is_some(),
+        node_kinds::PAIR => node.child_by_field_name("value").is_some(),
         // A string between quotes: `%q(…)` and the like are not read whole.
-        "string" => node
+        node_kinds::STRING => node
             .child(0)
             .is_some_and(|open| matches!(text(open, code), "\"" | "'")),
-        "binary" => node
+        node_kinds::BINARY => node
             .child_by_field_name("operator")
             .is_some_and(|operator| ruby_binary_operator(text(operator, code))),
-        "unary" => node
+        node_kinds::UNARY => node
             .child_by_field_name("operator")
             .is_some_and(|operator| matches!(text(operator, code), "!" | "-" | "+" | "~" | "not")),
-        "assignment" => {
+        node_kinds::ASSIGNMENT => {
             node.child_by_field_name("right").is_some()
                 && node.child_by_field_name("left").is_some_and(|left| {
-                    matches!(left.kind(), "identifier" | "left_assignment_list")
+                    matches!(
+                        left.kind(),
+                        node_kinds::IDENTIFIER | node_kinds::LEFT_ASSIGNMENT_LIST
+                    )
                 })
         }
-        "operator_assignment" => node
+        node_kinds::OPERATOR_ASSIGNMENT => node
             .child_by_field_name("left")
-            .is_some_and(|left| left.kind() == "identifier"),
-        "identifier" => ruby_identifier(node, field, parent, code, assigned),
-        "constant" => ruby_constant(text(node, code), field, parent),
-        "scope_resolution" => {
+            .is_some_and(|left| left.kind() == node_kinds::IDENTIFIER),
+        node_kinds::IDENTIFIER => ruby_identifier(node, field, parent, code, assigned),
+        node_kinds::CONSTANT => ruby_constant(text(node, code), field, parent),
+        node_kinds::SCOPE_RESOLUTION => {
             node.child_by_field_name("scope")
                 .is_some_and(|scope| text(scope, code) == "Math")
                 && node
                     .child_by_field_name("name")
                     .is_some_and(|name| ruby_math(text(name, code), true))
         }
-        "call" => ruby_call(node, code, assigned),
+        node_kinds::CALL => ruby_call(node, code, assigned),
         _ => false,
     }
 }
@@ -408,13 +414,13 @@ fn ruby_identifier(
     let name = text(node, code);
     // A method's name may end in `?` (`zero?`); the call holds it to
     // the list.
-    if (parent, field) == (Some("call"), Some("method")) {
+    if (parent, field) == (Some(node_kinds::CALL), Some("method")) {
         return plain_name(name.strip_suffix('?').unwrap_or(name));
     }
     plain_name(name)
         && match (parent, field) {
-            (Some("assignment" | "operator_assignment"), Some("left"))
-            | (Some("left_assignment_list"), _) => true,
+            (Some(node_kinds::ASSIGNMENT | node_kinds::OPERATOR_ASSIGNMENT), Some("left"))
+            | (Some(node_kinds::LEFT_ASSIGNMENT_LIST), _) => true,
             // A local, past where the code first sets it.
             _ => assigned
                 .get(name)
@@ -427,10 +433,10 @@ fn ruby_identifier(
 #[cfg(feature = "ruby")]
 fn ruby_constant(name: &str, field: Option<&str>, parent: Option<&str>) -> bool {
     match (parent, field) {
-        (Some("call"), Some("method")) => true,
-        (Some("call"), Some("receiver")) => matches!(name, "Math" | "File"),
-        (Some("scope_resolution"), Some("scope")) => name == "Math",
-        (Some("scope_resolution"), Some("name")) => true,
+        (Some(node_kinds::CALL), Some("method")) => true,
+        (Some(node_kinds::CALL), Some("receiver")) => matches!(name, "Math" | "File"),
+        (Some(node_kinds::SCOPE_RESOLUTION), Some("scope")) => name == "Math",
+        (Some(node_kinds::SCOPE_RESOLUTION), Some("name")) => true,
         _ => false,
     }
 }
@@ -457,7 +463,7 @@ fn ruby_call(
     }
     match node.child_by_field_name("receiver") {
         None => RUBY_CALLS.contains(&name) && !assigned.contains_key(name),
-        Some(receiver) if receiver.kind() == "constant" => match text(receiver, code) {
+        Some(receiver) if receiver.kind() == node_kinds::CONSTANT => match text(receiver, code) {
             "Math" => ruby_math(name, false),
             // The files it opens are the reader's acts, by a path
             // written whole that is no command (Ruby 2.5 and before,

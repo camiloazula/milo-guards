@@ -8,6 +8,7 @@ use crate::parse_budget::{Budget, Parsed};
 use crate::{walk, Ancestor};
 
 use super::{has_statement, plain_name, shallow, text};
+use crate::python::node_kinds;
 
 /// The calls of a name alone that compute and touch nothing, and `open`,
 /// whose path and mode the reader judges.
@@ -105,7 +106,7 @@ pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool>
         return None;
     };
     let root = tree.root_node();
-    if !has_statement(root) {
+    if !has_statement(root, node_kinds::COMMENT) {
         return None;
     }
     // The names the code sets, none of which may be a name the reader gives a
@@ -115,19 +116,21 @@ pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool>
     let mut imported = HashSet::new();
     let mut clean = true;
     walk(budget, root, |node, _, _| {
-        if node.kind() == "import_statement" {
+        if node.kind() == node_kinds::IMPORT_STATEMENT {
             let mut cursor = node.walk();
             for name in node.named_children(&mut cursor) {
                 imported.insert(text(name, code).to_string());
             }
         }
         let left = match node.kind() {
-            "assignment" | "augmented_assignment" => node.child_by_field_name("left"),
+            node_kinds::ASSIGNMENT | node_kinds::AUGMENTED_ASSIGNMENT => {
+                node.child_by_field_name("left")
+            }
             _ => None,
         };
         if let Some(left) = left {
             walk(budget, left, |name, _, _| {
-                if name.kind() == "identifier" {
+                if name.kind() == node_kinds::IDENTIFIER {
                     let name = text(name, code);
                     clean &= plain_name(name)
                         && !name.starts_with('_')
@@ -189,82 +192,90 @@ pub(super) fn python_node(
     let modules = python_modules(known.python2);
     let parent = above.last().map(|ancestor| ancestor.node.kind());
     match node.kind() {
-        "module"
-        | "comment"
-        | "expression_statement"
-        | "if_statement"
-        | "elif_clause"
-        | "else_clause"
-        | "integer"
-        | "float"
-        | "true"
-        | "false"
-        | "none"
-        | "string"
-        | "string_start"
-        | "string_content"
-        | "string_end"
-        | "escape_sequence"
-        | "escape_interpolation"
-        | "interpolation"
-        | "type_conversion"
-        | "format_specifier"
-        | "format_expression"
-        | "concatenated_string"
-        | "list"
-        | "tuple"
-        | "dictionary"
-        | "set"
-        | "pair"
-        | "binary_operator"
-        | "unary_operator"
-        | "boolean_operator"
-        | "comparison_operator"
-        | "not_operator"
-        | "parenthesized_expression"
-        | "subscript"
-        | "slice"
-        | "conditional_expression"
-        | "argument_list"
-        | "keyword_argument"
-        | "expression_list"
-        | "pattern_list"
-        | "tuple_pattern"
-        | "list_pattern" => true,
+        node_kinds::MODULE
+        | node_kinds::COMMENT
+        | node_kinds::EXPRESSION_STATEMENT
+        | node_kinds::IF_STATEMENT
+        | node_kinds::ELIF_CLAUSE
+        | node_kinds::ELSE_CLAUSE
+        | node_kinds::INTEGER
+        | node_kinds::FLOAT
+        | node_kinds::TRUE
+        | node_kinds::FALSE
+        | node_kinds::NONE
+        | node_kinds::STRING
+        | node_kinds::STRING_START
+        | node_kinds::STRING_CONTENT
+        | node_kinds::STRING_END
+        | node_kinds::ESCAPE_SEQUENCE
+        | node_kinds::ESCAPE_INTERPOLATION
+        | node_kinds::INTERPOLATION
+        | node_kinds::TYPE_CONVERSION
+        | node_kinds::FORMAT_SPECIFIER
+        | node_kinds::FORMAT_EXPRESSION
+        | node_kinds::CONCATENATED_STRING
+        | node_kinds::LIST
+        | node_kinds::TUPLE
+        | node_kinds::DICTIONARY
+        | node_kinds::SET
+        | node_kinds::PAIR
+        | node_kinds::BINARY_OPERATOR
+        | node_kinds::UNARY_OPERATOR
+        | node_kinds::BOOLEAN_OPERATOR
+        | node_kinds::COMPARISON_OPERATOR
+        | node_kinds::NOT_OPERATOR
+        | node_kinds::PARENTHESIZED_EXPRESSION
+        | node_kinds::SUBSCRIPT
+        | node_kinds::SLICE
+        | node_kinds::CONDITIONAL_EXPRESSION
+        | node_kinds::ARGUMENT_LIST
+        | node_kinds::KEYWORD_ARGUMENT
+        | node_kinds::EXPRESSION_LIST
+        | node_kinds::PATTERN_LIST
+        | node_kinds::TUPLE_PATTERN
+        | node_kinds::LIST_PATTERN => true,
         // A block holds a statement: the grammar lets `if 1:` end the code.
-        "block" => {
+        node_kinds::BLOCK => {
             let mut cursor = node.walk();
             let filled = node
                 .named_children(&mut cursor)
-                .any(|child| child.kind() != "comment");
+                .any(|child| child.kind() != node_kinds::COMMENT);
             filled
         }
-        "assignment" => {
+        node_kinds::ASSIGNMENT => {
             node.child_by_field_name("type").is_none()
                 && node.child_by_field_name("right").is_some()
                 && node.child_by_field_name("left").is_some_and(|left| {
                     matches!(
                         left.kind(),
-                        "identifier" | "pattern_list" | "tuple_pattern" | "list_pattern"
+                        node_kinds::IDENTIFIER
+                            | node_kinds::PATTERN_LIST
+                            | node_kinds::TUPLE_PATTERN
+                            | node_kinds::LIST_PATTERN
                     )
                 })
         }
-        "augmented_assignment" => node
+        node_kinds::AUGMENTED_ASSIGNMENT => node
             .child_by_field_name("left")
-            .is_some_and(|left| left.kind() == "identifier"),
-        "import_statement" => {
+            .is_some_and(|left| left.kind() == node_kinds::IDENTIFIER),
+        node_kinds::IMPORT_STATEMENT => {
             let mut cursor = node.walk();
-            let all = node
-                .named_children(&mut cursor)
-                .all(|name| name.kind() == "dotted_name" && modules.contains(&text(name, code)));
+            let all = node.named_children(&mut cursor).all(|name| {
+                name.kind() == node_kinds::DOTTED_NAME && modules.contains(&text(name, code))
+            });
             all
         }
-        "dotted_name" => parent == Some("import_statement"),
-        "identifier" => python_identifier(node, field, parent, known),
-        "attribute" => python_attribute(node, field, parent, known),
-        "call" => node
+        node_kinds::DOTTED_NAME => parent == Some(node_kinds::IMPORT_STATEMENT),
+        node_kinds::IDENTIFIER => python_identifier(node, field, parent, known),
+        node_kinds::ATTRIBUTE => python_attribute(node, field, parent, known),
+        node_kinds::CALL => node
             .child_by_field_name("function")
-            .is_some_and(|function| matches!(function.kind(), "identifier" | "attribute")),
+            .is_some_and(|function| {
+                matches!(
+                    function.kind(),
+                    node_kinds::IDENTIFIER | node_kinds::ATTRIBUTE
+                )
+            }),
         _ => false,
     }
 }
@@ -280,16 +291,16 @@ fn python_identifier(
     let name = text(node, known.code);
     plain_name(name)
         && match (parent, field) {
-            (Some("dotted_name"), _) => true,
-            (Some("call"), Some("function")) => {
+            (Some(node_kinds::DOTTED_NAME), _) => true,
+            (Some(node_kinds::CALL), Some("function")) => {
                 PYTHON_CALLS.contains(&name) && !known.assigned.contains(name)
             }
             // A module is a name once the code imports it.
-            (Some("attribute"), Some("object")) => {
+            (Some(node_kinds::ATTRIBUTE), Some("object")) => {
                 known.imported.contains(name) || known.assigned.contains(name)
             }
-            (Some("attribute"), Some("attribute")) => !name.starts_with('_'),
-            (Some("keyword_argument"), Some("name")) => true,
+            (Some(node_kinds::ATTRIBUTE), Some("attribute")) => !name.starts_with('_'),
+            (Some(node_kinds::KEYWORD_ARGUMENT), Some("name")) => true,
             _ => known.assigned.contains(name),
         }
 }
@@ -309,11 +320,12 @@ fn python_attribute(
         return false;
     };
     let name = text(attribute, code);
-    let call = parent == Some("call") && field == Some("function");
+    let call = parent == Some(node_kinds::CALL) && field == Some("function");
     if name.starts_with('_') {
         return false;
     }
-    if object.kind() == "identifier" && python_modules(known.python2).contains(&text(object, code))
+    if object.kind() == node_kinds::IDENTIFIER
+        && python_modules(known.python2).contains(&text(object, code))
     {
         return python_member(text(object, code), name, call);
     }

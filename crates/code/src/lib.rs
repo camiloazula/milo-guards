@@ -59,6 +59,7 @@ mod constants;
 mod file_ops;
 mod javascript;
 mod literals;
+mod node_kinds;
 mod parse_budget;
 #[cfg(feature = "perl")]
 mod perl;

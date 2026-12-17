@@ -6,6 +6,7 @@ use crate::parse_budget::{Parsed, MAX_TREE_DEPTH};
 use crate::{parse_budget, walk};
 
 use super::call_kinds::{fresh, kind, member, module, ROOTS};
+use super::node_kinds;
 use super::{end_hashbang, parse, Reader};
 
 impl<'s> Reader<'s> {
@@ -67,7 +68,10 @@ impl<'s> Reader<'s> {
                 .iter()
                 .any(|(name, value)| *value != self.resolve(name) && inner.followed(value));
         walk(self.budget, root, |node, _, _| {
-            if matches!(node.kind(), "identifier" | "shorthand_property_identifier") {
+            if matches!(
+                node.kind(),
+                node_kinds::IDENTIFIER | node_kinds::SHORTHAND_PROPERTY_IDENTIFIER
+            ) {
                 let name = parse_budget::text(&node, &ended);
                 if let Some(value) = self.cache.aliases.get(name) {
                     shares |= *value != fresh(name) && self.followed(value);
@@ -85,7 +89,9 @@ impl<'s> Reader<'s> {
     pub(super) fn collect_aliases(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
         parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
-            "variable_declarator" | "assignment_expression" | "import_statement" => {
+            node_kinds::VARIABLE_DECLARATOR
+            | node_kinds::ASSIGNMENT_EXPRESSION
+            | node_kinds::IMPORT_STATEMENT => {
                 found.push(node);
             }
             _ => {}
@@ -94,8 +100,8 @@ impl<'s> Reader<'s> {
         // in the order the code gives them.
         for node in found {
             match node.kind() {
-                "import_statement" => self.import(node),
-                "variable_declarator" => {
+                node_kinds::IMPORT_STATEMENT => self.import(node),
+                node_kinds::VARIABLE_DECLARATOR => {
                     if let (Some(name), Some(value)) = (
                         node.child_by_field_name("name"),
                         node.child_by_field_name("value"),
@@ -128,25 +134,25 @@ impl<'s> Reader<'s> {
         let mut cursor = node.walk();
         let clauses: Vec<Node<'_>> = node.children(&mut cursor).collect();
         for clause in clauses {
-            if clause.kind() != "import_clause" {
+            if clause.kind() != node_kinds::IMPORT_CLAUSE {
                 continue;
             }
             let mut inner = clause.walk();
             for part in clause.named_children(&mut inner) {
                 match part.kind() {
-                    "identifier" => {
+                    node_kinds::IDENTIFIER => {
                         self.cache
                             .alias(self.text(part).to_string(), module.clone());
                         self.modules.insert(module.clone());
                     }
-                    "namespace_import" => {
+                    node_kinds::NAMESPACE_IMPORT => {
                         if let Some(name) = part.named_child(0) {
                             self.cache
                                 .alias(self.text(name).to_string(), module.clone());
                             self.modules.insert(module.clone());
                         }
                     }
-                    "named_imports" => {
+                    node_kinds::NAMED_IMPORTS => {
                         let mut names = part.walk();
                         let specifiers: Vec<Node<'_>> = part.named_children(&mut names).collect();
                         for specifier in specifiers {
@@ -186,35 +192,35 @@ impl<'s> Reader<'s> {
             return;
         }
         match name.kind() {
-            "identifier" => {
+            node_kinds::IDENTIFIER => {
                 self.cache
                     .alias(self.text(name).to_string(), from.to_string());
             }
             // `{ rmSync: r = null }`: the name takes the member.
-            "assignment_pattern" => {
+            node_kinds::ASSIGNMENT_PATTERN => {
                 if let Some(left) = name.child_by_field_name("left") {
                     self.bind_pattern(left, from, level + 1);
                 }
             }
-            "object_pattern" => {
+            node_kinds::OBJECT_PATTERN => {
                 let mut cursor = name.walk();
                 for part in name.named_children(&mut cursor) {
                     match part.kind() {
-                        "shorthand_property_identifier_pattern" => {
+                        node_kinds::SHORTHAND_PROPERTY_IDENTIFIER_PATTERN => {
                             let property = self.text(part);
                             let member = member(from, property);
                             self.cache.alias(property.to_string(), member);
                         }
                         // `{ rmSync = null }`: the member, with a default for
                         // when it is not there.
-                        "object_assignment_pattern" => {
+                        node_kinds::OBJECT_ASSIGNMENT_PATTERN => {
                             if let Some(left) = part.child_by_field_name("left") {
                                 let property = self.text(left);
                                 let member = member(from, property);
                                 self.cache.alias(property.to_string(), member);
                             }
                         }
-                        "pair_pattern" => {
+                        node_kinds::PAIR_PATTERN => {
                             if let (Some(key), Some(value)) = (
                                 part.child_by_field_name("key"),
                                 part.child_by_field_name("value"),
@@ -236,7 +242,7 @@ impl<'s> Reader<'s> {
                         }
                         // `{ ...rest }` of a module holds all of its members
                         // under a name that is not theirs.
-                        "rest_pattern" if self.is_module(from) => {
+                        node_kinds::REST_PATTERN if self.is_module(from) => {
                             self.reading.unread(self.text(name));
                         }
                         _ => {}
@@ -253,11 +259,11 @@ impl<'s> Reader<'s> {
     /// reader does not decode names none.
     pub(super) fn key_name(&mut self, key: Node<'_>) -> Option<String> {
         match key.kind() {
-            "string" | "template_string" => self.literal(key),
-            "computed_property_name" => {
+            node_kinds::STRING | node_kinds::TEMPLATE_STRING => self.literal(key),
+            node_kinds::COMPUTED_PROPERTY_NAME => {
                 let inner = key.named_child(0)?;
                 match inner.kind() {
-                    "number" => Some(self.text(inner).to_string()),
+                    node_kinds::NUMBER => Some(self.text(inner).to_string()),
                     _ => self.value(inner, 0),
                 }
             }

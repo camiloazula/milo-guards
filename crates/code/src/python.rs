@@ -21,6 +21,7 @@ mod encoding;
 mod environment;
 mod imports;
 mod methods;
+pub(crate) mod node_kinds;
 mod tables;
 mod values;
 mod walk;
@@ -79,8 +80,8 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     let mut found = false;
     parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let name = match node.kind() {
-            "keyword_argument" => node.child_by_field_name("name"),
-            "attribute" => node.child_by_field_name("attribute"),
+            node_kinds::KEYWORD_ARGUMENT => node.child_by_field_name("name"),
+            node_kinds::ATTRIBUTE => node.child_by_field_name("attribute"),
             _ => None,
         };
         found |= name.is_some_and(|name| {
@@ -91,9 +92,9 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
         });
         // `os.popen(command, 'w')` writes to the program's input: a `popen`
         // given more than its command may.
-        found |= node.kind() == "call" && popen_given_more(node, &code);
+        found |= node.kind() == node_kinds::CALL && popen_given_more(node, &code);
         // `p['stdin']`, a member by a string.
-        found |= node.kind() == "subscript"
+        found |= node.kind() == node_kinds::SUBSCRIPT
             && node.child_by_field_name("subscript").is_some_and(|key| {
                 let text = parse_budget::text(&key, &code).trim_matches(['\'', '"']);
                 matches!(text, "stdin" | "input")
@@ -131,7 +132,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     };
     let mut found = false;
     parse_budget::for_each_node(budget, tree.root_node(), |node| {
-        if node.kind() != "call" {
+        if node.kind() != node_kinds::CALL {
             return;
         }
         let Some(arguments) = node.child_by_field_name("arguments") else {
@@ -140,7 +141,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         let mut cursor = arguments.walk();
         let given: Vec<Node<'_>> = arguments.named_children(&mut cursor).collect();
         let keyword = |argument: &Node<'_>, wanted: &str| {
-            argument.kind() == "keyword_argument"
+            argument.kind() == node_kinds::KEYWORD_ARGUMENT
                 && argument
                     .child_by_field_name("name")
                     .is_some_and(|name| parse_budget::text(&name, &code) == wanted)
@@ -150,12 +151,20 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         // list (`Popen(args, bufsize, …, shell)`).
         let positional = given
             .iter()
-            .filter(|argument| !matches!(argument.kind(), "keyword_argument" | "dictionary_splat"))
+            .filter(|argument| {
+                !matches!(
+                    argument.kind(),
+                    node_kinds::KEYWORD_ARGUMENT | node_kinds::DICTIONARY_SPLAT
+                )
+            })
             .count();
         let shell = positional > 1
-            || given
-                .iter()
-                .any(|argument| matches!(argument.kind(), "dictionary_splat" | "list_splat"))
+            || given.iter().any(|argument| {
+                matches!(
+                    argument.kind(),
+                    node_kinds::DICTIONARY_SPLAT | node_kinds::LIST_SPLAT
+                )
+            })
             || given.iter().any(|argument| {
                 keyword(argument, "shell")
                     && argument.child_by_field_name("value").is_none_or(|value| {
@@ -163,7 +172,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
                     })
             });
         let list = |node: Option<Node<'_>>| {
-            node.is_some_and(|node| matches!(node.kind(), "list" | "tuple"))
+            node.is_some_and(|node| matches!(node.kind(), node_kinds::LIST | node_kinds::TUPLE))
         };
         let listed = list(given.first().copied())
             || given.iter().any(|argument| {
