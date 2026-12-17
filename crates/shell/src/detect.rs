@@ -8,6 +8,9 @@ use crate::programs::downloaders::{
     certutil_trusts, certutil_writes, downloads_to, formats_from_files, logged_to, separators,
     DOWNLOADERS,
 };
+use crate::programs::written_files::{
+    dd_outputs, or_here, sources_and_destination, COPY_VALUED, MAX_LANDING_BYTES,
+};
 use crate::shell_startup;
 use milo_guards_core::spelling::glob;
 
@@ -30,10 +33,7 @@ use runs::script_operand;
 use word_owners::{address, Current, Owners};
 pub(crate) use wording::{hedged, UNREAD_OPTION};
 use wording::{named, named_in_unknown_folder};
-pub(crate) use writes::written_by;
-use writes::{
-    dd_outputs, or_here, sources_and_destination, CONTENTS, COPY_VALUED, MAX_LANDING_BYTES,
-};
+use writes::CONTENTS;
 
 mod code;
 mod compressors;

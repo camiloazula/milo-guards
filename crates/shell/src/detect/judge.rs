@@ -4,10 +4,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::writes::{writes_by_cmdlet, written_with};
+use super::writes::writes_by_cmdlet;
 use super::{data, Checker};
 use crate::located::{Ident, Origin};
 use crate::path::ShellResolver;
+use crate::programs::written_files::written_with;
 use crate::unit::{Arg, Split, Unit, Write};
 use crate::{Finding, Shell};
 

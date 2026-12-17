@@ -6,7 +6,7 @@ use super::copy_tools::{remote, rsync_operands};
 use super::items::{
     content_params, dedup, from_pipe, is_splat, item_path, narrowed, one_name, MAX_ITEM_TEXT,
 };
-use super::items::{free, item_paths, named_lists, splatted};
+use super::items::{item_paths, splatted};
 use super::outputs::{outfiles, unread_wget_command};
 use super::sed::sed_files;
 use crate::detect::{
@@ -17,6 +17,7 @@ use crate::launch::{find_may_act_on, find_outputs, find_targets, find_unread_pri
 use crate::path::{self, Access, Place};
 use crate::powershell::{Param, Params, EXPORT_CLIXML, EXPORT_CSV};
 use crate::programs::downloaders::saved_to;
+use crate::programs::item_cmdlets::{free, named_lists};
 use crate::unit::{
     could_be, flagged, has_flag, has_switch, may_be_option, operands, plain, switch_value,
     unread_option, Arg, Flagged, Unit,

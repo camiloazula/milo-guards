@@ -1,0 +1,39 @@
+//! Which arguments of a PowerShell cmdlet name its items: the values of
+//! the parameters that take a list of paths, and the arguments by position.
+
+use crate::powershell::Params;
+use crate::unit::{Arg, Unit};
+
+/// Each value of the parameters `names` (see [`Params::values`]), with the
+/// rest of the comma list it starts (`-Path a,b`).
+pub(crate) fn named_lists<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]) -> Vec<&'a Arg> {
+    params
+        .values(names)
+        .into_iter()
+        .flat_map(|value| unit.list(value).unwrap_or_else(|| vec![value]))
+        .collect()
+}
+
+/// The arguments no parameter takes, each with the rest of its list: the
+/// items of a list a parameter's value starts are that parameter's. Every
+/// positional when the unit does not know its lists.
+pub(crate) fn free<'a>(unit: &'a Unit, params: &Params<'a>) -> Vec<&'a Arg> {
+    positionals(unit, params).into_iter().flatten().collect()
+}
+
+/// The arguments no parameter takes, by position: each a list, with the rest
+/// of it (see [`free`]), or each alone when the unit does not know its
+/// lists.
+pub(crate) fn positionals<'a>(unit: &'a Unit, params: &Params<'a>) -> Vec<Vec<&'a Arg>> {
+    params
+        .positional
+        .iter()
+        .copied()
+        .filter_map(|arg| match unit.continues(arg) {
+            // On a list another argument starts, with that one.
+            Some(true) => None,
+            Some(false) => Some(unit.list(arg).unwrap_or_else(|| vec![arg])),
+            None => Some(vec![arg]),
+        })
+        .collect()
+}
