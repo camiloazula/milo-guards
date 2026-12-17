@@ -13,14 +13,21 @@ pub(crate) struct Spot {
     /// Where the word is in the line: the word as written, or, when the text
     /// it is in is placed only as a whole there, the part that holds it.
     pub(crate) range: Range<usize>,
-    /// Whether `range` is the word as written, so reading it as the guard
-    /// does gives `reading`: its two ends land where they are, it is one
-    /// word (not a word that holds several the guard read apart), and its
-    /// text was read in full by its grammar.
+    /// Whether `range` is the word as written.
+    ///
+    /// Then reading it as the guard does gives `reading`. It is so when all
+    /// of these hold:
+    ///
+    /// - its two ends land where they are;
+    /// - it is one word, not a word that holds several the guard read apart;
+    /// - its text was read in full by its grammar.
     pub(crate) whole: bool,
-    /// Where `reading` starts in the line when the word's value is its own
-    /// bytes there (a plain word, or one in quotes with no escape in it),
-    /// byte for byte; a script read from it then lands byte for byte too.
+    /// Where `reading` starts in the line, when the word's value is its own
+    /// bytes there.
+    ///
+    /// The value is its own bytes, byte for byte, for a plain word or one in
+    /// quotes with no escape in it. A script read from it then lands byte
+    /// for byte too.
     pub(crate) value: Option<usize>,
     /// What the guard read the word as: its value, or its source text when
     /// that is only known when it runs (see [`Arg::text`]).
@@ -40,11 +47,12 @@ pub(crate) struct Words {
     pub(crate) args: Vec<Option<usize>>,
 }
 
-/// A value that takes no part in what the thing that holds it is: any two are
-/// equal. A unit holds where it was read from, and a launch the arguments a
-/// script was made of, and two the same but for those are the same, so the
-/// walk, which compares them, reads the line the same way whether or not it
-/// keeps them.
+/// A value that takes no part in what the thing that holds it is.
+///
+/// Any two are equal. A unit holds where it was read from. A launch holds
+/// the arguments a script was made of. Two the same but for those are the
+/// same. So the walk, which compares them, reads the line the same way
+/// whether or not it keeps them.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Uncompared<T>(pub(crate) T);
 
@@ -114,10 +122,11 @@ pub(crate) enum Kind {
 pub(crate) struct Here {
     pub(crate) range: Range<usize>,
     pub(crate) kind: Kind,
-    /// For a finding of the split, where its target is when the target is a
-    /// part of the text being read (`Some(text)` of the source a grammar
-    /// read), by where it is in memory: the range, and whether it is the
-    /// line's bytes there.
+    /// For a finding of the split, where its target is in the text being read.
+    ///
+    /// This is set when the target is a part of that text, the `Some(text)` of
+    /// the source a grammar read. It is found by where it is in memory. It
+    /// holds the range, and whether it is the line's bytes there.
     pub(crate) target_range: Option<(Range<usize>, bool)>,
 }
 
@@ -142,12 +151,17 @@ pub(super) struct Text {
     pub(super) broken: bool,
 }
 
-/// Which arguments of the unit that runs it a script or a piece of code was
-/// made of, as the launcher that made it says (see `crate::launch`): one
-/// argument, from where in its value the script starts (the whole value, or
-/// what follows `--eval=`), or a run of arguments joined by a space
-/// (`eval rm -rf ~`). Told by where the arguments are in memory, never by
-/// what they read as. It takes no part in what a launch is.
+/// Which arguments of the unit that runs it a script was made of.
+///
+/// The script may be a piece of code too. The launcher that made it says
+/// (see `crate::launch`). It is one of:
+///
+/// - one argument, from where in its value the script starts (the whole
+///   value, or what follows `--eval=`);
+/// - a run of arguments joined by a space (`eval rm -rf ~`).
+///
+/// The arguments are told by where they are in memory, never by what they
+/// read as. It takes no part in what a launch is.
 pub(crate) type Source = Uncompared<Option<Cut>>;
 
 /// How a script is cut out of the arguments of the unit that runs it.

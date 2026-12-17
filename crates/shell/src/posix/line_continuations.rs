@@ -14,21 +14,23 @@ fn qualifier_char(c: char) -> bool {
     (c.is_ascii_alphanumeric() && !"eP".contains(c)) || ".^/@=%*,-".contains(c)
 }
 
-/// How many characters of `rest`, the text after a `(`, make a zsh glob
-/// qualifier that holds `D` (`*git(D)`, `*(.D)`), the `)` included. `word` is
-/// the text in front of the `(`, back to the last space: it must end a word,
-/// so not a space or what makes `$(`, `<(`, `>(`, `((`, `a=(`, `+(` and `!(`
-/// something else. The `)` must end the word too.
+/// How many characters of `rest` make a zsh glob qualifier that holds `D`.
+///
+/// The text `rest` is the text after a `(`. The qualifier is like `*git(D)`
+/// or `*(.D)`, and the count includes the `)`. The text in front of the `(`,
+/// back to the last space, is the `word`. It must end a word. So it must not
+/// end in a space, or in what makes `$(`, `<(`, `>(`, `((`, `a=(`, `+(` and
+/// `!(` something else. The `)` must end the word too.
 ///
 /// A word that holds `^`, `#`, or a `~` that does not start it is left as it
-/// is: with `extendedglob` they are operators, and `^x(D)`, `*git~x(D)` and
+/// is. With `extendedglob` they are operators. Then `^x(D)`, `*git~x(D)` and
 /// `.#git(D)` match `.git`, which a guard that reads them as plain text
 /// would not see.
 ///
-/// `word` gives the last character of the word and whether it holds one of
-/// those operators; it is asked only once `rest` is a qualifier, and kept as
-/// the text grows (see [`Word`]), so a line of many `(` in one long word is
-/// not read back to its start at each.
+/// The `word` gives the last character of the word, and whether it holds
+/// one of those operators. It is asked only once `rest` is a qualifier. It
+/// is kept as the text grows (see [`Word`]). So a line of many `(` in one
+/// long word is not read back to its start at each.
 pub(super) fn qualifier(word: impl FnOnce() -> WordEnding, rest: &[char]) -> Option<usize> {
     // The body is qualifier characters only, so the scan for its `)` stops
     // at the first other one.
@@ -97,11 +99,12 @@ impl Word {
 /// it stays. Such a body is copied as it is, so a quote in it (`don't`)
 /// cannot leave the rest of the line looking quoted. The body of an unquoted
 /// delimiter is fed to the shell as the inside of a double-quoted word: a
-/// backslash-newline in it is joined, before the body is expanded. A line that
-/// took one in and is, or is near, the delimiter (joined, or in any piece) is
-/// refused: bash, sh and zsh compare the joined line, dash and ksh do not, so
-/// they disagree on where the body ends. With `<<-` the tabs of the line that
-/// goes on stay, as in every shell.
+/// backslash-newline in it is joined, before the body is expanded.
+///
+/// A line that took one in and is, or is near, the delimiter is refused. It
+/// may be so joined, or in any piece. Bash, sh and zsh compare the joined
+/// line, but dash and ksh do not. So they disagree on where the body ends.
+/// With `<<-` the tabs of the line that goes on stay, as in every shell.
 ///
 /// It also takes out zsh's `(D)` glob qualifier (see [`qualifier`]), which
 /// the grammar cannot read: `rm -rf *git(D)` becomes `rm -rf *git`. Each is
@@ -725,10 +728,11 @@ fn ends_like_heredoc_start(rest: &[char]) -> bool {
     word > 0 && rest.next() == Some(&'\n')
 }
 
-/// Whether a line of a here-document's body is only near its delimiter: the
-/// shell ends the body at a line that is exactly the delimiter (for `<<-`,
-/// after its leading tabs), but the grammar also ends it at ` EOF`, `EOF `,
-/// `EOF #…` and `EOF ;…`. The line's first word, without spaces, quotes and
+/// Whether a line of a here-document's body is only near its delimiter.
+///
+/// The shell ends the body at a line that is exactly the delimiter, after
+/// the leading tabs for `<<-`. But the grammar also ends it at ` EOF`,
+/// `EOF `, `EOF #…` and `EOF ;…`. The line's first word, without spaces, quotes and
 /// backslashes, is the delimiter while the line is not. A line that is the
 /// delimiter in quotes or with a backslash (`'EOF'`) ends the body for
 /// neither the grammar nor the shell, but is refused too: it is no body
@@ -743,18 +747,24 @@ fn near_delimiter(line: &str, delimiter: &str) -> bool {
 }
 
 /// The code of each backtick substitution in the body of an unquoted
-/// here-document, which the shell runs and the grammar does not read. `skip`
-/// are the byte ranges of the parts of the body the grammar read itself (a
-/// `$(…)`, a `${…}`): a backtick in them is theirs. The shell takes the first
-/// backtick that no backslash escapes as the end, whatever quotes lie between,
-/// and then takes one backslash off `\``, `\\` and `\$` in what it found
-/// (`\` and any other character stay). Shells differ on `\"`: bash keeps the
-/// backslash, dash takes it off (its body is read as the inside of double
-/// quotes, where `"` is special). A code that holds one is returned twice,
-/// once for each reading, so that what either shell runs is judged. `None`
-/// when a backtick never closes, which a shell refuses. With `strips` (`<<-`)
-/// the tabs at the start of each line after the first are taken off, since
-/// the shell strips them from the body before it reads any code in it.
+/// here-document.
+///
+/// The shell runs that code, and the grammar does not read it. The ranges
+/// in `skip` are the bytes of the parts of the body the grammar read itself
+/// (a `$(…)`, a `${…}`). A backtick in them is theirs.
+///
+/// The shell takes the first backtick that no backslash escapes as the end,
+/// whatever quotes lie between. It then takes one backslash off `\``, `\\`
+/// and `\$` in what it found. A `\` before any other character stays.
+/// Shells differ on `\"`. Bash keeps the backslash. Dash takes it off, as it
+/// reads the body as the inside of double quotes, where `"` is special. A
+/// code that holds one is returned twice, once for each reading. So what
+/// either shell runs is judged.
+///
+/// The answer is `None` when a backtick never closes, which a shell refuses.
+/// With `strips` (`<<-`) the tabs at the start of each line after the first
+/// are taken off. The shell strips them from the body before it reads any
+/// code in it.
 pub(super) fn backtick_codes(
     body: &str,
     skip: &[Range<usize>],

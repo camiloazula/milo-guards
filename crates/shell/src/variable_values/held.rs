@@ -35,16 +35,21 @@ pub(crate) struct Held {
     pub(crate) split_unknown: bool,
 }
 
-/// The values the line gives the variables the words `args` expand, as
-/// loop bindings, to read the words with each in place of its variable: a
-/// word only known when it runs that expands variables the line gives a
-/// value written out. Every value of a variable counts, whichever the
-/// variable holds where the words are read. The bindings come in groups, each
-/// read with its variables together: all of them when they are few and their
-/// values make few readings, else the variables of each word, when those are
-/// few and their values make few readings, so that a word is still read with
-/// its values. A word whose own variables are more than that is `lost`, and
-/// so is one with a variable that has more values than are kept. Empty when
+/// The values the line gives the variables the words `args` expand.
+///
+/// They are given as loop bindings, to read the words with each value in
+/// place of its variable. This is for a word only known when it runs that
+/// expands variables the line gives a value written out. Every value of a
+/// variable counts, whichever the variable holds where the words are read.
+///
+/// The bindings come in groups, each read with its variables together:
+///
+/// - all of them, when they are few and their values make few readings;
+/// - else the variables of each word, when those are few and their values
+///   make few readings. So a word is still read with its values.
+///
+/// A word whose own variables are more than that is `lost`. So is one with
+/// a variable that has more values than are kept. The answer is empty when
 /// no variable in the words has a value.
 pub(crate) fn held(values: &Values, args: &[Arg]) -> Held {
     let mut held = Held::default();

@@ -44,12 +44,12 @@ fn literals_are_skipped_and_what_cannot_be_followed_is_counted() {
         ("cat <<'E'\nq\n\\x(\nE\necho", "cat <<'E'\necho"),
         ("cat <<'E'\n (\n\\x\nE\necho", "cat <<'E'\necho"),
         // The grammar ends a body at a line that starts with the
-        // delimiter after the blanks at the start of the line (for every
-        // here-document, not only `<<-`), and reads the rest as code, so
-        // the rest is counted, and all that follows it: the body before
-        // it is a literal as before. A delimiter and a blank, a `\r` or
-        // more is one, and so is one after blanks, the first or the last
-        // of several here-documents and one in a substitution.
+        // delimiter after the blanks at the start of the line. It does so
+        // for every here-document, not only `<<-`. It reads the rest as
+        // code, so the rest is counted, and all that follows it. The body
+        // before it is a literal as before. A delimiter and a blank, a
+        // `\r` or more is one. So is one after blanks, the first or the
+        // last of several here-documents, and one in a substitution.
         ("cat <<'E'\nq(\nE x(\n'('", "cat <<'E'\nE x(\n'('"),
         ("cat <<'E'\nE(\n'('", "cat <<'E'\nE(\n'('"),
         ("cat <<'E'\nEOF\n'('", "cat <<'E'\nEOF\n'('"),
@@ -146,9 +146,9 @@ fn a_here_document_body_past_its_code_lines_adds_no_pipes_to_the_line() {
         (found.is_some(), piped)
     };
     // The lines the grammar reads as code count, in a body that starts
-    // with a backslash; the body after them does not, however many
-    // pipes it holds, and the pipes of a pipeline in it count for the
-    // pipeline as they did.
+    // with a backslash. The body after them does not, however many pipes
+    // it holds. The pipes of a pipeline in it count for the pipeline as
+    // they did.
     assert_eq!(total("cat <<'E'\n\\a|b|c\n$|x|\nE\n"), (false, 2));
     assert_eq!(
         total("cat <<'E'\n\\a|b\n\\c|d\n$|x|\n\\e|f\nE\n"),
@@ -192,10 +192,10 @@ fn the_lines_of_a_body_the_grammar_reads_as_code_stop_where_it_cannot_tell() {
 
 #[test]
 fn the_first_word_of_a_line_is_in_command_position() {
-    // `case` opens its group, so the `)` that ends a pattern leaves the
-    // next word in command position, and a `{` there opens a group that
-    // a `;` in it ends the pipeline back to: the two pipes of the
-    // pattern, not none.
+    // A `case` opens its group. So the `)` that ends a pattern leaves the
+    // next word in command position. A `{` there opens a group, and a `;`
+    // in it ends the pipeline back to that group. That is the two pipes of
+    // the pattern, not none.
     let pipes = |n: usize| {
         let line = format!("case x in a|b|c) {{ :; {}:; }}", ":|".repeat(n));
         over_pre_parse_limit(&line, Shell::Posix, &mut 0).is_some()
@@ -241,11 +241,12 @@ fn an_escaped_operator_is_a_word_and_a_pipe_after_it_is_a_pipe() {
 fn a_line_that_starts_with_the_delimiter_ends_the_body_and_the_rest_is_code() {
     let pipes = |text: &str| over_pre_parse_limit(text, Shell::Posix, &mut 0).is_some();
     // The grammar ends a body at a line that starts with the delimiter
-    // after the blanks at the start of the line (for every here-document,
-    // not only `<<-`), and reads the rest of the line as code (4.9 s and
-    // 4.5 GB at the length limit for `\||`, 11 s and 9 GB for `a|`, 14.6 s
-    // and 6.7 GB after a blank), where the shell ends it only at the
-    // delimiter alone: the count follows the grammar.
+    // after the blanks at the start of the line. It does so for every
+    // here-document, not only `<<-`. It reads the rest of the line as code.
+    // At the length limit that took 4.9 s and 4.5 GB for `\||`, 11 s and
+    // 9 GB for `a|`, and 14.6 s and 6.7 GB after a blank. The shell ends
+    // the body only at the delimiter alone, but the count follows the
+    // grammar.
     for (head, tail) in [
         ("cat <<'E'\nE", "\nE"),
         ("cat <<'E'\nE ", "\nE"),

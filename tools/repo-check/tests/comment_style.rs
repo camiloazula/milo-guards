@@ -89,8 +89,8 @@ fn is_frozen(relative: &str) -> bool {
 /// The text of each run of whole-line comments in `source`.
 ///
 /// A blank comment line ends a run, and so does the start of a list item
-/// (`- ` or `* `). The lines of a fenced block and the rows of a table
-/// (lines that start with `|`) are left out.
+/// (`- `, `* ` or a number and `. `). The lines of a fenced block and the
+/// rows of a table (lines that start with `|`) are left out.
 fn comment_runs(source: &str) -> Vec<String> {
     let mut runs = Vec::new();
     let mut current: Vec<&str> = Vec::new();
@@ -118,7 +118,7 @@ fn comment_runs(source: &str) -> Vec<String> {
             runs.push(current.join(" "));
             current.clear();
         } else if !fenced {
-            if body.starts_with("- ") || body.starts_with("* ") {
+            if is_list_item(body) {
                 runs.push(current.join(" "));
                 current.clear();
             }
@@ -128,6 +128,15 @@ fn comment_runs(source: &str) -> Vec<String> {
     runs.push(current.join(" "));
     runs.retain(|run| !run.is_empty());
     runs
+}
+
+/// Whether a comment line starts a list item: `- `, `* `, or a number and
+/// `. ` (`2. `).
+fn is_list_item(body: &str) -> bool {
+    let unnumbered = body.trim_start_matches(|c: char| c.is_ascii_digit());
+    body.starts_with("- ")
+        || body.starts_with("* ")
+        || (unnumbered.len() < body.len() && unnumbered.starts_with(". "))
 }
 
 /// The sentences of `text`, cut after `.`, `?` or `!` when a space and a
@@ -241,6 +250,8 @@ fn comments_are_read_by_run_and_code_in_them_is_left_out() {
     assert_eq!(long_sentences(&source), 0);
     // Each list item starts a run of its own.
     let source = format!("/// {long}\n/// - {long}\n/// - {long}\n");
+    assert_eq!(long_sentences(&source), 0);
+    let source = format!("//! 1. {long}\n//! 2. {long}\n");
     assert_eq!(long_sentences(&source), 0);
     // A trailing comment after code is not read.
     let source = format!("let x = 1; // {long} {long}\n");

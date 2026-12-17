@@ -1,7 +1,9 @@
 //! The shell guard without the reader of inline code (the `inline` feature
-//! off): the interpreter's line is found as it always is, and none of its
-//! code is read, so every inline line is `unknown`, as code that is not read
-//! whole is.
+//! off).
+//!
+//! The interpreter's line is found as it always is, and none of its code is
+//! read. So every inline line is `unknown`, as code that is not read whole
+//! is.
 
 use super::Code;
 use crate::unit::{Arg, Split};
@@ -33,9 +35,11 @@ pub(crate) fn apply_input(split: &mut Split, _language: Language, code: &str, _d
     split.unread_code(code);
 }
 
-/// Nothing tells a `data:` URL that runs where it is written from any other
-/// module, so every module an option loads counts as one that is not read:
-/// the line is `unknown`, as node loading code from a `data:` URL is.
+/// Every module an option loads counts as a `data:` URL, one not read.
+///
+/// Without the reader, nothing tells a `data:` URL that runs where it is
+/// written from any other module. So the line is `unknown`, as node loading
+/// code from a `data:` URL is.
 pub(crate) fn is_data_url(_specifier: &str) -> bool {
     true
 }

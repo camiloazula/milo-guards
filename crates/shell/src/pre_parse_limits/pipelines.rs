@@ -100,10 +100,10 @@ impl Pipelines {
     /// for the whole line too.
     pub(super) fn too_many(&mut self, bytes: &[u8], at: usize, counted: bool) -> bool {
         let byte = bytes.get(at).copied().unwrap_or(b'\n');
-        // A byte a backslash escapes is part of a word whatever it is: a `;`
-        // or `&` ends nothing, and a `|` is neither the first nor the second
-        // of a `||` (so `\||` is two pipes, one of them escaped, as `\|`
-        // alone is: it pipes nothing, but the count errs towards more).
+        // A byte a backslash escapes is part of a word whatever it is. A `;`
+        // or `&` ends nothing. A `|` is neither the first nor the second of
+        // a `||`. So `\||` is two pipes, one of them escaped, as `\|` alone
+        // is. The escaped one pipes nothing, but the count errs towards more.
         let escaped = self.escaping;
         self.escaping = !escaped && byte == b'\\';
         let before_escaped = std::mem::replace(&mut self.after_escaped, escaped);
