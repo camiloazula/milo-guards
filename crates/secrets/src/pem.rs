@@ -9,9 +9,9 @@
 //! Before the body come the lines of an armour header (`Proc-Type: 4,…`,
 //! `Version:`, `Comment:`), up to a blank line; they are part of the block
 //! and count for nothing. A body that is cut short, with no `END` line, is a
-//! key as far as it goes, and so is one written in a string with `\n` (or
-//! `\\n`, in a string in a string) for its line ends, indented, or each line
-//! quoted or commented.
+//! key as far as it goes. So is a body written in a string with `\n` for its
+//! line ends (or `\\n`, in a string in a string). So is one indented, or
+//! with each line quoted or commented.
 //!
 //! Every line is read once and a header's lines are few and short, so a text
 //! of headers is read in time linear in its length.
