@@ -8,10 +8,11 @@ use crate::spelling::glob::Dotglob;
 use crate::{Paths, Place};
 
 impl Tree {
-    /// Whether a link lands at, below or above `folder` (already landed):
-    /// a name in it may be one a link lends, whether the link lands on a
-    /// folder it holds or on one that holds it (`~/.config` a link to the
-    /// `dotfiles/config` the workspace is in).
+    /// Whether a link lands at, below or above `folder` (already landed).
+    ///
+    /// Then a name in it may be one a link lends. The link may land on a
+    /// folder it holds, or on one that holds it: `~/.config` may be a link
+    /// to the `dotfiles/config` the workspace is in.
     pub(in crate::resolve) fn lands_around(&self, folder: &Loc, budget: &Budget) -> bool {
         let Some(mut at) = landed_root(&self.landed_roots, &folder.root) else {
             return false;
@@ -79,11 +80,13 @@ impl Tree {
     }
 
     /// Work out what each folder holds through the links at or below it,
-    /// for a tool that follows them: for each link, what it lands on (judged
-    /// on the directories without the links), and what the links at or
-    /// below where it lands hold, round after round until nothing changes.
-    /// A link still changing after [`MOST_ROUNDS`] holds a place only known
-    /// when it runs.
+    /// for a tool that follows them.
+    ///
+    /// For each link it is what the link lands on, judged on the directories
+    /// without the links. It is also what the links at or below where it
+    /// lands hold. This goes round after round until nothing changes. A link
+    /// still changing after [`MOST_ROUNDS`] holds a place only known when it
+    /// runs.
     pub(super) fn hold(
         &mut self,
         paths: &Paths,

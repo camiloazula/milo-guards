@@ -11,22 +11,26 @@ use crate::spelling::glob::{self, Shape};
 use crate::{Place, Sensitivity};
 
 impl Resolver {
-    /// The words of a key or a credential that a pattern can pick: `~/.s*/id_rsa`
-    /// picks `~/.ssh/id_rsa`, `/etc/sh*dow` the system's password hashes, and
-    /// `~/.*` every dot file in the home directory, among them the secret
-    /// ones. `None` for a path with no wildcard (judge it with
-    /// [`place`](Self::place)), for one that is known only when it runs, and
-    /// for one that picks no secret. `hidden` says a wildcard may match a
-    /// leading dot, as for [`place_hidden`](Self::place_hidden).
+    /// The words of a key or a credential that a pattern can pick.
+    ///
+    /// So `~/.s*/id_rsa` picks `~/.ssh/id_rsa`, and `/etc/sh*dow` the
+    /// system's password hashes. And `~/.*` picks every dot file in the home
+    /// directory, among them the secret ones. It is `None` for a path with
+    /// no wildcard (judge it with [`place`](Self::place)), for one that is
+    /// known only when it runs, and for one that picks no secret. The flag
+    /// `hidden` says a wildcard may match a leading dot, as for
+    /// [`place_hidden`](Self::place_hidden).
     ///
     /// A part is matched against the names of each secret place one for one,
-    /// as for the protected paths; a pattern that stops at a folder that only
+    /// as for the protected paths. A pattern that stops at a folder that only
     /// holds a secret picks no secret, since it reads that folder's name.
-    /// What counts as a secret is the same as for `place`: the ones the
-    /// caller named (`Paths::secrets`, whose words come first, and of which
-    /// only a folder has something below its name), this home directory's,
-    /// another user's (`/home/*/.ssh`), the root user's, and the system's
-    /// own.
+    /// What counts as a secret is the same as for `place`:
+    ///
+    /// - the ones the caller named (`Paths::secrets`), whose words come
+    ///   first, and of which only a folder has something below its name;
+    /// - this home directory's;
+    /// - another user's (`/home/*/.ssh`), and the root user's;
+    /// - the system's own.
     #[must_use]
     pub fn picks_secret(
         &self,

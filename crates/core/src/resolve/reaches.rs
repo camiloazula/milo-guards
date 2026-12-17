@@ -179,9 +179,11 @@ impl Resolver {
     }
 
     /// The words of a protected path that a pattern can pick, by name.
-    /// `folder` is where the pattern starts (the folder before its first
-    /// wildcard part), `tail` the pattern's parts from there, and `place`
-    /// what the pattern would be without the protected paths.
+    ///
+    /// The argument `folder` is where the pattern starts, the folder before
+    /// its first wildcard part. Then `tail` is the pattern's parts from
+    /// there. And `place` is what the pattern would be without the protected
+    /// paths.
     ///
     /// The pattern's parts are matched against the path's names below
     /// `folder`, one for one. A pattern that reaches the path itself, or goes

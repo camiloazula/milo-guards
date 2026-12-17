@@ -8,12 +8,14 @@ use super::{above, below, lead, CwdClear, Flavour, Loc, Resolver};
 use crate::Sensitivity;
 
 impl Resolver {
-    /// Whether a path written from the working directory, with nothing in it
-    /// that climbs (no `..`), no `~`, no drive and no variable, can only land
-    /// in the agent's own workspace: the working directory is in a workspace
-    /// folder that holds no key, a startup file or another sensitive place,
-    /// and is not under `/dev` or `/proc`. Such a path is not a secret, and a
-    /// guard that asks of many paths may skip resolving it.
+    /// Whether a path written from the working directory can only land in
+    /// the agent's own workspace.
+    ///
+    /// The path has nothing in it that climbs (no `..`), no `~`, no drive and
+    /// no variable. It can only land there when the working directory is in a
+    /// workspace folder that holds no key, startup file or other sensitive
+    /// place, and is not under `/dev` or `/proc`. Such a path is not a
+    /// secret. A guard that asks of many paths may skip resolving it.
     #[must_use]
     pub fn cwd_is_clear(&self) -> bool {
         self.cwd_clear == CwdClear::Clear
@@ -62,10 +64,13 @@ impl Resolver {
     }
 
     /// The words and the [`Sensitivity`] of the sensitive place `loc` is, or
-    /// is under: below this home directory, below the same place in another
-    /// user's home directory (a sibling folder of this one, or the root
-    /// user's), or one of the system's own secrets. Names compare without
-    /// case on every host, and by their Windows short names on Windows.
+    /// is under.
+    ///
+    /// The place is below this home directory, or below the same place in
+    /// another user's home directory. That is a sibling folder of this one,
+    /// or the root user's. Or it is one of the system's own secrets. Names
+    /// compare without case on every host, and by their Windows short names
+    /// on Windows.
     pub(super) fn sensitive_at(&self, loc: &Loc) -> Option<(Cow<'static, str>, Sensitivity)> {
         let windows = loc.windows();
         if let Some((_, words, kind)) = self.sensitive.iter().find(|(file, ..)| below(loc, file)) {

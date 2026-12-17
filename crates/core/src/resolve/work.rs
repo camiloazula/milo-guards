@@ -22,10 +22,12 @@ impl Resolver {
         (before - resolver.budget.left(), place)
     }
 
-    /// The work of placing `path` once (see `testing::link_work`): what
-    /// [`place`](Self::place) spends of a fresh budget, how many places it
-    /// reads the path as, and whether the tree of links this resolver reads
-    /// is the one kept with the links (not one built for the call).
+    /// The work of placing `path` once (see `testing::link_work`).
+    ///
+    /// It is what [`place`](Self::place) spends of a fresh budget, and how
+    /// many places it reads the path as. It also says whether the tree of
+    /// links this resolver reads is the one kept with the links, not one
+    /// built for the call.
     pub(crate) fn link_work(
         paths: &Paths,
         path: Spelling<'_>,

@@ -22,29 +22,32 @@ impl Resolver {
         self.locate(path, flavour).map(|loc| loc.key())
     }
 
-    /// The absolute path `path` names, as it is spelled: `~` and `..` applied
-    /// and the working directory put in front of a relative one, and nothing
-    /// else read, so a symbolic link is not followed and a name is not folded
-    /// to the case the disk keeps. A Windows long path is written as the plain
-    /// path it names (`\\?\C:\x` is `C:\x`). `None` when the path is not one
-    /// definite place on a disk: a device, or a path on another drive's own
-    /// working directory (`D:x` from `C:`). A wildcard is not read: it is a
-    /// part of the name, so the caller says the folder it expands in.
+    /// The absolute path `path` names, as it is spelled.
+    ///
+    /// `~` and `..` are applied, and the working directory is put in front
+    /// of a relative one. Nothing else is read. So a symbolic link is not
+    /// followed, and a name is not folded to the case the disk keeps. A
+    /// Windows long path is written as the plain path it names (`\\?\C:\x` is
+    /// `C:\x`). It is `None` when the path is not one definite place on a
+    /// disk: a device, or a path on another drive's own working directory
+    /// (`D:x` from `C:`). A wildcard is not read: it is a part of the name, so
+    /// the caller says the folder it expands in.
     #[must_use]
     pub fn absolute(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
         self.render_absolute(path, flavour, false)
     }
 
-    /// The absolute path the system opens when it is handed `path`: like
-    /// [`absolute`](Self::absolute), with `~` expanded, `.` dropped and the
-    /// working directory put in front of a relative one, but a `..` is kept
-    /// where it was written. The system applies a `..` after it has followed
-    /// the link before it, so `link/../x` is the parent of what `link` points
-    /// to, not the folder `link` is in: only a caller that can look at the
-    /// disk can say where it lands, by walking the parts in order and
-    /// following each link before the next `..` (what `canonicalize` does). A
-    /// `..` with nothing above it (`/..`) is dropped, as the system does. `None`
-    /// in the same cases as `absolute`.
+    /// The absolute path the system opens when it is handed `path`.
+    ///
+    /// It is like [`absolute`](Self::absolute), with `~` expanded, `.`
+    /// dropped and the working directory put in front of a relative one. But
+    /// a `..` is kept where it was written. The system applies a `..` after
+    /// it has followed the link before it. So `link/../x` is the parent of
+    /// what `link` points to, not the folder `link` is in. Only a caller that
+    /// can look at the disk can say where it lands. It walks the parts in
+    /// order and follows each link before the next `..` (what `canonicalize`
+    /// does). A `..` with nothing above it (`/..`) is dropped, as the system
+    /// does. `None` in the same cases as `absolute`.
     #[must_use]
     pub fn opened(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
         self.render_absolute(path, flavour, true)

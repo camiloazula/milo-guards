@@ -521,10 +521,11 @@ pub struct Resolver {
     /// sensitive place, and is not the kernel's: see [`Resolver::cwd_is_clear`]
     /// and [`Resolver::cwd_is_clear_but_for_named`].
     cwd_clear: CwdClear,
-    /// Whether a protected or a named path has a `[`, a `*` or a `?` in it,
-    /// which a pattern part spelled out may be (see [`named_matches`]);
-    /// without one a part is read as a pattern only, which gives the same
-    /// answer.
+    /// Whether a protected or a named path has a `[`, a `*` or a `?` in it.
+    ///
+    /// A pattern part spelled out may be such a name (see
+    /// [`named_matches`]). Without one a part is read as a pattern only,
+    /// which gives the same answer.
     wild_names: bool,
 }
 

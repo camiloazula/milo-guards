@@ -6,8 +6,9 @@
 //! answers.
 //!
 //! The script guard judges the code a shell line would give an interpreter,
-//! with the shell guard's rule names and reasons, so a caller sees one answer
-//! for `python3 -c '...'` and for the same code handed to the script guard.
+//! with the shell guard's rule names and reasons. So a caller sees one
+//! answer for `python3 -c '...'` and for the same code handed to the script
+//! guard.
 //! Each guard takes the words from here, so the two cannot drift apart.
 //!
 //! A reason is a few plain words a permission prompt can show, after a verb
