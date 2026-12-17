@@ -100,14 +100,21 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
     found
 }
 
-/// Where the `${name<op>word}` whose `$` is at `start` in `chars` ends (after
-/// its `}`), for the six operators that give the word as a value (`:-`, `-`,
-/// `:=`, `=`, `:+`, `+`), the two that give the variable's own
-/// (`:?`, `?`) and those that take a pattern off it or put a word in place
-/// of one (`%`, `#`, `/`, doubled or not, read by [`crate::parameter_trimming`]). `None` for any other `${…}`, and for a word the guard does
-/// not take apart by its text: a command substitution or a backtick in it, or
-/// a quote inside double quotes, where what a quote means depends on how the
-/// shell reads the word.
+/// Where the `${name<op>word}` whose `$` is at `start` in `chars` ends.
+///
+/// The end is after its `}`. It is found for these operators:
+///
+/// - the six that give the word as a value (`:-`, `-`, `:=`, `=`, `:+`,
+///   `+`);
+/// - the two that give the variable's own (`:?`, `?`);
+/// - those that take a pattern off it or put a word in place of one (`%`,
+///   `#`, `/`, doubled or not, read by [`crate::parameter_trimming`]).
+///
+/// The answer is `None` for any other `${…}`. It is `None` too for a word
+/// the guard does not take apart by its text. That is a word with a command
+/// substitution or a backtick in it. It is also a word with a quote inside
+/// double quotes, where what a quote means depends on how the shell reads
+/// the word.
 pub(super) fn defaulted_end(chars: &[char], start: usize, double: bool) -> Option<usize> {
     let mut at = start + 2;
     if !chars
@@ -176,11 +183,13 @@ pub(super) fn defaulted_end(chars: &[char], start: usize, double: bool) -> Optio
     None
 }
 
-/// `part`, a piece of `text` (the text a word is read from, each expansion in
-/// it standing as the placeholder [`crate::posix::OPAQUE`]), as the word was
-/// written: each placeholder in it the expansion of `source` it stands for.
-/// The whole `source` when they cannot be told apart, as in a word a value of
-/// the line was put into.
+/// `part`, a piece of `text`, as the word was written.
+///
+/// The `text` is the text a word is read from. Each expansion in it stands as
+/// the placeholder [`crate::posix::OPAQUE`]. Each placeholder in `part`
+/// becomes the expansion of `source` it stands for. The answer is the whole
+/// `source` when they cannot be told apart, as in a word a value of the line
+/// was put into.
 pub(crate) fn as_written(part: &str, text: &str, source: &str) -> String {
     let opaque = crate::posix::OPAQUE;
     if !part.contains(opaque) {
@@ -206,11 +215,12 @@ pub(crate) fn as_written(part: &str, text: &str, source: &str) -> String {
 
 // A `for` loop over words written out.
 
-/// The units that a loop's body held, for each of the `bindings` around the
-/// unit, with every combination of the words put in place of the variables:
-/// a copy of the unit for each one, as if the body were written out. `None`
-/// when nothing the unit has refers to a variable, or there are too many
-/// combinations to read.
+/// The units that a loop's body held, for each of the `bindings` around it.
+///
+/// Every combination of the words is put in place of the variables. Each
+/// combination gives a copy of the unit, as if the body were written out.
+/// The answer is `None` when nothing the unit has refers to a variable. It
+/// is `None` too when there are too many combinations to read.
 pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Unit>> {
     /// The most combinations of words read for one unit.
     const LIMIT: usize = 64;
@@ -310,10 +320,11 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
     }
 }
 
-/// The most words `arg` comes to when the variables in `group` are replaced
-/// by their values, one of them in each place: the word itself when it is
-/// read as written, and for each expansion outside quotes the words its
-/// longest value splits into.
+/// The most words `arg` comes to when the variables in `group` are replaced.
+///
+/// Each place gets one of the variable's values. The count is the word
+/// itself when it is read as written. For each expansion outside quotes, it
+/// adds the words its longest value splits into.
 pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
     let source: &str = match arg {
         Arg::Unknown(source) => source,
@@ -342,10 +353,12 @@ pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
     words
 }
 
-/// The bytes reading `arg` once for each of `readings` copies, with the
-/// variables in `group` replaced by their values, comes to: the text of the
-/// word in each copy, and a value in each copy that expands it (the values of
-/// a variable are read in turn, so each is in a share of the copies).
+/// The bytes that reading `arg` once for each of `readings` copies comes to.
+///
+/// The variables in `group` are replaced by their values. The count is the
+/// text of the word in each copy, and a value in each copy that expands it.
+/// The values of a variable are read in turn, so each is in a share of the
+/// copies.
 pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize {
     let source: &str = match arg {
         Arg::Known(text) => text,

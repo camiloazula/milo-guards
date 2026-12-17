@@ -73,9 +73,11 @@ impl Walker<'_> {
         false
     }
 
-    /// The values `node` gives variables, read where it runs: a value given
-    /// to a variable with the integer attribute is read as arithmetic, and
-    /// one given to a reference names the variable a read of it reads.
+    /// The values `node` gives variables, read where it runs.
+    ///
+    /// A value given to a variable with the integer attribute is read as
+    /// arithmetic. One given to a reference names the variable a read of it
+    /// reads.
     pub(super) fn set_here(&mut self, node: Node<'_>) {
         let Some(sets) = self.sets.remove(&node.id()) else {
             return;
@@ -130,11 +132,12 @@ impl Walker<'_> {
         }
     }
 
-    /// `text`, an expression as the line writes it (quotes and expansions
-    /// and all), read as arithmetic: plain text is read as the code it holds
-    /// and the variables it names; one that expands reads the variables it
-    /// names, and the output of a substitution in it is only known when it
-    /// runs.
+    /// Read `text`, an expression as the line writes it, as arithmetic.
+    ///
+    /// The text has its quotes and expansions and all. Plain text is read as
+    /// the code it holds and the variables it names. Text that expands reads
+    /// the variables it names. The output of a substitution in it is only
+    /// known when it runs.
     pub(super) fn written_expression(&mut self, text: &str, site: &str) {
         if text.contains(['$', '`', '\'', '"', '\\']) {
             if text.contains("$(") || text.contains('`') {

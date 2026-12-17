@@ -260,9 +260,9 @@ impl Walker<'_> {
         // `NODE_OPTIONS=… node -e …`: node reads the value as its options.
         // The same for `PYTHONPATH=… python3 -c …` and `ZIPOPT=… zip`.
         //
-        // In front of a call to a function the line defines (now or further
-        // on), a variable is set while its body runs, which may hold inline
-        // code: a variable the line sets, whatever its name.
+        // In front of a call to a function the line defines, now or further
+        // on, a variable is set while its body runs. The body may hold
+        // inline code. So it is a variable the line sets, whatever its name.
         let words: Vec<&str> = program
             .known()
             .into_iter()

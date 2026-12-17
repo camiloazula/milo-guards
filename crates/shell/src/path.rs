@@ -88,15 +88,19 @@ enum Dots {
     Kept,
 }
 
-/// The `name:` a path starts with, and what follows it: a disk's drive
-/// letter (`C:`), or in PowerShell any drive (`HKLM:`, `Env:`, a drive made
-/// with `New-PSDrive`: `my_drive:`, `my-drive:`). A PowerShell drive's name
-/// may hold any character but `: / \ . ~` and a wildcard. Read before
-/// anything else, since a wildcard after it (`HKCU:*`) does not change what
-/// it names (`x.txt:stream` is a file's stream, not a drive). A name that
-/// starts with `$` is no drive the line has not made (see [`named`]): a
-/// variable, `$env:X`, is only known when it runs, and what is left in single
-/// quotes is the text of a file name, not a variable.
+/// The `name:` a path starts with, and what follows it.
+///
+/// The name is a disk's drive letter (`C:`). In PowerShell it is any drive:
+/// `HKLM:`, `Env:`, or a drive made with `New-PSDrive` (`my_drive:`,
+/// `my-drive:`). A PowerShell drive's name may hold any character but
+/// `: / \ . ~` and a wildcard. So `x.txt:stream` is a file's stream, not a
+/// drive.
+///
+/// It is read before anything else, since a wildcard after it (`HKCU:*`)
+/// does not change what it names. A name that starts with `$` is no drive
+/// the line has not made (see [`named`]). A variable, `$env:X`, is only
+/// known when it runs. What is left in single quotes is the text of a file
+/// name, not a variable.
 fn qualifier(text: &str, shell: Shell) -> Option<(&str, &str)> {
     named(text, shell).filter(|(name, _)| !name.starts_with('$'))
 }
@@ -151,9 +155,9 @@ fn start(text: &str, shell: Shell) -> Start<'_> {
         return Start::Plain;
     }
     if let Some(rest) = text.strip_prefix('~') {
-        // `~:x` is the home folder and a colon: a variable that names it,
-        // glued to a stream (PowerShell's `${HOME}:x`), is the home folder's,
-        // and in a line of any shell it is read there, not as another user's.
+        // `~:x` is the home folder and a colon. A variable that names it,
+        // glued to a stream (PowerShell's `${HOME}:x`), is the home folder's.
+        // In a line of any shell it is read there, not as another user's.
         return if rest.is_empty() || rest.starts_with(separators) || rest.starts_with(':') {
             Start::Home(rest)
         } else {
@@ -172,10 +176,11 @@ fn stack_name(name: &str) -> bool {
             .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// A word that starts with a directory stack entry (a `~` and a sign or a
-/// number) as the same word with a `~` for the entry: the entry is a folder
-/// only known when it runs, and the home directory is one it may be. `None`
-/// for any other word.
+/// A word that starts with a directory stack entry, with a `~` for the entry.
+///
+/// The entry is a `~` and a sign or a number. It is a folder only known
+/// when it runs, and the home directory is one it may be. `None` for any
+/// other word.
 pub(crate) fn stack_home(text: &str) -> Option<String> {
     let user = text.strip_prefix('~')?;
     let (name, _) = user.split_once('/').unwrap_or((user, ""));
@@ -183,9 +188,11 @@ pub(crate) fn stack_home(text: &str) -> Option<String> {
     entry.then(|| format!("~{}", &user[name.len()..]))
 }
 
-/// The most names counted from the end of a path below a folder only known
-/// when it runs, each tried as a path in the home directory: a path of a key
-/// or a credential is never deeper than that below the home directory.
+/// The most names taken from the end of a path below an unknown folder.
+///
+/// The folder is only known when it runs. Each tail is tried as a path in
+/// the home directory. A path of a key or a credential is never deeper than
+/// that below the home directory.
 const MOST_TAIL: usize = 8;
 
 /// A path on PowerShell's `Temp:` drive as the part of it below the home
@@ -262,10 +269,14 @@ enum Clear {
     No,
 }
 
-/// How [`ShellResolver::locate`] reads a path: as one written into (a folder that
-/// only holds a protected path is not a write of it), as a path it holds,
-/// or as that with the names of file a search there may act on (see
-/// [`ShellResolver::place_picked`]).
+/// How [`ShellResolver::locate`] reads a path.
+///
+/// It reads it as one of:
+/// - a path written into. A folder that only holds a protected path is not
+///   a write of it.
+/// - a path it holds;
+/// - that, with the names of file a search there may act on (see
+///   [`ShellResolver::place_picked`]).
 #[derive(Clone, Copy)]
 enum Reading<'a> {
     Into,
@@ -336,13 +347,14 @@ impl ShellResolver {
             .then(|| &user[name.len()..])
     }
 
-    /// Whether `text` is another user's home directory in a POSIX shell
-    /// (`~user`, `~user/x`; the caller's own, `~me`, is the home directory):
-    /// the classifier reads it as each place it may be (see [`user_homes`]),
-    /// but a place the line reads is not one that can be spelled out as a
-    /// path, so what only reads it is still only known when it runs, and what
-    /// writes it may write a disk (`dd of=~user/x`: a system may keep a
-    /// user's home in `/dev`).
+    /// Whether `text` is another user's home directory in a POSIX shell.
+    ///
+    /// Examples are `~user` and `~user/x`; the caller's own, `~me`, is the
+    /// home directory. The classifier reads it as each place it may be (see
+    /// [`user_homes`]). But a place the line reads is not one that can be
+    /// spelled out as a path. So what only reads it is still only known when
+    /// it runs. What writes it may write a disk (`dd of=~user/x`), since a
+    /// system may keep a user's home in `/dev`.
     pub(crate) fn other_home(&self, text: &str, shell: Shell) -> bool {
         shell == Shell::Posix
             && matches!(start(text, shell), Start::Unknown)
@@ -440,13 +452,16 @@ impl ShellResolver {
         })
     }
 
-    /// Whether `arg` (already joined to where an earlier `cd` moved) is a path
-    /// inside a workspace folder, or the folder itself, however else it is
-    /// judged: a protected path or a startup file in the workspace is inside
-    /// it, which the place of either does not say. Judged by the spelling
-    /// alone, as the paths are (their keys, which are the same for every
-    /// spelling of one file); a pattern by the folder it starts in. `false`
-    /// for what cannot be read that far.
+    /// Whether `arg` is a path inside a workspace folder, or the folder itself.
+    ///
+    /// `arg` is already joined to where an earlier `cd` moved. This holds
+    /// however else it is judged. A protected path or a startup file in the
+    /// workspace is inside it, which the place of either does not say.
+    ///
+    /// It is judged by the spelling alone, as the paths are: by their keys,
+    /// which are the same for every spelling of one file. A pattern is
+    /// judged by the folder it starts in. `false` for what cannot be read
+    /// that far.
     pub(crate) fn inside_workspace(&self, arg: &Arg, shell: Shell) -> bool {
         let (Some(text), Some(paths)) = (arg.known(), self.paths.as_ref()) else {
             return false;
@@ -488,10 +503,12 @@ impl ShellResolver {
         })
     }
 
-    /// Whether reading `arg` (joined to where an earlier `cd` moved), as a
-    /// pattern the shell expands or, when `reads` says a folder, as a folder read with
-    /// everything below it, can reach a secret that its place does not say.
-    /// What cannot be spelled out can.
+    /// Whether reading `arg` can reach a secret that its place does not say.
+    ///
+    /// The path `arg` is joined to where an earlier `cd` moved. It is read as
+    /// a pattern the shell expands. When `reads` says a folder, it is read as
+    /// a folder with everything below it. What cannot be spelled out can
+    /// reach one.
     pub(crate) fn reaches_secret(
         &self,
         arg: &Arg,
@@ -544,13 +561,17 @@ impl ShellResolver {
         }
     }
 
-    /// The shell whose spelling `text` is read in. On a Windows machine (the
-    /// working directory on a drive), a POSIX word that starts with a drive
-    /// and a separator (`C:/Users/me`, `C:\Users\me`), or with the prefix of
-    /// the device namespace or of a long path (a disk, a volume, a share), is
-    /// the Windows path: Git Bash, MSYS2 and Cygwin open it so, and hand it on
-    /// so to a Windows program. It is read as cmd reads a path, since it is
-    /// one of Windows'.
+    /// The shell whose spelling `text` is read in.
+    ///
+    /// On a Windows machine, with the working directory on a drive, some
+    /// POSIX words are the Windows path:
+    /// - a word that starts with a drive and a separator (`C:/Users/me`,
+    ///   `C:\Users\me`);
+    /// - a word that starts with the prefix of the device namespace or of a
+    ///   long path (a disk, a volume, a share).
+    ///
+    /// Git Bash, MSYS2 and Cygwin open it so, and hand it on so to a Windows
+    /// program. It is read as cmd reads a path, since it is one of Windows'.
     /// Any other text is read as `shell` reads it.
     fn reading(&self, text: &str, shell: Shell) -> Shell {
         if shell == Shell::Posix
@@ -725,19 +746,24 @@ impl ShellResolver {
     }
 }
 
-/// `arg`, a plain relative name (see [`plain_relative`], one that climbs with
-/// `..` included) written from `dir`, a folder only known when it runs, as
-/// the names in the home directory it may be, which the folder may be: after
-/// a `cd` the guard cannot follow, a name may be in the home directory, and
-/// after a `cd` to a folder below a part only known when it runs, in the
-/// folder of that name below the home directory. The folder and `arg` are
-/// read as the one word that spells them, each tail of its names a path (see
-/// [`below_unknown_folder`]): the folder may be the root of the disk or the
-/// one that holds the home directory, and then `arg` reaches it by its tails,
-/// as `cat "$X"/me/.ssh/id_rsa` does. Nothing when
-/// `dir` is known or where the line began, or `arg` is not such a name. cmd
-/// has no `~`, but the guard spells `%USERPROFILE%` so, and reads cmd's names
-/// so too.
+/// `arg`, written from an unknown folder `dir`, as the home directory names it may be.
+///
+/// `arg` is a plain relative name (see [`plain_relative`]), one that climbs
+/// with `..` included. `dir` is a folder only known when it runs, and may be
+/// in the home directory:
+/// - after a `cd` the guard cannot follow, a name may be in the home
+///   directory;
+/// - after a `cd` to a folder below a part only known when it runs, a name
+///   may be in the folder of that name below the home directory.
+///
+/// The folder and `arg` are read as the one word that spells them, each
+/// tail of its names a path (see [`below_unknown_folder`]). The folder may
+/// be the root of the disk, or the one that holds the home directory. Then
+/// `arg` reaches it by its tails, as `cat "$X"/me/.ssh/id_rsa` does.
+///
+/// Nothing when `dir` is known or where the line began, or `arg` is not
+/// such a name. cmd has no `~`, but the guard spells `%USERPROFILE%` so, and
+/// reads cmd's names so too.
 pub(crate) fn in_unknown_folders(
     dir: Option<&Arg>,
     arg: &Arg,

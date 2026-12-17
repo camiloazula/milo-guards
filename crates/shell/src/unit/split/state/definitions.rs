@@ -23,9 +23,10 @@ pub(crate) struct Definitions {
     /// call is its value followed by the call's words (see
     /// [`Self::is_alias`]).
     pub(in crate::unit) aliases: HashSet<String>,
-    /// For each name an `alias` defines, the last command of each value,
-    /// by its unit, which a use of the name with words of its own runs with
-    /// them after its own; `None` once the name is defined more times than
+    /// For each name an `alias` defines, the last command of each value, by its unit.
+    ///
+    /// A use of the name with words of its own runs that command with them
+    /// after its own words. `None` once the name is defined more times than
     /// [`MAX_BODIES`] (see [`Split::alias_command`]).
     pub(in crate::unit) alias_commands: HashMap<String, Option<Vec<usize>>>,
     /// How many words the uses of aliases have taken from the aliases'
@@ -46,10 +47,11 @@ pub(crate) struct Definitions {
     /// Whether a unit added so far may change what a builtin's name stands
     /// for (see [`Self::renames_builtins`]), noted as each is added.
     pub(in crate::unit) renaming: bool,
-    /// The first words (the program, and the words after a wrapper) of each
-    /// command that has an assignment in front of it: one of them may be a
-    /// function the line defines further on, which the assignment is set
-    /// for.
+    /// The first words of each command that has an assignment in front of it.
+    ///
+    /// They are the program, and the words after a wrapper. One of them may
+    /// be a function the line defines further on, which the assignment is
+    /// set for.
     pub(in crate::unit) prefix_words: Vec<String>,
     /// Whether one of [`Definitions::prefix_words`] is a function the line
     /// defines,
@@ -117,13 +119,16 @@ impl Definitions {
     }
 
     /// Whether a command read so far may change what a builtin's name
-    /// stands for: an alias (`alias true=false`), or `enable` and `disable`
-    /// (`enable -n true` turns the builtin off, so a program of that name
-    /// from `PATH` runs).
+    /// stands for.
     ///
-    /// It is noted as each unit is added, not read from the units: asked at
-    /// every `||` whose right side is `exit`, a read of every unit so far
-    /// made `cd a || exit; ` repeated to the length limit take half a second.
+    /// Such a command is an alias (`alias true=false`), or `enable` and
+    /// `disable`. So `enable -n true` turns the builtin off, and a program of
+    /// that name from `PATH` runs.
+    ///
+    /// It is noted as each unit is added, not read from the units. It is
+    /// asked at every `||` whose right side is `exit`. A read of every unit
+    /// so far made `cd a || exit; ` repeated to the length limit take half
+    /// a second.
     /// A unit's program only turns unknown after it is added, never known,
     /// so what was noted still holds or says more than the units do.
     pub(crate) fn renames_builtins(&self) -> bool {

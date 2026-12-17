@@ -85,9 +85,9 @@ const MAX_CMD_SEPARATORS: usize = MAX_TREE_DEPTH;
 /// before the line is not read.
 ///
 /// For a pipeline that ends in an error, the bash grammar's time and memory
-/// grow with the square of its stages. `a|` repeated to the length limit takes
-/// 20 to 30 seconds in a release build. `\||`, which is the same pipeline,
-/// takes 4 GB. No real pipeline has this many stages.
+/// grow with the square of its stages. Repeating `a|` to the length limit
+/// takes 20 to 30 seconds in a release build. The text `\||`, which is the
+/// same pipeline, takes 4 GB. No real pipeline has this many stages.
 ///
 /// A pipeline ends at `;`, `&`, `&&`, `||`, and a line break that does not
 /// follow a `|`, each as an operator. Escapes change some of these:

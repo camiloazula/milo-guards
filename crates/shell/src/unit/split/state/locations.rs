@@ -16,42 +16,55 @@ use crate::Shell;
 pub(crate) struct Locations {
     /// Where the `cd`s read so far moved to.
     pub(in crate::unit) dir: Dir,
-    /// Whether `dir` is a place the line moved to that may hold code (see
-    /// [`holds_code`]) or is only known when it runs, kept as the `cd`s are
-    /// read so the folder's whole name is not read again after each one.
+    /// Whether `dir` is a place the line moved to that may hold code.
+    ///
+    /// It may when its name may hold code (see [`holds_code`]), or when it
+    /// is only known when it runs. It is kept as the `cd`s are read, so the
+    /// folder's whole name is not read again after each one.
     pub(in crate::unit) dir_holds_code: bool,
     /// Whether a `cd` read so far may not have moved the line: it sits in a
     /// branch, a loop, a function body, a pipeline stage or the background,
     /// or is the left side of `||`. Where the next `cd` starts is then not
     /// certain.
     pub(in crate::unit) maybe_moved: bool,
-    /// Whether the folders a plain `cd` that failed may have left the line
-    /// in were once more than [`MAX_ELSEWHERE`]: from then on a later
-    /// command's paths are also judged from a folder only known when it
-    /// runs (see [`Unit::others`]), which stands for every folder such a
-    /// `cd` may leave the line in, so none is kept (see `Split::set_stayed`).
+    /// Whether a failed plain `cd` once left more than [`MAX_ELSEWHERE`] folders.
+    ///
+    /// These are the folders a plain `cd` that failed may have left the line
+    /// in. From then on a later command's paths are also judged from a
+    /// folder only known when it runs (see [`Unit::others`]). That folder
+    /// stands for every folder such a `cd` may leave the line in. So none is
+    /// kept (see `Split::set_stayed`).
     pub(in crate::unit) adrift: bool,
-    /// The other folders the line may be in now, besides [`Locations::dir`]:
-    /// where it was before each `cd` that may not have run (in a branch,
-    /// after `&&` or `||` or on the left of `||`, in a loop or a function
-    /// body, in a pipeline stage or behind a wrapper, but not in an `if
-    /// true` body), each moved on by every `cd` read since (a list of `&&`
-    /// keeps the folders it may have stopped in until it ends, see
-    /// [`Chain::stops`]). A later command's paths and redirects are judged
-    /// from each of them as well (see [`Unit::others`]), and a run of a file
-    /// the line wrote from each (see [`Unit::elsewhere`]): a file written
-    /// before such a `cd` and run after it may be the one the line runs. At
-    /// most [`MAX_ELSEWHERE`]; past that, one folder only known when it
-    /// runs.
+    /// The other folders the line may be in now, besides [`Locations::dir`].
+    ///
+    /// Each is where the line was before a `cd` that may not have run. Such
+    /// a `cd` is:
+    /// - in a branch, but not in an `if true` body;
+    /// - after `&&` or `||`, or on the left of `||`;
+    /// - in a loop or a function body;
+    /// - in a pipeline stage or behind a wrapper.
+    ///
+    /// Each folder is moved on by every `cd` read since. A list of `&&` keeps
+    /// the folders it may have stopped in until it ends (see
+    /// [`Chain::stops`]).
+    ///
+    /// A later command's paths and redirects are judged from each of them as
+    /// well (see [`Unit::others`]). So is a run of a file the line wrote (see
+    /// [`Unit::elsewhere`]). A file written before such a `cd` and run after
+    /// it may be the one the line runs. At most [`MAX_ELSEWHERE`]; past
+    /// that, one folder only known when it runs.
     pub(in crate::unit) elsewhere: Vec<Dir>,
     /// The folders the line is still in when a plain `cd` failed: one that
     /// is not in a branch, a loop, a function body, a pipeline stage or
-    /// behind a wrapper (those are [`Locations::elsewhere`]'s). A `cd` to a
-    /// folder that is not there prints an error and the shell (POSIX, cmd,
-    /// PowerShell) runs the next command where it was, so a later command's
-    /// paths and redirects are judged from each of these as well (see
-    /// [`Unit::others`]), and a file written before it and run after it may
-    /// be the one the line runs (see [`Unit::stayed`]). Each is moved on by
+    /// behind a wrapper (those are [`Locations::elsewhere`]'s).
+    ///
+    /// A `cd` to a folder that is not there prints an error. The shell
+    /// (POSIX, cmd, PowerShell) then runs the next command where it was. So
+    /// a later command's paths and redirects are judged from each of these
+    /// as well (see [`Unit::others`]). A file written before the `cd` and
+    /// run after it may be the one the line runs (see [`Unit::stayed`]).
+    ///
+    /// Each is moved on by
     /// every `cd` read since; a command on the right side of `&&` after the
     /// `cd` runs only when it ran, so the list keeps them until it ends (see
     /// [`Chain::stayed`]). A `cd` that only steps up (`cd ..`) goes back
@@ -93,10 +106,12 @@ impl Locations {
         self.pwd.physical
     }
 
-    /// Whether a loop that began at `start` may leave the line, once its
-    /// body has run, in a folder it may not have been in when it began, and
-    /// each such folder the walk knows: where the next pass starts; and
-    /// whether one of them is only known when it runs.
+    /// Whether a loop that began at `start` may end in a folder new to it.
+    ///
+    /// The folder is one the line may not have been in when the loop began,
+    /// once its body has run. The answer also gives each such folder the
+    /// walk knows, which is where the next pass starts. And it says whether
+    /// one of them is only known when it runs.
     pub(in crate::unit::split) fn ends_elsewhere(
         &self,
         start: &BodyStart,
@@ -157,10 +172,12 @@ impl Locations {
         self.elsewhere = kept;
     }
 
-    /// Each of `folders` once, and not where the walk has the line: two
-    /// spellings of a folder whose `..` fold to the same one are one folder,
-    /// as a `cd` folds them (`a/..` is where `a` is), unless a `cd` may have
-    /// followed a link physically (see `Split::moved_to`).
+    /// Each of `folders` once, and not where the walk has the line.
+    ///
+    /// Two spellings of a folder whose `..` fold to the same one are one
+    /// folder, as a `cd` folds them (`a/..` is where `a` is). That is not so
+    /// when a `cd` may have followed a link physically (see
+    /// `Split::moved_to`).
     pub(in crate::unit::split) fn distinct(&self, folders: Vec<Dir>) -> Vec<Dir> {
         let folds = self.folds();
         let here = folder_key(self.dir.as_deref(), folds);
@@ -198,11 +215,13 @@ impl Locations {
         self.wrapped_from.len()
     }
 
-    /// A statement the walk reads begins, or one that negates what it runs
-    /// (`! cd s`, `-not (Set-Location s)`) ends: the right side of an `&&`
-    /// after it runs when that statement succeeded, which says nothing of a
-    /// plain `cd` before it (`cd s; [ -d b ] && rm -rf ../x`), so it is
-    /// judged from the folders that `cd` may have stayed in too (see
+    /// Note that a statement begins, or that one that negates what it runs ends.
+    ///
+    /// A negating statement is one like `! cd s` or `-not (Set-Location s)`.
+    /// The right side of an `&&` after the statement runs when it succeeded.
+    /// That says nothing of a plain `cd` before it
+    /// (`cd s; [ -d b ] && rm -rf ../x`). So that right side is judged from
+    /// the folders that `cd` may have stayed in too (see
     /// `Split::link_start`).
     pub(crate) fn statement(&mut self) {
         self.last_cd_stayed.clear();

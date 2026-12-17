@@ -243,10 +243,10 @@ pub(super) const fn none() -> Spec {
 /// A spec with nothing set.
 pub(super) const NONE: Spec = none();
 
-// Programs that are not reads-only (they may write, or `effect` has not been
-// taught them) but show or pass on what is in the files they open, for the
-// rule that reports a read of a secret. Each entry says what the program's
-// own options take, so a value is not mistaken for a file.
+// Programs that show or pass on what is in the files they open, for the
+// rule that reports a read of a secret. They are not reads-only: they may
+// write, or `effect` has not been taught them. Each entry says what the
+// program's own options take, so a value is not mistaken for a file.
 
 pub(super) const NL: Spec = Spec {
     valued: "bfhdilnsvw",

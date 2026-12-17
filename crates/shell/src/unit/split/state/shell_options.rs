@@ -18,10 +18,11 @@ pub(crate) struct ShellOptions {
     /// except that a subshell or a script in a process of its own gives it
     /// back as it was, and only a certain off switch turns it off.
     pub(in crate::unit) hidden: Hidden,
-    /// Whether the line may have turned on bash's `cdable_vars` or zsh's
-    /// `cdablevars`: a `cd` to a name that is not a folder then goes to the
-    /// folder the variable of that name holds, as one by `CDPATH` goes to
-    /// a place only known when it runs (see [`by_cdpath`]).
+    /// Whether the line may have turned on bash's `cdable_vars` or zsh's `cdablevars`.
+    ///
+    /// A `cd` to a name that is not a folder then goes to the folder the
+    /// variable of that name holds. Like a `cd` by `CDPATH`, it goes to a
+    /// place only known when it runs (see [`by_cdpath`]).
     pub(in crate::unit) cdable: bool,
 }
 
@@ -48,30 +49,38 @@ pub(crate) struct ExtendedGlob {
     /// Whether the line ever turned zsh's `extendedglob` on, in this shell or
     /// in a script it ran, even if it turned it off again.
     pub(in crate::unit) ever: bool,
-    /// Whether the line is read a second time because it turns
-    /// `extendedglob` on and has a function body or a loop, which may run
-    /// after that: what they hold is read with it on (see [`split`]).
+    /// Whether the line is read a second time for `extendedglob`.
+    ///
+    /// It is when the line turns `extendedglob` on and has a function body or
+    /// a loop, which may run after that. What they hold is read with it on
+    /// (see [`split`]).
     pub(in crate::unit) bodies: bool,
 }
 
 /// What the line did with `autocd`.
 #[derive(Debug, Default)]
 pub(crate) struct Autocd {
-    /// Whether the line may have turned on zsh's `autocd`: a command of one
-    /// word that is no builtin and no function or alias the line defines
-    /// (`/etc`, `..`, `src`) then runs as a `cd` to it when it names a
-    /// folder, and as itself when it does not, so as a plain `cd` that may
-    /// fail (see [`Unit::autocd`]). zsh reads it only from commands it reads
-    /// on its input, and bash (`shopt -s autocd`) only in an interactive
-    /// shell, which may be how the line is given; turning it off is not
-    /// read, so once on it stays on.
+    /// Whether the line may have turned on zsh's `autocd`.
+    ///
+    /// Then a command of one word may run as a `cd` (`/etc`, `..`, `src`).
+    /// That is a word that is no builtin, and no function or alias the line
+    /// defines. It runs as a `cd` to it when it names a folder, and as
+    /// itself when it does not. So it is read as a plain `cd` that may fail
+    /// (see [`Unit::autocd`]).
+    ///
+    /// zsh reads the option only from commands it reads on its input. Bash
+    /// (`shopt -s autocd`) reads it only in an interactive shell, which may
+    /// be how the line is given. Turning it off is not read, so once on it
+    /// stays on.
     pub(crate) on: bool,
     /// Whether the line ever turned `autocd` on, in this shell or in a
     /// script it ran (see [`Self::turn_autocd_on`]).
     pub(in crate::unit) ever: bool,
-    /// Whether the line is read a second time because it turns `autocd` on
-    /// and has a function body, a loop, an alias or a trap, which may run
-    /// after that: what they hold is read with it on (see [`split`]).
+    /// Whether the line is read a second time for `autocd`.
+    ///
+    /// It is when the line turns `autocd` on and has a function body, a loop,
+    /// an alias or a trap, which may run after that. What they hold is read
+    /// with it on (see [`split`]).
     pub(in crate::unit) bodies: bool,
 }
 
@@ -82,9 +91,11 @@ impl Autocd {
         self.ever = true;
     }
 
-    /// Whether a command of one word that names a folder runs as a `cd`:
-    /// `autocd` is on, or the line turns it on somewhere and the command is
-    /// in a body (`in_body`), which may run after.
+    /// Whether a command of one word that names a folder runs as a `cd`.
+    ///
+    /// It does when `autocd` is on. It does too when the line turns it on
+    /// somewhere and the command is in a body (`in_body`), which may run
+    /// after.
     pub(crate) fn applies(&self, in_body: bool) -> bool {
         self.on || (self.bodies && in_body)
     }
@@ -92,8 +103,10 @@ impl Autocd {
 
 impl ShellOptions {
     /// Whether the words of what comes next are read as zsh reads them with
-    /// `extendedglob` on: it is on, or the line turns it on somewhere and
-    /// the words are in a body (`in_body`), which may run after.
+    /// `extendedglob` on.
+    ///
+    /// They are when it is on. They are too when the line turns it on
+    /// somewhere and the words are in a body (`in_body`), which may run after.
     pub(crate) fn extended_glob(&self, in_body: bool) -> bool {
         self.hidden.extended || (self.extended.bodies && in_body)
     }
@@ -106,11 +119,11 @@ impl ShellOptions {
     /// Say the command being added has a word with a `(D)` glob qualifier,
     /// and say what it was, for the caller to put back after the command.
     ///
-    /// A command that is read while another is being added (the words of
-    /// `eval`, `watch` or `trap` turned into a script) keeps the outer one's
-    /// qualifier: the shell expands the pattern, with the qualifier, before
-    /// it hands what it matched on, so a script that is made of those names
-    /// reads them as hidden ones too.
+    /// A command that is read while another is being added keeps the outer
+    /// one's qualifier. Such a command comes from the words of `eval`,
+    /// `watch` or `trap` turned into a script. The shell expands the
+    /// pattern, with the qualifier, before it hands on what it matched. So a
+    /// script that is made of those names reads them as hidden ones too.
     pub(crate) fn qualify(&mut self, on: bool) -> bool {
         let before = self.dotglob.qualified;
         self.dotglob.qualified = on || before;

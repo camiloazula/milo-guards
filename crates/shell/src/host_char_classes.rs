@@ -2,48 +2,55 @@
 //!
 //! The scanners of the bash, PowerShell and JavaScript grammars ask the C
 //! library whether a character is a space, a letter or a digit (`iswspace`,
-//! `iswalpha`, `iswalnum`, `iswdigit`), and the libraries disagree past
-//! ASCII: glibc's and Apple's C locale class no other character, musl's and
-//! Microsoft's class Unicode's, each by its own table, and Microsoft's
-//! `wint_t` is 16 bits, so a character past U+FFFF is read as the one its low
-//! 16 bits name (U+13000 as U+3000, a space). The same line could then be
-//! read one way on one host and another way on the next.
+//! `iswalpha`, `iswalnum`, `iswdigit`). The libraries disagree past ASCII:
+//! - glibc's and Apple's C locale class no other character;
+//! - musl's and Microsoft's class Unicode's, each by its own table;
+//! - Microsoft's `wint_t` is 16 bits. So a character past U+FFFF is read as
+//!   the one its low 16 bits name (U+13000 as U+3000, a space).
+//!
+//! The same line could then be read one way on one host and another way on
+//! the next.
 //!
 //! So the guard hands no grammar such a character, and its answer is the same
 //! on every host. ASCII is classed alike by every library, but for the
-//! controls U+001C to U+001F, which a library may class as white space: a text
-//! that holds one where a scanner may ask is `unknown` as well.
+//! controls U+001C to U+001F, which a library may class as white space. A
+//! text that holds one where a scanner may ask is `unknown` as well.
 //!
-//! - A POSIX text is handed to the grammar with every character past ASCII
-//!   written as `_` (a name's character to every scanner and a space or
-//!   a letter to none), once for each byte it has, so every range of the
-//!   tree is a range of the text as written and the walk reads the words
-//!   from it. The grammar's own lexer reads such a character as part of a
-//!   word, as it is read here, so the tree is the one it makes of the text.
-//!   Where a name's end is read (right after the letters, digits and `_` of
-//!   a `$NAME`, where a shell ends the name at a character past ASCII) it
-//!   is written as one that is no name's character, of the same length (see
-//!   [`posix_stand_in`]). A text that holds a space or a blank
-//!   some library reads as one where a scanner may ask about it (outside
-//!   quotes and comments, inside a substitution, an expansion or the text of
-//!   a here-document where it starts a line, and in double quotes right after
-//!   a bare `$`), or a character past ASCII in the name of an assignment
-//!   (zsh reads it as one where bash runs a command), is `unknown` as well.
-//!   A text whose here-document has a delimiter with a character past ASCII
-//!   in it is `unreadable`: two delimiters of a length would be one word to
-//!   the grammar. The line is still read, with a blank written as a space
-//!   (see [`posix_stand_in_spaced`]), so what it does beside the
-//!   here-document is found with that finding, never alone. A letter, a name
-//!   of a file, a word of another script or an emoji is no such thing, and the
-//!   line gets the answer of its ASCII twin (see [`posix_varies`] and
-//!   [`blank`]).
-//! - A PowerShell text is written with the spaces that are not ASCII ones as
-//!   ASCII ones before the grammar sees it (`powershell::spelling`), and its
-//!   scanner asks only whether a character is a space, so only a character
-//!   past U+FFFF whose low 16 bits Microsoft's table classes as one counts:
-//!   it is handed to the grammar as U+20041, which no library classes as a
-//!   space, the length of the other, and read as PowerShell reads it, a
-//!   letter (see [`powershell_stand_in`]).
+//! A POSIX text is handed to the grammar with every character past ASCII
+//! written as `_`, once for each byte it has. That is a name's character to
+//! every scanner, and a space or a letter to none. So every range of the
+//! tree is a range of the text as written, and the walk reads the words
+//! from it. The grammar's own lexer reads such a character as part of a
+//! word, as it is read here. So the tree is the one it makes of the text.
+//!
+//! Where a name's end is read, the character is written as one that is no
+//! name's character, of the same length (see [`posix_stand_in`]). That is
+//! right after the letters, digits and `_` of a `$NAME`, where a shell ends
+//! the name at a character past ASCII.
+//!
+//! A POSIX text is `unknown` as well when it holds either of these:
+//! - a space, or a blank some library reads as one, where a scanner may ask
+//!   about it. That is outside quotes and comments; inside a substitution,
+//!   an expansion, or the text of a here-document where it starts a line;
+//!   and in double quotes right after a bare `$`.
+//! - a character past ASCII in the name of an assignment. zsh reads it as
+//!   one where bash runs a command.
+//!
+//! A text whose here-document has a delimiter with a character past ASCII in
+//! it is `unreadable`. Two delimiters of a length would be one word to the
+//! grammar. The line is still read, with a blank written as a space (see
+//! [`posix_stand_in_spaced`]). So what it does beside the here-document is
+//! found with that finding, never alone. A letter, a name of a file, a word
+//! of another script or an emoji is no such thing. The line gets the answer
+//! of its ASCII twin (see [`posix_varies`] and [`blank`]).
+//!
+//! A PowerShell text is written with the spaces that are not ASCII ones as
+//! ASCII ones before the grammar sees it (`powershell::spelling`). Its
+//! scanner asks only whether a character is a space. So only a character
+//! past U+FFFF whose low 16 bits Microsoft's table classes as one counts. It
+//! is handed to the grammar as U+20041, which no library classes as a space,
+//! of the same length. It is read as PowerShell reads it, a letter (see
+//! [`powershell_stand_in`]).
 //!
 //! cmd's and Python's grammars ask the library nothing; JavaScript's and
 //! Ruby's are read by the code reader (`milo-guards-code`).
@@ -58,23 +65,29 @@ pub(crate) use self::varies::{posix_varies, Varies};
 /// not read whole.
 pub(crate) const VARIES: &str = "holds a character that some systems read as a space or a letter";
 
-/// `text` as the bash grammar is handed it: each character past ASCII
-/// written as `_` once for each byte it has, but where a name ends (right
-/// after the letters, digits and `_` that follow a `$`, where a shell reads a
-/// character past ASCII as the end of the name, not a part of it) as a
-/// character that is no name's, of the length it has: `.` (an ASCII control
-/// U+001C to U+001F, see [`blank`]), `\u{a1}`, `\u{2020}` or `\u{1f600}`. No
-/// library reads any of them as a space, a letter or a digit (not by the 16
-/// low bits of the last either: U+F600 is private use).
+/// `text` as the bash grammar is handed it.
+///
+/// Each character past ASCII is written as `_` once for each byte it has.
+/// Where a name ends, it is written as a character that is no name's, of
+/// the length it has. A name ends right after the letters, digits and `_`
+/// that follow a `$`. There a shell reads a character past ASCII as the end
+/// of the name, not a part of it.
+///
+/// The characters that are no name's are `.` (for an ASCII control U+001C
+/// to U+001F, see [`blank`]), `\u{a1}`, `\u{2020}` and `\u{1f600}`. No
+/// library reads any of them as a space, a letter or a digit. Nor does one
+/// by the 16 low bits of the last: U+F600 is private use.
 pub(crate) fn posix_stand_in(text: &str) -> Cow<'_, str> {
     stand_in(text, false)
 }
 
-/// `text` as [`posix_stand_in`] writes it, but for a blank, which is written
-/// as an ASCII space once for each byte it has: the reading of a text whose
-/// here-document's delimiter holds a character past ASCII ([`Varies::Unreadable`]),
-/// where a library that reads a blank as a space ends the delimiter at it, so
-/// the lines after the document are read as code, the cautious reading.
+/// `text` as [`posix_stand_in`] writes it, but with each blank as ASCII spaces.
+///
+/// A blank is written as an ASCII space once for each byte it has. This is
+/// the reading of a text whose here-document's delimiter holds a character
+/// past ASCII ([`Varies::Unreadable`]). A library that reads a blank as a
+/// space ends the delimiter at it. So the lines after the document are read
+/// as code, the cautious reading.
 pub(crate) fn posix_stand_in_spaced(text: &str) -> Cow<'_, str> {
     stand_in(text, true)
 }
@@ -113,10 +126,12 @@ fn stand_in(text: &str, spaced: bool) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// A PowerShell text as the grammar is handed it: each character past
-/// U+FFFF whose low 16 bits Microsoft's table classes as a space (U+13000,
-/// whose low bits are U+3000) written as one no library classes as a space,
-/// U+20041, of the same length.
+/// A PowerShell text as the grammar is handed it.
+///
+/// Some characters past U+FFFF have low 16 bits that Microsoft's table
+/// classes as a space, such as U+13000, whose low bits are U+3000. Each is
+/// written as U+20041, which no library classes as a space, of the same
+/// length.
 pub(crate) fn powershell_stand_in(text: &str) -> Cow<'_, str> {
     let varies = |c: char| {
         let code = u32::from(c);
@@ -150,17 +165,22 @@ pub(crate) fn holds_control_blank(text: &str) -> bool {
     text.bytes().any(|byte| matches!(byte, 0x1c..=0x1f))
 }
 
-/// A character that some C library reads as a space or a blank: Unicode's
-/// white space past ASCII (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
-/// U+2029, U+202F, U+205F, U+3000) and U+180E, U+200B to U+200D, U+2060 and
-/// U+FEFF, the ASCII controls U+001C to U+001F, and a character past U+FFFF
-/// whose low 16 bits are one or an ASCII white space (U+10009 to U+1000D,
-/// U+1001C to U+1001F and U+10020 are; Microsoft's library reads it so).
-/// Unicode's properties are the same on every host; the libraries' tables are
-/// not, so this is a fixed one that holds all of them. The other ASCII
-/// characters are classed alike by every library, but not U+001C to U+001F:
-/// Microsoft's table, which classes U+1001C to U+1001F as white space, may
-/// class these so (Python's `isspace` does), and glibc's does not, so the
+/// A character that some C library reads as a space or a blank.
+///
+/// These are:
+/// - Unicode's white space past ASCII: U+0085, U+00A0, U+1680, U+2000 to
+///   U+200A, U+2028, U+2029, U+202F, U+205F, U+3000;
+/// - U+180E, U+200B to U+200D, U+2060 and U+FEFF;
+/// - the ASCII controls U+001C to U+001F;
+/// - a character past U+FFFF whose low 16 bits are one of these or an ASCII
+///   white space. U+10009 to U+1000D, U+1001C to U+1001F and U+10020 are;
+///   Microsoft's library reads them so.
+///
+/// Unicode's properties are the same on every host. The libraries' tables
+/// are not, so this is a fixed one that holds all of them. The other ASCII
+/// characters are classed alike by every library, but not U+001C to U+001F.
+/// Microsoft's table classes U+1001C to U+1001F as white space, so it may
+/// class these so too (Python's `isspace` does). Glibc's does not. So the
 /// same line could be read one way on one host and another way on the next.
 fn blank(c: char) -> bool {
     let low = |c: char| {

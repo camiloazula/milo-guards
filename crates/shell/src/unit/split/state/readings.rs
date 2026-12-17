@@ -11,15 +11,19 @@ pub(crate) struct Readings {
     /// words the shell makes of its brace lists, besides the one as the line
     /// writes it.
     pub(crate) spelled: bool,
-    /// Whether the units being added are the reading of a command with the
-    /// values the line gives the variables it expands in place of them,
-    /// besides the one as the line writes it (and a spelled one too): what
-    /// changes the line or a variable is not read twice, and says nothing.
+    /// Whether the units being added are a reading of a command with values.
+    ///
+    /// In that reading, the values the line gives the variables stand in
+    /// place of them. It is besides the reading as the line writes it, and a
+    /// spelled one too. What changes the line or a variable is not read
+    /// twice, and says nothing.
     pub(crate) valued: bool,
-    /// Whether the other folder the line may be in, since the last `cd` it
-    /// made, is only the one the command as written leads to: a reading with
-    /// a value of a `cd` that has no other reason to leave the line where it
-    /// was.
+    /// Whether the line's other folder comes only from the command as written.
+    ///
+    /// The other folder is the one the line may be in since its last `cd`.
+    /// It counts when only the command as written leads to it. Then a
+    /// reading with a value of a `cd` has no other reason to leave the line
+    /// where it was.
     pub(in crate::unit) valued_other: bool,
     /// The units the line may be in another folder for, only because of that
     /// (see [`Readings::valued_other`]), by their place in `units`: a finding

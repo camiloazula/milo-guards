@@ -15,10 +15,12 @@ use crate::source_text;
 use crate::unit::{self, Arg, OpensFrom, Stage, Unit, Written};
 use crate::{Rule, Shell};
 
-/// The words after the file of a redirect on a statement (`rm 2>/dev/null
-/// -rf ~`, `command >out rm -rf ~`): the grammar reads every word after the
-/// operator as one more file, and the shell only the first, so the rest are
-/// arguments of the command the redirect is on, after the ones before it.
+/// The words after the file of a redirect on a statement.
+///
+/// Examples are `rm 2>/dev/null -rf ~` and `command >out rm -rf ~`. The
+/// grammar reads every word after the operator as one more file. The shell
+/// reads only the first. So the rest are arguments of the command the
+/// redirect is on, after the ones before it.
 pub(super) struct Lost {
     /// The node id of that command: the statement's body, or the last
     /// command of the list, pipeline or negation it is.
@@ -43,13 +45,16 @@ pub(super) struct Redirected {
 }
 
 impl Walker<'_> {
-    /// What redirects the input of the command at `node`: a here-document or
-    /// here-string gives its text, and any other redirect of the input (a
-    /// file, a second one) an unknown, since which one the program reads is
-    /// not worth working out. The byte where the redirects start comes too.
-    /// `None` when the input is not redirected, or the command is part of a
-    /// pipeline, where the tree does not say which command a here-document
-    /// is for.
+    /// What redirects the input of the command at `node`.
+    ///
+    /// A here-document or here-string gives its text. Any other redirect of
+    /// the input, such as a file or a second one, gives an unknown. Which one
+    /// the program reads is not worth working out. The byte where the
+    /// redirects start comes too.
+    ///
+    /// `None` when the input is not redirected. `None` too when the command
+    /// is part of a pipeline, where the tree does not say which command a
+    /// here-document is for.
     pub(super) fn input(&self, node: Node<'_>) -> Option<(Arg, usize)> {
         // A here-string is a redirect of the command itself; the others are
         // the redirected statement's, whose body the command is.
@@ -76,8 +81,10 @@ impl Walker<'_> {
     }
 
     /// What the redirects of a redirected statement are for its body, when
-    /// the body is a command; asking the tree for a node's parent walks it
-    /// from the top, which a long line would pay for at each command.
+    /// the body is a command.
+    ///
+    /// Asking the tree for a node's parent walks it from the top. A long
+    /// line would pay for that at each command.
     pub(super) fn redirects(&self, statement: Node<'_>) -> Option<Redirected> {
         let body = statement
             .child_by_field_name("body")
@@ -97,10 +104,12 @@ impl Walker<'_> {
         })
     }
 
-    /// The `NAME` of `word`, an argument, when it is a `{NAME}` (one word to
-    /// the grammar, or a concatenation) stuck to the redirect operator after
-    /// it (`exec {fd}>out`, `exec {fd}>&-`): bash opens a descriptor and puts
-    /// its number in `NAME`.
+    /// The `NAME` of `word`, an argument, when it is a `{NAME}` before a
+    /// redirect.
+    ///
+    /// The `{NAME}` is one word to the grammar, or a concatenation. It is
+    /// stuck to the redirect operator after it (`exec {fd}>out`,
+    /// `exec {fd}>&-`). Bash opens a descriptor and puts its number in `NAME`.
     pub(super) fn names_descriptor(&self, word: Node<'_>) -> Option<String> {
         let text = unit::text(&word, self.source);
         text.strip_prefix('{')
@@ -117,10 +126,11 @@ impl Walker<'_> {
             .map(str::to_string)
     }
 
-    /// The words the grammar took for more files of the redirects of
-    /// `statement` (see [`Lost`]), with the command they are arguments of.
-    /// `None` when there are none, or when the statement's body is a group,
-    /// a loop, a branch or a subshell, which takes no arguments: the
+    /// The words the grammar took for more files of the redirects of `statement`.
+    ///
+    /// See [`Lost`]. With them comes the command they are arguments of.
+    /// `None` when there are none. `None` too when the statement's body is a
+    /// group, a loop, a branch or a subshell, which takes no arguments. The
     /// redirects are then unreadable (see the `file_redirect` arm of
     /// [`Self::node`]).
     pub(super) fn lost_words(&self, statement: Node<'_>) -> Option<Lost> {
@@ -301,13 +311,16 @@ impl Walker<'_> {
         self.split.redirections.open_from(outer);
     }
 
-    /// The backtick substitutions in the body of an unquoted here-document,
-    /// which the shell runs as it does a `$(…)` and the grammar does not read:
-    /// each is read as a script of its own. What cannot be read is
-    /// `Unreadable`: a backtick that never closes, one in a part the grammar
-    /// read itself (`${x:-`…`}`), and one in a here-document that sits in a
-    /// backtick substitution, where the outer one takes a backslash off first
-    /// and the body is not what it looks like.
+    /// Read the backtick substitutions in the body of an unquoted here-document.
+    ///
+    /// The shell runs them as it does a `$(…)`, and the grammar does not read
+    /// them. Each is read as a script of its own. What cannot be read is
+    /// `Unreadable`:
+    /// - a backtick that never closes;
+    /// - one in a part the grammar read itself (`${x:-`…`}`);
+    /// - one in a here-document that sits in a backtick substitution. The
+    ///   outer one takes a backslash off first, so the body is not what it
+    ///   looks like.
     pub(super) fn heredoc_backticks(&mut self, redirect: Node<'_>) {
         let mut cursor = redirect.walk();
         let parts: Vec<Node<'_>> = redirect.children(&mut cursor).collect();
@@ -379,10 +392,12 @@ impl Walker<'_> {
         }
     }
 
-    /// A here-document's redirect. The grammar holds the redirects written
-    /// after its start (`<<EOF < f`) inside it: when `from` says where the
-    /// statement it belongs to opens its redirects from, they are placed like
-    /// any redirect of that statement.
+    /// A here-document's redirect.
+    ///
+    /// The grammar holds the redirects written after its start (`<<EOF < f`)
+    /// inside it. The value `from` may say where the statement it belongs to
+    /// opens its redirects from. Then they are placed like any redirect of
+    /// that statement.
     pub(super) fn walk_heredoc(
         &mut self,
         node: Node<'_>,
@@ -429,10 +444,11 @@ impl Walker<'_> {
         }
     }
 
-    /// The number of the descriptor a redirect is written on (`3` in `3<
-    /// file`), or the one its operator copies or closes when it writes none
-    /// (`<&4` is the input's, `>&4` the output's); `None` when it names
-    /// none, or a name (`{fd}`).
+    /// The number of the descriptor a redirect is written on (`3` in `3< file`).
+    ///
+    /// When it writes none, it is the one its operator copies or closes:
+    /// `<&4` is the input's, `>&4` the output's. `None` when it names none, or
+    /// a name (`{fd}`).
     fn descriptor(&self, redirect: Node<'_>) -> Option<u64> {
         let Some(descriptor) = redirect.child_by_field_name("descriptor") else {
             // The number the grammar left to the word before it (see
@@ -459,10 +475,11 @@ impl Walker<'_> {
         )
     }
 
-    /// The number written right against `redirect`, with a blank or nothing
-    /// before it, when the grammar did not read it as the redirect's
-    /// descriptor (it took it for a word of the redirect before, or of the
-    /// command): `0` in `bash 3< x.sh 0<&3`, which the shell reads as its
+    /// The number written right against `redirect` that the grammar did not read.
+    ///
+    /// It has a blank or nothing before it. The grammar took it for a word of
+    /// the redirect before, or of the command, not the redirect's descriptor.
+    /// An example is `0` in `bash 3< x.sh 0<&3`, which the shell reads as its
     /// descriptor.
     fn adjacent_descriptor(&self, redirect: Node<'_>) -> Option<u64> {
         let before = self.source.get(..redirect.start_byte())?;
@@ -474,9 +491,10 @@ impl Walker<'_> {
             .flatten()
     }
 
-    /// Whether `node` is a redirect that opens a descriptor on no file the
-    /// line names: a here-string or a here-document, and a copy or a close
-    /// of another descriptor (`3<&4`, `3<&-`), which the shell applies to the
+    /// Whether `node` is a redirect that opens a descriptor on no file the line names.
+    ///
+    /// That is a here-string or a here-document. It is also a copy or a close
+    /// of another descriptor (`3<&4`, `3<&-`). The shell applies these to the
     /// descriptor as it does a file, in the order the redirects are written.
     pub(super) fn opens_no_file(&self, node: Node<'_>) -> bool {
         match node.kind() {
@@ -550,9 +568,9 @@ impl Walker<'_> {
                 let body = kind(node_kinds::HEREDOC_BODY);
                 let opened = kind(node_kinds::HEREDOC_START).map(|start| start.end_position().row);
                 // A first line that starts with a backslash is read as
-                // arguments of the redirect, not as the start of the body;
-                // the body is what is on the lines after the one that
-                // opens it.
+                // arguments of the redirect, not as the start of the body.
+                // The body is what is on the lines after the one that opens
+                // it.
                 let mut arguments = node.walk();
                 let lost: Vec<Node<'_>> = node
                     .children_by_field_name("argument", &mut arguments)
@@ -652,11 +670,11 @@ impl Walker<'_> {
         target: Arg,
         file: Option<usize>,
     ) {
-        // `effect` judges where a read comes from: bash opens
+        // `effect` judges where a read comes from. Bash opens
         // `/dev/tcp/HOST/PORT` itself, so a read from it is a connection.
-        // zsh with `extendedglob` on opens what its reading of the word
-        // matches; bash, the word as written: both are judged. A quoted `~`
-        // is judged both ways too (see `literal_tilde`).
+        // Zsh with `extendedglob` on opens what its reading of the word
+        // matches, and bash opens the word as written. Both are judged. A
+        // quoted `~` is judged both ways too (see `literal_tilde`).
         let reading = self
             .zsh_reading(destination)
             .or_else(|| literal_tilde(&target, destination, self.source).map(|arg| vec![arg]))

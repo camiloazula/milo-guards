@@ -271,14 +271,19 @@ impl Walk<'_> {
     }
 }
 
-/// How many bytes of the start of `body`, a here-document's body that is
-/// counted as code, the grammar reads as code: the lines it starts with while
-/// they start with a backslash (after any blank ones), which is all of `body`
-/// when it cannot be told that the code stops there. A line that may go on
-/// onto the next (an odd run of backslashes, or a `|`, `&&` or `||`, at its
-/// end), start a quote, a substitution, a group or a here-document of its own
-/// (`"`, `'`, a backquote, `(`, `<<`) holds code the lines after it may be
-/// part of, so the whole body is code.
+/// How many bytes of the start of `body` the grammar reads as code.
+///
+/// The `body` is a here-document's body that is counted as code. The code
+/// is the lines it starts with while they start with a backslash, after any
+/// blank ones. That is all of `body` when it cannot be told that the code
+/// stops there. The whole body is code when a line may do one of these:
+///
+/// - go on onto the next (an odd run of backslashes, or a `|`, `&&` or
+///   `||`, at its end);
+/// - start a quote, a substitution, a group or a here-document of its own
+///   (`"`, `'`, a backquote, `(`, `<<`).
+///
+/// Such a line holds code the lines after it may be part of.
 pub(super) fn code_lines(body: &[u8]) -> usize {
     let blank = |byte: &u8| matches!(byte, b' ' | b'\t' | b'\r' | 0x0b | 0x0c);
     let mut end = 0;
@@ -351,15 +356,19 @@ struct Close {
 
 impl Heredoc {
     /// Where the body that starts at `from` ends; `None` when no line closes
-    /// it. The grammar's scanner skips the whitespace at the start of every
-    /// line (`while (iswspace(lexer->lookahead))`: a space, a tab, a vertical
-    /// tab, a form feed, a `\r`), for every here-document and not only for
-    /// `<<-`, and ends the body at the first line that then starts with the
-    /// delimiter, whatever follows it on the line; it reads what follows as
-    /// code. The shell ends a body only at a line that is the delimiter (after
-    /// the tabs `<<-` takes off). So the first line that starts with it, after
-    /// that whitespace, closes the body here; it is exact only when the shell
-    /// would end the body there too, and any other is counted as code.
+    /// it.
+    ///
+    /// The grammar's scanner skips the whitespace at the start of every line
+    /// (`while (iswspace(lexer->lookahead))`). That is a space, a tab, a
+    /// vertical tab, a form feed or a `\r`. It does so for every
+    /// here-document, and not only for `<<-`. It ends the body at the first
+    /// line that then starts with the delimiter, whatever follows it on the
+    /// line. It reads what follows as code.
+    ///
+    /// The shell ends a body only at a line that is the delimiter, after the
+    /// tabs `<<-` takes off. So the first line that starts with it, after
+    /// that whitespace, closes the body here. It is exact only when the
+    /// shell would end the body there too. Any other is counted as code.
     fn body_end(&self, bytes: &[u8], from: usize) -> Option<Close> {
         let mut start = from;
         while start < bytes.len() {
@@ -388,17 +397,19 @@ impl Heredoc {
         None
     }
 
-    /// Whether `body` (up to the line that closes it, see
-    /// [`body_end`](Self::body_end)) is a literal to the shell: the delimiter
-    /// was quoted, or is a plain name (not the operand of a shift in
-    /// arithmetic) and the body expands nothing that runs and joins no
-    /// lines.
+    /// Whether `body` is a literal to the shell.
+    ///
+    /// The body runs up to the line that closes it (see
+    /// [`body_end`](Self::body_end)). It is a literal when the delimiter was
+    /// quoted. It is one too when the delimiter is a plain name (not the
+    /// operand of a shift in arithmetic), and the body expands nothing that
+    /// runs and joins no lines.
     ///
     /// A body that starts with a backslash is not counted as one, whatever
-    /// the shell does with it: the bash grammar reads the lines a body starts
-    /// with as code while they start with a backslash (after any blank
-    /// ones), a whole command line each, quotes and substitutions that span
-    /// lines included, and takes memory and time that grow with the square of
+    /// the shell does with it. The bash grammar reads the lines a body starts
+    /// with as code while they start with a backslash, after any blank ones.
+    /// It reads a whole command line each, quotes and substitutions that span
+    /// lines included. It takes memory and time that grow with the square of
     /// a pipeline in them that ends in an error. The first line that starts
     /// with anything else, and a later line that starts with a backslash,
     /// are body.

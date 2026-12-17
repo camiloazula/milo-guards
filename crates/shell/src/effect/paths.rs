@@ -13,15 +13,16 @@ use crate::Shell;
 
 /// One place a line that only reads reads, and how it is read.
 ///
-/// The [`path`](Self::path) is absolute, as the system opens it, every `..`
-/// kept where the line wrote it: it is the place to look at on the disk
-/// (resolve it part by part, a `..` climbing from where the link before it
-/// led), and [`how`](Self::how) says what else the program reaches from it.
+/// The [`path`](Self::path) is absolute, as the system opens it, with every
+/// `..` kept where the line wrote it. It is the place to look at on the
+/// disk. Resolve it part by part, a `..` climbing from where the link before
+/// it led. The field [`how`](Self::how) says what else the program reaches
+/// from it.
 ///
-/// Two are the same, and are ordered, by the path as the system it is spelled
-/// for reads it, part by part (a Windows path split at `\` and `/`, any other
-/// at `/` alone), then by how: the same on every host, whatever the host's
-/// own `Path` rules are.
+/// Two are compared and ordered by the path first, then by how. The path is
+/// read part by part, as the system it is spelled for reads it. A Windows
+/// path is split at `\` and `/`, any other at `/` alone. So the order is the
+/// same on every host, whatever the host's own `Path` rules are.
 #[derive(Debug, Clone)]
 pub struct ReadPath {
     /// The place: one exact path, the fixed folder a pattern expands in, or
@@ -58,12 +59,17 @@ impl Hash for ReadPath {
     }
 }
 
-/// An absolute path as core renders it, compared, ordered and hashed by its
-/// parts as the system it is spelled for splits it, not by the rules of the
-/// host the guard runs on: a Windows path (a drive, `C:\x`, or a share,
-/// `\\server\share`) at both `\` and `/`, any other at `/` alone, where
-/// a `\` is a letter of a name (`a\b` is one name). Empty parts and `.` are
-/// no parts, as `Path` reads them.
+/// An absolute path as core renders it, compared by its parts.
+///
+/// It is compared, ordered and hashed by its parts as the system it is
+/// spelled for splits it, not by the rules of the host the guard runs on.
+///
+/// - A Windows path (a drive, `C:\x`, or a share, `\\server\share`) is
+///   split at both `\` and `/`.
+/// - Any other is split at `/` alone, and a `\` is a letter of a name
+///   (`a\b` is one name).
+///
+/// Empty parts and `.` are no parts, as `Path` reads them.
 #[derive(Debug, Clone)]
 struct Spelled(PathBuf);
 
@@ -136,29 +142,40 @@ pub enum How {
     /// `cd`): canonicalize it, which follows each link before the `..` after
     /// it.
     Exact,
-    /// A pattern the shell expands. The [`path`](ReadPath::path) is the fixed
-    /// folder the pattern expands in, and this is the rest of the pattern, as
-    /// written, below it: the whole pattern is the folder, a separator and
-    /// this (`src/*/x.rs` is `src` and `*/x.rs`; `*.rs` is the working
-    /// directory and `*.rs`; `.a*/x` is the working directory and `.a*/x`, the
-    /// leading dot kept). The caller expands the pattern on disk the way
-    /// the shell does (a wildcard may match a leading dot: match it, to be
-    /// safe), and canonicalizes the folder and every match. A link the
-    /// expansion crosses (`src/a -> ~`) shows in a match.
+    /// A pattern the shell expands.
+    ///
+    /// The [`path`](ReadPath::path) is the fixed folder the pattern expands
+    /// in. This is the rest of the pattern, as written, below it. The whole
+    /// pattern is the folder, a separator and this:
+    ///
+    /// - `src/*/x.rs` is `src` and `*/x.rs`;
+    /// - `*.rs` is the working directory and `*.rs`;
+    /// - `.a*/x` is the working directory and `.a*/x`, the leading dot kept.
+    ///
+    /// The caller expands the pattern on disk the way the shell does. A
+    /// wildcard may match a leading dot, so match it, to be safe. The caller
+    /// then canonicalizes the folder and every match. A link the expansion
+    /// crosses (`src/a -> ~`) shows in a match.
     Glob(String),
-    /// A folder the program walks (a recursive search, a listing, the
-    /// repository `git` reads), or hands the names of to a program that opens
-    /// them. The caller canonicalizes the root. `follows_links` says the
-    /// program opens what it finds through symbolic links (`grep -R`,
-    /// `grep -rS`, `rg -L`, `find -L`, `find -exec cat`, `ls -RL`, `du -L`,
-    /// `ls | xargs cat`, `diff -r`, any walk the guard does not know for sure to
-    /// stay out of links, any flag a walker's own list does not name): then a
-    /// link anywhere below the root can lead out of the workspace, which only
-    /// walking the folder on disk would show. A caller may simply treat a
-    /// walk that follows links as reading beyond the workspace. When it is
-    /// `false` the program does not cross links it meets below the root
-    /// (`grep -r`, `rg`, `find`, `ls -R`, `du`, `git`, given only flags known not
-    /// to follow them), and canonicalizing the root is the whole check.
+    /// A folder the program walks, or hands the names of to a program that
+    /// opens them.
+    ///
+    /// A walk is a recursive search, a listing, or the repository `git`
+    /// reads. The caller canonicalizes the root.
+    ///
+    /// The field `follows_links` says the program opens what it finds
+    /// through symbolic links. Examples are `grep -R`, `grep -rS`, `rg -L`,
+    /// `find -L`, `find -exec cat`, `ls -RL`, `du -L`, `ls | xargs cat` and
+    /// `diff -r`. So is any walk the guard does not know for sure to stay
+    /// out of links, and any flag a walker's own list does not name. Then a
+    /// link anywhere below the root can lead out of the workspace. Only
+    /// walking the folder on disk would show that. A caller may simply treat
+    /// a walk that follows links as reading beyond the workspace.
+    ///
+    /// When it is `false` the program does not cross links it meets below
+    /// the root. Examples are `grep -r`, `rg`, `find`, `ls -R`, `du` and
+    /// `git`, given only flags known not to follow them. Then canonicalizing
+    /// the root is the whole check.
     Tree {
         /// Whether the program opens what it finds through links.
         follows_links: bool,

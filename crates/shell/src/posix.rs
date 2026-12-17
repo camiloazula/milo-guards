@@ -170,9 +170,11 @@ struct Walker<'a> {
     /// The units of the command walked last (not what its arguments run):
     /// read right after a statement's body, it is the body's last command.
     last_command: Range<usize>,
-    /// The lists a redirect on a statement is opened before the last command
-    /// of (the node ids of the lists along the last command of its body):
-    /// the walk notes where the line is just before that last command.
+    /// The lists whose last command a redirect on a statement is opened
+    /// before.
+    ///
+    /// They are the node ids of the lists along the last command of its body.
+    /// The walk notes where the line is just before that last command.
     tail_of: Vec<usize>,
     /// Where the line is, and how many `cd`s were read, just before the last
     /// command of the list in `tail_of` that was walked last.
@@ -202,9 +204,12 @@ struct Walker<'a> {
     /// outermost list, pipeline, negation or redirected statement: where a
     /// short zsh `repeat` in it ends (see [`unit::Split::end_repeats`]).
     chain: Option<usize>,
-    /// The chains a node that holds statements of its own (a group, a
-    /// loop, a substitution, a word) set aside while the walk reads it, by
-    /// that node's id: what it holds is in no chain of the line's.
+    /// The chains set aside while the walk reads a node with statements of
+    /// its own.
+    ///
+    /// Such a node is a group, a loop, a substitution or a word. The chains
+    /// are kept by that node's id. What it holds is in no chain of the
+    /// line's.
     contexts: Vec<(usize, Option<usize>)>,
     /// Whether a zsh `repeat N` with nothing after its count was read last:
     /// the next statement is its body (see [`Walker::repeat_body`]).
@@ -228,9 +233,11 @@ struct Walker<'a> {
     counters: std::cell::OnceCell<[bool; values::COUNTERS.len()]>,
 }
 
-/// The state just before the last command of a list: a redirect on a list
-/// that ends in a group, a loop, a branch or a subshell is opened by the
-/// shell after the commands before it ran, so from where they left the line.
+/// The state just before the last command of a list.
+///
+/// A redirect on a list that ends in a group, a loop, a branch or a
+/// subshell is opened by the shell after the commands before it ran. So it
+/// opens from where they left the line.
 struct Tail {
     here: OpensFrom,
     /// Where the line is then, for a last command that does not move it.
@@ -240,11 +247,12 @@ struct Tail {
     first: usize,
 }
 
-/// Whether a comment of the tree of `text` starts right after `\` and a blank
-/// (a space, tab, vertical tab or form feed) whose backslash is not itself
-/// escaped, which never ends a word of the shell: the grammar takes it for
-/// whitespace, and the `#` for a comment, wherever the word is. One pass over
-/// the nodes, whatever they are.
+/// Whether a comment of the tree of `text` starts right after an escaped blank.
+///
+/// The blank is a `\` and a space, tab, vertical tab or form feed, whose
+/// backslash is not itself escaped. It never ends a word of the shell. But
+/// the grammar takes it for whitespace, and the `#` for a comment, wherever
+/// the word is. One pass over the nodes, whatever they are.
 fn comment_after_escaped_blank(root: Node<'_>, text: &str) -> bool {
     let bytes = text.as_bytes();
     let mut cursor = root.walk();
@@ -303,9 +311,10 @@ fn bare_balance(text: &str) -> i64 {
     depth
 }
 
-/// Whether what is between two nodes of a command, which the grammar leaves
-/// out, holds an escaped blank (`\` and a space, tab, vertical tab or form
-/// feed): it drops one from the middle of a word, so that the one word the line
+/// Whether the gap the grammar leaves between two nodes holds an escaped blank.
+///
+/// An escaped blank is `\` and a space, tab, vertical tab or form feed. The
+/// grammar drops one from the middle of a word. So the one word the line
 /// writes is two nodes. A line continuation (`\` and a newline) is no blank.
 fn gap_has_escaped_blank(gap: &str) -> bool {
     gap.as_bytes()
@@ -400,12 +409,14 @@ impl Walker<'_> {
         true
     }
 
-    /// Begin the body of a zsh `repeat N` that stood alone at `node`, the
-    /// statement after it, which zsh reads past the separators (`repeat 3;
-    /// do …; done`, `repeat 3` and a group or a command on the next line):
-    /// a group that starts it is the body, a `do` that starts it opens the
-    /// list up to a `done`, and anything else is the body whole, as zsh's
-    /// `repeat N` and a sublist.
+    /// Begin the body of a zsh `repeat N` that stood alone, at `node`.
+    ///
+    /// `node` is the statement after it, which zsh reads past the separators
+    /// (`repeat 3; do …; done`, `repeat 3` and a group or a command on the
+    /// next line). The body is:
+    /// - a group that starts the statement;
+    /// - the list up to a `done`, when a `do` starts it;
+    /// - anything else whole, as zsh's `repeat N` and a sublist.
     fn repeat_body(&mut self, node: Node<'_>) {
         let mut first = node;
         while CHAINS.contains(&first.kind()) {
@@ -653,10 +664,11 @@ impl Walker<'_> {
         next
     }
 
-    /// A `for` over words written out (no expansion in the list), whose body
-    /// does not set the variable and defines no function: `effect` and the
-    /// rule about reading a key read each body unit and each `<` redirect in
-    /// it with every word in place of the variable.
+    /// Bind a `for` over words written out, with no expansion in the list.
+    ///
+    /// Its body must not set the variable or define a function. `effect` and
+    /// the rule about reading a key read each body unit and each `<` redirect
+    /// in it with every word in place of the variable.
     fn bind_loop(&mut self, node: Node<'_>, start: (usize, usize)) {
         let (Some(variable), Some(body)) = (
             node.child_by_field_name("variable"),
@@ -684,9 +696,11 @@ impl Walker<'_> {
         self.split.bind(name, words, start);
     }
 
-    /// The children of a `for`, as [`Self::children`] walks them; the loop's
-    /// variable is then set from what runs in its words and from the
-    /// variables they name, as `k=$(cat f)` is (`for k in $(cat f)`).
+    /// The children of a `for`, as [`Self::children`] walks them.
+    ///
+    /// The loop's variable is then set from what runs in its words, and from
+    /// the variables they name. So `for k in $(cat f)` sets it as
+    /// `k=$(cat f)` does.
     fn loop_children(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let first = self.split.output.units.len();
         let mut cursor = node.walk();

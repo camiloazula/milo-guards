@@ -61,11 +61,13 @@ impl Walker<'_> {
     }
 
     /// `export "NODE_OPTIONS=x"` (a quoted assignment is a string), and
-    /// `export NODE_OPTIONS` of a value the line set another way: what node
-    /// gets then is not read. `export "TF_CLI_ARGS=x"` is noted too, and so
-    /// is `export TF_CLI_ARGS` (also `declare -x`) of a name the line gave
-    /// no value it reads: `read`, `mapfile` or `printf -v` may have set it,
-    /// so what terraform gets is only known when it runs. The same for
+    /// `export NODE_OPTIONS` of a value the line set another way. What node
+    /// gets then is not read.
+    ///
+    /// `export "TF_CLI_ARGS=x"` is noted too. So is `export TF_CLI_ARGS`
+    /// (also `declare -x`) of a name the line gave no value it reads. Then
+    /// `read`, `mapfile` or `printf -v` may have set it, so what terraform
+    /// gets is only known when it runs. The same holds for
     /// `npm_config_call`, the command `npx` runs.
     pub(super) fn exported_options(&mut self, node: Node<'_>) {
         let word = self.arg(node);
@@ -74,8 +76,11 @@ impl Walker<'_> {
     }
 
     /// Note the value `value` of the variable `name` that `export` or the
-    /// like gives, written `source`; whether it is one of the variables the
-    /// guard reads whole, and nothing else is to be read of the word.
+    /// like gives.
+    ///
+    /// The value is written `source`. The answer is whether it is one of the
+    /// variables the guard reads whole. Then nothing else is to be read of
+    /// the word.
     fn exported_value(&mut self, name: &str, appends: bool, value: Arg, source: &str) -> bool {
         if unit::read_as_arguments(name) {
             // A value of a variable Ruby reads, written with the folder
@@ -270,18 +275,23 @@ impl Walker<'_> {
         }
     }
 
-    /// `setenv NAME VALUE` in csh and tcsh, and fish's `set`, in the commands
-    /// those shells are given: the variable is exported as `export NAME=VALUE`
-    /// exports it, with the same rules and notes. A fish `set` that gives a
-    /// variable a value is one whether or not it says `--export` (`-x`): it
-    /// keeps the export status of a variable the shell inherited, which the
-    /// guard cannot see, as `NAME=value; cmd` does in bash. Only `-u`
-    /// (`--unexport`) and the forms that erase, query, name, show or list
-    /// set nothing. An append or a prepend (`-a`, `-p`) is the append of
-    /// `NAME+=VALUE`. A name only known when it runs may be any variable, and
-    /// a value of more than one word is only known when it runs. In csh and
-    /// tcsh a `set` of one of the four variables they tie to the environment
-    /// is the `setenv` of its twin ([`Self::tied_set`]).
+    /// `setenv NAME VALUE` in csh and tcsh, and fish's `set`.
+    ///
+    /// They are read in the commands those shells are given. The variable is
+    /// exported as `export NAME=VALUE` exports it, with the same rules and
+    /// notes.
+    ///
+    /// A fish `set` that gives a variable a value is one whether or not it
+    /// says `--export` (`-x`). It keeps the export status of a variable the
+    /// shell inherited, which the guard cannot see. That is what
+    /// `NAME=value; cmd` does in bash. Only `-u` (`--unexport`) and the forms
+    /// that erase, query, name, show or list set nothing. An append or a
+    /// prepend (`-a`, `-p`) is the append of `NAME+=VALUE`.
+    ///
+    /// A name only known when it runs may be any variable. A value of more
+    /// than one word is only known when it runs. In csh and tcsh a `set` of
+    /// one of the four variables they tie to the environment is the `setenv`
+    /// of its twin ([`Self::tied_set`]).
     pub(super) fn foreign_export(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some(dialect) = self.split.reading_shell.family else {
             return;
@@ -361,13 +371,14 @@ impl Walker<'_> {
         self.exported_pair(name, &args[at + 1..], appends);
     }
 
-    /// `set NAME=VALUE`, `set NAME = VALUE` and several of them in one `set`,
-    /// in csh and tcsh: `home`, `path`, `term` and `user` are tied to the
-    /// environment variables `HOME`, `PATH`, `TERM` and `USER`, which the
-    /// programs after it read, so each is the `setenv` of its twin. Any other
-    /// `set` sets a variable of the shell only, and a name only known when
-    /// it runs may be one of the four. A list of words (`set path=(a $path)`)
-    /// is not read by the grammar, and so is unreadable.
+    /// `set NAME=VALUE`, `set NAME = VALUE` and several of them in one `set`, in csh and tcsh.
+    ///
+    /// `home`, `path`, `term` and `user` are tied to the environment
+    /// variables `HOME`, `PATH`, `TERM` and `USER`, which the programs after
+    /// it read. So each is the `setenv` of its twin. Any other `set` sets a
+    /// variable of the shell only. A name only known when it runs may be one
+    /// of the four. A list of words (`set path=(a $path)`) is not read by the
+    /// grammar, and so is unreadable.
     fn tied_set(&mut self, args: &[Arg]) {
         let mut words = args.iter().peekable();
         while let Some(word) = words.next() {
@@ -487,11 +498,12 @@ impl Walker<'_> {
 
     /// Note the value `assignment` gives `NODE_OPTIONS`, `PYTHONPATH`,
     /// `ZIPOPT`, `ZIP`, `TF_CLI_ARGS`, `TF_CLI_ARGS_<command>` or
-    /// `npm_config_call`, when it is one of those variables'. A `scoped`
-    /// one is a command's own, in front of it: it takes the place of the
-    /// values before it for that command; one in front of git itself
-    /// (`before_git`) that is written from the folder the command runs in is
-    /// that folder (see [`unit::from_pwd`]).
+    /// `npm_config_call`, when it is one of those variables'.
+    ///
+    /// A `scoped` one is a command's own, in front of it. It takes the place
+    /// of the values before it for that command. One in front of git itself
+    /// (`before_git`) may be written from the folder the command runs in.
+    /// Then it is that folder (see [`unit::from_pwd`]).
     pub(super) fn node_options(&mut self, assignment: Node<'_>, assigned: Assigned) {
         let scoped = assigned != Assigned::Alone;
         let before_git = assigned == Assigned::InFrontOfGit;
@@ -594,10 +606,11 @@ impl Walker<'_> {
         }
     }
 
-    /// `builtin export PS4=…`, `command declare PS4=…`, `A=1 export PS4=…`:
-    /// the same assignments as `export` itself makes, behind the builtins
-    /// that run it and a prefix assignment, where the grammar reads the
-    /// statement as a command, not a declaration.
+    /// `builtin export PS4=…`, `command declare PS4=…`, `A=1 export PS4=…`.
+    ///
+    /// These are the same assignments as `export` itself makes. They stand
+    /// behind the builtins that run it, or a prefix assignment. There the
+    /// grammar reads the statement as a command, not a declaration.
     pub(super) fn declared(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some((name, at)) = behind_builtins(program, args) else {
             return;
@@ -613,11 +626,11 @@ impl Walker<'_> {
                 pwd: true,
             };
             self.startup_words(&args[at..], written);
-            // What the program the builtins run exports is exported, as
-            // the line's own `export` does (a statement the grammar reads
-            // as a declaration is read where the walk meets it): a
-            // command with a prefix assignment (`A=1 export X=y`) or a
-            // builtin in front (`command export X=y`) is not one.
+            // What the program the builtins run exports is exported, as the
+            // line's own `export` does. A statement the grammar reads as a
+            // declaration is read where the walk meets it. A command with a
+            // prefix assignment (`A=1 export X=y`), or a builtin in front
+            // (`command export X=y`), is not such a statement.
             let fails = name.is_none_or(|name| declaration_fails(name, &args[at..]));
             let effects = effects_of_declaration(name.unwrap_or("local"), &args[at..]);
             self.declares(&effects, true);
@@ -631,9 +644,11 @@ impl Walker<'_> {
     }
 
     /// `read NAME`, `mapfile NAME` and `printf -v NAME …`, behind `builtin`
-    /// and `command` too: the variable is set to what the line does not show
-    /// (what is read in), or to what `printf` prints when the guard can tell.
-    /// A name only known when it runs may be any variable.
+    /// and `command` too.
+    ///
+    /// The variable is set to what the line does not show: what is read in.
+    /// Or it is set to what `printf` prints, when the guard can tell. A name
+    /// only known when it runs may be any variable.
     pub(super) fn set_by_builtin(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some((name, at)) = behind_builtins(program, args) else {
             return;

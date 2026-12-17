@@ -45,10 +45,12 @@ pub(crate) struct Chain {
     /// [`Locations::stayed`]): the folders the line stayed in, kept from the
     /// right side of the `&&` after it, which runs only when it ran.
     pub(in crate::unit::split) stayed: Vec<Dir>,
-    /// Whether the list has an `||`: a command after one runs when a side
-    /// before it failed, or when the left of the `||` ran without the ones
-    /// between, so from then on each folder the list may have stopped in is
-    /// one the rest of it may run in too.
+    /// Whether the list has an `||`.
+    ///
+    /// A command after an `||` runs when a side before it failed. It also
+    /// runs when the left of the `||` ran without the ones between. So from
+    /// then on, each folder the list may have stopped in is one the rest of
+    /// it may run in too.
     pub(in crate::unit::split) or: bool,
 }
 
@@ -64,9 +66,11 @@ pub(crate) struct Lists {
 }
 
 impl Lists {
-    /// Say whether the next list read, the left side of the one being read,
-    /// is a list itself (`a && b && c` is `(a && b) && c`): it is then part
-    /// of the same chain, whose commands it runs first.
+    /// Say whether the next list read is a list itself.
+    ///
+    /// That list is the left side of the one being read (`a && b && c` is
+    /// `(a && b) && c`). It is then part of the same chain, whose commands
+    /// it runs first.
     pub(crate) fn list_head(&mut self, head: bool) {
         self.joins = head;
     }

@@ -1,10 +1,12 @@
-//! What a POSIX line sets its variables to, for the places where bash reads a
-//! value again and runs what it holds: arithmetic (`$((x))`, `((x))`, `let`,
-//! the arithmetic tests of `[[ … ]]`, an array subscript, a variable with the
-//! integer attribute) reads a value as an expression and expands a subscript
-//! in it (`a[$(cmd)]`), `${!x}` names a variable by the value, subscript and
-//! all, and `${x@P}` expands the value as a prompt, command substitution
-//! included.
+//! What a POSIX line sets its variables to, where bash runs what a value holds.
+//!
+//! Bash reads a value again in these places:
+//! - arithmetic reads a value as an expression and expands a subscript in
+//!   it (`a[$(cmd)]`). That is `$((x))`, `((x))`, `let`, the arithmetic
+//!   tests of `[[ … ]]`, an array subscript, and a variable with the integer
+//!   attribute.
+//! - `${!x}` names a variable by the value, subscript and all;
+//! - `${x@P}` expands the value as a prompt, command substitution included.
 //!
 //! A value the line gives in text is read as the code it holds, where the
 //! read is; a value only known when it runs is `unknown` there. A variable
@@ -58,11 +60,13 @@ pub(crate) enum Value {
     Unknown(String),
 }
 
-/// What the shell splits an unquoted expansion at: `IFS`, which is a space, a
-/// tab and a newline until the line sets it. It is read as the values are,
-/// without regard to where in the line it is set: an expansion is read split at
-/// the default and at every value the shell itself is given, never at one
-/// that only a command is given (`IFS=: cmd`, `IFS=, read x`).
+/// What the shell splits an unquoted expansion at: `IFS`.
+///
+/// It is a space, a tab and a newline until the line sets it. It is read as
+/// the values are, without regard to where in the line it is set. An
+/// expansion is read split at the default and at every value the shell
+/// itself is given. It is never split at one that only a command is given
+/// (`IFS=: cmd`, `IFS=, read x`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Splits {
     /// The texts the line sets `IFS` to, other than the default, each once.
@@ -95,10 +99,11 @@ impl Splits {
     }
 }
 
-/// The most variables one read of a value follows through the values that
-/// are made of other variables (`y=$x; z=$y/id_rsa; cat $z`): past it, or
-/// past [`MOST_FOLLOWED_STEPS`] reads, the variable has more values than are
-/// kept.
+/// The most variables one read of a value follows through values made of
+/// others.
+///
+/// An example is `y=$x; z=$y/id_rsa; cat $z`. Past it, or past
+/// [`MOST_FOLLOWED_STEPS`] reads, the variable has more values than are kept.
 const MOST_FOLLOWED_DEPTH: usize = 16;
 
 /// The most values of variables one use of a variable reads in all, to work
@@ -110,8 +115,11 @@ const MOST_FOLLOWED_STEPS: usize = 256;
 const MOST_MADE_BYTES: usize = 1 << 12;
 
 /// A value made of other variables as written (`$x`, `"$x/id_rsa"`,
-/// `${x:-w}`), kept to be read where a command expands the variable it is
-/// the value of, with the values the line gives the variables it names.
+/// `${x:-w}`).
+///
+/// It is kept to be read where a command expands the variable it is the
+/// value of. It is read with the values the line gives the variables it
+/// names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Made {
     /// The text between the expansions: one more than there are names.
@@ -247,11 +255,13 @@ impl Values {
     }
 
     /// Note that the line sets `name` to `arg`, a word that expands other
-    /// variables (`y=$x`, `z="$y/id_rsa"`, `w=${x:-~/.ssh}`), besides the
-    /// [`Value::Unknown`] it is: a command that expands `name` is read with
-    /// what the line gives those variables in place of them. A word that
-    /// expands anything but a variable (`$(cmd)`, `$1`) is not kept, as what
-    /// it comes to is not known.
+    /// variables.
+    ///
+    /// Examples are `y=$x`, `z="$y/id_rsa"` and `w=${x:-~/.ssh}`. This is kept
+    /// besides the [`Value::Unknown`] it is. A command that expands `name` is
+    /// read with what the line gives those variables in place of them. A word
+    /// that expands anything but a variable (`$(cmd)`, `$1`) is not kept, as
+    /// what it comes to is not known.
     /// With `append`, for `name+=…`, it is what each text the line set `name`
     /// to so far, or none, comes to with this added.
     pub(crate) fn add_made(&mut self, name: &str, arg: &Arg, append: bool) {
@@ -324,14 +334,17 @@ impl Values {
         self.set.is_empty()
     }
 
-    /// What a word that expands `name` may come to: the texts the line set
-    /// it to, as the entry holds them, and the values the line makes of other
-    /// variables, each with the values of the variables it names. For a
-    /// `${x<op>word}` (see [`defaulted`]) it is the words the line gives the
-    /// expansion, which the operator gives as a value, and the variable's own
-    /// values, which it gives when the variable has one. A value that comes
-    /// round to itself adds nothing past the first time, and one that takes
-    /// more steps, values or bytes than are read is `dropped`.
+    /// What a word that expands `name` may come to.
+    ///
+    /// It is the texts the line set it to, as the entry holds them. It is
+    /// also the values the line makes of other variables, each with the
+    /// values of the variables it names.
+    ///
+    /// For a `${x<op>word}` (see [`defaulted`]) it is the words the line gives
+    /// the expansion, which the operator gives as a value. It is also the
+    /// variable's own values, which it gives when the variable has one. A
+    /// value that comes round to itself adds nothing past the first time. One
+    /// that takes more steps, values or bytes than are read is `dropped`.
     fn kept_by_use(&self, name: &str) -> Option<(Vec<String>, bool)> {
         let mut steps = MOST_FOLLOWED_STEPS;
         self.reach(name, &mut Vec::new(), &mut steps)
@@ -580,10 +593,13 @@ pub(crate) struct Defaulted<'a> {
     pub(crate) variable: bool,
 }
 
-/// What `text`, one `${…}` written whole, is if it names a variable and
-/// gives a word where the variable has no value (or has one): `${x:-w}`,
-/// `${x-w}`, `${x:=w}`, `${x=w}`, `${x:+w}`, `${x+w}`, `${x:?w}` and
-/// `${x?w}`. `None` for any other.
+/// What `text`, one `${…}` written whole, is if it gives a word for a
+/// variable.
+///
+/// It must name a variable, and give a word where the variable has no value
+/// (or has one). The forms are `${x:-w}`, `${x-w}`, `${x:=w}`, `${x=w}`,
+/// `${x:+w}`, `${x+w}`, `${x:?w}` and `${x?w}`. The answer is `None` for any
+/// other.
 pub(crate) fn defaulted(text: &str) -> Option<Defaulted<'_>> {
     let inner = text.strip_prefix("${")?.strip_suffix('}')?;
     let end = inner

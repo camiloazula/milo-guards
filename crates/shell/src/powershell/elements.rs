@@ -212,10 +212,12 @@ impl Walker<'_> {
         false
     }
 
-    /// `--% rest`: the words are handed on as written but for `%NAME%`, which
-    /// PowerShell puts the environment variable in, and the program splits
-    /// them by its own rules. `cmd` puts the variables in itself, and is read
-    /// so. What follows a `|` is another command.
+    /// `--% rest`: the words are handed on as written, but for `%NAME%`.
+    ///
+    /// PowerShell puts the environment variable in for `%NAME%`. The program
+    /// splits the words by its own rules. The program `cmd` puts the
+    /// variables in itself, and is read so. What follows a `|` is another
+    /// command.
     fn verbatim_rest(&mut self, verbatim: &str, reader: &mut ElementReader<'_>) {
         let (own, rest) = verbatim
             .split_once('|')
@@ -301,9 +303,9 @@ impl Walker<'_> {
             .last_end
             .and_then(|end| self.source.get(end..element.start_byte()))
             .is_some_and(|between| between.trim() == ",");
-        // `x ,~` and `,~`: a comma after a space is the start of the grammar's
-        // next word, but it puts the word on the list of the argument before,
-        // or starts a list of one, and is not part of it.
+        // `x ,~` and `,~`: a comma after a space starts the grammar's next
+        // word. But it is not part of the word. It puts the word on the list
+        // of the argument before, or starts a list of one.
         let item = source.trim_start_matches(',');
         let bare = matches!(
             element.kind(),

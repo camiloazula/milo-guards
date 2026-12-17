@@ -27,10 +27,11 @@ impl ShellResolver {
         self.locate(Scope { dir, hidden }, arg, shell, access, Reading::Holding)
     }
 
-    /// As [`place`](Self::place), for what a search finds (see [`FOUND`])
-    /// when `picks` says which names of file it may act on: a protected file
-    /// whose name it never acts on is not among what it finds (see
-    /// [`milo_guards_core::Resolver::holds_protected_picked`]).
+    /// As [`place`](Self::place), for what a search finds (see [`FOUND`]).
+    ///
+    /// Here `picks` says which names of file the search may act on. A
+    /// protected file whose name it never acts on is not among what it finds
+    /// (see [`milo_guards_core::Resolver::holds_protected_picked`]).
     pub(crate) fn place_picked(
         &self,
         dir: Option<&Arg>,
@@ -285,10 +286,10 @@ impl ShellResolver {
             },
             // The caller's own home directory, spelled with its name (`~me`),
             // is `~`. Another user's, in a POSIX shell, is a folder of the
-            // user that no spelling says, wherever the system keeps it: it
-            // is read as each place it may be, and lands where the most
-            // serious of them does, never as a path of the workspace, which
-            // the home of another user is not.
+            // user that no spelling says, wherever the system keeps it. It is
+            // read as each place it may be, and lands where the most serious
+            // of them does. It is never read as a path of the workspace, as
+            // the home of another user is not one.
             Start::Unknown => {
                 if let Some(rest) = self.own_home(text, shell) {
                     return place_core(Spelling::Home(rest), flavour);

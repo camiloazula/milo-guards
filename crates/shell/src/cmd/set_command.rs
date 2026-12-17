@@ -11,12 +11,13 @@ use crate::zip_env_options::Names;
 use crate::{shell_startup, unit};
 
 impl Walker<'_> {
-    /// `call set NAME=value`: `call` runs the line it is given in this
-    /// cmd, so the variable is set as `set` sets it (`call call set` is two
-    /// of them, and the carets are taken off as for `set`). The text `raw` is
-    /// the statement: a switch (`/a`, `/p`) or a value with a variable cmd
-    /// expands (`%X%`, `!X!`) is only known when it runs, and so is a name
-    /// written with one.
+    /// Read `call set NAME=value`, which sets the variable as `set` does.
+    ///
+    /// The `call` runs the line it is given in this cmd. So `call call set`
+    /// is two of them, and the carets are taken off as for `set`. The text
+    /// `raw` is the statement. A switch (`/a`, `/p`) is only known when it
+    /// runs. So is a value with a variable cmd expands (`%X%`, `!X!`), and a
+    /// name written with one.
     #[inline(never)]
     pub(super) fn called_set(&mut self, raw: &str) {
         let decoded = unescape(raw);
@@ -74,13 +75,16 @@ impl Walker<'_> {
         self.split.note_variable(name, value, true, self.depth);
     }
 
-    /// `set TF_CLI_ARGS=-destroy`, `set "TF_CLI_ARGS_apply=-destroy"`:
-    /// terraform reads the value as arguments of its command, in any later
-    /// command that runs it, as `zip` reads `ZIPOPT` (and `ZIP`) as options. cmd reads the names of variables in any case.
-    /// The value ends at an unquoted `&` or `|`; one with a switch (`set /p`
-    /// reads it from the input) or a variable cmd expands later (`!X!`) is
-    /// only known when it runs. `set /a` gives a number, which holds no
-    /// flag.
+    /// `set TF_CLI_ARGS=-destroy`, `set "TF_CLI_ARGS_apply=-destroy"`.
+    ///
+    /// Terraform reads the value as arguments of its command, in any later
+    /// command that runs it. That is as `zip` reads `ZIPOPT` (and `ZIP`) as
+    /// options. cmd reads the names of variables in any case.
+    ///
+    /// The value ends at an unquoted `&` or `|`. It is only known when it
+    /// runs when it has a switch (`set /p` reads it from the input), or a
+    /// variable cmd expands later (`!X!`). `set /a` gives a number, which
+    /// holds no flag.
     pub(super) fn tf_cli_args(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let mut children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -276,10 +280,12 @@ impl Target {
     }
 }
 
-/// The names `set /a` gives a value to (`set /a a=1, BASH_ENV+=2`): before
-/// each `=` of an assignment, or of an operator and `=`, in each part
-/// between commas, without the quotes and the switch it is written with. A
-/// name with `%` or `!` in it is only known when it runs, and may be any.
+/// The names `set /a` gives a value to (`set /a a=1, BASH_ENV+=2`).
+///
+/// A name is before each `=` of an assignment, or of an operator and `=`,
+/// in each part between commas. It is taken without the quotes and the
+/// switch it is written with. A name with `%` or `!` in it is only known
+/// when it runs, and may be any.
 pub(super) fn arithmetic_names(text: &str) -> Vec<&str> {
     let text = text.trim_start();
     let text = text

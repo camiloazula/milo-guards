@@ -1,18 +1,25 @@
-//! What the script of a `sed` runs, writes and reads besides editing its
-//! text: the `e` command and the `e` flag of `s` run a command, `w` and `W`
-//! and the `w` flag of `s` write a file, and `r` and `R` read one. The script
-//! is split only as far as it takes to find them: its addresses, its
-//! commands and their flags, the text of `a`, `i` and `c`, and the parts of
-//! `s` and `y` between their delimiters. A script that cannot be split
-//! cleanly (a delimiter that is unusual, a part that ends differently in
-//! GNU's reading and in BSD's, an escaped new line, an expansion where a
-//! command or a flag stands) is unread, and so is a script a file holds.
+//! What the script of a `sed` runs, writes and reads besides editing its text.
+//!
+//! - the `e` command and the `e` flag of `s` run a command;
+//! - `w` and `W` and the `w` flag of `s` write a file;
+//! - `r` and `R` read one.
+//!
+//! The script is split only as far as it takes to find them: its addresses,
+//! its commands and their flags, the text of `a`, `i` and `c`, and the parts
+//! of `s` and `y` between their delimiters.
+//!
+//! A script that cannot be split cleanly is unread, and so is a script a
+//! file holds. A script cannot be split cleanly when it has:
+//! - a delimiter that is unusual;
+//! - a part that ends differently in GNU's reading and in BSD's;
+//! - an escaped new line;
+//! - an expansion where a command or a flag stands.
 //!
 //! GNU `sed` ends the part of an `s` or `y` at the first delimiter that no
-//! backslash escapes, and BSD's, like POSIX, not inside a bracket
-//! expression of a pattern (`s/[^/]*$//`), where a backslash is a character
-//! like any other and `[:class:]`, `[.symbol.]` and `[=class=]` are read
-//! whole. The script is split both ways and each way that makes sense
+//! backslash escapes. BSD's, like POSIX, does not end it inside a bracket
+//! expression of a pattern (`s/[^/]*$//`). There a backslash is a character
+//! like any other, and `[:class:]`, `[.symbol.]` and `[=class=]` are read
+//! whole. The script is split both ways, and each way that makes sense
 //! counts: what either finds is found.
 
 use std::collections::HashSet;

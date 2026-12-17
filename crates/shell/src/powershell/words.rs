@@ -59,9 +59,11 @@ fn bare_expansion(source: &str) -> Option<bool> {
     found
 }
 
-/// The item of a word the grammar reads with the comma before it (`,~`):
-/// the rest of the word, read as a bare word is, and only known when it
-/// runs when it is anything but plain text (`,'~'`, `,$h`), or nothing.
+/// The item of a word the grammar reads with the comma before it (`,~`).
+///
+/// It is the rest of the word, read as a bare word is. It is only known
+/// when it runs when it is anything but plain text (`,'~'`, `,$h`), or
+/// nothing.
 pub(super) fn comma_item(item: &str, source: &str) -> Arg {
     if item.is_empty() || item.contains(['\'', '"', '$', '(', ')', '{', '}', '@']) {
         Arg::Unknown(source.to_string())
@@ -76,12 +78,13 @@ pub(super) fn unescape(text: &str) -> String {
     source_text::unescape_with(text, '`')
 }
 
-/// What a parameter word is (`--execute='DROP TABLE t'`,
-/// `--command="… $t"`, `--command=$q`): PowerShell hands a native program the
-/// word with its quotes taken off, `--execute=DROP TABLE t`, a single-quoted
-/// part as it is written, and a double-quoted part and the rest as
-/// expandable text, whose variables and subexpressions it puts in. The
-/// grammar keeps the word whole, so it is read here.
+/// What a parameter word is (`--execute='DROP TABLE t'`, `--command="… $t"`, `--command=$q`).
+///
+/// PowerShell hands a native program the word with its quotes taken off:
+/// `--execute=DROP TABLE t`. A single-quoted part is as it is written. A
+/// double-quoted part and the rest are expandable text, whose variables and
+/// subexpressions it puts in. The grammar keeps the word whole, so it is
+/// read here.
 pub(super) struct Parameter {
     /// The text, each expansion in it standing as `${}`.
     pub(super) text: String,
@@ -92,9 +95,11 @@ pub(super) struct Parameter {
     expands: Option<bool>,
 }
 
-/// The parameter word `source` read (see [`Parameter`]). `None` when a quote
-/// or an expansion is never closed, or when it holds an expansion and a `$`
-/// or backtick of its own, which a reader of its text would take for one.
+/// The parameter word `source` read (see [`Parameter`]).
+///
+/// The answer is `None` when a quote or an expansion is never closed. It is
+/// `None` too when the word holds an expansion and a `$` or backtick of its
+/// own, which a reader of its text would take for one.
 fn quoted_parameter(source: &str) -> Option<Parameter> {
     if !source.contains(['\'', '"', '$']) {
         return Some(Parameter {
@@ -277,14 +282,16 @@ pub(super) fn expansion(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) ->
     }
 }
 
-/// What a backtick makes of the text in an expandable string or here-string:
-/// `` `n `` is a line break, `` `t `` a tab, `` `u{1F600} `` a character; any
-/// other character after it is itself (`` `$ ``, `` `" ``). The second value
-/// holds each character a `` `u{…} `` made that PowerShell reads as more than
-/// a character once the text is run as code (a space that is not an ASCII one,
-/// a dash or a quote that looks like another): as an argument the string is
-/// the text it holds, but read again as a script it is not the words it runs
-/// as.
+/// What a backtick makes of the text in an expandable string or here-string.
+///
+/// `` `n `` is a line break, `` `t `` a tab, `` `u{1F600} `` a character. Any
+/// other character after it is itself (`` `$ ``, `` `" ``).
+///
+/// The second value holds each character a `` `u{…} `` made that PowerShell
+/// reads as more than a character once the text is run as code. That is a
+/// space that is not an ASCII one, or a dash or a quote that looks like
+/// another. As an argument the string is the text it holds. But read again
+/// as a script, it is not the words it runs as.
 fn unescape_expandable(text: &str) -> (String, Vec<char>) {
     let mut splits = Vec::new();
     let mut value = String::with_capacity(text.len());
@@ -336,20 +343,25 @@ fn unescape_expandable(text: &str) -> (String, Vec<char>) {
     (value, splits)
 }
 
-/// Whether PowerShell reads `c`, run as code, as something other than the
-/// character it is: a space that is not an ASCII one (U+00A0, U+0085,
-/// U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000) splits
-/// words, a dash (U+2013 to U+2015) starts a parameter, and a typographic
-/// quote (U+2018 to U+201E) opens or closes a string. The guard's own read of
-/// a nested line does not know them, so a script with one in it is not read.
+/// Whether PowerShell reads `c`, run as code, as something other than the character it is.
+///
+/// - a space that is not an ASCII one splits words: U+00A0, U+0085, U+1680,
+///   U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000;
+/// - a dash (U+2013 to U+2015) starts a parameter;
+/// - a typographic quote (U+2018 to U+201E) opens or closes a string.
+///
+/// The guard's own read of a nested line does not know them. So a script
+/// with one in it is not read.
 fn splits_words(c: char) -> bool {
     (!c.is_ascii() && c.is_whitespace())
         || matches!(c, '\u{2013}'..='\u{2015}' | '\u{2018}'..='\u{201e}')
 }
 
-/// The path a bare word that is a variable and a path names (`$HOME\.ssh\x`,
-/// which the grammar reads as something it cannot see into), when the variable
-/// is one the guard names and the line does not set: the place and the rest.
+/// The path a bare word that is a variable and a path names (`$HOME\.ssh\x`).
+///
+/// The grammar reads such a word as something it cannot see into. The path
+/// is given when the variable is one the guard names and the line does not
+/// set. It is the place and the rest.
 pub(crate) fn bare_path(source: &str, split: &Split) -> Option<String> {
     let chars: Vec<char> = source.chars().collect();
     if variable_word(&chars, 0)? != chars.len() {
@@ -369,16 +381,20 @@ pub(crate) fn bare_path(source: &str, split: &Split) -> Option<String> {
     Some(format!("{}{}", place_variable(name)?, &source[end..]))
 }
 
-/// The word an option with its value attached is, when the value is a
-/// variable and a path (`--post-file=$HOME\.ssh\id_rsa`): PowerShell
-/// expands the variable in it as it does in any bare word, and the program
-/// reads what follows the `=` as a path of its own. When [`bare_path`] spells
-/// the place out, the word is known, `--post-file=~\.ssh\id_rsa`; when it
-/// does not (a variable that names no place, or one the line sets), the
-/// value is a path under a folder only known when it runs, which the rules
-/// that follow a secret read by the name it ends in, as they read `$d/.env`
-/// in a POSIX shell. An option is a `-` or `--` and a plain name (see
-/// [`unit::attached`]); anything else in the word stays as it was read.
+/// The word an option is, when its attached value is a variable and a path.
+///
+/// An example is `--post-file=$HOME\.ssh\id_rsa`. PowerShell expands the
+/// variable in it as it does in any bare word. The program reads what
+/// follows the `=` as a path of its own.
+///
+/// When [`bare_path`] spells the place out, the word is known:
+/// `--post-file=~\.ssh\id_rsa`. When it does not, the value is a path under
+/// a folder only known when it runs. That is a variable that names no place,
+/// or one the line sets. The rules that follow a secret read such a path by
+/// the name it ends in, as they read `$d/.env` in a POSIX shell.
+///
+/// An option is a `-` or `--` and a plain name (see [`unit::attached`]).
+/// Anything else in the word stays as it was read.
 pub(super) fn attached_path(source: &str, split: &Split) -> Option<Arg> {
     let (option, value) = unit::attached(source)?;
     if !value.starts_with('$') {
@@ -400,9 +416,11 @@ pub(super) fn attached_path(source: &str, split: &Split) -> Option<Arg> {
     })
 }
 
-/// The items of a bare word the grammar reads whole though it holds a
-/// comma (`--post-file=.env,x`), split at each comma that is not quoted,
-/// escaped, or inside an expansion or brackets: `None` when there is none.
+/// The items of a bare word the grammar reads whole though it holds a comma.
+///
+/// An example is `--post-file=.env,x`. The word is split at each comma that
+/// is not quoted, escaped, or inside an expansion or brackets. The answer
+/// is `None` when there is none.
 pub(super) fn comma_items(source: &str) -> Option<Vec<&str>> {
     if !source.contains(',') || ends_in_dollar(source) {
         return None;
@@ -612,11 +630,13 @@ impl Walker<'_> {
         Arg::Unknown(source.to_string())
     }
 
-    /// The text the expandable string or here-string `literal` holds, with
-    /// each variable and subexpression in it standing as `${}`, and whether
-    /// it holds a subexpression, which runs a command: `None` when it holds
-    /// anything else, or a `$` or backtick of its own (an escaped `` `$ ``, a
-    /// lone `$`), which a reader of the text would take for an expansion.
+    /// The text the expandable string or here-string `literal` holds, as a template.
+    ///
+    /// Each variable and subexpression in it stands as `${}`. With it comes
+    /// whether it holds a subexpression, which runs a command. The answer is
+    /// `None` when it holds anything else. It is `None` too when it holds a
+    /// `$` or backtick of its own (an escaped `` `$ ``, a lone `$`). A reader
+    /// of the text would take those for an expansion.
     fn template(&self, literal: Node<'_>) -> Option<(String, bool)> {
         let here = literal.kind() == node_kinds::EXPANDABLE_HERE_STRING_LITERAL;
         let quotes = if here { 2 } else { 1 };
@@ -690,10 +710,14 @@ impl Walker<'_> {
         Arg::Known(value)
     }
 
-    /// Whether `node` gives a native program nothing: the variable `$null`
-    /// (in any case, or as `${null}`), not in a string; an empty `$()` or
-    /// `@()`; a pipeline that ends in `Out-Null`; or one of these in
-    /// parentheses or a subexpression (`(Out-Null)`, `$($null)`).
+    /// Whether `node` gives a native program nothing.
+    ///
+    /// It does when it is:
+    /// - the variable `$null`, in any case or as `${null}`, not in a string;
+    /// - an empty `$()` or `@()`;
+    /// - a pipeline that ends in `Out-Null`;
+    /// - one of these in parentheses or a subexpression (`(Out-Null)`,
+    ///   `$($null)`).
     pub(super) fn is_null(&self, node: Node<'_>) -> bool {
         let mut node = node;
         for _ in 0..unit::MAX_TREE_DEPTH {

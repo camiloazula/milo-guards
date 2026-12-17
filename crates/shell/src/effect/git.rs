@@ -1,11 +1,11 @@
 //! The options of the git subcommands that only read, and which of them name
 //! a file.
 //!
-//! Each subcommand lists the options it knows are reading ones; any other
-//! option is `Unknown`, since a new option could write, run a program or open
-//! a file the guard cannot name (git refuses abbreviated long options, so a
-//! name matches exactly). An option in the list that takes a file is judged
-//! as a place, where a value known only when it runs is `Unknown`.
+//! Each subcommand lists the options it knows are reading ones. Any other
+//! option is `Unknown`, since a new option could write, run a program or
+//! open a file the guard cannot name. Git refuses abbreviated long options,
+//! so a name matches exactly. An option in the list that takes a file is
+//! judged as a place, where a value known only when it runs is `Unknown`.
 
 use std::borrow::Cow;
 
@@ -168,9 +168,11 @@ const WALK: &[&str] = &[
 ];
 
 /// The options of `log` whose value is data, given attached or as the next
-/// word. `--pretty`, `--format`, `--date`, `--encoding` and `--glob` take a
-/// value only after `=` (`--pretty` alone is a format of its own), so they
-/// are with the flags.
+/// word.
+///
+/// The options `--pretty`, `--format`, `--date`, `--encoding` and `--glob`
+/// take a value only after `=`, so they are with the flags. (`--pretty`
+/// alone is a format of its own.)
 const LOG_VALUED: &[&str] = &[
     "author",
     "committer",
@@ -189,9 +191,13 @@ const LOG_VALUED: &[&str] = &[
     "grep-reflog",
 ];
 
-/// `-p -u -q -s -R -w -b -z -a -c -m -i -t -E -F -P -g -W` and the digits
-/// (`-5`) are alone; `-M`, `-C`, `-B` and `-l` take a number attached; `-n`, `-S`, `-G`, `-L` and `-U` take data;
-/// `-O` takes a file (the order file of a diff).
+/// The short options of `diff` and its kin.
+///
+/// - `-p -u -q -s -R -w -b -z -a -c -m -i -t -E -F -P -g -W` and the digits
+///   (`-5`) are alone.
+/// - `-M`, `-C`, `-B` and `-l` take a number attached.
+/// - `-n`, `-S`, `-G`, `-L` and `-U` take data.
+/// - `-O` takes a file (the order file of a diff).
 const DIFF_SHORTS: &str = "puqsRwbzacmitEFPgW";
 
 const STATUS: Opts = Opts {
@@ -394,11 +400,13 @@ pub(super) struct Reading<'a> {
     pub(super) operands: Vec<&'a Arg>,
 }
 
-/// The arguments of `subcommand`, when it is one that only reads. `--output`
-/// writes a file. An operand known only when it runs could be an option, so
-/// it is `Unknown`; what is known is a revision or a pathspec, which git does
-/// not take outside the work tree, except for the operands of `--no-index`,
-/// and what follows `--`, which are places.
+/// The arguments of `subcommand`, when it is one that only reads.
+///
+/// The option `--output` writes a file. An operand known only when it runs
+/// could be an option, so it is `Unknown`. An operand that is known is a
+/// revision or a pathspec, which git does not take outside the work tree.
+/// The exceptions are the operands of `--no-index` and what follows `--`,
+/// which are places.
 pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<Reading<'a>> {
     let mut scan = Scan {
         opts: opts(subcommand)?,

@@ -189,9 +189,12 @@ impl Ranges {
         self.spot(range, arg, written, whole)
     }
 
-    /// Keep the word at `range` of the text being read, written `written`
-    /// there, which the guard read as `arg`; its place in the spots. `whole`
-    /// says the word is that one argument, not one of several it holds.
+    /// Keep the word at `range` of the text being read; its place in the
+    /// spots.
+    ///
+    /// The word is written `written` there, and the guard read it as `arg`.
+    /// The flag `whole` says the word is that one argument, not one of
+    /// several it holds.
     #[inline(never)]
     pub(crate) fn spot(
         &mut self,
@@ -243,9 +246,12 @@ impl Ranges {
         Some(placing.spots.len() - 1)
     }
 
-    /// Stretch the end of the spot at `at`, a word that ended at `to` of the
-    /// text being read, over what the guard took out of the line right
-    /// after it (zsh's `(D)` glob qualifier): the word as written holds it.
+    /// Stretch the end of the spot at `at` over what the guard took out after
+    /// it.
+    ///
+    /// The spot is a word that ended at `to` of the text being read. The
+    /// guard took something out of the line right after it, such as zsh's
+    /// `(D)` glob qualifier. The word as written holds it.
     #[inline(never)]
     pub(crate) fn spot_past_cut(&mut self, at: Option<usize>, to: usize) {
         let Some(placing) = self.as_deref_mut() else {
@@ -265,10 +271,12 @@ impl Ranges {
     }
 
     /// The units at `units` take their input or their output from a
-    /// redirect read now: each is placed so that it holds the redirect, as a
-    /// command holds its own (`true && nc h 1 < f`: the `nc` is in
-    /// `nc h 1 < f`). Kept as the run and the part, and laid over the units
-    /// once, when the line is placed (see [`held`]).
+    /// redirect read now.
+    ///
+    /// Each is placed so that it holds the redirect, as a command holds its
+    /// own. In `true && nc h 1 < f`, the `nc` is in `nc h 1 < f`. This is
+    /// kept as the run and the part. It is laid over the units once, when
+    /// the line is placed (see [`held`]).
     #[inline(never)]
     pub(crate) fn hold_redirect(&mut self, units: Range<usize>) {
         let Some(placing) = self.as_deref_mut() else {

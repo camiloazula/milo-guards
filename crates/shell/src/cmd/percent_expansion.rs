@@ -1,8 +1,9 @@
-//! How cmd reads a command line before it splits it: the first phase puts the
-//! value of each `%name%` in, and only then does cmd read the quotes, the
-//! carets and the operators of what is left. A variable whose value is only
-//! known when the line runs may hold any of them, and where a pair of `%`
-//! starts depends on which names are defined.
+//! How cmd reads a command line before it splits it.
+//!
+//! The first phase puts the value of each `%name%` in. Only then does cmd
+//! read the quotes, the carets and the operators of what is left. A
+//! variable whose value is only known when the line runs may hold any of
+//! them. Where a pair of `%` starts depends on which names are defined.
 
 /// What cmd's first phase leaves of a text, as far as the text says.
 pub(super) struct Phase {
@@ -21,15 +22,20 @@ pub(super) struct Phase {
     /// after it: the caret escapes that one, and how cmd reads the word it is
     /// in is not known.
     pub(super) escaped_break: bool,
-    /// Whether the text may be read another way: a `%…%` whose value may hold
-    /// a quote, a caret or an operator, or whose being defined changes where
-    /// the next pair starts, or a `^` before a value that may be nothing.
+    /// Whether the text may be read another way.
+    ///
+    /// It may when it has either of these:
+    /// - a `%…%` whose value may hold a quote, a caret or an operator, or
+    ///   whose being defined changes where the next pair starts;
+    /// - a `^` before a value that may be nothing.
     pub(super) uncertain: bool,
-    /// Whether the text reads another way where command extensions are off,
-    /// which no line shows (the registry sets them): a `^` before a part of
-    /// a variable cmd defines itself that is nothing, then a quote, a caret,
-    /// an operator or a line break. The text is then also read with those
-    /// variables not defined (`read` with `dynamic` false).
+    /// Whether the text reads another way where command extensions are off.
+    ///
+    /// No line shows that; the registry sets them. It reads another way with
+    /// a `^` before a part of a variable cmd defines itself that is nothing,
+    /// then a quote, a caret, an operator or a line break. The text is then
+    /// also read with those variables not defined (`read` with `dynamic`
+    /// false).
     pub(super) extensions: bool,
 }
 
@@ -156,13 +162,15 @@ fn zero_length(part: &str) -> bool {
 /// left, looking for `found`.
 ///
 /// A `%` that closes a name no variable has is left in the text and starts
-/// the next pair (`%%CD%` is a `%` and the value of `CD`), and a name with
-/// white space in it is taken for one no variable has. Whether any other
-/// name is defined is not known, and a pair that is not one starts the next
-/// where the `%` that closed it is: the text is read with each pair taken
-/// for a variable, and `uncertain` is true when another way would read a
-/// quote, a caret or an operator that this one does not. `dynamic` is whether
-/// the variables cmd defines itself are (see [`DYNAMIC`]).
+/// the next pair (`%%CD%` is a `%` and the value of `CD`). A name with white
+/// space in it is taken for one no variable has.
+///
+/// Whether any other name is defined is not known. A pair that is not one
+/// starts the next where the `%` that closed it is. The text is read with
+/// each pair taken for a variable. The flag `uncertain` is true when another
+/// way would read a quote, a caret or an operator that this one does not.
+/// The flag `dynamic` is whether the variables cmd defines itself are
+/// defined (see [`DYNAMIC`]).
 pub(super) fn read(text: &str, found: &[char], dynamic: bool) -> Phase {
     let marks: Vec<usize> = text.match_indices('%').map(|(at, _)| at).collect();
     // Whichever `%` starts a pair, a name that brings a quote or an
@@ -267,9 +275,9 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
                     && matches!(items.get(at), Some(Item::Char('\r' | '\n', ..)));
                 // A part that is nothing right after the caret, or after the
                 // line break it joins, and then a quote, a caret, an operator
-                // or a line break: cmd reads them as written only where the
-                // variable is defined, which command extensions off (the
-                // registry sets them, no line shows it) make not so.
+                // or a line break. cmd reads them as written only where the
+                // variable is defined. Command extensions off make that not
+                // so; the registry sets them, and no line shows it.
                 for place in [first, at] {
                     if matches!(items.get(place), Some(Item::Char(_, _, true)))
                         && special(items.get(place))

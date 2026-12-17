@@ -61,16 +61,18 @@ pub(crate) enum OpensFrom {
     /// The folder a unit starts in, with the others the line may be in then
     /// (see [`Start`]).
     Start(Box<Start>),
-    /// The folder a unit starts in, with the others the line may be in then,
-    /// and also where the line is when the redirect is read (where the unit
-    /// goes): the folder the unit starts in is not certain, because its body
-    /// runs more than once or an earlier `cd` may not have moved the line,
-    /// so either may be the one.
+    /// The folder a unit starts in and its others, and also where the unit goes.
+    ///
+    /// Where the unit goes is where the line is when the redirect is read.
+    /// The folder the unit starts in is not certain. Its body may run more
+    /// than once, or an earlier `cd` may not have moved the line. So either
+    /// may be the one.
     Both(Box<Start>),
-    /// Any of these folders, and also where the line is when the redirect is
-    /// read: a call to a function whose body moves the line starts in the
-    /// folder the line is in when it is called, which is not known; the
-    /// folders it was defined in are the ones the walk can name.
+    /// Any of these folders, and also where the line is when the redirect is read.
+    ///
+    /// A call to a function whose body moves the line starts in the folder
+    /// the line is in when it is called. That is not known. The folders it
+    /// was defined in are the ones the walk can name.
     Among(Vec<Dir>),
 }
 
@@ -148,9 +150,10 @@ pub(crate) struct Opening {
     pub(crate) units: Range<usize>,
     /// The number of the descriptor.
     pub(crate) number: u64,
-    /// The width in bytes of the command, group or loop it is written on: of
-    /// two redirects on one descriptor, the shell opens the one on the wider
-    /// one first, so the narrower one is what the command gets.
+    /// The width in bytes of the command, group or loop it is written on.
+    ///
+    /// Of two redirects on one descriptor, the shell opens the one on the
+    /// wider one first. So the narrower one is what the command gets.
     pub(crate) width: usize,
     /// Its index in [`Redirections::files`] when it names a file; `None` when
     /// it feeds text, copies or closes a descriptor: what it opens is then
@@ -172,10 +175,11 @@ pub(crate) struct Written {
     pub(crate) descriptor: Option<u64>,
     pub(crate) width: usize,
     pub(crate) from: Vec<Dir>,
-    /// The units the shell opens it on when that is fewer than the units
-    /// the redirect is held on: the last command of a list or a pipeline
-    /// that ends in it (`a | b 3< f` opens `f` for `b` only, though the
-    /// redirect is held on both). `None` when they are the same.
+    /// The units the shell opens it on, when fewer than the redirect is held on.
+    ///
+    /// That is the last command of a list or a pipeline that ends in it:
+    /// `a | b 3< f` opens `f` for `b` only, though the redirect is held on
+    /// both. `None` when they are the same.
     pub(crate) placed: Option<Range<usize>>,
 }
 
@@ -282,9 +286,11 @@ pub(crate) struct Defining {
     pub(crate) here: OpensFrom,
 }
 
-/// A function that a call reaches from a folder the walk cannot always name:
-/// its body moves the line, which the walk applies once, where the function
-/// is defined; or its definition is redirected, which is opened at each call.
+/// A function that a call reaches from a folder the walk cannot always name.
+///
+/// Either its body moves the line, which the walk applies once, where the
+/// function is defined. Or its definition is redirected, which is opened at
+/// each call.
 #[derive(Debug)]
 #[allow(
     clippy::struct_excessive_bools,

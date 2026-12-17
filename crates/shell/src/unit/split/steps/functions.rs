@@ -17,10 +17,12 @@ impl Split {
         Defining {
             name: name.to_string(),
             // Only a definition the line surely runs, in its own shell,
-            // takes the place of an earlier one of the same name: not the
-            // right side of `&&` or `||`, a branch, a loop, a function body,
-            // the background, a subshell, a substitution, a pipeline stage
-            // or a script in a process of its own.
+            // takes the place of an earlier one of the same name. So it is
+            // in none of these:
+            // - the right side of `&&` or `||`;
+            // - a branch, a loop or a function body;
+            // - the background, a subshell or a substitution;
+            // - a pipeline stage, or a script in a process of its own.
             replaces: self.depth.branches == 0
                 && self.depth.repeats == 0
                 && self.depth.subshell == 0,
@@ -83,9 +85,9 @@ impl Split {
         // The walk moves its own line for every `cd` it reads, so a body
         // moves it as far as the walk is concerned unless a subshell or a
         // substitution gave the `cd` back. A `cd` in a pipeline stage, the
-        // background or behind a wrapper may or may not reach the line; the
-        // walk reads it as moving, and the call is placed from the folder
-        // of the definition and from where the walk's line is.
+        // background or behind a wrapper may or may not reach the line. The
+        // walk reads it as moving. The call is placed from the folder of the
+        // definition, and from where the walk's line is.
         let moves = self.cds.in_shell != moves_before
             || self
                 .output
@@ -135,11 +137,14 @@ impl Split {
         }
     }
 
-    /// Note a unit that may be a call to a function whose definition is
-    /// redirected: the redirect is opened at each call, from the folder the
-    /// call is made in, which is where the definition was read only when
-    /// nothing has moved the line since, no earlier call moved it, and the
-    /// line was surely there when it was defined.
+    /// Note a unit that may call a function whose definition is redirected.
+    ///
+    /// The redirect is opened at each call, from the folder the call is made
+    /// in. That is where the definition was read only when all of these
+    /// hold:
+    /// - nothing has moved the line since;
+    /// - no earlier call moved it;
+    /// - the line was surely there when the function was defined.
     pub(super) fn note_call(&mut self, unit: &Unit) {
         let (moved, repeats) = (self.cds.all, self.depth.repeats);
         let mut unsure = Vec::new();

@@ -21,9 +21,9 @@ impl Split {
     /// [`read_as_arguments`]'s. The list is shared with every unit that
     /// holds it, and noting one more shares the rest (see [`Noted`]). The
     /// same value given again right after (`export PAGER=cat` repeated) adds
-    /// nothing; nor does a value only known when it runs after the last one
-    /// of the name was too: the readers count every value, so another adds
-    /// nothing (`Set-Item Env:$n x` repeated).
+    /// nothing. Nor does a value only known when it runs, after the last one
+    /// of the name was too (`Set-Item Env:$n x` repeated). The readers count
+    /// every value, so another adds nothing.
     pub(crate) fn note_argument_variable(&mut self, name: String, value: Arg) {
         let sure = self.depth.sure();
         self.note_argument_variable_as(name, value, sure);
@@ -34,9 +34,9 @@ impl Split {
     /// is not, for it is not what the variable holds after the command.
     pub(crate) fn note_argument_variable_as(&mut self, name: String, value: Arg, sure: bool) {
         // The variables Ruby loads code through, and the project's file, are
-        // read for every unit that follows: past a count of them set on one
-        // line, the next ones are a value only known when it runs, which is
-        // `unknown` for them and adds nothing after itself.
+        // read for every unit that follows. Past a count of them set on one
+        // line, the next ones are a value only known when it runs. That is
+        // `unknown` for them, and adds nothing after itself.
         if matters_to_ruby(&name) && self.program_env.note_ruby_value(&name, &value) {
             return;
         }
@@ -147,19 +147,21 @@ impl Split {
         }
     }
 
-    /// Note `NAME+=appended`, written as `source`, for the variable `name`
-    /// of [`read_as_arguments`]: the text joins the end of each value the
-    /// line gave the variable (so what the two make is read, not the text
-    /// alone), and the value the line did not give is not known: an append
-    /// to the one path a variable holds is only known when it runs. An `added`
-    /// of `Added::Word` (fish's `set -a`) adds a word: the two are joined by
-    /// a space.
+    /// Note `NAME+=appended`, written as `source`, for a [`read_as_arguments`] variable.
     ///
-    /// When the line does not surely give the variable a value before it (the
-    /// ones it gave are in a branch, a subshell, a function body, after `||`,
-    /// or are a command's own), the variable may hold none of them when the
-    /// append runs: the text alone is one more value, and what a command line
-    /// holds before it is a command line the guard cannot read.
+    /// The variable is `name`. The text joins the end of each value the line
+    /// gave the variable. So what the two make is read, not the text alone.
+    /// The value the line did not give is not known: an append to the one
+    /// path a variable holds is only known when it runs. An `added` of
+    /// `Added::Word` (fish's `set -a`) adds a word: the two are joined by a
+    /// space.
+    ///
+    /// The line may not surely give the variable a value before the append.
+    /// The ones it gave may be in a branch, a subshell, a function body,
+    /// after `||`, or a command's own. Then the variable may hold none of
+    /// them when the append runs. So the text alone is one more value. What
+    /// a command line holds before it is a command line the guard cannot
+    /// read.
     ///
     /// `sure` is whether the line surely gives the values it makes (see
     /// [`Self::note_argument_variable_as`]).
@@ -189,10 +191,10 @@ impl Split {
         // values count against the most joined; the credit is what is spent
         // looking through the other variables' (see [`SCANNED_PER_VALUE`]).
         for (noted, value, sure) in self.program_env.argument_variables.newest_sure_first() {
-            // The newest values may be the same few over and over (a joined
-            // value past the bytes is the same one each time), so the ninth
-            // distinct value may be as far back as the line is long: past
-            // the values read, there are more.
+            // The newest values may be the same few over and over, since a
+            // joined value past the bytes is the same one each time. So the
+            // ninth distinct value may be as far back as the line is long.
+            // Past the values read, there are more.
             if credit == 0 {
                 more = true;
                 break;
@@ -230,8 +232,8 @@ impl Split {
                     Arg::Known(format!("{before}{space}{after}"))
                 }
                 // A value joined past the bytes a line may hold in one is
-                // only known when it runs, as the values the line gave: each
-                // append of a line of them joins the ones before it, so the
+                // only known when it runs, as the values the line gave. Each
+                // append of a line of them joins the ones before it. So the
                 // work would grow with the square of the line.
                 _ => Arg::Unknown(source.to_string()),
             }
@@ -243,8 +245,8 @@ impl Split {
             values.push(appended);
         }
         // What an append that surely runs makes replaces the values before
-        // it, so the first of them is the one the line surely gives and the
-        // others are one more the variable may hold: the next append looks
+        // it. So the first of them is the one the line surely gives. The
+        // others are one more the variable may hold. The next append looks
         // back to the first and no further.
         for (at, value) in values.into_iter().enumerate() {
             self.note_argument_variable_as(name.to_string(), value, sure && at == 0);

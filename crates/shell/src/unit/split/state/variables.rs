@@ -13,11 +13,12 @@ pub(crate) struct Variables {
     /// Variables the line sets, unsets or reads into (lower case): a path
     /// built from one of them is no longer the place its name says.
     pub(in crate::unit) reassigned: Vec<String>,
-    /// Whether a POSIX declaration (`export`, `declare` and the like) has a
-    /// word, as written, whose name the guard does not read: the part before
-    /// its `=` is not a plain name (`export "PATH=./bin"`, `export
-    /// PA''TH=./bin`, `export {PATH,X}=./bin`, `export "$v=./bin"`), so it may
-    /// set any variable.
+    /// Whether a POSIX declaration has a word whose name the guard does not read.
+    ///
+    /// The declaration is `export`, `declare` or the like. In such a word, as
+    /// written, the part before its `=` is not a plain name:
+    /// `export "PATH=./bin"`, `export PA''TH=./bin`, `export {PATH,X}=./bin`,
+    /// `export "$v=./bin"`. So it may set any variable.
     pub(crate) declares_unread: bool,
     /// Variables a `for` loop or a `read` sets (lower case): each holds one
     /// item of what the loop walks, so a rule that counts what a command
@@ -31,7 +32,9 @@ pub(crate) struct Variables {
     /// surely what it holds after.
     pub(in crate::unit) locked: HashSet<String>,
     /// The variables the line gave an attribute that changes what an
-    /// assignment gives them (`declare -l`, `-u`, `-i`, `-A`, `-n`): what is
+    /// assignment gives them.
+    ///
+    /// The attributes are `declare -l`, `-u`, `-i`, `-A` and `-n`. What is
     /// assigned to one is one more value it may hold, next to the value as
     /// written (see [`Self::attributed`]).
     pub(in crate::unit) attributes: HashMap<String, Attributes>,
@@ -98,10 +101,13 @@ impl Variables {
         }
     }
 
-    /// The values an assignment of `value`, written `source`, may give
-    /// `name`: the value as written, which stays one it may hold, and what
-    /// the attributes of the variable may make of it (`declare -l` lowers
-    /// it, `-u` raises it, the others give a value only known when it runs).
+    /// The values an assignment of `value`, written `source`, may give `name`.
+    ///
+    /// The value as written stays one it may hold. The attributes of the
+    /// variable may make others of it:
+    /// - `declare -l` lowers it;
+    /// - `-u` raises it;
+    /// - the others give a value only known when it runs.
     pub(crate) fn attributed(&self, name: &str, value: Arg, source: &str) -> Vec<Arg> {
         let Some(attributes) = self.attributes_of(name) else {
             return vec![value];
@@ -128,9 +134,10 @@ impl Variables {
     /// one: past it a variable may be any of them.
     const MOST_LOCKED: usize = 256;
 
-    /// From here on an assignment to `name` may not set what it is given:
-    /// `readonly NAME` and `declare -r` make it fail, and with `attributes`
-    /// the ones of `declare` (`-l`, `-u`, `-i`, `-A`, `-n`) make it another
+    /// Note that from here on an assignment to `name` may not set what it is given.
+    ///
+    /// `readonly NAME` and `declare -r` make it fail. With `attributes`, the
+    /// ones of `declare` (`-l`, `-u`, `-i`, `-A`, `-n`) make it another
     /// value too (see [`Self::attributed`]). A `name` only known when it
     /// runs is any variable.
     pub(crate) fn lock(&mut self, name: Option<&str>, attributes: Option<Attributes>) {

@@ -110,11 +110,13 @@ fn unscoped(name: &str) -> &str {
 
 impl Walker<'_> {
     /// Read the aliases and functions the line sets, before any of its
-    /// commands is judged (see [`Aliases`]): `Set-Alias`, `New-Alias`, `Set-Item
-    /// Alias:NAME`, `$alias:NAME = …`, and `$function:NAME = …` with a body
-    /// that is not a block written out. A name only known when it runs, and
-    /// a name the line may already have run as a command (a script this line
-    /// runs sets it), make the line unknown.
+    /// commands is judged (see [`Aliases`]).
+    ///
+    /// They are set by `Set-Alias`, `New-Alias`, `Set-Item Alias:NAME`,
+    /// `$alias:NAME = …`, and `$function:NAME = …` with a body that is not a
+    /// block written out. A name only known when it runs makes the line
+    /// unknown. So does a name the line may already have run as a command,
+    /// when a script this line runs sets it.
     pub(super) fn define(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
         unit::for_each_node(root, |node| match node.kind() {
@@ -161,13 +163,16 @@ impl Walker<'_> {
         }
     }
 
-    /// The aliases a command sets: `Set-Alias` and `New-Alias` (`sal`,
-    /// `nal`), `Set-Item` (`si`) on paths of the `Alias:` drive, and
-    /// `Import-Alias` (`ipal`), whose names are in a file. A name
-    /// is `None` when it is only known when it runs: given by a variable or a
-    /// splat, or not given at all, as both cmdlets also take their name from
-    /// the properties of what the pipeline hands them. The text is the
-    /// command's.
+    /// The aliases a command sets.
+    ///
+    /// - `Set-Alias` and `New-Alias` (`sal`, `nal`).
+    /// - `Set-Item` (`si`) on paths of the `Alias:` drive.
+    /// - `Import-Alias` (`ipal`), whose names are in a file.
+    ///
+    /// A name is `None` when it is only known when it runs: given by a
+    /// variable or a splat, or not given at all. Both cmdlets also take their
+    /// name from the properties of what the pipeline hands them. The text is
+    /// the command's.
     fn alias_command(&self, node: Node<'_>) -> Vec<Setting> {
         let Some(key) = self.command_key(node) else {
             return Vec::new();

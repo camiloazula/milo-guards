@@ -23,10 +23,12 @@ pub(crate) enum Owned {
     Redirect(usize),
 }
 
-/// What the rule that made a finding judged, when it was a word of the
-/// line: the argument it was handed, or the one it was judging by what it
-/// expands to (`{/etc,/usr}`, a pattern, a variable's values) when the
-/// target is one of those values, which the argument's word holds.
+/// What the rule that made a finding judged, when it was a word of the line.
+///
+/// It is the argument the rule was handed. Or it is the one the rule was
+/// judging by what it expands to (`{/etc,/usr}`, a pattern, a variable's
+/// values), when the target is one of those values. The argument's word
+/// holds that value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ident {
     Is(Owned),
@@ -64,17 +66,24 @@ pub(crate) enum Origin {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Covers {
-    /// The finding's target as the line writes it: the very word the rule
-    /// judged (an operand, a flag, a program, a redirect's file), with its
-    /// quotes, escapes, tilde, braces or variable, so reading that word as
-    /// the guard reads one word gives the target; or the part of the line,
-    /// as written, the guard handed on as the target.
+    /// The finding's target as the line writes it.
+    ///
+    /// It is the very word the rule judged: an operand, a flag, a program,
+    /// or a redirect's file. The word comes with its quotes, escapes, tilde,
+    /// braces or variable. So reading that word as the guard reads one word
+    /// gives the target. Or it is the part of the line, as written, that the
+    /// guard handed on as the target.
     Target,
-    /// A part of the line that holds what the finding is about, where no
-    /// word of it is known to be what the rule judged: the word that holds
-    /// a nested script whose words are not the line's bytes one for one,
-    /// the word of inline code, or the command the finding was found in. A
-    /// finding with no target and one whose target has no word of its own
+    /// A part of the line that holds what the finding is about.
+    ///
+    /// No word of it is known to be what the rule judged. It is one of:
+    ///
+    /// - the word that holds a nested script whose words are not the line's
+    ///   bytes one for one;
+    /// - the word of inline code;
+    /// - the command the finding was found in.
+    ///
+    /// A finding with no target and one whose target has no word of its own
     /// are both `Part`.
     Part,
     /// The whole line: the finding is about no one part of it (it cannot
@@ -240,11 +249,13 @@ pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize)
     })
 }
 
-/// For each of the `units` of the split, the part of the line that holds
-/// every redirect it holds (see `Ranges::hold_redirect`), and the steps
-/// that took: one sweep over the units, with the runs that hold each kept
-/// by where their parts start and end, so a unit inside a thousand groups
-/// costs no more than one.
+/// For each of the `units` of the split, the part that holds its redirects.
+///
+/// The part of the line holds every redirect the unit holds (see
+/// `Ranges::hold_redirect`). The answer also gives the steps that took. It
+/// is one sweep over the units. The runs that hold each unit are kept by
+/// where their parts start and end. So a unit inside a thousand groups costs
+/// no more than one.
 pub(super) fn held(
     units: usize,
     holds: &[(Range<usize>, Range<usize>)],

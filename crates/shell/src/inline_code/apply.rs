@@ -30,9 +30,11 @@ fn arg(value: reader::Arg) -> Arg {
     }
 }
 
-/// The work the reader may do for the line: every reading of its code, and of
-/// the code inside that code, draws from the one budget, made for the line's
-/// length at its first reading, so nesting does not multiply the work.
+/// The work the reader may do for the line.
+///
+/// Every reading of its code, and of the code inside that code, draws from
+/// the one budget. The budget is made for the line's length at its first
+/// reading. So nesting does not multiply the work.
 fn budget<'s>(split: &'s mut Split, code: &str) -> &'s Budget {
     let len = split.work.line_len.max(code.len());
     split.work.reader.get_or_insert_with(|| Budget::new(len))
@@ -112,10 +114,9 @@ pub(crate) fn apply_all(
     match read {
         None => split.unread_code(pieces.first().map_or("", Arg::text)),
         // JRuby reads the settings of the folder it runs in the same way.
-        // Python code looks in the folder it runs in first (an import, but
-        // also a traceback or a codec), so it is only read whole there when
-        // that folder is the workspace's, which is judged with the
-        // directories.
+        // Python code looks in the folder it runs in first, for an import,
+        // a traceback or a codec. So it is only read whole there when that
+        // folder is the workspace's. That is judged with the directories.
         Some(true) => split.imports(pieces.first().map_or("", Arg::text)),
         Some(false) => split.reads_later(pieces.first().map_or("", Arg::text)),
     }
@@ -138,9 +139,11 @@ pub(crate) fn apply_input(split: &mut Split, language: Language, code: &str, dep
 }
 
 /// Read `code` in `language`, run `depth` levels deep, and add what it does
-/// to the split. `unplaced` is whether the code starts in a directory only
-/// known when it runs (it is a piece of nested code run after a `chdir` the
-/// reader cannot place).
+/// to the split.
+///
+/// The flag `unplaced` is whether the code starts in a directory only known
+/// when it runs. Then it is a piece of nested code run after a `chdir` the
+/// reader cannot place.
 fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplaced: bool) {
     if !unit::within_limits(split, code, depth) {
         return;
@@ -169,11 +172,14 @@ fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, un
             perform(split, act, depth, unplaced);
         }
     } else {
-        // The code can be in any of these places when it runs an act: a
-        // function is defined before the `chdir` and called after it, a loop's
-        // second pass follows the first pass's `chdir`, an action registered
-        // for later runs when the code ends. So each act is judged from
-        // each place, and from nowhere known where that cannot be told.
+        // The code can be in any of these places when it runs an act:
+        //
+        // - a function is defined before the `chdir` and called after it;
+        // - a loop's second pass follows the first pass's `chdir`;
+        // - an action registered for later runs when the code ends.
+        //
+        // So each act is judged from each place, and from nowhere known
+        // where that cannot be told.
         for act in reading.acts {
             if matches!(act, Act::Chdir(_)) {
                 // Only where it goes is read here; the places hold the rest.
@@ -214,18 +220,26 @@ fn changes_directory(budget: &Budget, language: Language, code: &str, depth: usi
 /// The most places code is judged from: past it, from none known.
 const MAX_PLACES: usize = 12;
 
-/// Where the code may be when it runs an act: each is the `cd`s that lead
-/// there from where the code starts. Just the start (one place, no `cd`s)
-/// when the code never changes directory. Else the start, each `chdir`'s
-/// target and the places the `chdir`s lead to one after another as they are
-/// written: a target that is an absolute folder is where the code is, and one
-/// below where it was (`sub`) is another folder below the start, so those
-/// places hold wherever the code can be. When the targets mix the two, one
-/// goes up (`..`) or is only known when it runs, or a nested piece of code
-/// holds a `chdir` (read, not searched for, at any depth) or cannot be read,
-/// the code may be anywhere, and a relative path is only known when it runs.
-/// The count is known before any place is built, so many `chdir`s cost no
-/// more than their number.
+/// Where the code may be when it runs an act.
+///
+/// Each place is the `cd`s that lead there from where the code starts. When
+/// the code never changes directory, it is just the start: one place, no
+/// `cd`s. Else the places are the start, each `chdir`'s target, and the
+/// places the `chdir`s lead to one after another as they are written. A
+/// target that is an absolute folder is where the code is. One below where
+/// it was (`sub`) is another folder below the start. So those places hold
+/// wherever the code can be.
+///
+/// The code may be anywhere in these cases:
+///
+/// - the targets mix the two;
+/// - one target goes up (`..`) or is only known when it runs;
+/// - a nested piece of code holds a `chdir` (read, not searched for, at any
+///   depth) or cannot be read.
+///
+/// Then a relative path is only known when it runs. The count is known
+/// before any place is built, so many `chdir`s cost no more than their
+/// number.
 fn places(budget: &Budget, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
     let mut targets = Vec::new();
     let mut hidden = false;
@@ -256,10 +270,10 @@ fn placed(targets: &[Arg], hidden: bool) -> Vec<Vec<Arg>> {
         }
     }
     // The start, each target, and each run of targets from the first, which
-    // is one fewer than the targets: counted before any is built, as each run
-    // holds the targets before it, so that many `chdir`s cost no more than
-    // their number and not the square of it. (With no target the code is
-    // `unknown` here, from nested code that may change directory.)
+    // is one fewer than the targets. They are counted before any is built,
+    // as each run holds the targets before it. So many `chdir`s cost no more
+    // than their number, and not the square of it. With no target the code
+    // is `unknown` here, from nested code that may change directory.
     let count = 2 * targets.len();
     if unknown || (absolute && below) || count > MAX_PLACES {
         return vec![Vec::new(), vec![Arg::Unknown("a directory".to_string())]];
@@ -294,11 +308,12 @@ fn built(targets: usize) {
 /// Add what one act does to the split, as the shell command that does the
 /// same.
 ///
-/// `unplaced` is whether the code is in a directory only known when it runs:
-/// a path that counts from there, and a program or script run from there, is
-/// only known when it runs too, so each is `unknown` (a delete or a write is
-/// judged as the shell judges one from such a place, and a path of its own
-/// that is absolute or in the home directory is judged as it is anywhere).
+/// The flag `unplaced` is whether the code is in a directory only known when
+/// it runs. A path that counts from there, and a program or script run from
+/// there, is only known when it runs too. So each is `unknown`. A delete or a
+/// write is judged as the shell judges one from such a place. A path of its
+/// own that is absolute or in the home directory is judged as it is
+/// anywhere.
 fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
     match act {
         Act::Remove(path) => run(split, "rm", vec![flag("-rf"), flag("--"), arg(path)], depth),
@@ -436,10 +451,14 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, unplace
     }
 }
 
-/// Whether the code is still in a directory only known when it runs after the
-/// `cd`s of `dirs` from a start that was (`unplaced`) or was not: an absolute
-/// folder places it, one below where it was or above it (`..`) keeps it
-/// where it was, and one only known when it runs leaves it unplaced.
+/// Whether the code is still in an unknown directory after the `cd`s of
+/// `dirs`.
+///
+/// The start was in one (`unplaced`) or was not.
+///
+/// - An absolute folder places it.
+/// - One below where it was, or above it (`..`), keeps it where it was.
+/// - One only known when it runs leaves it unplaced.
 fn after(unplaced: bool, dirs: &[Arg]) -> bool {
     dirs.iter().fold(unplaced, |state, dir| match dir.known() {
         Some(text) if text.starts_with(['/', '~']) => false,
@@ -477,10 +496,10 @@ fn flag(text: &str) -> Arg {
 /// Add the unit `program args… path`, which opens the file the code names.
 /// Only a path the code gives whole is a path the guard knows. One only
 /// known when the code runs, or known in part, is a read of a file the guard
-/// cannot name: the line is `unknown` for the `doubt` it carries, unless the
-/// part of the path it does know already lies in a place that holds a key,
-/// which the unit finds and says (`read_secret`). Deletes and writes fail
-/// closed the same way.
+/// cannot name. Then the line is `unknown` for the `doubt` it carries. The
+/// exception is when the part of the path it does know already lies in a
+/// place that holds a key. The unit finds that and says so (`read_secret`).
+/// Deletes and writes fail closed the same way.
 fn opened(
     split: &mut Split,
     program: &str,
@@ -537,11 +556,12 @@ mod tests {
         (places.len(), BUILT.with(std::cell::Cell::get))
     }
 
-    /// The places of many `chdir`s are counted before they are built: each
-    /// run of targets holds those before it, so building them all took the
-    /// square of the `chdir`s in memory (#346). Six are twelve places, the
-    /// most there may be, and hold 1 + 3 + 4 + 5 + 6 + 7 = 26 targets in all;
-    /// a seventh is more, so none is built, whatever the count.
+    /// The places of many `chdir`s are counted before they are built.
+    ///
+    /// Each run of targets holds those before it. So building them all took
+    /// the square of the `chdir`s in memory (#346). Six are twelve places,
+    /// the most there may be. They hold 1 + 3 + 4 + 5 + 6 + 7 = 26 targets in
+    /// all. A seventh is more, so none is built, whatever the count.
     #[test]
     fn many_chdirs_build_no_place_past_the_limit() {
         assert_eq!(built_for(1, "/a"), (2, 1));
@@ -559,10 +579,12 @@ mod tests {
         assert_eq!(BUILT.with(std::cell::Cell::get), 0);
     }
 
-    /// The reader holds code to the limits the shell holds a line to, its
-    /// length to the same one, and shows the start of code the way the
-    /// shell does (two copies, one in each crate, because the shell shows it
-    /// with or without the reader).
+    /// The reader holds code to the shell's limits, and shows code the same.
+    ///
+    /// It holds code to the limits the shell holds a line to, and its length
+    /// to the same one. It shows the start of code the way the shell does.
+    /// There are two copies, one in each crate, because the shell shows it
+    /// with or without the reader.
     #[test]
     fn the_reader_and_the_shell_agree_on_the_limits_and_on_the_start_of_code() {
         assert_eq!(reader::MAX_DEPTH, unit::MAX_DEPTH);

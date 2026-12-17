@@ -6,10 +6,12 @@
 use milo_guards_core::reasons::{DOWNLOAD_FIRST, RUNS_DOWNLOADED};
 
 use crate::{Finding, Rule};
-/// What a finding says: the reason, in a few words a permission prompt can
-/// show, and, where there is a real one, what to do instead, in the same
-/// voice (one short sentence, no trailing period). A plain `&str` or
-/// `String` is a reason with no advice; [`Message::instead`] adds it.
+/// What a finding says.
+///
+/// It says the reason, in a few words a permission prompt can show. Where
+/// there is a real way out, it also says what to do instead, in the same
+/// voice: one short sentence, no trailing period. A plain `&str` or `String`
+/// is a reason with no advice; [`Message::instead`] adds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Message {
     pub(crate) reason: String,
@@ -25,8 +27,9 @@ impl Message {
         }
     }
 
-    /// What a downloaded script run straight away says (`curl … | sh`,
-    /// `bash <(curl …)`, `iwr … | iex`), with its way out: every
+    /// What a downloaded script run straight away says, with its way out.
+    ///
+    /// Examples are `curl … | sh`, `bash <(curl …)` and `iwr … | iex`. Every
     /// `RunDownloaded` finding of a shell line says it, so it is said here.
     pub(crate) fn run_downloaded() -> Self {
         Self::instead(

@@ -50,12 +50,13 @@ pub struct Lexed {
 pub enum Grammar {
     /// The grammar read the line with no error.
     Whole,
-    /// The grammar read the line with an error, and the guard read it again
-    /// with its PowerShell words that are a variable and a path
-    /// (`$HOME/notes.txt`) in double quotes, as PowerShell reads them: that
-    /// reading had no error and every word it quoted is an argument of a
-    /// command, so the guard reads the line in full and does not answer
-    /// `unreadable` for it.
+    /// The grammar read the line with an error, and a quoted reading had none.
+    ///
+    /// The guard read the line again with its PowerShell words that are a
+    /// variable and a path (`$HOME/notes.txt`) in double quotes, as
+    /// PowerShell reads them. That reading had no error, and every word it
+    /// quoted is an argument of a command. So the guard reads the line in
+    /// full, and does not answer `unreadable` for it.
     Quoted,
     /// The grammar read it with an error, so the guard answers
     /// `unreadable` ("cannot be read in full").
@@ -76,13 +77,16 @@ impl Grammar {
     }
 }
 
-/// Read `line` as [`crate::judge`] does, and say how the grammar read the
-/// line itself: the first parse of the text at depth 0 in the line's first
-/// read, after the guard's own preparation of it (continuations joined,
-/// PowerShell's spellings made ASCII), never a script nested in it. A line
-/// the guard reads again (one that makes a PowerShell drive, or turns
-/// `extendedglob` on before a body) parses the same text again; what is
-/// given is the first read's, the one every later read starts from.
+/// Read `line` as [`crate::judge`] does, and say how the grammar read the line itself.
+///
+/// That is the first parse of the text at depth 0 in the line's first read,
+/// never a script nested in it. It comes after the guard's own preparation
+/// of the line: continuations joined, PowerShell's spellings made ASCII.
+///
+/// The guard reads some lines again, such as one that makes a PowerShell
+/// drive, or turns `extendedglob` on before a body. That parses the same
+/// text again. What is given is the first read's, the one every later read
+/// starts from.
 #[must_use]
 pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
     match Reading::new(line, shell, paths, Purpose::Judge)
@@ -96,9 +100,11 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
     }
 }
 
-/// Read `line` as [`crate::judge`] does, and say what its grammars'
-/// lexers were handed for it (in the line's last read: a line read again,
-/// as a PowerShell line that makes a drive is, counts afresh each time).
+/// Read `line` as [`crate::judge`] does, and say what its grammars' lexers
+/// were handed for it.
+///
+/// The count is of the line's last read. A line read again, as a PowerShell
+/// line that makes a drive is, counts afresh each time.
 #[must_use]
 pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
     let reading = Reading::new(line, shell, paths, Purpose::Judge);

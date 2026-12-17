@@ -9,9 +9,11 @@ use crate::unit::{Arg, Unit};
 /// extensions are on.
 #[derive(Debug, Default)]
 pub(crate) struct CmdState {
-    /// In cmd, the drive the line is on, upper case: where it started, then
-    /// where a drive switch, `cd /d` or `pushd` took it. `None` when it is
-    /// on no drive or is only known when it runs.
+    /// In cmd, the drive the line is on, in upper case.
+    ///
+    /// It is where the line started, then where a drive switch, `cd /d` or
+    /// `pushd` took it. It is `None` when the line is on no drive, or the
+    /// drive is only known when it runs.
     pub(in crate::unit) current: Option<char>,
     /// Whether `drive` is only a guess: the move that put the line there
     /// (`cd /d`, `pushd`, `D:`) may not have run.
@@ -25,16 +27,19 @@ pub(crate) struct CmdState {
 }
 
 impl CmdState {
-    /// Where the cmd unit `unit`, which moves to `target`, takes the line,
-    /// and `None` when it leaves the line where it was. `cd` and `chdir`
-    /// without `/d` set the working directory of the drive they name and do
-    /// not change the drive the line is on, so a path on another drive does
-    /// not move the line; `/d`, `pushd` and a drive switch (`D:`) change the
-    /// drive. A move to another drive may not have run (a branch, a failed
-    /// `cd /d`), so the drive the line is then on is only a guess; when it is
-    /// not known, or only guessed, and the path names another drive, the
-    /// path may or may not have moved the line, so the place is not known
-    /// either.
+    /// Where the cmd unit `unit`, which moves to `target`, takes the line.
+    ///
+    /// `None` when it leaves the line where it was. A `cd` or `chdir`
+    /// without `/d` sets the working directory of the drive it names. It does
+    /// not change the drive the line is on. So a path on another drive does
+    /// not move the line. A `/d`, a `pushd` and a drive switch (`D:`) change
+    /// the drive.
+    ///
+    /// A move to another drive may not have run (a branch, a failed
+    /// `cd /d`). So the drive the line is then on is only a guess. When the
+    /// drive is not known or only guessed, and the path names another drive,
+    /// the path may or may not have moved the line. So the place is not
+    /// known either.
     pub(in crate::unit::split) fn cmd_target(&mut self, unit: &Unit, target: Arg) -> Option<Arg> {
         if let Some(letter) = cmd_drive_switch(unit) {
             self.change_drive(Some(letter.to_ascii_uppercase()));

@@ -11,10 +11,13 @@ use super::option_spec::has_flag;
 use super::{Arg, Unit};
 use crate::Shell;
 
-/// Whether a name may hold code or stand for other names once the shell has
-/// it as the working directory: `$(…)`, a backtick, a backslash (`\044(…)`),
-/// or a wildcard, which matches a name the line made but did not write out
-/// (`*`, `?`, `[`, and an extglob's `+(`, `@(`, `!(`).
+/// Whether a name may hold code or stand for other names as the working directory.
+///
+/// That is once the shell has it as the working directory. It holds:
+/// - `$(…)` or a backtick;
+/// - a backslash (`\044(…)`);
+/// - a wildcard, which matches a name the line made but did not write out
+///   (`*`, `?`, `[`, and an extglob's `+(`, `@(`, `!(`).
 pub(super) fn holds_code(name: &str) -> bool {
     name.contains(['$', '`', '\\', '*', '?', '['])
         || ["+(", "@(", "!("].iter().any(|glob| name.contains(glob))
@@ -76,9 +79,10 @@ pub(super) fn others(
     folders
 }
 
-/// Add `folder` to `folders` unless it is there already, or is only known
-/// when it runs (a loop's or a body's folder only known when it runs stands
-/// for every one), and while they are fewer than [`MAX_ELSEWHERE`].
+/// Add `folder` to `folders`, while they are fewer than [`MAX_ELSEWHERE`].
+///
+/// It is not added when it is there already, or is only known when it runs.
+/// A loop's or a body's folder only known when it runs stands for every one.
 pub(super) fn add_folder(folders: &mut Vec<Dir>, folder: &Dir) {
     let unknown = folder
         .as_deref()
@@ -97,11 +101,12 @@ pub(super) fn add_folder(folders: &mut Vec<Dir>, folder: &Dir) {
     }
 }
 
-/// The ranges of indices `bodies` cover, each once and in order, with the
-/// folders of every body that holds it: bodies nest, so each one's folders
-/// are joined with those of the one around it once, and an index is read
-/// once however deep it is (at most [`MAX_ELSEWHERE`] known folders, and the
-/// one only known when it runs, each).
+/// The ranges of indices `bodies` cover, each once and in order, with their folders.
+///
+/// Each range comes with the folders of every body that holds it. Bodies
+/// nest, so each one's folders are joined once with those of the one around
+/// it. An index is read once however deep it is. Each range has at most
+/// [`MAX_ELSEWHERE`] known folders, and the one only known when it runs.
 pub(super) fn spread(
     bodies: impl Iterator<Item = (Range<usize>, Vec<Dir>)>,
 ) -> Vec<(Range<usize>, Folders)> {
@@ -150,11 +155,12 @@ pub(super) fn spread(
     spread
 }
 
-/// A folder the line is in: `None` where the line began, else the folder a
-/// `cd` moved to. Shared, not copied: every unit after a `cd` holds the
-/// folder it is in, and a folder only known when it runs keeps its whole
-/// text (a path of 30 KB, which no `cd` follows), so a copy per unit made the
-/// memory of a line grow with the square of its length.
+/// A folder the line is in: `None` where the line began, else where a `cd` moved.
+///
+/// It is shared, not copied. Every unit after a `cd` holds the folder it is
+/// in. A folder only known when it runs keeps its whole text, such as a path
+/// of 30 KB, which no `cd` follows. So a copy per unit made the memory of a
+/// line grow with the square of its length.
 pub(crate) type Dir = Option<Rc<Arg>>;
 
 /// The folders a unit may run again from (see [`Unit::rerun`]), shared by
@@ -165,17 +171,21 @@ pub(crate) type Folders = Rc<Vec<Dir>>;
 /// left the line (see [`Unit::again`]).
 pub(super) const AGAIN: &str = "where a pass or a call before it left the line";
 
-/// Whether `a` and `b` are the same folder to judge a path from: the same
-/// one, or two only known when they run, from which every relative path is
-/// only known when it runs too, whatever their text says.
+/// Whether `a` and `b` are the same folder to judge a path from.
+///
+/// They are when they are the same one. They are too when both are only
+/// known when they run. From those every relative path is only known when it
+/// runs too, whatever their text says.
 pub(super) fn same_folder(a: Option<&Arg>, b: Option<&Arg>) -> bool {
     a == b || matches!((a, b), (Some(a), Some(b)) if a.known().is_none() && b.known().is_none())
 }
 
-/// The folder `folder` names, with the `..` a `cd` folds folded under the
-/// rules of `folds`, the shell whose spelling it is (`None`: not folded), so
-/// two spellings of one folder compare equal, as do any two only known when
-/// they run; `None` is where the line began.
+/// The folder `folder` names, as a key two spellings of one folder share.
+///
+/// The `..` a `cd` folds is folded under the rules of `folds`, the shell
+/// whose spelling it is (`None`: not folded). So two spellings of one
+/// folder compare equal, as do any two only known when they run. `None` is
+/// where the line began.
 pub(super) fn folder_key(folder: Option<&Arg>, folds: Option<Shell>) -> Option<Cow<'_, Arg>> {
     match (folder, folds) {
         // Every folder only known when it runs is one (see [`same_folder`]).
@@ -193,10 +203,12 @@ pub(super) fn folder_key(folder: Option<&Arg>, folds: Option<Shell>) -> Option<C
     }
 }
 
-/// Whether `unit` may turn on bash's `cdable_vars` or zsh's `cdablevars`
-/// (`shopt -s cdable_vars`, `setopt CDABLE_VARS`, `set -o cdablevars`,
-/// `unsetopt nocdablevars`): any word that names it, however zsh spells it,
-/// whichever way it is switched, or an option only known when it runs.
+/// Whether `unit` may turn on bash's `cdable_vars` or zsh's `cdablevars`.
+///
+/// Examples are `shopt -s cdable_vars`, `setopt CDABLE_VARS`,
+/// `set -o cdablevars` and `unsetopt nocdablevars`. It counts any word that
+/// names the option, however zsh spells it and whichever way it is
+/// switched. An option only known when it runs counts too.
 pub(super) fn cdable(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
         return false;
@@ -248,10 +260,11 @@ pub(super) fn names_defaults(unit: &Unit) -> bool {
     })
 }
 
-/// Where a POSIX `cd` or `pushd` to `target` goes when the line sets
-/// `CDPATH`: a relative name that does not start with `.` or `..` is looked
-/// up in each folder `CDPATH` names before the working folder, so it goes to
-/// a place only known when it runs. So it does with `cdable_vars` on (see
+/// Where a POSIX `cd` or `pushd` to `target` goes when the line sets `CDPATH`.
+///
+/// A relative name that does not start with `.` or `..` is looked up in
+/// each folder `CDPATH` names before the working folder. So it goes to a
+/// place only known when it runs. So it does with `cdable_vars` on (see
 /// [`ShellOptions::cdable`]), which takes a name that is not a folder for a
 /// variable that holds one.
 pub(super) fn by_cdpath(unit: &Unit, target: Arg) -> Arg {
@@ -317,9 +330,10 @@ pub(super) fn too_long(text: &str) -> bool {
 /// `text`, a folder the `cd`s joined, with each `..` after a name folded
 /// into it (`a/b/../..` is `.`), as a `cd` folds it, and each empty part
 /// past the first dropped. The part after a root (`/`, `C:`, `~`) is not
-/// folded, so the folder stays one below it. `None` for a text the walk does
-/// not fold: one that starts with two separators (`\\server\share`, `//x`)
-/// or names a provider path (`a::b`).
+/// folded, so the folder stays one below it.
+///
+/// `None` for a text the walk does not fold: one that starts with two
+/// separators (`\\server\share`, `//x`) or names a provider path (`a::b`).
 pub(super) fn fold_dots(text: &str, shell: Shell) -> Option<String> {
     let separator = |c: char| c == '/' || (shell != Shell::Posix && c == '\\');
     let mut chars = text.chars();
@@ -457,14 +471,19 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     }
 }
 
-/// Where a PowerShell `Set-Location` or `Push-Location` moves to, `None`
-/// when it does not move: read by their own parameters, so the value of
-/// `-StackName` is not the folder. `--` ends the parameters, so it is not
-/// the path: `cd -- -` is the history step and `cd -- X` goes to X. With no
-/// path, a stage after the first takes it from the pipeline; the first
-/// `Set-Location` goes home, a `Set-Location -StackName` only picks the stack
-/// `Pop-Location` takes from, and a `Push-Location` saves where the line is
-/// and stays there.
+/// Where a PowerShell `Set-Location` or `Push-Location` moves to.
+///
+/// `None` when it does not move. The command is read by its own
+/// parameters, so the value of `-StackName` is not the folder. A `--` ends
+/// the parameters, so it is not the path: `cd -- -` is the history step and
+/// `cd -- X` goes to X.
+///
+/// With no path:
+/// - a stage after the first takes it from the pipeline;
+/// - the first `Set-Location` goes home;
+/// - a `Set-Location -StackName` only picks the stack `Pop-Location` takes
+///   from;
+/// - a `Push-Location` saves where the line is and stays there.
 fn location_target(unit: &Unit, key: String) -> Option<Arg> {
     let params = crate::powershell::Params::cmdlet(&unit.args, &crate::powershell::LOCATION);
     let mut positional = params.positional.iter().copied();
@@ -499,10 +518,14 @@ fn location_target(unit: &Unit, key: String) -> Option<Arg> {
     }
 }
 
-/// Whether `unit`, a PowerShell command whose name is `key`, sets an alias
-/// that may stand in for a location cmdlet: one named as one (`Set-Alias
-/// popd Get-Date`), one that stands for one under another name, or one whose
-/// name is only known when it runs (`Set-Alias $n …`, `Import-Alias`).
+/// Whether `unit` sets an alias that may stand in for a location cmdlet.
+///
+/// `unit` is a PowerShell command whose name is `key`. The alias may stand
+/// in for a location cmdlet when it is:
+/// - named as one (`Set-Alias popd Get-Date`);
+/// - one that stands for one under another name;
+/// - one whose name is only known when it runs (`Set-Alias $n …`,
+///   `Import-Alias`).
 pub(super) fn renames_location(unit: &Unit, key: &str) -> bool {
     match key {
         "set-alias" | "new-alias" | "sal" | "nal" => unit.args.iter().any(|arg| match arg {
@@ -516,15 +539,20 @@ pub(super) fn renames_location(unit: &Unit, key: &str) -> bool {
 
 /// Where a POSIX `pushd` moves to, `None` when it does not move.
 ///
-/// Its options come before the folder, as `cd`'s do: `-n` (the stack is
-/// changed and the shell stays where it is), and `-L` and `-P` (how a link
-/// in the folder is followed, which a shell may take and another refuse:
-/// read as taken). Neither is the folder. What names no folder is not
-/// guessed at: `pushd` alone swaps the top of the stack, `pushd +1` and
-/// `pushd -1` rotate it, `-` goes back, and an option the guard does not
-/// know (`-q`, `--help`) or a word only known when the line runs may be
-/// any of them, so the folder is only known when it runs. `--` ends the
-/// options.
+/// Its options come before the folder, as `cd`'s do, and none is the folder:
+/// - `-n`: the stack is changed and the shell stays where it is;
+/// - `-L` and `-P`: how a link in the folder is followed. A shell may take
+///   them and another refuse; they are read as taken.
+///
+/// What names no folder is not guessed at:
+/// - `pushd` alone swaps the top of the stack;
+/// - `pushd +1` and `pushd -1` rotate it;
+/// - `-` goes back;
+/// - an option the guard does not know (`-q`, `--help`), or a word only
+///   known when the line runs, may be any of them. So the folder is only
+///   known when it runs.
+///
+/// A `--` ends the options.
 fn pushd_target(args: &[Arg], key: &str) -> Option<Arg> {
     let mut stays = false;
     let mut rest = args.iter();

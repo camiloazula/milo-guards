@@ -125,9 +125,10 @@ impl Split {
             self.cds.unsure_starts.insert(self.output.units.len());
         }
         // Whether this one moved the line is not certain when it may not
-        // have run, or runs in a process of its own: a pipeline stage,
-        // or behind a wrapper (`env cd`, `nohup cd`, `coproc { cd; }`,
-        // `start cd`) that runs it as a program or in another shell.
+        // have run, or runs in a process of its own. That is a pipeline
+        // stage, or a command behind a wrapper that runs it as a program or
+        // in another shell (`env cd`, `nohup cd`, `coproc { cd; }`,
+        // `start cd`).
         if self.depth.branches > 0
             || self.depth.repeats > 0
             || unit.stage.is_some()
@@ -135,9 +136,9 @@ impl Split {
         {
             self.locations.maybe_moved = true;
             // An `if true` body surely runs, so its `cd` does not leave
-            // the line where it was; nor does a stage of a PowerShell
-            // pipeline (each of its commands is one), which runs in the
-            // line's own session.
+            // the line where it was. Nor does a stage of a PowerShell
+            // pipeline, which runs in the line's own session. (Each of its
+            // commands is one.)
             // The right side of `&&` or `||` is left to the list it is
             // in (see [`Self::link_end`]).
             unsure = self.depth.branches > self.depth.always_taken + self.depth.links

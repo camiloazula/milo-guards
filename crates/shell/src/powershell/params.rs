@@ -109,15 +109,21 @@ impl<'a> Params<'a> {
         Self::read_with(args, &[], &[])
     }
 
-    /// `Get-ChildItem`'s arguments: its switch aliases that a prefix of a
-    /// value parameter would swallow the folder for (`-s`, the alias of
-    /// `-Recurse`, reads as a prefix of `-Scope`; `-ar`, the alias of
-    /// `-ReadOnly`, of `-ArgumentList`; `-Name` and its prefixes are
-    /// `Get-ChildItem`'s switch, not the item's `-Name`; `-File` is its
-    /// switch, while for `Tee-Object`, `Out-File` or `Start-Process` its
-    /// prefixes are the value parameters `-FilePath` and `-Filter`) are read
-    /// as switches,
-    /// and `-Attributes` and `-Depth` take a value.
+    /// `Get-ChildItem`'s arguments.
+    ///
+    /// Its switch aliases are read as switches, though a prefix of a value
+    /// parameter would swallow the folder for them:
+    ///
+    /// - `-s`, the alias of `-Recurse`, reads as a prefix of `-Scope`;
+    /// - `-ar`, the alias of `-ReadOnly`, reads as a prefix of
+    ///   `-ArgumentList`;
+    /// - `-Name` and its prefixes are `Get-ChildItem`'s switch, not the
+    ///   item's `-Name`;
+    /// - `-File` is its switch. For `Tee-Object`, `Out-File` or
+    ///   `Start-Process` its prefixes are the value parameters `-FilePath`
+    ///   and `-Filter`.
+    ///
+    /// The parameters `-Attributes` and `-Depth` take a value.
     pub(crate) fn read_listing(args: &'a [Arg]) -> Self {
         Self::read_with(
             args,
@@ -139,11 +145,13 @@ impl<'a> Params<'a> {
         Self::read_with(args, &[], &PROPERTY_VALUES)
     }
 
-    /// Reads `args`, with the parameters named in `switches` (lower case,
-    /// exactly) read as switches though a prefix of a value parameter, and
-    /// those in `own` read as taking a value: a cmdlet's own value
-    /// parameters are not added to the shared list, where one would swallow
-    /// the path of every other cmdlet (`Remove-Item -Depth ~ -Recurse`).
+    /// Reads `args`, with some parameters read as their cmdlet reads them.
+    ///
+    /// The parameters named in `switches` (lower case, exactly) are read as
+    /// switches, though a prefix of a value parameter. Those in `own` are
+    /// read as taking a value. A cmdlet's own value parameters are not added
+    /// to the shared list. There one would swallow the path of every other
+    /// cmdlet (`Remove-Item -Depth ~ -Recurse`).
     fn read_with(args: &'a [Arg], switches: &[&str], own: &[&str]) -> Self {
         let mut params = Self::default();
         let mut iter = args.iter().peekable();
@@ -165,11 +173,11 @@ impl<'a> Params<'a> {
                 name
             };
             // A value is taken only by a parameter that names a value one
-            // and no switch: an unknown or ambiguous one (`-rf` to a native
+            // and no switch. An unknown or ambiguous one (`-rf` to a native
             // `rm`, `-f`) leaves the next argument where a rule sees it.
             // The common parameters take one too (`-ErrorAction 0`), or its
-            // value would be read as the path; `-Args` is left out, as it
-            // is a cmdlet's own.
+            // value would be read as the path. `-Args` is left out, as it is
+            // a cmdlet's own.
             let fulls = || {
                 VALUES
                     .iter()
@@ -221,22 +229,25 @@ impl<'a> Params<'a> {
         })
     }
 
-    /// One cmdlet's arguments, read by its own parameters: each name given
-    /// is resolved to the parameter it names (its name or alias, or a prefix
-    /// of one), and only a parameter that takes a value takes the next
-    /// argument. A name that fits several is read as the first of them in
-    /// `own`, then the common parameters, so a cmdlet's own parameters win
-    /// and what the cmdlet might take as a value is not left for a rule to
-    /// see as something else. A name that fits none takes no value.
+    /// One cmdlet's arguments, read by its own parameters.
+    ///
+    /// Each name given is resolved to the parameter it names: its name or
+    /// alias, or a prefix of one. Only a parameter that takes a value takes
+    /// the next argument. A name that fits several is read as the first of
+    /// them in `own`, then the common parameters. So a cmdlet's own
+    /// parameters win. Then what the cmdlet might take as a value is not
+    /// left for a rule to see as something else. A name that fits none
+    /// takes no value.
     pub(crate) fn cmdlet(args: &'a [Arg], own: &[Param]) -> Self {
         Self::bind(args, own, false)
     }
 
-    /// `Start-Process`'s arguments (see [`START_PROCESS`]), read as
-    /// [`Params::cmdlet`] reads them, but a parameter that takes a value
-    /// takes the next argument whatever it is: a quoted string that starts
-    /// with a dash (`-ArgumentList '-c x'`) is its value, and a parameter
-    /// there is an error that stops the command.
+    /// `Start-Process`'s arguments (see [`START_PROCESS`]).
+    ///
+    /// They are read as [`Params::cmdlet`] reads them, but a parameter that
+    /// takes a value takes the next argument whatever it is. A quoted string
+    /// that starts with a dash (`-ArgumentList '-c x'`) is its value. A
+    /// parameter there is an error that stops the command.
     pub(crate) fn start_process(args: &'a [Arg]) -> Self {
         Self::bind(args, &START_PROCESS, true)
     }
@@ -512,10 +523,12 @@ pub(crate) const SET_ACL: [Param; 14] = [
     Param::switch("usetransaction", &["usetx"]),
 ];
 
-/// The two parameters a cmdlet takes first and second by position (`Set-Alias
-/// NAME VALUE`), each given as the names that bind it (`-Path` or
-/// `-LiteralPath`), as PowerShell binds them: each named one takes its
-/// value, and the arguments no parameter takes fill the ones left, in order.
+/// The two parameters a cmdlet takes first and second by position.
+///
+/// An example is `Set-Alias NAME VALUE`. Each is given as the names that
+/// bind it (`-Path` or `-LiteralPath`). They are bound as PowerShell binds
+/// them. Each named one takes its value. The arguments no parameter takes
+/// fill the ones left, in order.
 pub(super) fn by_position<'a>(
     params: &Params<'a>,
     first: &[&str],
@@ -634,9 +647,11 @@ pub(super) fn parameter(arg: &Arg) -> Option<&str> {
 
 impl Walker<'_> {
     /// The arguments of a command as `Set-Alias`, `New-Alias` and `Set-Item`
-    /// bind them: a list (`-Option ReadOnly,AllScope`, `'a','b'`) is one
-    /// argument, which holds its items, and a bare `--` ends the parameters,
-    /// so every argument after it is taken by position.
+    /// bind them.
+    ///
+    /// A list (`-Option ReadOnly,AllScope`, `'a','b'`) is one argument, which
+    /// holds its items. A bare `--` ends the parameters, so every argument
+    /// after it is taken by position.
     pub(super) fn bound_args(&self, command: Node<'_>) -> Bound {
         let mut bound = Bound::default();
         let Some(elements) = command.child_by_field_name("command_elements") else {
@@ -712,11 +727,13 @@ mod tests {
     use super::VALUES;
 
     /// The parameters `judge` reads a value for, as they were when `Reach`
-    /// landed. A name added to the shared list swallows the argument after it,
-    /// which can be the target of a delete (`Remove-Item -Depth ~ -Recurse`), so
-    /// a cmdlet's own value parameters belong to its reader (`Get-ChildItem
-    /// -Depth` is in `effect`), and this list changes only with a row for each
-    /// name in `tests/cases/windows.cases`.
+    /// landed.
+    ///
+    /// A name added to the shared list swallows the argument after it. That
+    /// argument can be the target of a delete (`Remove-Item -Depth ~ -Recurse`).
+    /// So a cmdlet's own value parameters belong to its reader
+    /// (`Get-ChildItem -Depth` is in `effect`). This list changes only with a
+    /// row for each name in `tests/cases/windows.cases`.
     const PINNED: [&str; 46] = [
         "path",
         "literalpath",

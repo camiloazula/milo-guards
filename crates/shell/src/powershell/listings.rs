@@ -9,10 +9,11 @@ use crate::powershell::node_kinds;
 use crate::unit::{self, Between, Listing};
 
 impl Walker<'_> {
-    /// Mark every node that has a `Get-Process` below it. Each climb stops at
-    /// a node already marked, so the marking is linear in the tree; the path
-    /// is kept by the walk, because asking a node for its parent costs the
-    /// depth of the tree.
+    /// Mark every node that has a `Get-Process` below it.
+    ///
+    /// Each climb stops at a node already marked, so the marking is linear in
+    /// the tree. The walk keeps the path, because asking a node for its
+    /// parent costs the depth of the tree.
     pub(super) fn mark_listings(&mut self, root: Node<'_>) {
         let mut holds = HashSet::new();
         let mut path: Vec<usize> = Vec::new();
@@ -45,13 +46,15 @@ impl Walker<'_> {
         }
     }
 
-    /// The `Get-Process` listings a `Stop-Process`'s arguments (`elements`)
-    /// hand it: each one that nothing but a pipeline, parentheses and the
-    /// members `Id`, `Name` and `ProcessName` lie between it and the
-    /// arguments, with what follows it in its pipeline. A listing anywhere
-    /// else is one more listing, `Between::Other`, however many there are:
-    /// the walk goes in one pass, never below a command, and reads only the
-    /// nodes that lead to a `Get-Process`.
+    /// The `Get-Process` listings a `Stop-Process`'s arguments hand it.
+    ///
+    /// The arguments are `elements`. A listing is one where nothing but a
+    /// pipeline, parentheses and the members `Id`, `Name` and `ProcessName`
+    /// lie between it and the arguments. It comes with what follows it in its
+    /// pipeline. A listing anywhere else is one more listing,
+    /// `Between::Other`, however many there are. The walk goes in one pass,
+    /// never below a command. It reads only the nodes that lead to a
+    /// `Get-Process`.
     pub(super) fn listings(&self, elements: Node<'_>) -> Vec<Listing> {
         let mut found = Vec::new();
         let mut other = false;
@@ -105,10 +108,12 @@ impl Walker<'_> {
         stack[from..].reverse();
     }
 
-    /// Whether a node between a `Get-Process` and the arguments of the
-    /// `Stop-Process` hands on the processes the listing gives: a pipeline,
-    /// parentheses, and a member that is a process's own (`.Id`, `.Name`,
-    /// `.ProcessName`), not one that leads to others (`.Parent`, `.Threads`).
+    /// Whether a node hands on the processes a `Get-Process` listing gives.
+    ///
+    /// The node stands between the listing and the arguments of the
+    /// `Stop-Process`. A pipeline and parentheses hand them on. So does a
+    /// member that is a process's own (`.Id`, `.Name`, `.ProcessName`). A
+    /// member that leads to others (`.Parent`, `.Threads`) does not.
     fn passes(&self, node: Node<'_>) -> bool {
         match node.kind() {
             node_kinds::PIPELINE_CHAIN => true,

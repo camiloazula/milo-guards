@@ -75,22 +75,34 @@ pub(crate) enum Varies {
     Unreadable,
 }
 
-/// Whether a POSIX shell text holds a [`blank`] where a scanner may ask the C
-/// library about it, or a character past ASCII in the name of an assignment
-/// where a command's name or a prefix assignment may stand (see
-/// [`assignment`]), or a here-document whose delimiter holds a character
-/// past ASCII, which the grammar is handed as one word for every other
-/// of its length. The grammars' scanners are handed a token at its start,
-/// and read on through a word, so a blank counts where it
-/// stands outside quotes, comments and escapes, inside `$( … )`, a backtick,
-/// `$(( … ))` and `${ … }` wherever they stand, in the text of double quotes
-/// and an unquoted here-document's body right after a bare `$` (which the
-/// grammar reads as the `$` of the word after a space), and at the start of a
-/// line of any here-document's body, after its white space. Not inside single
-/// quotes, a `$'…'`, a comment, nor in a run of text in double quotes: where
-/// it starts, goes on (after the quote, an escape or a line break) or follows
-/// an expansion, it is text in every shell and the grammar is handed none. The text
-/// is read in one pass, with a stack and no recursion, so its cost grows with
+/// Whether a POSIX shell text holds what the host's character classes may
+/// change.
+///
+/// It holds one of these:
+///
+/// - a [`blank`] where a scanner may ask the C library about it;
+/// - a character past ASCII in the name of an assignment, where a command's
+///   name or a prefix assignment may stand (see [`assignment`]);
+/// - a here-document whose delimiter holds a character past ASCII. The
+///   grammar is handed it as one word for every other of its length.
+///
+/// The grammars' scanners are handed a token at its start, and read on
+/// through a word. So a blank counts where it stands:
+///
+/// - outside quotes, comments and escapes;
+/// - inside `$( … )`, a backtick, `$(( … ))` and `${ … }`, wherever they
+///   stand;
+/// - in the text of double quotes and an unquoted here-document's body,
+///   right after a bare `$`. The grammar reads that as the `$` of the word
+///   after a space.
+/// - at the start of a line of any here-document's body, after its white
+///   space.
+///
+/// It does not count inside single quotes, a `$'…'` or a comment. Nor does
+/// it count in a run of text in double quotes. Where that run starts, goes
+/// on (after the quote, an escape or a line break) or follows an expansion,
+/// it is text in every shell, and the grammar is handed none. The text is
+/// read in one pass, with a stack and no recursion. So its cost grows with
 /// its length however it nests.
 pub(crate) fn posix_varies(text: &str) -> Varies {
     if text.is_ascii() && !holds_control_blank(text) {
@@ -309,10 +321,10 @@ impl Scan {
                 self.place.cmd_pos = true;
             }
             // Where an expansion ends, the text goes on as text in
-            // every shell, and the grammar is handed no blank there
-            // (`_`, or a character that is no name's where a name
-            // ends), so its reading is the shell's: a blank there is
-            // read whole (#400).
+            // every shell. The grammar is handed no blank there: a
+            // `_`, or a character that is no name's where a name ends.
+            // So its reading is the shell's, and a blank there is read
+            // whole (#400).
             _ => {}
         }
         starts
@@ -486,10 +498,12 @@ impl Scan {
     }
 }
 
-/// Whether the word that starts at `at` is `NAME=` or `NAME+=` (a name of
-/// letters, digits, `_` and characters past ASCII), and if it is, whether its
-/// name holds a character past ASCII, which zsh reads as part of a name where
-/// bash runs a command.
+/// Whether the word that starts at `at` is `NAME=` or `NAME+=`.
+///
+/// The name is of letters, digits, `_` and characters past ASCII. If the
+/// word is one, the answer says whether its name holds a character past
+/// ASCII. Zsh reads such a character as part of a name, where bash runs a
+/// command.
 pub(super) fn assignment(chars: &[char], at: usize) -> Option<bool> {
     let mut wide = false;
     for (offset, c) in chars.get(at..)?.iter().enumerate() {
@@ -546,10 +560,11 @@ pub(super) struct Delimiter {
     pub(super) wide: bool,
 }
 
-/// The delimiter of a here-document that starts at `start` in `chars`, its
-/// quotes and backslashes taken off, and where it ends: at an ASCII space or
-/// one of `;&|<>()`, as the grammar reads it (it is handed no space past
-/// ASCII). A quote holds spaces (`<<"E F"`).
+/// The delimiter of a here-document that starts at `start` in `chars`.
+///
+/// Its quotes and backslashes are taken off. The answer also says where it
+/// ends: at an ASCII space or one of `;&|<>()`, as the grammar reads it. The
+/// grammar is handed no space past ASCII. A quote holds spaces (`<<"E F"`).
 pub(super) fn delimiter(chars: &[char], start: usize, tabs: bool) -> Delimiter {
     let mut word = Vec::new();
     let mut quoted = false;

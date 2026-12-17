@@ -29,11 +29,13 @@ pub(super) struct Piece {
     /// Whether each byte of it is the same byte of the line (and the two
     /// runs are as long); otherwise only the run as a whole lands there.
     pub(super) exact: bool,
-    /// For a run that is not exact, whether it is what the line writes
-    /// there spelled again (a character for a character, a quote put in),
-    /// so a word that ends at it ends where the line's does; not for a text
-    /// placed as a whole at the part that holds it, where no word of it
-    /// ends where it does in the line.
+    /// For a run that is not exact, whether it is the line's text spelled
+    /// again.
+    ///
+    /// Spelled again means a character for a character, or a quote put in.
+    /// Then a word that ends at it ends where the line's does. It is not so
+    /// for a text placed as a whole at the part that holds it. There no word
+    /// of it ends where it does in the line.
     pub(super) respelled: bool,
 }
 
@@ -166,9 +168,10 @@ impl Map {
         Self { pieces, all }
     }
 
-    /// The text `edits` make of this one, `len` bytes long: what is left as
-    /// it was is placed as it was, and what an edit made is placed where the
-    /// part it replaced is, as a whole.
+    /// The text `edits` make of this one, `len` bytes long.
+    ///
+    /// What is left as it was is placed as it was. What an edit made is
+    /// placed where the part it replaced is, as a whole.
     pub(crate) fn edited(&self, edits: &[Edit], len: usize) -> Self {
         let mut pieces = Vec::new();
         // Where the text after and the text before are, between the edits.
@@ -323,7 +326,7 @@ impl Map {
         };
         if fit == Fit::Exact {
             // Byte for byte only when every piece between is, and each
-            // goes on where the one before ended; its ends land where they
+            // goes on where the one before ended. Its ends land where they
             // are only when every piece between is the line's, spelled again
             // or not.
             let pieces = self
@@ -342,11 +345,13 @@ impl Map {
     }
 }
 
-/// The edits that made `new` of `old` when each character of one is the
-/// character of the other at the same place (PowerShell's spaces, quotes and
-/// dashes written in ASCII, a number's letters in lower case): one edit for
-/// each run of characters that differ. Texts of different counts of
-/// characters are one edit of the whole.
+/// The edits that made `new` of `old`, character for character.
+///
+/// Each character of one is the character of the other at the same place.
+/// Examples are PowerShell's spaces, quotes and dashes written in ASCII,
+/// and a number's letters in lower case. There is one edit for each run of
+/// characters that differ. Texts of different counts of characters are one
+/// edit of the whole.
 pub(crate) fn diffed(old: &str, new: &str) -> Vec<Edit> {
     let mut edits: Vec<Edit> = Vec::new();
     let mut olds = old.char_indices();

@@ -111,10 +111,11 @@ pub(super) fn variable_paths<'t>(
     }
 }
 
-/// Whether every word [`variable_paths`] put in quotes, whose quotes are at
-/// `quoted` in the text `tree` is the reading of, is a command's argument in
-/// `tree`: a string that is a whole word of the arguments, not a part of an
-/// expression, of a subexpression or of an array.
+/// Whether every word [`variable_paths`] put in quotes is a command's argument.
+///
+/// The quotes are at `quoted` in the text that `tree` is the reading of. An
+/// argument here is a string that is a whole word of the arguments. It is
+/// not a part of an expression, of a subexpression or of an array.
 pub(super) fn quoted_arguments(tree: &tree_sitter::Tree, quoted: &[usize]) -> bool {
     // The opening quotes are every other one.
     quoted.iter().step_by(2).all(|&at| {
@@ -175,11 +176,13 @@ fn double_quoted(chars: &[char], at: usize) -> Option<usize> {
     None
 }
 
-/// Where a word of the form `$name\path` that begins at `at` ends, when it is
-/// one: a variable name (`$HOME`, `$env:USERPROFILE`, `${HOME}`), a `\` or
-/// `/` right after it, and plain path characters up to a character that ends
-/// a word. `None` for anything else: a variable alone, a member access, a
-/// word with another expansion, a quote or a backtick in it.
+/// Where a word of the form `$name\path` that begins at `at` ends.
+///
+/// Such a word is a variable name (`$HOME`, `$env:USERPROFILE`, `${HOME}`),
+/// then a `\` or `/` right after it. Plain path characters follow, up to a
+/// character that ends a word. The answer is `None` for anything else: a
+/// variable alone, a member access, or a word with another expansion, a
+/// quote or a backtick in it.
 pub(super) fn variable_word(chars: &[char], at: usize) -> Option<usize> {
     let mut i = at + 1;
     if chars.get(i) == Some(&'{') {

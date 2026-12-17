@@ -1,28 +1,34 @@
-//! Where in the caller's line each finding is: what [`locate`](crate::locate)
-//! reads, kept by the walk of the line only when it is asked for, and how a
-//! finding's range is worked out from it.
+//! Where in the caller's line each finding is.
 //!
-//! The walk reads several texts: the line, each as its grammar is handed it
-//! after the guard prepared it (backslash-newlines joined, PowerShell's
-//! spaces, quotes and dashes written in ASCII, a number's letters in lower
-//! case, a word that is a variable and a path put in quotes, a line break put
-//! at the end of a cmd line), and each script and piece of code the line
-//! runs. A [`Map`] says where each byte of such a text is in the caller's
-//! line, exactly where it is the same byte there and only as a whole where it
-//! is not. Each word the walk reads for a program, an argument or a
-//! redirect's file is kept as a [`Spot`], and each unit keeps the spots of
-//! its program and its arguments ([`Words`]). A rule that makes a finding
-//! about an argument it was handed tells [`crate::detect`] which argument
-//! by where it is in memory ([`Ident`]); the finding's range is that
-//! argument's word. A finding with no such word is placed at the part of
-//! the line it was found in ([`Here`]): its command, or the word that holds
-//! the script or code it was found in. No word is ever found by what it
-//! reads as.
+//! This is what [`locate`](crate::locate) reads. The walk of the line keeps
+//! it only when it is asked for. A finding's range is worked out from it.
 //!
-//! None of it is kept when no range is asked for (the split's `placing`,
-//! a [`Ranges`], holds `None`): `judge`, `effect` and `explain` read the
-//! line as before, and a finding never depends on it, so `locate` gives
-//! `judge`'s findings.
+//! The walk reads several texts: the line, as its grammar is handed it, and
+//! each script and piece of code the line runs. The guard prepares the line
+//! before the grammar sees it:
+//! - backslash-newlines are joined;
+//! - PowerShell's spaces, quotes and dashes are written in ASCII;
+//! - a number's letters are put in lower case;
+//! - a word that is a variable and a path is put in quotes;
+//! - a line break is put at the end of a cmd line.
+//!
+//! A [`Map`] says where each byte of such a text is in the caller's line. It
+//! is exact where it is the same byte there, and only as a whole where it is
+//! not. Each word the walk reads for a program, an argument or a redirect's
+//! file is kept as a [`Spot`]. Each unit keeps the spots of its program and
+//! its arguments ([`Words`]).
+//!
+//! A rule that makes a finding about an argument it was handed tells
+//! [`crate::detect`] which argument by where it is in memory ([`Ident`]).
+//! The finding's range is that argument's word. A finding with no such word
+//! is placed at the part of the line it was found in ([`Here`]). That is its
+//! command, or the word that holds the script or code it was found in. No
+//! word is ever found by what it reads as.
+//!
+//! None of it is kept when no range is asked for. Then the split's
+//! `placing`, a [`Ranges`], holds `None`. The functions `judge`, `effect`
+//! and `explain` read the line as before. A finding never depends on it, so
+//! `locate` gives `judge`'s findings.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -122,9 +128,11 @@ impl Placing {
         self.texts.last().map(|text| &text.map)
     }
 
-    /// Where `text`, handed to a grammar, is: a part of the text being read
-    /// (by where it is in memory), what the unit that runs it gives it (see
-    /// [`Self::launched`]), or else the whole of the part being read.
+    /// Where `text`, handed to a grammar, is.
+    ///
+    /// - A part of the text being read, by where it is in memory.
+    /// - What the unit that runs it gives it (see [`Self::launched`]).
+    /// - Or else the whole of the part being read.
     fn map_of(&mut self, text: &str) -> Map {
         let len = text.len();
         let Some(top) = self.texts.last() else {
@@ -142,12 +150,17 @@ impl Placing {
         Map::whole(len, self.here().range)
     }
 
-    /// The map of `text`, a script or code the unit being launched hands
-    /// on, from the words its launcher says it was made of (see [`From`]):
-    /// the part of the word, byte for byte when the word's value is its own
-    /// bytes and the text is that part of it, else the word as a whole; or
-    /// each joined word as a whole, and each space between at what is
-    /// between them. `None` when no launcher said.
+    /// The map of `text`, a script or code the unit being launched hands on.
+    ///
+    /// It comes from the words its launcher says it was made of (see
+    /// [`From`]). It maps to one of:
+    /// - the part of the word, byte for byte, when the word's value is its
+    ///   own bytes and the text is that part of it;
+    /// - else the word as a whole;
+    /// - or each joined word as a whole, and each space between at what is
+    ///   between them.
+    ///
+    /// `None` when no launcher said.
     fn launched(&mut self, text: &str) -> Option<Map> {
         let level = self.texts.len();
         let launcher = self

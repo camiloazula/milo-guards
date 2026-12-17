@@ -35,17 +35,20 @@ pub(super) struct Redirects {
     pub(super) then: Option<usize>,
 }
 
-/// What a bare word (a generic token) holds of a redirect. The grammar reads
-/// only `>`, `>>`, `2>` to `6>`, `*>` and their doubled forms as operators;
-/// a `1>`, a `7>` or a `>` glued to its word (`x>f`) is lexed as part of a
-/// word, which PowerShell reads as a redirect.
+/// What a bare word (a generic token) holds of a redirect.
+///
+/// The grammar reads only `>`, `>>`, `2>` to `6>`, `*>` and their doubled
+/// forms as operators. It lexes a `1>`, a `7>` or a `>` glued to its word
+/// (`x>f`) as part of a word. PowerShell reads those as a redirect.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Bare<'t> {
     /// No `>` in it.
     Plain,
-    /// A redirect: `word` is what comes before the operator and stays an
-    /// argument (`x` in `x>f`, nothing for `1>f` or `*>f`), `target` the
-    /// file glued to it, or empty when the next argument is the file.
+    /// A redirect.
+    ///
+    /// The `word` is what comes before the operator and stays an argument:
+    /// `x` in `x>f`, nothing for `1>f` or `*>f`. The `target` is the file
+    /// glued to it, or empty when the next argument is the file.
     Redirect { word: &'t str, target: &'t str },
     /// A `>` the guard cannot place: in a quote or after an escape, or more
     /// than one in the word (`a>b>c`).

@@ -2,12 +2,13 @@
 //! Cygwin), read as cmd and PowerShell read it.
 //!
 //! `xcopy`, `robocopy` and `schtasks` are programs on the `PATH`, not
-//! builtins of cmd: a POSIX shell on Windows runs them, and they take the
-//! words the shell hands them as they take them from cmd. The rules for them
-//! are cmd's, which read `/E` as an option and `C:\x` as a path. This module
-//! makes the units those rules read from the POSIX unit: the words as the
-//! program is given them, and the unit is judged by them in place of the
-//! POSIX rules, which know nothing of these programs or only a part.
+//! builtins of cmd. A POSIX shell on Windows runs them. They take the words
+//! the shell hands them as they take them from cmd. The rules for them are
+//! cmd's, which read `/E` as an option and `C:\x` as a path.
+//!
+//! This module makes the units those rules read from the POSIX unit: the
+//! words as the program is given them. The unit is judged by them in place
+//! of the POSIX rules, which know nothing of these programs or only a part.
 //!
 //! - The shell turns a word `/c/Users/me` (or `/cygdrive/c/Users/me`) into
 //!   the drive's `C:/Users/me`. A `~` is the home directory to both.
@@ -25,13 +26,16 @@
 //!   Windows. Cygwin hands it on as written, an option to the program. Which
 //!   shell runs the line is not known.
 //!
-//! Only where the line runs on Windows: the working directory or the home is on
-//! a drive, or the caller names the root of Git Bash (`/`) or Cygwin
-//! (`/cygdrive`) as a mount of the drives. Anywhere else these are names the
-//! guard knows nothing of, as they were. And not a `format` that a package
-//! runner starts (`pnpm format`, `uv run format`), which is a script of the
-//! project, unless it is given a drive (`pnpm format D:`); any other program
-//! a runner starts is the Windows one.
+//! This holds only where the line runs on Windows. That is when the working
+//! directory or the home is on a drive. It is so too when the caller names
+//! the root of Git Bash (`/`) or Cygwin (`/cygdrive`) as a mount of the
+//! drives. Anywhere else these are names the guard knows nothing of, as they
+//! were.
+//!
+//! It does not hold for a `format` that a package runner starts
+//! (`pnpm format`, `uv run format`). That is a script of the project, unless
+//! it is given a drive (`pnpm format D:`). Any other program a runner starts
+//! is the Windows one.
 
 use crate::path::ShellResolver;
 use crate::unit::{Arg, Unit};
@@ -39,10 +43,12 @@ use crate::Shell;
 use std::collections::HashSet;
 
 /// The Windows programs on the `PATH` that cmd and PowerShell judge and a
-/// POSIX line does not. Not the ones a POSIX shell has its own of (`find`,
-/// `sort`, `tar`, `curl`, `kill`, and `fc`, a builtin of bash), nor the
-/// builtins of cmd (`del`, `copy`, `move`, `type`, `mklink`), which are no
-/// programs a POSIX shell can start.
+/// POSIX line does not.
+///
+/// The list leaves out the ones a POSIX shell has its own of: `find`,
+/// `sort`, `tar`, `curl`, `kill`, and `fc`, a builtin of bash. It also
+/// leaves out the builtins of cmd (`del`, `copy`, `move`, `type`, `mklink`).
+/// Those are no programs a POSIX shell can start.
 const PROGRAMS: &[&str] = &[
     "xcopy", "robocopy", "schtasks", "format", "forfiles", "findstr", "certutil", "cipher", "comp",
 ];
@@ -62,10 +68,11 @@ pub(crate) fn slashed(text: &str) -> bool {
     text.len() > 1 && text.starts_with('/') && !text.starts_with("//") && !text.starts_with("/\\")
 }
 
-/// The units cmd's rules read in place of `unit`, a POSIX command that runs
-/// a Windows program: the words as the program is given them, and when
-/// `raw` holds a word of it that is read two ways, another with those words
-/// as paths. Empty for any other command.
+/// The units cmd's rules read in place of `unit`, a POSIX command that runs a Windows program.
+///
+/// The first has the words as the program is given them. When `raw` holds
+/// a word of it that is read two ways, another unit has those words as
+/// paths. Empty for any other command.
 pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver) -> Vec<Unit> {
     if unit.shell != Shell::Posix {
         return Vec::new();
@@ -115,12 +122,14 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver
     views
 }
 
-/// The unit the POSIX rules read in place of `unit`, a Windows program the
-/// POSIX line of a host that names the mount starts, judged again without it:
-/// the words as the shell hands them to the program, a drive's `/c/Users/me`
-/// as `C:/Users/me`, `//E` as `/E` and `/LOG:/c/x` as `/LOG:C:/x`, so the
-/// same path is not said twice under two spellings. `None` for any other
-/// command, and for one with no such word.
+/// The unit the POSIX rules read in place of `unit`, a Windows program.
+///
+/// The POSIX line of a host that names the mount starts the program. It is
+/// judged again without the mount. The unit holds the words as the shell
+/// hands them to the program: a drive's `/c/Users/me` as `C:/Users/me`,
+/// `//E` as `/E`, and `/LOG:/c/x` as `/LOG:C:/x`. So the same path is not
+/// said twice under two spellings. `None` for any other command, and for
+/// one with no such word.
 pub(crate) fn switches(unit: &Unit) -> Option<Unit> {
     if unit.shell != Shell::Posix || !runs_windows_program(unit) {
         return None;
@@ -147,11 +156,11 @@ fn runs_windows_program(unit: &Unit) -> bool {
         return false;
     };
     // What a package runner starts under the name `format` may be a script of
-    // the project (`pnpm format`, `npm run format`, `uv run format`): no
-    // other program is called so, and the runners that start the program
-    // itself (`cross-env`, `shx`) start the Windows one. Given a drive
-    // (`pnpm format D:`), it is read as the Windows program, which a runner
-    // starts from the `PATH` when the project has no such script.
+    // the project (`pnpm format`, `npm run format`, `uv run format`). No
+    // other program is called so. The runners that start the program itself
+    // (`cross-env`, `shx`) start the Windows one. Given a drive
+    // (`pnpm format D:`), it is read as the Windows program. A runner starts
+    // that from the `PATH` when the project has no such script.
     let script = key == "format"
         && unit.wrappers.iter().any(|wrapper| {
             crate::launch::RUNNERS.contains(&wrapper.as_str())
@@ -173,12 +182,17 @@ fn names_drive(text: &str) -> bool {
     )
 }
 
-/// Whether `program`, the word a POSIX line starts a program by, names the
-/// Windows program and not a script of the project that is called so: a bare
-/// name, a path of a drive (`C:/Windows/System32/xcopy.exe`,
-/// `/c/Windows/System32/format`) or an absolute path to an `.exe`. A relative
-/// path (`./scripts/format`, `tools/format`) or any other absolute one
-/// (`/usr/local/bin/format`) is not.
+/// Whether `program` names the Windows program, not a project script of that name.
+///
+/// `program` is the word a POSIX line starts a program by. It names the
+/// Windows program when it is:
+/// - a bare name;
+/// - a path of a drive (`C:/Windows/System32/xcopy.exe`,
+///   `/c/Windows/System32/format`);
+/// - an absolute path to an `.exe`.
+///
+/// A relative path (`./scripts/format`, `tools/format`) or any other absolute
+/// one (`/usr/local/bin/format`) is not.
 fn is_windows_program(program: &str) -> bool {
     if !program.contains(['/', '\\']) {
         return true;
@@ -190,11 +204,14 @@ fn is_windows_program(program: &str) -> bool {
         || (program.starts_with(['/', '\\']) && program.to_ascii_lowercase().ends_with(".exe"))
 }
 
-/// A word `~name` as the shell reads it, which cmd's rules do not: the home
-/// directory of the user the caller's is (`~me/.ssh` is `~/.ssh`), and the
-/// home directory of another user, which on Windows is the folder of that
-/// name in `C:\Users` (`~bob/.ssh` is `C:\Users\bob/.ssh`), as the POSIX
-/// rules read it there (see [`crate::path::user_homes`]).
+/// A word `~name` as the shell reads it, which cmd's rules do not.
+///
+/// It is one of:
+/// - the caller's home directory, for the caller's own name (`~me/.ssh` is
+///   `~/.ssh`);
+/// - another user's home directory. On Windows that is the folder of that
+///   name in `C:\Users` (`~bob/.ssh` is `C:\Users\bob/.ssh`), as the POSIX
+///   rules read it there (see [`crate::path::user_homes`]).
 fn tilde(text: &str, resolver: &ShellResolver) -> Option<Arg> {
     if let Some(rest) = resolver.own_home(text, Shell::Posix) {
         return Some(Arg::Known(format!("~{rest}")));
@@ -246,10 +263,11 @@ fn slashed_option(text: &str) -> Option<String> {
 /// starts an option, as `robocopy -E -MOVE` and `schtasks -delete` do.
 const DASHED_NATIVE: &[&str] = &["robocopy", "schtasks"];
 
-/// The unit cmd's and PowerShell's rules read in place of `unit`, a
-/// [`DASHED_NATIVE`] program given an option written `-NAME`: the words with
-/// each such option as `/NAME`, which those rules read. `None` for any other
-/// command, and for one with no such word.
+/// The unit cmd's and PowerShell's rules read in place of a dashed `unit`.
+///
+/// `unit` is a [`DASHED_NATIVE`] program given an option written `-NAME`.
+/// The new unit has the words with each such option as `/NAME`, which those
+/// rules read. `None` for any other command, and for one with no such word.
 pub(crate) fn dashes(unit: &Unit) -> Option<Unit> {
     if unit.shell == Shell::Posix
         || !unit
@@ -285,10 +303,11 @@ fn switch_value(text: &str, dashed: bool) -> Option<String> {
     Some(format!("{sign}{name}:{path}"))
 }
 
-/// The path Git Bash hands a Windows program for a word `text` written with
-/// one `/`: the drive's root for `/d`, and below Git for Windows's folder for
+/// The path Git Bash hands a Windows program for a word `text` written with one `/`.
+///
+/// That is the drive's root for `/d`, and below Git for Windows's folder for
 /// any other name (`/etc`). `None` for a word that is an option with a value
-/// (`/R:1`, `/LOG=x`) or help (`/?`), which the shell does not take for a
+/// (`/R:1`, `/LOG=x`) or help (`/?`). The shell does not take those for a
 /// path.
 fn handed_on(text: &str) -> Option<String> {
     let name = text.strip_prefix('/')?;

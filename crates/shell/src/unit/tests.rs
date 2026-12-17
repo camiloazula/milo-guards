@@ -142,10 +142,12 @@ fn the_parts_of_a_loader_are_counted_by_what_it_holds() {
     assert_eq!(ruby_parts("RUBYOPT", "-Ia:b"), 2);
     assert_eq!(ruby_parts("SPEC_OPTS", "-r a"), 2);
     assert_eq!(ruby_parts("JAVA_OPTS", "-Xmx2g -Da=b;c"), 3);
-    // The paths a pattern of rspec's expands to count as well, each is
-    // judged for every command: a group's alternatives add, groups multiply,
-    // an empty alternative is one, and patterns (at a comma, in a group or
-    // out of one, or a space) add.
+    // The paths a pattern of rspec's expands to count as well, since each
+    // is judged for every command:
+    // - a group's alternatives add;
+    // - groups multiply;
+    // - an empty alternative is one;
+    // - patterns add, cut at a comma (in a group or out of one) or a space.
     assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/*.rb"), 2);
     assert_eq!(ruby_parts("SPEC_OPTS", "-P spec/{a,b}"), 2 + 2);
     assert_eq!(ruby_parts("SPEC_OPTS", "-P {a,{b,c}}x"), 2 + 3);

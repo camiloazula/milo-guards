@@ -1,16 +1,21 @@
-//! What a POSIX shell's `${x%p}`, `${x%%p}`, `${x#p}`, `${x##p}`,
-//! `${x/p/w}`, `${x//p/w}`, `${x/#p/w}` and `${x/%p/w}` make of a value the
-//! line gives `x`: the value with what the pattern matches at its end or
-//! start taken off, or put in place of by `w`. A value of the line spelled
-//! out through one of them (`X=~/.ssh/id_rsa.pub; cat ${X%.pub}`) is the
-//! path it comes to, as `$X` is.
+//! What a POSIX shell's trimming expansions make of a value the line gives `x`.
 //!
-//! Only a pattern and a word written out plainly are read: `*`, `?` and a
+//! The expansions are `${x%p}`, `${x%%p}`, `${x#p}`, `${x##p}`, `${x/p/w}`,
+//! `${x//p/w}`, `${x/#p/w}` and `${x/%p/w}`. Each takes what the pattern
+//! matches at the value's end or start off, or puts `w` in its place. A
+//! value of the line spelled out through one of them
+//! (`X=~/.ssh/id_rsa.pub; cat ${X%.pub}`) is the path it comes to, as `$X`
+//! is.
+//!
+//! Only a pattern and a word written out plainly are read: `*`, `?`, a
 //! bracket expression of characters and ranges, and any other character as
-//! itself. A quote, a backslash, an expansion, a parenthesis (an extended
-//! pattern) or a character class (`[[:alpha:]]`) in them, or more work than
-//! [`MOST_WORK`], and what the operator makes is not known: the caller reads
-//! the use as one only known when it runs.
+//! itself. What the operator makes is not known when they hold any of
+//! these, or take more work than [`MOST_WORK`]:
+//! - a quote, a backslash or an expansion;
+//! - a parenthesis (an extended pattern);
+//! - a character class (`[[:alpha:]]`).
+//!
+//! The caller then reads the use as one only known when it runs.
 
 /// The most steps of matching one value against one pattern may take: past
 /// it, what the operator makes is not known. A path is short, and a pattern
@@ -51,11 +56,14 @@ enum Anchor {
     End,
 }
 
-/// What `text`, one `${…}` written whole, is when it names a variable and
-/// takes a pattern off its value or puts a word in place of one: `None` for
-/// any other, and for a length (`${#x}`), an indirection (`${!x}`), a
-/// special parameter or a positional one (`${1%x}`) and an element of an
-/// array (`${a[0]%x}`).
+/// What `text`, one `${…}` written whole, is when it trims a variable's value.
+///
+/// It trims when it names a variable and takes a pattern off its value or
+/// puts a word in place of one. `None` for any other, and for:
+/// - a length (`${#x}`);
+/// - an indirection (`${!x}`);
+/// - a special parameter or a positional one (`${1%x}`);
+/// - an element of an array (`${a[0]%x}`).
 pub(crate) fn trimmed(text: &str) -> Option<Trimmed<'_>> {
     let inner = text.strip_prefix("${")?.strip_suffix('}')?;
     let end = inner

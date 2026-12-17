@@ -12,11 +12,14 @@ use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Unit};
 use crate::Shell;
 
-/// The drive a `New-PSDrive` makes: its name when it is written out (by
-/// `-Name` or the first place), and whether its provider is the registry
-/// (by `-PSProvider` or the place after the name), as a module may qualify
-/// it (`Microsoft.PowerShell.Core\Registry`). A splat may hold either, so
-/// with one the name is only known when it runs.
+/// The drive a `New-PSDrive` makes.
+///
+/// - Its name, when it is written out, by `-Name` or the first place.
+/// - Whether its provider is the registry, by `-PSProvider` or the place
+///   after the name. A module may qualify it
+///   (`Microsoft.PowerShell.Core\Registry`).
+///
+/// A splat may hold either, so with one the name is only known when it runs.
 pub(crate) fn made_drive(args: &[Arg]) -> Made {
     let params = Params::cmdlet(args, &NEW_PSDRIVE);
     let mut positional = params.positional.iter().copied();
@@ -54,11 +57,17 @@ pub(crate) const LOCATION: [Param; 4] = [
     Param::switch("passthru", &[]),
 ];
 
-/// Whether every argument of the location cmdlet `key` binds, so that it
-/// runs: each parameter is its own or a common one, named once, and not a
-/// prefix of more than one; a value parameter has its value; and it is given
-/// no more folders than it takes (`Pop-Location` none, `Push-Location` one,
-/// `Set-Location -StackName` none). One that does not bind stops the cmdlet
+/// Whether every argument of the location cmdlet `key` binds, so that it runs.
+///
+/// They bind when all of these hold:
+///
+/// - each parameter is its own or a common one, named once, and not a
+///   prefix of more than one;
+/// - a value parameter has its value;
+/// - it is given no more folders than it takes (`Pop-Location` none,
+///   `Push-Location` one, `Set-Location -StackName` none).
+///
+/// One that does not bind stops the cmdlet
 /// before it does anything, and the next statement still runs. A splat
 /// (`@a`) may hold any of them, so it is not known to bind.
 pub(crate) fn location_binds(args: &[Arg], key: &str) -> bool {
@@ -165,11 +174,13 @@ impl Walker<'_> {
         launch::add(self.split, unit, self.depth);
     }
 
-    /// A call of a method of the session's paths (`$ExecutionContext
-    /// .SessionState.Path`), or of the process's folder
-    /// (`[IO.Directory]::SetCurrentDirectory`), that moves the line or keeps
-    /// its location stacks: it is the location cmdlet it stands for, with the
-    /// string it is given when that is written out. Called on another object
+    /// Judge a method call that moves the line or keeps its location stacks.
+    ///
+    /// The method is one of the session's paths
+    /// (`$ExecutionContext.SessionState.Path`), or of the process's folder
+    /// (`[IO.Directory]::SetCurrentDirectory`). It is the location cmdlet it
+    /// stands for. It is given the string it is given, when that is written
+    /// out. Called on another object
     /// (a variable that may hold the paths), the place, or the stack, is only
     /// known when it runs. True when `method` is one of them.
     pub(super) fn location_call(

@@ -7,13 +7,17 @@ use crate::powershell::node_kinds;
 use crate::unit;
 use crate::unit::Arg;
 
-/// The variables read under `node`, by name (see [`variable_name`]): each of
-/// the grammar's variable nodes, a splat (`@p`) and one in a string among
-/// them. A command under it is a unit of its own, which reads its own
-/// variables and hands on what it prints, and an assignment nested in it
-/// holds its own value: the walk goes into neither, and reads a nested
-/// assignment as the variables it sets (`$a = $b = $k` reads `b`, which holds
-/// what `k` does).
+/// The variables read under `node`, by name (see [`variable_name`]).
+///
+/// They are each of the grammar's variable nodes, a splat (`@p`) and one in
+/// a string among them. The walk goes into neither of these:
+///
+/// - a command under it, which is a unit of its own: it reads its own
+///   variables and hands on what it prints;
+/// - an assignment nested in it, which holds its own value.
+///
+/// A nested assignment is read as the variables it sets. So `$a = $b = $k`
+/// reads `b`, which holds what `k` does.
 pub(crate) fn variables(node: Node<'_>, source: &str) -> Vec<String> {
     let mut names = Vec::new();
     unit::for_each_node_until(node, |inner| {
@@ -116,11 +120,13 @@ pub(super) fn bare_variable(text: &str) -> Option<String> {
     variable_name(&format!("${}", text.trim_start_matches('+')))
 }
 
-/// The variables a PowerShell command whose key is `key` sets, in lower
-/// case: the name `Set-Variable` or `New-Variable` is given, by `-Name` or
-/// by position, and the one any cmdlet's `-OutVariable` (`-ov`, `-ov +k`,
-/// which adds to it) or `-PipelineVariable` (`-pv`) names, which holds what
-/// the command prints.
+/// The variables a PowerShell command whose key is `key` sets, in lower case.
+///
+/// - The name `Set-Variable` or `New-Variable` is given, by `-Name` or by
+///   position.
+/// - The one any cmdlet's `-OutVariable` (`-ov`, `-ov +k`, which adds to
+///   it) or `-PipelineVariable` (`-pv`) names. It holds what the command
+///   prints.
 pub(crate) fn variables_set(key: &str, args: &[Arg]) -> Vec<String> {
     let mut names = Vec::new();
     let mut iter = args.iter();

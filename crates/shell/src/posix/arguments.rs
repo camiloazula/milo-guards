@@ -84,10 +84,12 @@ pub(super) struct LostWords {
 }
 
 impl Walker<'_> {
-    /// The arguments the nodes of a command are. `exec {fd}>out` names a
-    /// descriptor, not an argument; `$"text"` and `coproc { {rm,-rf,~}; }`
-    /// are words the grammar cuts apart; any other word is read as the
-    /// shell reads it.
+    /// The arguments the nodes of a command are.
+    ///
+    /// - `exec {fd}>out` names a descriptor, not an argument.
+    /// - `$"text"` and `coproc { {rm,-rf,~}; }` are words the grammar cuts
+    ///   apart.
+    /// - Any other word is read as the shell reads it.
     pub(super) fn read_arguments(&mut self, nodes: Vec<Node<'_>>) -> Arguments {
         let qualified = nodes.iter().any(|arg| self.qualified(*arg));
         let mut read = Arguments::new(nodes.len(), qualified);
@@ -247,9 +249,10 @@ impl Walker<'_> {
         }
     }
 
-    /// The words the grammar took for more files of a redirect after the
-    /// command (`rm 2>/dev/null -rf ~`) are its arguments: add them to
-    /// `read`, with the words the shell makes of a brace list in them.
+    /// Add the words the grammar took for more files of a redirect to `read`.
+    ///
+    /// After the command they are its arguments (`rm 2>/dev/null -rf ~`). The
+    /// words the shell makes of a brace list in them are added too.
     pub(super) fn add_lost_words(
         &mut self,
         node: Node<'_>,
@@ -264,8 +267,8 @@ impl Walker<'_> {
             .map(|lost| lost.ranges.clone())
             .unwrap_or_default();
         // Two nodes of the command with an escaped blank between them are one
-        // word the grammar cut apart, where a quote ends before the blank:
-        // the guard reads the pieces as two words, and says so.
+        // word the grammar cut apart, where a quote ends before the blank.
+        // The guard reads the pieces as two words, and says so.
         if self.cut_apart(node, &lost_ranges) {
             self.split.read_as_two(Some(program.text()));
         }

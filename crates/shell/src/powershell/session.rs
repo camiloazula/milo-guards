@@ -137,10 +137,11 @@ impl ItemChange {
         })
     }
 
-    /// The words of `args` that may name an item: the values of the
-    /// parameters that name one, and the positions, but for a value only
-    /// known when it runs that a `Set-Item` sets (`Set-Item Env:FOO $x`).
-    /// A splat may bind any.
+    /// The words of `args` that may name an item.
+    ///
+    /// They are the values of the parameters that name one, and the
+    /// positions. A value only known when it runs that a `Set-Item` sets
+    /// (`Set-Item Env:FOO $x`) is left out. A splat may bind any.
     pub(super) fn words(self, args: &[Arg]) -> Vec<Arg> {
         let params = Params::read(args);
         let named = params.values(&["path", "literalpath", "destination", "name", "newname"]);
@@ -161,11 +162,12 @@ impl ItemChange {
     }
 }
 
-/// The session's drive the word `word` names a path on, quoted or not: the
-/// `Env:` or `Variable:` drive, or its provider by its own name
-/// (`Environment::PATH`, `Microsoft.PowerShell.Core\Variable::x`); and the
-/// item's name on it, lower case, empty for the drive itself (`Env:`,
-/// `env:\`).
+/// The session's drive the word `word` names a path on, quoted or not.
+///
+/// The drive is `Env:` or `Variable:`, or its provider by its own name
+/// (`Environment::PATH`, `Microsoft.PowerShell.Core\Variable::x`). With it
+/// comes the item's name on it, in lower case. The name is empty for the
+/// drive itself (`Env:`, `env:\`).
 pub(super) fn session_drive(word: &str) -> Option<(Session, String)> {
     if !word.contains(':') {
         return None;
@@ -306,18 +308,22 @@ impl Walker<'_> {
         }
     }
 
-    /// `Set-Item env:TF_CLI_ARGS …`, `New-Item -Path Env:\TF_CLI_ARGS_apply
-    /// …`: a variable terraform reads as arguments, set to a value the guard
-    /// does not read, so a later `terraform apply` is only known when it
-    /// runs (also `env:ZIPOPT` and `env:ZIP` for `zip`). A wildcard in the
-    /// name may match one.
+    /// `Set-Item env:TF_CLI_ARGS …`, `New-Item -Path Env:\TF_CLI_ARGS_apply …`.
     ///
-    /// A name with a wildcard may match any of them, and so may the name an
-    /// item takes from a rename, a copy or a move of an `Env:` item
-    /// (`Rename-Item Env:FOO npm_config_call`), or a plain name after the
-    /// line may have gone to the `Env:` drive (`cd Env:; Set-Item
-    /// npm_config_call …`). On the drive itself, `New-Item` makes the item
-    /// `-Name` names (`New-Item -Path Env: -Name BASH_ENV`).
+    /// These set a variable terraform reads as arguments to a value the guard
+    /// does not read. So a later `terraform apply` is only known when it
+    /// runs. The same holds for `env:ZIPOPT` and `env:ZIP` for `zip`. A
+    /// wildcard in the name may match one.
+    ///
+    /// These may match any of them:
+    /// - a name with a wildcard;
+    /// - the name an item takes from a rename, a copy or a move of an `Env:`
+    ///   item (`Rename-Item Env:FOO npm_config_call`);
+    /// - a plain name after the line may have gone to the `Env:` drive
+    ///   (`cd Env:; Set-Item npm_config_call …`).
+    ///
+    /// On the drive itself, `New-Item` makes the item `-Name` names
+    /// (`New-Item -Path Env: -Name BASH_ENV`).
     pub(super) fn env_item(&mut self, key: &str, args: &[Arg]) {
         let names = matches!(key, "set-item" | "new-item" | "set-content" | "add-content");
         let moves = matches!(key, "rename-item" | "copy-item" | "move-item");
@@ -369,11 +375,13 @@ impl Walker<'_> {
         }
     }
 
-    /// A variable the guard does not read the value of is set to `value`
-    /// (`Set-Item`, `New-Item`, a table of `Start-Process`): the name written
-    /// `name`, or only known when it runs (`Spelled::OnlyWhenRun`, and any variable may be
-    /// it), which may be a wildcard. The file a shell runs first
-    /// (`BASH_ENV`) is noted for every shell the line starts when `shells` is `Started`.
+    /// Note that a variable whose value the guard does not read is set to `value`.
+    ///
+    /// It is set by `Set-Item`, `New-Item` or a table of `Start-Process`.
+    /// The name is written `name`, which may be a wildcard. Or it is only
+    /// known when it runs (`Spelled::OnlyWhenRun`), and any variable may be
+    /// it. The file a shell runs first (`BASH_ENV`) is noted for every shell
+    /// the line starts when `shells` is `Started`.
     fn env_name_unread(&mut self, name: &str, spelled: Spelled, value: &Arg, shells: Shells) {
         let unknown = spelled == Spelled::OnlyWhenRun;
         let startup = shells == Shells::Started;
@@ -431,10 +439,11 @@ impl Walker<'_> {
         }
     }
 
-    /// `Start-Process bash -Environment @{ BASH_ENV = 'x.sh' }` (PowerShell
-    /// 7.4): the program it starts runs with the variables of the table set,
-    /// so a `BASH_ENV` or `ENV` among them names a file the shell it starts
-    /// runs first, for that program alone (see [`shell_startup::entry`]). A table
+    /// `Start-Process bash -Environment @{ BASH_ENV = 'x.sh' }` (PowerShell 7.4).
+    ///
+    /// The program it starts runs with the variables of the table set. So a
+    /// `BASH_ENV` or `ENV` among them names a file the shell it starts runs
+    /// first, for that program alone (see [`shell_startup::entry`]). A table
     /// not written out, and a key only known when it runs, may set
     /// `BASH_ENV`.
     pub(super) fn start_environment(&mut self, node: Node<'_>, unit: &mut Unit) {
@@ -526,25 +535,32 @@ impl Walker<'_> {
         }
     }
 
-    /// Read which variables that name a place the line may change through
-    /// the session's own drives, before any of its paths is read: `Set-Item
-    /// Env:TEMP ~`, `Remove-Item Env:TEMP` and `cd Env:; Set-Item TEMP ~`
-    /// change `$env:TEMP`, and `Set-Item Variable:HOME C:\x` changes
-    /// `$HOME`, so each is then only known when it runs (see
-    /// `Variables::reassign`), here and in a cmd the line starts.
+    /// Read which place variables the line may change through the session's drives.
+    ///
+    /// This is read before any of the line's paths. For example,
+    /// `Set-Item Env:TEMP ~`, `Remove-Item Env:TEMP` and
+    /// `cd Env:; Set-Item TEMP ~` change `$env:TEMP`. And
+    /// `Set-Item Variable:HOME C:\x` changes `$HOME`. So each is then only
+    /// known when it runs (see `Variables::reassign`), here and in a cmd the
+    /// line starts.
     ///
     /// Each word is read as the walk reads it, its escapes and quotes taken
-    /// off (`` Env`:TEMP ``, a here-string), and only where a cmdlet changes
-    /// an item: the paths and names of an item or content cmdlet, and what
-    /// the stages before it in its pipeline hand it. A read (`Test-Path
-    /// Env:CI`, `Get-ChildItem Env:`) changes nothing. A name written out
-    /// changes that variable, a wildcard each it matches, and a word only
-    /// known when it runs may be on either drive and change any. A plain
-    /// name is an item of a drive when the line may have gone there (`cd
-    /// Env:`) or the cmdlet moves an item of it (`Rename-Item Env:FOO
-    /// TEMP`). A location cmdlet's folder on one of them puts the line
-    /// there, where a plain name may also set what a program reads as its
-    /// arguments (see [`Walker::env_item`]).
+    /// off (`` Env`:TEMP ``, a here-string). It is read only where a cmdlet
+    /// changes an item: the paths and names of an item or content cmdlet,
+    /// and what the stages before it in its pipeline hand it. A read
+    /// (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
+    ///
+    /// What each word changes:
+    /// - a name written out changes that variable;
+    /// - a wildcard changes each it matches;
+    /// - a word only known when it runs may be on either drive and change
+    ///   any.
+    ///
+    /// A plain name is an item of a drive when the line may have gone there
+    /// (`cd Env:`). It is one too when the cmdlet moves an item of it
+    /// (`Rename-Item Env:FOO TEMP`). A location cmdlet's folder on one of
+    /// them puts the line there. There a plain name may also set what a
+    /// program reads as its arguments (see [`Walker::env_item`]).
     pub(super) fn session_changes(&mut self, root: Node<'_>) {
         let mut commands = Vec::new();
         let mut chains = Vec::new();
@@ -671,17 +687,18 @@ impl Walker<'_> {
         keys
     }
 
-    /// Whether a chain of members, items and calls names a hook as text: an
-    /// item (`….psobject.Properties['CommandNotFoundAction']`) or an argument
-    /// of a call (`….GetProperty('CommandNotFoundAction')`). The object it is
-    /// reached from may be the session's `InvokeCommand`, whatever it is
-    /// written as.
+    /// Whether a chain of members, items and calls names a hook as text.
     ///
-    /// What each link of the chain gives is kept for the line: every call
-    /// in a chain asks it of the chain before it, so read again at each,
+    /// The name may be an item (`….psobject.Properties['CommandNotFoundAction']`)
+    /// or an argument of a call (`….GetProperty('CommandNotFoundAction')`).
+    /// The object it is reached from may be the session's `InvokeCommand`,
+    /// whatever it is written as.
+    ///
+    /// What each link of the chain gives is kept for the line. Every call in
+    /// a chain asks it of the chain before it. Read again at each,
     /// `$PSDefaultParameterValues.Add(1, $b)` followed by `.Add(1, $b)`
-    /// repeated took time that grows with the square of the chain, up to
-    /// the depth a tree may have.
+    /// repeated took time that grows with the square of the chain. That is
+    /// up to the depth a tree may have.
     pub(super) fn names_hook(&mut self, node: Node<'_>) -> bool {
         let mut passed = Vec::new();
         let mut at = blocks::unwrap(node);
@@ -704,11 +721,11 @@ impl Walker<'_> {
         found
     }
 
-    /// [`variables::root_is`], with the variable each link of the chain
-    /// starts at kept for the line: every call in a chain asks it of the
-    /// chain before it, so walked down again at each, a chain of calls on
-    /// `$PSDefaultParameterValues` took time that grows with its square, up
-    /// to the depth a tree may have.
+    /// [`variables::root_is`], with the variable each link starts at kept for the line.
+    ///
+    /// Every call in a chain asks it of the chain before it. Walked down
+    /// again at each, a chain of calls on `$PSDefaultParameterValues` took
+    /// time that grows with its square, up to the depth a tree may have.
     pub(super) fn root_is(&mut self, node: Node<'_>, name: &str) -> bool {
         if !variables::starts_as(node, self.source, name) {
             return false;

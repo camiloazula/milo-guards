@@ -393,9 +393,11 @@ fn properties(
     }
 }
 
-/// The rest of a list an argument starts: the arguments the walk joins to it
-/// (`Name, Length`), and the one after a word the grammar reads with its
-/// comma (`Name, @{e=$b}`, where `Name,` is one word).
+/// The rest of a list an argument starts.
+///
+/// It is the arguments the walk joins to it (`Name, Length`). It is also the
+/// one after a word the grammar reads with its comma: in `Name, @{e=$b}`,
+/// `Name,` is one word.
 fn rest_of_list<'a, I>(iter: &mut Peekable<I>, first: &'a Arg) -> Vec<&'a Shape>
 where
     I: Iterator<Item = (&'a Arg, &'a Shape)>,
@@ -417,11 +419,15 @@ where
     }
 }
 
-/// `Add-Member` and `Update-TypeData` add a member to objects, and a script
-/// member (`ScriptMethod`, `ScriptProperty`) runs its value as a block
-/// whenever it is used: a value that is not a block written out, a member
-/// type only known when it runs, a splat, and `Update-TypeData -TypeData`
-/// (objects that may hold script members) are unknown.
+/// Read the script members `Add-Member` and `Update-TypeData` add to objects.
+///
+/// A script member (`ScriptMethod`, `ScriptProperty`) runs its value as a
+/// block whenever it is used. These are unknown:
+///
+/// - a value that is not a block written out;
+/// - a member type only known when it runs;
+/// - a splat;
+/// - `Update-TypeData -TypeData`, whose objects may hold script members.
 fn script_members(split: &mut Split, key: &str, args: &[Arg], shapes: &[Shape], command: &str) {
     let mut members = Members::read(key == "add-member", args, shapes);
     members.by_position();
@@ -611,14 +617,15 @@ const TYPE_FILE_SWITCHES: [&str; 9] = [
     "force", "whatif", "wi", "confirm", "cf", "verbose", "vb", "debug", "db",
 ];
 
-/// `Update-TypeData` and `Update-FormatData` load a type or format file
-/// (`-AppendPath`, its aliases `-Path` and `-PSPath`, `-PrependPath`, or
-/// first by position, a default parameter value among them): its script
-/// members and blocks run later, whenever an object of the type is used or
-/// formatted, and the guard does not read the file. A file given by any of
-/// them, and a splat, which may give one, are unknown. Without a file they
-/// load again the files the session already has, or add the members the
-/// line writes out (see [`script_members`]).
+/// Read the type or format file `Update-TypeData` or `Update-FormatData` loads.
+///
+/// The file is given by `-AppendPath`, its aliases `-Path` and `-PSPath`,
+/// `-PrependPath`, or first by position. A default parameter value counts
+/// too. The file's script members and blocks run later, whenever an object
+/// of the type is used or formatted, and the guard does not read the file.
+/// A file given by any of them, and a splat, which may give one, are
+/// unknown. Without a file they load again the files the session already
+/// has, or add the members the line writes out (see [`script_members`]).
 fn type_files(split: &mut Split, args: &[Arg], shapes: &[Shape], command: &str) {
     let mut file = false;
     let mut iter = args.iter().zip(shapes).peekable();
@@ -651,12 +658,14 @@ fn type_files(split: &mut Split, args: &[Arg], shapes: &[Shape], command: &str) 
     }
 }
 
-/// A member name `ForEach-Object` is given (`% Invoke`, `-MemberName Delete`)
-/// is a property or a method it calls on each item, with `arguments`: a
-/// method that runs code or deletes is as risky as `.Invoke()` and
-/// `.Delete()` written out, and so are the ones that build code from text
-/// and the hooks set by name. True when one of them stops a process
-/// ([`stops_process`]), which is left to the caller to judge by the items.
+/// Judge the member names `ForEach-Object` is given.
+///
+/// A member name (`% Invoke`, `-MemberName Delete`) is a property or a
+/// method it calls on each item, with `arguments`. A method that runs code
+/// or deletes is as risky as `.Invoke()` and `.Delete()` written out. So
+/// are the ones that build code from text, and the hooks set by name. True
+/// when one of them stops a process ([`stops_process`]), which is left to
+/// the caller to judge by the items.
 fn member_names(
     split: &mut Split,
     members: &[&Arg],

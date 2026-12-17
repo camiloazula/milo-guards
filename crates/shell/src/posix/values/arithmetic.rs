@@ -22,13 +22,16 @@ impl Walker<'_> {
         self.written_expression(inner, text);
     }
 
-    /// The variables an arithmetic expression at `node` reads, and whether
-    /// it reads the output of a command (`$(( $(cat f) ))`), which is only
-    /// known when it runs. A subscript reads its array, and its index is
-    /// read where the walk reaches it; a nested `$((…))` is read where the
-    /// walk reaches it; `${#x}` is a length and reads no value as code;
-    /// `${!x}` reads the variables the values of `x` name; `$@` and `$*`
-    /// read every positional parameter.
+    /// The variables an arithmetic expression at `node` reads, and whether it reads a command.
+    ///
+    /// The output of a command (`$(( $(cat f) ))`) is only known when it runs.
+    /// The parts read so:
+    /// - a subscript reads its array, and its index is read where the walk
+    ///   reaches it;
+    /// - a nested `$((…))` is read where the walk reaches it;
+    /// - `${#x}` is a length, and reads no value as code;
+    /// - `${!x}` reads the variables the values of `x` name;
+    /// - `$@` and `$*` read every positional parameter.
     pub(crate) fn arithmetic_names(&self, node: Node<'_>) -> (Vec<String>, bool) {
         let mut found = Vec::new();
         let mut output = false;

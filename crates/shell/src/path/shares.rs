@@ -14,9 +14,11 @@ pub(crate) fn drive_of(dir: &str) -> Option<char> {
     (chars.next() == Some(':')).then(|| letter.to_ascii_uppercase())
 }
 
-/// Whether the caller names links, and how: only then may a path be lost
-/// on its way, and only with a wildcard or a brace in a link's name is a
-/// word that spells one also read as that name.
+/// Whether the caller names links, and how.
+///
+/// Only then may a path be lost on its way. A word that spells a link's
+/// name is also read as that name only when the name has a wildcard or a
+/// brace in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Linked {
     None,
@@ -36,9 +38,11 @@ pub(super) fn starts_with_drive(text: &str) -> bool {
 }
 
 /// Whether `text` starts with the prefix of the device namespace or of a long
-/// path (`//./`, `//?/`, `\\.\`, `\\?\`, either kind of separator): a disk
-/// (`//./PhysicalDrive0`), a volume, a drive (`//./C:`) or a share, which
-/// Windows opens as it is.
+/// path.
+///
+/// The prefixes are `//./`, `//?/`, `\\.\` and `\\?\`, with either kind of
+/// separator. Such a path is a disk (`//./PhysicalDrive0`), a volume, a
+/// drive (`//./C:`) or a share, which Windows opens as it is.
 pub(super) fn starts_with_device_prefix(text: &str) -> bool {
     let mut chars = text.chars();
     let separator = |c: Option<char>| matches!(c, Some('/' | '\\'));
@@ -96,9 +100,11 @@ pub(super) fn admin_share(share: &str) -> Option<Admin> {
         .then(|| Admin::Disk(letter.to_ascii_uppercase()))
 }
 
-/// Whether `text` is spelled from an administrative share of a server (`C$`,
-/// `ADMIN$`: `//host/C$/x`, `\\host\ADMIN$\x`), which a Windows program is
-/// handed as it is and opens as the share, so it is read as cmd reads it.
+/// Whether `text` is spelled from an administrative share of a server.
+///
+/// The shares are `C$` and `ADMIN$`, as in `//host/C$/x` and
+/// `\\host\ADMIN$\x`. A Windows program is handed it as it is and opens it as
+/// the share. So it is read as cmd reads it.
 pub(super) fn starts_with_admin_share(text: &str) -> bool {
     share_parts(text)
         .is_some_and(|parts| !parts.host.is_empty() && admin_share(parts.share).is_some())
@@ -112,13 +118,16 @@ pub(crate) fn on_admin_share(text: &str) -> bool {
     })
 }
 
-/// The path on the disk that `arg`, spelled from an administrative share of
-/// a server only known when it runs (`\\%COMPUTERNAME%\C$\x`,
-/// `\\$env:COMPUTERNAME\C$\x`, `//$HOSTNAME/C$/x`), names: the machine's own
-/// name is not known to the guard, so such a share may be this machine's
-/// disk, and the path after it is that drive's path (an `ADMIN$` share is the
-/// Windows folder on `C:`). `None` for any other word, and when the path
-/// after the share is only known when it runs too.
+/// The path on the disk that `arg`, spelled from an administrative share,
+/// names.
+///
+/// The share is of a server only known when it runs
+/// (`\\%COMPUTERNAME%\C$\x`, `\\$env:COMPUTERNAME\C$\x`, `//$HOSTNAME/C$/x`).
+/// The machine's own name is not known to the guard. So such a share may be
+/// this machine's disk, and the path after it is that drive's path. An
+/// `ADMIN$` share is the Windows folder on `C:`. The answer is `None` for any
+/// other word. It is `None` too when the path after the share is only known
+/// when it runs too.
 pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
     let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
         return None;
@@ -143,10 +152,10 @@ pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
         Admin::Disk(letter) => format!("{letter}:\\{path}"),
         Admin::Windows => format!("C:\\Windows\\{path}"),
     };
-    // A path after the share that is only known when it runs too, in a word
-    // of PowerShell or cmd, is that drive's path only known when it runs
-    // (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`), read as a
-    // name below a folder only known when it runs is.
+    // In a word of PowerShell or cmd, the path after the share may be only
+    // known when it runs too. Then it is that drive's path only known when
+    // it runs: `\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`. It is read
+    // as a name below a folder only known when it runs is.
     if path.contains(['$', '%', '`']) {
         return (shell != Shell::Posix).then_some(Arg::Unknown(drive));
     }

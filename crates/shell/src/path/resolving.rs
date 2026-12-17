@@ -12,12 +12,17 @@ use crate::unit::Arg;
 use crate::Shell;
 
 impl ShellResolver {
-    /// The absolute path `text` (already joined to where an earlier `cd`
-    /// moved) names, by its spelling: `~` and `..` applied, the working
-    /// directory in front of a relative one, nothing read from the disk. `None`
-    /// for what is not a place on a disk: a device, a PowerShell drive that is
-    /// not a disk (`HKLM:`, `Env:`), a path on another drive's own working
-    /// directory, and what cannot be spelled out (`~user`).
+    /// The absolute path `text` names, by its spelling.
+    ///
+    /// The path `text` is already joined to where an earlier `cd` moved. Its
+    /// `~` and `..` are applied, and the working directory goes in front of a
+    /// relative one. Nothing is read from the disk. The answer is `None` for
+    /// what is not a place on a disk:
+    ///
+    /// - a device;
+    /// - a PowerShell drive that is not a disk (`HKLM:`, `Env:`);
+    /// - a path on another drive's own working directory;
+    /// - what cannot be spelled out (`~user`).
     pub(crate) fn absolute(&self, text: &str, shell: Shell) -> Option<PathBuf> {
         self.resolved(text, shell, Dots::Applied)
     }
@@ -81,10 +86,12 @@ impl ShellResolver {
         self.linked == Linked::Wild
     }
 
-    /// Whether `arg`, written from `dir`, goes on its way through more links
-    /// than any system follows, a link the caller could not read or the
-    /// guard could not place, or past the work a line may spend (see
-    /// [`milo_guards_core::Resolver::lost`]): a read of it is not one of a
+    /// Whether `arg`, written from `dir`, is lost on its way.
+    ///
+    /// It is lost when it goes through more links than any system follows. It
+    /// is lost too through a link the caller could not read or the guard
+    /// could not place, or past the work a line may spend (see
+    /// [`milo_guards_core::Resolver::lost`]). A read of it is not one of a
     /// place the line shows.
     pub(crate) fn lost(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
         if self.linked == Linked::None {

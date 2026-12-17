@@ -16,14 +16,18 @@ pub(crate) struct Cds {
     /// How many `cd`s the walk has read in all, in a subshell or not, which
     /// nothing gives back: how an action that runs later tells it holds one.
     pub(in crate::unit) all: usize,
-    /// For each of those `cd`s, in order, where it is among the units: the
-    /// `cd`'s own unit, or the first unit read after it, or, in a loop, where
-    /// the outermost loop or body around it begins, since what the loop runs
-    /// before it runs again after it (see [`Self::uncalled_since`]).
+    /// For each of those `cd`s, in order, where it is among the units.
+    ///
+    /// That is one of:
+    /// - the `cd`'s own unit, or the first unit read after it;
+    /// - in a loop, where the outermost loop or body around it begins. What
+    ///   the loop runs before the `cd` runs again after it (see
+    ///   [`Self::uncalled_since`]).
     pub(in crate::unit) unit_places: Vec<usize>,
-    /// How many of them go to a folder that is not a whole path the line
-    /// writes out (`cd sub`, `cd ..`, `cd -`, `cd "$d"`, a folder a location
-    /// stack gives back): one that goes to where it starts from. A loop
+    /// How many of them go to a folder that is not a whole path the line writes out.
+    ///
+    /// Such a `cd` goes to where it starts from: `cd sub`, `cd ..`, `cd -`,
+    /// `cd "$d"`, or a folder a location stack gives back. A loop
     /// whose `cd`s all go to a whole path (`cd /srv/app`) starts each pass
     /// in a folder its first pass may end in (see [`Split::end_body`]).
     pub(in crate::unit) relative: usize,
@@ -40,10 +44,11 @@ pub(crate) struct Cds {
     /// For each `Split::enter_start` not yet put back, where the command it
     /// read from moved the line to; `None` for one that does not move it.
     pub(in crate::unit) entered_starts: Vec<Option<Moved>>,
-    /// For each range of units `Split::starts_in` has read, the index of the
-    /// unit in it that moves the line, if one does: a command with many
-    /// redirects asks for its range once for each, and the answers must not
-    /// read the command's units again, whatever runs in between.
+    /// For each range of units `Split::starts_in` read, the unit that moves the line.
+    ///
+    /// The value is the index of that unit, if one does. A command with many
+    /// redirects asks for its range once for each. The answers must not read
+    /// the command's units again, whatever runs in between.
     pub(in crate::unit) starts_cache: HashMap<(usize, usize), Option<usize>>,
     /// The same for the folders of the functions a range of units calls that
     /// move the line (see `Split::function_starts`).
@@ -57,14 +62,17 @@ impl Cds {
         self.all += 1;
     }
 
-    /// Whether the body of `run` cannot run after any `cd` read since it
-    /// began: the first of them comes after the body, and after every unit
-    /// that may call a function (`calls_end`, see `Split::calls_end`), and
-    /// the shell calls no function of that name by itself (zsh's `TRAP…`
-    /// and hook functions, which `chpwd` is on every `cd`; bash's
-    /// `command_not_found_handle`). Then each call is made before the `cd`,
-    /// from where the walk has it: `f() { rm -rf build; }; f; (cd sub &&
-    /// make)`.
+    /// Whether the body of `run` cannot run after any `cd` read since it began.
+    ///
+    /// That holds when both are true:
+    /// - the first of those `cd`s comes after the body, and after every unit
+    ///   that may call a function (`calls_end`, see `Split::calls_end`);
+    /// - the shell calls no function of that name by itself. zsh calls its
+    ///   `TRAP…` and hook functions (`chpwd` on every `cd`), and bash its
+    ///   `command_not_found_handle`.
+    ///
+    /// Then each call is made before the `cd`, from where the walk has it:
+    /// `f() { rm -rf build; }; f; (cd sub && make)`.
     pub(in crate::unit::split) fn uncalled_since(
         &self,
         run: &FunctionRun,

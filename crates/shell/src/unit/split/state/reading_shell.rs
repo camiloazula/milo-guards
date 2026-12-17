@@ -16,10 +16,11 @@ pub(crate) struct ReadingShell {
     /// fish's (`bash -c`, `zsh -c`, csh, tcsh): fish's builtins and functions
     /// (`set -U`, `alias -s`, `abbr`) are not read in them.
     pub(crate) other: bool,
-    /// Whether the commands being read are dash's or ash's, or the second
-    /// reading of a script handed to a `sh` (`sh -c`, the text `watch` hands
-    /// to `sh -c`), which may be dash: they have no `time` word, and `time`
-    /// there is the program.
+    /// Whether the commands being read are of a shell with no `time` word.
+    ///
+    /// These are dash's or ash's commands. They are also the second reading
+    /// of a script handed to a `sh` (`sh -c`, the text `watch` hands to
+    /// `sh -c`), which may be dash. There `time` is the program.
     pub(crate) plain: bool,
     /// Whether the script about to be read is the second reading of one a
     /// `sh` is given (see [`crate::launch`]): `time` in it is the program.
@@ -36,10 +37,12 @@ impl ReadingShell {
         self.plain = outer.plain;
     }
 
-    /// Whether `$'…'` in the commands being read is an ANSI-C word, whose
-    /// escapes make its text (see [`crate::brace_expansion::ansi_word`]): in bash and
-    /// zsh, and not in dash or ash, nor in csh, tcsh or fish, which read a
-    /// `$'` otherwise.
+    /// Whether `$'…'` in the commands being read is an ANSI-C word.
+    ///
+    /// The escapes of such a word make its text (see
+    /// [`crate::brace_expansion::ansi_word`]). It is one in bash and zsh. It
+    /// is not in dash or ash, nor in csh, tcsh or fish, which read a `$'`
+    /// otherwise.
     pub(crate) fn ansi_c_words(self) -> bool {
         self.family.is_none() && !self.plain
     }

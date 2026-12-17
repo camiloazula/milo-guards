@@ -1,8 +1,10 @@
-//! Numbers spelled as PowerShell reads them. PowerShell takes the letters of
-//! a number in any case (`1MB`, `1KB`, `0X1F`, `1E3`, `10L`); the grammar
-//! knows only the lower-case ones and fails on the rest, which would leave
-//! a plain `Where-Object { $_.Length -gt 1MB }` unreadable. A line is
-//! written with those letters in lower case before it is parsed.
+//! Numbers spelled as PowerShell reads them.
+//!
+//! PowerShell takes the letters of a number in any case (`1MB`, `1KB`,
+//! `0X1F`, `1E3`, `10L`). The grammar knows only the lower-case ones and
+//! fails on the rest. That would leave a plain
+//! `Where-Object { $_.Length -gt 1MB }` unreadable. So a line is written with
+//! those letters in lower case before it is parsed.
 
 use std::borrow::Cow;
 
@@ -13,14 +15,15 @@ const MULTIPLIERS: [&[u8]; 5] = [b"kb", b"mb", b"gb", b"tb", b"pb"];
 /// followed (`"$("$(1MB)")"`); a deeper line is left whole.
 const MAX_NESTING: usize = 64;
 
-/// `text` with the letters of each number in code written in lower case. A
-/// number starts where a word can (after white space, an operator or a
-/// bracket) and ends where a word does; text in quotes and comments is left
+/// `text` with the letters of each number in code written in lower case.
+///
+/// A number starts where a word can: after white space, an operator or a
+/// bracket. It ends where a word does. Text in quotes and comments is left
 /// as written, but a subexpression in a double-quoted string (`"$(…)"`) is
-/// code. A line the scan cannot follow with certainty (a here-string, a
+/// code. Some lines the scan cannot follow with certainty: a here-string, a
 /// quote, a subexpression or a block comment that does not end, or
-/// subexpressions nested too deep) is left whole as written, for the grammar
-/// to fail on.
+/// subexpressions nested too deep. Such a line is left whole as written, for
+/// the grammar to fail on.
 pub(super) fn lower(text: &str) -> Cow<'_, str> {
     let bytes = text.as_bytes();
     let any = bytes
@@ -179,10 +182,11 @@ fn opens(byte: u8) -> bool {
         )
 }
 
-/// Where the number that starts at `at` ends, as PowerShell reads one: hex
-/// digits after `0x`, or digits with a fraction and an exponent, then a type
-/// letter and a multiplier. `at` when the word goes on past it (`1MBx`): it
-/// is no number.
+/// Where the number that starts at `at` ends, as PowerShell reads one.
+///
+/// A number is hex digits after `0x`, or digits with a fraction and an
+/// exponent. A type letter and a multiplier may follow. The answer is `at`
+/// when the word goes on past it (`1MBx`), as then it is no number.
 fn number(bytes: &[u8], at: usize) -> usize {
     let digits = |from: usize, hex: bool| {
         bytes.get(from..).map_or(0, |rest| {

@@ -12,8 +12,10 @@ use crate::unit::Arg;
 ///
 /// This is for a command's own assignment in front of git, such as
 /// `HOME=$PWD git` or `GIT_CONFIG_GLOBAL=${PWD}/gitconfig git`; `~+` and
-/// `$(pwd)` count too. `value` is the word as the walk read it (`.`,
-/// `./gitconfig`). `written` is the assignment as written, `NAME=value`.
+/// `$(pwd)` count too.
+///
+/// The `value` is the word as the walk read it (`.`, `./gitconfig`). The
+/// `written` text is the assignment as written, `NAME=value`.
 ///
 /// The shell that starts git expands `$PWD` to the folder the command runs in.
 /// That is an absolute path, wherever git moves to. A relative `.` is not that.
@@ -29,10 +31,9 @@ pub(crate) fn from_pwd(name: &str, value: Arg, written: &str) -> Arg {
     let text = match &value {
         Arg::Known(text) => text.as_str(),
         // The folder as `$(pwd)` prints it. A function or an alias of the
-        // name may print any folder, and one the line defines after this
-        // (a function called later, a loop, a trap) is one too: that is told
-        // where the value is judged ([`pwd_prints_the_folder`]), after the
-        // whole line.
+        // name may print any folder. So may one the line defines after this
+        // (a function called later, a loop, a trap). That is told where the
+        // value is judged, after the whole line ([`pwd_prints_the_folder`]).
         other if matches!(other.text().trim_matches('"'), "$(pwd)" | "`pwd`") => ".",
         _ => return value,
     };

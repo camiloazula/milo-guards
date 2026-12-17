@@ -10,12 +10,14 @@ use crate::powershell::blocks;
 use crate::powershell::node_kinds;
 use crate::unit;
 
-/// What an assigned value says of the session: whether it may reach it for
-/// certain (it names `$ExecutionContext`, a member that leads to the session
-/// or `Get-Variable`), and the other variables it names, which may hold
-/// what does. An assignment nested in it (`$a = $b = …`) is read on its own,
-/// and gives the variable it sets: the walk does not go into one, so a line
-/// is read once whatever its assignments.
+/// What an assigned value says of the session.
+///
+/// It says whether the value may reach the session for certain. It does when
+/// it names `$ExecutionContext`, a member that leads to the session, or
+/// `Get-Variable`. It also gives the other variables it names, which may
+/// hold what does. An assignment nested in it (`$a = $b = …`) is read on its
+/// own, and gives the variable it sets. The walk does not go into one, so a
+/// line is read once whatever its assignments.
 pub(super) fn session_parts(value: Node<'_>, source: &str) -> (bool, Vec<String>) {
     let mut direct = false;
     let mut names = Vec::new();
@@ -105,11 +107,13 @@ pub(super) fn calls_members(command: Node<'_>, source: &str) -> bool {
     !block
 }
 
-/// The name a command is run by, as PowerShell finds it: in lower case,
-/// without its quotes and escapes (`& 'Set-Variable'`), and without the
-/// module it is taken from (`Microsoft.PowerShell.Utility\Set-Variable`).
-/// `None` for a name only known when it runs (`& $c`, `& ('Set-' + 'Variable')`)
-/// and a block (`& { … }`).
+/// The name a command is run by, as PowerShell finds it.
+///
+/// The name is in lower case and without its quotes and escapes
+/// (`& 'Set-Variable'`). It is without the module it is taken from
+/// (`Microsoft.PowerShell.Utility\Set-Variable`). The answer is `None` for a
+/// name only known when it runs (`& $c`, `& ('Set-' + 'Variable')`) and for
+/// a block (`& { … }`).
 pub(super) fn command_name(command: Node<'_>, source: &str) -> Option<String> {
     let name = command.child_by_field_name("command_name")?;
     let text = unit::text(&name, source)

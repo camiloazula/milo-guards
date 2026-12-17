@@ -30,10 +30,12 @@ impl Split {
         }
     }
 
-    /// An `||` in `list`: its right side runs only when the left failed, so
-    /// a `cd` on the left may not have moved the line, and the line may be
-    /// where the list began or in any folder it may have stopped in. A plain
-    /// `cd` just before it that failed is when it runs (see
+    /// Note an `||` in `list`.
+    ///
+    /// Its right side runs only when the left failed. So a `cd` on the left
+    /// may not have moved the line. The line may be where the list began, or
+    /// in any folder the list may have stopped in. A plain `cd` just before
+    /// the `||` that failed is when the right side runs (see
     /// [`Locations::stayed`]).
     pub(crate) fn list_or(&mut self, list: &List) {
         self.locations.last_cd_stayed.clear();
@@ -45,15 +47,18 @@ impl Split {
         self.add_stops();
     }
 
-    /// The right side of the `||` about to be read ends the shell (`cd s ||
-    /// exit`): the rest of the line runs only when the left side did not
-    /// fail, so a plain `cd` that ends it ran (none of the folders it may
-    /// have stayed in, see [`Locations::stayed`]), and so did every right side
-    /// of
-    /// `&&` in it (none of the folders it may have stopped in, see
-    /// [`Chain`]). Note where the line is then, before [`Self::list_or`] says
-    /// the left side may have failed, which only the right side reads;
-    /// [`Self::exited`] puts it back when that side ends.
+    /// Note where the line is when the right side of the `||` ends the shell.
+    ///
+    /// An example is `cd s || exit`. The rest of the line runs only when the
+    /// left side did not fail. So these ran:
+    /// - a plain `cd` that ends the left side. None of the folders it may
+    ///   have stayed in count (see [`Locations::stayed`]).
+    /// - every right side of `&&` in it. None of the folders it may have
+    ///   stopped in count (see [`Chain`]).
+    ///
+    /// The note is made before [`Self::list_or`] says the left side may have
+    /// failed, which only the right side reads. [`Self::exited`] puts it
+    /// back when that side ends.
     pub(crate) fn exits_after(&self) -> Exit {
         let mut stayed = self.locations.stayed.clone();
         stayed.retain(|folder| !self.locations.last_cd_stayed.contains(folder));
@@ -108,15 +113,20 @@ impl Split {
         }
     }
 
-    /// End `link`, a right side of `list`: when it moved the line, it may
-    /// not have run, so the list may have stopped where the line was before
-    /// it, or where the list began, if the left side did not move it. After
-    /// a plain `cd` that may have failed it does not run only when that `cd`
-    /// failed, which leaves the line where it stayed ([`Chain::stayed`]), so
-    /// not where the `cd` went: `cd a && cd ..` ends where it began. A
-    /// command later in the list runs only when this side did, so these are
-    /// left for after the list (see [`Chain::stops`]): a chain of `n` `cd`s
-    /// leaves the line in at most `n + 1` folders.
+    /// End `link`, a right side of `list`.
+    ///
+    /// When it moved the line, it may not have run. So the list may have
+    /// stopped where the line was before it. It may also have stopped where
+    /// the list began, if the left side did not move it.
+    ///
+    /// After a plain `cd` that may have failed, this side does not run only
+    /// when that `cd` failed. That leaves the line where it stayed
+    /// ([`Chain::stayed`]), not where the `cd` went: `cd a && cd ..` ends
+    /// where it began.
+    ///
+    /// A command later in the list runs only when this side did. So these
+    /// folders are left for after the list (see [`Chain::stops`]). A chain
+    /// of `n` `cd`s leaves the line in at most `n + 1` folders.
     pub(crate) fn link_end(&mut self, list: &List, link: Link) {
         self.depth.branches -= 1;
         self.depth.links -= 1;

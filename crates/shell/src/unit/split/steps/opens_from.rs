@@ -10,9 +10,13 @@ use crate::unit::split::{Moved, Split};
 use crate::unit::walk_types::{OpensFrom, Start, Went};
 use crate::Rule;
 
-/// What [`Split::opens_before`] places a redirect from: the folder the body
-/// starts in, where the line stays, the body's units, and how many `cd`s had
-/// been read and how many this shell had run when the statement began.
+/// What [`Split::opens_before`] places a redirect from.
+///
+/// - The folder the body starts in.
+/// - Where the line stays.
+/// - The body's units.
+/// - How many `cd`s had been read, and how many this shell had run, when the
+///   statement began.
 pub(crate) struct OpensBefore {
     pub(crate) start: OpensFrom,
     pub(crate) stays: OpensFrom,
@@ -22,15 +26,21 @@ pub(crate) struct OpensBefore {
 }
 
 impl Split {
-    /// The folders the functions called in `units` that move the line were
-    /// defined in: a call opens its redirects before the body runs, from
-    /// where the line is then, which the walk takes to be one of these. The
-    /// walk applies the body's `cd` once, where the function is defined, so
-    /// that is the folder the call starts in only when nothing has moved the
-    /// line since (`moved_at` is how many `cd`s had been read when the
-    /// redirected statement began), the function has not been called before,
-    /// and the line was surely there when it was defined. When it is not
-    /// certain, the call starts in a folder only known when it runs.
+    /// The folders where the moving functions called in `units` were defined.
+    ///
+    /// These are functions that move the line. A call opens its redirects
+    /// before the body runs, from where the line is then. The walk takes
+    /// that to be one of these folders.
+    ///
+    /// The walk applies the body's `cd` once, where the function is defined.
+    /// So that is the folder the call starts in only when all of these hold:
+    /// - nothing has moved the line since. `moved_at` is how many `cd`s had
+    ///   been read when the redirected statement began.
+    /// - the function has not been called before;
+    /// - the line was surely there when the function was defined.
+    ///
+    /// When it is not certain, the call starts in a folder only known when it
+    /// runs.
     fn function_starts(&mut self, units: Range<usize>, moved_at: usize) -> Vec<Dir> {
         if self.definitions.moving_definitions == 0 {
             return Vec::new();
@@ -92,19 +102,25 @@ impl Split {
         starts
     }
 
-    /// Where the redirects on a group, a loop or a branch whose body is
-    /// `units` open their files from, before any of it runs: `start` (see
-    /// [`Self::opens_here`]) when the body moves the line, `stays` when it
-    /// does not (where the line is when the redirect is read, or, for the
-    /// last command of a list, `Locations::opens_now` before it), and the
-    /// folder a function it calls was defined in when that moves the line.
+    /// Where the redirects on a group, a loop or a branch open their files from.
+    ///
+    /// The body is `units`, and the files are opened before any of it runs.
+    /// They open from:
+    /// - `start` (see [`Self::opens_here`]) when the body moves the line;
+    /// - `stays` when it does not. That is where the line is when the
+    ///   redirect is read. For the last command of a list, it is
+    ///   `Locations::opens_now` before it.
+    /// - the folder a function the body calls was defined in, when that
+    ///   function moves the line.
+    ///
     /// `moved_before` is how many `cd`s had been read when the statement
-    /// began, and `moves_before` how many this shell had run: the body moves
+    /// began. `moves_before` is how many this shell had run. The body moves
     /// the line only if it ran one that a subshell did not give back.
-    /// `by_folder` is as for [`Self::starts_in`]. When the body holds a `cd`
-    /// that may not have run, the redirect still opens from where it started;
-    /// a later run of a file it wrote is also judged from where the line
-    /// began (see [`Locations::elsewhere`]).
+    /// `by_folder` is as for [`Self::starts_in`].
+    ///
+    /// When the body holds a `cd` that may not have run, the redirect still
+    /// opens from where it started. A later run of a file it wrote is also
+    /// judged from where the line began (see [`Locations::elsewhere`]).
     pub(crate) fn opens_before(&mut self, before: OpensBefore, by_folder: bool) -> OpensFrom {
         let OpensBefore {
             start,
@@ -136,13 +152,15 @@ impl Split {
         OpensFrom::Among(dirs)
     }
 
-    /// Where the redirects on `units` open their files from: the folder the
-    /// first of them that moves the line (`cd`, `pushd`, `Set-Location`)
-    /// starts in, as the shell opens them before it runs; where the line is
-    /// when none of them moves it. `by_folder` says the redirect names a file
-    /// by the folder it is opened from; one that does not (`2>&1`,
-    /// `> /dev/null`) is not placed from the folder of a call to a function
-    /// that moves the line.
+    /// Where the redirects on `units` open their files from.
+    ///
+    /// They open from the folder the first unit that moves the line starts
+    /// in (`cd`, `pushd`, `Set-Location`). The shell opens them before it
+    /// runs. When no unit moves the line, they open where the line is.
+    ///
+    /// `by_folder` says the redirect names a file by the folder it is opened
+    /// from. One that does not (`2>&1`, `> /dev/null`) is not placed from the
+    /// folder of a call to a function that moves the line.
     pub(crate) fn starts_in(&mut self, units: Range<usize>, by_folder: bool) -> OpensFrom {
         let key = (units.start, units.end);
         let mover = self.mover(units);
@@ -158,9 +176,9 @@ impl Split {
                 return OpensFrom::Among(starts);
             }
             // Where the first of them started, with the other folders the
-            // line may have been in then: the last command of a list after
-            // `&&` runs only when a plain `cd` before it did not fail, which
-            // the line, once the list has ended, no longer says.
+            // line may have been in then. The last command of a list after
+            // `&&` runs only when a plain `cd` before it did not fail. Once
+            // the list has ended, the line no longer says so.
             return self
                 .output
                 .units
@@ -209,14 +227,17 @@ impl Split {
         mover
     }
 
-    /// Read what comes next from where the line was before the first of
-    /// `units` that moves it, until [`Self::leave_start`]: the shell
-    /// expands a command's words, redirects, here-documents and here-strings
-    /// before the command runs, so what a substitution in them runs (`cd sub
-    /// <<< "$(cat ../x)"`) starts where the `cd` does, not where it goes.
-    /// When the `cd` starts from a folder that is not certain (a loop or a
-    /// function body runs again from where its last pass went, see
-    /// [`Cds::unsure_starts`]), the line may also be where it went. When
+    /// Read what comes next from where the line was before `units` moved it.
+    ///
+    /// That is before the first of `units` that moves the line, until
+    /// [`Self::leave_start`]. The shell expands a command's words,
+    /// redirects, here-documents and here-strings before the command runs.
+    /// So what a substitution in them runs starts where the `cd` does, not
+    /// where it goes (`cd sub <<< "$(cat ../x)"`).
+    ///
+    /// The `cd` may start from a folder that is not certain. A loop or a
+    /// function body runs again from where its last pass went (see
+    /// [`Cds::unsure_starts`]). Then the line may also be where it went. When
     /// none of `units` moves the line, or `plain` says what is read holds
     /// nothing that runs (`cd sub`), nothing changes. Kept in the split, not
     /// in the walk's frame, which recurses once for each level of the parse
@@ -265,14 +286,15 @@ impl Split {
         }
     }
 
-    /// Read what comes next from the folders `from` names, as a redirect
-    /// read now opens its file from them (see [`Self::redirect_dirs`]),
-    /// until [`Self::leave_from`]: the shell expands a here-string or a
-    /// here-document on a group, a loop or a branch before the body runs,
-    /// so what a substitution in it runs (`if true; then cd sub || exit; fi
-    /// <<< "$(rm -rf ../x)"`) starts where the statement begins, not where
-    /// the body left the line. `$PWD` there is plain text only when it is so
-    /// wherever the line has been.
+    /// Read what comes next from the folders `from` names, until [`Self::leave_from`].
+    ///
+    /// A redirect read now opens its file from them (see
+    /// [`Self::redirect_dirs`]). The shell expands a here-string or a
+    /// here-document on a group, a loop or a branch before the body runs. So
+    /// what a substitution in it runs starts where the statement begins, not
+    /// where the body left the line. An example is
+    /// `if true; then cd sub || exit; fi <<< "$(rm -rf ../x)"`. `$PWD` there
+    /// is plain text only when it is so wherever the line has been.
     pub(crate) fn enter_from(&mut self, from: &OpensFrom) {
         let (dir, elsewhere) = match from {
             OpensFrom::Line => {
@@ -328,11 +350,12 @@ impl Split {
         }
     }
 
-    /// End the last [`Self::enter_start`] as [`Self::leave_start`] does,
-    /// but when what was read in between moved the line itself, leave the
-    /// line where that left it and give back the command that moves it on,
-    /// for [`Self::move_on`] once the rest of what the command expands is
-    /// read: a PowerShell command's later arguments run where an earlier
+    /// End the last [`Self::enter_start`] as [`Self::leave_start`] does, or step out.
+    ///
+    /// What was read in between may have moved the line itself. Then the
+    /// line is left where that left it. The answer is the command that moves
+    /// it on, for [`Self::move_on`] once the rest of what the command expands
+    /// is read. A PowerShell command's later arguments run where an earlier
     /// `$()` left the session, before the command does.
     pub(crate) fn step_out(&mut self) -> Option<usize> {
         let moved_inside = self.cds.moved_since_start();
@@ -375,10 +398,12 @@ impl Split {
         OpensFrom::both(Some(Rc::new(went)), others, Went::Here)
     }
 
-    /// The folders a redirect read now opens its file from: one, or two when
-    /// it is not certain where the unit it is on starts, each with whether
-    /// it is one of the other folders the line may be in then (see
-    /// [`Unit::others`]), after those.
+    /// The folders a redirect read now opens its file from.
+    ///
+    /// There is one, or two when it is not certain where the unit it is on
+    /// starts. The other folders the line may be in then come after those
+    /// (see [`Unit::others`]). Each is marked with whether it is one of
+    /// these others.
     pub(super) fn redirect_dirs(&self) -> Vec<(Dir, bool)> {
         let (dirs, also) = match &self.redirections.opens_from {
             OpensFrom::Line => (vec![self.locations.dir.clone()], self.locations.others()),
@@ -411,10 +436,12 @@ impl Split {
     }
 
     /// Where a redirect on a group, a loop or a branch that begins now opens
-    /// its file from: the folder the line is in now. When the body then runs
-    /// again from where its last pass left the line, or an earlier `cd` may
-    /// not have moved the line, either may be the one, and the redirect is
-    /// also placed from where the line is when it is read.
+    /// its file from: the folder the line is in now.
+    ///
+    /// The body may then run again from where its last pass left the line.
+    /// Or an earlier `cd` may not have moved the line. Then either may be
+    /// the one, and the redirect is also placed from where the line is when
+    /// it is read.
     pub(crate) fn opens_here(&self) -> OpensFrom {
         if self.locations.maybe_moved {
             // The `cd` that may not have run could have left the line where
