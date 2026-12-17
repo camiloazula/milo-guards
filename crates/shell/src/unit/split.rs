@@ -104,10 +104,12 @@ pub(crate) struct Split {
     pub(crate) bodies: Bodies,
     /// The `cd`s the walk has read, and where each is among the units.
     pub(crate) cds: Cds,
-    /// Whether the grammar read the line itself (depth 0) with no error, as
-    /// the first parse of it in the line's first read found (`split` keeps
-    /// it across a read again): `None` while it has not been parsed. Only
-    /// the `__testing` feature reads it (`testing::grammar`).
+    /// Whether the grammar read the line itself (depth 0) with no error.
+    ///
+    /// The first parse of it in the line's first read found this. The
+    /// function `split` keeps it across a read again. It is `None` while the
+    /// line has not been parsed. Only the `__testing` feature reads it
+    /// (`testing::grammar`).
     #[cfg(feature = "__testing")]
     pub(super) grammar: Option<Parsed>,
     /// What the walk keeps of zsh's `repeat` bodies and the groups and lists

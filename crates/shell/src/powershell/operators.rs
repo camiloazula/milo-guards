@@ -9,15 +9,18 @@ use crate::powershell::node_kinds;
 use crate::unit;
 
 /// The text of the first node under `root` that holds a `<` PowerShell reads
-/// as an operator: one outside a string, a comment, a variable's name and
-/// what `--%` passes on as it is. PowerShell reserves `<` and refuses a line
-/// that holds one, in an argument (`sort <x`, `python 0<&3`, `a<b`) as in an
-/// expression (`1 < 2`), while the grammar reads it as an input redirect,
-/// a word or part of one. A part of a word in quotes (`--author="Me <m>"`)
-/// or after a backtick (`` a`<b ``) is text. Only a node that spans a `<`
-/// is visited, and each one's own text, apart from its children, is scanned
-/// once, so the time grows with the line, and a line with no `<` costs one
-/// search of its text.
+/// as an operator.
+///
+/// Such a `<` is outside a string, a comment, a variable's name and what
+/// `--%` passes on as it is. PowerShell reserves `<` and refuses a line that
+/// holds one. It does so in an argument (`sort <x`, `python 0<&3`, `a<b`) as
+/// in an expression (`1 < 2`). The grammar reads it as an input redirect, a
+/// word or part of one. A part of a word in quotes (`--author="Me <m>"`) or
+/// after a backtick (`` a`<b ``) is text.
+///
+/// Only a node that spans a `<` is visited. Each one's own text, apart from
+/// its children, is scanned once. So the time grows with the line, and a
+/// line with no `<` costs one search of its text.
 pub(super) fn refused_input<'s>(root: Node<'_>, source: &'s str) -> Option<&'s str> {
     let marks: Vec<usize> = source.match_indices('<').map(|(at, _)| at).collect();
     if marks.is_empty() {

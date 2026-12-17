@@ -416,9 +416,11 @@ pub(super) fn attached_path(source: &str, split: &Split) -> Option<Arg> {
     })
 }
 
-/// The items of a bare word the grammar reads whole though it holds a
-/// comma (`--post-file=.env,x`), split at each comma that is not quoted,
-/// escaped, or inside an expansion or brackets: `None` when there is none.
+/// The items of a bare word the grammar reads whole though it holds a comma.
+///
+/// An example is `--post-file=.env,x`. The word is split at each comma that
+/// is not quoted, escaped, or inside an expansion or brackets. The answer
+/// is `None` when there is none.
 pub(super) fn comma_items(source: &str) -> Option<Vec<&str>> {
     if !source.contains(',') || ends_in_dollar(source) {
         return None;

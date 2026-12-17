@@ -134,10 +134,11 @@ impl Walker<'_> {
         }
     }
 
-    /// A variable `declare -n` makes another name stand for is assigned
-    /// through it, which the guard does not follow: what it holds is one
-    /// more value only known when it runs. `None` for a variable only known
-    /// when it runs.
+    /// Note a variable `declare -n` makes another name stand for.
+    ///
+    /// It is assigned through the name, which the guard does not follow. So
+    /// what it holds is one more value only known when it runs. The
+    /// `target` is `None` for a variable only known when it runs.
     pub(super) fn refer(&mut self, target: Option<&str>) {
         match target {
             None => self.forget(None),

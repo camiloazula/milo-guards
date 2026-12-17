@@ -95,9 +95,10 @@ impl ShellResolver {
                 return Some(words);
             }
         }
-        // A Windows name the spelling does not settle (a stream, a part with
-        // a trailing space) is read for the file it is a name of; PowerShell
-        // takes `id_rsa::$DATA` for a provider's path, which is outside.
+        // Some Windows names the spelling does not settle: a stream, or a
+        // part with a trailing space. Such a name is read for the file it is
+        // a name of. PowerShell takes `id_rsa::$DATA` for a provider's path,
+        // which is outside.
         let mut file = None;
         if matches!(place, Place::Unknown | Place::Outside | Place::Protected(_))
             && shell != Shell::Posix
@@ -162,10 +163,11 @@ impl ShellResolver {
         self.named_secret_of(within(dir, arg, shell).known()?, shell)
     }
 
-    /// The secret the caller named that `text`, a plain relative path (see
-    /// [`plain_relative`]) from the working directory, is or can pick: the
-    /// one place such a path can find a secret where the workspace holds no
-    /// other.
+    /// The secret the caller named that `text` is or can pick.
+    ///
+    /// The path `text` is a plain relative path (see [`plain_relative`]) from
+    /// the working directory. This is the one place such a path can find a
+    /// secret where the workspace holds no other.
     pub(super) fn named_plain(
         &self,
         text: &str,

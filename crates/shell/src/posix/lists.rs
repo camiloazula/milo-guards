@@ -134,9 +134,11 @@ fn redirected_last(node: Node<'_>) -> bool {
     false
 }
 
-/// Whether `node` holds a negated command anywhere (`! cd a`, `{ ! cd a; }`,
-/// `cd a && ! cd b`): it succeeds when what it negates fails, so a `cd` in it
-/// may have failed while `node` succeeded.
+/// Whether `node` holds a negated command anywhere.
+///
+/// Examples are `! cd a`, `{ ! cd a; }` and `cd a && ! cd b`. A negated
+/// command succeeds when what it negates fails. So a `cd` in it may have
+/// failed while `node` succeeded.
 pub(super) fn is_negated(node: Node<'_>) -> bool {
     let mut cursor = node.walk();
     loop {
@@ -428,13 +430,13 @@ impl Walker<'_> {
         if !child.is_named() {
             return None;
         }
-        // A `cd` on the right side runs only when the left let it: when
-        // it did not (`cd sub && cd sub2`), the line may still be where
-        // that side began, or where the list did.
+        // A `cd` on the right side runs only when the left let it. When it
+        // did not (`cd sub && cd sub2`), the line may still be where that
+        // side began, or where the list did.
         reading.link = (reading.at > 0).then(|| self.split.link_start());
         // A redirect on the whole list is opened before its last command
-        // runs, and after the ones before it did: after `&&`, where a
-        // plain `cd` before it that failed left the line is not one.
+        // runs, and after the ones before it did. After `&&`, a plain `cd`
+        // before it that failed leaves the line in no place of its own.
         if Some(child.id()) == reading.last {
             self.tail = Some(Tail {
                 here: self.split.opens_here(),

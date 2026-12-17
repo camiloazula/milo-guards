@@ -241,10 +241,10 @@ impl Split {
             }
             // A folder spelt longer, or deeper, than any a system opens:
             // every path read from it would cost its length. A `cd` folds
-            // the `..` it applies, so such a spelling is folded (going down
-            // and back up is no longer than staying), unless a `cd` may
-            // have followed a link physically; still too long, the folder is
-            // not followed.
+            // the `..` it applies, so such a spelling is folded. Going down
+            // and back up is no longer than staying. That is not done when a
+            // `cd` may have followed a link physically. When it is still too
+            // long, the folder is not followed.
             Arg::Known(text) if too_long(&text) => {
                 let folded = (shell != Shell::Posix
                     || !(self.locations.pwd.physical || self.locations.pwd.climbed))

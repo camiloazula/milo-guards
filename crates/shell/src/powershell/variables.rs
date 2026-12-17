@@ -1,10 +1,12 @@
 //! What a PowerShell line sets its variables to, where the line shows it for
-//! certain: `$sb = { Get-ChildItem }; Invoke-Command $sb` runs the block the
-//! line wrote out, and `$new = 'b'; $s -replace 'a', $new` replaces with
-//! text. A variable is read only when the line sets it once, at its top
-//! level, before the use, and nothing else on the line may set it; any
-//! other is only known when it runs. A table or a list is read only when
-//! nothing on the line may change it in place.
+//! certain.
+//!
+//! So `$sb = { Get-ChildItem }; Invoke-Command $sb` runs the block the line
+//! wrote out. And `$new = 'b'; $s -replace 'a', $new` replaces with text. A
+//! variable is read only when the line sets it once, at its top level,
+//! before the use, and nothing else on the line may set it. Any other is
+//! only known when it runs. A table or a list is read only when nothing on
+//! the line may change it in place.
 
 use std::collections::{HashMap, HashSet};
 
@@ -48,9 +50,11 @@ struct Value {
     /// The assignment, for the walk to read its block as one that runs
     /// later.
     assignment: usize,
-    /// A table written out whose every key is a name and every value text
-    /// with nothing in it only known when it runs (`@{ Path = 'x' }`): the
-    /// parameters a splat of it binds, as names and values.
+    /// The parameters a splat of a table written out binds, as names and
+    /// values.
+    ///
+    /// Every key of the table is a name, and every value is text with nothing
+    /// in it only known when it runs (`@{ Path = 'x' }`).
     table: Option<Vec<(String, String)>>,
 }
 

@@ -210,10 +210,13 @@ impl Walker<'_> {
         (args, spans)
     }
 
-    /// The operands of a cmd `cd` (`chdir`, `pushd`) written with more than
-    /// one word (`cd My Folder`) as the one folder cmd reads: the words
-    /// joined as written, the spaces between them kept and none after the
-    /// last. A word known only when it runs, or a later `/d`, which cmd may
+    /// The operands of a cmd `cd` written with more than one word, as one
+    /// folder.
+    ///
+    /// The `cd` may be `chdir` or `pushd` too (`cd My Folder`). The folder is
+    /// the one cmd reads: the words joined as written, with the spaces
+    /// between them kept and none after the last. A word known only when it
+    /// runs, or a later `/d`, which cmd may
     /// read as the switch, leaves the folder known only when it runs. The
     /// operands are the `args` from the first that is no switch; `spans` are
     /// where each is in the source.

@@ -76,8 +76,11 @@ impl Walker<'_> {
     }
 
     /// Note the value `value` of the variable `name` that `export` or the
-    /// like gives, written `source`; whether it is one of the variables the
-    /// guard reads whole, and nothing else is to be read of the word.
+    /// like gives.
+    ///
+    /// The value is written `source`. The answer is whether it is one of the
+    /// variables the guard reads whole. Then nothing else is to be read of
+    /// the word.
     fn exported_value(&mut self, name: &str, appends: bool, value: Arg, source: &str) -> bool {
         if unit::read_as_arguments(name) {
             // A value of a variable Ruby reads, written with the folder
@@ -272,18 +275,23 @@ impl Walker<'_> {
         }
     }
 
-    /// `setenv NAME VALUE` in csh and tcsh, and fish's `set`, in the commands
-    /// those shells are given: the variable is exported as `export NAME=VALUE`
-    /// exports it, with the same rules and notes. A fish `set` that gives a
-    /// variable a value is one whether or not it says `--export` (`-x`): it
-    /// keeps the export status of a variable the shell inherited, which the
-    /// guard cannot see, as `NAME=value; cmd` does in bash. Only `-u`
-    /// (`--unexport`) and the forms that erase, query, name, show or list
-    /// set nothing. An append or a prepend (`-a`, `-p`) is the append of
-    /// `NAME+=VALUE`. A name only known when it runs may be any variable, and
-    /// a value of more than one word is only known when it runs. In csh and
-    /// tcsh a `set` of one of the four variables they tie to the environment
-    /// is the `setenv` of its twin ([`Self::tied_set`]).
+    /// `setenv NAME VALUE` in csh and tcsh, and fish's `set`.
+    ///
+    /// They are read in the commands those shells are given. The variable is
+    /// exported as `export NAME=VALUE` exports it, with the same rules and
+    /// notes.
+    ///
+    /// A fish `set` that gives a variable a value is one whether or not it
+    /// says `--export` (`-x`). It keeps the export status of a variable the
+    /// shell inherited, which the guard cannot see. That is what
+    /// `NAME=value; cmd` does in bash. Only `-u` (`--unexport`) and the forms
+    /// that erase, query, name, show or list set nothing. An append or a
+    /// prepend (`-a`, `-p`) is the append of `NAME+=VALUE`.
+    ///
+    /// A name only known when it runs may be any variable. A value of more
+    /// than one word is only known when it runs. In csh and tcsh a `set` of
+    /// one of the four variables they tie to the environment is the `setenv`
+    /// of its twin ([`Self::tied_set`]).
     pub(super) fn foreign_export(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some(dialect) = self.split.reading_shell.family else {
             return;
@@ -598,10 +606,11 @@ impl Walker<'_> {
         }
     }
 
-    /// `builtin export PS4=…`, `command declare PS4=…`, `A=1 export PS4=…`:
-    /// the same assignments as `export` itself makes, behind the builtins
-    /// that run it and a prefix assignment, where the grammar reads the
-    /// statement as a command, not a declaration.
+    /// `builtin export PS4=…`, `command declare PS4=…`, `A=1 export PS4=…`.
+    ///
+    /// These are the same assignments as `export` itself makes. They stand
+    /// behind the builtins that run it, or a prefix assignment. There the
+    /// grammar reads the statement as a command, not a declaration.
     pub(super) fn declared(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some((name, at)) = behind_builtins(program, args) else {
             return;
@@ -635,9 +644,11 @@ impl Walker<'_> {
     }
 
     /// `read NAME`, `mapfile NAME` and `printf -v NAME …`, behind `builtin`
-    /// and `command` too: the variable is set to what the line does not show
-    /// (what is read in), or to what `printf` prints when the guard can tell.
-    /// A name only known when it runs may be any variable.
+    /// and `command` too.
+    ///
+    /// The variable is set to what the line does not show: what is read in.
+    /// Or it is set to what `printf` prints, when the guard can tell. A name
+    /// only known when it runs may be any variable.
     pub(super) fn set_by_builtin(&mut self, program: Option<&str>, args: &[Arg]) {
         let Some((name, at)) = behind_builtins(program, args) else {
             return;

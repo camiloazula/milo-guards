@@ -199,11 +199,13 @@ impl Output {
         }
     }
 
-    /// Give each unit the values of the grants (a range of units, and the
-    /// values each of them holds) that reach it, as ones the line may give
-    /// it. A unit is given no more than [`MOST_RUBY_VALUES`] of them, and a
-    /// value only known when it runs past that: the work is that of the
-    /// units and the grants, whatever the number of grants a unit is in.
+    /// Give each unit the values of the grants that reach it.
+    ///
+    /// A grant is a range of units, and the values each of them holds. They
+    /// are given as values the line may give the unit. A unit is given no
+    /// more than [`MOST_RUBY_VALUES`] of them, and a value only known when it
+    /// runs past that. So the work is that of the units and the grants,
+    /// whatever the number of grants a unit is in.
     pub(crate) fn give_granted(&mut self, grants: &[(Range<usize>, Vec<RubyValue>)]) {
         // The distinct values of every grant, as far as they are kept; a
         // grant of more is given the value only known when it runs.
@@ -270,9 +272,11 @@ impl Output {
         }
     }
 
-    /// Give each unit in `units` the values `values` among those it holds,
-    /// as ones the line may give it (`sure` is false): the units of a body
-    /// that runs again, or later, than the line gives them.
+    /// Give each unit in `units` the values `values` among those it holds.
+    ///
+    /// They are given as values the line may give it (`sure` is false). The
+    /// units are those of a body that runs again, or later, than the line
+    /// gives them.
     fn give_values(&mut self, units: Range<usize>, values: &[RubyValue]) {
         if values.is_empty() {
             return;

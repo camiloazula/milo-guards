@@ -610,8 +610,8 @@ impl Walker<'_> {
         if SETTERS.contains(&program.as_str()) {
             // What `printf -v NAME` puts in the variable, when the line
             // writes it out, is a value besides the one only known when it
-            // runs (the variable may be an integer, which reads it as an
-            // expression).
+            // runs. The variable may be an integer, which reads it as an
+            // expression.
             if program == "printf" {
                 let words: Vec<Arg> = args.iter().map(|arg| self.arg(*arg)).collect();
                 if let Some((variable, from)) = super::printf_variable(&words) {

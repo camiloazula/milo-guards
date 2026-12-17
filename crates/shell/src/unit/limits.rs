@@ -9,8 +9,9 @@ pub(crate) const MAX_DEPTH: usize = 8;
 /// walking deeper would risk overflowing the stack.
 pub(crate) const MAX_TREE_DEPTH: usize = 400;
 
-/// How many of the line's levels (see [`MAX_TREE_DEPTH`]) may be above inline
-/// code for it to be read: the code reader walks its own tree, up to as many
+/// How many of the line's levels may be above inline code for it to be read.
+///
+/// See [`MAX_TREE_DEPTH`]. The code reader walks its own tree, up to as many
 /// levels again, with the line's frames under it.
 #[cfg(feature = "inline")]
 pub(crate) const MAX_LEVELS_ABOVE_CODE: usize = MAX_TREE_DEPTH / 4;

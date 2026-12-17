@@ -393,9 +393,11 @@ fn properties(
     }
 }
 
-/// The rest of a list an argument starts: the arguments the walk joins to it
-/// (`Name, Length`), and the one after a word the grammar reads with its
-/// comma (`Name, @{e=$b}`, where `Name,` is one word).
+/// The rest of a list an argument starts.
+///
+/// It is the arguments the walk joins to it (`Name, Length`). It is also the
+/// one after a word the grammar reads with its comma: in `Name, @{e=$b}`,
+/// `Name,` is one word.
 fn rest_of_list<'a, I>(iter: &mut Peekable<I>, first: &'a Arg) -> Vec<&'a Shape>
 where
     I: Iterator<Item = (&'a Arg, &'a Shape)>,

@@ -52,8 +52,10 @@ impl Split {
     }
 
     /// Note inline code read whole that imports nothing, in a body that runs
-    /// later (a loop, a function, a trap): whether it is read whole is
-    /// decided once the line is read, by what the line sets (see
+    /// later.
+    ///
+    /// Such a body is a loop, a function or a trap. Whether the code is read
+    /// whole is decided once the line is read, by what the line sets (see
     /// [`Runs::late`]).
     #[cfg_attr(
         not(feature = "inline"),
@@ -78,10 +80,12 @@ impl Split {
         });
     }
 
-    /// Note a project a runner sets up from its file in `folder` (from where
-    /// the line is), whose code it runs: `unknown` when that folder is not
-    /// the workspace's, judged with the directories as an import is (see
-    /// [`Output::importing`]).
+    /// Note a project a runner sets up from its file in `folder`, whose code
+    /// it runs.
+    ///
+    /// The `folder` is from where the line is. The line is `unknown` when that
+    /// folder is not the workspace's. That is judged with the directories, as
+    /// an import is (see [`Output::importing`]).
     pub(crate) fn project_file(
         &mut self,
         folder: &Arg,

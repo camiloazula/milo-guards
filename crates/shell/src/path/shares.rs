@@ -14,9 +14,11 @@ pub(crate) fn drive_of(dir: &str) -> Option<char> {
     (chars.next() == Some(':')).then(|| letter.to_ascii_uppercase())
 }
 
-/// Whether the caller names links, and how: only then may a path be lost
-/// on its way, and only with a wildcard or a brace in a link's name is a
-/// word that spells one also read as that name.
+/// Whether the caller names links, and how.
+///
+/// Only then may a path be lost on its way. A word that spells a link's
+/// name is also read as that name only when the name has a wildcard or a
+/// brace in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Linked {
     None,
@@ -36,9 +38,11 @@ pub(super) fn starts_with_drive(text: &str) -> bool {
 }
 
 /// Whether `text` starts with the prefix of the device namespace or of a long
-/// path (`//./`, `//?/`, `\\.\`, `\\?\`, either kind of separator): a disk
-/// (`//./PhysicalDrive0`), a volume, a drive (`//./C:`) or a share, which
-/// Windows opens as it is.
+/// path.
+///
+/// The prefixes are `//./`, `//?/`, `\\.\` and `\\?\`, with either kind of
+/// separator. Such a path is a disk (`//./PhysicalDrive0`), a volume, a
+/// drive (`//./C:`) or a share, which Windows opens as it is.
 pub(super) fn starts_with_device_prefix(text: &str) -> bool {
     let mut chars = text.chars();
     let separator = |c: Option<char>| matches!(c, Some('/' | '\\'));
@@ -96,9 +100,11 @@ pub(super) fn admin_share(share: &str) -> Option<Admin> {
         .then(|| Admin::Disk(letter.to_ascii_uppercase()))
 }
 
-/// Whether `text` is spelled from an administrative share of a server (`C$`,
-/// `ADMIN$`: `//host/C$/x`, `\\host\ADMIN$\x`), which a Windows program is
-/// handed as it is and opens as the share, so it is read as cmd reads it.
+/// Whether `text` is spelled from an administrative share of a server.
+///
+/// The shares are `C$` and `ADMIN$`, as in `//host/C$/x` and
+/// `\\host\ADMIN$\x`. A Windows program is handed it as it is and opens it as
+/// the share. So it is read as cmd reads it.
 pub(super) fn starts_with_admin_share(text: &str) -> bool {
     share_parts(text)
         .is_some_and(|parts| !parts.host.is_empty() && admin_share(parts.share).is_some())

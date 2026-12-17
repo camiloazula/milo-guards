@@ -10,9 +10,13 @@ use crate::unit::split::{Moved, Split};
 use crate::unit::walk_types::{OpensFrom, Start, Went};
 use crate::Rule;
 
-/// What [`Split::opens_before`] places a redirect from: the folder the body
-/// starts in, where the line stays, the body's units, and how many `cd`s had
-/// been read and how many this shell had run when the statement began.
+/// What [`Split::opens_before`] places a redirect from.
+///
+/// - The folder the body starts in.
+/// - Where the line stays.
+/// - The body's units.
+/// - How many `cd`s had been read, and how many this shell had run, when the
+///   statement began.
 pub(crate) struct OpensBefore {
     pub(crate) start: OpensFrom,
     pub(crate) stays: OpensFrom,

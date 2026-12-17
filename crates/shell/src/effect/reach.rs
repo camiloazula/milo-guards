@@ -125,9 +125,9 @@ impl Context<'_> {
         if self.beyond.get() && self.landed.is_none() {
             return;
         }
-        // A read the guard could not finish placing (too many links, a link
-        // it cannot place, past the work the line may spend) is of a place
-        // only known when it runs: not beyond, not known.
+        // Some reads the guard could not finish placing: too many links, a
+        // link it cannot place, or past the work the line may spend. Such a
+        // read is of a place only known when it runs: not beyond, not known.
         if place == Place::Unknown && self.resolver.lost(None, from, shell) {
             self.lost.set(true);
             return;
@@ -588,9 +588,11 @@ fn implicit(unit: &Unit, key: &str, opened: &Opened<'_>) -> bool {
     }
 }
 
-/// Whether any argument asks for what `letters` (short flags, in a bundle)
-/// or `longs` (a long option, by any prefix of its name, as GNU programs
-/// read it) mean, or could, being known only when it runs.
+/// Whether any argument asks for what `letters` or `longs` mean.
+///
+/// The `letters` are short flags, in a bundle. The `longs` are long options,
+/// matched by any prefix of the name, as GNU programs read them. An argument
+/// known only when it runs could ask for them.
 fn asks(args: &[Arg], letters: &str, longs: &[&str]) -> bool {
     args.iter().any(|arg| {
         let Some((head, tail)) = shape(arg) else {

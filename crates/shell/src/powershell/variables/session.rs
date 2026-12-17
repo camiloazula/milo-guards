@@ -10,12 +10,14 @@ use crate::powershell::blocks;
 use crate::powershell::node_kinds;
 use crate::unit;
 
-/// What an assigned value says of the session: whether it may reach it for
-/// certain (it names `$ExecutionContext`, a member that leads to the session
-/// or `Get-Variable`), and the other variables it names, which may hold
-/// what does. An assignment nested in it (`$a = $b = …`) is read on its own,
-/// and gives the variable it sets: the walk does not go into one, so a line
-/// is read once whatever its assignments.
+/// What an assigned value says of the session.
+///
+/// It says whether the value may reach the session for certain. It does when
+/// it names `$ExecutionContext`, a member that leads to the session, or
+/// `Get-Variable`. It also gives the other variables it names, which may
+/// hold what does. An assignment nested in it (`$a = $b = …`) is read on its
+/// own, and gives the variable it sets. The walk does not go into one, so a
+/// line is read once whatever its assignments.
 pub(super) fn session_parts(value: Node<'_>, source: &str) -> (bool, Vec<String>) {
     let mut direct = false;
     let mut names = Vec::new();

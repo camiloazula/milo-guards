@@ -155,10 +155,12 @@ fn and(change: Option<bool>, one: bool) -> bool {
     change.unwrap_or(false) || one
 }
 
-/// What bash's `shopt` does to the option: `Some(true)` when it sets it
-/// (`shopt -s autocd`), or sets a name only known when it runs (`shopt -s
-/// $o`, and `shopt $f autocd`, whose `$f` may be `-s`). Unsetting it is not
-/// read, and neither is a `shopt` that only prints or asks.
+/// What bash's `shopt` does to the option.
+///
+/// The answer is `Some(true)` when it sets it (`shopt -s autocd`). It is too
+/// when it sets a name only known when it runs: `shopt -s $o`, and
+/// `shopt $f autocd`, whose `$f` may be `-s`. Unsetting it is not read, and
+/// neither is a `shopt` that only prints or asks.
 fn shopt(option: ZshOption, args: &[Arg]) -> Option<bool> {
     let bash = option.bash?;
     let mut setting = None;
@@ -244,11 +246,15 @@ fn set(option: ZshOption, args: &[Arg]) -> Option<bool> {
     change
 }
 
-/// Whether a shell's own flags turn the option on when it starts: zsh's `-o
-/// extendedglob`, `--extendedglob`, `--extended-glob`, or its letter (`zsh
-/// -J`), or bash's `-O` and the name of bash's option that does the same
-/// (`bash -O autocd`). A name or flag only known when it runs counts as on.
-/// Only the flags before the script are read.
+/// Whether a shell's own flags turn the option on when it starts.
+///
+/// - Zsh's `-o extendedglob`, `--extendedglob`, `--extended-glob`, or its
+///   letter (`zsh -J`).
+/// - Bash's `-O` and the name of bash's option that does the same
+///   (`bash -O autocd`).
+///
+/// A name or flag only known when it runs counts as on. Only the flags
+/// before the script are read.
 pub(crate) fn starts_with(option: ZshOption, args: &[Arg]) -> bool {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -345,10 +351,12 @@ fn bracket_end(chars: &[(char, bool)], closes: &[Option<usize>], open: usize) ->
     closes.get(at).copied().flatten()
 }
 
-/// For each place in `chars`, and the end, the `]` that a bracket expression
-/// read on from there closes at: the first `]`, past whole `[:alpha:]`-style
-/// elements, before a `/` or the end; `None` when there is none. Read from
-/// the end, so each place is read once.
+/// For each place in `chars`, and the end, where a bracket expression from
+/// there closes.
+///
+/// It closes at the first `]`, past whole `[:alpha:]`-style elements, before
+/// a `/` or the end. The entry is `None` when there is none. The text is read
+/// from the end, so each place is read once.
 fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
     let len = chars.len();
     // The first `:]` at or after each place.
@@ -416,9 +424,10 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
     // Where the part being read starts in `out`, where its last element
     // starts, and whether a `^` has taken the rest of it.
     let (mut part, mut last, mut negated) = (0, None::<usize>, false);
-    // Whether what the part holds so far can be left out (`x#`, `x#y#`),
-    // so that what follows may start the name; and that for what came before
-    // its last element, with whether that element is one plain character.
+    // Whether what the part holds so far can be left out (`x#`, `x#y#`).
+    // Then what follows may start the name. The same is kept for what came
+    // before its last element, with whether that element is one plain
+    // character.
     let (mut open, mut open_before, mut plain) = (true, true, false);
     // Where the part starts in `chars`, and the reading of the word with the
     // names that start with a dot, once it splits.

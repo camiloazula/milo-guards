@@ -107,10 +107,11 @@ impl ShellResolver {
         self.core.any_protected()
     }
 
-    /// The workspace folder that holds `arg`, run from `dir`, or is it: the
-    /// top of the work tree git works at from there (see
-    /// `ShellResolver::workspace_of`). `None` when it is in none, or is only
-    /// known when it runs.
+    /// The workspace folder that holds `arg`, run from `dir`, or is it.
+    ///
+    /// That is the top of the work tree git works at from there (see
+    /// `ShellResolver::workspace_of`). The answer is `None` when it is in
+    /// none, or is only known when it runs.
     pub(crate) fn workspace_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<Arg> {
         let shell = self.reading_of(dir, arg, shell);
         let absolute = self.absolute(within(dir, arg, shell).known()?, shell)?;

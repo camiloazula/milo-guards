@@ -21,12 +21,16 @@ pub(crate) struct Standing {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct ReadAs {
     /// Whether it is a reading of a command with the words the shell makes
-    /// of its brace lists, besides the one as the line writes it: what it
-    /// finds that the other found too is said once. Set as it is added.
+    /// of its brace lists.
+    ///
+    /// It is read besides the one as the line writes it. What it finds that
+    /// the other found too is said once. It is set as the unit is added.
     pub(crate) spelled: bool,
     /// Whether it is a POSIX command of one word, no builtin, run after the
-    /// line may have turned zsh's `autocd` on: zsh runs it as a `cd` to the
-    /// word when that names a folder (see [`Autocd::on`]).
+    /// line may have turned zsh's `autocd` on.
+    ///
+    /// Zsh runs it as a `cd` to the word when that names a folder (see
+    /// [`Autocd::on`]).
     pub(crate) autocd: bool,
     /// Whether it is what a use of an alias the line defines runs: the
     /// alias's last command with the use's words after its own (see

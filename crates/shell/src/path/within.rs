@@ -14,8 +14,8 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
         return path.clone();
     };
     // In PowerShell a rooted path with no drive (`\x`, `/x`) is the root of
-    // the drive or share the folder before it is on, which after a `cd` to
-    // another provider is that provider's, not the file system's.
+    // the drive or share the folder before it is on. After a `cd` to another
+    // provider, that is the provider's root, not the file system's.
     if shell == Shell::PowerShell && rooted(text) {
         return match root_of(dir) {
             Root::Plain => path.clone(),
@@ -44,7 +44,7 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
         }
     }
     // `~` is the home of the provider the folder is in, and only the file
-    // system has one: elsewhere the `cd ~` fails and stays where it was, so
+    // system has one. Elsewhere the `cd ~` fails and stays where it was. So
     // the place is only known when it runs.
     if shell == Shell::PowerShell && home(text) && !file_system_folder(dir) {
         return Arg::Unknown(text.clone());

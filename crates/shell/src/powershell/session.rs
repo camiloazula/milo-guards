@@ -137,10 +137,11 @@ impl ItemChange {
         })
     }
 
-    /// The words of `args` that may name an item: the values of the
-    /// parameters that name one, and the positions, but for a value only
-    /// known when it runs that a `Set-Item` sets (`Set-Item Env:FOO $x`).
-    /// A splat may bind any.
+    /// The words of `args` that may name an item.
+    ///
+    /// They are the values of the parameters that name one, and the
+    /// positions. A value only known when it runs that a `Set-Item` sets
+    /// (`Set-Item Env:FOO $x`) is left out. A splat may bind any.
     pub(super) fn words(self, args: &[Arg]) -> Vec<Arg> {
         let params = Params::read(args);
         let named = params.values(&["path", "literalpath", "destination", "name", "newname"]);

@@ -45,9 +45,10 @@ pub(super) enum Set {
 /// The names a command may stand for, worked out by [`Aliases::resolve`].
 #[derive(Debug, Default)]
 pub(super) struct Resolved {
-    /// The commands it may run past the name itself, each as written, in the
-    /// order the line set them: one for each key, and none of the name's own
-    /// key, as that is the command already read.
+    /// The commands it may run past the name itself, each as written.
+    ///
+    /// They are in the order the line set them, one for each key. None has
+    /// the name's own key, as that is the command already read.
     pub(super) commands: Vec<String>,
     /// Whether it may run a command only known when it runs.
     pub(super) unknown: bool,

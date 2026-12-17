@@ -155,9 +155,9 @@ fn start(text: &str, shell: Shell) -> Start<'_> {
         return Start::Plain;
     }
     if let Some(rest) = text.strip_prefix('~') {
-        // `~:x` is the home folder and a colon: a variable that names it,
-        // glued to a stream (PowerShell's `${HOME}:x`), is the home folder's,
-        // and in a line of any shell it is read there, not as another user's.
+        // `~:x` is the home folder and a colon. A variable that names it,
+        // glued to a stream (PowerShell's `${HOME}:x`), is the home folder's.
+        // In a line of any shell it is read there, not as another user's.
         return if rest.is_empty() || rest.starts_with(separators) || rest.starts_with(':') {
             Start::Home(rest)
         } else {
@@ -503,10 +503,12 @@ impl ShellResolver {
         })
     }
 
-    /// Whether reading `arg` (joined to where an earlier `cd` moved), as a
-    /// pattern the shell expands or, when `reads` says a folder, as a folder read with
-    /// everything below it, can reach a secret that its place does not say.
-    /// What cannot be spelled out can.
+    /// Whether reading `arg` can reach a secret that its place does not say.
+    ///
+    /// The path `arg` is joined to where an earlier `cd` moved. It is read as
+    /// a pattern the shell expands. When `reads` says a folder, it is read as
+    /// a folder with everything below it. What cannot be spelled out can
+    /// reach one.
     pub(crate) fn reaches_secret(
         &self,
         arg: &Arg,

@@ -81,8 +81,10 @@ impl Walker<'_> {
     }
 
     /// What the redirects of a redirected statement are for its body, when
-    /// the body is a command; asking the tree for a node's parent walks it
-    /// from the top, which a long line would pay for at each command.
+    /// the body is a command.
+    ///
+    /// Asking the tree for a node's parent walks it from the top. A long
+    /// line would pay for that at each command.
     pub(super) fn redirects(&self, statement: Node<'_>) -> Option<Redirected> {
         let body = statement
             .child_by_field_name("body")
@@ -102,10 +104,12 @@ impl Walker<'_> {
         })
     }
 
-    /// The `NAME` of `word`, an argument, when it is a `{NAME}` (one word to
-    /// the grammar, or a concatenation) stuck to the redirect operator after
-    /// it (`exec {fd}>out`, `exec {fd}>&-`): bash opens a descriptor and puts
-    /// its number in `NAME`.
+    /// The `NAME` of `word`, an argument, when it is a `{NAME}` before a
+    /// redirect.
+    ///
+    /// The `{NAME}` is one word to the grammar, or a concatenation. It is
+    /// stuck to the redirect operator after it (`exec {fd}>out`,
+    /// `exec {fd}>&-`). Bash opens a descriptor and puts its number in `NAME`.
     pub(super) fn names_descriptor(&self, word: Node<'_>) -> Option<String> {
         let text = unit::text(&word, self.source);
         text.strip_prefix('{')
@@ -388,10 +392,12 @@ impl Walker<'_> {
         }
     }
 
-    /// A here-document's redirect. The grammar holds the redirects written
-    /// after its start (`<<EOF < f`) inside it: when `from` says where the
-    /// statement it belongs to opens its redirects from, they are placed like
-    /// any redirect of that statement.
+    /// A here-document's redirect.
+    ///
+    /// The grammar holds the redirects written after its start (`<<EOF < f`)
+    /// inside it. The value `from` may say where the statement it belongs to
+    /// opens its redirects from. Then they are placed like any redirect of
+    /// that statement.
     pub(super) fn walk_heredoc(
         &mut self,
         node: Node<'_>,
@@ -562,9 +568,9 @@ impl Walker<'_> {
                 let body = kind(node_kinds::HEREDOC_BODY);
                 let opened = kind(node_kinds::HEREDOC_START).map(|start| start.end_position().row);
                 // A first line that starts with a backslash is read as
-                // arguments of the redirect, not as the start of the body;
-                // the body is what is on the lines after the one that
-                // opens it.
+                // arguments of the redirect, not as the start of the body.
+                // The body is what is on the lines after the one that opens
+                // it.
                 let mut arguments = node.walk();
                 let lost: Vec<Node<'_>> = node
                     .children_by_field_name("argument", &mut arguments)
@@ -664,11 +670,11 @@ impl Walker<'_> {
         target: Arg,
         file: Option<usize>,
     ) {
-        // `effect` judges where a read comes from: bash opens
+        // `effect` judges where a read comes from. Bash opens
         // `/dev/tcp/HOST/PORT` itself, so a read from it is a connection.
-        // zsh with `extendedglob` on opens what its reading of the word
-        // matches; bash, the word as written: both are judged. A quoted `~`
-        // is judged both ways too (see `literal_tilde`).
+        // Zsh with `extendedglob` on opens what its reading of the word
+        // matches, and bash opens the word as written. Both are judged. A
+        // quoted `~` is judged both ways too (see `literal_tilde`).
         let reading = self
             .zsh_reading(destination)
             .or_else(|| literal_tilde(&target, destination, self.source).map(|arg| vec![arg]))

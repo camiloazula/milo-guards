@@ -49,9 +49,11 @@ pub(crate) struct ExtendedGlob {
     /// Whether the line ever turned zsh's `extendedglob` on, in this shell or
     /// in a script it ran, even if it turned it off again.
     pub(in crate::unit) ever: bool,
-    /// Whether the line is read a second time because it turns
-    /// `extendedglob` on and has a function body or a loop, which may run
-    /// after that: what they hold is read with it on (see [`split`]).
+    /// Whether the line is read a second time for `extendedglob`.
+    ///
+    /// It is when the line turns `extendedglob` on and has a function body or
+    /// a loop, which may run after that. What they hold is read with it on
+    /// (see [`split`]).
     pub(in crate::unit) bodies: bool,
 }
 
@@ -74,9 +76,11 @@ pub(crate) struct Autocd {
     /// Whether the line ever turned `autocd` on, in this shell or in a
     /// script it ran (see [`Self::turn_autocd_on`]).
     pub(in crate::unit) ever: bool,
-    /// Whether the line is read a second time because it turns `autocd` on
-    /// and has a function body, a loop, an alias or a trap, which may run
-    /// after that: what they hold is read with it on (see [`split`]).
+    /// Whether the line is read a second time for `autocd`.
+    ///
+    /// It is when the line turns `autocd` on and has a function body, a loop,
+    /// an alias or a trap, which may run after that. What they hold is read
+    /// with it on (see [`split`]).
     pub(in crate::unit) bodies: bool,
 }
 
@@ -87,9 +91,11 @@ impl Autocd {
         self.ever = true;
     }
 
-    /// Whether a command of one word that names a folder runs as a `cd`:
-    /// `autocd` is on, or the line turns it on somewhere and the command is
-    /// in a body (`in_body`), which may run after.
+    /// Whether a command of one word that names a folder runs as a `cd`.
+    ///
+    /// It does when `autocd` is on. It does too when the line turns it on
+    /// somewhere and the command is in a body (`in_body`), which may run
+    /// after.
     pub(crate) fn applies(&self, in_body: bool) -> bool {
         self.on || (self.bodies && in_body)
     }
@@ -97,8 +103,10 @@ impl Autocd {
 
 impl ShellOptions {
     /// Whether the words of what comes next are read as zsh reads them with
-    /// `extendedglob` on: it is on, or the line turns it on somewhere and
-    /// the words are in a body (`in_body`), which may run after.
+    /// `extendedglob` on.
+    ///
+    /// They are when it is on. They are too when the line turns it on
+    /// somewhere and the words are in a body (`in_body`), which may run after.
     pub(crate) fn extended_glob(&self, in_body: bool) -> bool {
         self.hidden.extended || (self.extended.bodies && in_body)
     }

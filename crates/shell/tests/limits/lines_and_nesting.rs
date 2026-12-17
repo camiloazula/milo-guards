@@ -309,9 +309,10 @@ pub(crate) fn counted_text(text: &str, shell: Shell) -> String {
 
 #[test]
 fn the_most_brackets_opened_that_read_is_the_limit() {
-    // `MAX_TREE_DEPTH` in `unit/limits.rs` is also the count of brackets with none
-    // closed, taken before parsing (`Openers` in `pre_parse_limits.rs`). Where the grammar sees no nesting the
-    // count alone is measured: the edge is the same in every shell.
+    // `MAX_TREE_DEPTH` in `unit/limits.rs` is also the most brackets open
+    // with none closed. They are counted before parsing, by `Openers` in
+    // `pre_parse_limits/pipelines.rs`. Where the grammar sees no nesting the
+    // count alone is measured, so the edge is the same in every shell.
     for shell in SHELLS {
         let found = edge(1_000, |n| {
             !stopped_by(&counted_text(&"(".repeat(n), shell), shell, "too deeply")

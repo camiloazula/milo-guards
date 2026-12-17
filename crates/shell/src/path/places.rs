@@ -27,10 +27,11 @@ impl ShellResolver {
         self.locate(Scope { dir, hidden }, arg, shell, access, Reading::Holding)
     }
 
-    /// As [`place`](Self::place), for what a search finds (see [`FOUND`])
-    /// when `picks` says which names of file it may act on: a protected file
-    /// whose name it never acts on is not among what it finds (see
-    /// [`milo_guards_core::Resolver::holds_protected_picked`]).
+    /// As [`place`](Self::place), for what a search finds (see [`FOUND`]).
+    ///
+    /// Here `picks` says which names of file the search may act on. A
+    /// protected file whose name it never acts on is not among what it finds
+    /// (see [`milo_guards_core::Resolver::holds_protected_picked`]).
     pub(crate) fn place_picked(
         &self,
         dir: Option<&Arg>,

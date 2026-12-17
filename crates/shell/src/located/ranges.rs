@@ -189,9 +189,12 @@ impl Ranges {
         self.spot(range, arg, written, whole)
     }
 
-    /// Keep the word at `range` of the text being read, written `written`
-    /// there, which the guard read as `arg`; its place in the spots. `whole`
-    /// says the word is that one argument, not one of several it holds.
+    /// Keep the word at `range` of the text being read; its place in the
+    /// spots.
+    ///
+    /// The word is written `written` there, and the guard read it as `arg`.
+    /// The flag `whole` says the word is that one argument, not one of
+    /// several it holds.
     #[inline(never)]
     pub(crate) fn spot(
         &mut self,

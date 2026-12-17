@@ -100,9 +100,11 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
     }
 }
 
-/// Read `line` as [`crate::judge`] does, and say what its grammars'
-/// lexers were handed for it (in the line's last read: a line read again,
-/// as a PowerShell line that makes a drive is, counts afresh each time).
+/// Read `line` as [`crate::judge`] does, and say what its grammars' lexers
+/// were handed for it.
+///
+/// The count is of the line's last read. A line read again, as a PowerShell
+/// line that makes a drive is, counts afresh each time.
 #[must_use]
 pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
     let reading = Reading::new(line, shell, paths, Purpose::Judge);

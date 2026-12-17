@@ -111,9 +111,12 @@ pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
     )
 }
 
-/// The value of a long option `long` says is the one, attached with `=` to
-/// an argument that is only known when it runs (`--pre="$X"`): what is
-/// after the `=`, as written, only known when it runs too.
+/// The value of a long option, attached with `=` to an argument only known
+/// when it runs.
+///
+/// The function `long` says which option is the one. An example is
+/// `--pre="$X"`. The value is what is after the `=`, as written, only known
+/// when it runs too.
 pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
     let text = unknown_text(arg)?;
     let (name, _) = text.strip_prefix("--")?.split_once('=')?;
@@ -121,9 +124,12 @@ pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<A
 }
 
 /// The value of the option `letter`, attached to it in a bundle of short
-/// options only known when it runs in the end (`-x$CMD`, `-ix"$CMD"`):
-/// what follows the letter, as written, only known when it runs too. A
-/// letter of `short` before it takes the rest of the word as its value.
+/// options.
+///
+/// The end of the bundle is only known when it runs (`-x$CMD`,
+/// `-ix"$CMD"`). The value is what follows the letter, as written, only known
+/// when it runs too. A letter of `short` before it takes the rest of the
+/// word as its value.
 pub(crate) fn unknown_attached(
     arg: &Arg,
     letter: impl Fn(char) -> bool,
@@ -282,9 +288,11 @@ pub(crate) fn option_start(arg: &Arg, shell: Shell) -> Option<String> {
     (start.is_empty() || start.starts_with(dashes)).then_some(start)
 }
 
-/// The text an argument only known when it runs is sure to start with,
-/// whatever that is (see [`option_start`]): `+` for `"+$B"`. `None` for a
-/// known value, and when nothing is written before the first expansion.
+/// The text an argument only known when it runs is sure to start with.
+///
+/// It may be any text (see [`option_start`]): `+` for `"+$B"`. The answer is
+/// `None` for a known value, and when nothing is written before the first
+/// expansion.
 pub(crate) fn unknown_start(arg: &Arg, shell: Shell) -> Option<String> {
     let text = match arg {
         Arg::Unknown(text) => text.as_str(),

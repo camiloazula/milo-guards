@@ -79,9 +79,10 @@ pub(super) fn others(
     folders
 }
 
-/// Add `folder` to `folders` unless it is there already, or is only known
-/// when it runs (a loop's or a body's folder only known when it runs stands
-/// for every one), and while they are fewer than [`MAX_ELSEWHERE`].
+/// Add `folder` to `folders`, while they are fewer than [`MAX_ELSEWHERE`].
+///
+/// It is not added when it is there already, or is only known when it runs.
+/// A loop's or a body's folder only known when it runs stands for every one.
 pub(super) fn add_folder(folders: &mut Vec<Dir>, folder: &Dir) {
     let unknown = folder
         .as_deref()
@@ -170,9 +171,11 @@ pub(crate) type Folders = Rc<Vec<Dir>>;
 /// left the line (see [`Unit::again`]).
 pub(super) const AGAIN: &str = "where a pass or a call before it left the line";
 
-/// Whether `a` and `b` are the same folder to judge a path from: the same
-/// one, or two only known when they run, from which every relative path is
-/// only known when it runs too, whatever their text says.
+/// Whether `a` and `b` are the same folder to judge a path from.
+///
+/// They are when they are the same one. They are too when both are only
+/// known when they run. From those every relative path is only known when it
+/// runs too, whatever their text says.
 pub(super) fn same_folder(a: Option<&Arg>, b: Option<&Arg>) -> bool {
     a == b || matches!((a, b), (Some(a), Some(b)) if a.known().is_none() && b.known().is_none())
 }

@@ -132,10 +132,11 @@ fn argument_nodes<'a>(children: &[Node<'a>]) -> Vec<Node<'a>> {
         .collect()
 }
 
-/// Whether a type literal (`[IO.Compression.ZipFile]`) names the type whose
-/// full name, lower case, is `full`: the name written is all of it, or its
-/// end after a dot (`[ZipFile]` under `using namespace`), so neither
-/// `[Evil.MyZipFile]` nor `[Evil.ZipFile]` is `ZipFile`.
+/// Whether a type literal (`[IO.Compression.ZipFile]`) names the type `full`.
+///
+/// The name `full` is the full name, in lower case. The name written must be
+/// all of it, or its end after a dot (`[ZipFile]` under `using namespace`).
+/// So neither `[Evil.MyZipFile]` nor `[Evil.ZipFile]` is `ZipFile`.
 fn names_type(literal: Node<'_>, source: &str, full: &str) -> bool {
     let written = unit::text(&literal, source)
         .trim_matches(['[', ']'])
@@ -147,10 +148,12 @@ fn names_type(literal: Node<'_>, source: &str, full: &str) -> bool {
             .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
 }
 
-/// What a .NET method does to files or the system, by its lower-case name:
-/// `object` is the lower-case text it is called on, and `file_like` whether
-/// that is a type that touches the file system, registry or network. Also what
-/// `ForEach-Object` calls when it is given the method's name.
+/// What a .NET method does to files or the system, by its lower-case name.
+///
+/// The `object` is the lower-case text it is called on. The flag
+/// `file_like` says whether that is a type that touches the file system,
+/// registry or network. This is also what `ForEach-Object` calls when it is
+/// given the method's name.
 pub(super) fn dotnet_rule(
     method: &str,
     object: &str,

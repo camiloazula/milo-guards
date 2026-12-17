@@ -193,9 +193,10 @@ impl Walker<'_> {
         found
     }
 
-    /// Whether `node` or anything in it assigns `GLOBIGNORE` with a `${…}`:
-    /// the shell expands the words of a command before it expands the
-    /// command's own wildcards, so `rm -rf ${GLOBIGNORE:=x}*git` has it set
+    /// Whether `node` or anything in it assigns `GLOBIGNORE` with a `${…}`.
+    ///
+    /// The shell expands the words of a command before it expands the
+    /// command's own wildcards. So `rm -rf ${GLOBIGNORE:=x}*git` has it set
     /// when `*git` is read.
     pub(super) fn holds_ignore_assignment(&self, node: Node<'_>) -> bool {
         let mut found = false;

@@ -1,8 +1,9 @@
-//! How cmd reads a command line before it splits it: the first phase puts the
-//! value of each `%name%` in, and only then does cmd read the quotes, the
-//! carets and the operators of what is left. A variable whose value is only
-//! known when the line runs may hold any of them, and where a pair of `%`
-//! starts depends on which names are defined.
+//! How cmd reads a command line before it splits it.
+//!
+//! The first phase puts the value of each `%name%` in. Only then does cmd
+//! read the quotes, the carets and the operators of what is left. A
+//! variable whose value is only known when the line runs may hold any of
+//! them. Where a pair of `%` starts depends on which names are defined.
 
 /// What cmd's first phase leaves of a text, as far as the text says.
 pub(super) struct Phase {

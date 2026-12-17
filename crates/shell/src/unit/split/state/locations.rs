@@ -16,9 +16,11 @@ use crate::Shell;
 pub(crate) struct Locations {
     /// Where the `cd`s read so far moved to.
     pub(in crate::unit) dir: Dir,
-    /// Whether `dir` is a place the line moved to that may hold code (see
-    /// [`holds_code`]) or is only known when it runs, kept as the `cd`s are
-    /// read so the folder's whole name is not read again after each one.
+    /// Whether `dir` is a place the line moved to that may hold code.
+    ///
+    /// It may when its name may hold code (see [`holds_code`]), or when it
+    /// is only known when it runs. It is kept as the `cd`s are read, so the
+    /// folder's whole name is not read again after each one.
     pub(in crate::unit) dir_holds_code: bool,
     /// Whether a `cd` read so far may not have moved the line: it sits in a
     /// branch, a loop, a function body, a pipeline stage or the background,

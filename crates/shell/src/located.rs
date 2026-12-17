@@ -25,10 +25,10 @@
 //! command, or the word that holds the script or code it was found in. No
 //! word is ever found by what it reads as.
 //!
-//! None of it is kept when no range is asked for (the split's `placing`,
-//! a [`Ranges`], holds `None`): `judge`, `effect` and `explain` read the
-//! line as before, and a finding never depends on it, so `locate` gives
-//! `judge`'s findings.
+//! None of it is kept when no range is asked for. Then the split's
+//! `placing`, a [`Ranges`], holds `None`. The functions `judge`, `effect`
+//! and `explain` read the line as before. A finding never depends on it, so
+//! `locate` gives `judge`'s findings.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -128,9 +128,11 @@ impl Placing {
         self.texts.last().map(|text| &text.map)
     }
 
-    /// Where `text`, handed to a grammar, is: a part of the text being read
-    /// (by where it is in memory), what the unit that runs it gives it (see
-    /// [`Self::launched`]), or else the whole of the part being read.
+    /// Where `text`, handed to a grammar, is.
+    ///
+    /// - A part of the text being read, by where it is in memory.
+    /// - What the unit that runs it gives it (see [`Self::launched`]).
+    /// - Or else the whole of the part being read.
     fn map_of(&mut self, text: &str) -> Map {
         let len = text.len();
         let Some(top) = self.texts.last() else {

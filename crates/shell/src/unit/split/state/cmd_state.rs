@@ -9,9 +9,11 @@ use crate::unit::{Arg, Unit};
 /// extensions are on.
 #[derive(Debug, Default)]
 pub(crate) struct CmdState {
-    /// In cmd, the drive the line is on, upper case: where it started, then
-    /// where a drive switch, `cd /d` or `pushd` took it. `None` when it is
-    /// on no drive or is only known when it runs.
+    /// In cmd, the drive the line is on, in upper case.
+    ///
+    /// It is where the line started, then where a drive switch, `cd /d` or
+    /// `pushd` took it. It is `None` when the line is on no drive, or the
+    /// drive is only known when it runs.
     pub(in crate::unit) current: Option<char>,
     /// Whether `drive` is only a guess: the move that put the line there
     /// (`cd /d`, `pushd`, `D:`) may not have run.

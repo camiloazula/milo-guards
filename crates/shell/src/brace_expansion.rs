@@ -112,8 +112,11 @@ pub(crate) fn spell(source: &str, split: &mut Split) -> Spelled {
 }
 
 /// What the shell makes of `source` as each element of each of its lists
-/// alone, with the other lists any: what is read when the words themselves are
-/// not (a word zsh reads another way), with no room spent.
+/// alone.
+///
+/// The other lists may be any. This is what is read when the words
+/// themselves are not, as for a word zsh reads another way. It spends no
+/// room.
 pub(crate) fn elements(source: &str, split: &mut Split) -> Spelled {
     spell_as(source, split, true)
 }
@@ -797,11 +800,10 @@ fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
         .collect();
     let mut out = Vec::new();
     for (this, (open, close, group)) in groups.iter().enumerate() {
-        // The word around the list, with each other list a `*`.
-        // The word around the list, with each other list a `*`, and with each
-        // other list nothing where it may be (it has an empty element: the
-        // shell makes a word of the element alone when the others make
-        // nothing).
+        // The word around the list, with each other list a `*`. Also the
+        // word with each other list nothing, where it may be. A list may be
+        // nothing when it has an empty element: the shell makes a word of
+        // the element alone when the others make nothing.
         let (mut before, mut bare_before) = (String::new(), String::new());
         let mut from = 0;
         for (other, (o_open, o_close, _)) in groups.iter().enumerate().take(this) {

@@ -1,15 +1,17 @@
 //! The default parameter values a PowerShell line sets in
-//! `$PSDefaultParameterValues`. PowerShell gives each cmdlet whose name a
-//! key's `Cmdlet:Parameter` matches that parameter with the value, when the
-//! command does not name it: `$PSDefaultParameterValues['Remove-Item:Path']
-//! = '~'; Remove-Item -Recurse` deletes the home directory. A block written
-//! out as a value is read where its command runs (see `blocks.rs`); here a
-//! value of any kind is given to the cmdlets as an argument, so their rules
+//! `$PSDefaultParameterValues`.
+//!
+//! A key's `Cmdlet:Parameter` matches some cmdlet names. PowerShell gives
+//! each such cmdlet that parameter with the value, when the command does not
+//! name it. So `$PSDefaultParameterValues['Remove-Item:Path'] = '~'` and
+//! then `Remove-Item -Recurse` deletes the home directory. A block written
+//! out as a value is read where its command runs (see `blocks.rs`). Here a
+//! value of any kind is given to the cmdlets as an argument. So their rules
 //! judge it as if the line wrote it.
 //!
-//! The defaults belong to the session: text `Invoke-Expression` runs takes
-//! the ones the line set before it and may add more, while the text a new
-//! process runs (`powershell -c '…'`) starts with none (see
+//! The defaults belong to the session. Text `Invoke-Expression` runs takes
+//! the ones the line set before it, and may add more. The text a new process
+//! runs (`powershell -c '…'`) starts with none (see
 //! [`crate::unit::Split::powershell_defaults`]). A block written out, a
 //! job's among them, is read where it stands, with the line's.
 
@@ -33,10 +35,11 @@ const VARIABLE: &str = "psdefaultparametervalues";
 /// so the work a line can make stays bounded.
 const MOST: usize = 16;
 
-/// How many arguments default values give the cmdlets of a whole line, the
-/// texts it runs in the same session among them: a line pays for each
-/// command in length, but not for what a default gives it. Past this, the
-/// line is unknown and nothing more is given.
+/// How many arguments default values may give the cmdlets of a whole line.
+///
+/// The texts the line runs in the same session count too. A line pays for
+/// each command in length, but not for what a default gives it. Past this,
+/// the line is unknown and nothing more is given.
 const MOST_GIVEN: usize = 1024;
 
 /// The parameters of `Get-Variable`, `Set-Variable` and `New-Variable`.
@@ -138,8 +141,10 @@ struct Sets<'t> {
 }
 
 /// The default parameter values a line sets, read once before its commands
-/// are judged: they hold wherever on the line they are set, as a command
-/// before the assignment may run after it (a loop, a function, a trap).
+/// are judged.
+///
+/// They hold wherever on the line they are set. A command before the
+/// assignment may run after it, in a loop, a function or a trap.
 #[derive(Debug, Default)]
 pub(crate) struct Defaults {
     entries: Vec<Entry>,

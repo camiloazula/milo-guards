@@ -28,10 +28,11 @@ pub(crate) struct Held {
     /// variable has more than are kept, or the words expand more variables,
     /// or the values make more readings, than are read together.
     pub(crate) lost: bool,
-    /// Whether a word expands a variable with a value outside quotes that
-    /// splits differently at the `IFS` the line sets, which is only known
-    /// when it runs: a value of letters and digits alone is the same
-    /// wherever it splits.
+    /// Whether a word expands, outside quotes, a value that splits
+    /// differently at the `IFS` the line sets.
+    ///
+    /// That `IFS` is only known when it runs. A value of letters and digits
+    /// alone is the same wherever it splits.
     pub(crate) split_unknown: bool,
 }
 

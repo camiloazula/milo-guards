@@ -125,16 +125,20 @@ pub(super) enum Scan {
     /// The first of them outside double quotes and not escaped with `^`.
     Found(usize),
     Missing,
-    /// A `%…%` in the text holds a quote, a caret or an operator, which cmd
-    /// puts its value in for before it reads the quotes, the carets and the
-    /// operators: where they are is only known when it runs. The first of
-    /// the characters outside every `%…%`, wherever the quotes are.
+    /// A `%…%` in the text holds a quote, a caret or an operator.
+    ///
+    /// Cmd puts its value in before it reads the quotes, the carets and the
+    /// operators. So where they are is only known when it runs. The value
+    /// held is the first of the characters outside every `%…%`, wherever the
+    /// quotes are.
     Opaque(Option<usize>),
 }
 
-/// Where the first of `found` outside double quotes (where a `^` is a
-/// character) and not escaped with `^` is, as cmd reads the text: it puts in
-/// the value of each `%…%` first (see [`percent_expansion::read`]).
+/// Where the first of `found` is, outside double quotes and not escaped.
+///
+/// Inside double quotes a `^` is a character; outside, it escapes. The text
+/// is read as cmd reads it, which puts in the value of each `%…%` first (see
+/// [`percent_expansion::read`]).
 pub(super) fn unquoted_any(text: &str, found: &[char]) -> Scan {
     let phase = percent_expansion::read(text, found, true);
     if phase.uncertain {

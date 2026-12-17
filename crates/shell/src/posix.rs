@@ -170,9 +170,11 @@ struct Walker<'a> {
     /// The units of the command walked last (not what its arguments run):
     /// read right after a statement's body, it is the body's last command.
     last_command: Range<usize>,
-    /// The lists a redirect on a statement is opened before the last command
-    /// of (the node ids of the lists along the last command of its body):
-    /// the walk notes where the line is just before that last command.
+    /// The lists whose last command a redirect on a statement is opened
+    /// before.
+    ///
+    /// They are the node ids of the lists along the last command of its body.
+    /// The walk notes where the line is just before that last command.
     tail_of: Vec<usize>,
     /// Where the line is, and how many `cd`s were read, just before the last
     /// command of the list in `tail_of` that was walked last.
@@ -202,9 +204,12 @@ struct Walker<'a> {
     /// outermost list, pipeline, negation or redirected statement: where a
     /// short zsh `repeat` in it ends (see [`unit::Split::end_repeats`]).
     chain: Option<usize>,
-    /// The chains a node that holds statements of its own (a group, a
-    /// loop, a substitution, a word) set aside while the walk reads it, by
-    /// that node's id: what it holds is in no chain of the line's.
+    /// The chains set aside while the walk reads a node with statements of
+    /// its own.
+    ///
+    /// Such a node is a group, a loop, a substitution or a word. The chains
+    /// are kept by that node's id. What it holds is in no chain of the
+    /// line's.
     contexts: Vec<(usize, Option<usize>)>,
     /// Whether a zsh `repeat N` with nothing after its count was read last:
     /// the next statement is its body (see [`Walker::repeat_body`]).
@@ -691,9 +696,11 @@ impl Walker<'_> {
         self.split.bind(name, words, start);
     }
 
-    /// The children of a `for`, as [`Self::children`] walks them; the loop's
-    /// variable is then set from what runs in its words and from the
-    /// variables they name, as `k=$(cat f)` is (`for k in $(cat f)`).
+    /// The children of a `for`, as [`Self::children`] walks them.
+    ///
+    /// The loop's variable is then set from what runs in its words, and from
+    /// the variables they name. So `for k in $(cat f)` sets it as
+    /// `k=$(cat f)` does.
     fn loop_children(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let first = self.split.output.units.len();
         let mut cursor = node.walk();

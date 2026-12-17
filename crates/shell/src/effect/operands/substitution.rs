@@ -183,11 +183,13 @@ pub(super) fn defaulted_end(chars: &[char], start: usize, double: bool) -> Optio
     None
 }
 
-/// `part`, a piece of `text` (the text a word is read from, each expansion in
-/// it standing as the placeholder [`crate::posix::OPAQUE`]), as the word was
-/// written: each placeholder in it the expansion of `source` it stands for.
-/// The whole `source` when they cannot be told apart, as in a word a value of
-/// the line was put into.
+/// `part`, a piece of `text`, as the word was written.
+///
+/// The `text` is the text a word is read from. Each expansion in it stands as
+/// the placeholder [`crate::posix::OPAQUE`]. Each placeholder in `part`
+/// becomes the expansion of `source` it stands for. The answer is the whole
+/// `source` when they cannot be told apart, as in a word a value of the line
+/// was put into.
 pub(crate) fn as_written(part: &str, text: &str, source: &str) -> String {
     let opaque = crate::posix::OPAQUE;
     if !part.contains(opaque) {

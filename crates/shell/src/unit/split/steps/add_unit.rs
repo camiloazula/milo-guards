@@ -136,9 +136,9 @@ impl Split {
         {
             self.locations.maybe_moved = true;
             // An `if true` body surely runs, so its `cd` does not leave
-            // the line where it was; nor does a stage of a PowerShell
-            // pipeline (each of its commands is one), which runs in the
-            // line's own session.
+            // the line where it was. Nor does a stage of a PowerShell
+            // pipeline, which runs in the line's own session. (Each of its
+            // commands is one.)
             // The right side of `&&` or `||` is left to the list it is
             // in (see [`Self::link_end`]).
             unsure = self.depth.branches > self.depth.always_taken + self.depth.links

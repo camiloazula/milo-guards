@@ -112,8 +112,10 @@ impl ZipEnv {
     }
 
     /// `ZIPOPT+=value`: `value` added to the end of each value the line
-    /// gave the variable, which stay as they were when the append is not
-    /// `sure` to run, or its whole value when the line gave none.
+    /// gave the variable.
+    ///
+    /// The values stay as they were too when the append is not `sure` to
+    /// run. When the line gave none, `value` is its whole value.
     pub(crate) fn append(&mut self, name: &str, value: &Arg, names: Names, sure: bool) -> bool {
         let Some(slot) = self.slot(name, names) else {
             return false;

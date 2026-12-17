@@ -1,6 +1,7 @@
-//! The words and redirects the grammar cuts apart or drops from a command,
-//! and the checks that find them: a dropped `-`, a word the grammar splits
-//! at a redirect, a pattern that names a file.
+//! The words and redirects the grammar cuts apart or drops from a command.
+//!
+//! The checks here find them: a dropped `-`, a word the grammar splits at a
+//! redirect, and a pattern that names a file.
 
 use std::ops::Range;
 
@@ -120,9 +121,11 @@ pub(super) fn cut_before(command: Node<'_>, name: Node<'_>, source: &str) -> boo
         .is_some_and(|next| next.id() == name.id())
 }
 
-/// What follows the name of the variable a `$` ends the piece before starts
-/// in `text`: a name, a digit or one of the signs a variable is named by.
-/// `None` when `text` starts with none of them.
+/// What follows the name of a variable at the start of `text`.
+///
+/// The `$` of that variable ends the piece before. Its name is a name, a
+/// digit or one of the signs a variable is named by. The answer is `None`
+/// when `text` starts with none of them.
 pub(super) fn after_name(text: &str) -> Option<&str> {
     let mut chars = text.chars();
     let first = chars.next()?;
@@ -138,18 +141,23 @@ pub(super) fn after_name(text: &str) -> Option<&str> {
     }
 }
 
-/// Whether `text` is a number the shell takes for a descriptor when it is
-/// written right against a redirect: all ASCII digits, and one an `int` holds
-/// (a longer one, `0x1` or `16#10` is a word like any other).
+/// Whether `text` is a number the shell takes for a descriptor before a
+/// redirect.
+///
+/// The number is written right against the redirect. It is all ASCII
+/// digits, and one an `int` holds. A longer one, `0x1` or `16#10` is a word
+/// like any other.
 pub(super) fn is_descriptor(text: &str) -> bool {
     !text.is_empty()
         && text.bytes().all(|byte| byte.is_ascii_digit())
         && text.parse::<i32>().is_ok()
 }
 
-/// Whether `word` is the number the grammar took into the redirect before it
-/// that is the descriptor of the redirect after it, written right against it
-/// (`0` in `bash 3< x.sh 0<&3`): the shell reads it as that redirect's own.
+/// Whether `word` is a descriptor the grammar took into the wrong redirect.
+///
+/// The grammar took the number into the redirect before it. But it is
+/// written right against the redirect after it, as `0` in
+/// `bash 3< x.sh 0<&3`. The shell reads it as that redirect's own.
 pub(super) fn names_redirect(word: Node<'_>, source: &str) -> bool {
     is_descriptor(unit::text(&word, source))
         && source

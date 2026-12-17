@@ -47,10 +47,11 @@ pub(crate) struct Definitions {
     /// Whether a unit added so far may change what a builtin's name stands
     /// for (see [`Self::renames_builtins`]), noted as each is added.
     pub(in crate::unit) renaming: bool,
-    /// The first words (the program, and the words after a wrapper) of each
-    /// command that has an assignment in front of it: one of them may be a
-    /// function the line defines further on, which the assignment is set
-    /// for.
+    /// The first words of each command that has an assignment in front of it.
+    ///
+    /// They are the program, and the words after a wrapper. One of them may
+    /// be a function the line defines further on, which the assignment is
+    /// set for.
     pub(in crate::unit) prefix_words: Vec<String>,
     /// Whether one of [`Definitions::prefix_words`] is a function the line
     /// defines,
@@ -118,9 +119,11 @@ impl Definitions {
     }
 
     /// Whether a command read so far may change what a builtin's name
-    /// stands for: an alias (`alias true=false`), or `enable` and `disable`
-    /// (`enable -n true` turns the builtin off, so a program of that name
-    /// from `PATH` runs).
+    /// stands for.
+    ///
+    /// Such a command is an alias (`alias true=false`), or `enable` and
+    /// `disable`. So `enable -n true` turns the builtin off, and a program of
+    /// that name from `PATH` runs.
     ///
     /// It is noted as each unit is added, not read from the units. It is
     /// asked at every `||` whose right side is `exit`. A read of every unit

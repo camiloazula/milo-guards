@@ -115,10 +115,12 @@ impl Walker<'_> {
         inputs
     }
 
-    /// The grammar reads `set X=1 && del y` as one assignment whose value
-    /// is everything after `=`; cmd ends the value at an unquoted `&` or
-    /// `|`, and at a redirect, which it makes: `set x=1 > f` creates `f`.
-    /// What follows is split again, so nothing hides in a value.
+    /// Split again what follows a `set` value where cmd ends it.
+    ///
+    /// The grammar reads `set X=1 && del y` as one assignment whose value is
+    /// everything after `=`. Cmd ends the value at an unquoted `&` or `|`,
+    /// and at a redirect, which it makes: `set x=1 > f` creates `f`. What
+    /// follows is split again, so nothing hides in a value.
     pub(super) fn assignment(&mut self, node: Node<'_>) {
         let text = unit::text(&node, self.source);
         let scan = unquoted_any(text, &['&', '|', '<', '>']);
@@ -162,10 +164,10 @@ impl Walker<'_> {
             }
             let rest = text[at..].trim_start_matches(['&', '|', ' ', '\t']);
             if !rest.is_empty() {
-                // `&` and `&&` run what follows in this cmd, after the `set`
-                // (which always succeeds), as the grammar's own statements
-                // do for the quoted form; `||` only when it failed, and a
-                // pipe's stages are cmds of their own.
+                // An `&` or `&&` runs what follows in this cmd, after the
+                // `set`, which always succeeds. The grammar's own statements
+                // do the same for the quoted form. An `||` runs it only when
+                // the `set` failed. A pipe's stages are cmds of their own.
                 let or = text[at..].starts_with("||");
                 let piped = !or && text[at..].starts_with('|');
                 self.split.depth.branches += usize::from(or);

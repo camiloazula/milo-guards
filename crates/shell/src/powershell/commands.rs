@@ -189,10 +189,11 @@ impl Walker<'_> {
         }
     }
 
-    /// The variables a command's arguments read (see [`variables`]). `Get-Variable`
-    /// prints what the variables it names hold, so it reads them too; one
-    /// given no name, or a wildcard, prints every variable, which is any the
-    /// line has set so far.
+    /// The variables a command's arguments read (see [`variables`]).
+    ///
+    /// The cmdlet `Get-Variable` prints what the variables it names hold, so
+    /// it reads them too. Given no name, or a wildcard, it prints every
+    /// variable, which is any the line has set so far.
     pub(super) fn command_variables(
         &self,
         node: Node<'_>,
@@ -219,12 +220,17 @@ impl Walker<'_> {
         names
     }
 
-    /// Note what the variables a command sets hold, the command being the
-    /// unit at `at`: what it prints for `-OutVariable` and
-    /// `-PipelineVariable`, and what its value runs and reads for
-    /// `Set-Variable` and `New-Variable` (`Set-Variable k (gc .env)`,
-    /// `Set-Variable k $j`). What a pipeline hands them is followed by the
-    /// rule (`sets` in `detect/send/trace.rs`).
+    /// Note what the variables a command sets hold.
+    ///
+    /// The command is the unit at `at`.
+    ///
+    /// - For `-OutVariable` and `-PipelineVariable`, they hold what it
+    ///   prints.
+    /// - For `Set-Variable` and `New-Variable`, they hold what its value runs
+    ///   and reads (`Set-Variable k (gc .env)`, `Set-Variable k $j`).
+    ///
+    /// What a pipeline hands them is followed by the rule (`sets` in
+    /// `detect/send/trace.rs`).
     pub(super) fn sets_variables(&mut self, key: Option<&str>, at: usize) {
         let Some(unit) = self.split.output.units.get(at) else {
             return;
@@ -241,11 +247,12 @@ impl Walker<'_> {
         self.hold(&names, at, uses);
     }
 
-    /// `switch -File f`: the lines of `f`, read as a `Get-Content` of it. The
-    /// grammar keeps the file as text, so the command is read again from it
-    /// (`"$HOME\.ssh\id_rsa"` is a string the reader resolves), as a script
-    /// one level deeper, which counts against the budget of what is read
-    /// again.
+    /// `switch -File f`: the lines of `f`, read as a `Get-Content` of it.
+    ///
+    /// The grammar keeps the file as text, so the command is read again from
+    /// it. (`"$HOME\.ssh\id_rsa"` is a string the reader resolves.) It is
+    /// read as a script one level deeper. That counts against the budget of
+    /// what is read again.
     pub(super) fn switch_file(&mut self, condition: Node<'_>) {
         let Some(file) = condition
             .named_child(0)

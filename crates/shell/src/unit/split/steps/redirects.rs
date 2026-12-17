@@ -68,10 +68,11 @@ impl Split {
         });
     }
 
-    /// Note that a here-string or a here-document is fed to `units` on the
-    /// descriptor `written` says, if it names one; so is a copy or a close
-    /// (`3<&4`, `3<&-`), which leaves the descriptor on what the line does
-    /// not show.
+    /// Note that a here-string or a here-document is fed to `units`.
+    ///
+    /// It is fed on the descriptor `written` says, if it names one. So is a
+    /// copy or a close (`3<&4`, `3<&-`), which leaves the descriptor on what
+    /// the line does not show.
     pub(crate) fn opens_text(&mut self, units: Range<usize>, written: Written) {
         if let Some(number) = written.descriptor {
             self.note_opening(Opening {
@@ -84,10 +85,11 @@ impl Split {
         }
     }
 
-    /// Add `opening`, and note the descriptor when it is the redirect of an
-    /// `exec` with no command (`exec 3< x`): that opens it in the shell
-    /// itself, for every command after it, whatever a group's redirect
-    /// opened (see [`Redirections::reopened`]).
+    /// Add `opening`, and note the descriptor for an `exec` with no command.
+    ///
+    /// Such an `exec` (`exec 3< x`) opens it in the shell itself, for every
+    /// command after it. That holds whatever a group's redirect opened (see
+    /// [`Redirections::reopened`]).
     fn note_opening(&mut self, opening: Opening) {
         let bare_exec = opening.units.len() == 1
             && self
@@ -139,8 +141,8 @@ impl Split {
             });
         }
         // Whether the line may be in more than one folder where the redirect
-        // opens: a group's, loop's or branch's opens before its body runs,
-        // and one from the folder a unit started in only when that was
+        // opens. A group's, loop's or branch's opens before its body runs.
+        // One opens from the folder a unit started in only when that was
         // certain.
         let unsure = match &self.redirections.opens_from {
             OpensFrom::Line => !self.locations.elsewhere.is_empty(),

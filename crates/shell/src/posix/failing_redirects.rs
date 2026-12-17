@@ -212,10 +212,12 @@ impl Walker<'_> {
         found
     }
 
-    /// Take off `nodes`, the arguments of `command`, the numbers written
-    /// right against a redirect of the command that the grammar left them to
-    /// (`0` in `bash 0<<< "cmd"`, `bash 0<<< "cmd" -s`): each is that
-    /// redirect's descriptor, not an argument.
+    /// Take the descriptor numbers the grammar left as arguments off `nodes`.
+    ///
+    /// The `nodes` are the arguments of `command`. The numbers are written
+    /// right against a redirect of the command, as `0` in `bash 0<<< "cmd"`
+    /// and `bash 0<<< "cmd" -s`. Each is that redirect's descriptor, not an
+    /// argument.
     pub(super) fn drop_descriptors(&self, command: Node<'_>, nodes: &mut Vec<Node<'_>>) {
         if !nodes.iter().any(|arg| arg.kind() == node_kinds::NUMBER) {
             return;

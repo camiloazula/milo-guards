@@ -163,11 +163,13 @@ pub(super) fn sets_environment(unit: &Unit) -> bool {
     })
 }
 
-/// Start `split` afresh for a read of the line from the drive `drive` with
-/// home on `home_drive`; `psdrive` says the read knows the drives the line
-/// makes. A function of its own, as [`start_again_extended`] is, so that the
-/// `Split` it builds is not held on the stack while [`split`] reads the line:
-/// the walk of a deeply nested line needs all of it.
+/// Start `split` afresh for a read of the line from the drive `drive`.
+///
+/// The home is on `home_drive`. The flag `psdrive` says the read knows the
+/// drives the line makes. This is a function of its own, as
+/// [`start_again_extended`] is. So the `Split` it builds is not held on the
+/// stack while [`split`] reads the line. The walk of a deeply nested line
+/// needs all of it.
 #[inline(never)]
 pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounted): Host) {
     let placing = split
@@ -378,9 +380,9 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
         split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(text));
         return;
     }
-    // A nested script (`bash -c 'cd x'`) runs in its own process: its `cd`
-    // does not move the line that started it, and a function it defines is
-    // not the line's. `eval`'s runs in this shell.
+    // A nested script (`bash -c 'cd x'`) runs in its own process. Its `cd`
+    // does not move the line that started it. A function it defines is not
+    // the line's. The script of `eval` runs in this shell.
     let outer = split.dir_snapshot();
     // Its location stacks are its own, and empty: a `Pop-Location` there
     // does not take what the line saved.
@@ -478,9 +480,10 @@ pub(crate) fn parse(
     parse_reporting(split, text, language, recovery, true)
 }
 
-/// [`parse`] that leaves the finding for an error in the tree to its caller
-/// (see [`not_read_in_full`]), which says whether the tree is read in full
-/// another way; every other finding is made as `parse` makes it.
+/// [`parse`] that leaves the finding for an error in the tree to its caller.
+///
+/// The caller says whether the tree is read in full another way (see
+/// [`not_read_in_full`]). Every other finding is made as `parse` makes it.
 pub(crate) fn parse_unreported(
     split: &mut Split,
     text: &str,
@@ -520,9 +523,9 @@ fn parse_reporting(
     // there inside quotes. A line with one is unreadable already
     // (`controlled`). The grammar is handed another character in its place,
     // so what follows it is still read. A shell fed the line drops a
-    // NUL, so one that starts or ends a word, or stands by a space, is a
-    // space; one inside a word is a `,`, which keeps the word whole. The walk
-    // reads the text as written.
+    // NUL. So one that starts or ends a word, or stands by a space, is a
+    // space. One inside a word is a `,`, which keeps the word whole. The
+    // walk reads the text as written.
     let stood;
     let text = if text.contains('\0') {
         stood = without_nul(text);

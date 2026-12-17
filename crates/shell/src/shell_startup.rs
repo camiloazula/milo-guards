@@ -103,9 +103,11 @@ const PLAIN: [&str; 11] = [
     "BASHPID",
 ];
 
-/// Places the shell sets, plain text until the line sets them: `HOME` and
-/// `TMPDIR` when the line does not assign them, `PWD` as well while the line
-/// has not moved to a name that may hold code (see [`Split::pwd_is_plain`]).
+/// Places the shell sets, plain text until the line sets them.
+///
+/// They are `HOME` and `TMPDIR`, when the line does not assign them. `PWD`
+/// is one too, while the line has not moved to a name that may hold code
+/// (see [`Split::pwd_is_plain`]).
 const PLACES: [&str; 3] = ["HOME", "PWD", "TMPDIR"];
 
 /// The variable an assignment to `name` sets, when it is one of [`VARIABLES`].
@@ -322,10 +324,12 @@ pub(crate) fn environment(split: &mut Split, name: Option<&str>, value: Arg, dep
 }
 
 /// The file `value` names for a shell, given to the variable `name` in
-/// PowerShell or cmd, when the variable names a file a shell the line starts
-/// runs: the name in any case, as on Windows. Its code is not read: the
-/// shell it is handed to runs the file, which the line does not show. `None`
-/// for a name that may be any variable, which is taken for `BASH_ENV`. An
+/// PowerShell or cmd.
+///
+/// This is when the variable names a file that a shell the line starts
+/// runs. The name may be in any case, as on Windows. The file's code is not
+/// read: the shell it is handed to runs the file, which the line does not
+/// show. For a name that may be any variable, it is taken for `BASH_ENV`. An
 /// empty value and `$null` remove the variable, and name no file.
 pub(crate) fn entry(split: &Split, name: Option<&str>, value: Arg) -> Option<Startup> {
     let sh_only = match name {
@@ -661,10 +665,13 @@ fn later_script(split: &mut Split, script: &str, depth: usize) {
 const NESTING: usize = 32;
 
 /// `text` as a command that quotes the text around its code and keeps the
-/// code, or `None` when where a piece of code ends is not certain: a piece
-/// the guard would cut short could hide the rest of it. The code is read to
-/// its end by the quotes, `${…}` and nested `$(…)` it holds; one it holds a
-/// here-document, a `case`, a comment or a funsub in is not read.
+/// code.
+///
+/// The answer is `None` when where a piece of code ends is not certain. A
+/// piece the guard would cut short could hide the rest of it. The code is
+/// read to its end by the quotes, `${…}` and nested `$(…)` it holds. A
+/// piece that holds a here-document, a `case`, a comment or a funsub is not
+/// read.
 pub(crate) fn quote(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut quoted = String::with_capacity(text.len() + 4);

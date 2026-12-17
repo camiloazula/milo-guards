@@ -50,9 +50,11 @@ pub(super) const AUTOMATIC: [&str; 44] = [
     "this",
 ];
 
-/// The commands that set a variable by its name, or run text as code that
-/// may set one, or give a command another name (`Set-Alias x Set-Variable`):
-/// on a line with one, no variable is read.
+/// The commands that may set a variable the walk cannot see.
+///
+/// They set a variable by its name, or run text as code that may set one,
+/// or give a command another name (`Set-Alias x Set-Variable`). On a line
+/// with one, no variable is read.
 pub(super) const SETTERS: [&str; 20] = [
     "set-variable",
     "set",

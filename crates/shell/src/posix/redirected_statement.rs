@@ -56,9 +56,10 @@ struct RedirectedRun<'t> {
     /// body runs.
     moved_before: usize,
     moves_before: usize,
-    /// Where the line is just before the last command of a list that ends in
-    /// a group, a loop, a branch or a subshell: the shell opens a redirect on
-    /// it there, after the commands before it ran.
+    /// Where the line is just before the last command of a list.
+    ///
+    /// The list ends in a group, a loop, a branch or a subshell. The shell
+    /// opens a redirect on it there, after the commands before it ran.
     tail: Option<Tail>,
     /// What each redirect made, for the body to hold.
     after: Vec<PartUnits<'t>>,

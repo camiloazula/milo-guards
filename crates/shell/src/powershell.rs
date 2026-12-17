@@ -413,9 +413,9 @@ impl Walker<'_> {
 
     fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         match node.kind() {
-            // `a && b`, `a || b`: the right side may not run, and the right
-            // side of `||` runs only when the left failed, so a `cd` on the
-            // left may not have moved the line.
+            // `a && b`, `a || b`: the right side may not run. The right side
+            // of `||` runs only when the left failed. So a `cd` on the left
+            // may not have moved the line.
             node_kinds::PIPELINE => self.chain_node(node, stage, level),
             node_kinds::PIPELINE_CHAIN => self.pipeline_node(node, stage, level),
             node_kinds::COMMAND => self.command_node(node, stage, level),
@@ -739,13 +739,14 @@ impl Walker<'_> {
         self.split.depth.branches -= 1;
     }
 
-    /// An assignment whose value ran the units from `first` on: the
-    /// variables its left side names hold what they print, and what the
-    /// variables the value reads hold. Those are taken from the value's own
-    /// nodes: an assignment nested in it holds its own value, and is read as
-    /// its variable, so a chain (`$a = $b = …`) is read once and not again at
-    /// each level. A variable set from a value that opens a network stream
-    /// (`$s = $tcp.GetStream()`) is one.
+    /// An assignment whose value ran the units from `first` on.
+    ///
+    /// The variables its left side names hold what those units print. They
+    /// also hold what the variables the value reads hold. Those are taken
+    /// from the value's own nodes. An assignment nested in it holds its own
+    /// value, and is read as its variable. So a chain (`$a = $b = …`) is
+    /// read once and not again at each level. A variable set from a value
+    /// that opens a network stream (`$s = $tcp.GetStream()`) is one.
     fn assigned(&mut self, node: Node<'_>, first: usize) {
         let Some(left) = node.named_child(0) else {
             return;

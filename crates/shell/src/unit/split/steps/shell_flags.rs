@@ -9,8 +9,10 @@ use crate::Shell;
 
 impl Split {
     /// Whether the words of what comes next are read as zsh reads them
-    /// with `extendedglob` on: it is on, or the line turns it on somewhere
-    /// and this is a function body or a loop, which may run after.
+    /// with `extendedglob` on.
+    ///
+    /// They are when it is on. They are too when the line turns it on
+    /// somewhere and this is a function body or a loop, which may run after.
     pub(crate) fn extended_glob(&self) -> bool {
         self.options.extended_glob(self.depth.bodies > 0)
     }

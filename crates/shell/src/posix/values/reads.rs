@@ -73,9 +73,11 @@ impl Walker<'_> {
         false
     }
 
-    /// The values `node` gives variables, read where it runs: a value given
-    /// to a variable with the integer attribute is read as arithmetic, and
-    /// one given to a reference names the variable a read of it reads.
+    /// The values `node` gives variables, read where it runs.
+    ///
+    /// A value given to a variable with the integer attribute is read as
+    /// arithmetic. One given to a reference names the variable a read of it
+    /// reads.
     pub(super) fn set_here(&mut self, node: Node<'_>) {
         let Some(sets) = self.sets.remove(&node.id()) else {
             return;

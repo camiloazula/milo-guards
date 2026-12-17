@@ -661,9 +661,12 @@ fn loop_variables(node: Node<'_>, source: &str) -> Vec<String> {
     }
 }
 
-/// The variables the line sets or unsets, for `effect`: assignments (also
-/// in front of a command, and after `export` or `local`, quoted or not),
-/// `unset`, and the variable of a `for` loop, which is kept apart.
+/// The variables the line sets or unsets, for `effect`.
+///
+/// - Assignments, also in front of a command, and after `export` or
+///   `local`, quoted or not.
+/// - `unset`.
+/// - The variable of a `for` loop, which is kept apart.
 pub(super) fn environment(split: &mut Split, root: Node<'_>, source: &str) {
     unit::for_each_node(root, |node| match node.kind() {
         node_kinds::VARIABLE_ASSIGNMENT => {

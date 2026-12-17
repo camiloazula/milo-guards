@@ -173,11 +173,11 @@ impl<'a> Params<'a> {
                 name
             };
             // A value is taken only by a parameter that names a value one
-            // and no switch: an unknown or ambiguous one (`-rf` to a native
+            // and no switch. An unknown or ambiguous one (`-rf` to a native
             // `rm`, `-f`) leaves the next argument where a rule sees it.
             // The common parameters take one too (`-ErrorAction 0`), or its
-            // value would be read as the path; `-Args` is left out, as it
-            // is a cmdlet's own.
+            // value would be read as the path. `-Args` is left out, as it is
+            // a cmdlet's own.
             let fulls = || {
                 VALUES
                     .iter()
@@ -647,9 +647,11 @@ pub(super) fn parameter(arg: &Arg) -> Option<&str> {
 
 impl Walker<'_> {
     /// The arguments of a command as `Set-Alias`, `New-Alias` and `Set-Item`
-    /// bind them: a list (`-Option ReadOnly,AllScope`, `'a','b'`) is one
-    /// argument, which holds its items, and a bare `--` ends the parameters,
-    /// so every argument after it is taken by position.
+    /// bind them.
+    ///
+    /// A list (`-Option ReadOnly,AllScope`, `'a','b'`) is one argument, which
+    /// holds its items. A bare `--` ends the parameters, so every argument
+    /// after it is taken by position.
     pub(super) fn bound_args(&self, command: Node<'_>) -> Bound {
         let mut bound = Bound::default();
         let Some(elements) = command.child_by_field_name("command_elements") else {

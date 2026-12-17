@@ -131,9 +131,11 @@ pub(crate) struct Here {
 }
 
 /// Where a unit or a redirect was read, when the line is read for its
-/// ranges. It takes no part in what the unit is: two units the same but for
-/// where they are written are the same, so the walk, which compares units,
-/// reads the line the same way whether or not it keeps them.
+/// ranges.
+///
+/// It takes no part in what the unit is. Two units the same but for where
+/// they are written are the same. So the walk, which compares units, reads
+/// the line the same way whether or not it keeps them.
 pub(crate) type Placed = Uncompared<Option<Rc<Here>>>;
 
 /// A text the walk is reading, and where it is in the line.

@@ -212,10 +212,12 @@ impl Walker<'_> {
         false
     }
 
-    /// `--% rest`: the words are handed on as written but for `%NAME%`, which
-    /// PowerShell puts the environment variable in, and the program splits
-    /// them by its own rules. `cmd` puts the variables in itself, and is read
-    /// so. What follows a `|` is another command.
+    /// `--% rest`: the words are handed on as written, but for `%NAME%`.
+    ///
+    /// PowerShell puts the environment variable in for `%NAME%`. The program
+    /// splits the words by its own rules. The program `cmd` puts the
+    /// variables in itself, and is read so. What follows a `|` is another
+    /// command.
     fn verbatim_rest(&mut self, verbatim: &str, reader: &mut ElementReader<'_>) {
         let (own, rest) = verbatim
             .split_once('|')

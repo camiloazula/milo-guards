@@ -9,9 +9,11 @@
 
 use crate::unit::{Arg, Flag};
 
-/// What a unit does to the option. A shell has two of them, bash's and zsh's,
-/// and an off switch of one shell is an error in the other, so each is kept
-/// apart: `Some(true)` turns a flag on, `Some(false)` off, `None` leaves it.
+/// What a unit does to the option.
+///
+/// A shell has two of them, bash's and zsh's. An off switch of one shell is
+/// an error in the other, so each is kept apart. `Some(true)` turns a flag
+/// on, `Some(false)` turns it off, and `None` leaves it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Change {
     pub(crate) bash: Option<bool>,

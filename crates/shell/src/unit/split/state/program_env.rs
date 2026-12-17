@@ -47,9 +47,10 @@ pub(crate) struct ProgramEnv {
     /// Each unit shares the list (see [`Split::note_argument_variable`]).
     pub(crate) argument_variables: Noted,
     /// How many assignments and wrappers hand the program being added an
-    /// environment of its own (`FOO=1 python3 -c …`, `env`, `sudo`): the
-    /// interpreter loads what that environment tells it to, which the code
-    /// does not show.
+    /// environment of its own.
+    ///
+    /// Examples are `FOO=1 python3 -c …`, `env` and `sudo`. The interpreter
+    /// loads what that environment tells it to, which the code does not show.
     pub(crate) own_environments: usize,
     /// Whether an earlier part of the line set or unset a variable on its own.
     ///
@@ -194,12 +195,14 @@ impl ProgramEnv {
         self.elsewhere_starts += 1;
     }
 
-    /// Note a value of a variable Ruby's tools read for every program, when
-    /// the list can still hold it for them to judge one by one: `false`.
-    /// A value the list holds already adds nothing. Past what it holds (more
-    /// values, more bytes, a value of more parts or words than are judged,
-    /// more values of a project's file) the list is marked, and no more is
-    /// noted: every reader of them answers `unknown`.
+    /// Note a value of a variable Ruby's tools read for every program.
+    ///
+    /// The answer is `false` when the list can still hold it for them to
+    /// judge one by one. A value the list holds already adds nothing. Past
+    /// what it holds, the list is marked, and no more is noted. That is more
+    /// values, more bytes, a value of more parts or words than are judged, or
+    /// more values of a project's file. Then every reader of them answers
+    /// `unknown`.
     ///
     /// Some names are in another case than they are read in on every
     /// machine. An example is `location`: a shell variable of that name is

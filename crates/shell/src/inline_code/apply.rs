@@ -114,10 +114,9 @@ pub(crate) fn apply_all(
     match read {
         None => split.unread_code(pieces.first().map_or("", Arg::text)),
         // JRuby reads the settings of the folder it runs in the same way.
-        // Python code looks in the folder it runs in first (an import, but
-        // also a traceback or a codec), so it is only read whole there when
-        // that folder is the workspace's, which is judged with the
-        // directories.
+        // Python code looks in the folder it runs in first, for an import,
+        // a traceback or a codec. So it is only read whole there when that
+        // folder is the workspace's. That is judged with the directories.
         Some(true) => split.imports(pieces.first().map_or("", Arg::text)),
         Some(false) => split.reads_later(pieces.first().map_or("", Arg::text)),
     }
@@ -557,11 +556,12 @@ mod tests {
         (places.len(), BUILT.with(std::cell::Cell::get))
     }
 
-    /// The places of many `chdir`s are counted before they are built: each
-    /// run of targets holds those before it, so building them all took the
-    /// square of the `chdir`s in memory (#346). Six are twelve places, the
-    /// most there may be, and hold 1 + 3 + 4 + 5 + 6 + 7 = 26 targets in all;
-    /// a seventh is more, so none is built, whatever the count.
+    /// The places of many `chdir`s are counted before they are built.
+    ///
+    /// Each run of targets holds those before it. So building them all took
+    /// the square of the `chdir`s in memory (#346). Six are twelve places,
+    /// the most there may be. They hold 1 + 3 + 4 + 5 + 6 + 7 = 26 targets in
+    /// all. A seventh is more, so none is built, whatever the count.
     #[test]
     fn many_chdirs_build_no_place_past_the_limit() {
         assert_eq!(built_for(1, "/a"), (2, 1));

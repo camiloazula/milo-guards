@@ -12,11 +12,14 @@ use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Unit};
 use crate::Shell;
 
-/// The drive a `New-PSDrive` makes: its name when it is written out (by
-/// `-Name` or the first place), and whether its provider is the registry
-/// (by `-PSProvider` or the place after the name), as a module may qualify
-/// it (`Microsoft.PowerShell.Core\Registry`). A splat may hold either, so
-/// with one the name is only known when it runs.
+/// The drive a `New-PSDrive` makes.
+///
+/// - Its name, when it is written out, by `-Name` or the first place.
+/// - Whether its provider is the registry, by `-PSProvider` or the place
+///   after the name. A module may qualify it
+///   (`Microsoft.PowerShell.Core\Registry`).
+///
+/// A splat may hold either, so with one the name is only known when it runs.
 pub(crate) fn made_drive(args: &[Arg]) -> Made {
     let params = Params::cmdlet(args, &NEW_PSDRIVE);
     let mut positional = params.positional.iter().copied();

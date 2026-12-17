@@ -168,9 +168,10 @@ impl Map {
         Self { pieces, all }
     }
 
-    /// The text `edits` make of this one, `len` bytes long: what is left as
-    /// it was is placed as it was, and what an edit made is placed where the
-    /// part it replaced is, as a whole.
+    /// The text `edits` make of this one, `len` bytes long.
+    ///
+    /// What is left as it was is placed as it was. What an edit made is
+    /// placed where the part it replaced is, as a whole.
     pub(crate) fn edited(&self, edits: &[Edit], len: usize) -> Self {
         let mut pieces = Vec::new();
         // Where the text after and the text before are, between the edits.
@@ -325,7 +326,7 @@ impl Map {
         };
         if fit == Fit::Exact {
             // Byte for byte only when every piece between is, and each
-            // goes on where the one before ended; its ends land where they
+            // goes on where the one before ended. Its ends land where they
             // are only when every piece between is the line's, spelled again
             // or not.
             let pieces = self

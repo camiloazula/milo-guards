@@ -3,8 +3,8 @@
 //!
 //! A reader of a place known only when it runs may read a network device or a
 //! share, so it is not reads-only. But only what the program opens as a file
-//! is a place: a pattern, a count or an author (`grep "$P" .`, `head -n "$N"
-//! x`) is not, and each reader's table entry says which arguments are
+//! is a place. A pattern, a count or an author is not one (`grep "$P" .`,
+//! `head -n "$N" x`). Each reader's table entry says which arguments are
 //! places.
 
 use std::borrow::Cow;
@@ -40,9 +40,11 @@ pub(super) struct Context<'a> {
     /// Whether a read of the line landed beyond the workspace so far, for
     /// [`super::Reach`].
     pub(super) beyond: Cell<bool>,
-    /// Whether a read went through more links than are followed, a link
-    /// that cannot be read or placed, or past the work the line may spend:
-    /// the line's effect is not known, and no read is beyond for it.
+    /// Whether a read was lost on its way.
+    ///
+    /// It is lost through more links than are followed, a link that cannot
+    /// be read or placed, or past the work the line may spend. Then the
+    /// line's effect is not known, and no read is beyond for it.
     pub(super) lost: Cell<bool>,
     /// Where each read landed, as written, when the caller asks for the
     /// paths (`None` otherwise, so that `effect` pays nothing for them).
@@ -108,11 +110,17 @@ pub(super) fn entered(
 pub(super) type PlaceKey = (Shell, Option<Arg>, Arg, bool);
 
 /// Whether reading from `arg`, written from `dir`, is a read of a place the
-/// guard can name and that is on this machine. Not when it is known only
-/// when it runs, nor bash's `/dev/tcp/HOST/PORT` or `/dev/udp/HOST/PORT`, nor
-/// on Windows a UNC path (`\\server\share`, `//server/share`,
-/// `\\?\UNC\server\share`): reading those contacts the network, and a share
-/// is offered the user's credentials.
+/// guard can name and that is on this machine.
+///
+/// It is not one when the place is:
+///
+/// - known only when it runs;
+/// - bash's `/dev/tcp/HOST/PORT` or `/dev/udp/HOST/PORT`;
+/// - on Windows, a UNC path (`\\server\share`, `//server/share`,
+///   `\\?\UNC\server\share`).
+///
+/// Reading those contacts the network, and a share is offered the user's
+/// credentials.
 pub(super) fn place_effect(
     context: &Context<'_>,
     shell: Shell,
@@ -185,8 +193,10 @@ pub(super) fn names_network_device(text: &str) -> bool {
 }
 
 /// A reader reads the places its path arguments name, so each must be one
-/// the guard can name: a glob is a pattern over known folders and stays
-/// known, a path known only when it runs (`cat $f`) does not. A name of the
+/// the guard can name.
+///
+/// A glob is a pattern over known folders and stays known. A path known
+/// only when it runs (`cat $f`) does not. A name of the
 /// network anywhere in the arguments is not reading. What a pipeline hands the
 /// unit counts when the stages before it list known places.
 pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
@@ -662,9 +672,11 @@ pub(super) fn dashed(arg: &Arg) -> bool {
     })
 }
 
-/// What an option takes from the next word, as a place to judge: nothing
-/// when the word is data that is known or quoted (unless `file` says it names
-/// one), and an unreadable place when it starts with `-`.
+/// What an option takes from the next word, as a place to judge.
+///
+/// It takes nothing when the word is data that is known or quoted, unless
+/// `file` says it names one. It takes an unreadable place when the word
+/// starts with `-`.
 fn taken(next: Option<&Arg>, file: bool) -> Option<Cow<'_, Arg>> {
     let value = next?;
     if dashed(value) {

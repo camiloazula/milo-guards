@@ -50,10 +50,11 @@ pub(crate) fn language(key: &str) -> Option<Language> {
     }
 }
 
-/// Whether the code of the interpreter `key` is never read whole: `ipython`
-/// runs the startup files of its profile first, and `tsx` and `ts-node` read
-/// a `tsconfig.json`, which can name modules to load: code the line does not
-/// show.
+/// Whether the code of the interpreter `key` is never read whole.
+///
+/// The interpreter `ipython` runs the startup files of its profile first.
+/// The interpreters `tsx` and `ts-node` read a `tsconfig.json`, which can
+/// name modules to load. Both run code the line does not show.
 fn never_whole(key: &str) -> bool {
     key == "tsx" || launch::is_ts_node(key) || launch::is_ipython(key)
 }
@@ -165,9 +166,11 @@ pub(crate) fn code(key: &str, args: &[Arg]) -> Option<Code> {
     })
 }
 
-/// Whether `args` are exactly the flag that carries code and the code:
-/// `python3 -c CODE`, `node -e CODE` (`-p`, `--eval`, `--print`), `bun` the
-/// same, `deno eval CODE`, and for ruby the arguments of the code after it.
+/// Whether `args` are exactly the flag that carries code and the code.
+///
+/// Examples are `python3 -c CODE`, `node -e CODE` (`-p`, `--eval`,
+/// `--print`), `bun` the same, and `deno eval CODE`. For ruby, the arguments
+/// of the code may come after it.
 fn is_plain(key: &str, args: &[Arg]) -> bool {
     let [flag, code, rest @ ..] = args else {
         return false;
@@ -448,11 +451,13 @@ fn ruby_code(args: &[Arg]) -> Option<Code> {
     })
 }
 
-/// Whether `key` (`ruby`, `irb`) runs only the Ruby the guard reads: the
-/// code `-e` gives, or its input, as it is. None of its options loads other
-/// code first or reads the code otherwise (see [`ruby_options`]; for irb,
-/// `-r` and `-I`), and `-C DIR`, which runs the code elsewhere, comes with
-/// code on the line, which is read from there.
+/// Whether `key` (`ruby`, `irb`) runs only the Ruby the guard reads.
+///
+/// That is the code `-e` gives, or its input, as it is. None of its options
+/// may load other code first or read the code otherwise (see
+/// [`ruby_options`]; for irb, `-r` and `-I`). The option `-C DIR` runs the
+/// code elsewhere. It must come with code on the line, which is read from
+/// there.
 pub(crate) fn ruby_reads_input(key: &str, args: &[Arg]) -> bool {
     if launch::is_irb(key) {
         return !args.iter().any(|arg| {
@@ -562,8 +567,10 @@ fn script_code(args: &[Arg], node: bool) -> Option<Code> {
 }
 
 /// Whether a module specifier is code that node runs where the reader does
-/// not see it: a `data:` URL (whose code runs where it is written), a module
-/// from the network, or one outside the workspace.
+/// not see it.
+///
+/// That is a `data:` URL, whose code runs where it is written. It is also a
+/// module from the network, or one outside the workspace.
 fn foreign(specifier: &str) -> bool {
     is_data_url(specifier) || is_foreign_module(specifier)
 }
@@ -636,10 +643,13 @@ pub(crate) fn loads_foreign_code(args: &[Arg]) -> bool {
     false
 }
 
-/// Whether the values `NODE_OPTIONS` is given in front of node (a prefix
-/// assignment, `env NODE_OPTIONS=…`, an `export` before it) load a module from
-/// a `data:` URL: node reads the variable's words as it does its own
-/// options. A value only known when it runs may.
+/// Whether the values `NODE_OPTIONS` is given load a module from a `data:`
+/// URL.
+///
+/// The values are given in front of node: a prefix assignment,
+/// `env NODE_OPTIONS=…`, or an `export` before it. Node reads the variable's
+/// words as it does its own options. A value only known when it runs may
+/// load one.
 pub(crate) fn options_load_foreign_code(values: &[Arg]) -> bool {
     values
         .iter()

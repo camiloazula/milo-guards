@@ -32,7 +32,9 @@ pub(crate) struct Variables {
     /// surely what it holds after.
     pub(in crate::unit) locked: HashSet<String>,
     /// The variables the line gave an attribute that changes what an
-    /// assignment gives them (`declare -l`, `-u`, `-i`, `-A`, `-n`): what is
+    /// assignment gives them.
+    ///
+    /// The attributes are `declare -l`, `-u`, `-i`, `-A` and `-n`. What is
     /// assigned to one is one more value it may hold, next to the value as
     /// written (see [`Self::attributed`]).
     pub(in crate::unit) attributes: HashMap<String, Attributes>,

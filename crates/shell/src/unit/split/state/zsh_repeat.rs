@@ -57,9 +57,10 @@ pub(crate) struct ZshRepeat {
     /// id of that chain or statement, and where the body is among
     /// `repeating` (see [`Split::left`]).
     pub(in crate::unit) waits: Vec<(usize, usize)>,
-    /// Set by a zsh `repeat N` whose count ends its command (`repeat 3;
-    /// do …; done`, `repeat 3` and a group on the line after it): the walk
-    /// reads the statement after it as its body.
+    /// Set by a zsh `repeat N` whose count ends its command.
+    ///
+    /// Examples are `repeat 3; do …; done`, and `repeat 3` with a group on
+    /// the line after it. The walk reads the statement after it as its body.
     pub(crate) bare_count: bool,
     /// Set when the walk reads a statement that starts with `do` as the
     /// list of a `repeat N` before it (`repeat 3; do …; done`): that `do`

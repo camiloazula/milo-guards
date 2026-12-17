@@ -150,9 +150,10 @@ pub(crate) struct Opening {
     pub(crate) units: Range<usize>,
     /// The number of the descriptor.
     pub(crate) number: u64,
-    /// The width in bytes of the command, group or loop it is written on: of
-    /// two redirects on one descriptor, the shell opens the one on the wider
-    /// one first, so the narrower one is what the command gets.
+    /// The width in bytes of the command, group or loop it is written on.
+    ///
+    /// Of two redirects on one descriptor, the shell opens the one on the
+    /// wider one first. So the narrower one is what the command gets.
     pub(crate) width: usize,
     /// Its index in [`Redirections::files`] when it names a file; `None` when
     /// it feeds text, copies or closes a descriptor: what it opens is then
@@ -285,9 +286,11 @@ pub(crate) struct Defining {
     pub(crate) here: OpensFrom,
 }
 
-/// A function that a call reaches from a folder the walk cannot always name:
-/// its body moves the line, which the walk applies once, where the function
-/// is defined; or its definition is redirected, which is opened at each call.
+/// A function that a call reaches from a folder the walk cannot always name.
+///
+/// Either its body moves the line, which the walk applies once, where the
+/// function is defined. Or its definition is redirected, which is opened at
+/// each call.
 #[derive(Debug)]
 #[allow(
     clippy::struct_excessive_bools,

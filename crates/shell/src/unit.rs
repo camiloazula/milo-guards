@@ -74,10 +74,11 @@ pub(crate) enum Arg {
     Template {
         /// The text, with each expansion as written.
         text: String,
-        /// The argument as written, quotes and all. A boxed `str`, not a
-        /// `String`, so that with `runs` an `Arg` stays the size of two
-        /// strings: the walk of a deeply nested line holds many on the
-        /// stack, and a bigger one overflows it before the depth limit.
+        /// The argument as written, quotes and all.
+        ///
+        /// It is a boxed `str`, not a `String`, so that with `runs` an `Arg`
+        /// stays the size of two strings. The walk of a deeply nested line holds
+        /// many on the stack. A bigger one overflows it before the depth limit.
         source: Box<str>,
         /// Whether an expansion in it runs a command (`$(…)`, a backtick):
         /// it prints what it likes, where a variable stands for a value.
@@ -166,9 +167,10 @@ pub(crate) struct Unit {
     /// Where an earlier `cd` in the line moved to, when one did: relative
     /// paths resolve from there.
     pub(crate) dir: Dir,
-    /// The other folders the line may be in when it runs, because a `cd`
-    /// before it may not have run (see [`Locations::elsewhere`]): a script it
-    /// runs may be the file of that name in any of them.
+    /// The other folders the line may be in when it runs.
+    ///
+    /// A `cd` before it may not have run (see [`Locations::elsewhere`]). A
+    /// script it runs may be the file of that name in any of them.
     pub(crate) elsewhere: Vec<Dir>,
     /// The folders the line is still in when a plain `cd` before it failed
     /// (see [`Locations::stayed`]): a script it runs may be the file of that
@@ -197,9 +199,11 @@ pub(crate) struct Unit {
     /// `Stop-Process` (`-InputObject (Get-Process)`), which it stops.
     pub(crate) listings: Vec<Listing>,
     /// Whether a value given to a `Stop-Process` in a `ForEach-Object` block
-    /// is built on `$_` into something other than the item or one of its
-    /// own members (`$_.Parent`, `$_ + 1`): not the processes the pipeline
-    /// hands it.
+    /// is not the item.
+    ///
+    /// The value is built on `$_` into something other than the item or one
+    /// of its own members (`$_.Parent`, `$_ + 1`). So it is not the processes
+    /// the pipeline hands it.
     pub(crate) unread_item: bool,
     /// For a `Stop-Process`, whether each argument holds a `Get-Process` listing.
     ///
@@ -481,10 +485,10 @@ impl Unit {
         folders
     }
 
-    /// This unit as it runs with the line in `dir`, one of
-    /// [`Self::others`]: judged from there alone, so a run of a file the
-    /// line wrote, which is judged from every folder already, is not read
-    /// again.
+    /// This unit as it runs with the line in `dir`, one of [`Self::others`].
+    ///
+    /// It is judged from there alone. So a run of a file the line wrote,
+    /// which is judged from every folder already, is not read again.
     pub(crate) fn in_folder(&self, dir: Dir) -> Self {
         Self {
             dir,
@@ -685,9 +689,10 @@ pub(crate) fn attached(word: &str) -> Option<(&str, &str)> {
     plain.then_some((option, value))
 }
 
-/// Whether `text`, a word as the shell expands it, is a wildcard pattern:
-/// it holds a `*` or a `?`, or a `[` with a `]` after it (a `[` alone is a
-/// name, as the program `[` is).
+/// Whether `text`, a word as the shell expands it, is a wildcard pattern.
+///
+/// It is one when it holds a `*` or a `?`, or a `[` with a `]` after it. A
+/// `[` alone is a name, as the program `[` is.
 pub(crate) fn pattern(text: &str) -> bool {
     text.contains(['*', '?'])
         || text
@@ -716,10 +721,11 @@ pub(crate) struct Write {
     /// has its own reading of those folders. So this write is not counted
     /// among the files written.
     pub(crate) also: bool,
-    /// Whether `dir`, one of those other folders, is only one because the
-    /// command as written leads somewhere a reading with a value of a `cd`
-    /// leads to as well (see [`Readings::valued_others`]): no `cd` that failed
-    /// left the line there.
+    /// Whether `dir` is one of those other folders only through a value.
+    ///
+    /// The command as written leads somewhere that a reading with a value of
+    /// a `cd` leads to as well (see [`Readings::valued_others`]). No `cd` that
+    /// failed left the line there.
     pub(crate) valued: bool,
 }
 

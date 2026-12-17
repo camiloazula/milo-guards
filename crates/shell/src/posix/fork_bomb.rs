@@ -194,12 +194,13 @@ impl Walker<'_> {
         }
     }
 
-    /// The calls `body`, standing at `outer` in the body of the function
-    /// `from`, makes to the functions in `index`; `varies` holds the nodes of
-    /// its tree that read a value known when it runs. A function defined
-    /// inside is read on its own, so its commands are not read again here:
-    /// each node is read once, and each carries down where it stands, so the
-    /// scan never climbs back up.
+    /// The calls `body` makes to the functions in `index`.
+    ///
+    /// The `body` stands at `outer` in the body of the function `from`. The
+    /// set `varies` holds the nodes of its tree that read a value known when
+    /// it runs. A function defined inside is read on its own, so its commands
+    /// are not read again here. Each node is read once, and each carries down
+    /// where it stands. So the scan never climbs back up.
     fn calls_in(
         &mut self,
         body: Node<'_>,
@@ -561,9 +562,11 @@ fn enter(outer: Option<&Rc<Loop>>, variable: &str, over_arguments: bool) -> Rc<L
     })
 }
 
-/// Whether `value`, a word a `for` loops over, is a brace list: a range
-/// (`{1..3}`), or a `{`, a `,` and a `}` the grammar leaves as bare words of
-/// one word (`{a,b}`, `x{a,"b"}`), not quoted.
+/// Whether `value`, a word a `for` loops over, is a brace list.
+///
+/// A brace list is a range (`{1..3}`). It is also a `{`, a `,` and a `}`
+/// that the grammar leaves as bare words of one word, not quoted
+/// (`{a,b}`, `x{a,"b"}`).
 fn brace_list(value: Node<'_>, source: &str) -> bool {
     let mut found = false;
     unit::for_each_node(value, |node| match node.kind() {

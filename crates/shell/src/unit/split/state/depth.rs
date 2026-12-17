@@ -6,12 +6,15 @@
 #[derive(Debug, Default)]
 pub(crate) struct Depth {
     /// How deep the line is inside something that may not run, or runs in
-    /// a process of its own: the right side of `&&` and `||`, a branch, a
-    /// loop, a function body, a background command.
+    /// a process of its own.
+    ///
+    /// That is the right side of `&&` and `||`, a branch, a loop, a function
+    /// body, or a background command.
     pub(crate) branches: usize,
-    /// How many of [`Depth::branches`] are an `if true; then …; fi` (see
-    /// `Walker::always_taken`): it still counts as a branch for everything
-    /// else, and is left out only for whether a `cd` in it may not have run.
+    /// How many of [`Depth::branches`] are an `if true; then …; fi`.
+    ///
+    /// See `Walker::always_taken`. It still counts as a branch for everything
+    /// else. It is left out only for whether a `cd` in it may not have run.
     pub(crate) always_taken: usize,
     /// How many of [`Depth::branches`] are the right side of `&&` or `||` in a list.
     ///

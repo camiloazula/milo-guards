@@ -43,10 +43,12 @@ use crate::Shell;
 use std::collections::HashSet;
 
 /// The Windows programs on the `PATH` that cmd and PowerShell judge and a
-/// POSIX line does not. Not the ones a POSIX shell has its own of (`find`,
-/// `sort`, `tar`, `curl`, `kill`, and `fc`, a builtin of bash), nor the
-/// builtins of cmd (`del`, `copy`, `move`, `type`, `mklink`), which are no
-/// programs a POSIX shell can start.
+/// POSIX line does not.
+///
+/// The list leaves out the ones a POSIX shell has its own of: `find`,
+/// `sort`, `tar`, `curl`, `kill`, and `fc`, a builtin of bash. It also
+/// leaves out the builtins of cmd (`del`, `copy`, `move`, `type`, `mklink`).
+/// Those are no programs a POSIX shell can start.
 const PROGRAMS: &[&str] = &[
     "xcopy", "robocopy", "schtasks", "format", "forfiles", "findstr", "certutil", "cipher", "comp",
 ];

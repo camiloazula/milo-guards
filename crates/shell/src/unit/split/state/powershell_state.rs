@@ -21,16 +21,21 @@ pub(crate) struct PowerShellState {
     /// that name may run (see [`crate::powershell::Aliases`]).
     pub(crate) aliases: crate::powershell::Aliases,
     /// The default parameter values of the PowerShell session the walk is
-    /// in (see [`crate::powershell::Defaults`]): text `Invoke-Expression`
-    /// runs in the same session takes them, and adds its own, while a script
-    /// a new process runs (`powershell -c`) starts with none.
+    /// in (see [`crate::powershell::Defaults`]).
+    ///
+    /// Text `Invoke-Expression` runs in the same session takes them, and adds
+    /// its own. A script a new process runs (`powershell -c`) starts with
+    /// none.
     pub(crate) defaults: crate::powershell::Defaults,
-    /// Whether the line sets `$PSDefaultParameterValues`, or may: by an
-    /// assignment to it or to one of its entries, an entry added by its
-    /// method (`.Add(key, value)`), or a cmdlet that sets a variable by its
-    /// name (`Set-Variable PSDefaultParameterValues @{…}`). A cmdlet it runs
-    /// may then take a parameter the line does not write for it
-    /// (`'Stop-EC2Instance:Terminate'`).
+    /// Whether the line sets `$PSDefaultParameterValues`, or may.
+    ///
+    /// - An assignment to it or to one of its entries.
+    /// - An entry added by its method (`.Add(key, value)`).
+    /// - A cmdlet that sets a variable by its name
+    ///   (`Set-Variable PSDefaultParameterValues @{…}`).
+    ///
+    /// A cmdlet it runs may then take a parameter the line does not write for
+    /// it (`'Stop-EC2Instance:Terminate'`).
     pub(crate) sets_defaults: bool,
     /// Whether the line makes a PowerShell drive (`New-PSDrive`, `ndr`,
     /// `mount`) anywhere, before or after a `cd` in its text: a single letter

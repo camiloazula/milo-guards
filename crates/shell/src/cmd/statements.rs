@@ -184,9 +184,10 @@ impl Walker<'_> {
             };
             self.read_again(node, &reread, None, level);
         }
-        // The line is read so once, from its top (`level` 0), and each text
-        // inside it with it, not again by each text (`BothWays`): else each
-        // text read again doubles the readings of those inside it. The
+        // The line is read so once, from its top (`level` 0). Each text
+        // inside it is read with it, not again by each text (`BothWays`).
+        // Else each text read again doubles the readings of those inside
+        // it. The
         // reading with the variables not defined (`Undefined`) reads
         // nothing another way, as it has no part of a variable that is
         // nothing.
