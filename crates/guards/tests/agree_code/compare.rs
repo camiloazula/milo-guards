@@ -152,27 +152,7 @@ pub(crate) fn compare(case: &Code) -> Compared {
     if windows && starts_program {
         return windows_programs(case, &script, &shell, &combined, &programs);
     }
-    let reads_key = combined.iter().any(|said| said.0 == "read_secret");
-    let mut designed = Vec::new();
-    for (rule, reason, why) in BY_DESIGN {
-        let applies = if reason == BY_DESIGN[0].1 {
-            *language == Language::Python && declares_other_encoding(code)
-        } else if reason == BY_DESIGN[3].1 {
-            reads_key
-        } else {
-            true
-        };
-        let found = combined
-            .iter()
-            .find(|said| said.0 == rule && said.1 == reason)
-            .cloned();
-        if let Some(found) = found.filter(|_| applies) {
-            if !said(shell.findings()).contains(&found) {
-                combined.remove(&found);
-                designed.push(why);
-            }
-        }
-    }
+    let designed = take_by_design(&mut combined, &said(shell.findings()), *language, code);
     let ours = settled(combined);
     let theirs = settled(said(shell.findings()));
     // A difference by design is one where the script guard says more, never
@@ -217,6 +197,38 @@ pub(crate) fn compare(case: &Code) -> Compared {
             .collect::<Vec<_>>()
             .concat()
     ))
+}
+
+/// Take out of `combined` each finding that differs from what the shell
+/// guard `said` by design, and give why each differs.
+fn take_by_design(
+    combined: &mut BTreeSet<Said>,
+    shell_said: &BTreeSet<Said>,
+    language: Language,
+    code: &str,
+) -> Vec<&'static str> {
+    let reads_key = combined.iter().any(|said| said.0 == "read_secret");
+    let mut designed = Vec::new();
+    for (rule, reason, why) in BY_DESIGN {
+        let applies = if reason == BY_DESIGN[0].1 {
+            language == Language::Python && declares_other_encoding(code)
+        } else if reason == BY_DESIGN[3].1 {
+            reads_key
+        } else {
+            true
+        };
+        let found = combined
+            .iter()
+            .find(|said| said.0 == rule && said.1 == reason)
+            .cloned();
+        if let Some(found) = found.filter(|_| applies) {
+            if !shell_said.contains(&found) {
+                combined.remove(&found);
+                designed.push(why);
+            }
+        }
+    }
+    designed
 }
 
 /// The script guard's answer for code that starts a program on a Windows

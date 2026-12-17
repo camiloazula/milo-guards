@@ -318,8 +318,15 @@ pub fn doubled_names() -> Vec<(String, Rule)> {
             lines.push((chain("node", levels, &line, &read), Rule::Unknown));
         }
     }
-    // One long string used thousands of times in one expression: built a
-    // piece at a time, it is cut at the limit, not built.
+    lines.extend(long_string_lines());
+    lines
+}
+
+/// Scripts that use one long string thousands of times in one expression,
+/// and the rule each must find: built a piece at a time, it is cut at the
+/// limit, not built.
+fn long_string_lines() -> Vec<(String, Rule)> {
+    let mut lines: Vec<(String, Rule)> = Vec::new();
     let long = "y".repeat(3000);
     let python_args = vec!["a"; 12_000].join(", ");
     let python_template = "{a}".repeat(12_000);
