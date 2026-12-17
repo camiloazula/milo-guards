@@ -128,25 +128,28 @@ impl Checker<'_> {
         }
     }
 
-    /// The file of config the line points git at, or the folder it looks
-    /// for one in, is config the guard does not read, which can run a
-    /// command as `-c` can (`core.fsmonitor`, `core.pager`, an alias,
-    /// `core.hooksPath`). A relative path is never the workspace's: git
-    /// moves to the repository `-C`, `--git-dir`, `GIT_DIR` or an operand
-    /// names (`git-upload-pack /tmp/x`, `git fetch /tmp/x`), or to the top
-    /// folder of the work tree, and reads it from there.
+    /// The config file the line points git at, or the folder git looks in for
+    /// one, is config the guard does not read. Such config can run a command as
+    /// `-c` can (`core.fsmonitor`, `core.pager`, an alias, `core.hooksPath`).
+    ///
+    /// A relative path is never the workspace's. Git moves to the repository
+    /// `-C`, `--git-dir`, `GIT_DIR` or an operand names (`git-upload-pack
+    /// /tmp/x`, `git fetch /tmp/x`). Or it moves to the top folder of the work
+    /// tree. It reads the path from there.
     pub(super) fn git_config_files(&mut self, unit: &Unit) {
         if let Some(file) = self.settings_from_variable("git", unit, unit.shell) {
             self.add(Rule::Unknown, GIT_CONFIG_FILE, Some(&file));
         }
     }
 
-    /// The files `git -c include.path=…` (`includeIf.<condition>.path`, in any
-    /// case, also given through the environment) reads config from: git reads
-    /// a file outside the workspace as it reads its own config, which can
-    /// run a command (`core.fsmonitor`, `core.pager`, an alias). A relative
-    /// path is no place the line shows, as for the files of config the line
-    /// points git at (see [`Self::git_config_files`]).
+    /// The files `git -c include.path=…` reads config from. The same holds for
+    /// `includeIf.<condition>.path`, in any case, and for both given through
+    /// the environment.
+    ///
+    /// Git reads a file outside the workspace as it reads its own config, which
+    /// can run a command (`core.fsmonitor`, `core.pager`, an alias). A relative
+    /// path is no place the line shows, as for the config files the line points
+    /// git at (see [`Self::git_config_files`]).
     pub(super) fn git_config_includes(&mut self, unit: &Unit, configs: &[&str]) {
         let outside = configs.iter().any(|config| {
             let Some((key, file)) = config.split_once('=') else {
@@ -277,8 +280,8 @@ pub(super) fn config_set(rest: &[Arg], shell: Shell) -> Option<(Rule, &'static s
     (may_split(value, shell) || !harmless_key(&lower)).then_some(UNREAD)
 }
 
-/// The config the line gives git through the variables it reads as its own
-/// `-c` (see [`crate::unit::git_config_variable`]), each variable read as
+/// The config the line gives git through the variables git reads as its own
+/// `-c` (see [`crate::unit::git_config_variable`]). Each variable is read as
 /// every value the line may have given it where git runs.
 pub(super) struct Environment {
     /// The `key=value` settings, as `-c` takes them: one for each value a
@@ -458,9 +461,9 @@ fn add_config_pairs(held: &BTreeMap<&str, Held<'_>>, indices: Vec<usize>, found:
 
 /// What the line gives `GIT_TEMPLATE_DIR` where git runs.
 struct TemplateVariable<'a> {
-    /// Each value the line may have given it, the newest first, back to the
-    /// newest the line surely gives (a value in a branch, a subshell, after
-    /// `||`, or a command's own, does not hide the one before it).
+    /// Each value the line may have given it, the newest first. It goes back to
+    /// the newest value the line surely gives. A value in a branch, a subshell,
+    /// after `||`, or a command's own, does not hide the one before it.
     pub(super) values: Vec<&'a Arg>,
     /// Whether no value is sure, so the variable may be unset.
     unset: bool,
@@ -468,9 +471,9 @@ struct TemplateVariable<'a> {
     past: bool,
 }
 
-/// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init`
-/// of `unit`, as `GIT_SSH_COMMAND`'s are read: every one the line may have
-/// given, and one that surely follows hides those before it. At most
+/// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init` of
+/// `unit`. They are read as `GIT_SSH_COMMAND`'s are: every one the line may
+/// have given, and one that surely follows hides those before it. At most
 /// [`MOST_PAIRS`] are read.
 fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
     let mut found = TemplateVariable {
@@ -498,9 +501,10 @@ fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
     found
 }
 
-/// The value of the last `--template` (any prefix of it, `--templ=`) a `git
-/// clone` or `git init` is given, with the word that gives it: joined with
-/// `=`, or the word after. An empty value is no template.
+/// The value of the last `--template` a `git clone` or `git init` is given,
+/// with the word that gives it. Any prefix of the option counts (`--templ=`).
+/// The value is joined with `=`, or is the word after. An empty value is no
+/// template.
 fn template_option(args: &[Arg]) -> Option<(Arg, Option<&Arg>)> {
     let mut found = None;
     let mut words = args.iter();

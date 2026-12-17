@@ -4,8 +4,8 @@
 //! - the host paths a container mounts (`docker run -v`, `--mount`, a
 //!   build's volumes and secrets, a service's mounts);
 //! - what a container is given that reaches the machine with no path: every
-//!   privilege, the processes or the network of the machine, a disk, a
-//!   capability, a confinement turned off;
+//!   privilege, the machine's processes or network, a disk, a capability, a
+//!   confinement turned off;
 //! - the files `docker cp` copies from and to;
 //! - the configuration file `ssh` reads (`-F`), whose commands the guard
 //!   does not see;
@@ -30,10 +30,11 @@ use mounts::{
     spelled_option, starts_as_option, value_of, volume_source,
 };
 
-/// The short options of `docker run` (and of podman's and nerdctl's, and of
-/// compose's `run`) that take a value, so that the letters of a value in a
-/// cluster are not read as options. A letter that is no option of a program
-/// only makes a word after it a value, which only makes the line riskier.
+/// The short options of `docker run` that take a value, so that the letters of
+/// a value in a cluster are not read as options. The same holds for podman's
+/// and nerdctl's, and for compose's `run`. A letter that is no option of a
+/// program only makes a word after it a value, which only makes the line
+/// riskier.
 const RUN_VALUED: &str = "acehlmnpuvw";
 
 /// The long options of `run` that take no value.
@@ -271,9 +272,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The configuration file `-F` has `ssh` and its kin read in place of
-    /// their usual ones may set a command they run (`ProxyCommand`,
-    /// `LocalCommand`, `Match exec`): a file the guard does not read. And the
+    /// The configuration file `-F` has `ssh` and its kin read in place of their
+    /// usual ones. It may set a command they run (`ProxyCommand`,
+    /// `LocalCommand`, `Match exec`), and the guard does not read it. Also the
     /// files they write: the log `-E` appends to and the known hosts files.
     pub(super) fn ssh_configuration(&mut self, unit: &Unit, key: &str) {
         if let Some(file) = ssh_config_file(key, &unit.args) {
@@ -303,8 +304,8 @@ impl Checker<'_> {
     }
 }
 
-/// The arguments after `run` or `create` of a container program's line, its
-/// options and then the image and the command: `docker run`, `docker
+/// The arguments after `run` or `create` of a container program's line: its
+/// options, then the image and the command. This covers `docker run`, `docker
 /// container create`, `docker compose run` and the compose programs' `run`.
 fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     let compose = |args| {
@@ -417,8 +418,8 @@ struct MountWalk<'a> {
 
 impl MountWalk<'_> {
     /// Reads the long option `long` (its `--` taken off) of the word `arg` at
-    /// `at`, and gives where the next option stands, or none when the options
-    /// are read to their end.
+    /// `at`. Gives where the next option stands, or none when the options are
+    /// read to their end.
     fn long_option(
         &mut self,
         at: usize,
@@ -474,8 +475,8 @@ impl MountWalk<'_> {
         Some(at + used)
     }
 
-    /// Reads the bundle of short options `bundle` (its `-` taken off) of the word
-    /// `arg` at `at`, and gives where the next option stands, or none when the
+    /// Reads the bundle of short options `bundle` (its `-` taken off) of the
+    /// word `arg` at `at`. Gives where the next option stands, or none when the
     /// options are read to their end.
     fn bundle(&mut self, at: usize, arg: &Arg, kept: bool, bundle: &str) -> Option<usize> {
         let (unit, options) = (self.unit, self.options);
@@ -566,9 +567,9 @@ fn reach(name: &str, value: &Arg) -> Option<&'static str> {
     }
 }
 
-/// The capabilities that give a container a way to the machine: all of them,
-/// those over the system, its modules, its processes, its devices and its
-/// files' permissions (`CAP_` taken off).
+/// The capabilities that give a container a way to the machine (`CAP_` taken
+/// off). They are all of them, and those over the system, its modules, its
+/// processes, its devices and its files' permissions.
 const REACHING_CAPABILITIES: &[&str] = &[
     "ALL",
     "SYS_ADMIN",

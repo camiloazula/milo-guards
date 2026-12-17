@@ -157,10 +157,13 @@ fn shell_script<'a>(key: &str, args: &'a [Arg]) -> Option<Cow<'a, Arg>> {
     None
 }
 
-/// Whether the program `path`, a unit runs by its path, is a script: in
-/// PowerShell one of `.ps1`, `.psm1`, `.bat` and `.cmd`, and by `&` or `.` a
-/// path with no extension too; in cmd a `.bat` or `.cmd`. A program (`.exe`,
-/// `.com`) is not, nor is a file of another kind.
+/// Whether `path`, a program a unit runs by its path, is a script.
+///
+/// - In PowerShell: `.ps1`, `.psm1`, `.bat` or `.cmd`. Run by `&` or `.`, a
+///   path with no extension is one too.
+/// - In cmd: `.bat` or `.cmd`.
+///
+/// A program (`.exe`, `.com`) is not a script, nor is a file of another kind.
 fn runs_as_script(unit: &Unit, path: &str) -> bool {
     let extensions: &[&str] = match unit.shell {
         Shell::Posix => return false,
@@ -175,9 +178,9 @@ fn runs_as_script(unit: &Unit, path: &str) -> bool {
     }
 }
 
-/// The program the command line `text` starts, with its quotes off, when it
-/// is a path: the first word after any assignments of variables and the
-/// words that start another command (`exec`, `command`, `nohup`).
+/// The program the command line `text` starts, unquoted, when it is a path. It
+/// is the first word after any variable assignments and after any words that
+/// start another command (`exec`, `command`, `nohup`).
 fn command_program(text: &str) -> Option<String> {
     let mut rest = text;
     loop {
@@ -281,9 +284,9 @@ fn split_list(list: Arg, separator: char) -> Vec<Arg> {
     }
 }
 
-/// What a script run by its path from outside the workspace is held to:
-/// whether a temporary folder is outside too, what is said of it, and what
-/// the path names.
+/// What a script run by its path from outside the workspace is held to. It
+/// holds whether a temporary folder is outside too, what is said of the script,
+/// and what the path names.
 #[derive(Clone, Copy)]
 struct Outside {
     temp: TempFolders,
@@ -292,12 +295,13 @@ struct Outside {
 }
 
 impl Checker<'_> {
-    /// A shell or interpreter that runs a script the same line writes, so
-    /// what it does is not in the line. PowerShell runs a file by `-File`
-    /// (`pwsh`, a first word that is not a parameter, too) and
-    /// `Invoke-Command -FilePath` (`Start-Job` and `Start-ThreadJob` take it
-    /// the same), and a name with no extension may be the
-    /// `.ps1` it tries first.
+    /// A shell or interpreter that runs a script the same line writes. What
+    /// that script does is not in the line.
+    ///
+    /// PowerShell runs a file by `-File`. So does `pwsh` when its first word is
+    /// not a parameter. PowerShell also runs one by `Invoke-Command -FilePath`,
+    /// and `Start-Job` and `Start-ThreadJob` take it the same way. A name with
+    /// no extension may be the `.ps1` PowerShell tries first.
     pub(super) fn write_then_run(&mut self, at: usize, unit: &Unit, key: &str) {
         self.ruby_folders(unit, key);
         self.ruby_tool_loads(unit, key);
@@ -315,9 +319,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `path`, a file or a folder code is loaded from, is judged as the
-    /// code the line does not show, unless it is the workspace's own (a
-    /// temporary folder is not).
+    /// Judges `path`, a file or folder code is loaded from, as code the line
+    /// does not show. The workspace's own is the exception, and a temporary
+    /// folder does not count as the workspace's own.
     fn loads_from(&mut self, unit: &Unit, path: &Arg, kind: PathKind) {
         self.runs_outside(unit, path, TempFolders::Refused, LOADS_OUTSIDE, kind);
     }
@@ -417,9 +421,9 @@ impl Checker<'_> {
         if read.system {
             self.add(Rule::Unknown, LOADS_OUTSIDE, None);
         }
-        // `NAME=VALUE` is set in rake's own environment: a variable
-        // Ruby loads code through is read as the line's own is, and
-        // `TEST` and `SPEC` name the files the test tasks run.
+        // `NAME=VALUE` is set in rake's own environment. A variable Ruby loads
+        // code through is read the way the line's own variables are. The
+        // variables `TEST` and `SPEC` name the files the test tasks run.
         let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
         for (name, value) in &read.variables {
             self.ruby_loader_value(unit, key, name, value, windows);
@@ -433,9 +437,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The libraries, load paths and files of rspec's and rubocop's
-    /// options, and the spec files rspec runs, are code the guard does not
-    /// read where they are not the workspace's own.
+    /// The libraries, load paths and files of rspec's and rubocop's options are
+    /// code the guard does not read. So are the spec files rspec runs. Each
+    /// counts only where it is not the workspace's own.
     fn tool_option_loads(&mut self, unit: &Unit, key: &str) {
         let Some(read) = crate::launch::tool_loads(key, &unit.args) else {
             return;
@@ -455,9 +459,9 @@ impl Checker<'_> {
         for place in read.places {
             self.loads_from(unit, &place, PathKind::Folder);
         }
-        // A folder that holds the workspace (`..`) is one of its own
-        // projects' as far as the tool goes: it reads the configuration
-        // and the specs of the folders it walks.
+        // A folder that holds the workspace (`..`) counts as one of its own
+        // projects for the tool. The tool reads the configuration and the specs
+        // of the folders it walks.
         for file in read.files {
             self.runs_outside(
                 unit,
@@ -577,10 +581,10 @@ impl Checker<'_> {
                 })
                 .collect()
         });
-        // The one the shell uses: of those that cover the unit, the one on
-        // the narrowest command or group (the shell opens a group's first,
-        // and the command's own over it), and of those on the same, the
-        // last.
+        // The redirect the shell uses. Of those that cover the unit, it is the
+        // one on the narrowest command or group. The shell opens a group's
+        // redirect first, then the command's own over it. Of those on the same
+        // command or group, the last wins.
         let opened = index.get(&number).and_then(|all| {
             all.iter()
                 .rev()
@@ -665,9 +669,9 @@ impl Checker<'_> {
         self.runs_outside_from(unit, unit.scope(), script, outside);
     }
 
-    /// [`Self::runs_outside`], for a path read from the folder `scope` says
-    /// and not the one `unit` runs in (a file a redirect opens, which the
-    /// shell does before the command it is on moves the line).
+    /// [`Self::runs_outside`], for a path read from the folder `scope` says,
+    /// not the one `unit` runs in. Such a path is a file a redirect opens. The
+    /// shell opens it before its command moves the line to another folder.
     fn runs_outside_from(&mut self, unit: &Unit, scope: Scope<'_>, script: &Arg, outside: Outside) {
         let Outside { temp, why, kind } = outside;
         let temp_ok = temp == TempFolders::Allowed;
@@ -686,9 +690,10 @@ impl Checker<'_> {
                 | Place::Sensitive(_, milo_guards_core::Sensitivity::History)
         ) || (kind == PathKind::File && matches!(place, Place::Workspace { .. }))
             || (temp_ok && matches!(place, Place::Temp { .. } | Place::Unknown));
-        // A script read from the line's input is what the rules of the
-        // input judge (`runs commands read from its input`, a download piped
-        // in); a library Ruby is told to load from it is not read by them.
+        // A script read from the line's input is judged by the rules of the
+        // input (`runs commands read from its input`, a download piped in).
+        // Those rules do not read a library Ruby is told to load from the
+        // input.
         let input = temp_ok
             && matches!(
                 script.known(),
@@ -805,9 +810,13 @@ impl Checker<'_> {
     /// That file runs before the bash's own script, and the line does not show
     /// it. The unit is unknown, with the reason that the same line writes the
     /// file when it does. Such a program is a shell, or any program that may
-    /// start one: `make` runs its recipes with the `SHELL` of its makefile, a
-    /// script may have a `#!/bin/bash` line, and `git` runs its hooks. A POSIX
-    /// `sh` runs the file `ENV` names the same way
+    /// start one:
+    ///
+    /// - `make` runs its recipes with the `SHELL` of its makefile.
+    /// - A script may have a `#!/bin/bash` line.
+    /// - `git` runs its hooks.
+    ///
+    /// A POSIX `sh` runs the file `ENV` names the same way
     /// ([`shell_startup::SH_SHELLS`]), when it may be interactive (see
     /// [`interactive`]).
     ///
@@ -925,9 +934,10 @@ impl Checker<'_> {
     /// `unit` runs `script`, with the line in `dir`: say so when the line
     /// writes it, or may.
     fn runs_written_from(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
-        // A script path the guard cannot place (after a `cd` to somewhere
-        // unknown, or on a drive whose directory is) may be the one the line
-        // writes; a line that writes nothing has no script to be.
+        // A script path the guard cannot place may be the one the line writes.
+        // The path cannot be placed after a `cd` to somewhere unknown, or on a
+        // drive whose current folder is unknown. A line that writes nothing has
+        // no script it could be.
         if (!self.written.is_empty() || self.unplaced_write)
             && path::within(dir, script, unit.shell).is_unknown()
         {
