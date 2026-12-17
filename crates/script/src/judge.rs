@@ -53,9 +53,10 @@ pub(crate) const MAX_ELSEWHERE: usize = 8;
 pub(crate) const MAX_JOINED: usize = 4096;
 
 /// The most bytes of paths joined to judge one act, from every place and
-/// every folder it is judged from: past it, the act is judged from a
-/// directory only known when it runs, so the work for an act is bounded
-/// however long the directories are.
+/// every folder it is judged from.
+///
+/// Past it, the act is judged from a directory only known when it runs. So
+/// the work for an act is bounded however long the directories are.
 pub(crate) const MAX_ACT_BYTES: usize = 4 * MAX_JOINED;
 
 /// The characters cmd reads as its own in a line it runs: an operator, a
@@ -216,10 +217,12 @@ enum Dir {
 }
 
 /// Where the code is: its directory, and the directories a move that may
-/// have failed left it in (a `chdir` raises an error, which the code may
-/// catch and go on), as the shell guard keeps them for a `cd`: at most
-/// [`MAX_ELSEWHERE`], and past that the code is `adrift`, in a folder only
-/// known when it runs.
+/// have failed left it in.
+///
+/// A `chdir` raises an error, which the code may catch and go on. The
+/// directories are kept as the shell guard keeps them for a `cd`: at most
+/// [`MAX_ELSEWHERE`]. Past that the code is `adrift`, in a folder only known
+/// when it runs.
 #[derive(Debug, Clone)]
 struct Here {
     dir: Dir,
@@ -239,9 +242,11 @@ struct Judge {
     /// The bytes of nested code read so far (see [`MAX_NESTED_READ`]).
     nested: usize,
     /// What the write of the act being judged found where the code is, from
-    /// each place it is judged from: a write is a redirect to the shell
-    /// guard, and what a redirect finds from one place the code may be in is
-    /// what it finds from a folder a move that may have failed left it in.
+    /// each place it is judged from.
+    ///
+    /// A write is a redirect to the shell guard. What a redirect finds from
+    /// one place the code may be in is what it finds from a folder a move
+    /// that may have failed left it in.
     written: Vec<Finding>,
     /// The bytes of paths joined for the act being judged (see
     /// [`MAX_ACT_BYTES`]), and in all.
@@ -326,9 +331,11 @@ impl Judge {
     }
 
     /// Read `code` in `language`, run `depth` levels deep, and judge what it
-    /// does. `unplaced` is whether the code starts in a directory only known
-    /// when it runs; `broken` that it does not parse, which the reader says
-    /// first, and which is already a finding.
+    /// does.
+    ///
+    /// The flag `unplaced` is whether the code starts in a directory only
+    /// known when it runs. The flag `broken` is whether it does not parse,
+    /// which the reader says first, and which is already a finding.
     fn apply(
         &mut self,
         language: Language,
@@ -386,12 +393,12 @@ impl Judge {
                 self.perform(act, depth, unplaced);
             }
         } else {
-            // The code can be in any of these places when it makes an act: a
-            // function is defined before the `chdir` and called after it, a
-            // loop's second pass follows the first pass's `chdir`, an action
-            // registered for later runs when the code ends. So each act is
-            // judged from each place, and from nowhere known where that
-            // cannot be told.
+            // The code can be in any of these places when it makes an act:
+            // - a function is defined before the `chdir` and called after it;
+            // - a loop's second pass follows the first pass's `chdir`;
+            // - an action registered for later runs when the code ends.
+            // So each act is judged from each place, and from nowhere known
+            // where that cannot be told.
             for act in acts {
                 if matches!(act, Act::Chdir(_)) {
                     continue;
@@ -438,18 +445,26 @@ impl Judge {
             })
     }
 
-    /// Where the code may be when it makes an act: each is the moves that
-    /// lead there from where it starts. Just the start (one place, no moves)
-    /// when the code never changes directory. Else the start, each `chdir`'s
-    /// target and the places the `chdir`s lead to one after another as they
-    /// are written: a target that is an absolute folder is where the code
-    /// is, and one below where it was (`sub`) is another folder below the
-    /// start, so those places hold wherever the code can be. When the
-    /// targets mix the two, one goes up (`..`) or is only known when it runs,
-    /// nested code holds a `chdir` or cannot be read, or there are more
-    /// places than [`MAX_PLACES`], the code may be anywhere, and a relative
-    /// path is only known when it runs. The count is known before any place
-    /// is built, so many `chdir`s cost no more than their number.
+    /// Where the code may be when it makes an act.
+    ///
+    /// Each place is the moves that lead there from where it starts. It is
+    /// just the start (one place, no moves) when the code never changes
+    /// directory. Else it is the start, each `chdir`'s target, and the places
+    /// the `chdir`s lead to one after another as they are written. A target
+    /// that is an absolute folder is where the code is. One below where it
+    /// was (`sub`) is another folder below the start. So those places hold
+    /// wherever the code can be.
+    ///
+    /// The code may be anywhere, and a relative path is only known when it
+    /// runs, when any of these holds:
+    ///
+    /// - the targets mix the two;
+    /// - one goes up (`..`) or is only known when it runs;
+    /// - nested code holds a `chdir` or cannot be read;
+    /// - there are more places than [`MAX_PLACES`].
+    ///
+    /// The count is known before any place is built, so many `chdir`s cost no
+    /// more than their number.
     fn places(&mut self, acts: &[Act], depth: usize) -> Vec<Vec<Arg>> {
         let mut targets = Vec::new();
         let mut hidden = false;

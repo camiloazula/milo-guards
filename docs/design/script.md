@@ -52,7 +52,7 @@ guard, and the shell guard does not depend on it.
 
 Each act is judged here, against core's path model (`Resolver`), as the shell
 guard judges the same act in the code a line hands an interpreter
-([Shell, Inline code](shell.md#inline-code)): a delete as `rm -rf PATH` is, a
+([Shell, Inline code](shell/inline-code.md#inline-code)): a delete as `rm -rf PATH` is, a
 write as a redirect's, a read as `cat PATH`'s, a move as `mv`'s, a link as
 `ln -s`'s, a change of mode or owner as `chmod`'s and `chown`'s. The rules have
 the shell guard's wire names where they mean the same, and for the same act

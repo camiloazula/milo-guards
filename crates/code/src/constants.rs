@@ -304,10 +304,11 @@ impl Constants {
     }
 
     /// Move to the next choice of one string for each name that holds more
-    /// than one, the last name first. `false` when every choice has been
-    /// made, or when there are more than [`MAX_CHOICES`] of them (or the
-    /// piece of code has asked for [`MAX_EVALUATIONS`]), which sets
-    /// [`Self::lost`].
+    /// than one, the last name first.
+    ///
+    /// It is `false` when every choice has been made. It is `false` too when
+    /// there are more than [`MAX_CHOICES`] of them, or the piece of code has
+    /// asked for [`MAX_EVALUATIONS`]; that sets [`Self::lost`].
     pub(crate) fn advance(&mut self) -> bool {
         if self.multi.is_empty() {
             return false;

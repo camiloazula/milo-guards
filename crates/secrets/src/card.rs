@@ -4,9 +4,11 @@
 use crate::rows::Candidate;
 use crate::text;
 
-/// Whether the candidate is a card number: its digits (spaces and dashes
-/// dropped) pass the Luhn check and are as long as a network's numbers are
-/// and begin as its numbers begin, and it is not a part of a longer number.
+/// Whether the candidate is a card number.
+///
+/// Its digits, with spaces and dashes dropped, pass the Luhn check. They are
+/// as long as a network's numbers are, and begin as its numbers begin. And
+/// it is not a part of a longer number.
 pub(crate) fn is_card(candidate: &Candidate<'_>) -> bool {
     let digits: Vec<u8> = candidate
         .secret

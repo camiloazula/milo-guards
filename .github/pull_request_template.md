@@ -8,7 +8,7 @@
 
 ## Changelog
 
-<!-- An entry under Unreleased in CHANGELOG.md if a caller sees the change, near the end of the section. Otherwise: "Nothing reaches a caller." -->
+<!-- One line under Unreleased in CHANGELOG.md, in its group (Added, Changed, Fixed...), if a caller sees the change. Otherwise: "Nothing reaches a caller." -->
 
 ## `just verify`
 

@@ -605,8 +605,8 @@ fn a_windows_stream_suffix_lands_where_its_path_does() {
         Place::Sensitive("your SSH keys".into(), Sensitivity::Secret)
     );
     // A `:` in a part before the last, and a stream of nothing or of a
-    // device, are known only when it runs; so is a stream's name that
-    // Windows cannot read, and a name with a wildcard before its colon,
+    // device, are known only when it runs. So is a stream's name that
+    // Windows cannot read. So is a name with a wildcard before its colon,
     // which may be a pattern of a provider's drive.
     for path in [
         "*.txt:stream",

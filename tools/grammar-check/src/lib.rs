@@ -9,7 +9,7 @@
 //! says whether it accepts it, and, with `--with pwsh`, PowerShell's own
 //! parser (`ParseInput`), which gives its whole tree. It prints every difference,
 //! sorted, and fails on one that is not on the known list
-//! (`tools/grammar-check/known.cases`). `docs/design/shell.md` says what it
+//! (`tools/grammar-check/known.cases`). `docs/design/shell/grammars.md` says what it
 //! holds and what it cannot; `CONTRIBUTING.md` how to run it (`just
 //! grammars`). zsh is not asked: its no-exec mode still expands words
 //! ([`shells`] says how).

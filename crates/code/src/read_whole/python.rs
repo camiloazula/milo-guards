@@ -56,16 +56,19 @@ pub(super) const PYTHON_CALLS: [&str; 40] = [
 ];
 
 /// The modules an import may name in Python 3, and the names the code may not
-/// set: the ones the `Modules/Setup.bootstrap` of `CPython` compiles into the
-/// interpreter binary (`errno`, `itertools`, `time`) and `sys`, which is the
-/// interpreter itself. The import system tries the built-in finder before it
-/// looks at the import path, so no file in the folder the code runs in can
-/// stand in for one of them, and importing one reads nothing from disk. Every
-/// other module (`json`, `re`, `math`, which is a file on many builds, and the
-/// modules each of them loads in turn) is looked up in that folder first, and
-/// an import of one makes the code not read whole. `builtins` is not on the
-/// list: it is `__builtin__` in Python 2, so a planted `./builtins.py` would
-/// run there, and code may use none of its members anyway.
+/// set.
+///
+/// They are the ones the `Modules/Setup.bootstrap` of `CPython` compiles into
+/// the interpreter binary (`errno`, `itertools`, `time`), and `sys`, which is
+/// the interpreter itself. The import system tries the built-in finder before
+/// it looks at the import path. So no file in the folder the code runs in can
+/// stand in for one of them, and importing one reads nothing from disk.
+///
+/// Every other module is looked up in that folder first, and an import of
+/// one makes the code not read whole. That is `json`, `re`, `math` (a file on
+/// many builds), and the modules each of them loads in turn. `builtins` is
+/// not on the list: it is `__builtin__` in Python 2, so a planted
+/// `./builtins.py` would run there. Code may use none of its members anyway.
 pub(super) const PYTHON_MODULES: [&str; 4] = ["errno", "itertools", "sys", "time"];
 
 /// The modules an import may name in Python 2, where only `sys` and `errno`

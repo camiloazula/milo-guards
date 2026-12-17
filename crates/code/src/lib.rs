@@ -3,33 +3,39 @@
 //!
 //! A shell line can hand an interpreter code (`python3 -c`, `node -e`, `ruby
 //! -e`), and an agent can write a script or run a snippet directly. The code
-//! does what the shell commands that do the same would do, so what matters
+//! does what the shell commands that do the same would do. So what matters
 //! to a guard is which files it deletes, writes, reads and moves, and what it
-//! runs. This crate reads Python, JavaScript (Node, Bun and Deno), Ruby and
-//! Perl (behind its `ruby` and `perl` features, on by default) with their own tree-sitter
-//! grammars and answers two questions of a piece of code:
+//! runs.
+//!
+//! This crate reads Python, JavaScript (Node, Bun and Deno), Ruby and Perl
+//! with their own tree-sitter grammars. Ruby and Perl are behind its `ruby`
+//! and `perl` features, on by default. It answers two questions of a piece
+//! of code:
 //!
 //! - **What is it certain to do?** [`read`] gives the [`Act`]s the code
-//!   makes, in the order it makes them: a delete, a write, a read, a move, a
-//!   program started, an environment changed, each with the paths it names.
-//!   What the reader cannot follow comes out as an [`Act::Unread`] and the
-//!   other acts of code it does not run as written (a call it has no row
-//!   for, code loaded from the network), never left out.
+//!   makes, in the order it makes them. An act is a delete, a write, a read,
+//!   a move, a program started or an environment changed, each with the
+//!   paths it names. What the reader cannot follow comes out as an
+//!   [`Act::Unread`], never left out. So do the other acts of code it does
+//!   not run as written: a call it has no row for, code loaded from the
+//!   network.
 //! - **Does it understand the code?** [`understand`] holds the code to a
-//!   strict allow-list: a few plain statements whose every call, name and
-//!   import is on a short list that only computes. Code outside it is
-//!   [`Understanding::NotUnderstood`], and a caller must not take "no acts"
+//!   strict allow-list. That is a few plain statements whose every call,
+//!   name and import is on a short list that only computes. Code outside it
+//!   is [`Understanding::NotUnderstood`]. A caller must not take "no acts"
 //!   for "does nothing" for such code. The acts are kept whatever the code
 //!   looks like; that it is understood is what makes finding none safe.
 //!
 //! The reader judges nothing. Whether a delete of a path is risky is the
 //! caller's to say. The caller turns an act into what it already judges. A
 //! delete is `rm -rf PATH`, a write is a write to that path, and a command line
-//! is a script a shell reads. It does no I/O and reads no environment: a path
-//! is the text the code gives, never what is on disk, and the same code gives
-//! the same answer on every machine. Code it cannot read is not understood,
-//! never understood by default, and nothing it is given makes it panic or run
-//! past its limits (see [`MAX_DEPTH`], [`MAX_TREE_DEPTH`] and [`MAX_LEN`]).
+//! is a script a shell reads.
+//!
+//! It does no I/O and reads no environment. A path is the text the code
+//! gives, never what is on disk, and the same code gives the same answer on
+//! every machine. Code it cannot read is not understood, never understood by
+//! default. Nothing it is given makes it panic or run past its limits (see
+//! [`MAX_DEPTH`], [`MAX_TREE_DEPTH`] and [`MAX_LEN`]).
 //!
 //! ```
 //! use milo_guards_code::{read, understand, Act, Arg, Language, Understanding};
@@ -208,13 +214,15 @@ fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, parse_budget::S
 /// Read `code` in `language`: what it does to files and what it runs.
 ///
 /// What the reader finds is kept wherever the code comes from and however it
-/// is written; that it found nothing says nothing of whether the code does
-/// nothing (see [`understand`]). Code with a syntax error is not read
-/// through it: the reading is an [`Act::Unread`] alone (the interpreter
-/// raises before it runs a thing), and so is code the reader stops on, past
-/// the work its [`Budget`] allows. Each call makes a budget of its own and
-/// parses the code again: a caller that asks more than one question of the
-/// same code asks them through one [`Budget`].
+/// is written. That it found nothing says nothing of whether the code does
+/// nothing (see [`understand`]).
+///
+/// Code with a syntax error is not read through: the reading is an
+/// [`Act::Unread`] alone, since the interpreter raises before it runs a
+/// thing. So is code the reader stops on, past the work its [`Budget`]
+/// allows. Each call makes a budget of its own and parses the code again. A
+/// caller that asks more than one question of the same code asks them
+/// through one [`Budget`].
 #[must_use]
 pub fn read(language: Language, code: &str) -> Reading {
     read_counted(language, code).0
@@ -273,24 +281,29 @@ impl Budget {
     }
 }
 
-/// Whether `code` in `language` parses whole: its grammar reads it with no
-/// error, as [`read`] reads it (Python with its line ends as the interpreter
-/// reads them, JavaScript with a hashbang line ended where the language ends
-/// it). Code that does not parse is not read through its error: [`read`]
-/// gives an [`Act::Unread`] alone; a caller that tells such code from code
-/// it parses but does not follow asks this. Code whose parse is stopped,
-/// past the work the grammar may do for it (see [`Budget`] and the crate's
-/// design page), is not said to parse either: it is code not read.
+/// Whether `code` in `language` parses whole.
+///
+/// It does when its grammar reads it with no error, as [`read`] reads it.
+/// Python is read with its line ends as the interpreter reads them.
+/// JavaScript is read with a hashbang line ended where the language ends it.
+///
+/// Code that does not parse is not read through its error: [`read`] gives an
+/// [`Act::Unread`] alone. A caller that tells such code from code it parses
+/// but does not follow asks this. Code whose parse is stopped, past the work
+/// the grammar may do for it, is not said to parse either: it is code not
+/// read. [`Budget`] and the crate's design page say what that work is.
 #[must_use]
 pub fn parses(language: Language, code: &str) -> bool {
     parses_counted(language, code).0
 }
 
-/// Why the reader does not parse `code` in `language` at all, in words. The
-/// reader refuses code the grammar reads otherwise than the language does, or
-/// code past what the grammar's scanner keeps. Examples are a heredoc's word it
-/// cannot hold, an embedded document it ends elsewhere, an escape the language
-/// reads longer, and more literals and heredocs than it holds (Ruby). In
+/// Why the reader does not parse `code` in `language` at all, in words.
+///
+/// The reader refuses code the grammar reads otherwise than the language
+/// does, or code past what the grammar's scanner keeps. Examples are a
+/// heredoc's word it cannot hold, an embedded document it ends elsewhere, an
+/// escape the language reads longer, and more literals and heredocs than it
+/// holds (Ruby). In
 /// JavaScript and Ruby it also refuses a space or blank past ASCII where the
 /// grammar's scanner may ask the host's C library about it. The same goes for a
 /// character past ASCII where the scanner asks whether it is a letter or a
@@ -307,16 +320,27 @@ pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, parse_bud
     counted(code, |budget| budget.parses(language, code))
 }
 
-/// Whether `code` in `language` may hand a program it starts something to read
-/// on its input, which [`read`] does not give with the program. In Python that
-/// is a keyword argument `input` or `stdin` (`subprocess.run(['sh'],
-/// input=b'…')`), a `communicate` or `stdin` member, a `popen` given more than
-/// its command (`os.popen('sh', 'w')`), or a `['stdin']` subscript. In
-/// JavaScript it is an option `input`, `stdin` or `stdio` (`execSync('sh', {
-/// input: '…' })`), a `stdin` member or subscript (`child.stdin.write(…)`,
-/// `c['stdin']`), or a `stdin` taken apart (`const { stdin: s } = spawn(…)`).
-/// It is read loosely, by name, on any call: a caller asks it of code that
-/// starts a program, and takes a yes for "the program may be given input the
+/// Whether `code` in `language` may hand a program it starts something to
+/// read on its input.
+///
+/// [`read`] does not give that input with the program. In Python it is any
+/// of:
+///
+/// - a keyword argument `input` or `stdin` (`subprocess.run(['sh'],
+///   input=b'…')`);
+/// - a `communicate` or `stdin` member;
+/// - a `popen` given more than its command (`os.popen('sh', 'w')`);
+/// - a `['stdin']` subscript.
+///
+/// In JavaScript it is any of:
+///
+/// - an option `input`, `stdin` or `stdio` (`execSync('sh', { input: '…'
+///   })`);
+/// - a `stdin` member or subscript (`child.stdin.write(…)`, `c['stdin']`);
+/// - a `stdin` taken apart (`const { stdin: s } = spawn(…)`).
+///
+/// It is read loosely, by name, on any call. A caller asks it of code that
+/// starts a program. It takes a yes for "the program may be given input the
 /// line does not show". Code that does not parse may give input, and so may
 /// code whose parse is stopped.
 #[must_use]
@@ -332,16 +356,17 @@ pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, pars
 /// Whether `code` in `language` may hand a shell a list of words. It answers
 /// "may": yes wherever the reader cannot tell that no shell is given one.
 ///
-/// - Python: a call whose first argument, or `args=`, is a list or a tuple,
-///   given `shell=` with anything but `False` (`subprocess.run(['del', 'x'],
-///   shell=True)`), or arguments that may carry it: a `**` mapping, a `*`
-///   list, or positional arguments past the list (`Popen(args, bufsize, …,
-///   shell)`).
-/// - JavaScript: a call given an array of words and options that are not an
-///   object written out without a spread (a name, a call, `{ ...o }`), which
-///   may hold `shell: true`, or any call with a spread among its arguments. An object
-///   written out with `shell: true` is read where the call is read: the words
-///   are joined into the script [`read`] gives.
+/// - Python: a call whose first argument, or `args=`, is a list or a tuple.
+///   The call is given `shell=` with anything but `False`
+///   (`subprocess.run(['del', 'x'], shell=True)`). Or it is given arguments
+///   that may carry it: a `**` mapping, a `*` list, or positional arguments
+///   past the list (`Popen(args, bufsize, …, shell)`).
+/// - JavaScript: a call given an array of words, and options that may hold
+///   `shell: true`. Those are options that are not an object written out
+///   without a spread: a name, a call, `{ ...o }`. Any call with a spread
+///   among its arguments counts too. An object written out with
+///   `shell: true` is read where the call is read: the words are joined
+///   into the script [`read`] gives.
 ///
 /// On POSIX a shell given a list runs the first word as the line and the rest
 /// as its arguments. [`read`] gives that as an [`Act::Script`] of the first
@@ -390,15 +415,15 @@ pub enum Understanding {
 /// - it parses, and holds at least one statement;
 /// - its statements are expression statements, assignments to a plain name
 ///   and `if`/`else`, so the code runs straight through;
-/// - its calls are on a short list that only computes (`print`, `len`, `str`,
-///   `time.time`, `console.log`, `Math.max`, the methods of a string or a
-///   list), or `open` in Python, which the reader judges by its path and
-///   mode;
-/// - its imports are the modules built into the interpreter binary (`sys`,
-///   `errno`, `itertools`, `time`) in Python 3, and `sys` and `errno` alone
-///   in Python 2 (see [`understand_python2`]), which no file in the folder
-///   the code runs in can stand in for, and it has no import, `require` or
-///   `eval` in JavaScript;
+/// - its calls are on a short list that only computes: `print`, `len`,
+///   `str`, `time.time`, `console.log`, `Math.max`, the methods of a string
+///   or a list. In Python `open` is allowed too; the reader judges it by its
+///   path and mode;
+/// - its imports are modules built into the interpreter binary, which no
+///   file in the folder the code runs in can stand in for. In Python 3 they
+///   are `sys`, `errno`, `itertools` and `time`. In Python 2 they are `sys`
+///   and `errno` alone (see [`understand_python2`]). In JavaScript it has no
+///   import, `require` or `eval`;
 /// - it names nothing that is not a name it set, a call on the list or a
 ///   module on the list that it imported, and sets none of those;
 /// - it reaches into nothing: no attribute that starts with an underscore,
@@ -422,12 +447,14 @@ pub(crate) fn understand_counted(
     counted(code, |budget| budget.understand(language, code))
 }
 
-/// Whether `code` that Python 2 runs is read whole: the same subset as
-/// [`understand`] for [`Language::Python`], but with only `sys` and `errno` to
-/// import. `time` and `itertools` are shared files of Python 2's `lib-dynload`,
-/// which the import path reaches after the folder the code runs in. `builtins`
-/// is no built-in module there (it is `__builtin__`). So a file of one of those
-/// names in the folder would run.
+/// Whether `code` that Python 2 runs is read whole.
+///
+/// It is the same subset as [`understand`] for [`Language::Python`], but with
+/// only `sys` and `errno` to import. In Python 2, `time` and `itertools`
+/// are shared files of its `lib-dynload`. The import path reaches them after
+/// the folder the code runs in. There `builtins` is no built-in module (it
+/// is `__builtin__`). So a file of one of those names in the folder would
+/// run.
 #[must_use]
 pub fn understand_python2(code: &str) -> Understanding {
     Budget::new(code.len()).understand_python2(code)

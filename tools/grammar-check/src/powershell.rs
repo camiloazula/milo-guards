@@ -22,7 +22,7 @@
 //! to load to resolve it; the report counts them.
 //!
 //! This half has not run anywhere yet: `pwsh` is off unless `--with pwsh` is
-//! given, and CI's job does not give it (`docs/design/shell.md`).
+//! given, and CI's job does not give it (`docs/design/shell/grammars.md`).
 
 use crate::base64;
 use crate::room::{Failure, Limits, Room, Start};
