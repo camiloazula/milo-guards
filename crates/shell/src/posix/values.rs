@@ -1,4 +1,4 @@
-//! The walk's side of [`crate::values`]: the values a line gives its
+//! The walk's side of [`crate::variable_values`]: the values a line gives its
 //! variables, read from the tree before the walk, and the places the walk
 //! finds that read a value again as code (arithmetic, `${!x}`, `${x@P}`, a
 //! subscript in a variable's name), or read quoted text as code where the
@@ -8,10 +8,10 @@
 use tree_sitter::Node;
 
 use super::{Walker, OPAQUE};
-use crate::posix::kinds;
-use crate::startup;
+use crate::posix::node_kinds;
+use crate::shell_startup;
 use crate::unit::{self, Arg};
-use crate::values::{self, Value};
+use crate::variable_values::{self, Value};
 
 mod arithmetic;
 mod expansions;
@@ -22,10 +22,10 @@ const ARITHMETIC_TESTS: [&str; 6] = ["-eq", "-ne", "-lt", "-le", "-gt", "-ge"];
 
 /// The kinds of node whose text runs, or names a value, only when it runs.
 const EXPANDING: [&str; 4] = [
-    kinds::SIMPLE_EXPANSION,
-    kinds::EXPANSION,
-    kinds::COMMAND_SUBSTITUTION,
-    kinds::PROCESS_SUBSTITUTION,
+    node_kinds::SIMPLE_EXPANSION,
+    node_kinds::EXPANSION,
+    node_kinds::COMMAND_SUBSTITUTION,
+    node_kinds::PROCESS_SUBSTITUTION,
 ];
 
 /// The special parameters whose value is always a number: the status, the
@@ -91,15 +91,15 @@ impl Walker<'_> {
     /// read is not worked out: every value counts.
     pub(super) fn note_value(&mut self, node: Node<'_>) {
         match node.kind() {
-            kinds::VARIABLE_ASSIGNMENT => self.note_assignment(node),
-            kinds::FOR_STATEMENT => self.note_loop(node),
-            kinds::DECLARATION_COMMAND => self.note_declaration(node),
-            kinds::COMMAND => self.note_command(node),
-            kinds::EXPANSION => {
+            node_kinds::VARIABLE_ASSIGNMENT => self.note_assignment(node),
+            node_kinds::FOR_STATEMENT => self.note_loop(node),
+            node_kinds::DECLARATION_COMMAND => self.note_declaration(node),
+            node_kinds::COMMAND => self.note_command(node),
+            node_kinds::EXPANSION => {
                 self.note_default(node);
                 self.note_alternative(node);
             }
-            kinds::FUNCTION_DEFINITION => {
+            node_kinds::FUNCTION_DEFINITION => {
                 if let Some(name) = node.child_by_field_name("name") {
                     let name = unit::text(&name, self.source).to_string();
                     self.functions.insert(name);
@@ -134,16 +134,16 @@ impl Walker<'_> {
     /// Whether `node` is an assignment before a command (`IFS=: cmd`), which
     /// the command alone sees, and not one the shell makes.
     fn is_prefix(node: Node<'_>) -> bool {
-        node.kind() == kinds::VARIABLE_ASSIGNMENT
+        node.kind() == node_kinds::VARIABLE_ASSIGNMENT
             && node
                 .parent()
-                .is_some_and(|parent| parent.kind() == kinds::COMMAND)
+                .is_some_and(|parent| parent.kind() == node_kinds::COMMAND)
     }
 
     /// The name an assignment sets, without a subscript: `a[i]=x` sets `a`.
     fn assigned_name(&self, name: Node<'_>) -> String {
         let name = match name.kind() {
-            kinds::SUBSCRIPT => name.child_by_field_name("name").unwrap_or(name),
+            node_kinds::SUBSCRIPT => name.child_by_field_name("name").unwrap_or(name),
             _ => name,
         };
         unit::text(&name, self.source).to_string()
@@ -160,7 +160,7 @@ impl Walker<'_> {
             .any(|child| !child.is_named() && unit::text(&child, self.source) == "+=");
         let found: Vec<Value> = match node.child_by_field_name("value") {
             None => vec![Value::Text(String::new())],
-            Some(array) if array.kind() == kinds::ARRAY => {
+            Some(array) if array.kind() == node_kinds::ARRAY => {
                 let mut cursor = array.walk();
                 array
                     .named_children(&mut cursor)
@@ -182,7 +182,7 @@ impl Walker<'_> {
             // when it runs, and written as the start of the next one (`y=…`):
             // kept as the rest of the chain at each, a chain at the length
             // limit copied the square of its length.
-            Some(inner) if inner.kind() == kinds::VARIABLE_ASSIGNMENT => {
+            Some(inner) if inner.kind() == node_kinds::VARIABLE_ASSIGNMENT => {
                 let next = inner
                     .child_by_field_name("name")
                     .map_or("", |name| unit::text(&name, self.source));
@@ -219,11 +219,11 @@ impl Walker<'_> {
         if !matches!(value, Value::Unknown(_))
             || !matches!(
                 node.kind(),
-                kinds::SIMPLE_EXPANSION
-                    | kinds::EXPANSION
-                    | kinds::STRING
-                    | kinds::CONCATENATION
-                    | kinds::WORD
+                node_kinds::SIMPLE_EXPANSION
+                    | node_kinds::EXPANSION
+                    | node_kinds::STRING
+                    | node_kinds::CONCATENATION
+                    | node_kinds::WORD
             )
         {
             return;
@@ -274,8 +274,8 @@ impl Walker<'_> {
             return Value::Text("0".to_string());
         }
         // `$'…'` is the text its escapes make, a newline or a tab among them.
-        if node.kind() == kinds::ANSI_C_STRING {
-            return crate::brace::ansi_text(written)
+        if node.kind() == node_kinds::ANSI_C_STRING {
+            return crate::brace_expansion::ansi_text(written)
                 .map_or_else(|| Value::Unknown(written.to_string()), Value::Text);
         }
         // Any other node is a value only known when it runs, whatever it
@@ -284,19 +284,19 @@ impl Walker<'_> {
         // chain at the length limit took seconds.
         if !matches!(
             node.kind(),
-            kinds::ARITHMETIC_EXPANSION
-                | kinds::RAW_STRING
-                | kinds::STRING
-                | kinds::CONCATENATION
-                | kinds::WORD
-                | kinds::NUMBER
+            node_kinds::ARITHMETIC_EXPANSION
+                | node_kinds::RAW_STRING
+                | node_kinds::STRING
+                | node_kinds::CONCATENATION
+                | node_kinds::WORD
+                | node_kinds::NUMBER
         ) {
             return Value::Unknown(written.to_string());
         }
         let mut expands = false;
         let mut stack = vec![node];
         while let Some(at) = stack.pop() {
-            if at.kind() == kinds::ARITHMETIC_EXPANSION || self.is_number(at) {
+            if at.kind() == node_kinds::ARITHMETIC_EXPANSION || self.is_number(at) {
                 continue;
             }
             expands |= EXPANDING.contains(&at.kind());
@@ -315,18 +315,18 @@ impl Walker<'_> {
         }
         // The grammar may read a word with such a backslash apart
         // (`a[\$\(rm\ x\)]`), so its text is not what the shell reads.
-        let escaped = matches!(node.kind(), kinds::WORD | kinds::CONCATENATION)
+        let escaped = matches!(node.kind(), node_kinds::WORD | node_kinds::CONCATENATION)
             && (written.contains("\\$") || written.contains("\\`"));
         if escaped {
             return Value::Unknown(written.to_string());
         }
         match node.kind() {
-            kinds::ARITHMETIC_EXPANSION => Value::Text("0".to_string()),
-            kinds::RAW_STRING
-            | kinds::STRING
-            | kinds::CONCATENATION
-            | kinds::WORD
-            | kinds::NUMBER => match self.arg(node) {
+            node_kinds::ARITHMETIC_EXPANSION => Value::Text("0".to_string()),
+            node_kinds::RAW_STRING
+            | node_kinds::STRING
+            | node_kinds::CONCATENATION
+            | node_kinds::WORD
+            | node_kinds::NUMBER => match self.arg(node) {
                 Arg::Known(text) => Value::Text(text),
                 Arg::Template { text, .. } => Value::Text(text.replace(OPAQUE, "0")),
                 Arg::Unknown(_) | Arg::Input | Arg::Null => Value::Unknown(written.to_string()),
@@ -342,8 +342,10 @@ impl Walker<'_> {
         let mut stack = vec![node];
         while let Some(at) = stack.pop() {
             if EXPANDING.contains(&at.kind()) {
-                if !matches!(at.kind(), kinds::SIMPLE_EXPANSION | kinds::EXPANSION)
-                    || !matches!(unit::text(&at, self.source), "$HOME" | "${HOME}")
+                if !matches!(
+                    at.kind(),
+                    node_kinds::SIMPLE_EXPANSION | node_kinds::EXPANSION
+                ) || !matches!(unit::text(&at, self.source), "$HOME" | "${HOME}")
                 {
                     return false;
                 }
@@ -361,13 +363,16 @@ impl Walker<'_> {
     /// nowhere but in a read of it.
     fn is_number(&self, node: Node<'_>) -> bool {
         let node = match node.kind() {
-            kinds::STRING if node.named_child_count() == 1 => match node.named_child(0) {
+            node_kinds::STRING if node.named_child_count() == 1 => match node.named_child(0) {
                 Some(inner) => inner,
                 None => return false,
             },
             _ => node,
         };
-        if !matches!(node.kind(), kinds::SIMPLE_EXPANSION | kinds::EXPANSION) {
+        if !matches!(
+            node.kind(),
+            node_kinds::SIMPLE_EXPANSION | node_kinds::EXPANSION
+        ) {
             return false;
         }
         let text = unit::text(&node, self.source);
@@ -420,11 +425,11 @@ impl Walker<'_> {
             self.record(node, &name, Value::Unknown(written));
         }
         for word in words {
-            let value = if word.kind() == kinds::BRACE_EXPRESSION {
+            let value = if word.kind() == node_kinds::BRACE_EXPRESSION {
                 let mut cursor = word.walk();
                 let numbers = word
                     .named_children(&mut cursor)
-                    .all(|part| part.kind() == kinds::NUMBER);
+                    .all(|part| part.kind() == node_kinds::NUMBER);
                 if numbers {
                     Value::Text("0".to_string())
                 } else {
@@ -433,7 +438,8 @@ impl Walker<'_> {
             } else {
                 match self.value(word) {
                     Value::Text(text)
-                        if word.kind() != kinds::RAW_STRING && text.contains(['*', '?', '[']) =>
+                        if word.kind() != node_kinds::RAW_STRING
+                            && text.contains(['*', '?', '[']) =>
                     {
                         Value::Unknown(text)
                     }
@@ -460,7 +466,7 @@ impl Walker<'_> {
         );
         for child in children {
             match child.kind() {
-                kinds::VARIABLE_ASSIGNMENT | kinds::VARIABLE_NAME => {
+                node_kinds::VARIABLE_ASSIGNMENT | node_kinds::VARIABLE_NAME => {
                     let name = child.child_by_field_name("name").unwrap_or(child);
                     let name = self.assigned_name(name);
                     self.attribute(&name, attributes);
@@ -495,7 +501,7 @@ impl Walker<'_> {
                 self.attribute(&name, attributes);
             }
         }
-        let Some((name, value)) = startup::word(arg) else {
+        let Some((name, value)) = shell_startup::word(arg) else {
             return;
         };
         let name = name.split('[').next().unwrap_or_default().to_string();
@@ -638,12 +644,12 @@ impl Walker<'_> {
     }
 
     /// The positional parameters `words` give, from `$1` on, each also under
-    /// [`values::POSITIONAL`] for `$@` and `$*`.
+    /// [`variable_values::POSITIONAL`] for `$@` and `$*`.
     fn positional(&mut self, node: Node<'_>, words: &[Node<'_>]) {
         for (at, word) in words.iter().enumerate() {
             let value = self.value(*word);
             self.record(node, &(at + 1).to_string(), value.clone());
-            self.record(node, values::POSITIONAL, value);
+            self.record(node, variable_values::POSITIONAL, value);
         }
     }
 
@@ -657,13 +663,13 @@ impl Walker<'_> {
         let mut at = node;
         loop {
             let site = unit::text(&at, self.source);
-            if values::defaulted(site).is_none_or(|form| !form.word) {
+            if variable_values::defaulted(site).is_none_or(|form| !form.word) {
                 return;
             }
             let Some(word) = at.named_child(1) else {
                 return;
             };
-            if word.kind() == kinds::EXPANSION {
+            if word.kind() == node_kinds::EXPANSION {
                 at = word;
                 continue;
             }

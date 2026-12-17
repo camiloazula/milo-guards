@@ -3,11 +3,11 @@
 use tree_sitter::Node;
 
 use super::{DECLARERS, SETTERS};
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::posix::Walker;
 use crate::unit::Arg;
-use crate::values::Value;
-use crate::{unit, values, Rule};
+use crate::variable_values::Value;
+use crate::{unit, variable_values, Rule};
 
 impl Walker<'_> {
     /// Before the walk reads `node`: the places it reads a value again as
@@ -18,14 +18,14 @@ impl Walker<'_> {
     pub(crate) fn reads_again(&mut self, node: Node<'_>) -> bool {
         self.set_here(node);
         match node.kind() {
-            kinds::VARIABLE_ASSIGNMENT => self.array_keys(node),
-            kinds::COMMAND => {
+            node_kinds::VARIABLE_ASSIGNMENT => self.array_keys(node),
+            node_kinds::COMMAND => {
                 // The assignments in front of a command are not walked as
                 // nodes of their own.
                 let mut cursor = node.walk();
                 let prefixes: Vec<Node<'_>> = node
                     .named_children(&mut cursor)
-                    .filter(|child| child.kind() == kinds::VARIABLE_ASSIGNMENT)
+                    .filter(|child| child.kind() == node_kinds::VARIABLE_ASSIGNMENT)
                     .collect();
                 for prefix in prefixes {
                     self.set_here(prefix);
@@ -33,12 +33,15 @@ impl Walker<'_> {
                 }
                 self.command_reads(node);
             }
-            kinds::DECLARATION_COMMAND => {
+            node_kinds::DECLARATION_COMMAND => {
                 let mut cursor = node.walk();
                 let words: Vec<Node<'_>> = node
                     .named_children(&mut cursor)
                     .filter(|child| {
-                        !matches!(child.kind(), kinds::VARIABLE_ASSIGNMENT | kinds::WORD)
+                        !matches!(
+                            child.kind(),
+                            node_kinds::VARIABLE_ASSIGNMENT | node_kinds::WORD
+                        )
                     })
                     .collect();
                 for word in words {
@@ -49,17 +52,19 @@ impl Walker<'_> {
                     }
                 }
             }
-            kinds::EXPANSION => self.expansion(node),
-            kinds::ARITHMETIC_EXPANSION => self.arithmetic(node),
-            kinds::COMPOUND_STATEMENT if self.is_arithmetic_command(node) => self.arithmetic(node),
-            kinds::SUBSCRIPT => self.subscript(node),
-            kinds::C_STYLE_FOR_STATEMENT => self.arithmetic_for(node),
-            kinds::TEST_COMMAND => {
+            node_kinds::EXPANSION => self.expansion(node),
+            node_kinds::ARITHMETIC_EXPANSION => self.arithmetic(node),
+            node_kinds::COMPOUND_STATEMENT if self.is_arithmetic_command(node) => {
+                self.arithmetic(node);
+            }
+            node_kinds::SUBSCRIPT => self.subscript(node),
+            node_kinds::C_STYLE_FOR_STATEMENT => self.arithmetic_for(node),
+            node_kinds::TEST_COMMAND => {
                 self.arithmetic_tests(node);
                 self.tested_names(node);
             }
-            kinds::UNSET_COMMAND => self.unset_names(node),
-            kinds::COMMAND_SUBSTITUTION => {
+            node_kinds::UNSET_COMMAND => self.unset_names(node),
+            node_kinds::COMMAND_SUBSTITUTION => {
                 self.misread_arithmetic(node);
                 return self.escaped_backticks(node);
             }
@@ -78,7 +83,7 @@ impl Walker<'_> {
         for (name, value) in sets {
             if self.split.variables.values.is_integer(&name) {
                 match &value {
-                    Value::Text(text) => values::expression(self.split, text, self.depth),
+                    Value::Text(text) => variable_values::expression(self.split, text, self.depth),
                     Value::Unknown(written) => self.split.problem(
                         Rule::Unknown,
                         "may run code in a value only known when it runs",
@@ -87,7 +92,7 @@ impl Walker<'_> {
                 }
             }
             if self.split.variables.values.is_reference(&name) {
-                values::referenced(self.split, &value, self.depth);
+                variable_values::referenced(self.split, &value, self.depth);
             }
         }
     }
@@ -101,7 +106,7 @@ impl Walker<'_> {
         ) else {
             return;
         };
-        if array.kind() != kinds::ARRAY
+        if array.kind() != node_kinds::ARRAY
             || self
                 .split
                 .variables
@@ -134,11 +139,16 @@ impl Walker<'_> {
         if text.contains(['$', '`', '\'', '"', '\\']) {
             if text.contains("$(") || text.contains('`') {
                 self.split
-                    .problem(Rule::Unknown, values::OUTPUT, Some(site));
+                    .problem(Rule::Unknown, variable_values::OUTPUT, Some(site));
             }
-            values::arithmetic(self.split, &values::names(text), site, self.depth);
+            variable_values::arithmetic(
+                self.split,
+                &variable_values::names(text),
+                site,
+                self.depth,
+            );
         } else {
-            values::expression(self.split, text, self.depth);
+            variable_values::expression(self.split, text, self.depth);
         }
     }
 
@@ -160,7 +170,7 @@ impl Walker<'_> {
             return;
         }
         if known {
-            values::expression(self.split, index, self.depth);
+            variable_values::expression(self.split, index, self.depth);
         } else {
             self.written_expression(index, site);
         }
@@ -177,7 +187,7 @@ impl Walker<'_> {
         if program == "let" {
             for word in args {
                 match self.arg(word) {
-                    Arg::Known(text) => values::expression(self.split, &text, self.depth),
+                    Arg::Known(text) => variable_values::expression(self.split, &text, self.depth),
                     _ => self.arithmetic(word),
                 }
             }
@@ -210,13 +220,13 @@ impl Walker<'_> {
     pub(super) fn tested_names(&mut self, test: Node<'_>) {
         let mut names = Vec::new();
         unit::for_each_node(test, |node| {
-            if node.kind() != kinds::UNARY_EXPRESSION {
+            if node.kind() != node_kinds::UNARY_EXPRESSION {
                 return;
             }
             let mut cursor = node.walk();
             let mut children = node.named_children(&mut cursor);
             let tests_set = children.next().is_some_and(|operator| {
-                operator.kind() == kinds::TEST_OPERATOR
+                operator.kind() == node_kinds::TEST_OPERATOR
                     && unit::text(&operator, self.source) == "-v"
             });
             if tests_set {

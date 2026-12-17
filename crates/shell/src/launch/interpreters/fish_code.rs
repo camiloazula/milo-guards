@@ -2,7 +2,7 @@
 //! may hold them.
 
 use super::{generic_script, Launch};
-use crate::fish::{self, Spelling};
+use crate::fish_words::{self, Spelling};
 use crate::located::Source;
 use crate::unit::Arg;
 use crate::Shell;
@@ -171,7 +171,7 @@ pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     let codes: Vec<(Arg, Source)> = codes
         .into_iter()
         .map(|(code, source)| match &code {
-            Arg::Known(text) => match fish::to_posix(text) {
+            Arg::Known(text) => match fish_words::to_posix(text) {
                 Spelling::Same => (code, source),
                 Spelling::Other(spelled) => (Arg::Known(spelled), Source::NONE),
                 Spelling::Unsure => {

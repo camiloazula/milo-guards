@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use super::Arg;
-use crate::inline;
+use crate::inline_code;
 
 /// Whether terraform reads the variable `name` as arguments of its command:
 /// `TF_CLI_ARGS`, and `TF_CLI_ARGS_<command>` for one command.
@@ -68,7 +68,7 @@ pub(crate) struct VariablesMark {
     pub(super) overflow: (bool, bool),
     pub(super) node_options: usize,
     pub(super) python_path: usize,
-    pub(super) zip: crate::zipopt::ZipEnv,
+    pub(super) zip: crate::zip_env_options::ZipEnv,
 }
 
 /// What a script that runs in this shell set (see [`Split::carry_since`]).
@@ -81,7 +81,7 @@ pub(super) struct Carried {
     pub(super) overflow: (bool, bool),
     pub(super) node_options: Vec<Arg>,
     pub(super) python_path: Vec<Arg>,
-    pub(super) zip: Option<crate::zipopt::ZipEnv>,
+    pub(super) zip: Option<crate::zip_env_options::ZipEnv>,
 }
 
 impl Carried {
@@ -901,7 +901,7 @@ pub(crate) fn argument_variable(name: &str) -> Option<String> {
 /// Everything a line was split into.
 /// The values `NODE_OPTIONS` is given for the program being added, in the
 /// order the line gives them, with where the first that loads a module is
-/// (see [`inline::preloads`]) as each was added: asked for every program the
+/// (see [`inline_code::preloads`]) as each was added: asked for every program the
 /// line starts, that is a lookup, not a read of every value.
 #[derive(Debug, Default)]
 pub(crate) struct NodeOptions {
@@ -928,7 +928,7 @@ impl NodeOptions {
             .last()
             .copied()
             .flatten()
-            .or_else(|| inline::preloads(&value).then_some(self.values.len()));
+            .or_else(|| inline_code::preloads(&value).then_some(self.values.len()));
         self.values.push(value);
         self.preloads.push(first);
     }

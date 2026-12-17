@@ -7,10 +7,10 @@ use milo_guards_shell::{judge, Rule, Shell};
 
 #[test]
 fn the_most_ands_and_pipes_in_cmd_that_read_is_the_limit() {
-    // `MAX_CMD_SEPARATORS` in `tangled.rs`: cmd's grammar nests a chain a
+    // `MAX_CMD_SEPARATORS` in `pre_parse_limits.rs`: cmd's grammar nests a chain a
     // level for each `&` or `|` and takes time that grows with the square of
     // them, so each is counted before parsing (`&&` and `||` once, which
-    // `tangled.rs` tests). Escaped, where they separate nothing, the count
+    // `pre_parse_limits.rs` tests). Escaped, where they separate nothing, the count
     // alone is measured; in a string they are text and not counted.
     let why = "too many commands";
     for separator in ["& ", "| "] {
@@ -51,7 +51,7 @@ fn the_most_ands_and_pipes_in_cmd_that_read_is_the_limit() {
 
 #[test]
 fn the_most_pipes_in_a_posix_line_that_read_is_the_limit() {
-    // `MAX_PIPES` in `tangled.rs`: the bash grammar takes time that grows
+    // `MAX_PIPES` in `pre_parse_limits.rs`: the bash grammar takes time that grows
     // with the square of a pipeline's stages when it ends in an error, so
     // each `|` is counted before parsing. Escaped, where it pipes nothing,
     // the count alone is measured, and a real pipeline has the same edge.
@@ -65,7 +65,7 @@ fn the_most_pipes_in_a_posix_line_that_read_is_the_limit() {
     });
     assert_eq!(found, 400);
     // A `|` in a string or a here-document that is a literal is text: none
-    // is counted (and `||`, a list, is not a pipe: `tangled.rs` tests it).
+    // is counted (and `||`, a list, is not a pipe: `pre_parse_limits.rs` tests it).
     for line in [
         format!("echo \"{}\"", "| a ".repeat(2_000)),
         format!("echo '{}'", "| a ".repeat(2_000)),
@@ -111,7 +111,7 @@ fn the_most_pipes_in_a_posix_line_that_read_is_the_limit() {
 
 #[test]
 fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
-    // `MAX_LINE_PIPES` in `tangled.rs`: the pipes of every pipeline of the
+    // `MAX_LINE_PIPES` in `pre_parse_limits.rs`: the pipes of every pipeline of the
     // line and of the scripts it runs add up to 4,096 at most, each pipeline
     // short (`MAX_PIPES` is the limit of one). A pipeline ended by `;`, `&`
     // and a line break counts on. A `|` that a backslash escapes is a word
@@ -193,7 +193,7 @@ fn the_most_pipes_a_posix_line_holds_in_all_is_the_limit() {
 #[test]
 fn literal_text_is_not_counted_before_parsing() {
     // Text the shell reads as a literal holds no command, so the counts
-    // before parsing skip it (`tangled.rs`): a single-quoted string, and the
+    // before parsing skip it (`pre_parse_limits.rs`): a single-quoted string, and the
     // body of a here-document whose delimiter is quoted, or a plain name with
     // nothing in the body that runs. These lines are safe.
     let macro_lines = |line: &str| {

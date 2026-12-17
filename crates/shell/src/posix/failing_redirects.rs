@@ -4,9 +4,9 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use super::cuts::{is_descriptor, lost_in};
+use super::grammar_cuts::{is_descriptor, lost_in};
 use super::Walker;
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::unit::Arg;
 use crate::{unit, Rule};
 
@@ -26,11 +26,13 @@ impl Walker<'_> {
         let mut redirects: Vec<Node<'_>> = node
             .children_by_field_name("redirect", &mut cursor)
             .collect();
-        if node.kind() == kinds::COMMAND {
+        if node.kind() == node_kinds::COMMAND {
             redirects.extend(node.named_children(&mut cursor).filter(|child| {
                 matches!(
                     child.kind(),
-                    kinds::FILE_REDIRECT | kinds::HEREDOC_REDIRECT | kinds::HERESTRING_REDIRECT
+                    node_kinds::FILE_REDIRECT
+                        | node_kinds::HEREDOC_REDIRECT
+                        | node_kinds::HERESTRING_REDIRECT
                 )
             }));
         }
@@ -61,7 +63,7 @@ impl Walker<'_> {
         if !numbered {
             return true;
         }
-        if redirect.kind() != kinds::FILE_REDIRECT {
+        if redirect.kind() != node_kinds::FILE_REDIRECT {
             return false;
         }
         let mut cursor = redirect.walk();
@@ -141,13 +143,16 @@ impl Walker<'_> {
     /// function of that name is defined to stand in for it, and no alias,
     /// `enable` or `disable` may have changed what the name stands for.
     pub(super) fn always_taken(&self, node: Node<'_>) -> bool {
-        if node.kind() != kinds::IF_STATEMENT {
+        if node.kind() != node_kinds::IF_STATEMENT {
             return false;
         }
         let mut cursor = node.walk();
-        let other = node
-            .named_children(&mut cursor)
-            .any(|child| matches!(child.kind(), kinds::ELIF_CLAUSE | kinds::ELSE_CLAUSE));
+        let other = node.named_children(&mut cursor).any(|child| {
+            matches!(
+                child.kind(),
+                node_kinds::ELIF_CLAUSE | node_kinds::ELSE_CLAUSE
+            )
+        });
         let mut conditions = node
             .children_by_field_name("condition", &mut cursor)
             .filter(Node::is_named);
@@ -156,7 +161,7 @@ impl Walker<'_> {
         };
         let name = unit::text(&condition, self.source).trim();
         !other
-            && condition.kind() == kinds::COMMAND
+            && condition.kind() == node_kinds::COMMAND
             && matches!(name, "true" | ":")
             && !self.split.defines_function(name)
             && !self.split.renames_builtins()
@@ -168,7 +173,7 @@ impl Walker<'_> {
     /// right against the redirect after the command (`0` in `exec 0<.env`):
     /// its descriptor, which the grammar reads apart.
     pub(super) fn descriptor_of_redirect(&self, command: Node<'_>, last: Node<'_>) -> bool {
-        if last.kind() != kinds::NUMBER
+        if last.kind() != node_kinds::NUMBER
             || last.end_byte() != command.end_byte()
             || !is_descriptor(unit::text(&last, self.source))
         {
@@ -176,7 +181,7 @@ impl Walker<'_> {
         }
         let Some(statement) = command
             .parent()
-            .filter(|parent| parent.kind() == kinds::REDIRECTED_STATEMENT)
+            .filter(|parent| parent.kind() == node_kinds::REDIRECTED_STATEMENT)
         else {
             return false;
         };
@@ -185,7 +190,7 @@ impl Walker<'_> {
             .children_by_field_name("redirect", &mut cursor)
             .next()
             .is_some_and(|redirect| {
-                redirect.kind() == kinds::FILE_REDIRECT
+                redirect.kind() == node_kinds::FILE_REDIRECT
                     && redirect.start_byte() == last.end_byte()
                     && redirect.child_by_field_name("descriptor").is_none()
             });
@@ -197,7 +202,7 @@ impl Walker<'_> {
     /// (`0` in `bash 0<<< "cmd"`, `bash 0<<< "cmd" -s`): each is that
     /// redirect's descriptor, not an argument.
     pub(super) fn drop_descriptors(&self, command: Node<'_>, nodes: &mut Vec<Node<'_>>) {
-        if !nodes.iter().any(|arg| arg.kind() == kinds::NUMBER) {
+        if !nodes.iter().any(|arg| arg.kind() == node_kinds::NUMBER) {
             return;
         }
         let mut cursor = command.walk();
@@ -206,14 +211,16 @@ impl Walker<'_> {
             .filter(|redirect| {
                 matches!(
                     redirect.kind(),
-                    kinds::FILE_REDIRECT | kinds::HERESTRING_REDIRECT | kinds::HEREDOC_REDIRECT
+                    node_kinds::FILE_REDIRECT
+                        | node_kinds::HERESTRING_REDIRECT
+                        | node_kinds::HEREDOC_REDIRECT
                 ) && redirect.child_by_field_name("descriptor").is_none()
             })
             .map(|redirect| redirect.start_byte())
             .collect();
         starts.sort_unstable();
         nodes.retain(|arg| {
-            arg.kind() != kinds::NUMBER
+            arg.kind() != node_kinds::NUMBER
                 || !is_descriptor(unit::text(arg, self.source))
                 || starts.binary_search(&arg.end_byte()).is_err()
         });
@@ -223,7 +230,7 @@ impl Walker<'_> {
     /// folder the shell is in.
     pub(super) fn opens_by_folder(&self, redirect: Node<'_>) -> bool {
         let mut cursor = redirect.walk();
-        let nodes: Vec<Node<'_>> = if redirect.kind() == kinds::HEREDOC_REDIRECT {
+        let nodes: Vec<Node<'_>> = if redirect.kind() == node_kinds::HEREDOC_REDIRECT {
             redirect.named_children(&mut cursor).collect()
         } else {
             vec![redirect]

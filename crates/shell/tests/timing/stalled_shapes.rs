@@ -605,7 +605,7 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     // Each took from half a second to over a minute in a release build: the
     // grammar went back over the rest of the line at every token (stopped
     // by the budget of what its lexer reads, `MAX_LEXED` in `unit/limits.rs`), a
-    // pipeline ending in an error (counted, `MAX_PIPES` in `tangled.rs`,
+    // pipeline ending in an error (counted, `MAX_PIPES` in `pre_parse_limits.rs`,
     // also behind a shift in arithmetic and through compound commands),
     // the readings of `Copy-Item` and `Move-Item` taken pair by pair (now
     // once for each spelling), each path of `New-Item` joined with each item
@@ -613,12 +613,12 @@ fn shapes_that_stalled_a_grammar_or_a_rule_are_read_in_linear_time() {
     // for every path (`MAX_DIR_LEN` in `unit/limits.rs`, which folds a round trip
     // down and back up), PowerShell's children asked one by one for the
     // next, and a long word read back to its start at each `(` (`qualifier` in
-    // `posix/join.rs`). Brackets left open, where the grammar recovers from an
+    // `posix/line_continuations.rs`). Brackets left open, where the grammar recovers from an
     // error at each (PowerShell's lexer also reads on to the next `}` at
     // each `${`), took a tenth of a second to a second at the length limit,
     // and 3.4 s on a slow machine for `${` repeated, inside the budget of
     // what a lexer reads: they are counted before parsing (`Openers` in
-    // `tangled.rs`). A chain of PowerShell assignments (`$a = $a = … gc
+    // `pre_parse_limits.rs`). A chain of PowerShell assignments (`$a = $a = … gc
     // .env`), whose value was read again for its variables at each level,
     // took over two seconds in a debug build: each level now reads only its
     // own nodes (`variables` in `powershell.rs`). A path is judged again from

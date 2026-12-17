@@ -2,7 +2,7 @@
 //! files of the project.
 
 use super::{fetched, is_ruby, ruby_script, Launch};
-use crate::inline;
+use crate::inline_code;
 use crate::unit::{Arg, Reads};
 
 /// The `rails` or `rake` that `key` and `args` start, with the arguments it is
@@ -345,10 +345,10 @@ pub(crate) fn rake(args: &[Arg]) -> Launch {
         return Launch::Itself;
     }
     Launch::Inline(
-        inline::Language::Ruby,
-        inline::Code {
+        inline_code::Language::Ruby,
+        inline_code::Code {
             pieces: read.pieces,
-            ..inline::Code::default()
+            ..inline_code::Code::default()
         },
     )
 }

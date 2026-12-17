@@ -128,7 +128,7 @@ fn a_pipeline_of_escaped_operators_ending_in_an_error_is_read_in_linear_time() {
     // it starts with a backslash) or in plain words: the grammar's recovery
     // took memory and time with the square of the stages (4 GB and 4 s at
     // the length limit). The pipes are counted before the parse
-    // (`MAX_PIPES` in `tangled.rs`, an escaped `|` and `;` and `&` included),
+    // (`MAX_PIPES` in `pre_parse_limits.rs`, an escaped `|` and `;` and `&` included),
     // so the line is stopped at once; the memory is held in
     // `tests/memory.rs`, and the answer beside the rules, in
     // `here_documents.rs`.

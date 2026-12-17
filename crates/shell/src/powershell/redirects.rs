@@ -7,7 +7,7 @@ use tree_sitter::Node;
 
 use super::words::unescape;
 use super::{is_script_block, Walker};
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, OpensFrom};
 use crate::{Rule, Shell};
 
@@ -143,24 +143,29 @@ impl Walker<'_> {
         // A parameter after a `1>` (`1> --hard`) may or may not be the file
         // it writes: the guard keeps it an argument and cannot place the
         // redirect.
-        if state.pending && kind == kinds::COMMAND_PARAMETER {
+        if state.pending && kind == node_kinds::COMMAND_PARAMETER {
             state.pending = false;
             self.unclear_redirect(child);
         }
         // The file a `1>` is followed by.
-        let target = state.pending && !matches!(kind, kinds::COMMAND_ARGUMENT_SEP | kinds::COMMENT);
+        let target = state.pending
+            && !matches!(kind, node_kinds::COMMAND_ARGUMENT_SEP | node_kinds::COMMENT);
         let bare = match kind {
-            kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER if !target => bare_redirect(text),
+            node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER if !target => {
+                bare_redirect(text)
+            }
             // A name or a list that holds a `>` (`echo>f`, `x>a,b`).
             // Also after `&` or `.`, where the name is wrapped in a
             // `command_name_expr`.
-            kinds::COMMAND_NAME | kinds::COMMAND_NAME_EXPR if !target && text.contains('>') => {
+            node_kinds::COMMAND_NAME | node_kinds::COMMAND_NAME_EXPR
+                if !target && text.contains('>') =>
+            {
                 Bare::Unclear
             }
-            kinds::ARRAY_LITERAL_EXPRESSION if !target => {
+            node_kinds::ARRAY_LITERAL_EXPRESSION if !target => {
                 let mut arrow = false;
                 unit::for_each_node(child, |inner| {
-                    arrow |= inner.kind() == kinds::GENERIC_TOKEN
+                    arrow |= inner.kind() == node_kinds::GENERIC_TOKEN
                         && unit::text(&inner, self.source).contains('>');
                 });
                 if arrow {
@@ -174,7 +179,7 @@ impl Walker<'_> {
         if bare == Bare::Unclear {
             self.unclear_redirect(child);
         }
-        if kind != kinds::REDIRECTION && !target && !matches!(bare, Bare::Redirect { .. }) {
+        if kind != node_kinds::REDIRECTION && !target && !matches!(bare, Bare::Redirect { .. }) {
             // A job's block is read once the rest of the command is.
             if let Some(blocks) = state.job.as_mut().filter(|_| is_script_block(child)) {
                 blocks.push(child.id());
@@ -252,12 +257,12 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         let writes = children.iter().any(|child| {
-            child.kind() == kinds::FILE_REDIRECTION_OPERATOR
+            child.kind() == node_kinds::FILE_REDIRECTION_OPERATOR
                 && unit::text(child, self.source) != "<"
         });
         let Some(file) = children
             .iter()
-            .find(|child| child.kind() == kinds::REDIRECTED_FILE_NAME)
+            .find(|child| child.kind() == node_kinds::REDIRECTED_FILE_NAME)
         else {
             return;
         };
@@ -267,14 +272,14 @@ impl Walker<'_> {
         let mut cursor = file.walk();
         let target = file
             .named_children(&mut cursor)
-            .find(|child| child.kind() != kinds::COMMAND_ARGUMENT_SEP)
+            .find(|child| child.kind() != node_kinds::COMMAND_ARGUMENT_SEP)
             .map_or_else(
                 || Arg::Unknown(unit::text(file, self.source).to_string()),
                 |value| self.expr(value),
             );
         let range = file
             .named_children(&mut file.walk())
-            .find(|child| child.kind() != kinds::COMMAND_ARGUMENT_SEP)
+            .find(|child| child.kind() != node_kinds::COMMAND_ARGUMENT_SEP)
             .map_or_else(|| file.byte_range(), |value| value.byte_range());
         let file = self.spot(range, &target, true);
         self.split.write_at(Shell::PowerShell, target, file);

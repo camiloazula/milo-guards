@@ -342,7 +342,7 @@ fn find_name_tests_over_protected_files_are_read_in_linear_time() {
 fn lines_of_many_short_pipelines_stay_within_a_quarter_of_a_second() {
     let _serial = serial();
     // Lines of pipelines that each stay under the count of one pipeline
-    // (`MAX_PIPES` in `tangled.rs`) and add up to more than a line is read
+    // (`MAX_PIPES` in `pre_parse_limits.rs`) and add up to more than a line is read
     // for (`MAX_LINE_PIPES`) took just over a quarter of a second at the
     // length limit (0.29 and 0.27 s: the grammar takes about twice as long
     // over a stage as over a command), and so did the same in a script the

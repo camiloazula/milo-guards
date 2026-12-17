@@ -21,7 +21,7 @@ use tree_sitter::Node;
 
 use super::session::{session_drive, Session};
 use super::{blocks, canonical, is_cmdlet, variables, Param, Params, Walker};
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 use crate::unit::{self, Arg};
 use crate::Rule;
 
@@ -91,10 +91,10 @@ impl<'t> Found<'t> {
             commands: Vec::new(),
         };
         unit::for_each_node(root, |node| match node.kind() {
-            kinds::ASSIGNMENT_EXPRESSION => found.assignments.push(node),
-            kinds::VARIABLE => found.uses.push(node),
-            kinds::COMMAND => found.commands.push(node),
-            kinds::INVOKATION_EXPRESSION => found.calls.push(node),
+            node_kinds::ASSIGNMENT_EXPRESSION => found.assignments.push(node),
+            node_kinds::VARIABLE => found.uses.push(node),
+            node_kinds::COMMAND => found.commands.push(node),
+            node_kinds::INVOKATION_EXPRESSION => found.calls.push(node),
             _ => {}
         });
         found
@@ -192,10 +192,12 @@ fn printed(node: Node<'_>) -> bool {
     let mut node = node;
     while let Some(parent) = node.parent() {
         match parent.kind() {
-            kinds::PIPELINE | kinds::PIPELINE_CHAIN if parent.named_child_count() == 1 => {
+            node_kinds::PIPELINE | node_kinds::PIPELINE_CHAIN
+                if parent.named_child_count() == 1 =>
+            {
                 node = parent;
             }
-            kinds::STATEMENT_LIST => {
+            node_kinds::STATEMENT_LIST => {
                 return parent.parent().is_some_and(|top| top.parent().is_none())
             }
             _ => return false,
@@ -209,11 +211,11 @@ fn printed(node: Node<'_>) -> bool {
 fn chain(kind: &str) -> bool {
     matches!(
         kind,
-        kinds::LEFT_ASSIGNMENT_EXPRESSION
-            | kinds::MEMBER_ACCESS
-            | kinds::ELEMENT_ACCESS
-            | kinds::INVOKATION_EXPRESSION
-            | kinds::PARENTHESIZED_EXPRESSION
+        node_kinds::LEFT_ASSIGNMENT_EXPRESSION
+            | node_kinds::MEMBER_ACCESS
+            | node_kinds::ELEMENT_ACCESS
+            | node_kinds::INVOKATION_EXPRESSION
+            | node_kinds::PARENTHESIZED_EXPRESSION
     ) || blocks::WRAPPERS.contains(&kind)
 }
 
@@ -312,7 +314,7 @@ impl Walker<'_> {
         }
         // `$PSDefaultParameterValues = @{ 'Remove-Item:Path' = '~' }`
         let literal = blocks::unwrap(value);
-        if literal.kind() != kinds::HASH_LITERAL_EXPRESSION {
+        if literal.kind() != node_kinds::HASH_LITERAL_EXPRESSION {
             sets.unread = true;
             return;
         }
@@ -326,9 +328,9 @@ impl Walker<'_> {
             let key = parts.first().and_then(|key| key.named_child(0));
             let value = parts
                 .last()
-                .filter(|value| value.kind() != kinds::KEY_EXPRESSION);
+                .filter(|value| value.kind() != node_kinds::KEY_EXPRESSION);
             match (entry.kind(), value) {
-                (kinds::HASH_ENTRY, Some(value)) => sets.pairs.push(Pair {
+                (node_kinds::HASH_ENTRY, Some(value)) => sets.pairs.push(Pair {
                     key,
                     value: *value,
                     plain: true,
@@ -353,7 +355,7 @@ impl Walker<'_> {
         }
         let method = children
             .iter()
-            .find(|child| child.kind() == kinds::MEMBER_NAME)
+            .find(|child| child.kind() == node_kinds::MEMBER_NAME)
             .and_then(|member| blocks::called(*member, self.source));
         match method.as_deref() {
             // A method only known when it runs may add one.
@@ -362,7 +364,7 @@ impl Walker<'_> {
             Some("add" | "set_item") => {
                 let values = children
                     .iter()
-                    .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+                    .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
                     .and_then(|list| list.named_child(0));
                 let Some(values) = values else {
                     return;
@@ -433,7 +435,7 @@ impl Walker<'_> {
     fn names_table_in(&self, children: &[Node<'_>]) -> bool {
         let Some(list) = children
             .iter()
-            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+            .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
             .and_then(|list| list.named_child(0))
         else {
             return false;
@@ -477,10 +479,10 @@ impl Walker<'_> {
                 let found = elements.named_children(&mut cursor).any(|element| {
                     let word = matches!(
                         element.kind(),
-                        kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER
+                        node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER
                     );
                     if !word
-                        && (element.kind() == kinds::COMMAND_ARGUMENT_SEP
+                        && (element.kind() == node_kinds::COMMAND_ARGUMENT_SEP
                             || blocks::written(element))
                     {
                         return false;
@@ -564,14 +566,14 @@ impl Walker<'_> {
     /// known when it runs.
     pub(super) fn environment_value(&self, node: Node<'_>) -> Arg {
         let mut value = node;
-        while value.kind() != kinds::STRING_LITERAL && value.named_child_count() == 1 {
+        while value.kind() != node_kinds::STRING_LITERAL && value.named_child_count() == 1 {
             match value.named_child(0) {
                 Some(only) => value = only,
                 None => break,
             }
         }
         match self.expr(value) {
-            known @ Arg::Known(_) if value.kind() == kinds::STRING_LITERAL => known,
+            known @ Arg::Known(_) if value.kind() == node_kinds::STRING_LITERAL => known,
             Arg::Null => Arg::Null,
             _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
         }

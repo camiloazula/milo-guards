@@ -1,7 +1,7 @@
 //! Where the line is: the folder the `cd`s read so far moved it to, and the
 //! others it may be in.
 
-use crate::unit::locations::Dir;
+use crate::unit::cd_target::Dir;
 use crate::unit::split::{Place, Pwd};
 use crate::Shell;
 

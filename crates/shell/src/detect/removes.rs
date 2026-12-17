@@ -4,8 +4,8 @@
 use milo_guards_core::reasons::DELETE_INSIDE;
 
 use super::{beyond_workspace, Checker};
+use crate::finding_message::Message;
 use crate::path::{Access, Place};
-use crate::said::Said;
 use crate::unit::{Arg, Scope, Unit};
 use crate::{path, Rule};
 
@@ -152,9 +152,9 @@ impl Checker<'_> {
                     place => {
                         let reason = format!("{verb} {}", place.words());
                         let said = if beyond_workspace(place) {
-                            Said::instead(reason, DELETE_INSIDE)
+                            Message::instead(reason, DELETE_INSIDE)
                         } else {
-                            Said::from(reason)
+                            Message::from(reason)
                         };
                         self.add(Rule::Delete, said, Some(&arg));
                     }

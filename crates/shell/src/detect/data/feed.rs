@@ -2,12 +2,12 @@
 //! onto it, the functions that call it.
 
 use super::clients::Language;
-use super::options::read_text;
-use super::reader::{Program, Reading};
-use super::said::{
+use super::echoed_text::{
     echo_said, output_said, printf_said, together, unique, MAX_PRODUCERS, NOTHING_KNOWN, READINGS,
     TEXT_LIMIT,
 };
+use super::options::read_text;
+use super::reader::{Program, Reading};
 use super::{MAX_UPSTREAM, MAX_WALK};
 use crate::detect::Checker;
 use crate::unit::{Arg, Unit};

@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::unit::walk::{Opening, OpensFrom, Redirect};
+use crate::unit::walk_types::{Opening, OpensFrom, Redirect};
 use crate::unit::Arg;
 
 /// What the walk keeps of the line's redirects, here-strings and the

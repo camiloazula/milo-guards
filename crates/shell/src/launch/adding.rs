@@ -14,10 +14,10 @@ use super::{
     MAX_FORKS, MULTI_CALL,
 };
 use crate::detect::STARTS_NOTHING;
-use crate::said::Said;
+use crate::finding_message::Message;
 use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
-use crate::zipopt::Names;
-use crate::{dotglob, inline, startup, unit, Rule, Shell};
+use crate::zip_env_options::Names;
+use crate::{dotglob, inline_code, shell_startup, unit, Rule, Shell};
 /// [`add_unit`], where at most `wrappers` more may come off and the first
 /// launch is `given` when there is one (one reading of a line that
 /// [`Launch::Either`] reads two ways). Both readings share the wrappers
@@ -107,7 +107,7 @@ pub(super) fn add_launched(
                 return;
             }
             Launch::Downloaded => {
-                add_unjudged(split, unit, Rule::RunDownloaded, Said::downloaded_script());
+                add_unjudged(split, unit, Rule::RunDownloaded, Message::run_downloaded());
                 return;
             }
             Launch::Unread(script) => {
@@ -192,13 +192,13 @@ fn read_program(
 
 /// Add `unit` with a finding about its program, which cannot be read as it
 /// is: nothing more of it is added.
-fn add_flagged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Said>) {
+fn add_flagged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Message>) {
     split.problem(rule, said, Some(unit.program.text()));
     split.push(unit);
 }
 
 /// Add `unit` with a finding about the line as a whole, not about its program.
-fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Said>) {
+fn add_unjudged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Message>) {
     split.problem(rule, said, None);
     split.push(unit);
 }
@@ -283,7 +283,7 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     unit.argument_variables = split.program_env.argument_variables.clone();
     // The long options of the GNU programs the guard reads the options of
     // are read by their whole names (`cp --target=DIR`).
-    if let Some(args) = crate::longs::whole(key, &unit.args) {
+    if let Some(args) = crate::gnu_long_options::whole(key, &unit.args) {
         unit.args = args;
     }
     // `time` is the shell's word only where it is written bare and the shell
@@ -429,7 +429,7 @@ fn reads_unread_variable(split: &mut Split, unit: &Unit, key: &str, launched: &L
 /// `env X=1 cmd` and `env -u X cmd` change the program's environment, as
 /// `coproc X=1 cmd` and `time X=1 cmd` do.
 fn note_assignments(split: &mut Split, unit: &Unit, key: &str, launched: &Launch) {
-    if !split.kept.on || unit.shell == Shell::Cmd {
+    if !split.effect_only.on || unit.shell == Shell::Cmd {
         return;
     }
     let names = match key {
@@ -579,8 +579,8 @@ fn add_inline(
     split: &mut Split,
     mut unit: Unit,
     key: &str,
-    language: inline::Language,
-    code: &inline::Code,
+    language: inline_code::Language,
+    code: &inline_code::Code,
     depth: usize,
 ) {
     // The paths in the code are read as POSIX ones, and a command it runs as
@@ -593,7 +593,7 @@ fn add_inline(
     }
     let at = split.output.units.len();
     split.push(unit);
-    inline::apply_all(split, at, language, code, depth + 1);
+    inline_code::apply_all(split, at, language, code, depth + 1);
     split.launch_done();
 }
 
@@ -606,7 +606,7 @@ fn add_reading(split: &mut Split, mut unit: Unit, key: &str, reads: Reads, depth
         .as_ref()
         .is_some_and(|input| input.text() == crate::posix::DOWNLOADED_INPUT)
     {
-        add_unjudged(split, unit, Rule::RunDownloaded, Said::downloaded_script());
+        add_unjudged(split, unit, Rule::RunDownloaded, Message::run_downloaded());
         return;
     }
     // An interpreter given a here-document or here-string of plain text
@@ -614,7 +614,7 @@ fn add_reading(split: &mut Split, mut unit: Unit, key: &str, reads: Reads, depth
     // `data:` URL first: that code runs and is not read, so the line stays
     // unknown whatever its input holds.
     let data = loads_foreign(key, &unit, split);
-    let source = match (reads, inline::language(key), &unit.stdin) {
+    let source = match (reads, inline_code::language(key), &unit.stdin) {
         (Reads::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
             Some((language, code.clone()))
         }
@@ -622,7 +622,7 @@ fn add_reading(split: &mut Split, mut unit: Unit, key: &str, reads: Reads, depth
     };
     if let Some((language, code)) = source {
         split.push(unit);
-        inline::apply_input(split, language, &code, depth + 1);
+        inline_code::apply_input(split, language, &code, depth + 1);
         return;
     }
     unit.reads = reads;
@@ -727,7 +727,7 @@ pub(super) fn runs_after(
     }
     // `env BASH_ENV=f bash`: the shell it starts runs `f`.
     let files = if key == "env" && unit.shell == Shell::Posix {
-        startup::env(split, &unit.args[..start], depth)
+        shell_startup::env(split, &unit.args[..start], depth)
     } else {
         Vec::new()
     };
@@ -737,7 +737,7 @@ pub(super) fn runs_after(
         applet(&mut unit);
     }
     for file in files {
-        if !startup::push(&mut unit.startup, file) {
+        if !shell_startup::push(&mut unit.startup, file) {
             split.startup_overflow();
         }
     }
@@ -821,7 +821,7 @@ pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::Output, d
 /// substitution that downloads (`bash <(curl …)`), and not read otherwise.
 pub(super) fn unread_script(split: &mut Split, script: &Arg) {
     if split.output.downloads.contains(script.text()) {
-        split.problem(Rule::RunDownloaded, Said::downloaded_script(), None);
+        split.problem(Rule::RunDownloaded, Message::run_downloaded(), None);
     } else {
         split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(script.text()));
     }
@@ -880,7 +880,7 @@ pub(super) fn run_commands(
 /// program at `start`, do: `time -o FILE` writes, an option the guard does
 /// not know is not read. For `effect` only.
 pub(super) fn note_wrapper(split: &mut Split, key: &str, unit: &Unit, start: usize) {
-    if split.kept.on {
+    if split.effect_only.on {
         let own = unit.args.get(..start).unwrap_or_default();
         split.wrapped(crate::effect::wrapper(key, own));
     }

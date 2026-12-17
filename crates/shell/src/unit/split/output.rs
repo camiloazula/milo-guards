@@ -5,8 +5,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::located::Placed;
-use crate::unit::locations::Dir;
-use crate::unit::walk::{Assigned, Nested};
+use crate::unit::cd_target::Dir;
+use crate::unit::walk_types::{Assigned, Nested};
 use crate::unit::Arg;
 use crate::unit::{Stage, Unit, Write};
 use crate::{Finding, Shell};
@@ -18,7 +18,7 @@ pub(crate) struct Binding {
     pub(crate) variable: String,
     pub(crate) words: Vec<String>,
     /// What an unquoted expansion of the variable is split at.
-    pub(crate) ifs: Rc<crate::values::Splits>,
+    pub(crate) ifs: Rc<crate::variable_values::Splits>,
     /// The units added while the loop was read, by index in the split.
     pub(crate) units: Range<usize>,
     /// The redirects from a file added while it was read.
@@ -110,7 +110,7 @@ pub(crate) struct Output {
     /// path that is known, as `read_secret` then says it more exactly.
     pub(crate) loose_reads: HashMap<usize, Finding>,
     /// What inline code the guard found nothing in comes to when it is not
-    /// read whole (see [`crate::inline`]): `unknown`, said once, and only
+    /// read whole (see [`crate::inline_code`]): `unknown`, said once, and only
     /// when the line has no finding of its own, which already asks.
     pub(crate) unread: Vec<Finding>,
     /// The inline Python read whole that imports a module, with the folder

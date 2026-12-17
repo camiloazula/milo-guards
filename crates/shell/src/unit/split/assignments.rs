@@ -2,7 +2,7 @@
 //! forgetting them, and carrying them out of a branch.
 
 use super::Split;
-use crate::startup;
+use crate::shell_startup;
 use crate::unit::variables::{
     argument_variable, holds_command_line, is_ruby_name, literal_settings_tilde, matters_to_ruby,
     names_one_path, read_as_arguments, ruby_parts, unread, Attributes, Carried, VariablesMark,
@@ -11,7 +11,7 @@ use crate::unit::variables::{
     SCANNED_PER_VALUE,
 };
 use crate::unit::Arg;
-use crate::zipopt::Names;
+use crate::zip_env_options::Names;
 
 impl Split {
     /// Note a value of a variable Ruby's tools read for every program, when
@@ -138,10 +138,10 @@ impl Split {
                 name == full
             }
         };
-        if is("BASH_ENV") || is(startup::SH_ENV) {
-            startup::environment(self, Some(name), value, depth);
-        } else if startup::function_variable(name, fold) {
-            startup::function(self, name, &value, depth, fold);
+        if is("BASH_ENV") || is(shell_startup::SH_ENV) {
+            shell_startup::environment(self, Some(name), value, depth);
+        } else if shell_startup::function_variable(name, fold) {
+            shell_startup::function(self, name, &value, depth, fold);
         } else if is("NODE_OPTIONS") {
             self.program_env.node_options.push(value);
         } else if is("PYTHONPATH") {

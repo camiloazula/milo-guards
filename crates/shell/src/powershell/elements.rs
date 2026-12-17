@@ -11,7 +11,7 @@ use super::words::{
     attach_colon, attached_path, comma_item, comma_items, ends_in_dollar, joined_dollar, unescape,
 };
 use super::Walker;
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 use crate::unit::{self, Arg};
 use crate::Shell;
 
@@ -84,11 +84,14 @@ impl<'k> ElementReader<'k> {
         if !self.file_next {
             return false;
         }
-        if element.kind() == kinds::COMMAND_PARAMETER {
+        if element.kind() == node_kinds::COMMAND_PARAMETER {
             self.file_next = false;
             return false;
         }
-        if matches!(element.kind(), kinds::COMMAND_ARGUMENT_SEP | kinds::COMMENT) {
+        if matches!(
+            element.kind(),
+            node_kinds::COMMAND_ARGUMENT_SEP | node_kinds::COMMENT
+        ) {
             return false;
         }
         self.file_next = false;
@@ -167,7 +170,7 @@ impl Walker<'_> {
         }
         if matches!(
             element.kind(),
-            kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER
+            node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER
         ) {
             if let Bare::Redirect { word, target } = bare_redirect(source) {
                 if !word.is_empty() {
@@ -182,7 +185,7 @@ impl Walker<'_> {
         if Self::joins_dangling(element, reader, self.source) {
             return false;
         }
-        if element.kind() == kinds::COMMAND_PARAMETER && ends_in_dollar(source) {
+        if element.kind() == node_kinds::COMMAND_PARAMETER && ends_in_dollar(source) {
             reader.dangling = Some(Dangling {
                 start: element.start_byte(),
                 end: element.end_byte(),
@@ -190,19 +193,22 @@ impl Walker<'_> {
             });
         }
         match element.kind() {
-            kinds::COMMAND_ARGUMENT_SEP => Self::separator(element, reader, self.source),
-            kinds::REDIRECTION | kinds::COMMENT => {}
-            kinds::ARRAY_LITERAL_EXPRESSION => self.array_items(element, reader),
+            node_kinds::COMMAND_ARGUMENT_SEP => Self::separator(element, reader, self.source),
+            node_kinds::REDIRECTION | node_kinds::COMMENT => {}
+            node_kinds::ARRAY_LITERAL_EXPRESSION => self.array_items(element, reader),
             _ => self.word_element(element, source, reader),
         }
-        if !matches!(element.kind(), kinds::COMMAND_ARGUMENT_SEP | kinds::COMMENT) {
+        if !matches!(
+            element.kind(),
+            node_kinds::COMMAND_ARGUMENT_SEP | node_kinds::COMMENT
+        ) {
             reader.after_argument = !matches!(
                 element.kind(),
-                kinds::COMMAND_PARAMETER | kinds::REDIRECTION
+                node_kinds::COMMAND_PARAMETER | node_kinds::REDIRECTION
             );
         }
         reader.last_end =
-            (element.kind() != kinds::COMMAND_ARGUMENT_SEP).then(|| element.end_byte());
+            (element.kind() != node_kinds::COMMAND_ARGUMENT_SEP).then(|| element.end_byte());
         false
     }
 
@@ -240,7 +246,7 @@ impl Walker<'_> {
         if dangling.end != element.start_byte()
             || !matches!(
                 element.kind(),
-                kinds::PARENTHESIZED_EXPRESSION | kinds::SCRIPT_BLOCK_EXPRESSION
+                node_kinds::PARENTHESIZED_EXPRESSION | node_kinds::SCRIPT_BLOCK_EXPRESSION
             )
         {
             return false;
@@ -250,7 +256,7 @@ impl Walker<'_> {
             *slot = joined_dollar(
                 whole,
                 dangling.end - dangling.start,
-                element.kind() == kinds::PARENTHESIZED_EXPRESSION,
+                element.kind() == node_kinds::PARENTHESIZED_EXPRESSION,
             );
         }
         true
@@ -301,9 +307,9 @@ impl Walker<'_> {
         let item = source.trim_start_matches(',');
         let bare = matches!(
             element.kind(),
-            kinds::GENERIC_TOKEN | kinds::COMMAND_PARAMETER
+            node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER
         );
-        if element.kind() == kinds::GENERIC_TOKEN && item.len() < source.len() {
+        if element.kind() == node_kinds::GENERIC_TOKEN && item.len() < source.len() {
             reader.args.push(comma_item(item, source));
             reader
                 .shapes

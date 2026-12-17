@@ -172,10 +172,10 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
         }
     }
     // What is read but not a unit.
-    seen.unknown |= split.kept.opaque;
-    seen.changes |= split.kept.changes;
-    seen.unknown |= split.kept.sets.iter().any(|name| !harmless(name));
-    seen.unknown |= split.kept.loops.iter().any(|name| !plain_loop(name));
+    seen.unknown |= split.effect_only.opaque;
+    seen.changes |= split.effect_only.changes;
+    seen.unknown |= split.effect_only.sets.iter().any(|name| !harmless(name));
+    seen.unknown |= split.effect_only.loops.iter().any(|name| !plain_loop(name));
     // A redirect is written from each folder the line may be in: once one
     // changes a file, the rest add nothing.
     seen.changes |= split.output.writes.iter().any(|write| {

@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::unit::locations::Dir;
+use crate::unit::cd_target::Dir;
 use crate::unit::split::Moved;
 
 /// The `cd`s the walk has read, and where each is among the units.

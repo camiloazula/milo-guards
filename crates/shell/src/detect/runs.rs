@@ -9,6 +9,7 @@ use milo_guards_core::reasons::UNSEEN_SCRIPT;
 use super::downloads::separators;
 use super::loads::{preloaded, ruby_path, LOADS_OUTSIDE, SCRIPT_OUTSIDE};
 use super::{interactive, settings, starts_no_shell, Checker, STARTS_NOTHING, WINDOWS_EXTENSIONS};
+use crate::finding_message::Message;
 use crate::launch::{
     after_run, cluster, fish_codes, is_interpreter, is_ruby, is_shell, is_stdin,
     loads_ruby_libraries, long_option, options, own_args, powershell_file, single_dash, uv_script,
@@ -16,9 +17,8 @@ use crate::launch::{
 };
 use crate::path::{Access, Place};
 use crate::powershell::Params;
-use crate::said::Said;
 use crate::unit::{Arg, Dir, Reads, Scope, Unit};
-use crate::{path, startup, Rule, Shell};
+use crate::{path, shell_startup, Rule, Shell};
 
 /// The script a shell or interpreter runs from a file: its first operand
 /// after its options and their values; `None` for a module (`python -m`).
@@ -596,7 +596,7 @@ impl Checker<'_> {
         let file = &redirect.target;
         let Some(text) = file.known() else {
             if split.output.downloads.contains(file.text()) {
-                self.add(Rule::RunDownloaded, Said::downloaded_script(), None);
+                self.add(Rule::RunDownloaded, Message::run_downloaded(), None);
             } else {
                 self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
             }
@@ -789,7 +789,7 @@ impl Checker<'_> {
     /// and any program that may start one (`make` runs its recipes with the
     /// `SHELL` of its makefile, a script with a `#!/bin/bash` line, `git`
     /// its hooks). A POSIX `sh` runs the file `ENV` names the same way
-    /// ([`startup::SH_SHELLS`]), when it may be interactive (see
+    /// ([`shell_startup::SH_SHELLS`]), when it may be interactive (see
     /// [`interactive`]). What starts nothing is a builtin that only prints,
     /// tests or sets a variable ([`STARTS_NOTHING`]), a program that starts
     /// no shell ([`STARTS_NO_SHELL`], see [`starts_no_shell`]), and in
@@ -827,7 +827,8 @@ impl Checker<'_> {
             .chain(self.split.program_env.startup.iter())
         {
             if entry.sh_only
-                && !key.is_some_and(|key| startup::SH_SHELLS.contains(&key) && interactive(unit))
+                && !key
+                    .is_some_and(|key| shell_startup::SH_SHELLS.contains(&key) && interactive(unit))
             {
                 continue;
             }

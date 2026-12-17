@@ -8,7 +8,7 @@ use super::params::{parameter, Param, Params, COMMON, NEW_PSDRIVE};
 use super::{canonical, Walker};
 use crate::launch;
 use crate::path::Made;
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Unit};
 use crate::Shell;
 
@@ -142,7 +142,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let name = node
             .named_children(&mut cursor)
-            .find(|child| child.kind() == kinds::FUNCTION_NAME);
+            .find(|child| child.kind() == node_kinds::FUNCTION_NAME);
         name.is_some_and(|name| names_location(unit::text(&name, self.source)))
     }
 

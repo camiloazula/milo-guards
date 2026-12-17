@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::Walker;
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 use crate::unit::{self, Between, Listing};
 
 impl Walker<'_> {
@@ -19,7 +19,7 @@ impl Walker<'_> {
         let mut cursor = root.walk();
         loop {
             let node = cursor.node();
-            if node.kind() == kinds::COMMAND
+            if node.kind() == node_kinds::COMMAND
                 && self.command_key(node).as_deref() == Some("get-process")
             {
                 for id in path.iter().rev() {
@@ -58,7 +58,7 @@ impl Walker<'_> {
         let mut stack: Vec<(Node<'_>, Node<'_>)> = Vec::new();
         self.push_towards_listings(elements, &mut stack);
         while let Some((node, parent)) = stack.pop() {
-            if node.kind() == kinds::COMMAND {
+            if node.kind() == node_kinds::COMMAND {
                 if self.command_key(node).as_deref() == Some("get-process") {
                     match self.listing(node, parent) {
                         Some(listing) => found.push(listing),
@@ -71,7 +71,7 @@ impl Walker<'_> {
             } else if self.passes(node)
                 // The list of the arguments themselves (`-Id $a, $b`): each
                 // of them is read as an argument of its own.
-                || (node.kind() == kinds::ARRAY_LITERAL_EXPRESSION && parent.id() == elements.id())
+                || (node.kind() == node_kinds::ARRAY_LITERAL_EXPRESSION && parent.id() == elements.id())
             {
                 self.push_towards_listings(node, &mut stack);
             } else {
@@ -98,7 +98,7 @@ impl Walker<'_> {
         let mut cursor = node.walk();
         let from = stack.len();
         for child in node.named_children(&mut cursor) {
-            if self.holds.contains(&child.id()) || child.kind() == kinds::COMMAND {
+            if self.holds.contains(&child.id()) || child.kind() == node_kinds::COMMAND {
                 stack.push((child, node));
             }
         }
@@ -111,31 +111,31 @@ impl Walker<'_> {
     /// `.ProcessName`), not one that leads to others (`.Parent`, `.Threads`).
     fn passes(&self, node: Node<'_>) -> bool {
         match node.kind() {
-            kinds::PIPELINE_CHAIN => true,
+            node_kinds::PIPELINE_CHAIN => true,
             // Wrappers that hold the listing and nothing else: one with a
             // second part (`(Get-Process node), $x`, `$(Get-Process node; $x)`)
             // hands on that part too, which the listing says nothing of.
-            kinds::PIPELINE
-            | kinds::PARENTHESIZED_EXPRESSION
-            | kinds::SUB_EXPRESSION
-            | kinds::STATEMENT_LIST
-            | kinds::ARRAY_LITERAL_EXPRESSION
-            | kinds::UNARY_EXPRESSION => node.named_child_count() == 1,
+            node_kinds::PIPELINE
+            | node_kinds::PARENTHESIZED_EXPRESSION
+            | node_kinds::SUB_EXPRESSION
+            | node_kinds::STATEMENT_LIST
+            | node_kinds::ARRAY_LITERAL_EXPRESSION
+            | node_kinds::UNARY_EXPRESSION => node.named_child_count() == 1,
             // The grammar wraps an expression in a layer for each operator
             // that binds looser; one with no operand but its own is only
             // that wrapping (`((Get-Process node).Id)`).
-            kinds::LOGICAL_EXPRESSION
-            | kinds::BITWISE_EXPRESSION
-            | kinds::COMPARISON_EXPRESSION
-            | kinds::ADDITIVE_EXPRESSION
-            | kinds::MULTIPLICATIVE_EXPRESSION
-            | kinds::FORMAT_EXPRESSION
-            | kinds::RANGE_EXPRESSION => node.named_child_count() == 1,
-            kinds::MEMBER_ACCESS => {
+            node_kinds::LOGICAL_EXPRESSION
+            | node_kinds::BITWISE_EXPRESSION
+            | node_kinds::COMPARISON_EXPRESSION
+            | node_kinds::ADDITIVE_EXPRESSION
+            | node_kinds::MULTIPLICATIVE_EXPRESSION
+            | node_kinds::FORMAT_EXPRESSION
+            | node_kinds::RANGE_EXPRESSION => node.named_child_count() == 1,
+            node_kinds::MEMBER_ACCESS => {
                 let mut cursor = node.walk();
                 let member = node
                     .named_children(&mut cursor)
-                    .find(|child| child.kind() == kinds::MEMBER_NAME)
+                    .find(|child| child.kind() == node_kinds::MEMBER_NAME)
                     .map(|member| unit::text(&member, self.source));
                 member.is_some_and(|member| {
                     ["id", "name", "processname"]
@@ -152,7 +152,7 @@ impl Walker<'_> {
     /// it in the pipeline, which may hand it other processes.
     pub(super) fn listing(&self, command: Node<'_>, parent: Node<'_>) -> Option<Listing> {
         let mut between = Vec::new();
-        if parent.kind() == kinds::PIPELINE_CHAIN {
+        if parent.kind() == node_kinds::PIPELINE_CHAIN {
             let mut cursor = parent.walk();
             let mut stages = parent.named_children(&mut cursor);
             if stages.next()?.id() != command.id() {
@@ -168,7 +168,7 @@ impl Walker<'_> {
 
     /// A stage that follows a listing.
     pub(super) fn stage(&self, stage: Node<'_>) -> Between {
-        if stage.kind() != kinds::COMMAND {
+        if stage.kind() != node_kinds::COMMAND {
             return Between::Other;
         }
         match self.command_key(stage).as_deref() {

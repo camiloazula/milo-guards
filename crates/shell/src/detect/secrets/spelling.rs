@@ -1,6 +1,6 @@
 //! The paths a word can be: a brace list spelled out, a name partly known and `~alice`.
 
-use crate::brace::{braces, spelled_out};
+use crate::brace_expansion::{braces, spelled_out};
 use crate::detect::listed;
 use crate::effect::operands as table;
 use crate::powershell::Params;
