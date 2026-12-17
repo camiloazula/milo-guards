@@ -568,41 +568,53 @@ impl Walker<'_> {
             } else if name == "PYTHONPATH" {
                 self.split.program_env.python_path.push(value);
             } else if name == "NODE_OPTIONS" {
-                // `NODE_OPTIONS+=…` adds to the value the line gave it, which
-                // may make an option of the two (`--req` and `uire`).
-                let appends = unit::text(&assignment, self.source)
-                    .get(name.len()..)
-                    .is_some_and(|rest| rest.starts_with("+="));
-                let value = if appends {
-                    match (self.split.program_env.node_options.values().last(), &value) {
-                        (Some(Arg::Known(before)), Arg::Known(after)) => {
-                            Arg::Known(format!("{before}{after}"))
-                        }
-                        (None, _) => value,
-                        _ => Arg::Unknown(unit::text(&assignment, self.source).to_string()),
-                    }
-                } else {
-                    value
-                };
-                self.split.program_env.node_options.push(value);
+                self.note_node_options(assignment, name, value);
             } else {
                 // `ZIPOPT+=…` adds to the value the line gave it.
                 let appends = unit::text(&assignment, self.source)
                     .get(name.len()..)
                     .is_some_and(|rest| rest.starts_with("+="));
                 let sure = !locked && (scoped || self.split.depth.sure());
-                if appends {
-                    self.split
-                        .program_env
-                        .zip_env
-                        .append(name, &value, Names::Exact, sure);
-                } else {
-                    self.split
-                        .program_env
-                        .zip_env
-                        .set(name, &value, Names::Exact, sure);
-                }
+                self.note_zip_env(name, &value, appends, sure);
             }
+        }
+    }
+
+    /// Note a value `assignment` gives `NODE_OPTIONS`.
+    ///
+    /// `NODE_OPTIONS+=…` adds to the value the line gave it, which may make
+    /// an option of the two (`--req` and `uire`).
+    fn note_node_options(&mut self, assignment: Node<'_>, name: &str, value: Arg) {
+        let appends = unit::text(&assignment, self.source)
+            .get(name.len()..)
+            .is_some_and(|rest| rest.starts_with("+="));
+        let value = if appends {
+            match (self.split.program_env.node_options.values().last(), &value) {
+                (Some(Arg::Known(before)), Arg::Known(after)) => {
+                    Arg::Known(format!("{before}{after}"))
+                }
+                (None, _) => value,
+                _ => Arg::Unknown(unit::text(&assignment, self.source).to_string()),
+            }
+        } else {
+            value
+        };
+        self.split.program_env.node_options.push(value);
+    }
+
+    /// Note a value given `ZIPOPT` or `ZIP`, which `appends` to the value
+    /// the line gave it with `+=`.
+    fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, sure: bool) {
+        if appends {
+            self.split
+                .program_env
+                .zip_env
+                .append(name, value, Names::Exact, sure);
+        } else {
+            self.split
+                .program_env
+                .zip_env
+                .set(name, value, Names::Exact, sure);
         }
     }
 

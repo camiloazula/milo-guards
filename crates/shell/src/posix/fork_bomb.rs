@@ -109,15 +109,7 @@ impl Walker<'_> {
         }
         // One function to a name, in the order the line first defines them:
         // a name defined twice has the calls of both bodies.
-        let mut names: Vec<&str> = Vec::new();
-        let mut index: HashMap<&str, usize> = HashMap::new();
-        for (name, _) in &definitions {
-            let name = unit::text(name, self.source);
-            index.entry(name).or_insert_with(|| {
-                names.push(name);
-                names.len() - 1
-            });
-        }
+        let (names, index) = distinct_names(&definitions, self.source);
         let varies = varying(root, self.source);
         let mut calls = Vec::new();
         for (name, body) in &definitions {
@@ -138,42 +130,12 @@ impl Walker<'_> {
         }
         let component = components(&graph);
         let count = component.iter().max().map_or(0, |last| last + 1);
-        // For each cycle: whether a call in it starts a process, whether a
-        // function in it starts two or more copies, and whether a call in it
-        // is guarded.
-        let mut forks = vec![false; count];
-        let mut guarded = vec![false; count];
-        let mut copies = vec![0_usize; names.len()];
-        let mut cyclic = vec![false; count];
-        for call in &calls {
-            let (Some(&from), Some(&to)) = (component.get(call.from), component.get(call.to))
-            else {
-                continue;
-            };
-            if from != to {
-                continue;
-            }
-            if let Some(cycle) = cyclic.get_mut(from) {
-                *cycle = true;
-            }
-            if let Some(forks) = forks.get_mut(from) {
-                *forks |= call.forks;
-            }
-            if let Some(guarded) = guarded.get_mut(from) {
-                *guarded |= call.guarded;
-            }
-            if let Some(copies) = copies.get_mut(call.from) {
-                *copies += if call.many { 2 } else { 1 };
-            }
-        }
-        let mut branches = vec![false; count];
-        for (function, &made) in copies.iter().enumerate() {
-            if made >= 2 {
-                if let Some(branch) = component.get(function).and_then(|c| branches.get_mut(*c)) {
-                    *branch = true;
-                }
-            }
-        }
+        let Cycles {
+            forks,
+            guarded,
+            cyclic,
+            branches,
+        } = cycles(&calls, &component, count, names.len());
         let mut reported = vec![false; count];
         for (function, name) in names.iter().enumerate() {
             let Some(&cycle) = component.get(function) else {
@@ -616,6 +578,79 @@ fn variables<'s>(args: &[Node<'_>], source: &'s str) -> HashSet<&'s str> {
         });
     }
     read
+}
+
+/// The name of each function the line defines, once, in the order the line
+/// first defines it, and each name's index in that list.
+fn distinct_names<'s>(
+    definitions: &[(Node<'_>, Node<'_>)],
+    source: &'s str,
+) -> (Vec<&'s str>, HashMap<&'s str, usize>) {
+    let mut names: Vec<&str> = Vec::new();
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    for (name, _) in definitions {
+        let name = unit::text(name, source);
+        index.entry(name).or_insert_with(|| {
+            names.push(name);
+            names.len() - 1
+        });
+    }
+    (names, index)
+}
+
+/// What each cycle of calls between functions does, by its component.
+struct Cycles {
+    /// Whether a call in it starts a process.
+    forks: Vec<bool>,
+    /// Whether a call in it is guarded.
+    guarded: Vec<bool>,
+    /// Whether it is a cycle: a function in it calls one in it.
+    cyclic: Vec<bool>,
+    /// Whether a function in it starts two or more copies.
+    branches: Vec<bool>,
+}
+
+/// What each of the `count` components of `component` does through the
+/// `calls` within it, among `functions` functions.
+fn cycles(calls: &[Call], component: &[usize], count: usize, functions: usize) -> Cycles {
+    let mut forks = vec![false; count];
+    let mut guarded = vec![false; count];
+    let mut copies = vec![0_usize; functions];
+    let mut cyclic = vec![false; count];
+    for call in calls {
+        let (Some(&from), Some(&to)) = (component.get(call.from), component.get(call.to)) else {
+            continue;
+        };
+        if from != to {
+            continue;
+        }
+        if let Some(cycle) = cyclic.get_mut(from) {
+            *cycle = true;
+        }
+        if let Some(forks) = forks.get_mut(from) {
+            *forks |= call.forks;
+        }
+        if let Some(guarded) = guarded.get_mut(from) {
+            *guarded |= call.guarded;
+        }
+        if let Some(copies) = copies.get_mut(call.from) {
+            *copies += if call.many { 2 } else { 1 };
+        }
+    }
+    let mut branches = vec![false; count];
+    for (function, &made) in copies.iter().enumerate() {
+        if made >= 2 {
+            if let Some(branch) = component.get(function).and_then(|c| branches.get_mut(*c)) {
+                *branch = true;
+            }
+        }
+    }
+    Cycles {
+        forks,
+        guarded,
+        cyclic,
+        branches,
+    }
 }
 
 /// The function definitions in the tree under `root`, inside others

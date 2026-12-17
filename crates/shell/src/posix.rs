@@ -84,31 +84,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
             None,
         );
     }
-    let mut walker = Walker {
-        source: text,
-        marks,
-        depth,
-        split,
-        redirected: None,
-        lost: None,
-        last_command: 0..0,
-        tail_of: Vec::new(),
-        tail: None,
-        unstaged: None,
-        sets: std::collections::HashMap::new(),
-        functions: std::collections::HashSet::new(),
-        chained: std::collections::HashMap::new(),
-        negations: std::collections::HashMap::new(),
-        arithmetic: std::collections::HashMap::new(),
-        chain: None,
-        contexts: Vec::new(),
-        awaiting: false,
-        files: std::collections::HashMap::new(),
-        opened: std::collections::HashMap::new(),
-        gaps: std::collections::HashMap::new(),
-        statement_redirects: None,
-        counters: std::cell::OnceCell::new(),
-    };
+    let mut walker = Walker::new(text, marks, depth, split);
     // One walk of the tree finds the variables the line sets and the values
     // it gives them.
     let assigned = assigned_names(tree.root_node(), text, |node| walker.note_value(node));
@@ -231,6 +207,37 @@ struct Walker<'a> {
     /// where it reads them, worked out once, when the first is asked about
     /// (see [`Walker::only_read`]).
     counters: std::cell::OnceCell<[bool; values::COUNTERS.len()]>,
+}
+
+impl<'a> Walker<'a> {
+    /// A walker of `source`, a line read at `depth`, into `split`.
+    fn new(source: &'a str, marks: &'a [usize], depth: usize, split: &'a mut Split) -> Self {
+        Walker {
+            source,
+            marks,
+            depth,
+            split,
+            redirected: None,
+            lost: None,
+            last_command: 0..0,
+            tail_of: Vec::new(),
+            tail: None,
+            unstaged: None,
+            sets: std::collections::HashMap::new(),
+            functions: std::collections::HashSet::new(),
+            chained: std::collections::HashMap::new(),
+            negations: std::collections::HashMap::new(),
+            arithmetic: std::collections::HashMap::new(),
+            chain: None,
+            contexts: Vec::new(),
+            awaiting: false,
+            files: std::collections::HashMap::new(),
+            opened: std::collections::HashMap::new(),
+            gaps: std::collections::HashMap::new(),
+            statement_redirects: None,
+            counters: std::cell::OnceCell::new(),
+        }
+    }
 }
 
 /// The state just before the last command of a list.
