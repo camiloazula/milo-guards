@@ -40,14 +40,10 @@ const CEILINGS: [(&str, usize); 8] = [
 
 /// The files (or, ending in `/`, the folders) whose comments are not
 /// counted, by their path under the repository. They hold the hand-written
-/// quote and heredoc lexers, which are not touched, and the names they have
-/// after the renames that move them.
-const FROZEN: [&str; 6] = [
-    "crates/shell/src/tangled.rs",
+/// quote and heredoc lexers, which are not touched.
+const FROZEN: [&str; 3] = [
     "crates/shell/src/pre_parse_limits.rs",
-    "crates/shell/src/posix/join.rs",
     "crates/shell/src/posix/line_continuations.rs",
-    "crates/code/src/scan/",
     "crates/code/src/pre_parse_scan/",
 ];
 
@@ -253,9 +249,20 @@ fn comments_are_read_by_run_and_code_in_them_is_left_out() {
 
 #[test]
 fn a_frozen_path_is_a_file_or_a_folder_of_the_list() {
-    assert!(is_frozen("crates/shell/src/tangled.rs"));
-    assert!(is_frozen("crates/code/src/scan/ruby/heredoc.rs"));
+    assert!(is_frozen("crates/shell/src/pre_parse_limits.rs"));
+    assert!(is_frozen("crates/code/src/pre_parse_scan/ruby/heredoc.rs"));
     assert!(is_frozen("crates/code/src/pre_parse_scan/x.rs"));
     assert!(!is_frozen("crates/code/src/scanner.rs"));
     assert!(!is_frozen("crates/shell/src/posix/words.rs"));
+}
+
+#[test]
+fn every_frozen_path_exists() {
+    let root = root();
+    for frozen in FROZEN {
+        assert!(
+            root.join(frozen).exists(),
+            "`{frozen}` in FROZEN does not exist: drop it, or name the file's new path"
+        );
+    }
 }

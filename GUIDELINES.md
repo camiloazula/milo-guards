@@ -63,8 +63,8 @@ crates depend on each other and how that is enforced is in
 - **Every guard keeps the contract**: no I/O and no environment reads,
   deterministic, no policy, what cannot be read is risky, never panics. No
   I/O and the direction of the dependencies are enforced by `tools/repo-check/tests/contract/` and
-  clippy; never panics and unreadable-is-risky by each guard's `robust.rs`,
-  and for any input by the front door's `tests/promises.rs` and the fuzz
+  clippy; never panics and unreadable-is-risky by each guard's `robust`
+  test, and for any input by the front door's `tests/promises.rs` and the fuzz
   targets of `tools/fuzz` ([Fuzzing](CONTRIBUTING.md#fuzzing)).
   [Architecture](docs/design/architecture.md)
 - **Policy stays with the caller.** A guard reports findings; it never decides
@@ -145,7 +145,9 @@ crates depend on each other and how that is enforced is in
   `#[cfg(test)] mod tests`; what a crate does and its edge cases in
   `crates/<crate>/tests/<what-it-checks>.rs`, with shared helpers in
   `tests/common`; the front door end to end in `crates/guards/tests`. A new
-  file is added to the crate's `tests/suite.rs`, the one binary that runs them.
+  file is added to the crate's `tests/suite.rs`, the binary that runs most
+  of them. A file that must run alone (timing, process-wide state) is a
+  `[[test]]` of the crate's `Cargo.toml` instead.
   [Architecture](docs/design/architecture.md#where-a-test-goes)
 - **A plain case goes in a case file**, one line to a case, never in a Rust
   table: `crates/<crate>/tests/cases/<what-it-checks>.cases`, checked by the

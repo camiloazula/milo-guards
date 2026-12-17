@@ -1,7 +1,7 @@
 //! The raw scan of Ruby and of Perl, and the reason `refusal` gives, read a
 //! text of 256 KB in time linear in its length: a run of embedded documents
-//! that never end (`=begin` on every line) once took seconds, each `=begin`
-//! looking for its `=end` again. `just timing` runs this binary alone in an
+//! that never end (`=begin` on every line) would take seconds if each
+//! `=begin` looked for its `=end` again. `just timing` runs this binary alone in an
 //! optimized build. Every test of the reader that reads the clock is here.
 //!
 //! The time is measured here: the crate keeps no clock.
@@ -271,7 +271,7 @@ fn least_of_three(language: milo_guards_code::Language, code: &str) -> (Duration
     least
 }
 
-/// The costly shapes the review of the length limit found (`common::shapes`),
+/// The costly shapes found at the length limit (`common::shapes`),
 /// at the limit, are read and understood in a few times what plain code of
 /// the same length takes, not in the time of a count that grows with the
 /// square of the code: a chain of calls with arguments, named again from
@@ -280,9 +280,7 @@ fn least_of_three(language: milo_guards_code::Language, code: &str) -> (Duration
 /// (each read a copy of it), and seven names of two strings among thousands
 /// of words (128 lists that each held every word), and a name set to a long
 /// value (0.45 of the code) read through member chains of 300 links on each
-/// line, which cost 14 ms at 16 KiB and 938 ms (Python; 1.5 s JavaScript) at
-/// 64 KiB until the bytes of each name worked out were counted as work
-/// (camiloazula/milo-guards#402): the reason the limit stopped at 16 KiB. The
+/// line, which the bytes of each name worked out, counted as work, hold. The
 /// counts that hold them are in `parse_budget.rs` and `argument_lists.rs`,
 /// which run in every build; this is the time they cost in the build a caller
 /// runs.

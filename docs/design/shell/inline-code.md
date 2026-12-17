@@ -187,7 +187,7 @@ counted before any is built, so thousands of `chdir`s cost no more than their
 number (200 MB at the reader's length limit when they were built first, 13 MB
 now). A test in `src/inline_code/apply.rs` holds the count in every build (no place
 is built past twelve); `tests/memory.rs` holds the memory, on Linux in an
-optimized build, and `tests/timing.rs` only a time no worse than ten times for
+optimized build, and `tests/timing/` only a time no worse than ten times for
 four times the code, which the old read met too.
 
 ## Where the code comes from

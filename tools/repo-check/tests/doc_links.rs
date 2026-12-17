@@ -6,6 +6,20 @@
 //! each space a `-`, a repeated heading numbered `-1`, `-2`. A link to
 //! `http`, `https` or `mailto` is not read: this test opens no connection.
 //! `CHANGELOG.md` and `docs/releases/` are read like every other page.
+//!
+//! A repository path written in backticks exists too. It is a code span with
+//! a `/` whose first folder is one at the repository's root, such as
+//! `crates/shell/src/lib.rs` or `tools/repo-check/tests/`. Rules that keep
+//! the check precise:
+//!
+//! - A span with white space, a glob or a placeholder character
+//!   (`* ? < > { } [ ] $ |`, a quote, a backslash or `...`) is not a path.
+//! - A trailing line number (`detect.rs:698`, `lib.rs:1-56`), a `#fragment`
+//!   and a `::item` are dropped before the path is looked up.
+//! - `CHANGELOG.md` and `docs/releases/` are history: they name paths as
+//!   they were, so their spans are not checked.
+//! - [`NOT_THIS_REPOSITORY`] lists the spans that name a path in a
+//!   caller's project, or a placeholder.
 
 #![allow(
     clippy::disallowed_methods,
@@ -109,9 +123,10 @@ fn without_code_spans(text: &str) -> String {
     out
 }
 
-/// The lines of the prose of `text`, with their numbers and each code span
-/// blanked, as paragraphs: a span that starts in one line ends in a later one.
-fn link_lines(text: &str) -> Vec<(usize, String)> {
+/// The prose of `text` as paragraphs: the number of each paragraph's first
+/// line, and its lines joined by line breaks. A code span may cross lines,
+/// but never a paragraph.
+fn paragraphs(text: &str) -> Vec<(usize, String)> {
     let mut paragraphs: Vec<(usize, Vec<&str>)> = Vec::new();
     let mut last = 0;
     for (number, line) in prose_lines(text) {
@@ -127,14 +142,105 @@ fn link_lines(text: &str) -> Vec<(usize, String)> {
             paragraphs.push((number, vec![line]));
         }
     }
+    paragraphs
+        .into_iter()
+        .map(|(first, lines)| (first, lines.join("\n")))
+        .collect()
+}
+
+/// The lines of the prose of `text`, with their numbers and each code span
+/// blanked, as paragraphs: a span that starts in one line ends in a later one.
+fn link_lines(text: &str) -> Vec<(usize, String)> {
     let mut found = Vec::new();
-    for (first, lines) in paragraphs {
-        let cleaned = without_code_spans(&lines.join("\n"));
+    for (first, paragraph) in paragraphs(text) {
+        let cleaned = without_code_spans(&paragraph);
         for (offset, line) in cleaned.split('\n').enumerate() {
             found.push((first + offset, line.to_string()));
         }
     }
     found
+}
+
+/// The text of each code span in the prose of `text`, with the number of
+/// the line it starts on. A line break inside a span reads as a space.
+fn code_spans(text: &str) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    for (first, paragraph) in paragraphs(text) {
+        let chars: Vec<char> = paragraph.chars().collect();
+        let mut at = 0;
+        while at < chars.len() {
+            if chars[at] != '`' {
+                at += 1;
+                continue;
+            }
+            let run = chars[at..].iter().take_while(|c| **c == '`').count();
+            let mut scan = at + run;
+            let mut close = None;
+            while scan < chars.len() {
+                let len = chars[scan..].iter().take_while(|c| **c == '`').count();
+                if len == run {
+                    close = Some(scan);
+                    break;
+                }
+                scan += len.max(1);
+            }
+            let Some(close) = close else {
+                at += run;
+                continue;
+            };
+            let line = first + chars[..at].iter().filter(|c| **c == '\n').count();
+            let inside: String = chars[at + run..close]
+                .iter()
+                .map(|c| if *c == '\n' { ' ' } else { *c })
+                .collect();
+            found.push((line, inside.trim().to_string()));
+            at = close + run;
+        }
+    }
+    found
+}
+
+/// Code spans that look like a path of this repository but name a path in
+/// a caller's project, or a placeholder. Each is an example in the prose.
+const NOT_THIS_REPOSITORY: [&str; 4] = [
+    // A placeholder for a release's version.
+    "docs/releases/X.Y.Z.md",
+    // A file a caller's tools run on their own, in a caller's folders.
+    "docs/examples/Jenkinsfile",
+    // A folder of CI files in a caller's project.
+    ".github/actions",
+    // A caller's own script, named by a relative path.
+    "tools/format",
+];
+
+/// The repository path a code span names, or nothing when the span is not
+/// one: see the module documentation. `top` holds the names at the root.
+fn repository_path<'a>(span: &'a str, top: &HashSet<String>) -> Option<&'a str> {
+    let placeholder =
+        |c: char| c.is_whitespace() || "*?<>{}[]$|\\\"'".contains(c) || c == '\u{2026}';
+    if span.contains(placeholder) || span.contains("...") || NOT_THIS_REPOSITORY.contains(&span) {
+        return None;
+    }
+    let path = span.split("::").next().unwrap_or(span);
+    let path = path.split('#').next().unwrap_or(path);
+    let path = match path.split_once(':') {
+        Some((head, tail))
+            if !tail.is_empty()
+                && tail
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, '-' | '\u{2013}' | ':')) =>
+        {
+            head
+        }
+        _ => path,
+    };
+    let (first, _) = path.split_once('/')?;
+    top.contains(first).then_some(path)
+}
+
+/// Whether the links and code spans of `file` are history, kept as written.
+fn is_history(shown: &str) -> bool {
+    shown == "CHANGELOG.md" || shown.starts_with("docs/releases/")
 }
 
 /// The destination of each inline link `[text](destination)` and each
@@ -361,6 +467,98 @@ fn every_relative_link_and_fragment_of_a_markdown_file_resolves() -> Result<(), 
         problems.join("\n")
     );
     Ok(())
+}
+
+#[test]
+fn every_repository_path_in_backticks_exists() -> Result<(), String> {
+    let root = root();
+    let top: HashSet<String> = fs::read_dir(&root)
+        .map_err(|e| format!("cannot list {}: {e}", root.display()))?
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name != "target" && name != ".git")
+        .collect();
+    let mut files = Vec::new();
+    markdown_files(&root, &mut files)?;
+    let mut problems = Vec::new();
+    for file in &files {
+        let text =
+            fs::read_to_string(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        let shown = file
+            .strip_prefix(&root)
+            .unwrap_or(file)
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        if is_history(&shown) {
+            continue;
+        }
+        for (number, span) in code_spans(&text) {
+            if let Some(path) = repository_path(&span, &top) {
+                if !root.join(path).exists() {
+                    problems.push(format!("{shown}:{number}: `{span}` does not exist"));
+                }
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "these repository paths in backticks do not exist (fix the path, or add the span to \
+         NOT_THIS_REPOSITORY when it names a caller's path):\n{}",
+        problems.join("\n")
+    );
+    Ok(())
+}
+
+#[test]
+fn a_code_span_is_a_repository_path_only_when_it_reads_as_one() {
+    let top: HashSet<String> = ["crates", "docs", "README.md"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let path = |span: &'static str| repository_path(span, &top);
+    assert_eq!(
+        path("crates/shell/src/lib.rs"),
+        Some("crates/shell/src/lib.rs")
+    );
+    assert_eq!(
+        path("crates/shell/src/detect.rs:698"),
+        Some("crates/shell/src/detect.rs")
+    );
+    assert_eq!(
+        path("crates/shell/src/lib.rs:1\u{2013}56"),
+        Some("crates/shell/src/lib.rs")
+    );
+    assert_eq!(
+        path("docs/design/shell.md#tests"),
+        Some("docs/design/shell.md")
+    );
+    assert_eq!(
+        path("crates/shell/src/lib.rs::Rule"),
+        Some("crates/shell/src/lib.rs")
+    );
+    assert_eq!(path("crates/x/tests/"), Some("crates/x/tests/"));
+    for not_a_path in [
+        "crates/<crate>/tests",
+        "crates/*/tests",
+        "crates/shell/{a,b}.rs",
+        "crates/shell/src/...",
+        "cat crates/x",
+        "tests/robust.rs",
+        "README.md",
+        "docs/releases/X.Y.Z.md",
+    ] {
+        assert_eq!(path(not_a_path), None, "{not_a_path}");
+    }
+    let spans = code_spans("a `crates/x` and ``b`c``\n\nnext `docs/\ny` z\n");
+    assert_eq!(
+        spans,
+        [
+            (1, "crates/x".to_string()),
+            (1, "b`c".to_string()),
+            (3, "docs/ y".to_string())
+        ]
+    );
 }
 
 #[test]

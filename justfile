@@ -126,8 +126,8 @@ coverage:
     cargo llvm-cov clean --profraw-only
     cargo llvm-cov --no-clean --workspace --all-features --locked --fail-under-lines 90 --ignore-filename-regex '^tools/'
 
-# Every test that reads the clock is in a crate's `tests/timing.rs`, and only
-# there. They compare against limits that describe an optimized build, and the
+# Every test that reads the clock is in a crate's `timing` test
+# (`tests/timing.rs`, or the shell guard's `tests/timing/`), and only there. They compare against limits that describe an optimized build, and the
 # instrumented build of `coverage` and the debug build of `test` are several
 # times slower, so they are ignored there
 # (`cfg(any(coverage, debug_assertions))`) and run here, alone: no other test
@@ -137,7 +137,8 @@ coverage:
 # read no clock either: they read the peak memory of the process, which only
 # an optimized build and a system with `/proc` (Linux) show as a caller's
 # would be.
-# The stack tests (`tests/stack.rs`) read no clock and run in every build,
+# The stack tests (`tests/stack.rs`, the shell guard's `tests/stack/`)
+# read no clock and run in every build,
 # each on a thread whose stack fits the build; here they run again in the
 # build a caller runs, on a thread of 1 MiB.
 # The timing tests, and the stack tests, in an optimized build.
@@ -210,7 +211,8 @@ next_bump := ""
 # the last release's to Cargo.toml's (none between releases: a compatible
 # 0.1.x). What breaks no build passes here (an addition, a raise of
 # `rust-version`, a rule's wire name, what a guard answers) and is judged by
-# hand (CONTRIBUTING.md, The gates). A crate not yet on crates.io has no
+# hand (CONTRIBUTING.md, Advisories, semver and mutation testing). A
+# crate not yet on crates.io has no
 # release to be compared with: it is left out with `--exclude` until the
 # release that publishes it, and the pull request after that release
 # removes the `--exclude`. Every crate is on crates.io today.
@@ -230,7 +232,8 @@ jobs := "4"
 # code reader 1,100 and 1,900, and the shell guard 18,000, each running its
 # whole suite, which is many hours: run it on what changed (`--file`,
 # `--in-diff`). So it is run by hand, one crate at a time, before a release
-# and when a guard's rules change (CONTRIBUTING.md, The gates). A missed
+# and when a guard's rules change (CONTRIBUTING.md, Advisories, semver and
+# mutation testing). A missed
 # mutant becomes a case line, a written reason in `.cargo/mutants.toml`
 # (which holds the settings too), or a private report (SECURITY.md).
 # `crate` is a package of the workspace (`_member`): cargo-mutants itself

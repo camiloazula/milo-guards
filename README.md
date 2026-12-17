@@ -75,8 +75,7 @@ tag (`v0.4.0` is the latest):
 milo-guards = { git = "https://github.com/camiloazula/milo-guards", tag = "v0.4.0" }
 ```
 
-The crates declare Rust 1.90, and are built and tested with it against the
-versions in this repository's `Cargo.lock` ([Versions](#versions)). If your
+The oldest Rust the crates support is in [Versions](#versions). If your
 program also links tree-sitter, it has to be on the 0.26 runtime:
 tree-sitter allows one version per lockfile, and the guards are on 0.26.
 
