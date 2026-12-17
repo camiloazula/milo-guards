@@ -44,7 +44,7 @@ const LINES: [&str; 24] = [
 fn no_target_shows_the_placeholder_of_a_variable() {
     let mut leaks = Vec::new();
     for line in LINES {
-        let assessment = common::classify(line, Shell::Posix, &common::posix());
+        let assessment = common::judge_agreeing(line, Shell::Posix, &common::posix());
         for finding in assessment.findings() {
             let target = finding.target.as_deref().unwrap_or_default();
             if target.contains("__v") {
@@ -60,7 +60,7 @@ fn no_target_shows_the_placeholder_of_a_variable() {
 #[test]
 fn a_target_is_the_word_as_written() {
     let target = |line: &str| {
-        let assessment = common::classify(line, Shell::Posix, &common::posix());
+        let assessment = common::judge_agreeing(line, Shell::Posix, &common::posix());
         assessment.findings()[0].target.clone()
     };
     for (line, written) in [
@@ -107,7 +107,7 @@ fn a_target_is_the_word_as_written() {
 const TOO_MANY: &str = "reads more values of variables than the guard reads";
 
 fn too_many(line: &str) -> bool {
-    common::classify(line, Shell::Posix, &common::posix())
+    common::judge_agreeing(line, Shell::Posix, &common::posix())
         .findings()
         .iter()
         .any(|finding| finding.reason == TOO_MANY)

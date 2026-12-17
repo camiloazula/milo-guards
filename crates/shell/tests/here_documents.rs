@@ -84,7 +84,7 @@ fn a_body_of_escaped_operators_is_unreadable_for_the_count_of_its_pipes() {
             assert!(line.len() <= 64 * 1024, "{}", line.len());
             // A carriage return is a finding of its own, which may come
             // first: the count's is among the findings.
-            let found = common::classify(&line, Shell::Posix, &posix());
+            let found = common::judge_agreeing(&line, Shell::Posix, &posix());
             assert!(
                 found.findings().iter().any(|f| f.rule == Rule::Unreadable
                     && f.reason == "chains too many commands to read"),
@@ -104,7 +104,7 @@ fn a_body_of_escaped_operators_is_unreadable_for_the_count_of_its_pipes() {
 fn a_long_body_of_operators_that_starts_with_text_is_a_literal() {
     for unit in OPERATOR_RUNS {
         let line = operator_run(("cat <<'MILOEOF'\nq\n", "\nMILOEOF"), unit, 64 * 1024);
-        let found = common::classify(&line, Shell::Posix, &posix());
+        let found = common::judge_agreeing(&line, Shell::Posix, &posix());
         assert!(found.is_safe(), "{unit:?}: {:?}", found.findings());
     }
 }
@@ -121,7 +121,7 @@ fn a_latex_body_whose_rows_end_in_two_backslashes_is_safe() {
         for size in [4 * 1024, 16 * 1024, 64 * 1024] {
             let line = latex_rows(sample, size);
             assert!(line.len() <= 64 * 1024, "{}", line.len());
-            let found = common::classify(&line, Shell::Posix, &posix());
+            let found = common::judge_agreeing(&line, Shell::Posix, &posix());
             assert!(
                 found.is_safe(),
                 "{sample:?} at {size}: {:?}",
@@ -141,7 +141,7 @@ fn an_ampersand_after_an_escaped_redirect_character_ends_the_pipeline() {
     for end in ESCAPED_REDIRECTS {
         let unit = format!("{}echo a{end}", "echo a|".repeat(20));
         let line = format!("echo {}", common::filled(&unit, 24 * 1024, 5));
-        let found = common::classify(&line, Shell::Posix, &posix());
+        let found = common::judge_agreeing(&line, Shell::Posix, &posix());
         assert!(found.is_safe(), "{end:?}: {:?}", found.findings());
         // Where the character is not escaped it is a redirect, the
         // pipeline goes on, and the line is stopped.

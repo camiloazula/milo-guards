@@ -11,7 +11,7 @@
 
 use crate::common;
 
-use common::{check, check_effect, classify, posix, windows};
+use common::{check, check_effect, judge_agreeing, posix, windows};
 use milo_guards_shell::{Effect, Reach, Rule, Shell};
 
 /// Every place on the list, as a file or something below a folder, and at
@@ -317,7 +317,7 @@ fn powershell_writes_the_same_places_and_reads_them_safe() {
 /// are a case).
 #[test]
 fn a_finding_names_the_path_as_written() {
-    let found = classify("echo x > .Vscode/Tasks.json", Shell::Posix, &posix());
+    let found = judge_agreeing("echo x > .Vscode/Tasks.json", Shell::Posix, &posix());
     let finding = &found.findings()[0];
     assert_eq!(finding.target.as_deref(), Some(".Vscode/Tasks.json"));
 }

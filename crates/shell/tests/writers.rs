@@ -18,7 +18,8 @@ fn every_case_holds() {
 #[test]
 fn a_file_only_known_when_it_runs_joined_to_its_option_is_the_target() {
     let target = |line: &str| {
-        let assessment = common::classify(line, milo_guards_shell::Shell::Posix, &common::posix());
+        let assessment =
+            common::judge_agreeing(line, milo_guards_shell::Shell::Posix, &common::posix());
         assessment.findings()[0].target.clone()
     };
     for line in [
