@@ -12,10 +12,10 @@ use super::params::{Param, Params, NEW_ITEM, START_PROCESS};
 use super::variables;
 use super::Walker;
 use crate::launch;
-use crate::powershell::kinds;
-use crate::startup;
+use crate::powershell::node_kinds;
+use crate::shell_startup;
 use crate::unit::{self, Arg, Split, Unit};
-use crate::zipopt::Names;
+use crate::zip_env_options::Names;
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
@@ -225,10 +225,10 @@ impl Walker<'_> {
         let zip = name.eq_ignore_ascii_case("ZIPOPT") || name.eq_ignore_ascii_case("ZIP");
         let node_options = name.eq_ignore_ascii_case("NODE_OPTIONS");
         let terraform = unit::argument_variable(name);
-        let startup = startup::named_file(name);
+        let startup = shell_startup::named_file(name);
         // `${env:BASH_FUNC_f%%} = '() { … }'`: a function a bash the line
         // starts defines.
-        let function = startup::function_variable(name, true);
+        let function = shell_startup::function_variable(name, true);
         if !zip && !node_options && terraform.is_none() && !startup && !function {
             return;
         }
@@ -241,7 +241,7 @@ impl Walker<'_> {
         });
         let value = match right {
             Some(mut right) if plain => {
-                while right.kind() != kinds::STRING_LITERAL && right.named_child_count() == 1 {
+                while right.kind() != node_kinds::STRING_LITERAL && right.named_child_count() == 1 {
                     match right.named_child(0) {
                         Some(only) => right = only,
                         None => break,
@@ -253,7 +253,7 @@ impl Walker<'_> {
                     // expand in a string (`$env:GIT_CONFIG_GLOBAL =
                     // '~\.gitconfig'`).
                     Arg::Known(text)
-                        if right.kind() == kinds::STRING_LITERAL
+                        if right.kind() == node_kinds::STRING_LITERAL
                             && terraform
                                 .as_deref()
                                 .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
@@ -263,7 +263,7 @@ impl Walker<'_> {
                     {
                         Arg::Known(format!(".\\{text}"))
                     }
-                    known @ Arg::Known(_) if right.kind() == kinds::STRING_LITERAL => known,
+                    known @ Arg::Known(_) if right.kind() == node_kinds::STRING_LITERAL => known,
                     // `$env:BASH_ENV = $null` removes the variable, and so
                     // does `$env:PAGER = $null` (a command a program runs).
                     Arg::Null
@@ -287,7 +287,7 @@ impl Walker<'_> {
         // `$env:BASH_ENV = 'x.sh'`: a bash the line starts runs the file
         // first.
         if startup || function {
-            startup::environment(self.split, Some(&name), value, self.depth);
+            shell_startup::environment(self.split, Some(&name), value, self.depth);
             return;
         }
         match terraform {
@@ -405,17 +405,19 @@ impl Walker<'_> {
         }
         // `Set-Item Env:BASH_ENV x.sh`: a bash the line starts runs the
         // file first.
-        for variable in ["BASH_ENV", startup::SH_ENV] {
+        for variable in ["BASH_ENV", shell_startup::SH_ENV] {
             if startup && is(variable) {
-                startup::environment(self.split, Some(variable), value.clone(), self.depth);
+                shell_startup::environment(self.split, Some(variable), value.clone(), self.depth);
             }
         }
         // `Set-Item Env:BASH_FUNC_f%% …`: a function a bash it starts
         // defines, of a body the guard does not read (a wildcard may match
         // the name of one).
-        if startup && (startup::function_variable(name, true) || (pattern && is("BASH_FUNC_f%%"))) {
+        if startup
+            && (shell_startup::function_variable(name, true) || (pattern && is("BASH_FUNC_f%%")))
+        {
             let name = if pattern { "BASH_FUNC_f%%" } else { name };
-            startup::environment(self.split, Some(name), value.clone(), self.depth);
+            shell_startup::environment(self.split, Some(name), value.clone(), self.depth);
         }
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
@@ -431,7 +433,7 @@ impl Walker<'_> {
     /// `Start-Process bash -Environment @{ BASH_ENV = 'x.sh' }` (PowerShell
     /// 7.4): the program it starts runs with the variables of the table set,
     /// so a `BASH_ENV` or `ENV` among them names a file the shell it starts
-    /// runs first, for that program alone (see [`startup::entry`]). A table
+    /// runs first, for that program alone (see [`shell_startup::entry`]). A table
     /// not written out, and a key only known when it runs, may set
     /// `BASH_ENV`.
     pub(super) fn start_environment(&mut self, node: Node<'_>, unit: &mut Unit) {
@@ -441,11 +443,16 @@ impl Walker<'_> {
         let mut cursor = elements.walk();
         let words: Vec<Node<'_>> = elements
             .named_children(&mut cursor)
-            .filter(|word| !matches!(word.kind(), kinds::COMMAND_ARGUMENT_SEP | kinds::COMMENT))
+            .filter(|word| {
+                !matches!(
+                    word.kind(),
+                    node_kinds::COMMAND_ARGUMENT_SEP | node_kinds::COMMENT
+                )
+            })
             .collect();
         let mut set = Vec::new();
         for (at, word) in words.iter().enumerate() {
-            if word.kind() != kinds::COMMAND_PARAMETER {
+            if word.kind() != node_kinds::COMMAND_PARAMETER {
                 continue;
             }
             let typed = unit::text(word, self.source)
@@ -461,11 +468,11 @@ impl Walker<'_> {
                 continue;
             };
             let table = blocks::unwrap(value);
-            let body = (table.kind() == kinds::HASH_LITERAL_EXPRESSION)
+            let body = (table.kind() == node_kinds::HASH_LITERAL_EXPRESSION)
                 .then(|| table.named_child(0))
                 .flatten();
             let Some(body) = body else {
-                if table.kind() != kinds::HASH_LITERAL_EXPRESSION {
+                if table.kind() != node_kinds::HASH_LITERAL_EXPRESSION {
                     set.push((
                         None,
                         Arg::Unknown(unit::text(&value, self.source).to_string()),
@@ -479,11 +486,12 @@ impl Walker<'_> {
                 let parts: Vec<Node<'_>> = entry.named_children(&mut cursor).collect();
                 let key = parts.first().and_then(|key| key.named_child(0));
                 let name = key.and_then(|key| match key.kind() {
-                    kinds::SIMPLE_NAME => Some(unit::text(&key, self.source).to_string()),
+                    node_kinds::SIMPLE_NAME => Some(unit::text(&key, self.source).to_string()),
                     _ => blocks::plain_text(blocks::unwrap(key), self.source),
                 });
                 let value = parts.last().filter(|value| {
-                    entry.kind() == kinds::HASH_ENTRY && value.kind() != kinds::KEY_EXPRESSION
+                    entry.kind() == node_kinds::HASH_ENTRY
+                        && value.kind() != node_kinds::KEY_EXPRESSION
                 });
                 let value = match value {
                     Some(value) => self.environment_value(*value),
@@ -502,15 +510,15 @@ impl Walker<'_> {
             // name only known when it runs may be any of them.
             match &name {
                 Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
-                Some(name) if !startup::named_file(name) => {
+                Some(name) if !shell_startup::named_file(name) => {
                     self.split
                         .note_variable(name, value.clone(), true, self.depth);
                 }
                 Some(_) => {}
                 None => self.env_name_unread("", Spelled::OnlyWhenRun, &value, Shells::Left),
             }
-            if let Some(entry) = startup::entry(self.split, name.as_deref(), value) {
-                if !startup::push(&mut unit.startup, entry.clone()) {
+            if let Some(entry) = shell_startup::entry(self.split, name.as_deref(), value) {
+                if !shell_startup::push(&mut unit.startup, entry.clone()) {
                     self.split.add_startup(entry);
                 }
             }
@@ -540,8 +548,8 @@ impl Walker<'_> {
         let mut commands = Vec::new();
         let mut chains = Vec::new();
         unit::for_each_node(root, |node| match node.kind() {
-            kinds::COMMAND => commands.push(node),
-            kinds::PIPELINE_CHAIN => chains.push(node),
+            node_kinds::COMMAND => commands.push(node),
+            node_kinds::PIPELINE_CHAIN => chains.push(node),
             _ => {}
         });
         let mut location = [false; 2];
@@ -574,7 +582,7 @@ impl Walker<'_> {
             let mut cursor = chain.walk();
             let stages: Vec<Node<'_>> = chain
                 .named_children(&mut cursor)
-                .filter(|stage| stage.kind() == kinds::COMMAND)
+                .filter(|stage| stage.kind() == node_kinds::COMMAND)
                 .collect();
             let Some(last) = stages
                 .iter()
@@ -780,7 +788,7 @@ impl Walker<'_> {
             }
             // `$PSDefaultParameterValues = @{ '*:Encoding' = $enc }`
             let table = blocks::unwrap(value);
-            if table.kind() == kinds::HASH_LITERAL_EXPRESSION {
+            if table.kind() == node_kinds::HASH_LITERAL_EXPRESSION {
                 let Some(body) = table.named_child(0) else {
                     return false;
                 };
@@ -791,8 +799,8 @@ impl Walker<'_> {
                     let key = parts.first().and_then(|key| key.named_child(0));
                     let value = parts
                         .last()
-                        .filter(|value| value.kind() != kinds::KEY_EXPRESSION);
-                    entry.kind() != kinds::HASH_ENTRY
+                        .filter(|value| value.kind() != node_kinds::KEY_EXPRESSION);
+                    entry.kind() != node_kinds::HASH_ENTRY
                         || !value.is_some_and(|value| {
                             key.is_some_and(|key| blocks::plain_default(key, self.source))
                                 || self.variables.inert(*value, self.source)
@@ -828,7 +836,7 @@ impl Walker<'_> {
         }
         let method = children
             .iter()
-            .find(|child| child.kind() == kinds::MEMBER_NAME)
+            .find(|child| child.kind() == node_kinds::MEMBER_NAME)
             .and_then(|member| blocks::called(*member, self.source));
         // A method only known when it runs may be one of them.
         self.split.powershell.sets_defaults |=
@@ -838,7 +846,7 @@ impl Walker<'_> {
         }
         let values = children
             .iter()
-            .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+            .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
             .and_then(|list| list.named_child(0));
         let unread = values.is_some_and(|values| {
             let mut cursor = values.walk();

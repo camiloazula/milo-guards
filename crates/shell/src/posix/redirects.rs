@@ -5,12 +5,12 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use super::cuts::{cut_chain, is_descriptor, lost_in};
-use super::join::backtick_codes;
+use super::grammar_cuts::{cut_chain, is_descriptor, lost_in};
+use super::line_continuations::backtick_codes;
 use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
 use super::{Walker, DOWNLOADED_INPUT};
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::source_text;
 use crate::unit::{self, Arg, OpensFrom, Stage, Unit, Written};
 use crate::{Rule, Shell};
@@ -81,7 +81,7 @@ impl Walker<'_> {
     pub(super) fn redirects(&self, statement: Node<'_>) -> Option<Redirected> {
         let body = statement
             .child_by_field_name("body")
-            .filter(|body| body.kind() == kinds::COMMAND)?;
+            .filter(|body| body.kind() == node_kinds::COMMAND)?;
         let mut inputs = Vec::new();
         let mut from = usize::MAX;
         let mut cursor = statement.walk();
@@ -132,7 +132,7 @@ impl Walker<'_> {
             // The redirects the grammar holds inside a here-document's
             // (`cat <<EOF > out -n`) are the command's too.
             let mut inner = redirect.walk();
-            let held: Vec<Node<'_>> = if redirect.kind() == kinds::HEREDOC_REDIRECT {
+            let held: Vec<Node<'_>> = if redirect.kind() == node_kinds::HEREDOC_REDIRECT {
                 redirect
                     .children_by_field_name("redirect", &mut inner)
                     .collect()
@@ -174,7 +174,7 @@ impl Walker<'_> {
         found.sort_by_key(|(range, _)| range.start);
         let (ranges, words): (Vec<_>, Vec<_>) = found.into_iter().unzip();
         let body = statement.child_by_field_name("body")?;
-        let command = if body.kind() == kinds::COMMAND {
+        let command = if body.kind() == node_kinds::COMMAND {
             body
         } else {
             last_simple(body)?
@@ -200,29 +200,29 @@ impl Walker<'_> {
         };
         let mut cursor = redirect.walk();
         match redirect.kind() {
-            kinds::HEREDOC_REDIRECT => {
+            node_kinds::HEREDOC_REDIRECT => {
                 if on_input {
                     inputs.push(self.heredoc(redirect));
                 }
                 for child in redirect.named_children(&mut cursor) {
                     if matches!(
                         child.kind(),
-                        kinds::FILE_REDIRECT | kinds::HERESTRING_REDIRECT
+                        node_kinds::FILE_REDIRECT | node_kinds::HERESTRING_REDIRECT
                     ) {
                         self.inputs(child, inputs);
                     }
                 }
             }
-            kinds::HERESTRING_REDIRECT if on_input => {
+            node_kinds::HERESTRING_REDIRECT if on_input => {
                 let text = redirect
                     .named_children(&mut cursor)
-                    .find(|child| child.kind() != kinds::FILE_DESCRIPTOR);
+                    .find(|child| child.kind() != node_kinds::FILE_DESCRIPTOR);
                 inputs.push(text.and_then(|text| match self.arg(text) {
                     Arg::Known(text) => Some(Arg::Known(format!("{text}\n"))),
                     _ => None,
                 }));
             }
-            kinds::FILE_REDIRECT if on_input => {
+            node_kinds::FILE_REDIRECT if on_input => {
                 let operator = redirect
                     .children(&mut cursor)
                     .find(|child| !child.is_named())
@@ -230,7 +230,7 @@ impl Walker<'_> {
                 if operator.is_some_and(|operator| operator.starts_with('<')) {
                     let downloads = redirect
                         .child_by_field_name("destination")
-                        .filter(|to| to.kind() == kinds::PROCESS_SUBSTITUTION)
+                        .filter(|to| to.kind() == node_kinds::PROCESS_SUBSTITUTION)
                         .is_some_and(|to| self.downloads(to));
                     inputs.push(downloads.then(|| Arg::Unknown(DOWNLOADED_INPUT.to_string())));
                 }
@@ -247,10 +247,10 @@ impl Walker<'_> {
         let children: Vec<Node<'_>> = redirect.named_children(&mut cursor).collect();
         let start = children
             .iter()
-            .find(|child| child.kind() == kinds::HEREDOC_START)?;
+            .find(|child| child.kind() == node_kinds::HEREDOC_START)?;
         let body = children
             .iter()
-            .find(|child| child.kind() == kinds::HEREDOC_BODY)?;
+            .find(|child| child.kind() == node_kinds::HEREDOC_BODY)?;
         let delimiter = unit::text(start, self.source);
         let body = unit::text(body, self.source);
         let quoted = delimiter.contains(['\'', '"', '\\']);
@@ -312,13 +312,16 @@ impl Walker<'_> {
         let mut cursor = redirect.walk();
         let parts: Vec<Node<'_>> = redirect.children(&mut cursor).collect();
         let quoted = parts.iter().any(|part| {
-            part.kind() == kinds::HEREDOC_START
+            part.kind() == node_kinds::HEREDOC_START
                 && unit::text(part, self.source).contains(['\'', '"', '\\'])
         });
         let strips = parts
             .iter()
             .any(|part| !part.is_named() && unit::text(part, self.source) == "<<-");
-        let Some(body) = parts.iter().find(|part| part.kind() == kinds::HEREDOC_BODY) else {
+        let Some(body) = parts
+            .iter()
+            .find(|part| part.kind() == node_kinds::HEREDOC_BODY)
+        else {
             return;
         };
         if quoted {
@@ -330,7 +333,7 @@ impl Walker<'_> {
         let mut escaped = false;
         let mut within = redirect.parent();
         while let Some(parent) = within {
-            escaped |= parent.kind() == kinds::COMMAND_SUBSTITUTION
+            escaped |= parent.kind() == node_kinds::COMMAND_SUBSTITUTION
                 && unit::text(&parent, self.source).starts_with('`')
                 && unit::text(&parent, self.source).contains("\\`");
             within = parent.parent();
@@ -346,12 +349,15 @@ impl Walker<'_> {
         for part in body.named_children(&mut cursor) {
             // The body's plain text between expansions is a part of the tree
             // too, but not one the grammar read: `backtick_codes` scans it.
-            if matches!(part.kind(), kinds::HEREDOC_CONTENT | kinds::HEREDOC_END) {
+            if matches!(
+                part.kind(),
+                node_kinds::HEREDOC_CONTENT | node_kinds::HEREDOC_END
+            ) {
                 continue;
             }
             let range =
                 part.start_byte().saturating_sub(from)..part.end_byte().saturating_sub(from);
-            inner |= part.kind() != kinds::COMMAND_SUBSTITUTION
+            inner |= part.kind() != node_kinds::COMMAND_SUBSTITUTION
                 && unit::text(&part, self.source).contains('`');
             skip.push(range);
         }
@@ -393,13 +399,13 @@ impl Walker<'_> {
                 continue;
             }
             match &from {
-                Some(from) if child.kind() == kinds::FILE_REDIRECT => {
+                Some(from) if child.kind() == node_kinds::FILE_REDIRECT => {
                     self.walk_redirect_from(*child, stage, level, from.clone());
                 }
                 _ => {
                     let background = children
                         .get(at + 1)
-                        .is_some_and(|next| next.kind() == kinds::AMPERSAND);
+                        .is_some_and(|next| next.kind() == node_kinds::AMPERSAND);
                     self.walk_in(*child, stage, level + 1, background);
                 }
             }
@@ -474,8 +480,8 @@ impl Walker<'_> {
     /// descriptor as it does a file, in the order the redirects are written.
     pub(super) fn opens_no_file(&self, node: Node<'_>) -> bool {
         match node.kind() {
-            kinds::HERESTRING_REDIRECT | kinds::HEREDOC_REDIRECT => true,
-            kinds::FILE_REDIRECT => self.file_redirect(node).is_none(),
+            node_kinds::HERESTRING_REDIRECT | node_kinds::HEREDOC_REDIRECT => true,
+            node_kinds::FILE_REDIRECT => self.file_redirect(node).is_none(),
             _ => false,
         }
     }
@@ -483,7 +489,7 @@ impl Walker<'_> {
     /// The file a redirect names, and whether it feeds input (`<`) rather
     /// than taking output; `None` for any other node, or a descriptor.
     pub(super) fn file_redirect(&self, node: Node<'_>) -> Option<(Arg, bool)> {
-        if node.kind() != kinds::FILE_REDIRECT {
+        if node.kind() != node_kinds::FILE_REDIRECT {
             return None;
         }
         let mut cursor = node.walk();
@@ -504,18 +510,21 @@ impl Walker<'_> {
     pub(super) fn fed_text(&self, node: Node<'_>) -> Option<Arg> {
         let mut cursor = node.walk();
         let text = match node.kind() {
-            kinds::HERESTRING_REDIRECT => {
+            node_kinds::HERESTRING_REDIRECT => {
                 let arg = self.arg(node.named_children(&mut cursor).next()?);
                 return arg.is_unknown().then_some(arg);
             }
-            kinds::HEREDOC_REDIRECT => {
+            node_kinds::HEREDOC_REDIRECT => {
                 let body = node
                     .named_children(&mut cursor)
-                    .find(|child| child.kind() == kinds::HEREDOC_BODY)?;
+                    .find(|child| child.kind() == node_kinds::HEREDOC_BODY)?;
                 let mut cursor = body.walk();
                 body.named_children(&mut cursor)
                     .filter(|part| {
-                        matches!(part.kind(), kinds::SIMPLE_EXPANSION | kinds::EXPANSION)
+                        matches!(
+                            part.kind(),
+                            node_kinds::SIMPLE_EXPANSION | node_kinds::EXPANSION
+                        )
                     })
                     .map(|part| unit::text(&part, self.source))
                     .collect::<Vec<_>>()
@@ -532,12 +541,14 @@ impl Walker<'_> {
     pub(super) fn fed_literal(&self, node: Node<'_>) -> Option<Arg> {
         let mut cursor = node.walk();
         match node.kind() {
-            kinds::HERESTRING_REDIRECT => Some(self.arg(node.named_children(&mut cursor).next()?)),
-            kinds::HEREDOC_REDIRECT => {
+            node_kinds::HERESTRING_REDIRECT => {
+                Some(self.arg(node.named_children(&mut cursor).next()?))
+            }
+            node_kinds::HEREDOC_REDIRECT => {
                 let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
                 let kind = |kind: &str| children.iter().find(|child| child.kind() == kind);
-                let body = kind(kinds::HEREDOC_BODY);
-                let opened = kind(kinds::HEREDOC_START).map(|start| start.end_position().row);
+                let body = kind(node_kinds::HEREDOC_BODY);
+                let opened = kind(node_kinds::HEREDOC_START).map(|start| start.end_position().row);
                 // A first line that starts with a backslash is read as
                 // arguments of the redirect, not as the start of the body;
                 // the body is what is on the lines after the one that
@@ -554,7 +565,7 @@ impl Walker<'_> {
                     .map(Node::start_byte)
                     .chain(body.map(Node::start_byte))
                     .min();
-                let end = kind(kinds::HEREDOC_END)
+                let end = kind(node_kinds::HEREDOC_END)
                     .map(Node::start_byte)
                     .or_else(|| body.map(Node::end_byte));
                 let (Some(from), Some(end)) = (from, end) else {
@@ -569,7 +580,7 @@ impl Walker<'_> {
                 let raw = source_text::slice(self.source, from..end);
                 // The delimiter is quoted when any part of it is: `'EOF'`,
                 // `"EOF"`, `\EOF`.
-                let quoted = kind(kinds::HEREDOC_START).is_some_and(|start| {
+                let quoted = kind(node_kinds::HEREDOC_START).is_some_and(|start| {
                     unit::text(start, self.source).contains(['\'', '"', '\\'])
                 });
                 let strips = node
@@ -607,7 +618,7 @@ impl Walker<'_> {
         // `bash /dev/fd/3 3< <(curl -s https://x)`: a process substitution
         // whose commands download, opened on a descriptor a shell runs, is
         // a download.
-        if destination.kind() == kinds::PROCESS_SUBSTITUTION && self.downloads(destination) {
+        if destination.kind() == node_kinds::PROCESS_SUBSTITUTION && self.downloads(destination) {
             self.split
                 .output
                 .downloads

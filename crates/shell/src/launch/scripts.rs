@@ -7,10 +7,10 @@ use super::{
     add_launched, aliases, command_after, define_aliases, fed, interpreters, is_shell, is_stdin,
     runs_users_shell, trap_inherited, unread_alias, unread_script, Launch, Operands, ShellFamily,
 };
-use crate::fish::Spelling;
+use crate::fish_words::Spelling;
 use crate::located::Source;
 use crate::unit::{Arg, ReadingShell, Reads, Split, Unit};
-use crate::{dotglob, extended, fish, unit, Rule, Shell};
+use crate::{dotglob, extended_glob, fish_words, unit, Rule, Shell};
 /// What the commands fish is given make of `key`, which `launch` read as
 /// POSIX does: `source` and `.` given no file (or `-`, after `--` or not)
 /// read their input, and one given a file after `--` runs it; `begin`, `and`,
@@ -40,16 +40,18 @@ pub(super) fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
             command_after(Operands::of(unit, true), 0, false)
         }
         "eval" | "trap" => match launched {
-            Launch::Script(Shell::Posix, Arg::Known(text), source) => match fish::to_posix(&text) {
-                Spelling::Same => Launch::Script(Shell::Posix, Arg::Known(text), source),
-                Spelling::Other(spelled) => {
-                    Launch::Script(Shell::Posix, Arg::Known(spelled), Source::NONE)
+            Launch::Script(Shell::Posix, Arg::Known(text), source) => {
+                match fish_words::to_posix(&text) {
+                    Spelling::Same => Launch::Script(Shell::Posix, Arg::Known(text), source),
+                    Spelling::Other(spelled) => {
+                        Launch::Script(Shell::Posix, Arg::Known(spelled), Source::NONE)
+                    }
+                    Spelling::Unsure => Launch::Unsure(
+                        interpreters::UNREAD_FISH,
+                        Box::new(Launch::Script(Shell::Posix, Arg::Known(text), source)),
+                    ),
                 }
-                Spelling::Unsure => Launch::Unsure(
-                    interpreters::UNREAD_FISH,
-                    Box::new(Launch::Script(Shell::Posix, Arg::Known(text), source)),
-                ),
-            },
+            }
             other => other,
         },
         "alias" => fish_alias(args, launched),
@@ -98,7 +100,7 @@ pub(super) fn fish_alias(args: &[Arg], launched: Launch) -> Launch {
     };
     let unsure = definitions
         .iter()
-        .any(|(_, body)| fish::to_posix(body) == Spelling::Unsure);
+        .any(|(_, body)| fish_words::to_posix(body) == Spelling::Unsure);
     let known = Launch::Script(Shell::Posix, Arg::Known((*first).to_string()), Source::NONE);
     let launch = match unread_alias(args) {
         Some(word) => Launch::Either(Box::new(known), Box::new(Launch::Unread(word.clone()))),
@@ -269,7 +271,7 @@ fn script_to_read(
             split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(&written));
             (Arg::Known(text), Some(written))
         }
-        other => match crate::brace::ansi_word(&other) {
+        other => match crate::brace_expansion::ansi_word(&other) {
             Some(text) if posix && split.ansi_c_words() => (Arg::Known(text), None),
             _ => (other, None),
         },
@@ -310,10 +312,11 @@ pub(super) fn add_script(
     let starts_hidden = is_posix_shell && dotglob::starts_with(&unit.args);
     // And `zsh -o extendedglob -c` with zsh's extended patterns.
     let starts_extended =
-        is_posix_shell && extended::starts_with(extended::EXTENDED_GLOB, &unit.args);
+        is_posix_shell && extended_glob::starts_with(extended_glob::EXTENDED_GLOB, &unit.args);
     // And `zsh -o autocd -c` with a command of one word run as a
     // `cd` to it.
-    let starts_autocd = is_posix_shell && extended::starts_with(extended::AUTO_CD, &unit.args);
+    let starts_autocd =
+        is_posix_shell && extended_glob::starts_with(extended_glob::AUTO_CD, &unit.args);
     let stage = unit.stage;
     // A shell handed a file or a pipe on its input hands it on
     // to what its script runs (`cmd /c python < x.py`).

@@ -10,29 +10,29 @@ use crate::unit::{Arg, Stage};
 impl Split {
     /// Record that the line sets or unsets the variable `name`, for `effect`.
     pub(crate) fn set(&mut self, name: &str) {
-        if self.kept.on {
-            self.kept.sets.push(name.to_string());
+        if self.effect_only.on {
+            self.effect_only.sets.push(name.to_string());
         }
     }
 
     /// Record the variable of a `for` loop, for `effect`.
     pub(crate) fn kept_loop(&mut self, name: &str) {
-        if self.kept.on {
-            self.kept.loops.push(name.to_string());
+        if self.effect_only.on {
+            self.effect_only.loops.push(name.to_string());
         }
     }
 
     /// Record that the line runs or changes something that is not a unit,
     /// for `effect`.
     pub(crate) fn opaque(&mut self) {
-        self.kept.opaque |= self.kept.on;
+        self.effect_only.opaque |= self.effect_only.on;
     }
 
     /// Record what a wrapper's own options do, for `effect`.
     pub(crate) fn wrapped(&mut self, effect: Kind) {
         match effect {
             Kind::Reads => {}
-            Kind::Changes => self.kept.changes |= self.kept.on,
+            Kind::Changes => self.effect_only.changes |= self.effect_only.on,
             Kind::Unknown => self.opaque(),
         }
     }
@@ -154,7 +154,7 @@ impl Split {
     }
 
     /// Whether `$'…'` in the commands being read is an ANSI-C word, whose
-    /// escapes make its text (see [`crate::brace::ansi_word`]): in bash and
+    /// escapes make its text (see [`crate::brace_expansion::ansi_word`]): in bash and
     /// zsh, and not in dash or ash, nor in csh, tcsh or fish, which read a
     /// `$'` otherwise.
     pub(crate) fn ansi_c_words(&self) -> bool {

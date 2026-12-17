@@ -2,8 +2,8 @@
 //! `autocd` and renamed builtins.
 
 use super::Split;
-use crate::unit::locations::ZSH_BUILTINS;
-use crate::unit::walk::{Flag, Hidden};
+use crate::unit::cd_target::ZSH_BUILTINS;
+use crate::unit::walk_types::{Flag, Hidden};
 use crate::unit::Unit;
 use crate::Shell;
 

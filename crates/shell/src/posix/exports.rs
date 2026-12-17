@@ -8,16 +8,16 @@ use super::assignments::{
     behind_builtins, declaration_fails, declared_name, effects_of_declaration, option_variables,
     printf_option_unknown, printf_value, printf_variable, zparseopts_arrays,
 };
-use super::cuts::cut_chain;
+use super::grammar_cuts::cut_chain;
 use super::words::literal_tilde;
 use super::Walker;
 use crate::dotglob;
-use crate::extended;
+use crate::extended_glob;
 use crate::launch::{self, ShellFamily};
-use crate::posix::kinds;
-use crate::startup;
+use crate::posix::node_kinds;
+use crate::shell_startup;
 use crate::unit::{self, Added, Arg};
-use crate::zipopt::Names;
+use crate::zip_env_options::Names;
 use crate::{Rule, Shell};
 
 impl Walker<'_> {
@@ -37,8 +37,8 @@ impl Walker<'_> {
 
     /// Whether `assignment` turns the zsh option on through its `options`
     /// table: `options[extendedglob]=on`, `options+=(extendedglob on)`,
-    /// `options[autocd]=on` (see [`extended::assigns`]).
-    fn sets_option(&self, assignment: Node<'_>, option: extended::ZshOption) -> bool {
+    /// `options[autocd]=on` (see [`extended_glob::assigns`]).
+    fn sets_option(&self, assignment: Node<'_>, option: extended_glob::ZshOption) -> bool {
         let Some(name) = assignment.child_by_field_name("name") else {
             return false;
         };
@@ -47,7 +47,7 @@ impl Walker<'_> {
             return false;
         }
         let values: Vec<Arg> = match assignment.child_by_field_name("value") {
-            Some(value) if value.kind() == kinds::ARRAY => {
+            Some(value) if value.kind() == node_kinds::ARRAY => {
                 let mut cursor = value.walk();
                 value
                     .named_children(&mut cursor)
@@ -57,7 +57,7 @@ impl Walker<'_> {
             Some(value) => vec![self.arg(value)],
             None => Vec::new(),
         };
-        extended::assigns(option, name, &values)
+        extended_glob::assigns(option, name, &values)
     }
 
     /// `export "NODE_OPTIONS=x"` (a quoted assignment is a string), and
@@ -430,7 +430,7 @@ impl Walker<'_> {
             source
         };
         self.exported_word(&word, &source);
-        let written = startup::Written {
+        let written = shell_startup::Written {
             expanded: source.contains(['$', '`']),
             pwd: source.contains("PWD"),
         };
@@ -457,10 +457,10 @@ impl Walker<'_> {
         if self.sets_hiding(node) {
             self.split.hide();
         }
-        if self.sets_option(node, extended::EXTENDED_GLOB) {
+        if self.sets_option(node, extended_glob::EXTENDED_GLOB) {
             self.split.extend_glob();
         }
-        if self.sets_option(node, extended::AUTO_CD) {
+        if self.sets_option(node, extended_glob::AUTO_CD) {
             self.split.turn_autocd_on();
         }
         // Set on a line of its own, or after `export`: the programs after it
@@ -608,7 +608,7 @@ impl Walker<'_> {
         ) {
             // The words are values already, so the line can no longer say
             // whether `$PWD` was one of them: it is taken as if it was.
-            let written = startup::Written {
+            let written = shell_startup::Written {
                 expanded: true,
                 pwd: true,
             };
@@ -757,8 +757,8 @@ impl Walker<'_> {
             .split_once('[')
             .map_or((text, false), |(name, _)| (name, true));
         // The file a shell runs first is read where it is set (see
-        // [`startup::read_into`]).
-        if !startup::named_file(name) {
+        // [`shell_startup::read_into`]).
+        if !shell_startup::named_file(name) {
             self.with_branches(usize::from(element), |walker| {
                 walker.split.note_variable(name, value, false, walker.depth);
             });
@@ -767,13 +767,15 @@ impl Walker<'_> {
 
     /// The `NAME=value` words of `words`, read as assignments that set a
     /// variable the shell runs later.
-    pub(super) fn startup_words(&mut self, words: &[Arg], written: startup::Written) {
+    pub(super) fn startup_words(&mut self, words: &[Arg], written: shell_startup::Written) {
         for word in words {
-            if let Some((name, mut value)) = startup::word(word) {
-                if startup::appends(word) && unit::names_one_path(&name) {
+            if let Some((name, mut value)) = shell_startup::word(word) {
+                if shell_startup::appends(word) && unit::names_one_path(&name) {
                     value = Arg::Unknown(word.text().to_string());
                 }
-                if let Some(file) = startup::read(self.split, &name, &value, self.depth, written) {
+                if let Some(file) =
+                    shell_startup::read(self.split, &name, &value, self.depth, written)
+                {
                     self.split.add_startup(file);
                 }
             }
@@ -782,15 +784,15 @@ impl Walker<'_> {
 
     /// Read the assignment `node` for a variable the shell runs later (see
     /// [`startup`]): the file it names when it is `BASH_ENV`.
-    pub(super) fn startup(&mut self, node: Node<'_>) -> Option<startup::Startup> {
+    pub(super) fn startup(&mut self, node: Node<'_>) -> Option<shell_startup::Startup> {
         let source = self.source;
-        let name = startup::variable(unit::text(&node.child_by_field_name("name")?, source));
-        if !startup::read_here(name) {
+        let name = shell_startup::variable(unit::text(&node.child_by_field_name("name")?, source));
+        if !shell_startup::read_here(name) {
             return None;
         }
         let written = node.child_by_field_name("value")?;
         let text = unit::text(&written, source);
-        let how = startup::Written {
+        let how = shell_startup::Written {
             expanded: text.contains(['$', '`']),
             pwd: text.contains("PWD"),
         };
@@ -802,7 +804,7 @@ impl Walker<'_> {
         if appends && unit::names_one_path(name) {
             value = Arg::Unknown(text.to_string());
         }
-        startup::read(self.split, name, &value, self.depth, how)
+        shell_startup::read(self.split, name, &value, self.depth, how)
     }
 }
 

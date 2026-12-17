@@ -1,9 +1,9 @@
 //! The values a unit takes, and the problems the walk reports about a line.
 
-use super::work::{MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
+use super::work_counts::{MOST_VALUED, MOST_VALUED_BYTES, MOST_VALUED_WORK};
 use super::{Binding, Notice, Split};
+use crate::finding_message::Message;
 use crate::located::Worded;
-use crate::said::Said;
 use crate::unit::Unit;
 use crate::{Finding, Rule, Shell};
 
@@ -63,7 +63,7 @@ impl Split {
     /// The copies of `unit` [`Self::valued_units`] reads, with the values
     /// put in place of the variables its arguments expand.
     fn valued_copies(&mut self, unit: &Unit) -> Vec<Unit> {
-        let held = crate::values::held(&self.variables.values, &unit.args);
+        let held = crate::variable_values::held(&self.variables.values, &unit.args);
         if held.lost {
             self.too_many_values(Some(unit.program.text()));
         }
@@ -148,8 +148,8 @@ impl Split {
         }
     }
 
-    /// Note a finding of `rule` about `target`, as [`Said`] says it.
-    pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Said>, target: Option<&str>) {
+    /// Note a finding of `rule` about `target`, as [`Message`] says it.
+    pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Message>, target: Option<&str>) {
         self.place_finding(target);
         self.output
             .findings

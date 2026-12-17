@@ -5,20 +5,20 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::located::{Placed, Worded};
-use crate::startup::Startup;
+use crate::shell_startup::Startup;
 use crate::Shell;
 
 mod args;
-mod facts;
+mod cd_target;
+mod driver;
 mod limits;
-mod locations;
-mod options;
-mod parse;
+mod option_spec;
 mod split;
+mod unit_facts;
 mod variables;
-mod walk;
+mod walk_types;
 
-pub(crate) use facts::{Acts, Form, ReadAs, Standing};
+pub(crate) use unit_facts::{Acts, Form, ReadAs, Standing};
 
 pub(crate) use args::{
     could_be, flagged, has_switch, is_switch, long_named, may_be_option, may_split, operands,
@@ -26,21 +26,23 @@ pub(crate) use args::{
     switch_value, unknown_attached, unknown_joined, unknown_start, unread_option, written_after,
     written_option, Flagged,
 };
+pub(crate) use cd_target::{moves_to, Dir};
+use cd_target::{others, same_folder, Folders};
+#[cfg(feature = "inline")]
+pub(crate) use driver::within_limits;
+#[cfg(feature = "__testing")]
+pub(crate) use driver::Parsed;
+pub(crate) use driver::{
+    for_each_node, for_each_node_until, not_read_in_full, parse, parse_unreported, read_again,
+    read_from_variable, read_variable_command, script, script_in, split, split_on, text,
+};
 #[cfg(feature = "inline")]
 pub(crate) use limits::MAX_LEVELS_ABOVE_CODE;
 pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
-pub(crate) use locations::{moves_to, Dir};
-use locations::{others, same_folder, Folders};
-pub(crate) use options::{after_options, has_flag, option_values, OptionArgs, OptionSpec, Value};
-#[cfg(feature = "inline")]
-pub(crate) use parse::within_limits;
-#[cfg(feature = "__testing")]
-pub(crate) use parse::Parsed;
-pub(crate) use parse::{
-    for_each_node, for_each_node_until, not_read_in_full, parse, parse_unreported, read_again,
-    read_from_variable, read_variable_command, script, script_in, split, split_on, text,
+pub(crate) use option_spec::{
+    after_options, has_flag, option_values, OptionArgs, OptionSpec, Value,
 };
 pub(crate) use split::{
     Added, Binding, Exit, Importing, Link, List, OpensBefore, Place, ReadingShell, RepeatBody,
@@ -53,8 +55,8 @@ pub(crate) use variables::{
     GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR, MOST_SETTINGS_VALUES, PSQL_PROGRAMS,
     SETTINGS_VARIABLES, VERSION_MANAGER,
 };
-use walk::referenced_in;
-pub(crate) use walk::{
+use walk_types::referenced_in;
+pub(crate) use walk_types::{
     referenced, AliasCommands, Defining, Flag, Hidden, Nested, OpensFrom, Written,
 };
 
@@ -185,7 +187,7 @@ pub(crate) struct Unit {
     /// The files `BASH_ENV` names for this unit alone (`BASH_ENV=f cmd`,
     /// `env BASH_ENV=f cmd`): a bash it starts runs each before its own
     /// script. The files the line sets for every shell it starts are in
-    /// [`ProgramEnv::startup`] (see [`crate::startup`]).
+    /// [`ProgramEnv::startup`] (see [`crate::shell_startup`]).
     pub(crate) startup: Rc<Vec<Startup>>,
     /// What running the unit does beyond what its words say.
     pub(crate) acts: Acts,

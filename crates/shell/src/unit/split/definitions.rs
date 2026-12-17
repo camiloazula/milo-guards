@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use crate::unit::walk::Reaching;
+use crate::unit::walk_types::Reaching;
 use crate::unit::Names;
 
 /// The functions and aliases the line defines, and the calls of them.

@@ -24,10 +24,10 @@ use reader::{Acts, Dialect, Program, Reading};
 
 mod behind;
 mod clients;
+mod echoed_text;
 mod embedded;
 mod feed;
 mod options;
-mod said;
 mod tools;
 
 use clients::{Client, Language, CLICKHOUSE, CLIENTS, CQLSH, MONGO, MYSQL, PSQL, SQLCMD};

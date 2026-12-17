@@ -11,30 +11,30 @@ use crate::source_text;
 use crate::unit::{self, Arg, OpensFrom, Split, Stage};
 use crate::Rule;
 
+mod command_text;
 mod commands;
-mod kinds;
 mod lines;
-mod percent;
+mod node_kinds;
+mod percent_expansion;
 mod programs;
 mod reading;
 mod redirects;
 mod set_command;
 mod statements;
 use statements::Reread;
-mod text;
 
-pub(crate) use percent::extensions_off;
+pub(crate) use percent_expansion::extensions_off;
 
+use self::command_text::{
+    expand, expand_variables, find_unquoted, uncaret, unescape, unquoted, unquoted_any,
+    unquoted_operator, vbs_read, without_substitutions, Placed, Scan,
+};
 use self::lines::{
     after_label, blank_after_join, first_line, holds_more, is_rem, joined_rest, joined_split,
     one_line, touches, DELIMITERS, MORE_THAN_SKIPPED, REM_ENDS,
 };
 pub(crate) use self::programs::{is_built_in, names_program, place};
 use self::programs::{is_drive, span};
-use self::text::{
-    expand, expand_variables, find_unquoted, uncaret, unescape, unquoted, unquoted_any,
-    unquoted_operator, vbs_read, without_substitutions, Placed, Scan,
-};
 
 pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     // The grammar ends every statement at a line break.
@@ -72,7 +72,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     // letter, the same length, and the words are read from the text as
     // written, where the program gets its `"`.
     let dynamic = !split.cmd.extensions_off;
-    let phase = percent::read(text, &[], dynamic);
+    let phase = percent_expansion::read(text, &[], dynamic);
     let itself = match (dynamic, phase.extensions) {
         (false, _) => Itself::Undefined,
         (true, false) => Itself::Defined,
@@ -115,7 +115,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
 /// start the next pair elsewhere, so the quotes and operators the line reads
 /// are not the ones it shows; and a caret and a line break before another
 /// line break escape the second, which cmd may read as part of a word.
-fn phase_problems(split: &mut Split, phase: &percent::Phase) {
+fn phase_problems(split: &mut Split, phase: &percent_expansion::Phase) {
     if phase.uncertain {
         split.problem(
             Rule::Unknown,
@@ -133,7 +133,7 @@ fn phase_problems(split: &mut Split, phase: &percent::Phase) {
 }
 
 /// `text` with each `"` that a `^` escapes outside double quotes (`phase`,
-/// as [`percent::read`] read them) written as `x`: cmd takes that quote
+/// as [`percent_expansion::read`] read them) written as `x`: cmd takes that quote
 /// for a character and opens no quoted text with it, so the `&`, `|` and
 /// redirects after it still split the line. A `^^` is a caret, so the quote
 /// after it is a quote. A caret before a line break joins the next line and
@@ -144,7 +144,7 @@ fn phase_problems(split: &mut Split, phase: &percent::Phase) {
 /// that ends in the caret before it); the words are read from the text as
 /// written, where cmd joins them (see [`touches`]), unless `join` is false,
 /// when the line breaks stay. Every byte stays where it was.
-fn escaped_quotes_as_letters(text: &str, phase: &percent::Phase, join: bool) -> String {
+fn escaped_quotes_as_letters(text: &str, phase: &percent_expansion::Phase, join: bool) -> String {
     let mut changed: Vec<(usize, char)> = phase
         .escaped
         .iter()
@@ -167,10 +167,10 @@ fn escaped_quotes_as_letters(text: &str, phase: &percent::Phase, join: bool) -> 
 fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
     let mut names = Vec::new();
     unit::for_each_node(root, |node| {
-        if node.kind() == kinds::VARIABLE_NAME
+        if node.kind() == node_kinds::VARIABLE_NAME
             && node
                 .parent()
-                .is_some_and(|parent| parent.kind() == kinds::VARIABLE_ASSIGNMENT)
+                .is_some_and(|parent| parent.kind() == node_kinds::VARIABLE_ASSIGNMENT)
         {
             names.push(unit::text(&node, text).to_string());
         }
@@ -262,48 +262,48 @@ impl Walker<'_> {
         // [`Split::statement`]).
         if matches!(
             node.kind(),
-            kinds::PIPE_STMT
-                | kinds::COND_EXEC
-                | kinds::REDIRECT_STMT
-                | kinds::VARIABLE_ASSIGNMENT
-                | kinds::FOR_STMT
-                | kinds::IF_STMT
+            node_kinds::PIPE_STMT
+                | node_kinds::COND_EXEC
+                | node_kinds::REDIRECT_STMT
+                | node_kinds::VARIABLE_ASSIGNMENT
+                | node_kinds::FOR_STMT
+                | node_kinds::IF_STMT
         ) {
             self.split.statement();
         }
         match node.kind() {
-            kinds::CMD | kinds::CALL_STMT => self.command_node(node, stage, level),
-            kinds::PIPE_STMT => {
+            node_kinds::CMD | node_kinds::CALL_STMT => self.command_node(node, stage, level),
+            node_kinds::PIPE_STMT => {
                 let pipeline = self.split.pipeline(stage);
                 self.pipe_in(node, pipeline, 0, level);
             }
             // The right side of `&&` and `||` may not run, and the right
             // side of `||` runs only when the left failed: a `cd` on the
             // left may not have moved the line.
-            kinds::COND_EXEC => self.cond_node(node, stage, level),
+            node_kinds::COND_EXEC => self.cond_node(node, stage, level),
             // `cmd < f`, `cmd > f`, `< f cmd`: a file redirected onto the
             // command's input feeds the units it runs.
-            kinds::REDIRECT_STMT => self.redirected_node(node, stage, level),
-            kinds::REDIRECTION => {
+            node_kinds::REDIRECT_STMT => self.redirected_node(node, stage, level),
+            node_kinds::REDIRECTION => {
                 self.redirect(node);
             }
-            kinds::VARIABLE_ASSIGNMENT => {
+            node_kinds::VARIABLE_ASSIGNMENT => {
                 self.assignment(node);
                 self.children(node, stage, level);
             }
-            kinds::COMMENT => {
+            node_kinds::COMMENT => {
                 self.joined_line(node, level);
                 self.comment(node, level);
             }
-            kinds::LABEL => {
+            node_kinds::LABEL => {
                 self.joined_line(node, level);
                 self.label(node);
             }
-            kinds::PARENTHESIZED => self.block(node, stage, level),
+            node_kinds::PARENTHESIZED => self.block(node, stage, level),
             // `for %%i in (…) do …`: what it does runs once for each item.
-            kinds::FOR_STMT => self.for_node(node, stage, level),
+            node_kinds::FOR_STMT => self.for_node(node, stage, level),
             // What a condition guards may not run.
-            kinds::IF_STMT => {
+            node_kinds::IF_STMT => {
                 self.with_branches(1, |walker| walker.children(node, stage, level));
             }
             _ => self.children(node, stage, level),
@@ -323,7 +323,7 @@ impl Walker<'_> {
             _ => node.byte_range(),
         };
         self.split.enter_command(range);
-        if node.kind() == kinds::CALL_STMT {
+        if node.kind() == node_kinds::CALL_STMT {
             self.called_set(unit::text(&node, self.source));
         }
         if !self.statement(node, stage, level) {
@@ -345,7 +345,7 @@ impl Walker<'_> {
             // When the right side of `||` ends cmd (`cd s || exit`),
             // the rest of the line runs only where the left side
             // took it.
-            if child.kind() == kinds::DOUBLE_PIPE {
+            if child.kind() == node_kinds::DOUBLE_PIPE {
                 if stage.is_none()
                     && child
                         .next_named_sibling()
@@ -369,7 +369,7 @@ impl Walker<'_> {
                     self.split.exited(exit);
                 }
             } else {
-                self.split.list_head(child.kind() == kinds::COND_EXEC);
+                self.split.list_head(child.kind() == node_kinds::COND_EXEC);
                 self.walk(child, stage, level + 1);
                 self.split.list_head(false);
             }
@@ -390,10 +390,10 @@ impl Walker<'_> {
         // ranges of the line's findings.
         let mut commands = children
             .iter()
-            .filter(|child| child.kind() != kinds::REDIRECTION);
+            .filter(|child| child.kind() != node_kinds::REDIRECTION);
         let outer_redirected = self.redirected.take();
         if let (Some(only), None) = (commands.next(), commands.next()) {
-            if matches!(only.kind(), kinds::CMD | kinds::CALL_STMT) {
+            if matches!(only.kind(), node_kinds::CMD | node_kinds::CALL_STMT) {
                 self.redirected = Some((only.id(), node.byte_range()));
             }
         }
@@ -403,10 +403,10 @@ impl Walker<'_> {
         let outer = self.input;
         self.input |= children
             .iter()
-            .any(|child| child.kind() == kinds::REDIRECTION && self.reads_input(*child));
+            .any(|child| child.kind() == node_kinds::REDIRECTION && self.reads_input(*child));
         for child in children
             .iter()
-            .filter(|child| child.kind() != kinds::REDIRECTION)
+            .filter(|child| child.kind() != node_kinds::REDIRECTION)
         {
             let first = self.split.output.units.len();
             self.walk(*child, stage, level + 1);
@@ -423,7 +423,7 @@ impl Walker<'_> {
         let before = self.split.open_from(from);
         for child in children
             .iter()
-            .filter(|child| child.kind() == kinds::REDIRECTION)
+            .filter(|child| child.kind() == node_kinds::REDIRECTION)
         {
             inputs.extend(self.redirect(*child));
         }
@@ -457,10 +457,12 @@ impl Walker<'_> {
     fn open_loop(&mut self, node: Node<'_>) {
         let mut end = None;
         let mut at = node;
-        while let Some(parent) = at
-            .parent()
-            .filter(|parent| matches!(parent.kind(), kinds::COMMAND_SEP | kinds::COND_EXEC))
-        {
+        while let Some(parent) = at.parent().filter(|parent| {
+            matches!(
+                parent.kind(),
+                node_kinds::COMMAND_SEP | node_kinds::COND_EXEC
+            )
+        }) {
             end = Some(parent.id());
             at = parent;
         }
@@ -497,7 +499,7 @@ impl Walker<'_> {
         let mut next = first;
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if child.kind() == kinds::PIPE_STMT {
+            if child.kind() == node_kinds::PIPE_STMT {
                 next = self.pipe_in(child, pipeline, next, level + 1);
             } else {
                 let stage = Stage {
@@ -589,7 +591,7 @@ impl Walker<'_> {
             }
         }
         let rest = format!("{rest}\n");
-        let phase = percent::read(&rest, &[], self.itself.defined());
+        let phase = percent_expansion::read(&rest, &[], self.itself.defined());
         let reread = Reread {
             text: &rest,
             written: None,
@@ -660,7 +662,7 @@ impl Walker<'_> {
         let text = unit::text(&node, self.source);
         if node
             .parent()
-            .is_some_and(|parent| parent.kind() == kinds::GOTO_STMT)
+            .is_some_and(|parent| parent.kind() == node_kinds::GOTO_STMT)
         {
             if text.contains(['&', '|', '<', '>']) {
                 self.split
@@ -686,7 +688,7 @@ impl Walker<'_> {
         match vbs_read(text) {
             Some(again) => {
                 let again = format!("{again}\n");
-                let phase = percent::read(&again, &[], self.itself.defined());
+                let phase = percent_expansion::read(&again, &[], self.itself.defined());
                 let reread = Reread {
                     text: &again,
                     written: None,
@@ -710,16 +712,16 @@ impl Walker<'_> {
             let mut cursor = node.walk();
             let children = node.named_children(&mut cursor);
             match node.kind() {
-                kinds::EXIT_STMT => return true,
-                kinds::CMD => {
+                node_kinds::EXIT_STMT => return true,
+                node_kinds::CMD => {
                     let mut name = false;
                     let mut help = false;
                     for child in children {
                         match child.kind() {
-                            kinds::COMMAND_NAME => {
+                            node_kinds::COMMAND_NAME => {
                                 name = unit::text(&child, self.source).eq_ignore_ascii_case("exit");
                             }
-                            kinds::ARGUMENT_LIST => {
+                            node_kinds::ARGUMENT_LIST => {
                                 let mut cursor = child.walk();
                                 help = child.named_children(&mut cursor).any(|argument| {
                                     unit::text(&argument, self.source).contains("/?")
@@ -730,7 +732,7 @@ impl Walker<'_> {
                     }
                     return name && !help;
                 }
-                kinds::PARENTHESIZED | kinds::COMMAND_SEP => match children.last() {
+                node_kinds::PARENTHESIZED | node_kinds::COMMAND_SEP => match children.last() {
                     Some(last) => node = last,
                     None => return false,
                 },
@@ -751,15 +753,15 @@ fn parts<'t>(node: Node<'t>, source: &str) -> Option<(Vec<Node<'t>>, Vec<Node<'t
     // the program whatever its kind, so no command goes unread.
     let name = children
         .iter()
-        .find(|child| child.kind() == kinds::COMMAND_NAME)
+        .find(|child| child.kind() == node_kinds::COMMAND_NAME)
         .or_else(|| {
             children
                 .iter()
-                .find(|child| child.kind() != kinds::ARGUMENT_LIST)
+                .find(|child| child.kind() != node_kinds::ARGUMENT_LIST)
         })?;
     let pieces: Vec<Node<'_>> = children
         .iter()
-        .find(|child| child.kind() == kinds::ARGUMENT_LIST)
+        .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
         .map(|list| {
             let mut cursor = list.walk();
             list.named_children(&mut cursor).collect()

@@ -9,7 +9,7 @@ use super::{
     expand, find_unquoted, is_built_in, is_drive, names_program, span, touches, Reading, Walker,
     DELIMITERS,
 };
-use crate::cmd::kinds;
+use crate::cmd::node_kinds;
 use crate::source_text;
 use crate::unit;
 use crate::unit::Arg;
@@ -261,14 +261,14 @@ impl Walker<'_> {
         for piece in pieces {
             let text = unit::text(piece, self.source);
             let text = match piece.kind() {
-                kinds::STRING => text
+                node_kinds::STRING => text
                     .strip_prefix('"')
                     .map_or(text, |inner| inner.strip_suffix('"').unwrap_or(inner)),
-                kinds::COMMAND_NAME
-                | kinds::COMMAND_OPTION
-                | kinds::ARGUMENT_VALUE
-                | kinds::VARIABLE_REFERENCE
-                | kinds::REDIRECT_TARGET => text,
+                node_kinds::COMMAND_NAME
+                | node_kinds::COMMAND_OPTION
+                | node_kinds::ARGUMENT_VALUE
+                | node_kinds::VARIABLE_REFERENCE
+                | node_kinds::REDIRECT_TARGET => text,
                 _ => return Arg::Unknown(source.to_string()),
             };
             match expand(text, self.split) {

@@ -1,9 +1,9 @@
 //! The aliases a line defines, and the uses of them it has after.
 
 use super::{add_launched, fish_aliases, Definition, ShellFamily, MAX_FORKS};
-use crate::fish::Spelling;
+use crate::fish_words::Spelling;
 use crate::unit::{Arg, Split, Unit};
-use crate::{fish, unit, Rule, Shell};
+use crate::{fish_words, unit, Rule, Shell};
 
 /// Read each `NAME=VALUE` of the `alias` at `shell_at` as a body of its
 /// own. A use of the name runs the value in this shell, where the line is
@@ -41,7 +41,7 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
     for (name, value, within) in definitions {
         // What fish's alias holds is fish code, spelled as the grammar reads
         // it; what cannot be is read as written, and the line is unknown.
-        let (value, within) = match fish.then(|| fish::to_posix(&value)) {
+        let (value, within) = match fish.then(|| fish_words::to_posix(&value)) {
             Some(Spelling::Other(spelled)) => (spelled, None),
             _ => (value, within),
         };

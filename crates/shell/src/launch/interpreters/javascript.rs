@@ -7,7 +7,7 @@ use super::{
 };
 use crate::located::Source;
 use crate::unit::{Arg, Reads, Unit};
-use crate::{inline, Shell};
+use crate::{inline_code, Shell};
 
 /// The options of `bun` before its subcommand that take the next argument:
 /// the ones `bun --help` lists as `--option=<val>` that bun also gives the
@@ -156,7 +156,7 @@ pub(crate) fn bun(unit: &Unit, input: bool) -> Launch {
     let launch = match with_code("bun", &args, bun_launch(unit, input)) {
         Launch::Inline(language, code) if run => Launch::Inline(
             language,
-            inline::Code {
+            inline_code::Code {
                 plain: false,
                 ..code
             },
@@ -172,9 +172,9 @@ pub(crate) fn bun(unit: &Unit, input: bool) -> Launch {
 /// input as it did. `args` are the line's, with the code where `key` reads
 /// it.
 pub(super) fn with_code(key: &str, args: &[Arg], launch: Launch) -> Launch {
-    match (&launch, inline::code(key, args)) {
+    match (&launch, inline_code::code(key, args)) {
         (Launch::Reads(Reads::Interpreter), Some(code)) => {
-            Launch::Inline(inline::Language::JavaScript, code)
+            Launch::Inline(inline_code::Language::JavaScript, code)
         }
         _ => launch,
     }

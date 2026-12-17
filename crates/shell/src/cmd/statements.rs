@@ -4,10 +4,10 @@
 use tree_sitter::Node;
 
 use super::{
-    assigned, ended_at, escaped_quotes_as_letters, find_unquoted, parts, percent, phase_problems,
-    span, unescape, Itself, Walker, DELIMITERS,
+    assigned, ended_at, escaped_quotes_as_letters, find_unquoted, parts, percent_expansion,
+    phase_problems, span, unescape, Itself, Walker, DELIMITERS,
 };
-use crate::cmd::kinds;
+use crate::cmd::node_kinds;
 use crate::source_text;
 use crate::unit;
 use crate::unit::Stage;
@@ -19,7 +19,7 @@ use crate::unit::Stage;
 pub(super) struct Reread<'a> {
     pub(super) text: &'a str,
     pub(super) written: Option<&'a str>,
-    pub(super) phase: Option<&'a percent::Phase>,
+    pub(super) phase: Option<&'a percent_expansion::Phase>,
 }
 
 impl Walker<'_> {
@@ -40,7 +40,7 @@ impl Walker<'_> {
     /// on, cannot make the line be read again and again.
     #[inline(never)]
     pub(super) fn statement(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) -> bool {
-        let call = node.kind() == kinds::CALL_STMT;
+        let call = node.kind() == node_kinds::CALL_STMT;
         let Some((word, _)) = parts(node, self.source) else {
             return false;
         };
@@ -67,7 +67,7 @@ impl Walker<'_> {
             };
         let name = word
             .first()
-            .filter(|name| name.kind() == kinds::COMMAND_NAME)
+            .filter(|name| name.kind() == node_kinds::COMMAND_NAME)
             .map(|name| unit::text(name, self.source))
             .unwrap_or_default();
         let later = !call && node.start_byte() != 0 && is(name, &["if", "for"]);
@@ -93,7 +93,7 @@ impl Walker<'_> {
             let command = source_text::slice(self.source, from..node.end_byte());
             format!("{command}\n")
         };
-        let phase = percent::read(&text, &[], self.itself.defined());
+        let phase = percent_expansion::read(&text, &[], self.itself.defined());
         let reread = Reread {
             text: &text,
             written,
@@ -155,7 +155,7 @@ impl Walker<'_> {
         &mut self,
         node: Node<'_>,
         text: &str,
-        phase: &percent::Phase,
+        phase: &percent_expansion::Phase,
         error: bool,
         level: usize,
     ) {
@@ -175,7 +175,7 @@ impl Walker<'_> {
         // nothing another way, as it has no part of a variable that is
         // nothing.
         if phase.extensions && (level == 0 || self.itself != Itself::BothWays) {
-            let off = percent::read(text, &[], false);
+            let off = percent_expansion::read(text, &[], false);
             let on = std::mem::replace(&mut self.itself, Itself::Undefined);
             let reread = Reread {
                 text,

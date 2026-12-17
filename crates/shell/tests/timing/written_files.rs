@@ -418,7 +418,7 @@ fn code_of_many_chdirs_is_read_in_linear_time() {
     let _serial = serial();
     // The places the code may be in were built before they were counted, each
     // run of `chdir`s from the first holding a copy of its targets. That
-    // count is held in every build by `src/inline/apply.rs`'s own test, and
+    // count is held in every build by `src/inline_code/apply.rs`'s own test, and
     // the memory by `memory.rs`; this row holds only the time to what
     // `steady_by` holds any row to: at each size the code four times as long
     // takes at most ten times as long. The quadratic read took 5 to 8 times

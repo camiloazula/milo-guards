@@ -9,7 +9,7 @@ use super::{
     blank_after_join, expand_variables, is_built_in, parts, raw_arguments, span, uncaret, Reading,
     Recorded, Walker, DELIMITERS,
 };
-use crate::cmd::kinds;
+use crate::cmd::node_kinds;
 use crate::powershell::native;
 use crate::source_text;
 use crate::unit::{Arg, Stage, Unit};
@@ -184,7 +184,7 @@ impl Walker<'_> {
         let title = recorded.first == 0
             && pieces
                 .first()
-                .is_some_and(|first| first.kind() == kinds::STRING)
+                .is_some_and(|first| first.kind() == node_kinds::STRING)
             && unit.args.len() + 1 == words.len()
             && unit.args.get(..) == args.get(1..);
         if title {
@@ -308,7 +308,7 @@ impl Walker<'_> {
         let title = first.is_empty()
             && pieces
                 .first()
-                .is_some_and(|first| first.kind() == kinds::STRING);
+                .is_some_and(|first| first.kind() == node_kinds::STRING);
         for (at, (first, span)) in first.into_iter().enumerate() {
             args.insert(at, first);
             spans.insert(at, span);

@@ -6,14 +6,14 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use super::cuts::cut_chain;
+use super::grammar_cuts::cut_chain;
 use super::lists::Cursor;
 use super::words::{
     literal_tilde, literal_user_tilde, only_reads_as_assignment, quoted_time, Alt, WordEnd,
 };
 use super::{bare_balance, Walker};
 use crate::launch;
-use crate::posix::kinds;
+use crate::posix::node_kinds;
 use crate::source_text;
 use crate::unit::{self, Arg};
 
@@ -114,7 +114,7 @@ impl Walker<'_> {
             // and the rest of the brace list its last `{` opens as the next
             // one. The shell reads a `{` for the first and the list for the
             // rest.
-            let opening = arg.kind() == kinds::WORD
+            let opening = arg.kind() == node_kinds::WORD
                 && launch::opens_group(unit::text(&arg, self.source))
                 && touching.is_some_and(|next| {
                     crate::path::brace_list(&format!("{{{}", unit::text(&next, self.source)))

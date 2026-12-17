@@ -147,7 +147,7 @@ pub(super) fn resolve(
     let Some(here) = here else {
         return (0..line.len(), Covers::Line);
     };
-    if let (Some((range, whole)), Some(_)) = (&here.at, target) {
+    if let (Some((range, whole)), Some(_)) = (&here.target_range, target) {
         let covers = if *whole { Covers::Target } else { Covers::Part };
         return (range.clone(), covers);
     }
@@ -230,12 +230,12 @@ pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize)
         Some(redirect) => Here {
             range: place.range.start.min(redirect.start)..place.range.end.max(redirect.end),
             kind: Kind::Part,
-            at: None,
+            target_range: None,
         },
         None => Here {
             range: place.range.clone(),
             kind: place.kind,
-            at: place.at.clone(),
+            target_range: place.target_range.clone(),
         },
     })
 }

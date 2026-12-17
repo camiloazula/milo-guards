@@ -1,7 +1,7 @@
 //! The cmdlets that run a script block, the properties that take one, and
 //! the names around them, as tables.
 
-use crate::powershell::kinds;
+use crate::powershell::node_kinds;
 
 /// How a cmdlet takes the script block it runs by position.
 #[derive(Clone, Copy)]
@@ -426,23 +426,23 @@ pub(crate) const HOOKS: [&str; 4] = [
 /// The nodes the grammar wraps an expression in, each holding one thing when
 /// nothing is applied to it.
 pub(crate) const WRAPPERS: [&str; 19] = [
-    kinds::PIPELINE,
-    kinds::PIPELINE_CHAIN,
-    kinds::LOGICAL_EXPRESSION,
-    kinds::BITWISE_EXPRESSION,
-    kinds::COMPARISON_EXPRESSION,
-    kinds::ADDITIVE_EXPRESSION,
-    kinds::MULTIPLICATIVE_EXPRESSION,
-    kinds::FORMAT_EXPRESSION,
-    kinds::RANGE_EXPRESSION,
-    kinds::ARRAY_LITERAL_EXPRESSION,
-    kinds::UNARY_EXPRESSION,
-    kinds::ARGUMENT_EXPRESSION,
-    kinds::LOGICAL_ARGUMENT_EXPRESSION,
-    kinds::BITWISE_ARGUMENT_EXPRESSION,
-    kinds::COMPARISON_ARGUMENT_EXPRESSION,
-    kinds::ADDITIVE_ARGUMENT_EXPRESSION,
-    kinds::MULTIPLICATIVE_ARGUMENT_EXPRESSION,
-    kinds::FORMAT_ARGUMENT_EXPRESSION,
-    kinds::RANGE_ARGUMENT_EXPRESSION,
+    node_kinds::PIPELINE,
+    node_kinds::PIPELINE_CHAIN,
+    node_kinds::LOGICAL_EXPRESSION,
+    node_kinds::BITWISE_EXPRESSION,
+    node_kinds::COMPARISON_EXPRESSION,
+    node_kinds::ADDITIVE_EXPRESSION,
+    node_kinds::MULTIPLICATIVE_EXPRESSION,
+    node_kinds::FORMAT_EXPRESSION,
+    node_kinds::RANGE_EXPRESSION,
+    node_kinds::ARRAY_LITERAL_EXPRESSION,
+    node_kinds::UNARY_EXPRESSION,
+    node_kinds::ARGUMENT_EXPRESSION,
+    node_kinds::LOGICAL_ARGUMENT_EXPRESSION,
+    node_kinds::BITWISE_ARGUMENT_EXPRESSION,
+    node_kinds::COMPARISON_ARGUMENT_EXPRESSION,
+    node_kinds::ADDITIVE_ARGUMENT_EXPRESSION,
+    node_kinds::MULTIPLICATIVE_ARGUMENT_EXPRESSION,
+    node_kinds::FORMAT_ARGUMENT_EXPRESSION,
+    node_kinds::RANGE_ARGUMENT_EXPRESSION,
 ];
