@@ -207,7 +207,9 @@ pub(crate) fn wrong_dependencies(
     root_manifest: &str,
     folders: &[String],
 ) -> Vec<String> {
-    let deps = dependencies(manifest);
+    // A crate's tests may name a support package in `[dev-dependencies]`.
+    let mut deps = dependencies(manifest);
+    deps.retain(|dep| !crate::tools::is_support_dev(dep));
     let root_deps = dependencies(root_manifest);
     let workspace: HashMap<&str, &Dependency> = root_deps
         .iter()

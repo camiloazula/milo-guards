@@ -1,7 +1,7 @@
 //! What a tool of the repository is held to.
 
 use crate::code_text::{code_of, tokens, Token};
-use crate::dependencies::{dependencies, strip_comment, unquote};
+use crate::dependencies::{dependencies, strip_comment, unquote, Dependency};
 use crate::{crates, root, sources};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,17 @@ pub(crate) const TOOLS: [&str; 2] = ["tools/fuzz", "tools/grammar-check"];
 /// `[build-dependencies]`; a crate's tests may name one in
 /// `[dev-dependencies]`.
 pub(crate) const SUPPORT: [&str; 2] = ["tools/repo-check", "tools/testkit"];
+
+/// Whether `dep` is a support package named in a `dev-dependencies` table,
+/// which no published build reads.
+pub(crate) fn is_support_dev(dep: &Dependency) -> bool {
+    dep.dev
+        && dep.path.as_deref().is_some_and(|path| {
+            SUPPORT
+                .iter()
+                .any(|support| path.trim_end_matches('/').ends_with(support))
+        })
+}
 
 /// The files of each tool that may start a process, by their path in it: no
 /// other Rust file of the tool names `process` at all.
