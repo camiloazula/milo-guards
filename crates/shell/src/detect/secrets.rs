@@ -127,12 +127,12 @@ impl Checker<'_> {
         }
     }
 
-    /// The files a unit's program opens to show or pass on, when one is a
-    /// key or a credential. `at` is the unit's place in the split, to find
-    /// the `for` loops around it.
+    /// The files a unit's program opens to show or pass on, when one is a key
+    /// or a credential. The index `at` is the unit's place in the split, used
+    /// to find the `for` loops around it.
     pub(super) fn secrets(&mut self, at: usize, unit: &Unit, key: &str) {
         // A bare `curl` or `wget` in PowerShell is `Invoke-WebRequest` in
-        // Windows PowerShell and the program itself in pwsh, so it is read as
+        // Windows PowerShell, and the program itself in pwsh. So it is read as
         // the program too, as what it sends is.
         let key = super::send::native_web(unit, key).unwrap_or(key);
         // Only the programs that open a file's contents are looked into: a
@@ -233,8 +233,8 @@ impl Checker<'_> {
     /// Judge one place a read lands on, and add the finding. `written` is
     /// the argument it came from (what a pipeline handed on is not one).
     fn secret_in(&mut self, scope: &ReadOrigin<'_>, arg: &Arg, written: &Arg, reach: WalkReach) {
-        // A value inside the word may be empty when it runs, as a variable
-        // the shell has not set is: the word is also the path without it
+        // A value inside the word may be empty when it runs, as a variable the
+        // shell has not set is. So the word is also the path without it
         // (`~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`).
         if let Some(emptied) = crate::path::emptied(arg, scope.shell) {
             let before = self.found.len();
@@ -249,8 +249,8 @@ impl Checker<'_> {
         // options, as in `Self::homed` (`cat -$X/.ssh/id_rsa`).
         let windows = scope.shell != Shell::Posix || self.split.platform.on_windows();
         // A share of a server only known when it runs may be this machine's
-        // disk, and a folder only known when it runs below it is that
-        // drive's (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`).
+        // disk. A folder only known when it runs below it is then that drive's
+        // (`\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`).
         if windows {
             if let Some(drive @ Arg::Unknown(_)) =
                 crate::path::share_on_unknown_server(arg, scope.shell)
@@ -352,9 +352,10 @@ impl Checker<'_> {
                 self.add(Rule::ReadSecret, format!("reads {words}"), Some(written));
                 return true;
             }
-            // Through more links than any system follows, a link the caller
-            // could not read, or past the work a line may spend: the read is
-            // of a place the line does not show.
+            // The read is of a place the line does not show in these cases:
+            // - through more links than any system follows
+            // - a link the caller could not read
+            // - past the work a line may spend
             if self.resolver.lost(scope.dir, candidate, scope.shell) {
                 self.add(Rule::Unknown, LOST.to_string(), Some(written));
                 return true;

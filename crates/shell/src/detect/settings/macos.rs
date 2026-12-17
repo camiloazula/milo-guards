@@ -7,9 +7,9 @@ use crate::path::{Access, Place};
 use crate::unit::{has_flag, operands, Arg, Unit};
 use crate::Rule;
 
-/// Preference keys that keep a protection of the machine on, with their
-/// domain and the reason a change of one gives: `LSQuarantine` marks what is
-/// downloaded so that Gatekeeper checks it before it first runs.
+/// Preference keys that keep a protection of the machine on, with their domain
+/// and the reason a change of one gives. For example, `LSQuarantine` marks what
+/// is downloaded so that Gatekeeper checks it before it first runs.
 const PROTECTING_DEFAULTS: [(&str, &str, &str); 1] = [(
     "com.apple.LaunchServices",
     "LSQuarantine",
@@ -117,9 +117,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `pmset [-a | -b | -c | -u] [setting value]`: the flag is optional,
-    /// so any first operand sets a power setting, except the actions that
-    /// only act or read. `-g` reads.
+    /// `pmset [-a | -b | -c | -u] [setting value]`: the flag is optional. So
+    /// any first operand sets a power setting, except the actions that only act
+    /// or read. `-g` reads.
     pub(super) fn pmset(&mut self, args: &[Arg]) {
         if has_flag(args, Some('g'), None) {
             return;
@@ -143,10 +143,10 @@ impl Checker<'_> {
     }
 
     /// `networksetup` and `systemsetup` change a setting with an option that
-    /// starts `-set`, `-add`, `-remove` and the like; `-get` and `-list`
-    /// read.
-    /// `valued` says whether an option, as written, takes the next argument
-    /// as its value.
+    /// starts `-set`, `-add`, `-remove` and the like. The options `-get` and
+    /// `-list` read.
+    /// The flag `valued` says whether an option, as written, takes the next
+    /// argument as its value.
     pub(super) fn set_options(&mut self, args: &[Arg], valued: impl Fn(&str) -> bool) {
         let sets = args.iter().filter_map(Arg::known).any(|text| {
             let lower = text.to_ascii_lowercase();
@@ -174,10 +174,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `hostnamectl set-hostname` and `timedatectl set-timezone`: the
-    /// commands that start `set-`; and, since systemd 249, the commands of
-    /// `hostnamectl` that set a value when they are given one (`hostname
-    /// NAME`, `chassis vm`) and print it when they are not.
+    /// `hostnamectl set-hostname` and `timedatectl set-timezone`: the commands
+    /// that start `set-`. Since systemd 249, also the commands of `hostnamectl`
+    /// that set a value when given one (`hostname NAME`, `chassis vm`). Those
+    /// print the value when they are not given one.
     pub(super) fn set_commands(&mut self, args: &[Arg], key: &str) {
         // `timedatectl` also takes `-p NTP` (`--property`), whose value is
         // not the command.
@@ -221,10 +221,10 @@ impl Checker<'_> {
     }
 }
 
-/// The reason for a protecting key `defaults` changes, when `verb` (`write`,
-/// `delete`, `rename`) with the operands after it, `rest`, changes one: the
-/// key is named, only known when it runs, or (a `write` of the domain's
-/// whole content) left out. The domain may be a path to its file.
+/// The reason for a protecting key `defaults` changes, when `verb` with the
+/// operands after it, `rest`, changes one. The verb is `write`, `delete` or
+/// `rename`. The key is named, only known when it runs, or left out (a `write`
+/// of the domain's whole content). The domain may be a path to its file.
 fn protecting_default(verb: &str, rest: &[&Arg]) -> Option<&'static str> {
     let domain = rest.first()?.known()?;
     let name = domain.trim_end_matches('/');
