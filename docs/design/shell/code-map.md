@@ -122,10 +122,58 @@ one file to a kind of step:
 Two more files add steps to `Split`: `located/split_ranges.rs` joins
 `output` and `placing`, and `unit/driver.rs` keeps the `grammar` field.
 
+## The two layers of `launch`
+
+`launch/` takes the wrappers off a program and reads the scripts it runs. It
+is two layers. The edge between them is that no file in `launch/read/` names
+`Split`.
+
+- `launch/read/` is pure. Each file reads one program or one family of
+  programs, and answers with a `Launch`: what the program does with its
+  arguments. `read/families.rs` holds `launch`, which picks the reader by the
+  program's name from its `FAMILIES` table. A reader imports from `read/`
+  and from the rest of the crate, never from `add/`.
+- `launch/add/` is the driver. It takes `&mut Split` and applies a `Launch`.
+  It names each reader by its path, such as `crate::launch::read::sudo::sudo`.
+
+`launch.rs` holds the entry points (`add`, `add_readings`, `add_either`,
+`starts_node`), the `Launch` enum and the limits. It also holds the list of
+names the rest of the crate reads; each is defined in `read/`.
+
+| File in `launch/add/` | What it does |
+| --- | --- |
+| `wrapper_loop.rs` | takes the wrappers off a unit, one at a time: `add_launched` |
+| `outcomes.rs` | adds what the last launch says: the program, a script, inline code, input |
+| `scripts.rs` | splits a script in its own grammar; reads `sh` scripts as bash and as dash |
+| `alias.rs` | the aliases a line defines, and the uses of them |
+| `program_steps.rs` | steps for one program that need the split: `find -exec`, `ZIPOPT` |
+
+## Three files split by job
+
+Three files each held several jobs. Each is now a short file with the entry
+point, beside a folder with one file to a job.
+
+| File | What it holds |
+| --- | --- |
+| `posix/command.rs` | one command of the POSIX walk: `command_node`, `command`, and `declare`, `name=value` and `$(<file)` |
+| `posix/command/parts.rs` | reading a command's nodes into `CommandParts`: its program, arguments, input and assignments |
+| `posix/command/readings.rs` | adding the unit, and its other readings: zsh's, the brace lists', the variables' values |
+| `posix/command/msys_words.rs` | `MsysWords`: the `//c` words Git Bash and MSYS2 change for a Windows program |
+| `pre_parse_limits.rs` | the limits, `over_pre_parse_limit`, and `Counted`, the text as the counts read it |
+| `pre_parse_limits/pipelines.rs` | `Openers` and `Pipelines`: the brackets open at once, and the pipes of each pipeline |
+| `pre_parse_limits/posix_literals.rs` | the walk that finds a POSIX script's literal text, so the counts skip it |
+| `pre_parse_limits/cmd_literals.rs` | the same for cmd: a string quoted on one line |
+| `unit/variables.rs` | re-exports only, so the rest of the crate names each item here |
+| `unit/variables/noted.rs` | `Noted`: the values a line gives the variables programs read |
+| `unit/variables/known_names.rs` | the names programs read as arguments, settings, a path or a command line |
+| `unit/variables/pwd.rs` | values written from the folder the line is in: `from_pwd` |
+| `unit/variables/ruby.rs` | the variables Ruby, Perl, the JVM and version managers load code through, and their limits |
+| `unit/variables/attributes.rs` | `NodeOptions`, and the `Attributes` that `declare` gives a variable |
+
 ## Where do I add…
 
 - **A rule**: a file in `detect/`, and a case file in `crates/shell/tests/cases/`.
-- **A wrapper** (a program that runs another): `launch/wrappers/`, and its
-  program name in `launch/dispatch.rs`.
+- **A wrapper** (a program that runs another): `launch/read/wrappers/`, and
+  its program name in `launch/read/families.rs`.
 - **The options of a program**: an `OptionSpec` (`unit/option_spec.rs`); for
   GNU long options, `gnu_long_options.rs`.

@@ -97,3 +97,39 @@ fn modules_and_rows_are_read() {
     let page = "## Other\n| `no` | x |\n## The modules\n\n| Module | What |\n| --- | --- |\n| `a` | x |\n| `b` | y |\n## After\n| `c` | z |\n";
     assert_eq!(mapped_modules(page), ["a", "b"].map(String::from).into());
 }
+
+/// Every `.rs` file under `dir`.
+fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    for entry in entries {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path.is_dir() {
+            sources(&path, found)?;
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// The readers of `launch/read/` work on words alone. The code map says so,
+/// and this keeps it true: no file there names `Split`, the walk's state.
+#[test]
+fn the_launch_readers_never_name_the_walks_state() -> Result<(), String> {
+    let dir = root().join("crates/shell/src/launch/read");
+    let mut files = Vec::new();
+    sources(&dir, &mut files)?;
+    assert!(!files.is_empty(), "no file under {}", dir.display());
+    let naming: Vec<String> = files
+        .iter()
+        .filter(|file| {
+            fs::read_to_string(file).is_ok_and(|text| {
+                text.split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|word| word == "Split")
+            })
+        })
+        .map(|file| file.display().to_string())
+        .collect();
+    assert!(naming.is_empty(), "these readers name Split: {naming:?}");
+    Ok(())
+}
