@@ -7,6 +7,7 @@
 //! programs.
 
 pub(crate) mod archives;
+pub(crate) mod builtins;
 pub(crate) mod cloud_copies;
 pub(crate) mod downloaders;
 pub(crate) mod editors;

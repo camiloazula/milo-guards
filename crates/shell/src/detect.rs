@@ -110,14 +110,6 @@ fn interactive(unit: &Unit) -> bool {
     !command && !operand && unit.stdin.is_none()
 }
 
-/// Builtins that start no program: they print, test, move or set a variable,
-/// so a `BASH_ENV` file is not run for them (one set in front of a special
-/// builtin stays set for the rest of the line: see `shell_startup::SPECIAL`).
-pub(crate) const STARTS_NOTHING: [&str; 21] = [
-    "echo", "printf", "true", "false", ":", "cd", "export", "unset", "set", "pwd", "test", "[",
-    "read", "declare", "typeset", "local", "readonly", "shift", "exit", "return", "wait",
-];
-
 /// Programs that start no shell, whatever they are given.
 ///
 /// They read, list, compare, copy or remove files and print what they find.

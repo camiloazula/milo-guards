@@ -10,7 +10,6 @@ use milo_guards_core::reasons::UNSEEN_SCRIPT;
 use super::program_steps::{find_exec, loads_foreign};
 use super::scripts::enter_shell;
 use super::wrapper_loop::{add_flagged, add_launched, add_unjudged};
-use crate::detect::STARTS_NOTHING;
 use crate::finding_message::Message;
 use crate::launch::read::commands::{
     coproc_groups, coproc_opens_only, is_assignment_word, opens_group, repeat_opens_only,
@@ -22,6 +21,7 @@ use crate::launch::read::split_output_files::split_input;
 use crate::launch::read::tools;
 use crate::launch::read::wrappers;
 use crate::launch::{Launch, MAX_FORKS};
+use crate::programs::builtins::STARTS_NOTHING;
 use crate::programs::zip_env_options::Names;
 use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
 use crate::{inline_code, shell_startup, unit, Rule, Shell};

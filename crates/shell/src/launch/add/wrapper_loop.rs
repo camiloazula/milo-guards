@@ -13,7 +13,6 @@ use super::outcomes::{
 };
 use super::program_steps::{note_stepped_assignments, with_commands, zip_options};
 use super::scripts::{add_plain, add_script, both_readings, fish_launch, Launching};
-use crate::detect::STARTS_NOTHING;
 use crate::finding_message::Message;
 use crate::launch::read::commands::{
     assigned_before, command_after, fed, keeps_its_words, runs_variable, starts_command, Operands,
@@ -26,6 +25,7 @@ use crate::launch::read::tools;
 use crate::launch::read::wrappers;
 use crate::launch::read::wrappers::{env_sets, ruby_moved, start};
 use crate::launch::{Launch, MAX_FISH_CODES};
+use crate::programs::builtins::STARTS_NOTHING;
 use crate::unit::{Arg, Platform, Split, Unit};
 use crate::{unit, words::dotglob, Rule, Shell};
 
