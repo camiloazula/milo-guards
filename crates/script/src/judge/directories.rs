@@ -24,11 +24,15 @@ impl Judge {
             && chars.next() == Some(':')
     }
 
-    /// `text` as a path from where the code starts, from the directory `dir`
-    /// it is in. `None` when it counts from a directory only known when it
-    /// runs, when it is longer than [`MAX_JOINED`], and once the act being
-    /// judged has joined [`MAX_ACT_BYTES`]: a path past those is one only
-    /// known when it runs.
+    /// The path `text` from where the code starts, from the directory `dir`
+    /// it is in.
+    ///
+    /// It is `None` in these cases, and the path is then one only known when
+    /// it runs:
+    ///
+    /// - it counts from a directory only known when it runs;
+    /// - it is longer than [`MAX_JOINED`];
+    /// - the act being judged has joined [`MAX_ACT_BYTES`].
     pub(super) fn joined_from(&self, dir: &Dir, text: &str) -> Option<String> {
         let joined = if self.rooted(text) {
             text.to_string()
@@ -58,10 +62,12 @@ impl Judge {
         self.joined(arg.known()?)
     }
 
-    /// A path's text as the resolver reads it: on Windows, the NT prefix
-    /// `\??\` is the object namespace a file API opens the rest in, as
-    /// `\\?\` is (`\??\C:\x` is `C:\x`, `\??\PhysicalDrive0` a disk,
-    /// `\??\UNC\…` a share), which the resolver places.
+    /// A path's text as the resolver reads it.
+    ///
+    /// On Windows, the NT prefix `\??\` is the object namespace a file API
+    /// opens the rest in, as `\\?\` is. So `\??\C:\x` is `C:\x`,
+    /// `\??\PhysicalDrive0` a disk, and `\??\UNC\…` a share, which the
+    /// resolver places.
     pub(super) fn normal<'t>(&self, text: &'t str) -> Cow<'t, str> {
         if self.windows() {
             if let Some(rest) = text
@@ -133,11 +139,13 @@ impl Judge {
         }
     }
 
-    /// Where `text`, another user's home directory (`~alice/x`), lands: the
-    /// place it is at the most serious of the folders it may be (see
-    /// [`Self::homes`]), a path beyond the workspace if none is more than
-    /// that, since the home of another user is never the workspace's own;
-    /// the place `place` gives each. `Unknown` for a word that is not one.
+    /// Where `text`, another user's home directory (`~alice/x`), lands.
+    ///
+    /// It is the place it is at the most serious of the folders it may be
+    /// (see [`Self::homes`]), as `place` gives each. If none is more than
+    /// that, it is a path beyond the workspace, since the home of another
+    /// user is never the workspace's own. It is `Unknown` for a word that is
+    /// not one.
     pub(super) fn other_home(&self, text: &str, place: impl Fn(Spelling<'_>) -> Place) -> Place {
         let Some(homes) = self.homes(text) else {
             return Place::Unknown;
@@ -172,14 +180,17 @@ impl Judge {
         }
     }
 
-    /// The code moves to `target`. The move may fail (a `chdir` raises an
-    /// error the code may catch) and leave it where it was, or in any folder
-    /// an earlier such move left it in, as the shell guard keeps them for a
-    /// `cd`: each once and not the one it moved to, at most
-    /// [`MAX_ELSEWHERE`], and past that, and from then on, anywhere. (A move
-    /// that only goes up does not fail to the shell guard; in code it never
-    /// comes here, since a `..` makes the code anywhere already: see
-    /// [`Self::places`].)
+    /// The code moves to `target`.
+    ///
+    /// The move may fail, since a `chdir` raises an error the code may catch.
+    /// It then leaves the code where it was, or in any folder an earlier such
+    /// move left it in. Those folders are kept as the shell guard keeps them
+    /// for a `cd`: each once and not the one it moved to, at most
+    /// [`MAX_ELSEWHERE`]. Past that, and from then on, the code is anywhere.
+    ///
+    /// A move that only goes up does not fail to the shell guard. In code it
+    /// never comes here, since a `..` makes the code anywhere already (see
+    /// [`Self::places`]).
     pub(super) fn cd(&mut self, target: &Arg) {
         let dir = self.moved(&self.here.dir, target);
         let mut folders: Vec<Dir> = self
@@ -225,12 +236,17 @@ impl Judge {
     }
 }
 
-/// `text` as Windows joins one word of a list into a command line
-/// (`list2cmdline`): as it is, or double-quoted when it holds a space or a
-/// tab or is empty. `None` when cmd, which may read the joined line, reads a
-/// character of it as its own ([`CMD_SPECIAL`]), when it holds a control
-/// character, or when it is quoted and ends in a backslash, which the C
-/// runtime reads as escaping the quote.
+/// The word `text` as Windows joins one word of a list into a command line
+/// (`list2cmdline`).
+///
+/// It is as it is, or double-quoted when it holds a space or a tab or is
+/// empty. It is `None` when:
+///
+/// - cmd, which may read the joined line, reads a character of it as its
+///   own ([`CMD_SPECIAL`]);
+/// - it holds a control character;
+/// - it is quoted and ends in a backslash, which the C runtime reads as
+///   escaping the quote.
 pub(super) fn windows_joined(text: &str) -> Option<String> {
     if text.contains(CMD_SPECIAL) || text.chars().any(char::is_control) {
         return None;
@@ -244,10 +260,11 @@ pub(super) fn windows_joined(text: &str) -> Option<String> {
     (!text.ends_with('\\')).then(|| format!("\"{text}\""))
 }
 
-/// The name a Windows path is a name of once its streams and the spaces and
-/// dots that end a part are taken off, as Windows takes them off:
-/// `id_rsa::$DATA` is `id_rsa`, `.ssh \id_rsa` is `.ssh\id_rsa`. `None`
-/// when there is nothing to take off.
+/// The name a Windows path is a name of, once its streams and the spaces and
+/// dots that end a part are taken off, as Windows takes them off.
+///
+/// So `id_rsa::$DATA` is `id_rsa`, and `.ssh \id_rsa` is `.ssh\id_rsa`. It
+/// is `None` when there is nothing to take off.
 pub(super) fn without_streams(text: &str) -> Option<String> {
     let mut changed = false;
     let parts: Vec<&str> = text

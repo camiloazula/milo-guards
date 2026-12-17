@@ -61,9 +61,11 @@ impl Judge {
     }
 
     /// An act on files, judged where the code is, and from each folder a
-    /// move that may have failed left it in: what that finds beyond what is
-    /// found where the code is says so (`… if a cd before it failed or did
-    /// not run`), as the shell guard says it for a unit after a `cd`.
+    /// move that may have failed left it in.
+    ///
+    /// What that finds beyond what is found where the code is says so (`… if
+    /// a cd before it failed or did not run`). The shell guard says it so
+    /// for a unit after a `cd`.
     pub(super) fn file_act(&mut self, act: &Act, unplaced: bool) {
         let before = self.findings.len();
         self.on_files(act, unplaced, true);
@@ -181,10 +183,11 @@ impl Judge {
         }
     }
 
-    /// What a move or a link of `source` to `destination` writes: the
-    /// destination, as a file, and the name the source lands at in it when
-    /// it is a folder, which may be a protected path or a file a tool runs
-    /// on its own.
+    /// What a move or a link of `source` to `destination` writes.
+    ///
+    /// It writes the destination, as a file. When the destination is a
+    /// folder, it also writes the name the source lands at in it. That name
+    /// may be a protected path or a file a tool runs on its own.
     pub(super) fn lands(&mut self, source: &Arg, destination: &Arg) {
         self.write(destination);
         let Some(text) = destination.known() else {
@@ -318,11 +321,15 @@ pub(super) fn beyond_workspace(place: Place) -> bool {
     )
 }
 
-/// Whether the code is still in a directory only known when it runs after
-/// the moves `dirs` from a start that was (`unplaced`) or was not: an
-/// absolute folder places it, one below where it was or above it (`..`)
-/// keeps it where it was, and one only known when it runs leaves it
-/// unplaced.
+/// Whether the code is still in a directory only known when it runs, after
+/// the moves `dirs`.
+///
+/// The start was such a directory (`unplaced`) or was not. Each move then
+/// counts so:
+///
+/// - an absolute folder places it;
+/// - one below where it was, or above it (`..`), keeps it where it was;
+/// - one only known when it runs leaves it unplaced.
 pub(super) fn after(unplaced: bool, dirs: &[Arg]) -> bool {
     dirs.iter().fold(unplaced, |state, dir| match dir.known() {
         Some(text) if text.starts_with(['/', '~']) => false,
