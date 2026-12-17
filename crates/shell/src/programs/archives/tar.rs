@@ -8,43 +8,43 @@ use crate::unit::{could_be, may_be_option, may_split, option_start, Arg, Flagged
 use crate::Shell;
 
 /// What a `tar` line does, as far as its arguments show.
-pub(super) struct Tar {
+pub(crate) struct Tar {
     /// Whether it extracts to the disk: `-x`, `--extract`, `--get` and no
     /// other mode and no `-O`; or a mode only known when it runs that no mode
     /// letter rules out.
-    pub(super) unpacks: bool,
+    pub(crate) unpacks: bool,
     /// Whether `--remove-files` is given to a mode that makes or adds to an archive.
     ///
     /// Such modes are `-c`, `-r` and `-u`. A mode only known when it runs,
     /// that no mode letter rules out, counts too. `Unread` when only an
     /// argument only known when it runs may be `--remove-files` (`$OPTS`,
     /// `"--$X"`).
-    pub(super) removes: Flagged,
+    pub(crate) removes: Flagged,
     /// Whether `-P` (`--absolute-names`) keeps the paths stored in the
     /// archive as they are, absolute and with their `..`.
-    pub(super) absolute: bool,
+    pub(crate) absolute: bool,
     /// The folders `-C`, `--directory` and `--one-top-level` name, in order.
-    pub(super) folders: Vec<Arg>,
+    pub(crate) folders: Vec<Arg>,
     /// The files and folders it is asked to pack, each as seen from where
     /// the line runs (a member after `-C dir` is under `dir`). The value of
     /// an option that may split into words when it runs (`-f $A`) is one
     /// too: a word after the first is a member.
-    pub(super) members: Vec<Arg>,
+    pub(crate) members: Vec<Arg>,
     /// The commands it runs through a shell (see [`commands`]).
-    pub(super) commands: Vec<Arg>,
+    pub(crate) commands: Vec<Arg>,
     /// The archives it writes: the files `-f` (`--file`) names, when the
     /// mode makes, adds to or rewrites an archive (`-c`, `-r`, `-u`, `-A`,
     /// `--delete`), or is only known when it runs and no mode letter rules
     /// that out.
-    pub(super) written: Vec<Arg>,
+    pub(crate) written: Vec<Arg>,
     /// Whether it writes them only with a mode only known when it runs.
-    pub(super) may_write: bool,
+    pub(crate) may_write: bool,
 }
 
 impl Tar {
     /// The folders `tar` unpacks into: `-C dir` (`-Cdir`, `--directory dir`,
     /// `--directory=dir`, wherever it stands), or the working directory.
-    pub(super) fn unpacks_into(mut self) -> Option<Vec<Arg>> {
+    pub(crate) fn unpacks_into(mut self) -> Option<Vec<Arg>> {
         if !self.unpacks {
             return None;
         }
@@ -56,7 +56,7 @@ impl Tar {
 
     /// The members `--remove-files` deletes after packing them, and
     /// whether only an argument that may be it does.
-    pub(super) fn removed(self) -> (Vec<Arg>, bool) {
+    pub(crate) fn removed(self) -> (Vec<Arg>, bool) {
         match self.removes {
             Flagged::Absent => (Vec::new(), false),
             Flagged::Unread => (self.members, true),
@@ -175,7 +175,7 @@ fn split_member(value: &Arg, under: Option<&Arg>, shell: Shell, members: &mut Ve
 /// extracting, and as packing. The argument `key` is the program's name.
 /// The option `-I` is a command to GNU tar and a list of members to bsdtar,
 /// and `tar` may be either.
-pub(super) fn tar(args: &[Arg], shell: Shell, key: &str) -> Tar {
+pub(crate) fn tar(args: &[Arg], shell: Shell, key: &str) -> Tar {
     let mut read = TarRead {
         shell,
         key,
@@ -275,28 +275,28 @@ pub(super) fn tar(args: &[Arg], shell: Shell, key: &str) -> Tar {
     clippy::struct_excessive_bools,
     reason = "each is one thing an argument of tar may say, read in any order"
 )]
-pub(super) struct TarRead<'a> {
-    pub(super) shell: Shell,
-    pub(super) key: &'a str,
-    pub(super) extract: bool,
-    pub(super) other_mode: bool,
+pub(crate) struct TarRead<'a> {
+    pub(crate) shell: Shell,
+    pub(crate) key: &'a str,
+    pub(crate) extract: bool,
+    pub(crate) other_mode: bool,
     pack: bool,
     to_stdout: bool,
     removes_files: bool,
-    pub(super) absolute: bool,
+    pub(crate) absolute: bool,
     /// An argument only known when it runs, which may hold the mode.
-    pub(super) unknown: bool,
-    pub(super) folders: Vec<Arg>,
+    pub(crate) unknown: bool,
+    pub(crate) folders: Vec<Arg>,
     /// Where `-C` moved the members that follow: relative to the line's own
     /// folder, and to the `-C` before it.
     under: Option<Arg>,
-    pub(super) members: Vec<Arg>,
-    pub(super) commands: Vec<Arg>,
+    pub(crate) members: Vec<Arg>,
+    pub(crate) commands: Vec<Arg>,
     /// Whether the mode rewrites an archive it is given: `-A`
     /// (`--catenate`, `--concatenate`), `--delete`.
     rewrites: bool,
     /// The files `-f` (`--file`) names, in order.
-    pub(super) archives: Vec<Arg>,
+    pub(crate) archives: Vec<Arg>,
 }
 
 /// The modes of `tar` that pack or unpack, each with the fewest letters of
@@ -325,13 +325,13 @@ impl TarRead<'_> {
     /// The value of an option, taken as a member when it may split into
     /// words when it runs (see [`split_member`]), which may then hold the
     /// mode.
-    pub(super) fn split(&mut self, value: &Arg) {
+    pub(crate) fn split(&mut self, value: &Arg) {
         self.unknown |= split_member(value, self.under.as_ref(), self.shell, &mut self.members);
     }
 
     /// The long option `name`, with the value attached with `=` if any;
     /// one that takes a value and has none attached takes the next argument.
-    pub(super) fn long<'b>(
+    pub(crate) fn long<'b>(
         &mut self,
         name: &str,
         attached: Option<Arg>,
@@ -414,7 +414,7 @@ impl TarRead<'_> {
     /// A bundle of one-letter options; `old_style` when it is the first
     /// argument, written without a dash, whose valued letters take the
     /// arguments after it in order.
-    pub(super) fn short<'b>(
+    pub(crate) fn short<'b>(
         &mut self,
         letters: &str,
         old_style: bool,
@@ -518,13 +518,13 @@ fn names_compressor(value: &Arg) -> bool {
 }
 
 /// Members read from a list the line does not show.
-pub(super) fn from_list() -> Arg {
+pub(crate) fn from_list() -> Arg {
     Arg::Unknown("<files from a list>".to_string())
 }
 
 /// An argument only known when it runs that starts as a long option with
 /// a value (`--file="$OUT"`), with its name and its value.
-pub(super) fn unknown_long(arg: &Arg) -> Option<(&str, Arg)> {
+pub(crate) fn unknown_long(arg: &Arg) -> Option<(&str, Arg)> {
     let (name, _) = readable(arg).strip_prefix("--")?.split_once('=')?;
     let plain = !name.is_empty()
         && name

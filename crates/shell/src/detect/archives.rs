@@ -14,27 +14,24 @@
 //! One packed with an option that removes what it packs deletes the members
 //! named on the line, judged like the operands of `rm`. Such options are
 //! `tar --remove-files`, `zip -m`, `7z a -sdel` and `rar m`. The commands
-//! `tar` and `zip` run through a shell ([`commands`]) are read as lines of
-//! their own when the line is split.
+//! `tar` and `zip` run through a shell
+//! ([`commands`](crate::programs::archives::commands)) are read as lines of
+//! their own when the line is split. How `tar` and `zip` read their
+//! arguments is in `programs/archives/`.
 
+mod packers;
 mod unpackers;
 
 use super::Checker;
+use crate::programs::archives::tar::tar;
+use crate::programs::archives::zip::{unzip, zip};
 use crate::unit::{Arg, Unit};
-use crate::{Rule, Shell};
-use milo_guards_core::spelling::glob;
-use milo_guards_core::Flavour;
+use crate::Rule;
 use std::collections::HashSet;
-
-mod packers;
-mod tar;
-mod zip;
 
 use packers::{
     compress_archive, expand_archive, rar_removes, seven_zip, seven_zip_removes, seven_zip_written,
 };
-use tar::tar;
-use zip::{readable, unzip, zip};
 
 impl Checker<'_> {
     /// What an archiver writes.
@@ -220,93 +217,4 @@ impl Unpack {
         }
         self
     }
-}
-
-/// The commands the archiver `key` runs through a shell, as its arguments
-/// give them: `tar --to-command`, `-I` and `--use-compress-program`,
-/// `--checkpoint-action=exec=`, `-F`, `--info-script`,
-/// `--new-volume-script` and `--rsh-command`, and `zip -TT`
-/// (`--unzip-command`). One only known when it runs comes as it is. With
-/// them, whether `tar` changes folder (`-C`) before it may run one: a
-/// filter or a checkpoint's command runs from where the `-C` before it left
-/// `tar`.
-pub(crate) fn commands(key: &str, args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) {
-    match key {
-        "tar" | "gtar" | "bsdtar" => {
-            let tar = tar(args, shell, key);
-            let moves = !tar.folders.is_empty();
-            (tar.commands, moves)
-        }
-        "zip" => (zip(args, shell).commands, false),
-        _ => (Vec::new(), false),
-    }
-}
-
-/// Whether `name`, a long option as written, is `full` or a prefix of it of
-/// at least `least` letters: GNU tar and bsdtar take a unique prefix.
-fn long_option(name: &str, full: &str, least: usize) -> bool {
-    name.len() >= least && full.starts_with(name)
-}
-
-/// Which names an archiver matches in every folder below the one it is given,
-/// `.git` among them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Recursion {
-    /// None: a name is matched where it is.
-    None,
-    /// Those that hold a wildcard (`zip -r '*.pack'`, `7z a -r`).
-    Patterns,
-    /// Every name (`zip -R HEAD`).
-    Every,
-}
-
-/// The `.git` folders whose entries the archiver may take by matching `members`.
-///
-/// This is when it matches the names of `members` in every folder below, as
-/// `recursion` says. A name that can be one of the entries `.git` holds
-/// (`HEAD`, `config`, `*.pack`, see [`glob::can_match_git_entry`]) finds
-/// them. It finds them inside the `.git` of the folder the member names
-/// (`src/*.pack` looks below `src`). `fold` compares without case, as 7-Zip
-/// does. On Windows a name always does.
-fn git_reached(members: &[Arg], recursion: Recursion, shell: Shell, fold: bool) -> Vec<Arg> {
-    if recursion == Recursion::None {
-        return Vec::new();
-    }
-    let separators: &[char] = if shell == Shell::Posix {
-        &['/']
-    } else {
-        &['/', '\\']
-    };
-    let mut found = Vec::new();
-    for member in members {
-        let Some(text) = member.known() else {
-            continue;
-        };
-        let at = text.rfind(separators).map_or(0, |at| at + 1);
-        let name = &text[at..];
-        if recursion == Recursion::Patterns && !glob::has_wildcard(name) {
-            continue;
-        }
-        let reaches = match (shell, fold) {
-            (Shell::Posix, false) => glob::can_match_git_entry(name, Flavour::Posix),
-            (Shell::Posix, true) => glob::can_match_git_entry_ignoring_case(name),
-            _ => glob::can_match_git_entry(name, Flavour::Windows),
-        };
-        if reaches {
-            let git = Arg::Known(format!("{}.git", &text[..at]));
-            if !found.contains(&git) {
-                found.push(git);
-            }
-        }
-    }
-    found
-}
-
-/// Whether an argument can be nothing but a switch, however it expands: it
-/// is only known when it runs and no letter of its start is plain text that
-/// rules a switch out.
-fn may_be_switch(arg: &Arg) -> bool {
-    arg.known().is_none()
-        && !readable(arg)
-            .starts_with(|c: char| c.is_alphanumeric() || matches!(c, '.' | '/' | '~' | '\\' | '_'))
 }

@@ -22,7 +22,6 @@ use milo_guards_core::Flavour;
 
 mod archives;
 
-pub(crate) use archives::commands as archive_commands;
 use judge::nested;
 pub(crate) use judge::{findings, Judged};
 use listings::{hidden_matches, listed, lists_hidden, passes_on, Pattern};

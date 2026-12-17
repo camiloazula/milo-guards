@@ -6,6 +6,7 @@
 //! file here names `detect`. One file or folder holds one family of
 //! programs.
 
+pub(crate) mod archives;
 pub(crate) mod cloud_copies;
 pub(crate) mod downloaders;
 pub(crate) mod editors;

@@ -8,7 +8,7 @@ use crate::Shell;
 /// The folder `unzip` unpacks into: `-d dir` (`-ddir`, in a bundle such as
 /// `-od dir`), or the working directory. Listing, testing and unpacking to
 /// the screen write nothing.
-pub(super) fn unzip(args: &[Arg]) -> Option<Vec<Arg>> {
+pub(crate) fn unzip(args: &[Arg]) -> Option<Vec<Arg>> {
     let mut folders = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -47,7 +47,7 @@ pub(super) fn unzip(args: &[Arg]) -> Option<Vec<Arg>> {
 /// What the arguments of `zip` after the archive's name stand for, while
 /// they are read.
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum ZipList {
+pub(crate) enum ZipList {
     /// Files that stay out (`-x`, `--exclude`).
     Exclude,
     /// Patterns that choose among the files (`-i`, `--include`).
@@ -71,31 +71,31 @@ const ZIP_LONG_VALUES: &[&str] = &[
 ];
 
 /// What a `zip` line does, as far as its arguments show.
-pub(super) struct Zip {
+pub(crate) struct Zip {
     /// Whether `-m` (`--move`) asks it to delete what it adds.
-    pub(super) moves: bool,
+    pub(crate) moves: bool,
     /// Whether an argument only known when it runs may be `-m` (see
     /// [`may_be_option`]).
-    pub(super) unread: bool,
+    pub(crate) unread: bool,
     /// The files it adds: see [`zip`].
-    pub(super) members: Vec<Arg>,
+    pub(crate) members: Vec<Arg>,
     /// Whether it matches its names in every folder below the working
     /// directory: every name with `-R` (`--recurse-patterns`), a pattern with
     /// `-r` (`--recurse-paths`); or an argument only known when it runs may
     /// ask it to.
-    pub(super) recurses: Recursion,
+    pub(crate) recurses: Recursion,
     /// The commands `-TT` (`--unzip-command`) gives it to test the archive.
-    pub(super) commands: Vec<Arg>,
+    pub(crate) commands: Vec<Arg>,
     /// The archives it writes: its first operand, and the one `-O`
     /// (`--output-file`) names; none when it only shows what an archive
     /// holds (`-sf`, `--show-files`).
-    pub(super) written: Vec<Arg>,
+    pub(crate) written: Vec<Arg>,
 }
 
 impl Zip {
     /// The files `-m` deletes after adding them, and whether only an
     /// argument that may be it does.
-    pub(super) fn removed(self, shell: Shell) -> (Vec<Arg>, bool) {
+    pub(crate) fn removed(self, shell: Shell) -> (Vec<Arg>, bool) {
         if self.moves || self.unread {
             let mut members = self.members;
             let git = git_reached(&members, self.recurses, shell, false);
@@ -118,7 +118,7 @@ impl Zip {
 /// may end it (it may start with `-` or be `@`), so the list is closed
 /// after it. The value of an option that may split into words when it runs
 /// is a member too (see [`may_split`]).
-pub(super) fn zip(args: &[Arg], shell: Shell) -> Zip {
+pub(crate) fn zip(args: &[Arg], shell: Shell) -> Zip {
     let unread = may_be_option(args, shell, |start| {
         could_be(start, Some('m'), Some("move"))
     });
@@ -473,7 +473,7 @@ fn pairs_fit(operands: &[Arg], patterns: &[Arg]) -> bool {
 /// What can be read of the start of an argument, as far as it is text: the
 /// value of one that is known, and the text as written of one only known
 /// when it runs (`-p"$PASS"` starts with `-p`).
-pub(super) fn readable(arg: &Arg) -> &str {
+pub(crate) fn readable(arg: &Arg) -> &str {
     match arg {
         Arg::Known(text) | Arg::Unknown(text) | Arg::Template { text, .. } => text,
         Arg::Input | Arg::Null => "",
