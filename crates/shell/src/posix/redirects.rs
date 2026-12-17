@@ -11,8 +11,8 @@ use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
 use super::{Walker, DOWNLOADED_INPUT};
 use crate::posix::node_kinds;
-use crate::source_text;
 use crate::unit::{self, Arg, OpensFrom, Stage, Unit, Written};
+use crate::words::source_text;
 use crate::{Rule, Shell};
 
 /// The words after the file of a redirect on a statement.

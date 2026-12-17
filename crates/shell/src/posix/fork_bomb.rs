@@ -257,9 +257,9 @@ impl Walker<'_> {
             return;
         }
         // The grammar is handed the line as the guard hands it to every parse
-        // (see `crate::host_char_classes`), of the same length, so each range of the
+        // (see `crate::words::host_char_classes`), of the same length, so each range of the
         // tree is one of the line as written.
-        let hosted = crate::host_char_classes::posix_stand_in(line);
+        let hosted = crate::words::host_char_classes::posix_stand_in(line);
         let mut parser = tree_sitter::Parser::new();
         let language = tree_sitter_bash::LANGUAGE.into();
         let Some(tree) = parser

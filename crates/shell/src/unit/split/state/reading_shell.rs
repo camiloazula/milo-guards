@@ -40,7 +40,7 @@ impl ReadingShell {
     /// Whether `$'…'` in the commands being read is an ANSI-C word.
     ///
     /// The escapes of such a word make its text (see
-    /// [`crate::brace_expansion::ansi_word`]). It is one in bash and zsh. It
+    /// [`crate::words::brace_expansion::ansi_word`]). It is one in bash and zsh. It
     /// is not in dash or ash, nor in csh, tcsh or fish, which read a `$'`
     /// otherwise.
     pub(crate) fn ansi_c_words(self) -> bool {

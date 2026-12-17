@@ -58,34 +58,28 @@
 
 // What each module below holds, and the order a line passes through them:
 // docs/design/shell/code-map.md.
-mod brace_expansion;
 mod cmd;
 mod detect;
-mod dotglob;
 mod effect;
 mod explain;
-mod extended_glob;
 mod finding_message;
-mod fish_words;
 mod git_bash;
 mod gnu_long_options;
-mod host_char_classes;
 mod inline_code;
 mod launch;
 mod located;
-mod parameter_trimming;
 mod path;
 mod posix;
 mod powershell;
 mod pre_parse_limits;
 mod sed_script;
 mod shell_startup;
-mod source_text;
 #[cfg(feature = "__testing")]
 #[doc(hidden)]
 pub mod testing;
 mod unit;
 mod variable_values;
+mod words;
 mod zip_env_options;
 
 pub use effect::{Effect, How, Reach, ReadPath};

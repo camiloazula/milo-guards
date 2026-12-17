@@ -10,8 +10,8 @@ use tree_sitter::Node;
 use super::{gap_has_escaped_blank, Walker};
 use crate::launch;
 use crate::posix::node_kinds;
-use crate::source_text;
 use crate::unit::{self, Arg};
+use crate::words::source_text;
 use crate::Rule;
 
 /// The second piece of a word the grammar cut, when `node` is its first.

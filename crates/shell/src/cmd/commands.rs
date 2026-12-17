@@ -11,8 +11,8 @@ use super::{
 };
 use crate::cmd::node_kinds;
 use crate::powershell::native;
-use crate::source_text;
 use crate::unit::{Arg, Stage, Unit};
+use crate::words::source_text;
 use crate::{launch, unit, Rule, Shell};
 
 impl Walker<'_> {

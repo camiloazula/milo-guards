@@ -9,7 +9,6 @@ use milo_guards_core::reasons::UNSEEN_SCRIPT;
 use super::alias::define_aliases;
 use super::outcomes::unread_script;
 use super::wrapper_loop::add_launched;
-use crate::fish_words::Spelling;
 use crate::launch::read::alias_words::{fish_aliases, unread_alias};
 use crate::launch::read::commands::{command_after, fed, is_stdin, Operands};
 use crate::launch::read::interpreters;
@@ -18,7 +17,8 @@ use crate::launch::read::option_readers::runs_users_shell;
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{Arg, ReadingShell, Reads, Split, Unit};
-use crate::{dotglob, extended_glob, fish_words, unit, Rule, Shell};
+use crate::words::fish_words::Spelling;
+use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
 
 /// What fish's own commands make of `key`, which `launch` read as POSIX.
 ///
@@ -255,7 +255,7 @@ fn script_to_read(
             split.problem(Rule::Unknown, UNSEEN_SCRIPT, Some(&written));
             (Arg::Known(text), Some(written))
         }
-        other => match crate::brace_expansion::ansi_word(&other) {
+        other => match crate::words::brace_expansion::ansi_word(&other) {
             Some(text) if posix && split.reading_shell.ansi_c_words() => (Arg::Known(text), None),
             _ => (other, None),
         },

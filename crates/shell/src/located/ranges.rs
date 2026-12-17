@@ -185,7 +185,7 @@ impl Ranges {
         whole: bool,
     ) -> Option<usize> {
         self.as_ref()?;
-        let written = crate::source_text::slice(source, range.clone());
+        let written = crate::words::source_text::slice(source, range.clone());
         self.spot(range, arg, written, whole)
     }
 

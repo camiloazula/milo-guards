@@ -6,7 +6,7 @@ use super::lists::{first_named, is_negated};
 use super::Walker;
 use crate::posix::node_kinds;
 use crate::unit::Arg;
-use crate::{dotglob, unit};
+use crate::{unit, words::dotglob};
 
 impl Walker<'_> {
     /// Whether `node`, a `${…}`, gives its variable a value when it has

@@ -1,13 +1,13 @@
 //! How a unit is added to the walk: stamped with where the line is, then the
 //! shell options, folders and environment it changes are noted.
 
-use crate::extended_glob::{AUTO_CD, EXTENDED_GLOB};
 use crate::unit::cd_target::{by_cdpath, cdable, makes_physical, moves_to, names_defaults};
 use crate::unit::driver::sets_environment;
 use crate::unit::split::Split;
 use crate::unit::walk_types::Flag;
 use crate::unit::{Arg, Unit};
-use crate::{dotglob, extended_glob, Shell};
+use crate::words::extended_glob::{AUTO_CD, EXTENDED_GLOB};
+use crate::{words::dotglob, words::extended_glob, Shell};
 
 impl Split {
     /// Add a unit, run where the line has moved to; a `cd` moves the line.

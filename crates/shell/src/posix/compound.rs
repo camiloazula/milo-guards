@@ -6,7 +6,7 @@ use super::assignments::assigns_in_test;
 use super::Walker;
 use crate::posix::node_kinds;
 use crate::unit::Stage;
-use crate::{dotglob, unit, Rule};
+use crate::{unit, words::dotglob, Rule};
 
 impl Walker<'_> {
     /// An arithmetic or test expression of two operands, kept out of `node`,

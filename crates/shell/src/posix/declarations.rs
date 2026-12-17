@@ -6,10 +6,10 @@ use super::assignments::{
     declaration_fails, declared_name, effects_of_declaration, plain_name, Declared,
 };
 use super::Walker;
-use crate::brace_expansion::Spelled;
 use crate::posix::node_kinds;
 use crate::unit::{Arg, Flag, Stage};
-use crate::{brace_expansion, dotglob, shell_startup, unit};
+use crate::words::brace_expansion::Spelled;
+use crate::{shell_startup, unit, words::brace_expansion, words::dotglob};
 
 impl Walker<'_> {
     /// `unset`, kept out of `node`, which the walk recurses through.

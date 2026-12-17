@@ -9,7 +9,6 @@ use std::rc::Rc;
 use tree_sitter::Node;
 
 use super::{Called, PREFIXED_WORDS};
-use crate::dotglob;
 use crate::launch;
 use crate::posix::assignments::bare_word;
 use crate::posix::exports::Assigned;
@@ -18,8 +17,9 @@ use crate::posix::lists::dashes_before_heredoc;
 use crate::posix::node_kinds;
 use crate::posix::Walker;
 use crate::shell_startup::{self, Startup};
-use crate::source_text;
 use crate::unit::{self, Arg};
+use crate::words::dotglob;
+use crate::words::source_text;
 use crate::Rule;
 
 /// The nodes of `command` that are its arguments.

@@ -199,7 +199,7 @@ fn is_plain(key: &str, args: &[Arg]) -> bool {
         "perl" => &["-e", "-E"],
         _ => &[],
     };
-    (code.known().is_some() || crate::brace_expansion::ansi_word(code).is_some())
+    (code.known().is_some() || crate::words::brace_expansion::ansi_word(code).is_some())
         && flag.known().is_some_and(|flag| flags.contains(&flag))
 }
 

@@ -27,7 +27,7 @@ use crate::launch::read::wrappers;
 use crate::launch::read::wrappers::{env_sets, ruby_moved, start};
 use crate::launch::{Launch, MAX_FISH_CODES};
 use crate::unit::{Arg, Platform, Split, Unit};
-use crate::{dotglob, unit, Rule, Shell};
+use crate::{unit, words::dotglob, Rule, Shell};
 
 /// [`add_unit`](crate::launch::add_unit), where at most `wrappers` more may come off and the first
 /// launch is `given` when there is one (one reading of a line that

@@ -288,7 +288,7 @@ impl Walker<'_> {
         }
         // `$'…'` is the text its escapes make, a newline or a tab among them.
         if node.kind() == node_kinds::ANSI_C_STRING {
-            return crate::brace_expansion::ansi_text(written)
+            return crate::words::brace_expansion::ansi_text(written)
                 .map_or_else(|| Value::Unknown(written.to_string()), Value::Text);
         }
         // Any other node is a value only known when it runs, whatever it

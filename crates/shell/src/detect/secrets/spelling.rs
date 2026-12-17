@@ -1,10 +1,10 @@
 //! The paths a word can be: a brace list spelled out, a name partly known and `~alice`.
 
-use crate::brace_expansion::{braces, spelled_out};
 use crate::detect::listed;
 use crate::effect::operands as table;
 use crate::powershell::Params;
 use crate::unit::{Arg, Split, Unit};
+use crate::words::brace_expansion::{braces, spelled_out};
 use crate::Shell;
 use std::borrow::Cow;
 

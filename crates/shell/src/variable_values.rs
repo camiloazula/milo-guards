@@ -361,7 +361,7 @@ impl Values {
         // `${x%p}` and the others that take a pattern off the value, or put
         // a word in place of it: what they make of each value the line gives
         // `x`. One the guard cannot work out is a value it does not keep.
-        if let Some(form) = crate::parameter_trimming::trimmed(name) {
+        if let Some(form) = crate::words::parameter_trimming::trimmed(name) {
             let (kept, dropped) = self.own(form.name, trail, steps)?;
             let mut texts: Vec<String> = Vec::with_capacity(kept.len());
             for text in &kept {

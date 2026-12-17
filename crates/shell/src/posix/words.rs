@@ -7,11 +7,11 @@ use tree_sitter::Node;
 
 use super::grammar_cuts::{after_name, cut_after, cut_chain};
 use super::{bare_balance, Walker, OPAQUE};
-use crate::brace_expansion::{self, Made, Spelled};
 use crate::launch;
 use crate::posix::node_kinds;
-use crate::source_text;
 use crate::unit::{self, Arg};
+use crate::words::brace_expansion::{self, Made, Spelled};
+use crate::words::source_text;
 
 /// A brace word spelled out: the arguments it is, instead of the `count`
 /// arguments the line as written has from `at` on, and where each is.
