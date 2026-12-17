@@ -4,10 +4,60 @@ Thanks for your interest in contributing. This page is how to build, test and
 submit a change. How the code is organised, and the rules it follows, are in
 [GUIDELINES.md](GUIDELINES.md).
 
-## Building
+## Quick start
+
+1. Install [rustup](https://rustup.rs), [`just`](https://github.com/casey/just)
+   and a C compiler ([Setup](#setup)). The first `cargo` run here installs
+   the pinned Rust.
+2. While you work, run `just test`. It runs every test but the timing ones,
+   in a quick debug build.
+3. Before you push, run `just verify`. It is the gate: a change merges only
+   when it passes. It needs three cargo tools, listed in
+   [The gates](#the-gates).
+4. A fix adds a case line, not Rust: the line that was judged wrong, and the
+   answer it must get. This one is in
+   `crates/shell/tests/cases/read_secret.cases`:
+
+   ```text
+   posix finds=read_secret | cat ~/.ssh/id_ed25519
+   ```
+
+   [Case files](#case-files) gives the format.
+5. Open a pull request against `main`, with the result of `just verify`
+   pasted in ([Submitting a change](#submitting-a-change)).
+
+Read next: [GUIDELINES.md](GUIDELINES.md) for the rules the code follows,
+and [the architecture](docs/design/architecture.md) for how the crates fit.
+
+## Contents
+
+- [Setup](#setup)
+  - [Toolchain details](#toolchain-details)
+- [The gates](#the-gates)
+  - [The grammars beside the real shells](#the-grammars-beside-the-real-shells)
+  - [Fuzzing](#fuzzing)
+- [Case files](#case-files)
+- [The everyday answers](#the-everyday-answers)
+- [Submitting a change](#submitting-a-change)
+- [Reporting issues](#reporting-issues)
+- [For maintainers](#for-maintainers)
+  - [Releasing](#releasing)
+  - [How a change reaches a caller](#how-a-change-reaches-a-caller)
+  - [The required checks](#the-required-checks)
+- [License](#license)
+
+## Setup
 
 Requires [`just`](https://github.com/casey/just) and rustup; plain `just`
 lists the recipes.
+
+The grammars are C, compiled by the system's C compiler: the Xcode command
+line tools on macOS, a C compiler on Linux, and MSVC (Visual Studio's C++
+build tools, which rustup's MSVC toolchain needs anyway) on Windows. On
+Windows, `just` runs a recipe's lines with `sh`, as everywhere: Git for
+Windows has one, in its `bin` folder, which must be on `PATH`.
+
+### Toolchain details
 
 One Rust builds everything the gate runs: `rust-toolchain.toml` pins it
 (rustup installs it, with clippy, rustfmt and `llvm-tools-preview`, the first
@@ -46,12 +96,7 @@ print the version in `rust-toolchain.toml`. A Homebrew-installed Rust earlier on
 `PATH` ignores that pin, uses its own clippy, and has no `llvm-tools-preview`.
 Put `~/.cargo/bin` before Homebrew on `PATH`, or remove the Homebrew Rust.
 
-The grammars are C, compiled by the system's C compiler: the Xcode command
-line tools on macOS, a C compiler on Linux, and MSVC (Visual Studio's C++
-build tools, which rustup's MSVC toolchain needs anyway) on Windows. On
-Windows, `just` runs a recipe's lines with `sh`, as everywhere: Git for
-Windows has one, in its `bin` folder, which must be on `PATH`. A clone
-made since `.gitattributes` came in has every text file with LF line
+A clone made since `.gitattributes` came in has every text file with LF line
 endings, on Windows too: the tests read the case files and the sources as
 text. A clone made before it, with `core.autocrlf=true` (Git for Windows'
 default), keeps the CRLF files it has, and `git status` still shows them
@@ -71,7 +116,7 @@ while it fails. It runs, in order, over the whole workspace:
 | `just lint` | clippy, `--all-targets --all-features`, zero warnings (`cargo lint` runs the same) |
 | `just features` | every crate builds with each of its feature sets (`cargo hack check --workspace --feature-powerset --no-dev-deps`, without the internal `__testing`), so a feature-gated import cannot break the default build or any other combination |
 | `just coverage` | every unit and integration test, `--all-features --locked`, run once in an instrumented build, and line coverage against the floor in the `justfile` (`--fail-under-lines`); raise it as coverage lands, never lower it to pass |
-| `just timing` | the timing tests, and nothing else, in an optimized build: `cargo test --release --locked --all-features -p <crate> --test timing -- --show-output` for each crate with a `tests/timing.rs` (the shell guard, the secrets guard and the code reader). Every test that reads the clock is in one of those files, and no other test does; they compare against limits that describe an optimized build, so they are ignored in the instrumented and debug builds (`cfg(any(coverage, debug_assertions))`) and run here; the memory tests of the code reader and the shell guard (`tests/memory.rs`), which read no clock, are ignored in those builds too and read the peak memory of their process from `/proc` on Linux (they pass saying so elsewhere; a counting allocator would need `unsafe`); and the stack tests of the code reader, the script guard and the shell guard (`tests/stack.rs`), which read no clock and run in every build, again in the optimized one, where each reading runs on a thread of 1 MiB |
+| `just timing` | the timing tests, and nothing else, in an optimized build: `cargo test --release --locked --all-features -p <crate> --test timing -- --show-output` for each crate with a `timing` test (the shell guard's `tests/timing/`, the secrets guard's and the code reader's `tests/timing.rs`). Every test that reads the clock is in one of those files, and no other test does; they compare against limits that describe an optimized build, so they are ignored in the instrumented and debug builds (`cfg(any(coverage, debug_assertions))`) and run here; the memory tests of the code reader and the shell guard (`tests/memory.rs`), which read no clock, are ignored in those builds too and read the peak memory of their process from `/proc` on Linux (they pass saying so elsewhere; a counting allocator would need `unsafe`); and the stack tests of the code reader, the script guard and the shell guard (`tests/stack.rs`, the shell guard's `tests/stack/`), which read no clock and run in every build, again in the optimized one, where each reading runs on a thread of 1 MiB |
 | `just doc-test` | every doctest, README example included (`cargo test --doc --workspace --all-features --locked`), which coverage does not run |
 | `just doc` | rustdoc on the workspace with warnings denied, so a broken intra-doc link fails (`--all-features --no-deps --locked`) |
 | `just no-inline` | the shell guard without its `inline` feature (no readers of Python, JavaScript, Ruby and Perl, no grammars): clippy on all its targets with zero warnings, and `tests/inline_off.rs`, which holds every inline line to `unknown`; `--all-features` never builds it that way |
@@ -98,12 +143,6 @@ holds every row's margin on the runner: a row past half of its bound there
 is held to how its time grows or to a count of work, not given a wider
 bound (below). Locally, `just verify` still runs both. Those two jobs run
 on Linux (x86_64).
-
-For the owner: the ruleset on `main` requires two checks, `verify` and
-`timing`. `timing` is added beside `verify` in its required status checks
-(Settings, Rules, the `main` ruleset, "Require status checks to pass", add
-the check `timing` from GitHub Actions) once the job has passed on 10 runs
-on `main` in a row.
 
 The `test` job runs `just test` on Windows and on macOS, with the pinned
 Rust and without coverage: `windows-latest` (x86_64, MSVC) and
@@ -138,24 +177,25 @@ every recipe of `just verify` but `timing`, `timing` to `just timing`,
 recipe of its name alone, on Linux; `just verify` runs none of those three
 (below).
 
-A timing test lives in its crate's `tests/timing.rs`, and only there. It
+A timing test lives in its crate's `timing` test (`tests/timing.rs`, or the
+shell guard's `tests/timing/`), and only there. It
 reads the clock in an optimized build only, with
 `#[cfg_attr(any(coverage, debug_assertions), ignore = "timing: ...")]`, so a
 slow build or a busy machine does not fail it. A test that checks both what
 the guard answers for a line and how long it takes is two tests: the answer
-beside the rules it checks, run in every build, and the time in `timing.rs`,
+beside the rules it checks, run in every build, and the time in the `timing` test,
 with the line made once in the crate's `tests/common` (the shell guard's
 random noise in its `tests/noise`) so both read the same one. Where it
 checks that a shape is read in time that grows with its length, it compares
 a line of 16 KB with one of 64 KB (`assert_linear` in the shell guard's
-`tests/timing.rs`, over `assert_linear_by` in its `tests/common`), not one
+`tests/timing/main.rs`, over `assert_linear_by` in its `tests/common`), not one
 line with a fixed limit. A shape the guard reads only to a count, and stops
 past it, can make the longer line the quicker one, so two lengths do not
 show how it grows: `assert_linear` fails when the longer takes less than
 half the time of the shorter, and such a shape is held at each of several
 lengths, below and past the count, to the line four times as long taking
 at most ten times as long instead (`steady_by` in the shell guard's
-`tests/common`, the rows of `Stops` in its `tests/timing.rs`), which a
+`tests/common`, the rows of `Stops` in its `tests/timing/`), which a
 machine's speed cancels out of as well. Where it holds a line to a fixed
 limit, the limit leaves room for a machine several times slower and busy
 with another gate: about ten times what an optimized build takes here, and
@@ -219,8 +259,8 @@ empty, so the Unreleased section can already call the next release a minor
 while it is. The pull request whose change breaks a caller's build sets it
 to `minor`, and says so in the Unreleased section of `CHANGELOG.md`. It
 stays `minor` until the release, whose commit empties it, since the version
-it bumps to then says the bump ([Releasing](#releasing)). `ci_jobs.rs`
-fails when it is `minor` and the Unreleased section is empty, as it is in
+it bumps to then says the bump ([Releasing](#releasing)).
+`crates/guards/tests/ci_jobs/` fails when it is `minor` and the Unreleased section is empty, as it is in
 that commit. That check is one-sided: `minor` set beside entries that break
 nothing passes it, and keeps the job green for the rest of the cycle. That
 is accepted: the release's own run of the recipe, read from the versions,
@@ -306,8 +346,8 @@ cargo install --locked cargo-semver-checks@0.51.0   # for just semver
 cargo install --locked cargo-mutants@27.1.0         # for just mutants
 ```
 
-CI's `semver` job installs the same cargo-semver-checks, and `ci_jobs.rs`
-fails when the two differ. It reads the rustdoc JSON of the pinned Rust,
+CI's `semver` job installs the same cargo-semver-checks, and
+`crates/guards/tests/ci_jobs/` fails when the two differ. It reads the rustdoc JSON of the pinned Rust,
 whose format changes with Rust's releases: when a bump of the pinned Rust
 makes it fail to read that JSON (it says which format it reads), bump it
 here and in the job together.
@@ -373,7 +413,7 @@ and it is never published, so no gate of the workspace builds it and
 `just package`, `just publish` and the release workflow never see it. The
 recipe formats, lints, tests and runs it. `just oldest-rust` does not build
 it: it is not published, so no caller compiles it with an older Rust. Its
-`rust-version` and `edition` are the workspace's (`contract.rs` holds them),
+`rust-version` and `edition` are the workspace's (`crates/guards/tests/contract/` holds them),
 so clippy's `incompatible_msrv` holds its code, tests included, to the
 oldest Rust as it holds the crates'. Its `Cargo.lock` is its own, and
 `crates/guards/tests/contract/` holds every package in it to `Cargo.lock`,
@@ -403,7 +443,7 @@ true of any input, written once in `crates/guards/tests/common/promises.rs`
 same input gives the same answer twice; a line `judge` calls unreadable
 is never safe and never reads-only; `judge`, `effect`, `explain` and
 `effect_paths` agree; a secrets finding never holds the value and its
-spans are inside the text; and each guard's own, as its `tests/robust.rs`
+spans are inside the text; and each guard's own, as its `robust` test
 holds them. An input's first byte picks the machine it is judged on (and
 the access or the language), and the rest is the text. A target starts
 from the text of every case of its guard, each on the test machine nearest
@@ -460,13 +500,13 @@ repository can download an artifact: a maintainer downloads it, reports what
 it holds as [SECURITY.md](SECURITY.md) says, and deletes it from the run.
 `crates/guards/tests/ci_jobs/` holds the job to `just fuzz` alone, for
 every target `tools/fuzz/Cargo.toml` names, with its one `if:` on that last
-step, and `toolchain.rs` holds the nightly it installs to the one
+step, and `crates/guards/tests/toolchain/` holds the nightly it installs to the one
 `tools/fuzz/rust-toolchain.toml` names, by its date.
 
 The tool is a package of its own, which the workspace excludes, as
 `tools/grammar-check` is: never published, built by no gate, with the
 workspace's lints, edition and `rust-version`, and a lockfile of its own
-that `contract.rs` holds to `Cargo.lock`, but for the fuzzing harness
+that `crates/guards/tests/contract/` holds to `Cargo.lock`, but for the fuzzing harness
 (`libfuzzer-sys`, under the NCSA licence of LLVM's libFuzzer, which
 `deny.toml` allows for it alone, and what it alone builds on). Its one file
 that starts a process is `src/run.rs`, which starts cargo-fuzz. Move its
@@ -758,7 +798,25 @@ report's first line (the false-alarm share) before and after.
 - Callers depend on a release from crates.io, or on a git tag; a merged
   change reaches them in the next release ([Releasing](#releasing)).
 
-## Releasing
+## Reporting issues
+
+Use GitHub issues for bugs and feature requests. For security vulnerabilities,
+including a line a guard judges safe that should not be, follow
+[SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+Every open issue carries one `size:` label (`S` under a day, `M` a few days,
+`L` a week or more) and one `priority:` label (`high`, `medium`, `low`). An
+issue starts from a form (`.github/ISSUE_TEMPLATE`), which asks for both, and
+the Issue labels workflow (`.github/workflows/issue-labels.yml`) turns the
+answers into the labels. An issue that still lacks one, or has two of a kind,
+is labelled `needs-triage` with a comment, until a maintainer sets them.
+
+## For maintainers
+
+What the owner and the maintainers do: cut a release, carry a change to a
+caller, and keep the checks that the ruleset on `main` requires.
+
+### Releasing
 
 The crates are published to crates.io together, at the one version in
 `[workspace.package]`, each internal dependency naming that version beside
@@ -871,7 +929,7 @@ is on crates.io, `just semver` has no release to compare it with and leaves
 it out (`--exclude` in the `justfile`); the first pull request after that
 release removes the `--exclude`, so the crate is checked from then on.
 
-## How a change reaches a caller
+### How a change reaches a caller
 
 A caller depends on `milo-guards` from crates.io at a version, or by git at
 a fixed `rev`, and its own policy decides what to do with each rule. So a
@@ -892,18 +950,13 @@ The same `--config` works with `cargo build` and `cargo clippy`. It lasts one
 command and changes no file. Run the caller's own checks without it before its
 pull request, so it is tested against the commit it will depend on.
 
-## Reporting issues
+### The required checks
 
-Use GitHub issues for bugs and feature requests. For security vulnerabilities,
-including a line a guard judges safe that should not be, follow
-[SECURITY.md](SECURITY.md) instead of opening a public issue.
-
-Every open issue carries one `size:` label (`S` under a day, `M` a few days,
-`L` a week or more) and one `priority:` label (`high`, `medium`, `low`). An
-issue starts from a form (`.github/ISSUE_TEMPLATE`), which asks for both, and
-the Issue labels workflow (`.github/workflows/issue-labels.yml`) turns the
-answers into the labels. An issue that still lacks one, or has two of a kind,
-is labelled `needs-triage` with a comment, until a maintainer sets them.
+For the owner: the ruleset on `main` requires two checks, `verify` and
+`timing`. `timing` is added beside `verify` in its required status checks
+(Settings, Rules, the `main` ruleset, "Require status checks to pass", add
+the check `timing` from GitHub Actions) once the job has passed on 10 runs
+on `main` in a row.
 
 ## License
 
