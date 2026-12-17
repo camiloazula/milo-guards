@@ -4,10 +4,9 @@
 //! from each link, a long name read thousands of times, and a call that
 //! starts a program with names of several strings among thousands of words,
 //! and a name set to a long value read through member chains on each line
-//! (the shape that held the limit at 16 KiB until the bytes of the names
-//! were counted, camiloazula/milo-guards#402),
+//! (held by counting the bytes of the names worked out),
 //! and many calls that start a program with names of two long strings, which
-//! the budget of argument lists holds (#403).
+//! the budget of argument lists holds.
 
 #![allow(dead_code, unreachable_pub)]
 
@@ -72,8 +71,7 @@ pub fn call(language: Language, long: usize, size: usize) -> String {
 /// Four names that are each set to one of two long strings (a string of
 /// 3.8 KB built by doubling, and the same with a letter after it), then a call
 /// that starts a program with all four, repeated to fill `size` bytes: each
-/// call is 16 lists of 15 KB, and the shell guard judges every list
-/// (camiloazula/milo-guards#403).
+/// call is 16 lists of 15 KB, and the shell guard judges every list.
 pub fn long_calls(language: Language, size: usize) -> String {
     let doubled: String = (1..=6)
         .map(|i| match language {

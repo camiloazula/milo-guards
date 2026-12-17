@@ -560,8 +560,8 @@ mod tests {
 
     /// The places of many `chdir`s are counted before they are built.
     ///
-    /// Each run of targets holds those before it. So building them all took
-    /// the square of the `chdir`s in memory (#346). Six are twelve places,
+    /// Each run of targets holds those before it. So building them all would
+    /// take the square of the `chdir`s in memory. Six are twelve places,
     /// the most there may be. They hold 1 + 3 + 4 + 5 + 6 + 7 = 26 targets in
     /// all. A seventh is more, so none is built, whatever the count.
     #[test]

@@ -240,10 +240,10 @@ names the rest of the crate reads; each is defined in `read/`.
 | `alias.rs` | the aliases a line defines, and the uses of them |
 | `program_steps.rs` | steps for one program that need the split: `find -exec`, `ZIPOPT` |
 
-## Three files split by job
+## Files with a folder of jobs
 
-Three files each held several jobs. Each is now a short file with the entry
-point, beside a folder with one file to a job.
+Each of these three files is short and holds the entry point. The folder
+beside it holds one file to a job.
 
 | File | What it holds |
 | --- | --- |
@@ -262,12 +262,51 @@ point, beside a folder with one file to a job.
 | `unit/variables/ruby.rs` | the variables Ruby, Perl, the JVM and version managers load code through, and their limits |
 | `unit/variables/attributes.rs` | `NodeOptions`, and the `Attributes` that `declare` gives a variable |
 
+## Debugging a verdict
+
+To see how the guard read a line, run the `explain` example
+(`crates/shell/examples/explain.rs`). It prints every unit, where each
+argument lands, and what each rule found. [CONTRIBUTING.md](../../../CONTRIBUTING.md#debugging-a-verdict)
+shows a run and how to read it.
+
 ## Where do I add…
 
 - **A rule**: a file in `detect/`, and a case file in `crates/shell/tests/cases/`.
+  A new `Rule` variant touches more; see [A new rule](#a-new-rule).
 - **A wrapper** (a program that runs another): `launch/read/wrappers/`, and
   its program name in `launch/read/families.rs`.
 - **The options of a program**: an `OptionSpec` (`unit/option_spec.rs`); for
   GNU long options, `programs/gnu_long_options.rs`.
 - **What both stages need to know of a program** (a list of names, how it
   reads its arguments): a file of its family in `programs/`.
+
+### A new rule
+
+A new rule is a new `Rule` variant, and a minor release: it breaks each
+caller's `match` on purpose. Do every step. The `match`es in `name`,
+`rule_effect` and `names.rs` have no fallback arm, so the compiler stops
+you at steps 2 to 4. A variant missing from `ALL` fails `names.rs`.
+
+1. **The variant.** Add it to `Rule` in `lib.rs`, with a doc comment that
+   says what it finds.
+2. **`ALL` and `name`.** Add it to `Rule::ALL` (and raise the array's
+   length), and give it a `snake_case` wire name in `Rule::name`. The name
+   never changes once a caller uses it.
+3. **Its effect.** Place it in `rule_effect` in `effect.rs`: does a finding
+   of it mean the line changes something, only reads, or is unknown?
+4. **The name test.** Add it to `expected` and to
+   `check_all_lists_every_variant!` in `crates/shell/tests/names.rs`.
+5. **The check.** Write a `Checker` method in a file under `detect/`, and
+   call it from `judge_unit` in `detect.rs`.
+6. **Its cases.** Add safe and risky lines to a case file in
+   `crates/shell/tests/cases/`: its own `<rule>.cases`, with the test file
+   `crates/shell/tests/<rule>.rs` beside it and a `mod` line in
+   `crates/shell/tests/suite.rs`
+   ([the test files](tests.md#which-file-holds-a-rules-cases)).
+7. **The docs.** Add its wire name to the shell row of the rules table in `README.md`
+   ("The rules a finding can carry") and a row to the table in
+   [rules.md](rules.md). If it has a page of its own, link it from
+   [the shell guard's design](../shell.md).
+8. **The release.** Add a line under Unreleased in `CHANGELOG.md`, marked
+   **Breaking:**, and set `next_bump := "minor"` in the `justfile`.
+

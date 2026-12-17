@@ -56,8 +56,7 @@ pub const MAX_DEPTH: usize = 8;
 pub const MAX_TREE_DEPTH: usize = 400;
 
 /// The longest code the reader reads, 64 KiB: longer code is not read, before
-/// it is scanned or parsed. It is a limit set by measurement, as 3 KiB was in
-/// 0.2.0, and held to the same bar. The grammars read some code in time and
+/// it is scanned or parsed. It is a limit set by measurement. The grammars read some code in time and
 /// memory that grow faster than the code. The scan and the budget below hold
 /// every such shape found. So do the bounds on what a reading keeps: the names
 /// it has worked out (`NAMES_KEPT`), the argument lists of a call
@@ -65,15 +64,12 @@ pub const MAX_TREE_DEPTH: usize = 400;
 /// of each name it works out (`WALK_NAME_BYTES`). At this length every shape
 /// measured costs at most a quarter of a second and a quarter of a gibibyte. It
 /// also fits a thread of 1 MiB, whatever the scan before a parse makes of it.
-/// The limit was 16 KiB while a name set to a long value and read through a few
-/// hundred member chains took 938 ms (Python) and 1.5 s (JavaScript) at 64 KiB
-/// (camiloazula/milo-guards#402). The shell guard's own limit on a line is the
+/// The shell guard's own limit on a line is the
 /// same (64 KiB), so a line holds inline code of any length the reader reads,
 /// less the words around it.
 pub const MAX_LEN: usize = 64 * 1024;
 
-/// The longest code the budget's counts were measured to: 64 KiB. It was the
-/// reader's limit before 0.3.9 lowered it, and is again now. The reader's own
+/// The longest code the budget's counts were measured to: 64 KiB. The reader's own
 /// tests of the budget read code to it, so the budget stays held at every
 /// length it was measured at. The reader's limit may not fall below it.
 pub(crate) const MEASURED_LEN: usize = 64 * 1024;

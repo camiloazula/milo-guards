@@ -29,9 +29,8 @@ pub fn long_ruby_code() -> Vec<String> {
 /// Many calls that start a program, each with four names among its words
 /// that are each set to one of two strings of 3.8 KB (built by doubling), as
 /// long as `size` (at most the reader's length limit, 64 KiB): 16 lists of
-/// 15 KB for each call, which the shell judged in a third of a second until
-/// the reader held the bytes of the lists of all its calls
-/// (camiloazula/milo-guards#403), and then a delete of the home directory,
+/// 15 KB for each call, which the reader holds by the bytes of the lists of
+/// all its calls, and then a delete of the home directory,
 /// which the reading must still find. Given to Python and Node as a
 /// here-document and with `-c` and `-e`.
 pub fn long_program_calls(size: usize) -> Vec<String> {
@@ -67,7 +66,7 @@ pub fn long_program_calls(size: usize) -> Vec<String> {
 /// delete of the home directory, a read of a key and the send of one, in
 /// Node's code and Python's, alone, and as the second command of a line whose
 /// first command spent the budget (the reader's budget is the line's), each
-/// with the rule it must find (camiloazula/milo-guards#403).
+/// with the rule it must find.
 pub fn two_way_calls_then() -> Vec<(String, Rule)> {
     let names = "a0, a1, a2, a3, a4, a5, a6, a7";
     let node_sets = (0..8)
@@ -137,10 +136,10 @@ pub fn two_way_calls_then() -> Vec<(String, Rule)> {
 
 /// Lines whose inline code reads a key through a word that a bound of the
 /// reader makes one only known when the code runs, each with the rule it must
-/// find (camiloazula/milo-guards#473): a name of two strings, a key and
+/// find: a name of two strings, a key and
 /// `/tmp/x`, past the 256 argument lists of a call (`MAX_CHOICES`), past the
-/// paths read out of names (`MAX_EXPANDED`), and past the budget of lists
-/// (#403), with a `cat` and a `curl -T`; and a known key path over 256 bytes
+/// paths read out of names (`MAX_EXPANDED`), and past the budget of lists,
+/// with a `cat` and a `curl -T`; and a known key path over 256 bytes
 /// past the budget of lists. In Node's code and Python's.
 pub fn collapsed_keys() -> Vec<(String, Rule)> {
     let names = "a0, a1, a2, a3, a4, a5, a6, a7";

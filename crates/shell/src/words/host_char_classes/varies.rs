@@ -324,7 +324,7 @@ impl Scan {
             // every shell. The grammar is handed no blank there: a
             // `_`, or a character that is no name's where a name ends.
             // So its reading is the shell's, and a blank there is read
-            // whole (#400).
+            // whole.
             _ => {}
         }
         starts

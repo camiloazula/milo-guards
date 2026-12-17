@@ -439,10 +439,10 @@ fn assignments_of_a_counter_and_commands_after_variables_a_program_reads_are_rea
             format!("{}ls", filled(part, size, 64))
         },
     );
-    // Each git asked for the commands the line's variables name, and for
-    // the config the line gives it through its environment, through every
-    // value the line noted (#429): it follows the values of those variables
-    // only, to a bound.
+    // Each git asks for the commands the line's variables name, and for
+    // the config the line gives it through its environment. It follows the
+    // values of those variables only, to a bound, not every value the line
+    // noted.
     for part in [
         "if c; then GIT_SSH_COMMAND+=b; fi; git fetch; ",
         "if c; then PAGER=less; fi; git log; ",

@@ -4,122 +4,157 @@ Part of [the shell guard's design](../shell.md).
 
 ## The case files
 
-The tests are cases, one file for each thing they check, named by it (the
-rule is in [Guidelines](../../../GUIDELINES.md#tests)): `tests/cases/posix.cases`
-for POSIX lines and `tests/cases/windows.cases` for PowerShell and cmd, checked
-by `tests/posix.rs` and `tests/windows.rs`, and beside them a file for each
-part of the guard (`cd`, `posix_wildcards`, `stop_processes`, `drop_data`,
-`here_documents` and the rest), its plain cases in a case file of its name
-(the format is in [CONTRIBUTING.md](../../../CONTRIBUTING.md#case-files)), and
-what is made in a loop or checks a structure in the Rust file beside it,
-built on core's test kit. Each case is a line and
-the answer it must get: safe, or the rules it must find. A new rule comes with
-cases of both kinds, and a fix adds cases to the file of what it checks. The everyday lines that must stay safe go through
-the front door: `crates/guards/tests/everyday.rs` reads them from its
-`tests/cases/everyday.cases` with this guard's runner, which holds each of
-them to the same agreement checks. A few thousand more, which templates in
-`crates/guards/tests/cases/everyday_answers.templates` make, are held to the
-answer each gets today, safe or not, in the record beside them
-(`everyday_answers.cases`, read by the same runner): the share of them this
-guard finds anything in is its false-alarm share, and `just everyday`
-prints it for each shell and each rule, with every answer that moved
-([CONTRIBUTING.md](../../../CONTRIBUTING.md#the-everyday-answers)).
+A case is one line and the answer it must get: safe, or the rules it must
+find. Cases live in case files, one file for each thing they check, named by
+it. The rule is in [Guidelines](../../../GUIDELINES.md#tests), and the
+format in [CONTRIBUTING.md](../../../CONTRIBUTING.md#case-files).
 
-`tests/cases/inline.cases` is the same for inline Python, JavaScript, Ruby and Perl, with
-the lines that are safe, what each rule finds and what stays `unknown`; the
-`inline_*.cases` files beside it hold how code reaches an interpreter, the
-names and modules the reader follows, what is read whole, file calls, started
-programs, reads of a key and the working directory of the code, each checked
-by the test file of its name. `tests/inline.rs` keeps the path a finding names,
-code nested past the limit and the timed test, and `tests/inline_names.rs`
-the chains of names and the lines of many strings it makes. They judge lines
-through the reader; the reader's own tables (the acts a piece of code gives,
-what is understood) are in `crates/code/tests`, see [Code](../code.md#tests).
-`tests/cases/inline_off.cases` holds every inline line to `unknown` with the
-feature off; its test file, `tests/inline_off.rs`, is only compiled there
-(`just no-inline`), and `tests/cases.rs` does not count a line of it that has
-the same answer in a case file of the other build as a repeat.
+- Each `tests/cases/<name>.cases` is checked by the test file of its name,
+  `tests/<name>.rs`.
+- That Rust file also holds what a case file cannot: cases made in a loop,
+  long or nested lines, and checks of a structure. It builds on core's test
+  kit.
+- A new rule comes with safe and risky cases. A fix adds cases to the file
+  of what it checks. [Which file holds a rule's cases](#which-file-holds-a-rules-cases)
+  says where that is.
 
-`tests/cases/locate.cases` is the same for `locate`: the range of a finding,
-where it starts and what it covers (`range=`, `at=`, `covering=`), for a word
-as written, a word that reads the same as the target with another role, a
-target the rule made, a redirect, a pipeline, each kind of nested code,
-inline code, and the line as the caller passed it, checked by
-`tests/locate.rs`. That file also holds every range of every case of every
-case file to move by exactly what is put in front of its line: white space,
-a command of multi-byte characters, and a command that prints, quoted, each
-word a finding covers (`echo '~' ; `, `echo '~' && `, `echo '~' | `), which
-reads the same as the target, so a range found by searching for such a word
-would move to it. Every case of every case file, every row of every table
-and the random lines also go through `locate` (`common::misplaced`): its
-findings are `judge`'s, every range is in the line, on its characters
-and not empty, and one that covers its target reads as the target, which is
-read again on its own by `explain` as one word of each shell, and nothing
-else. `tests/robust.rs` holds what `locate` does beside `judge` to a
-count of the text the line's grammars parse, and reads the longest chains
-with it on a small stack.
+Every case of every case file, and every row of every Rust table, also goes
+through the agreement checks:
 
-`tests/cases/effect.cases` is the same for `effect`: a section of lines for each
-answer, checked by `tests/effect.rs`, which keeps the lines made long or nested
-deep. Every
-case also goes through `effect`: the runner of the case files does it for
-each case, the shared `check` for each row of a table, and the tests that
-name a finding's target judge their lines with the shared `judge` of
-`tests/common`, which does it too. A line `judge` finds risky for anything but an elevation or a
-read of a key must not be `ReadsOnly`. The same check runs `explain` over each
-row: its findings and assessment must be `judge`'s, and its tree must show
-every finding. `tests/explain.rs` holds what `explain` shows.
+- `effect` agrees with `judge`. A line `judge` finds risky for anything but
+  an elevation or a read of a key must not be `ReadsOnly`.
+- `explain` gives `judge`'s findings and assessment, and its tree shows
+  every finding.
+- `locate` gives `judge`'s findings (`common::misplaced`). Every range is in
+  the line, on its characters and not empty. A range that covers its target
+  reads as the target, and `explain` reads it again on its own as one word of
+  each shell.
+- `effect` agrees on whether the line has a list of paths
+  (`common::path_disagreement`).
 
-`tests/cases/read_secret.cases` holds the cases of `read_secret`: the everyday
-lines that stay safe, a line for every program the rule knows, a redirect, a
-listing piped into a reader, every spelling of a key in a POSIX shell, on a
-Mac, in PowerShell and in cmd, and what the kernel serves; its cases go
-through the same `effect` check. `tests/cases/send_secret.cases` holds the
-cases of `send_secret`, and `tests/cases/named_secrets.cases` those of the
-secrets a caller names: a read, a send, a pattern, a folder, both canonical
-spellings, PowerShell and cmd, a write, a path both protected and secret, and
-the same lines with none named. The front door's
-`crates/guards/tests/agree/` holds the shell and the file guard to one
-answer (see [Reading a key](secrets.md#reading-a-key)), on the file guard's machines
-that name a secret too.
+The runner of the case files does these checks for each case, and the shared
+`check` of `tests/common` for each row of a table. The tests that name a
+finding's target judge their lines with the shared helpers of
+`tests/common`, which run them too.
 
-`tests/cases/reach.cases` has the cases of `Reach` for a POSIX line, read in a
-workspace with nothing protected, from other working directories, in one with
-a protected `.agent`, one that is the home folder and one that holds a folder
-of logins, and `tests/cases/reach_windows.cases` the same for PowerShell and
-cmd; the plain readers of the plain workspace are in `tests/cases/effect.cases`,
-and core's `reaches_secret` has its own in
-`crates/core/tests/cases/reaches_secret.cases`.
-`tests/paths/` has the rows of `effect_paths`, in POSIX, PowerShell and cmd, and
-one that checks every way of reading against a table of links playing the disk,
-the way the docs tell a caller to;
-`tests/paths_links.rs` has the rows of the `..` the list keeps (a link before a
-`..`, every way of reading, a `cd` listed folded and kept, an absolute operand
-after a `cd`, PowerShell and cmd), and `tests/cases/paths_links.cases` the
-lines `effect` still judges by spelling; and
-every case of every case file and every row of every table is also held to
-agree with `effect` on whether it has a list (`common::path_disagreement`). Core's `absolute` has its own in
-`crates/core/tests/cases/absolute.cases`, and `opened` in
-`crates/core/tests/cases/opened.cases`.
-`tests/names.rs` walks `Rule::ALL` and checks the wire names, that each rule is
-listed once, and that the trait gives the same name as the method. Its list of
-expected names is a `match` with no fallback arm, so a new rule does not compile
-until it is named there. Three files feed the guard random and extreme lines and
-check what no line may do to it, for each of the three shells. `tests/robust.rs`
-holds seeded noise that never panics, a line too long or too nested being
-unreadable, a line whose nested scripts are read too often being unreadable,
-too many here-documents, a too-long cmd chain and too-deep nesting not being
-read while everyday lines with many `<<` or `&` are, and what the guard
-answers for the nasty lines whose time `tests/timing.rs` takes. Each of them
-runs `explain` and draws its tree too, which do more work than `judge`: a
-line past a limit is unreadable there as well;
-`tests/timing.rs` and `tests/limits.rs` hold the rest, as each bullet says:
+## The test files
+
+Paths are under `crates/shell/`. "suite" means the run is
+`cargo test -p milo-guards-shell --all-features --test suite <name>::`, the
+module of the file in the crate's one folded binary.
+
+| File | What it holds | How to run it |
+| --- | --- | --- |
+| `tests/posix.rs`, `tests/cases/posix.cases` | POSIX lines that fit no narrower file | suite, `posix::` |
+| `tests/windows.rs`, `tests/cases/windows.cases` | PowerShell and cmd lines that fit no narrower file | suite, `windows::` |
+| `tests/<part>.rs`, `tests/cases/<part>.cases` | one part of the guard each: `cd`, `posix_wildcards`, `stop_processes`, `drop_data`, `here_documents` and the rest | suite, `<part>::` |
+| `tests/read_secret.rs` and its case file | `read_secret`: everyday lines that stay safe, a line for every program the rule knows, a redirect, a listing piped into a reader, every spelling of a key (POSIX, Mac, PowerShell, cmd), and what the kernel serves | suite, `read_secret::` |
+| `tests/send_secret.rs` and its case file | `send_secret` | suite, `send_secret::` |
+| `tests/named_secrets.rs` and its case file | the secrets a caller names: a read, a send, a pattern, a folder, both canonical spellings, PowerShell and cmd, a write, a path both protected and secret, and the same lines with none named | suite, `named_secrets::` |
+| `tests/inline.rs`, `tests/cases/inline.cases` | inline Python, JavaScript, Ruby and Perl: safe lines, what each rule finds, what stays `unknown`; in Rust, the path a finding names and code nested past the limit | suite, `inline::` |
+| `tests/inline_*.rs` and their case files | how code reaches an interpreter, the names and modules the reader follows, what is read whole, file calls, started programs, reads of a key, and the code's working directory; `inline_names.rs` also makes chains of names and lines of many strings | suite, `inline_<what>::` |
+| `tests/inline_off.rs`, `tests/cases/inline_off.cases` | every inline line is `unknown` with the `inline` feature off; compiled only in that build | `just no-inline` |
+| `tests/locate.rs`, `tests/cases/locate.cases` | the range of a finding (`range=`, `at=`, `covering=`): a word as written, a word that reads like the target in another role, a target the rule made, a redirect, a pipeline, nested code, inline code, the line as passed; and every range of every case moving by exactly what is put in front of its line | suite, `locate::` |
+| `tests/effect.rs`, `tests/cases/effect.cases` | `effect`: a section of lines for each answer, and lines made long or nested deep | suite, `effect::` |
+| `tests/explain.rs` | what `explain` shows | suite, `explain::` |
+| `tests/reach.rs`, `tests/cases/reach.cases` | `Reach` for POSIX lines, in several workspaces (nothing protected, other working directories, a protected `.agent`, the home folder, one holding a folder of logins) | suite, `reach::` |
+| `tests/reach_windows.rs` and its case file | the same for PowerShell and cmd | suite, `reach_windows::` |
+| `tests/paths/`, `tests/cases/paths.cases` | the rows of `effect_paths` in POSIX, PowerShell and cmd, and every way of reading against a table of links playing the disk; the case file holds the effect of the lines only `effect_paths` checks | `--test paths` |
+| `tests/paths_links.rs` and its case file | the `..` the list keeps (a link before a `..`, a `cd` listed folded and kept, an absolute operand after a `cd`); the case file holds the lines `effect` still judges by spelling | suite, `paths_links::` |
+| `tests/names.rs` | each rule's wire name, each rule listed once in `ALL`, and the trait's name equal to the method's | suite, `names::` |
+| `tests/robust/`, `tests/cases/robust.cases` | seeded noise that never panics; lines too long, too nested or read too often are unreadable; everyday lines with many `<<` or `&` are read; `locate`'s work held to a count | `--test robust` |
+| `tests/limits/`, `tests/cases/limits.cases` | each limit measured and held on both sides | `--test limits` |
+| `tests/timing/` | every test that reads the clock | `just timing` |
+| `tests/memory.rs` | the peak memory of the costliest shapes at the length limit (Linux only) | `just timing` |
+| `tests/stack/` | the deepest readings on a small stack | `--test stack`, and again in `just timing` |
+| `tests/lexer_budget.rs` | the bytes a grammar's lexer is handed, held to the budget | suite, `lexer_budget::` |
+| `tests/cases.rs` | every case file has a test file of its name, and no case repeats one in another file of the same build | `--test cases` |
+| `tests/common/` | the case-file runner (`cases.rs`), the agreement checks, the timing helpers and the long lines (`lines.rs`, `lines/`) | used by the others |
+| `tests/noise/` | the seeded random noise | used by `robust` and `timing` |
+
+Some cases of this guard live elsewhere:
+
+- The everyday lines that must stay safe go through the front door:
+  `crates/guards/tests/everyday.rs` reads `crates/guards/tests/cases/everyday.cases` with this
+  guard's runner.
+- A few thousand more come from the templates in
+  `crates/guards/tests/cases/everyday_answers.templates`. Each is held to
+  the answer it gets today, in the record `everyday_answers.cases`. The
+  share this guard finds anything in is its false-alarm share. `just
+  everyday` prints it for each shell and rule, with every answer that moved
+  ([CONTRIBUTING.md](../../../CONTRIBUTING.md#the-everyday-answers)).
+- The front door's `crates/guards/tests/agree/` holds this guard and the
+  file guard to one answer, on the file guard's machines that name a secret
+  too ([Reading a key](secrets.md#reading-a-key)).
+- The code reader's own tables (the acts code gives, what is understood)
+  are in `crates/code/tests` ([Code](../code.md#tests)).
+- Core's `reaches_secret`, `absolute` and `opened` have their own case
+  files in `crates/core/tests/cases/`.
+
+Notes on a few files:
+
+- `tests/inline_off.rs` starts with `#![cfg(...)]`. `tests/cases.rs` does
+  not count a line of it as a repeat of the same line with the same answer
+  in a case file of the other build.
+- `tests/names.rs` writes the expected names as a `match` with no fallback
+  arm. A new rule does not compile until it is named there.
+- Each line `tests/robust/` judges also runs `explain` and draws its tree,
+  which do more work than `judge`. A line past a limit is unreadable there
+  as well. `tests/timing/` times the same lines.
+- The plain readers of the plain workspace are in
+  `tests/cases/effect.cases`, not in the reach files.
+
+## Which file holds a rule's cases
+
+A case goes in the file of the part of the guard it checks: a wrapper, a
+family of programs, a shell feature. A plain case of a rule with no such
+part goes in the file under "Start here". Where that is `posix.cases` or
+`windows.cases`, pick by the case's shell. The last column lists the other
+files with many of the rule's cases, most first, counted at the time of
+writing.
+
+| Rule | Start here | Other files with many of its cases |
+| --- | --- | --- |
+| `delete` | `posix.cases`, `windows.cases` | `package_runners`, `archives`, `posix_wildcards`, `windows_wildcards`, `protected`, `inline_interpreters` |
+| `wipe_disk` | `devices.cases` | `git_bash_programs`, `windows`, `posix` |
+| `overwrite` | `writers.cases` | `startup`, `archives`, `protected`, `fish`, `powershell_items`, `compressors`, `wrapper_output` |
+| `git_discard` | `posix.cases` | `brace_arguments`, `protected`, `windows` |
+| `git_remote` | `posix.cases` | `powershell_arguments`, `windows` |
+| `git_history` | `posix.cases` | none |
+| `permissions` | `posix.cases` | `inline`, `powershell_items`, `inline_files`, `protected` |
+| `system_settings` | `system_settings.cases` | `powershell_items`, `windows`, `git_bash_programs`, `powershell_locations` |
+| `read_secret` | `read_secret.cases` | `inline_secrets`, `variable_values`, `named_secrets`, `redirect_on_group` |
+| `elevated` | `launchers.cases` | `posix`, `precommand_modifiers` |
+| `run_downloaded` | `posix.cases`, `windows.cases` | `inline_interpreters`, `package_runners`, `fish` |
+| `run_input` | `posix.cases` | `unseen_runs_reads`, `named_commands` |
+| `stop_system` | `stop_processes.cases`, `stop_processes_windows.cases` | `system_settings`, `windows` |
+| `stop_unknown` | `stop_processes_windows.cases`, `stop_processes.cases` | none |
+| `send_secret` | `send_secret.cases` | `named_secrets`, `read_secret`, `drives` |
+| `drop_data` | `drop_data.cases`, `drop_data_input.cases` | `powershell_arguments` |
+| `destroy_resources` | `destroy_resources.cases`, `destroy_resources_options.cases` | `posix` |
+| `unknown` | `posix.cases`, `windows.cases` | `inline_interpreters`, `inline_read_whole`, `write_then_run`, `inline_secrets`, `script_blocks`, `shell_variables`, `unseen_runs_reads` |
+| `unreadable` | `limits.cases` | `container_mounts`, `here_documents`, `posix`, `precommand_modifiers`, `unseen_runs_reads` |
+
+The files that hold one shell's lines, or nearly only:
+
+| Shell | Its files |
+| --- | --- |
+| POSIX | `posix`, `posix_wildcards`, `fish`, `here_documents`, `precommand_modifiers`, `redirect_on_group`, `variable_values`, `reach`, and every `inline*` file but `inline_interpreters` and `inline_off` |
+| PowerShell | `powershell_arguments`, `powershell_items`, `powershell_locations`, `powershell_redirects`, `script_blocks` |
+| PowerShell and cmd | `windows`, `windows_wildcards`, `stop_processes_windows`, `reach_windows` |
+| cmd | `cmd_comments` |
+
+`posix.cases` and a few of the others hold a handful of lines of another
+shell, beside the one they are about. Every other file mixes the three
+shells. A file named here without `.cases` is `tests/cases/<name>.cases`.
 
 ## What the tests hold to
 
+Each promise below names the file that holds it.
+
 - **Never panics, and `judge`, `effect` and `explain` agree.** (The wide run
-  is `wide_random_lines_never_panic_and_stay_quick` in `tests/timing.rs`;
-  `tests/robust.rs` keeps the narrower `random_lines_never_panic`.) Thousands of
+  is `wide_random_lines_never_panic_and_stay_quick` in `tests/timing/`;
+  `tests/robust/` keeps the narrower `random_lines_never_panic`.) Thousands of
   seeded random lines (a small linear congruential generator, so a failure
   names its seed) joined from a wide set of pieces: quotes, substitutions and
   brackets left open, here-documents with no end, here-strings, NUL, a line cut
@@ -127,7 +162,7 @@ line past a limit is unreadable there as well;
   PowerShell and cmd metacharacters. The same noise goes through `effect` and
   `explain`, which must agree with `judge`.
 - **A line left open is risky, and a delete is never safe.** (In
-  `tests/limits.rs`.) Safe is a verdict the guard has to earn, so the tests say
+  `tests/limits/`.) Safe is a verdict the guard has to earn, so the tests say
   what a safe line may be, apart from the guard. A line of plain words,
   separators and one delete (written for the shell) is never safe: nothing in it
   can make the delete inert. A line of plain words that ends in a quote,
@@ -139,9 +174,9 @@ line past a limit is unreadable there as well;
   table pins both sides. That a line is read at all is not the claim: a program
   the guard does not know is safe.
 - **A line too long or too nested comes back unreadable** (and `Unknown` for
-  `effect`). (In `tests/robust.rs`; `tests/limits.rs` measures where the edges
+  `effect`). (In `tests/robust/`; `tests/limits/` measures where the edges
   are.)
-- **The time.** (In `tests/timing.rs`, and only there: no other test file
+- **The time.** (In `tests/timing/`, and only there: no other test file
   reads the clock. It runs its tests one at a time, in a binary of its own,
   and `just timing` runs that binary alone, so no heavy test shares the
   machine with a clock; in CI it is a job of its own, `timing`, apart from the
@@ -180,7 +215,7 @@ line past a limit is unreadable there as well;
   against the line four times as long (`Stops`). At the
   length limit the slowest, `Set-Content @p` after a table it binds, takes
   most of a second in an optimized build on a busy machine, and most are far
-  quicker. The lines `tests/robust.rs` judges are timed with `explain` and the
+  quicker. The lines `tests/robust/` judges are timed with `explain` and the
   drawing of its tree too, each held to the bound: for a shape that grows to
   fill the line, a line of 64 KB against one of 16 KB; for a line whose time
   its length does not set (traps nested 26 deep, redirects over many units),
@@ -255,7 +290,7 @@ line past a limit is unreadable there as well;
   only its own tests turn on (a dev-dependency on itself): it reads the
   counts the guard keeps anyway, changes nothing the guard answers, and is
   not for callers (hidden from the docs, and it may change without notice).
-- **The limits.** (In `tests/limits.rs`, another binary of its own, for the
+- **The limits.** (In `tests/limits/`, another binary of its own, for the
   same reason: each search reads many long lines.) The table above, found by measuring and held on both sides:
   the longest line, the deepest bracket nesting for each opener in each shell,
   the most shells in shells, wrappers in front of a program, finds in finds,

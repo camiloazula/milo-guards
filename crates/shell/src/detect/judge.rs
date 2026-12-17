@@ -69,6 +69,18 @@ impl Judged {
     }
 }
 
+/// What the rules find in `split`, a line as the walk read it: the entry
+/// point of the rules.
+///
+/// Every reading of a line (`judge`, `effect`, `explain` and `locate`)
+/// starts here. `resolver` places each path. A reading calls it once with
+/// the caller's paths, and once more for each other set of paths the line
+/// is also judged on. It runs the steps of the judging in order:
+///
+/// 1. note the files the line writes;
+/// 2. trace what flows between units;
+/// 3. judge each unit, then each read and each write;
+/// 4. add what could not be read, and finish.
 pub(crate) fn findings(split: &Split, resolver: &ShellResolver) -> Judged {
     judge(split, resolver, data::Nest::default(), None)
 }
