@@ -12,7 +12,7 @@ use crate::unit::{OptionArgs, OptionSpec};
 use crate::{unit, Shell};
 
 /// `aria2c`: itself alone, or with the programs its hook options run
-/// (`--on-download-complete` and the others): each is run with the download's
+/// (`--on-download-complete` and the others). Each is run with the download's
 /// number and files as its arguments, which are only known when it runs.
 #[inline(never)]
 /// The string of code `Invoke-Expression` runs: its `-Command`, or the first
@@ -82,10 +82,10 @@ pub(super) fn strip_program(args: &[Arg]) -> Launch {
 /// `mapfile -C CALLBACK` (`readarray`) runs the callback as a command.
 ///
 /// bash evaluates the callback each time it has read as many lines as `-c`
-/// says. Its arguments are the index of the next element and the line,
-/// which are only known when it runs. The options are read as bash reads
-/// them: a letter that takes a value (`d n O s u C c`) takes the rest of its
-/// word or the next one.
+/// says. Its arguments are the index of the next element and the line, which
+/// are only known when it runs. The options are read as bash reads them. A
+/// letter that takes a value (`d n O s u C c`) takes the rest of its word or
+/// the next one.
 #[inline(never)]
 pub(super) fn mapfile(args: &[Arg]) -> Launch {
     let mut commands = Vec::new();
@@ -275,9 +275,9 @@ pub(super) fn bwrap(args: &[Arg]) -> Launch {
     mapped(Launch::Itself)
 }
 
-/// `proot [OPTIONS] PROGRAM…`: a root (`-r`, `-R`, `-S`) or a bind (`-b`,
-/// `-m`) maps the file system the program sees; without one it is the same.
-/// `-w DIR` starts the program in `DIR`.
+/// `proot [OPTIONS] PROGRAM…`: a root (`-r`, `-R`, `-S`) or a bind (`-b`, `-m`)
+/// maps the file system the program sees. Without one it is the same. `-w DIR`
+/// starts the program in `DIR`.
 pub(super) fn proot(args: &[Arg]) -> Launch {
     const VALUES: [&str; 20] = [
         "-r",
@@ -401,9 +401,9 @@ pub(super) fn fzf(args: &[Arg]) -> Launch {
     each_script(Shell::Posix, preview_commands(args)).unwrap_or(Launch::Itself)
 }
 
-/// The script zsh's `emulate` runs: the word after its `-c`, alone or among
-/// its other flags (`-c`, `-Lc`, `-LRc`), past the value of each `-o` and
-/// `+o`. `None` when there is none.
+/// The script zsh's `emulate` runs: the word after its `-c`, alone or among its
+/// other flags (`-c`, `-Lc`, `-LRc`). It is found past the value of each `-o`
+/// and `+o`. It is `None` when there is none.
 pub(super) fn emulated(args: &[Arg]) -> Option<Arg> {
     let mut words = args.iter();
     while let Some(arg) = words.next() {

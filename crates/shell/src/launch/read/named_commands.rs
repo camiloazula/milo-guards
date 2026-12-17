@@ -89,10 +89,9 @@ pub(in crate::launch) struct NamedCommands {
     pub(in crate::launch) libraries: Vec<Arg>,
 }
 
-/// The most values the line may give the variables one program reads: each
-/// is a command it may run, and a line that sets them again and again would
-/// have every value read at every program. Past it, the line is
-/// unreadable.
+/// The most values the line may give the variables one program reads. Each is a
+/// command it may run, and a line that sets them again and again would have
+/// every value read at every program. Past it, the line is unreadable.
 const MOST_VALUES: usize = 64;
 
 /// The most values of the variables that name a command any program runs
@@ -120,8 +119,10 @@ const RUBY_EDITOR: &str = "ruby-editor";
 const GEM_EDITOR: &str = "gem-editor";
 
 /// Whether the program `key` with `args` opens a file in the user's editor:
-/// `bundle open GEM` (`BUNDLER_EDITOR`, `VISUAL`, `EDITOR`), `gem open GEM`
-/// (`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`), and rails' `credentials:edit` and `encrypted:edit`.
+///
+/// - `bundle open GEM` (`BUNDLER_EDITOR`, `VISUAL`, `EDITOR`)
+/// - `gem open GEM` (`-e`, `GEM_EDITOR`, `VISUAL`, `EDITOR`)
+/// - rails' `credentials:edit` and `encrypted:edit`
 fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
     if matches!(key, "bundle" | "bundler") {
         return super::wrappers::bundle_opens(key, args);
@@ -212,9 +213,9 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
     }
 }
 
-/// The program name `key` stands for as [`VARIABLES`] keys it: `sudo -e`
-/// runs the editor `sudoedit` runs, and a Ruby tool that opens an editor
-/// runs the editor of Ruby's tools.
+/// The program name `key` stands for as [`VARIABLES`] keys it. So `sudo -e`
+/// runs the editor `sudoedit` runs. A Ruby tool that opens an editor runs the
+/// editor of Ruby's tools.
 fn editing_key<'a>(key: &'a str, unit: &Unit) -> &'a str {
     if key == "sudo" && super::sudo::sudo_edits(&unit.args).is_some() {
         "sudoedit"
@@ -263,9 +264,13 @@ fn given_values<'u>(
     given
 }
 
-/// The command line a value of `kind` is: a line as it is, a program as a
-/// line of that one word, a preprocessor's line after the marks that say
-/// how less reads it. A value only known when it runs stays one.
+/// The command line a value of `kind` is:
+///
+/// - A line is as it is.
+/// - A program is a line of that one word.
+/// - A preprocessor's line comes after the marks that say how less reads it.
+///
+/// A value only known when it runs stays one.
 fn read_value(value: &Arg, kind: Value) -> Arg {
     let Some(text) = value.known() else {
         return value.clone();

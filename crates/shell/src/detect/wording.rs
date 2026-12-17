@@ -15,9 +15,9 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     let Arg::Template { text, .. } = arg else {
         return None;
     };
-    // A share of a server only known when it runs may be this machine's
-    // disk, which its name says (`//$HOST/C$/x`): the word stays as it is
-    // for the path model to read.
+    // A share of a server only known when it runs may be this machine's disk,
+    // which its name says (`//$HOST/C$/x`). So the word stays as it is for the
+    // path model to read.
     if path::on_admin_share(text) {
         return Some(Arg::Known(text.clone()));
     }
@@ -25,10 +25,10 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     if !text.contains(&folder) {
         return None;
     }
-    // A folder is a whole part of the path: a value after other text of a
-    // part below a folder written out (`~/.ssh$Y/id_rsa`) is in the name of
-    // a folder the word names. What stands before the first separator may be
-    // an option or a field (`-T$X/.env`, `f=@$X/.env`).
+    // A folder is a whole part of the path. A value after other text of a part
+    // below a folder written out is in the name of a folder the word names
+    // (`~/.ssh$Y/id_rsa`). What stands before the first separator may be an
+    // option or a field (`-T$X/.env`, `f=@$X/.env`).
     if text
         .match_indices(&folder)
         .any(|(at, _)| text[..at].rfind('/').is_some_and(|slash| slash + 1 < at))
@@ -39,9 +39,9 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     if name.contains(crate::posix::OPAQUE) {
         return None;
     }
-    // A `..` after a folder only known when it runs may leave it for any
-    // other: what stays a name is the file the word ends in (`"$x/../.env"`
-    // is `.env`), a name of one part.
+    // A `..` after a folder only known when it runs may leave it for any other.
+    // What stays a name is the file the word ends in, a name of one part
+    // (`"$x/../.env"` is `.env`).
     // A `name/..` pair of the word goes first.
     let mut parts: Vec<&str> = Vec::new();
     for part in name
@@ -104,9 +104,9 @@ pub(super) const JOINED_VERBS: [&str; 6] = [
     "throws",
 ];
 
-/// `reason`, a finding's, said of what a program may do when only an
-/// option the line does not show turns it on: `deletes a tag` becomes `may
-/// delete a tag with an option only known when it runs`.
+/// `reason`, a finding's, said of what a program may do when only an option the
+/// line does not show turns it on. So `deletes a tag` becomes `may delete a tag
+/// with an option only known when it runs`.
 pub(crate) fn hedged(reason: &str) -> String {
     if reason.ends_with(UNREAD_OPTION) {
         return reason.to_string();

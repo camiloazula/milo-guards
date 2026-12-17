@@ -23,12 +23,13 @@ pub(crate) enum Load {
     Folder,
 }
 
-/// What `RUBYOPT`, a list of the switches Ruby takes, loads: each library
-/// its `-r` and `--require` name, and each list of folders its `-I` does, as
-/// its [`Load`] and text. Its switches that change nothing
-/// about what is loaded are let be (`-w`, `-v`, `-d`, `-W` and its level,
-/// `--yjit`, `--enable`, `--disable`, and the like); `None` for any other
-/// switch, which the guard cannot place.
+/// What `RUBYOPT`, a list of the switches Ruby takes, loads. It gives each
+/// library its `-r` and `--require` name, and each list of folders its `-I`
+/// names, as its [`Load`] and text.
+///
+/// Its switches that change nothing about what is loaded are let be (`-w`,
+/// `-v`, `-d`, `-W` and its level, `--yjit`, `--enable`, `--disable`, and the
+/// like). It is `None` for any other switch, which the guard cannot place.
 pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(Load, String)>> {
     let mut found = Vec::new();
     let mut words = text.split_whitespace();
@@ -88,10 +89,10 @@ pub(crate) fn rubyopt_loads(text: &str) -> Option<Vec<(Load, String)>> {
     Some(found)
 }
 
-/// Whether `text`, a value a program hands to a shell or splits as one,
-/// holds what a shell reads: a substitution, a list or a pipeline, a
-/// redirect, a quote, an escape or a line break. The guard does not read it
-/// as a shell would.
+/// Whether `text`, a value a program hands to a shell or splits as one, holds
+/// what a shell reads. That is a substitution, a list or a pipeline, a
+/// redirect, a quote, an escape or a line break. The guard does not read it as
+/// a shell would.
 pub(crate) fn has_shell_syntax(text: &str) -> bool {
     text.contains([
         '$', '`', ';', '&', '|', '<', '>', '(', ')', '\\', '"', '\'', '\n', '\r',
@@ -108,8 +109,8 @@ pub(crate) fn has_shell_syntax(text: &str) -> bool {
 /// - the spec files it is given.
 ///
 /// rspec has many options that load nothing, so any other word is let be, as
-/// the `-f` of a format is. `None` for a value a shell or `Shellwords` would
-/// split differently.
+/// the `-f` of a format is. It is `None` for a value a shell or `Shellwords`
+/// would split differently.
 pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
     option_loads("rspec", text)
 }
@@ -117,8 +118,8 @@ pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
 /// What an option list of the tool `key` loads, as [`spec_loads`] says.
 ///
 /// `key` is `rspec`, or `rubocop` for its `RUBOCOP_OPTS`, which it reads as
-/// more arguments. `None` too for a word the options of the tool make only
-/// known when it runs, such as a pattern whose braces are not read.
+/// more arguments. It is also `None` for a word the options of the tool make
+/// only known when it runs. An example is a pattern whose braces are not read.
 pub(crate) fn option_loads(key: &str, text: &str) -> Option<Vec<(Load, String)>> {
     if has_shell_syntax(text) {
         return None;
