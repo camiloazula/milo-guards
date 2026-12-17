@@ -252,41 +252,10 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
         {
             return Entry::Launch(Launch::Encoded);
         } else if "command".starts_with(&name) {
-            let rest = &args[at + 1..];
-            return Entry::Launch(match rest {
-                [] => Launch::Itself,
-                [only] if only.known() == Some("-") => Launch::Reads(Reads::Shell),
-                rest => Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
-            });
+            return command_entry(&args[at + 1..]);
         } else if "file".starts_with(&name) {
-            return match args.get(at + 1) {
-                Some(Arg::Known(stdin)) if is_stdin(stdin) => {
-                    Entry::Launch(Launch::Reads(Reads::Shell))
-                }
-                Some(Arg::Known(file)) => Entry::File(file_arg(file, moved)),
-                None => Entry::Launch(Launch::Itself),
-                Some(script) => Entry::Launch(Launch::Script(
-                    Shell::PowerShell,
-                    script.clone(),
-                    Source::arg(script),
-                )),
-            };
-        } else if working_directory(&name)
-            || matches!(
-                name.as_str(),
-                "windowstyle"
-                    | "w"
-                    | "win"
-                    | "configurationname"
-                    | "outputformat"
-                    | "of"
-                    | "o"
-                    | "inputformat"
-                    | "if"
-                    | "settingsfile"
-                    | "custompipename"
-            )
-        {
+            return file_entry(args.get(at + 1), moved);
+        } else if working_directory(&name) || takes_a_value(&name) {
             if working_directory(&name) {
                 moved = true;
                 *folder = args.get(at + 1).cloned();
@@ -297,6 +266,49 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
         }
     }
     Entry::Launch(Launch::Reads(Reads::Shell))
+}
+
+/// What PowerShell runs for `-Command` and the words `rest` after it.
+fn command_entry(rest: &[Arg]) -> Entry<'_> {
+    Entry::Launch(match rest {
+        [] => Launch::Itself,
+        [only] if only.known() == Some("-") => Launch::Reads(Reads::Shell),
+        rest => Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
+    })
+}
+
+/// What PowerShell runs for `-File` and the word `next` after it; `moved`
+/// says `-WorkingDirectory` moved the folder the file is read from.
+fn file_entry<'a>(next: Option<&Arg>, moved: bool) -> Entry<'a> {
+    match next {
+        Some(Arg::Known(stdin)) if is_stdin(stdin) => Entry::Launch(Launch::Reads(Reads::Shell)),
+        Some(Arg::Known(file)) => Entry::File(file_arg(file, moved)),
+        None => Entry::Launch(Launch::Itself),
+        Some(script) => Entry::Launch(Launch::Script(
+            Shell::PowerShell,
+            script.clone(),
+            Source::arg(script),
+        )),
+    }
+}
+
+/// Whether PowerShell's parameter `name` (in lower case) takes the word
+/// after it as its value, besides `-WorkingDirectory`.
+fn takes_a_value(name: &str) -> bool {
+    matches!(
+        name,
+        "windowstyle"
+            | "w"
+            | "win"
+            | "configurationname"
+            | "outputformat"
+            | "of"
+            | "o"
+            | "inputformat"
+            | "if"
+            | "settingsfile"
+            | "custompipename"
+    )
 }
 
 /// Whether `name`, a parameter of `pwsh` or `powershell` in lower case,
