@@ -7,10 +7,10 @@ use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::unit::{may_split, option_start, written_option, Arg, Unit};
 use crate::Shell;
 
-/// The options of the commands that mount and have no image or container
-/// before a command of their own, which are read wherever they stand: a
-/// build (see [`build_options`]), `pod create` and `service update`. `None`
-/// for any other command.
+/// The options of the commands that mount and have no image or container before
+/// a command of their own. These are read wherever they stand: a build (see
+/// [`build_options`]), `pod create` and `service update`. It is `None` for any
+/// other command.
 pub(super) fn scanned_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     if let Some(options) = build_options(key, args) {
         return Some(options);
@@ -108,11 +108,12 @@ pub(super) fn starts_as_option(arg: &Arg, shell: Shell) -> bool {
     option_start(arg, shell).is_some_and(|start| start.starts_with('-'))
 }
 
-/// The value of the option at `at`: `attached` when it is written with the
-/// word (after the `=` of `--volume=`, or the rest of a cluster), else the
-/// next word; and how many words the option and its value take. In
-/// PowerShell, a comma list with no quotes (`--mount type=bind,src=C:\,dst=/h`)
-/// is one word for a native program, joined by commas.
+/// The value of the option at `at`, and how many words the option and its value
+/// take. The value is `attached` when it is written with the word: after the
+/// `=` of `--volume=`, or the rest of a cluster. Otherwise it is the next word.
+/// In PowerShell, a comma list with no quotes (`--mount
+/// type=bind,src=C:\,dst=/h`) is one word for a native program, joined by
+/// commas.
 pub(super) fn value_of(
     unit: &Unit,
     options: &[Arg],
@@ -311,8 +312,8 @@ fn holds_expansion(field: &str, shell: Shell) -> bool {
     field.contains(['$', '`', '%', '!']) || (shell == Shell::PowerShell && field.contains('('))
 }
 
-/// The fields of one line of CSV, as Go's `encoding/csv` reads them: a field
-/// that starts with a quote ends at the next one that is not doubled; a quote
+/// The fields of one line of CSV, as Go's `encoding/csv` reads them. A field
+/// that starts with a quote ends at the next one that is not doubled. A quote
 /// anywhere else is kept.
 fn csv_fields(text: &str) -> Vec<String> {
     let mut fields = Vec::new();
@@ -367,9 +368,9 @@ pub(super) fn unknown_source(value: &Arg, folders: Folders) -> Arg {
 }
 
 impl Folders {
-    /// What follows the folder the line is in, when `source` starts with it.
-    /// A POSIX shell's names are in the case they are written in; PowerShell
-    /// and cmd read them in any, and cmd's `^` is an escape that is not there
+    /// What follows the folder the line is in, when `source` starts with it. A
+    /// POSIX shell's names are in the case they are written in. PowerShell and
+    /// cmd read them in any case, and cmd's `^` is an escape that is not there
     /// when the line runs.
     pub(super) fn rest(self, source: &str) -> Option<String> {
         let (text, forms): (String, &[(&str, bool)]) = match self.shell {

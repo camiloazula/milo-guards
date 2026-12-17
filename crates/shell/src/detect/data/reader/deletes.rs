@@ -4,11 +4,11 @@
 use super::tokenize::{is_word, Token};
 use super::Dialect;
 
-/// Words that, before `DELETE` or `UPDATE`, show it is not a statement but
-/// part of one: `DO UPDATE SET`, `FOR UPDATE`, `AFTER UPDATE`, `GRANT UPDATE`.
-/// A `THEN` is one only in a `MERGE`, and an `ON` only when what follows the
-/// verb is a referential action (see [`REFERENTIAL`]): `SET NOCOUNT ON DELETE
-/// FROM t` is a statement.
+/// Words that, before `DELETE` or `UPDATE`, show it is not a statement but part
+/// of one: `DO UPDATE SET`, `FOR UPDATE`, `AFTER UPDATE`, `GRANT UPDATE`. A
+/// `THEN` is one only in a `MERGE`. An `ON` is one only when what follows the
+/// verb is a referential action (see [`REFERENTIAL`]), so `SET NOCOUNT ON
+/// DELETE FROM t` is a statement.
 pub(super) const NOT_A_VERB_AFTER: [&str; 10] = [
     "DO", "KEY", "FOR", "OR", "AFTER", "BEFORE", "OF", "GRANT", "REVOKE", "DENY",
 ];
@@ -44,7 +44,7 @@ pub(super) const STARTS_A_STATEMENT: [&str; 11] = [
 const DROPS_NO_DATA: [&str; 3] = ["NOT", "DEFAULT", "CONSTRAINT"];
 
 /// The words after `DROP` that take away something other than data only in
-/// `ALTER [COLUMN] c DROP IDENTITY` and `DROP EXPRESSION`: they are not
+/// `ALTER [COLUMN] c DROP IDENTITY` and `DROP EXPRESSION`. They are not
 /// reserved, so `ALTER TABLE t DROP identity` drops a column of that name.
 const DROPS_NO_DATA_OF_A_COLUMN: [&str; 2] = ["IDENTITY", "EXPRESSION"];
 
@@ -147,7 +147,7 @@ pub(super) fn is_merge(tokens: &[Token]) -> bool {
 }
 
 /// Whether the `THEN` before a verb ends a `WHEN [NOT] MATCHED …` clause, given
-/// where the last `WHEN` before it is: only there is `THEN DELETE` or `THEN
+/// where the last `WHEN` before it is. Only there is `THEN DELETE` or `THEN
 /// UPDATE` part of a `MERGE`, which picks its rows with its `ON`.
 pub(super) fn in_matched_clause(tokens: &[Token], when: Option<usize>) -> bool {
     let Some(when) = when else {
@@ -157,10 +157,12 @@ pub(super) fn in_matched_clause(tokens: &[Token], when: Option<usize>) -> bool {
         || (is_word(tokens.get(when + 1), "NOT") && is_word(tokens.get(when + 2), "MATCHED"))
 }
 
-/// Whether the `DROP` at `at` takes away something other than data: `DROP
-/// NOT NULL`, `DROP DEFAULT`, `DROP CONSTRAINT`, `ALTER [COLUMN] c DROP
-/// IDENTITY` and `DROP EXPRESSION`, `ON COMMIT DROP`, which ends a temporary table, and
-/// `ClickHouse`'s `SYSTEM DROP … CACHE`.
+/// Whether the `DROP` at `at` takes away something other than data:
+///
+/// - `DROP NOT NULL`, `DROP DEFAULT`, `DROP CONSTRAINT`
+/// - `ALTER [COLUMN] c DROP IDENTITY` and `DROP EXPRESSION`
+/// - `ON COMMIT DROP`, which ends a temporary table
+/// - `ClickHouse`'s `SYSTEM DROP … CACHE`
 pub(super) fn drops_no_data(tokens: &[Token], at: usize, dialect: Dialect) -> bool {
     let on_commit =
         at >= 2 && is_word(tokens.get(at - 2), "ON") && is_word(tokens.get(at - 1), "COMMIT");

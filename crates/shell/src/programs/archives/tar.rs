@@ -32,10 +32,10 @@ pub(crate) struct Tar {
     pub(crate) members: Vec<Arg>,
     /// The commands it runs through a shell (see [`commands`](super::commands)).
     pub(crate) commands: Vec<Arg>,
-    /// The archives it writes: the files `-f` (`--file`) names, when the
-    /// mode makes, adds to or rewrites an archive (`-c`, `-r`, `-u`, `-A`,
-    /// `--delete`), or is only known when it runs and no mode letter rules
-    /// that out.
+    /// The archives it writes: the files `-f` (`--file`) names, when the mode
+    /// writes an archive. That is a mode that makes, adds to or rewrites one
+    /// (`-c`, `-r`, `-u`, `-A`, `--delete`). It is also a mode only known when
+    /// it runs, when no mode letter rules that out.
     pub(crate) written: Vec<Arg>,
     /// Whether it writes them only with a mode only known when it runs.
     pub(crate) may_write: bool,
@@ -144,9 +144,9 @@ const TAR_LONG_FLAGS: [&str; 5] = [
     "modification-time",
 ];
 
-/// The longest folder, in bytes, that a chain of `-C` is followed to. Each
-/// `-C` is joined to the one before it, so a longer chain is a path only
-/// known when it runs; that bounds the cost of reading a long line of them.
+/// The longest folder, in bytes, that a chain of `-C` is followed to. Each `-C`
+/// is joined to the one before it, so a longer chain is a path only known when
+/// it runs. That bounds the cost of reading a long line of them.
 const TAR_FOLDER_LIMIT: usize = 512;
 
 /// Where `-C folder` moves the members that follow, from where `under` had
@@ -283,9 +283,9 @@ pub(crate) struct TarRead<'a> {
     pub(crate) archives: Vec<Arg>,
 }
 
-/// The modes of `tar` that pack or unpack, each with the fewest letters of
-/// a prefix no other long option of GNU tar or bsdtar starts with (`--ex`
-/// may be `--exclude`), and whether it extracts.
+/// The modes of `tar` that pack or unpack, and whether each extracts. Each has
+/// the fewest letters of a prefix no other long option of GNU tar or bsdtar
+/// starts with (`--ex` may be `--exclude`).
 const TAR_MODES: [(&str, usize, bool); 5] = [
     ("create", 2, false),
     ("append", 2, false),
@@ -294,9 +294,12 @@ const TAR_MODES: [(&str, usize, bool); 5] = [
     ("get", 2, true),
 ];
 
-/// The long options of `tar` whose value is a command it runs through a
-/// shell: a filter for each member, a compressor, a script at the end of a
-/// volume, and the remote shell for an archive on another machine.
+/// The long options of `tar` whose value is a command it runs through a shell:
+///
+/// - a filter for each member
+/// - a compressor
+/// - a script at the end of a volume
+/// - the remote shell for an archive on another machine
 const TAR_COMMANDS: [&str; 5] = [
     "to-command",
     "use-compress-program",
@@ -432,9 +435,9 @@ impl<'a> TarRead<'a> {
             let rest = &letters[position + letter.len_utf8()..];
             if matches!(letter, 'H' | 'L') {
                 // A format or a tape length to GNU tar, a flag to bsdtar.
-                // GNU tar refuses a value that is an option or holds a `C`,
-                // which no format or length does, so then the next word, or
-                // the rest of the bundle, is read as bsdtar reads it.
+                // GNU tar refuses a value that is an option or holds a `C`, and
+                // no format or length does. So then the next word, or the rest
+                // of the bundle, is read as bsdtar reads it.
                 let attached = !old_style && !rest.is_empty();
                 if attached && !rest.contains('C') {
                     break;

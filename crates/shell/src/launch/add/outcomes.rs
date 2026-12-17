@@ -54,12 +54,15 @@ pub(super) fn add_either_readings(
 }
 
 /// Add `unit`, a program that only runs itself, with what it opens or reads
-/// besides: the groups a `coproc` or `repeat` opens, the programs `find`
-/// runs, and the code `NODE_OPTIONS` preloads.
+/// besides:
+///
+/// - the groups a `coproc` or `repeat` opens
+/// - the programs `find` runs
+/// - the code `NODE_OPTIONS` preloads
 pub(super) fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize) {
     // `coproc NAME {` with the group's commands on the lines after it runs
-    // nothing of its own: what runs is read there, and the `}` that closes
-    // the group is taken off by the walk.
+    // nothing of its own. What runs is read there, and the walk takes off the
+    // `}` that closes the group.
     if key == "coproc" && unit.shell == Shell::Posix && unit.wrappers.is_empty() {
         if let Some(groups) = coproc_opens_only(&unit.args) {
             split.zsh_repeat.open_groups += groups;
@@ -230,11 +233,12 @@ pub(super) fn unknown_assignment(split: &mut Split, own: &[Arg]) {
     }
 }
 
-/// What `unit`, a wrapper `key` that runs the program at `start` with the
-/// arguments after it (`sudo rm -rf x`, `env X=1 cmd`), runs, after noting
-/// what it hands that program. A function of its own, so that what it holds
-/// is not on the stack of [`add_launched`] in the deepest walk of a nested
-/// line.
+/// What `unit` runs, after noting what it hands that program. The unit is a
+/// wrapper `key` that runs the program at `start` with the arguments after it
+/// (`sudo rm -rf x`, `env X=1 cmd`).
+///
+/// This is a function of its own, so that what it holds is not on the stack of
+/// [`add_launched`]. That matters in the deepest walk of a nested line.
 #[inline(never)]
 pub(super) fn runs_after(
     split: &mut Split,
@@ -245,9 +249,9 @@ pub(super) fn runs_after(
 ) -> Unit {
     note_wrapper(split, &key, &unit, start);
     let own = unit.args.get(..start).unwrap_or_default();
-    // `coproc { … }`, `time { … }`, `! { … }`, `repeat 3 { … }`: the `}`
-    // that closes the group is a command of its own to the grammar, and
-    // runs nothing.
+    // To the grammar, the `}` that closes a group is a command of its own, and
+    // it runs nothing. Examples are `coproc { … }`, `time { … }`, `! { … }` and
+    // `repeat 3 { … }`.
     // So is the `done` that closes the list of a `do` the walk read as a
     // `repeat`'s (`repeat 3; do { …; }; done`).
     if unit.shell == Shell::Posix
@@ -328,10 +332,10 @@ pub(super) fn runs_after(
     unit
 }
 
-/// What `unit`, a wrapper `key` that runs the program at `start` with what
-/// it reads on its input (`xargs rm`), runs, after noting what it hands
-/// that program; `replace` is the word it puts each item in place of. A
-/// function of its own, as [`runs_after`] is.
+/// What `unit` runs, after noting what it hands that program. The unit is a
+/// wrapper `key` that runs the program at `start` with what it reads on its
+/// input (`xargs rm`). Each item it reads takes the place of the word
+/// `replace`. This is a function of its own, as [`runs_after`] is.
 #[inline(never)]
 pub(super) fn runs_from_input(
     split: &mut Split,
