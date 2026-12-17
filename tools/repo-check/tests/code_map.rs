@@ -1,8 +1,13 @@
-//! The code map of the shell guard names every module of its crate.
+//! Each code map names every module of its crate, and the paths it names
+//! exist.
 //!
-//! `docs/design/shell/code-map.md` has a row for each `mod x;` of
-//! `crates/shell/src/lib.rs` under its heading "The modules", and no row for
-//! a module that is not there.
+//! A code map has a row for each `mod x;` of its crate's `lib.rs` under its
+//! heading "The modules", and no row for a module that is not there. The maps
+//! are in [`MAPS`]. The maps of the code reader and of core are also held to
+//! name only source paths that exist.
+//!
+//! The shell guard's map makes promises about its layers, and the tests at
+//! the end of this file keep them.
 
 #![allow(
     clippy::disallowed_methods,
@@ -13,6 +18,13 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+/// Each crate with a code map: its source folder, and the map.
+const MAPS: [(&str, &str); 3] = [
+    ("crates/shell/src", "docs/design/shell/code-map.md"),
+    ("crates/code/src", "docs/design/code/code-map.md"),
+    ("crates/core/src", "docs/design/core/code-map.md"),
+];
 
 /// The repository's root, two folders above this crate.
 fn root() -> PathBuf {
@@ -65,26 +77,78 @@ fn mapped_modules(page: &str) -> BTreeSet<String> {
 }
 
 #[test]
-fn every_module_of_the_shell_guard_is_a_row_of_the_code_map_and_every_row_a_module(
+fn every_module_of_a_crate_is_a_row_of_its_code_map_and_every_row_a_module(
 ) -> Result<(), String> {
     let root = root();
     let read = |path: &str| {
         fs::read_to_string(root.join(path)).map_err(|e| format!("cannot read {path}: {e}"))
     };
-    let declared = declared_modules(&read("crates/shell/src/lib.rs")?);
-    let mapped = mapped_modules(&read("docs/design/shell/code-map.md")?);
-    assert!(
-        !declared.is_empty(),
-        "lib.rs declares no module: is it read right?"
-    );
-    let missing: Vec<_> = declared.difference(&mapped).collect();
-    let stale: Vec<_> = mapped.difference(&declared).collect();
-    assert!(
-        missing.is_empty() && stale.is_empty(),
-        "docs/design/shell/code-map.md, under `## The modules`, lacks a row for {missing:?} \
-         and has a row for {stale:?}, which is no module of crates/shell/src/lib.rs"
-    );
+    let mut problems = Vec::new();
+    for (src, map) in MAPS {
+        let declared = declared_modules(&read(&format!("{src}/lib.rs"))?);
+        let mapped = mapped_modules(&read(map)?);
+        assert!(
+            !declared.is_empty(),
+            "{src}/lib.rs declares no module: is it read right?"
+        );
+        let missing: Vec<_> = declared.difference(&mapped).collect();
+        let stale: Vec<_> = mapped.difference(&declared).collect();
+        if !missing.is_empty() || !stale.is_empty() {
+            problems.push(format!(
+                "{map}, under `## The modules`, lacks a row for {missing:?} and has a row \
+                 for {stale:?}, which is no module of {src}/lib.rs"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
     Ok(())
+}
+
+/// The source paths `page` names in backticks: each code span with a `/`
+/// and no space that ends in `.rs` or `/`, such as `python/walk.rs` or
+/// `read_whole/`. A span with no `/` names a file whose folder the text
+/// gives, so it is not read.
+fn source_paths(page: &str) -> BTreeSet<String> {
+    page.split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|span| {
+            span.contains('/')
+                && !span.contains(char::is_whitespace)
+                && (span.ends_with(".rs") || span.ends_with('/'))
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn every_source_path_the_code_and_core_maps_name_exists() -> Result<(), String> {
+    let root = root();
+    let mut missing = Vec::new();
+    for (src, map) in &MAPS[1..] {
+        let page =
+            fs::read_to_string(root.join(map)).map_err(|e| format!("cannot read {map}: {e}"))?;
+        let paths = source_paths(&page);
+        assert!(paths.len() > 5, "{map} names few source paths: is it read right?");
+        missing.extend(
+            paths
+                .into_iter()
+                .filter(|path| !path.starts_with("crates/"))
+                .filter(|path| !root.join(src).join(path).exists())
+                .map(|path| format!("{map}: `{path}` is not in {src}")),
+        );
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn source_paths_are_spans_with_a_folder() {
+    let page = "`lib.rs`, `python/walk.rs`, `read_whole/`, `a b/c.rs`, `x/y`, `crates/code/tests/cases/acts.cases`";
+    assert_eq!(
+        source_paths(page),
+        ["python/walk.rs", "read_whole/"].map(String::from).into()
+    );
 }
 
 #[test]
