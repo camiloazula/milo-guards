@@ -846,7 +846,9 @@ its path. A release is:
      earlier release published, so it is checked against its release.
 2. Move the changelog's `Unreleased` section under the new version, with the
    date, in `CHANGELOG.md`, and empty `next_bump` in the `justfile`: the
-   version now says the bump. What the changelog says about the answers
+   version now says the bump. The section keeps one line per change, in
+   the groups the top of `CHANGELOG.md` names; any longer text below them
+   moves to the release's page (below). What the changelog says about the answers
    that changed comes from [the everyday answers](#the-everyday-answers),
    not from memory: `git diff vPREVIOUS -- crates/guards/tests/cases/everyday_answers.cases`
    is every everyday line whose answer moved since the last release (the
@@ -862,7 +864,9 @@ its path. A release is:
    answers that became more serious, the security fixes as what the guards
    now do (never a line or code that a guard got wrong), the limits the
    release keeps on purpose, what is new, and what is left for a later
-   release; and they link the changelog's section for the rest.
+   release; and they link the changelog's section. Below that, under
+   `## Every change`, each change in full, in the same groups as the
+   changelog's lines.
 3. `just verify` and `just oldest-rust`, then `just package`: every crate
    packaged and built from its package, as crates.io will build it, with
    the case files left out (`exclude` in each crate's manifest). The
