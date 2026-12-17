@@ -373,6 +373,7 @@ impl Scan {
 
     /// What a character does to the stack and the position where commands
     /// are read.
+    #[allow(clippy::too_many_lines, reason = "a table of characters, one arm each")]
     fn code_char(&mut self, c: char, context: Posix) -> Result<(), Stop> {
         let arith = self.stack.last().is_some_and(|frame| frame.arith);
         let next = self.at(self.i + 1);

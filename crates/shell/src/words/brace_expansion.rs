@@ -339,14 +339,7 @@ fn scan(source: &str, split: &Split, spelling: bool) -> Option<Scanned> {
             (Some('\''), c) => chars.push((c, false)),
             (_, '`') => {
                 opaque = true;
-                let mut region = vec![('`', false)];
-                for next in iter.by_ref() {
-                    region.push((next, false));
-                    if next == '`' {
-                        break;
-                    }
-                }
-                hole(&mut chars, region, spelling);
+                hole(&mut chars, backquoted(&mut iter), spelling);
             }
             // `<(cmd)` and `>(cmd)` are the command's, not the word's.
             (None, '<' | '>') if iter.peek() == Some(&'(') => {
@@ -373,6 +366,19 @@ fn scan(source: &str, split: &Split, spelling: bool) -> Option<Scanned> {
         opaque,
         quoted_prefix,
     })
+}
+
+/// The characters of a `` `…` `` substitution, after its opening backquote,
+/// up to its closing one.
+fn backquoted(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Vec<(char, bool)> {
+    let mut region = vec![('`', false)];
+    for next in iter.by_ref() {
+        region.push((next, false));
+        if next == '`' {
+            break;
+        }
+    }
+    region
 }
 
 /// Put the expansion `region` in `chars`: as it is written, or, for a word
@@ -746,18 +752,7 @@ fn expand(
 /// each list or sequence is alone, with every other list a `*`. A sequence of
 /// over [`MAX_BRACES`] numbers is a `*` itself. `None` past `most` words.
 fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
-    // The lists of the word that are not in another, and where.
-    let mut groups = Vec::new();
-    let mut at = 0;
-    while let Some((open, close, group)) = chars.get(at..).and_then(first_group) {
-        // Where the commas are, in `chars`, not in what is left of it.
-        let group = match group {
-            Group::List(commas) => Group::List(commas.iter().map(|comma| comma + at).collect()),
-            sequence @ Group::Sequence(_) => sequence,
-        };
-        groups.push((at + open, at + close, group));
-        at += close + 1;
-    }
+    let groups = outer_groups(chars);
     let plain = |from: usize, to: usize| -> String {
         chars
             .get(from..to)
@@ -769,21 +764,7 @@ fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
     if groups.is_empty() {
         return Some(vec![plain(0, chars.len())]);
     }
-    // Which of them may make nothing.
-    let empty: Vec<bool> = groups
-        .iter()
-        .map(|(open, close, group)| match group {
-            Group::List(commas) => {
-                let mut start = open + 1;
-                commas.iter().chain(std::iter::once(close)).any(|&stop| {
-                    let none = start == stop;
-                    start = stop + 1;
-                    none
-                })
-            }
-            Group::Sequence(_) => false,
-        })
-        .collect();
+    let empty = may_make_nothing(&groups);
     let mut out = Vec::new();
     for (this, (open, close, group)) in groups.iter().enumerate() {
         // The word around the list, with each other list a `*`. Also the
@@ -812,31 +793,7 @@ fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
         }
         after.push_str(&plain(from, chars.len()));
         bare_after.push_str(&plain(from, chars.len()));
-        let elements: Vec<Vec<(char, bool)>> = match group {
-            Group::List(commas) => {
-                let mut start = open + 1;
-                let mut each = Vec::new();
-                for &stop in commas.iter().chain(std::iter::once(close)) {
-                    each.push(chars.get(start..stop).unwrap_or_default().to_vec());
-                    start = stop + 1;
-                }
-                each
-            }
-            // Numbers are any: a `*`; characters, as many as they are.
-            Group::Sequence(text) => match Sequence::of(text) {
-                Some(sequence)
-                    if !sequence.numeric
-                        && sequence.count() <= i128::try_from(MAX_BRACES).unwrap_or(0) =>
-                {
-                    sequence
-                        .words(most)?
-                        .iter()
-                        .map(|word| word.chars().map(|c| (c, false)).collect())
-                        .collect()
-                }
-                _ => vec![vec![('*', false)]],
-            },
-        };
+        let elements = group_elements(chars, (*open, *close), group, most)?;
         for element in &elements {
             for inner in approximate(element, most)? {
                 out.push(format!("{before}{inner}{after}"));
@@ -851,6 +808,76 @@ fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
         }
     }
     Some(out)
+}
+
+/// The lists and sequences of `chars` that are not in another: where each
+/// opens and closes, and its commas, all as places in `chars`.
+fn outer_groups(chars: &[(char, bool)]) -> Vec<(usize, usize, Group)> {
+    let mut groups = Vec::new();
+    let mut at = 0;
+    while let Some((open, close, group)) = chars.get(at..).and_then(first_group) {
+        // Where the commas are, in `chars`, not in what is left of it.
+        let group = match group {
+            Group::List(commas) => Group::List(commas.iter().map(|comma| comma + at).collect()),
+            sequence @ Group::Sequence(_) => sequence,
+        };
+        groups.push((at + open, at + close, group));
+        at += close + 1;
+    }
+    groups
+}
+
+/// Which of `groups` may make nothing: a list with an empty element.
+fn may_make_nothing(groups: &[(usize, usize, Group)]) -> Vec<bool> {
+    groups
+        .iter()
+        .map(|(open, close, group)| match group {
+            Group::List(commas) => {
+                let mut start = open + 1;
+                commas.iter().chain(std::iter::once(close)).any(|&stop| {
+                    let none = start == stop;
+                    start = stop + 1;
+                    none
+                })
+            }
+            Group::Sequence(_) => false,
+        })
+        .collect()
+}
+
+/// The elements of the `group` of `chars` between `open` and `close`, each
+/// as its characters; `None` past `most` words.
+fn group_elements(
+    chars: &[(char, bool)],
+    (open, close): (usize, usize),
+    group: &Group,
+    most: usize,
+) -> Option<Vec<Vec<(char, bool)>>> {
+    Some(match group {
+        Group::List(commas) => {
+            let mut start = open + 1;
+            let mut each = Vec::new();
+            for &stop in commas.iter().chain(std::iter::once(&close)) {
+                each.push(chars.get(start..stop).unwrap_or_default().to_vec());
+                start = stop + 1;
+            }
+            each
+        }
+        // Numbers are any: a `*`; characters, as many as they are.
+        Group::Sequence(text) => match Sequence::of(text) {
+            Some(sequence)
+                if !sequence.numeric
+                    && sequence.count() <= i128::try_from(MAX_BRACES).unwrap_or(0) =>
+            {
+                sequence
+                    .words(most)?
+                    .iter()
+                    .map(|word| word.chars().map(|c| (c, false)).collect())
+                    .collect()
+            }
+            _ => vec![vec![('*', false)]],
+        },
+    })
 }
 
 /// What a brace is: a list, with where its commas are, or a sequence

@@ -454,9 +454,7 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
                     return Some(Reading::Unknown);
                 }
                 out.truncate(start);
-                if !out[part..].ends_with('*') {
-                    out.push('*');
-                }
+                end_part_with_star(&mut out, part);
                 last = Some(out.len() - 1);
                 // `##`
                 let twice = kept
@@ -478,22 +476,17 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
                     may_split = false;
                     // The word with what can be left out left out: its names
                     // that start with a dot.
-                    let mut rest = chars[..part_chars].to_vec();
-                    rest.extend_from_slice(&chars[dot..]);
-                    hidden = Some(match read(&rest, false) {
-                        None => rest.iter().map(|(c, _)| c).collect(),
-                        Some(Reading::Pattern(text)) => text,
-                        Some(_) => return Some(Reading::Unknown),
-                    });
+                    let Some(text) = dotted_names(chars, part_chars, dot) else {
+                        return Some(Reading::Unknown);
+                    };
+                    hidden = Some(text);
                 }
             }
             Some(('^', true)) => {
                 changed = true;
                 negated = true;
                 open = false;
-                if !out[part..].ends_with('*') {
-                    out.push('*');
-                }
+                end_part_with_star(&mut out, part);
             }
             Some(('(' | ')' | '|', true)) => {
                 group = true;
@@ -509,11 +502,39 @@ fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<Reading> {
             }
         }
     }
+    reading_of(changed, group, hidden, out)
+}
+
+/// The reading of a word read as `out`, with the names that start with a
+/// dot read as `hidden`; `None` when nothing in it was `changed`, and
+/// unknown when it holds a `group`.
+fn reading_of(changed: bool, group: bool, hidden: Option<String>, out: String) -> Option<Reading> {
     match (changed, group, hidden) {
         (false, _, _) => None,
         (true, true, _) => Some(Reading::Unknown),
         (true, false, Some(hidden)) => Some(Reading::Either(hidden, out)),
         (true, false, None) => Some(Reading::Pattern(out)),
+    }
+}
+
+/// End the part of `out` that starts at `part` with a `*`, unless it ends
+/// with one.
+fn end_part_with_star(out: &mut String, part: usize) {
+    if !out[part..].ends_with('*') {
+        out.push('*');
+    }
+}
+
+/// The pattern of the names that start with a dot: the word with what
+/// can be left out, from `part_chars` to the dot at `dot`, left out.
+/// `None` when no plain pattern stands for them.
+fn dotted_names(chars: &[(char, bool)], part_chars: usize, dot: usize) -> Option<String> {
+    let mut rest = chars[..part_chars].to_vec();
+    rest.extend_from_slice(&chars[dot..]);
+    match read(&rest, false) {
+        None => Some(rest.iter().map(|(c, _)| c).collect()),
+        Some(Reading::Pattern(text)) => Some(text),
+        Some(_) => None,
     }
 }
 
