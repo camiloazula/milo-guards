@@ -55,20 +55,7 @@ pub(crate) fn global(args: &[Arg]) -> Global<'_> {
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
             if joined_option(arg.text()) {
-                // The value is only known when it runs.
-                if let Some(value) = unit::unknown_joined(arg, |name| name == "--exec-path") {
-                    exec_paths.push(value);
-                } else if let Some(value) =
-                    unit::unknown_joined(arg, |name| matches!(name, "--git-dir" | "--work-tree"))
-                {
-                    places.push(value);
-                }
-                if arg.text().starts_with(CONFIG_ENV) {
-                    unread.push(Unread {
-                        arg,
-                        prefix: CONFIG_ENV,
-                    });
-                }
+                read_unknown_joined(arg, &mut exec_paths, &mut places, &mut unread);
                 at += 1;
                 continue;
             }
@@ -132,6 +119,29 @@ pub(crate) fn global(args: &[Arg]) -> Global<'_> {
         exec_paths,
         configs,
         unread,
+    }
+}
+
+/// Read a git option `arg` whose value, joined to it, is only known when it
+/// runs: an `--exec-path`, a `--git-dir` or `--work-tree`, or a config.
+fn read_unknown_joined<'a>(
+    arg: &'a Arg,
+    exec_paths: &mut Vec<Arg>,
+    places: &mut Vec<Arg>,
+    unread: &mut Vec<Unread<'a>>,
+) {
+    if let Some(value) = unit::unknown_joined(arg, |name| name == "--exec-path") {
+        exec_paths.push(value);
+    } else if let Some(value) =
+        unit::unknown_joined(arg, |name| matches!(name, "--git-dir" | "--work-tree"))
+    {
+        places.push(value);
+    }
+    if arg.text().starts_with(CONFIG_ENV) {
+        unread.push(Unread {
+            arg,
+            prefix: CONFIG_ENV,
+        });
     }
 }
 

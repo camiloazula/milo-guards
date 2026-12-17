@@ -767,42 +767,8 @@ impl Parser<'_> {
         let text = self.peek().ok_or(Unread)?.to_string();
         self.at += 1;
         let node = match text.as_str() {
-            "-name" | "-iname" | "-lname" | "-ilname" => {
-                self.filters = true;
-                let fold = text.starts_with("-i");
-                match self.value()?.known().map(str::to_string) {
-                    Some(raw) => {
-                        self.name_bytes += raw.len();
-                        if self.name_bytes > MAX_PATTERN_BYTES {
-                            return Err(Unread);
-                        }
-                        name_test(
-                            &raw,
-                            fold,
-                            if text.ends_with("lname") {
-                                Tested::Link
-                            } else {
-                                Tested::Name
-                            },
-                        )
-                    }
-                    None => Node::Fixed([Tri::Maybe; PLACES]),
-                }
-            }
-            "-path" | "-ipath" | "-wholename" | "-iwholename" => {
-                self.filters = true;
-                let fold = text.starts_with("-i");
-                let raw = self.value()?.known().map(str::to_string);
-                self.path_bytes += raw.as_ref().map_or(1, String::len).max(1);
-                if self.path_bytes > MAX_PATTERN_BYTES {
-                    return Err(Unread);
-                }
-                let read = raw.as_deref().and_then(fnmatch);
-                if let Some(read) = &read {
-                    self.paths.push(read.clone());
-                }
-                Node::Path { raw, read, fold }
-            }
+            "-name" | "-iname" | "-lname" | "-ilname" => self.name_primary(&text)?,
+            "-path" | "-ipath" | "-wholename" | "-iwholename" => self.path_primary(&text)?,
             "-type" => match self.value()?.known() {
                 Some(kinds) => type_test(kinds),
                 None => Node::Fixed([Tri::Maybe; PLACES]),
@@ -860,6 +826,48 @@ impl Parser<'_> {
             _ => return Err(Unread),
         };
         Ok(self.push(node))
+    }
+
+    /// A test of a name, `text` (`-name`, `-iname`, `-lname`, `-ilname`),
+    /// with its pattern.
+    fn name_primary(&mut self, text: &str) -> Result<Node, Unread> {
+        self.filters = true;
+        let fold = text.starts_with("-i");
+        Ok(match self.value()?.known().map(str::to_string) {
+            Some(raw) => {
+                self.name_bytes += raw.len();
+                if self.name_bytes > MAX_PATTERN_BYTES {
+                    return Err(Unread);
+                }
+                name_test(
+                    &raw,
+                    fold,
+                    if text.ends_with("lname") {
+                        Tested::Link
+                    } else {
+                        Tested::Name
+                    },
+                )
+            }
+            None => Node::Fixed([Tri::Maybe; PLACES]),
+        })
+    }
+
+    /// A test of a whole path, `text` (`-path`, `-ipath`, `-wholename`,
+    /// `-iwholename`), with its pattern.
+    fn path_primary(&mut self, text: &str) -> Result<Node, Unread> {
+        self.filters = true;
+        let fold = text.starts_with("-i");
+        let raw = self.value()?.known().map(str::to_string);
+        self.path_bytes += raw.as_ref().map_or(1, String::len).max(1);
+        if self.path_bytes > MAX_PATTERN_BYTES {
+            return Err(Unread);
+        }
+        let read = raw.as_deref().and_then(fnmatch);
+        if let Some(read) = &read {
+            self.paths.push(read.clone());
+        }
+        Ok(Node::Path { raw, read, fold })
     }
 }
 

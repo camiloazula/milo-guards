@@ -189,10 +189,12 @@ pub(super) fn unknown_after(mut codes: Vec<Arg>, word: Arg) -> Launch {
 /// shell expands into the names it matches, may be options.
 pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
     let mut codes: Vec<Arg> = Vec::new();
-    let mut command = false;
+    let mut flags = CshFlags {
+        command: false,
+        stdin: false,
+        options: true,
+    };
     let mut operand = false;
-    let mut stdin = false;
-    let mut options = true;
     // `--` has been read: the next word is the script, `-` its input.
     let mut ended = false;
     // A word only known when it runs after the command: an argument of it,
@@ -204,7 +206,7 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
             return unknown_after(codes, word);
         }
         let Some(text) = arg.known() else {
-            if codes.is_empty() && !command {
+            if codes.is_empty() && !flags.command {
                 return Launch::Script(Shell::Posix, arg.clone(), Source::arg(arg));
             }
             // One that may split into several words may hold a `-c` and its
@@ -215,32 +217,36 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
             pending = Some(arg.clone());
             continue;
         };
-        if options && text == "--" {
-            options = false;
+        if flags.options && text == "--" {
+            flags.options = false;
             ended = true;
             continue;
         }
-        if !options || !text.starts_with('-') || text == "-" {
-            if text == "-" && (options || ended) {
-                stdin = true;
+        if !flags.options || !text.starts_with('-') || text == "-" {
+            if text == "-" && (flags.options || ended) {
+                flags.stdin = true;
                 break;
             }
-            if codes.is_empty() && !command {
-                return if stdin || is_stdin(text) {
+            if codes.is_empty() && !flags.command {
+                return if flags.stdin || is_stdin(text) {
                     Launch::Reads(Reads::Shell)
                 } else {
                     Launch::Itself
                 };
             }
             // The names a wildcard matches may be options.
-            if options && line == Shell::Posix && !codes.is_empty() && crate::unit::pattern(text) {
+            if flags.options
+                && line == Shell::Posix
+                && !codes.is_empty()
+                && crate::unit::pattern(text)
+            {
                 return unknown_after(codes, arg.clone());
             }
             operand = true;
             continue;
         }
         match text {
-            "--version" | "--help" if codes.is_empty() && !command && !stdin => {
+            "--version" | "--help" if codes.is_empty() && !flags.command && !flags.stdin => {
                 return Launch::Itself;
             }
             text if text.starts_with("--") => {
@@ -248,38 +254,80 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
                     return unknown_after(codes, arg.clone());
                 }
             }
-            text => {
-                if cluster(key, text).unknown {
-                    return unknown_after(codes, arg.clone());
-                }
-                // `-s`, `-t` and `-i` read the commands from the input, and
-                // the words after them are only arguments.
-                if text[1..].contains(['s', 't', 'i']) {
-                    stdin = true;
-                }
-                // `-b` ends the options: what follows is the script.
-                if text[1..].contains('b') {
-                    options = false;
-                }
-                if text[1..].contains('c') {
-                    command = true;
-                    let Some(code) = iter.next() else {
-                        break;
-                    };
-                    if code
-                        .known()
-                        .is_some_and(|word| word.starts_with(['-', '+']))
-                    {
-                        return unknown_after(codes, code.clone());
-                    }
-                    codes.push(code.clone());
-                }
-            }
+            text => match csh_cluster(key, (arg, text), &mut iter, &mut codes, &mut flags) {
+                CshStep::Next => {}
+                CshStep::Stop => break,
+                CshStep::Unknown(word) => return unknown_after(codes, word),
+            },
         }
     }
+    let reads_input = flags.stdin || !operand;
+    csh_launch(codes, flags.command, reads_input)
+}
+
+/// What csh and tcsh are told so far by their options.
+struct CshFlags {
+    /// A `-c` was read: the words after it are commands.
+    command: bool,
+    /// The commands come from the input (`-s`, `-t`, `-i`, or `-`).
+    stdin: bool,
+    /// The options have not ended yet.
+    options: bool,
+}
+
+/// What [`csh`] does after reading one cluster of options.
+enum CshStep {
+    /// Go on to the next word.
+    Next,
+    /// Stop reading: no command follows.
+    Stop,
+    /// A word that is not guessed at: what follows is not known.
+    Unknown(Arg),
+}
+
+/// Read one cluster of csh's short options, `text` (the word `arg`), taking
+/// a command after `-c` from `iter`.
+fn csh_cluster(
+    key: &str,
+    (arg, text): (&Arg, &str),
+    iter: &mut std::slice::Iter<'_, Arg>,
+    codes: &mut Vec<Arg>,
+    flags: &mut CshFlags,
+) -> CshStep {
+    if cluster(key, text).unknown {
+        return CshStep::Unknown(arg.clone());
+    }
+    // `-s`, `-t` and `-i` read the commands from the input, and
+    // the words after them are only arguments.
+    if text[1..].contains(['s', 't', 'i']) {
+        flags.stdin = true;
+    }
+    // `-b` ends the options: what follows is the script.
+    if text[1..].contains('b') {
+        flags.options = false;
+    }
+    if text[1..].contains('c') {
+        flags.command = true;
+        let Some(code) = iter.next() else {
+            return CshStep::Stop;
+        };
+        if code
+            .known()
+            .is_some_and(|word| word.starts_with(['-', '+']))
+        {
+            return CshStep::Unknown(code.clone());
+        }
+        codes.push(code.clone());
+    }
+    CshStep::Next
+}
+
+/// What csh runs once its words are read: its `codes`, the script or
+/// itself; `reads_input` says it reads the commands from its input.
+fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
     match codes.len() {
         0 if command => Launch::Itself,
-        0 if stdin || !operand => Launch::Reads(Reads::Shell),
+        0 if reads_input => Launch::Reads(Reads::Shell),
         0 => Launch::Itself,
         1 => {
             let code = codes.remove(0);

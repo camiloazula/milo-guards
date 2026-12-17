@@ -33,6 +33,7 @@ use crate::{unit, words::dotglob, Rule, Shell};
 /// launch is `given` when there is one (one reading of a line that
 /// [`Launch::Either`] reads two ways). Both readings share the wrappers
 /// left, so a line past them is too wrapped however it forks.
+#[allow(clippy::too_many_lines, reason = "a table of launches, one arm each")]
 pub(in crate::launch) fn add_launched(
     split: &mut Split,
     mut unit: Unit,
