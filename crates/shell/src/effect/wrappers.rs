@@ -6,11 +6,13 @@ use super::operands::dashed;
 use super::Kind;
 use crate::unit::{has_flag, Arg};
 
-/// What the options of a wrapper do, `own` being the arguments before the
-/// program it runs. A wrapper is let through by [`WRAPPERS`] only when
-/// every option it is given is one of these: an option the guard does not
-/// know could do anything (`sudo -e` edits a file, `env -P` changes where
-/// programs are found), and `time -o FILE` writes one.
+/// What the options of a wrapper do.
+///
+/// The arguments `own` are the ones before the program it runs. A wrapper is
+/// let through by [`WRAPPERS`] only when every option it is given is one of
+/// these. An option the guard does not know could do anything: `sudo -e`
+/// edits a file, and `env -P` changes where programs are found. Even a
+/// known one may write: `time -o FILE` writes a file.
 pub(crate) fn wrapper(key: &str, own: &[Arg]) -> Kind {
     let none = Options::default();
     let spec = match key {
@@ -166,10 +168,11 @@ pub(super) fn options(own: &[Arg], spec: &Options) -> Kind {
     }
 }
 
-/// The long options of a program that takes any unambiguous prefix of one
-/// (GNU `sort`, `file` and `less` do): one counts as reading only when it is
-/// exactly one of `reads`; a prefix of a writing option is a write, and
-/// anything else is not known, a prefix of a program-running one included.
+/// The long options of a program that takes any unambiguous prefix of one.
+///
+/// GNU `sort`, `file` and `less` do. An option counts as reading only when
+/// it is exactly one of `reads`. A prefix of a writing option is a write.
+/// Anything else is not known, a prefix of a program-running one included.
 /// Names compare without case, as `less` does.
 pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> Kind {
     let (mut changes, mut unknown) = (false, false);

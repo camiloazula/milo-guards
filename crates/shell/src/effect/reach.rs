@@ -1,24 +1,30 @@
 //! Where the reads of a line land, for [`super::Reach`].
 //!
-//! A line reads what its file operands name, the source of each `<`
-//! redirect, the folder a lister lists, and the working directory when a
-//! reader with no file operand reads it without being told (`ls`, `rg TODO`,
-//! `git status`). `effect` already places each of the first two to judge
-//! them, so saying where they land costs nothing more; the rest is read here.
+//! A line reads:
+//!
+//! - what its file operands name;
+//! - the source of each `<` redirect;
+//! - the folder a lister lists;
+//! - the working directory, when a reader with no file operand reads it
+//!   without being told (`ls`, `rg TODO`, `git status`).
+//!
+//! The module `effect` already places each of the first two to judge them.
+//! So saying where they land costs nothing more. The rest is read here.
 //!
 //! `Reach` is about reading what is not the project's. A read is `Beyond`
-//! when its place is beyond the workspace (the home folder, a system folder,
-//! another folder of the disk), or when it is a secret ([`Sensitivity::Secret`]:
-//! a key, a credential) even inside the workspace. The repository's own
-//! history, a startup file and the caller's protected paths are inside the
-//! workspace when they are, and stay `Workspace`: protecting them is about
-//! writes. What cannot be placed is `Beyond`, never the workspace.
+//! when its place is beyond the workspace: the home folder, a system folder,
+//! or another folder of the disk. A read is `Beyond` too when it is a secret
+//! ([`Sensitivity::Secret`]: a key, a credential), even inside the
+//! workspace. The repository's own history, a startup file and the caller's
+//! protected paths stay `Workspace` when they are inside it. Protecting them
+//! is about writes. What cannot be placed is `Beyond`, never the workspace.
 //!
-//! A reader that goes below the folders it names (a recursive search, a
-//! listing of every name) reaches whatever is below them: it is deep, and a
-//! deep read of a folder that holds a secret is `Beyond`. A reader is shallow
-//! only when its table entry says so for the flags it is given; anything
-//! recursive or unknown is deep. A wildcard is judged by what it can pick.
+//! Some readers go below the folders they name: a recursive search, or a
+//! listing of every name. Such a reader reaches whatever is below them, so
+//! it is deep. A deep read of a folder that holds a secret is `Beyond`. A
+//! reader is shallow only when its table entry says so for the flags it is
+//! given. Anything recursive or unknown is deep. A wildcard is judged by
+//! what it can pick.
 
 use milo_guards_core::spelling::{glob, verbatim};
 use milo_guards_core::Sensitivity;
@@ -107,10 +113,12 @@ impl Context<'_> {
         self.record(shell, &from, joined, place, how);
     }
 
-    /// Record a read of `from`, a path already joined to where the line runs,
-    /// that lands at `place`. `joined` says whether `from` is the folder a
-    /// `cd` moved to with a relative operand after it, and not a path the line
-    /// wrote out whole.
+    /// Record a read of `from` that lands at `place`.
+    ///
+    /// The path `from` is already joined to where the line runs. The flag
+    /// `joined` says whether `from` is the folder a `cd` moved to with a
+    /// relative operand after it. If not, it is a path the line wrote out
+    /// whole.
     fn record(&self, shell: Shell, from: &Arg, joined: bool, place: Place, how: Manner) {
         // Once a read is beyond the workspace the answer is settled, unless
         // the paths are asked for: those are every read, so each is kept.
@@ -145,13 +153,15 @@ impl Context<'_> {
             | Place::Workspace { exact: true } => false,
             Place::Sensitive(_, Sensitivity::Secret) => true,
             // The repository's history, a startup file and a protected path
-            // are the workspace's own only when they are inside it, and a
-            // protected path the caller also named a secret is a secret. A
-            // pattern is placed by the most serious name it can pick, which
-            // says nothing of the others: one that can pick a hidden name
-            // is the repository's history (`*/.git`), so a pattern is inside
-            // only when the folder it starts in is (`~/work/*/.env` starts
-            // in `~/work` and picks every project there).
+            // are the workspace's own only when they are inside it. A
+            // protected path the caller also named a secret is a secret.
+            //
+            // A pattern is placed by the most serious name it can pick,
+            // which says nothing of the others. One that can pick a hidden
+            // name is the repository's history (`*/.git`). So a pattern is
+            // inside only when the folder it starts in is. For example,
+            // `~/work/*/.env` starts in `~/work` and picks every project
+            // there.
             // The history of a path written out is the workspace's own
             // `.git`, which is inside it.
             Place::Sensitive(_, Sensitivity::History) => {
@@ -221,28 +231,32 @@ impl Context<'_> {
         }
     }
 
-    /// How many leading bytes of `text`, a path as joined to where the line
-    /// runs, the shell has already applied the `..` of, once for each way the
-    /// shell can have gone: a `cd` applies its own by spelling (`cd src/..` is
-    /// the folder `src` is in), so the folder the line moved to, and a `cd`
-    /// target as a whole, are folded. Only a relative operand joined to that
-    /// folder starts with it: a path the line wrote out whole (absolute, or
-    /// `~`) is opened by a program from its first part, whatever it spells
-    /// like the folder. The rest is opened by a program, which gets a `..`
-    /// after the link before it.
+    /// How many leading bytes of `text` the shell has already applied the
+    /// `..` of.
     ///
-    /// A line that keeps the physical path (`cd -P`, `set -P`) may keep it for
-    /// one `cd` and not another: the flag is the line's, and the last of `-L`
-    /// and `-P` decides each `cd`, so which `cd` is physical is not told here.
-    /// Such a line has the kept way (a `0`) as well as the folded one, and a
-    /// caller checks both. And bash and zsh fall back to the path as written
-    /// when the folded folder does not exist, and check the folder before
-    /// every `..` that follows a part: with `link -> /etc` and no `etc` beside
-    /// it, `cd link/../etc/..` goes to `/`, not to the folded `<cwd>`. So a
-    /// part after a `..` that climbed out of a part, anywhere in the folder,
-    /// gives a second way, the text with every `..` kept (a `0`), and both are
-    /// returned for a caller to check. A folder with no part after such a `..`
-    /// (`cd link/..`, `cd src/../..`) has one way.
+    /// The path `text` is joined to where the line runs. There is one answer
+    /// for each way the shell can have gone. A `cd` applies its own `..` by
+    /// spelling: `cd src/..` is the folder `src` is in. So the folder the
+    /// line moved to, and a `cd` target as a whole, are folded. Only a
+    /// relative operand joined to that folder starts with it. A program
+    /// opens a path the line wrote out whole (absolute, or `~`) from its
+    /// first part, whatever it spells like the folder. A program opens the
+    /// rest too, and gets a `..` after the link before it.
+    ///
+    /// A line that keeps the physical path (`cd -P`, `set -P`) may keep it
+    /// for one `cd` and not another. The flag is the line's, and the last of
+    /// `-L` and `-P` decides each `cd`. So which `cd` is physical is not told
+    /// here. Such a line has the kept way (a `0`) as well as the folded one,
+    /// and a caller checks both.
+    ///
+    /// Bash and zsh also fall back to the path as written when the folded
+    /// folder does not exist. They check the folder before every `..` that
+    /// follows a part. With `link -> /etc` and no `etc` beside it,
+    /// `cd link/../etc/..` goes to `/`, not to the folded `<cwd>`. So a part
+    /// after a `..` that climbed out of a part, anywhere in the folder, gives
+    /// a second way. That way is the text with every `..` kept (a `0`). Both
+    /// are returned for a caller to check. A folder with no part after such
+    /// a `..` (`cd link/..`, `cd src/../..`) has one way.
     fn foldings(&self, text: &str, joined: bool, shell: Shell) -> Vec<usize> {
         let (folded, second_way) = if self.cd_target.get() {
             (text.len(), dots_before_a_part(text, shell))
@@ -300,16 +314,19 @@ impl Context<'_> {
     }
 }
 
-/// Whether a POSIX `text` has a part that came after a `..` which climbed out
-/// of a part, anywhere in it, whether or not the part is still there at the
-/// end (`link/../etc`, `link/../etc/..`, `a/../b/..`, `/a/b/../c`; not
-/// `link/..`, `src/../..`, `../x`). The shell applies a `..` by spelling, but
-/// bash and zsh check the folder before every `..` that follows a part, and go
-/// to the path as written when that check fails (`cd a/../nonexist/..` fails
-/// in them although the folded folder exists). Only a part after such a `..`
-/// can fail to exist: the folder before it is a leading part of the text, which
-/// exists when the text does, and a `..` with no part before it climbs from
-/// the folder the line is in, which is known.
+/// Whether a POSIX `text` has a part after a `..` which climbed out of a part.
+///
+/// The part may be anywhere in it, and may or may not still be there at the
+/// end. Examples are `link/../etc`, `link/../etc/..`, `a/../b/..` and
+/// `/a/b/../c`. Texts without one are `link/..`, `src/../..` and `../x`.
+///
+/// The shell applies a `..` by spelling. But bash and zsh check the folder
+/// before every `..` that follows a part. They go to the path as written
+/// when that check fails. So `cd a/../nonexist/..` fails in them, although
+/// the folded folder exists. Only a part after such a `..` can fail to
+/// exist. The folder before it is a leading part of the text, which exists
+/// when the text does. A `..` with no part before it climbs from the folder
+/// the line is in, which is known.
 fn dots_before_a_part(text: &str, shell: Shell) -> bool {
     if shell != Shell::Posix {
         return false;
@@ -338,10 +355,12 @@ fn dots_before_a_part(text: &str, shell: Shell) -> bool {
     false
 }
 
-/// The place a read of `text` opens on disk, and for a pattern what follows
-/// it: the path itself, or the fixed folder the pattern expands in (`src` for
-/// `src/*.rs`, `.` when no folder is written) and the rest of the pattern
-/// below it (`*.rs`), since the names it picks are the disk's.
+/// The place a read of `text` opens on disk, and for a pattern what follows.
+///
+/// For a path it is the path itself. For a pattern it is the fixed folder the
+/// pattern expands in (`src` for `src/*.rs`, `.` when no folder is written).
+/// The rest of the pattern below it (`*.rs`) follows, since the names it
+/// picks are the disk's.
 fn folder_read(text: &str, shell: Shell) -> (String, Option<String>) {
     // What comes before the path proper is not part of the pattern: a long
     // path's `\\?\` holds a `?`, and PowerShell's `FileSystem::` a colon.
@@ -403,11 +422,14 @@ fn flavour_separators(shell: Shell) -> &'static [char] {
     }
 }
 
-/// What `unit`, a reader of its operands, also reads: the working directory
-/// when nothing tells it where to look, the repository for `git`, and what
-/// its arguments name that the table does not call a place. `Unknown` when
-/// the working directory itself is not known (after a `cd` the guard cannot
-/// follow).
+/// What `unit`, a reader of its operands, also reads.
+///
+/// - The working directory, when nothing tells it where to look.
+/// - The repository, for `git`.
+/// - What its arguments name that the table does not call a place.
+///
+/// The answer is `Unknown` when the working directory itself is not known,
+/// after a `cd` the guard cannot follow.
 pub(super) fn reads(
     unit: &Unit,
     key: &str,
@@ -470,10 +492,11 @@ pub(super) fn reads(
 }
 
 /// What `git` reads in its revisions and pathspecs: paths in the work tree.
+///
 /// Some are relative to the repository's root, not to the working directory
-/// (`:/x`, `:(top)x`, `:x`, `REV:x`), and the guard does not know where the
-/// root is: they are judged from the working directory and from each
-/// workspace folder, and a read beyond either wins.
+/// (`:/x`, `:(top)x`, `:x`, `REV:x`). The guard does not know where the root
+/// is. So they are judged from the working directory and from each workspace
+/// folder, and a read beyond either wins.
 fn git_paths(unit: &Unit, opened: &Opened<'_>, how: Manner, context: &Context<'_>) {
     let shallow = how.shallow();
     let operands = opened.pathspecs.iter().copied();
@@ -660,12 +683,14 @@ fn deep(unit: &Unit, key: &str) -> bool {
     }
 }
 
-/// Whether `cp` with `args` follows the links it is given: the last of its
-/// flags that says is `-L`, `-H` or `--dereference`, or a lower-case `-r`,
-/// which follows them on macOS and the BSDs (FreeBSD 13 and later even
-/// after `-P`), where GNU's does not: it is read as following, the
-/// cautious side, unless a `-P` or `--no-dereference` comes after it. A
-/// word only known when it runs may be any of them.
+/// Whether `cp` with `args` follows the links it is given.
+///
+/// It does when the last of its flags that says is `-L`, `-H` or
+/// `--dereference`. A lower-case `-r` follows them on macOS and the BSDs,
+/// where GNU's does not. On FreeBSD 13 and later it follows them even after
+/// `-P`. So `-r` is read as following, the cautious side, unless a `-P` or
+/// `--no-dereference` comes after it. A word only known when it runs may be
+/// any of them.
 fn cp_follows(args: &[Arg]) -> bool {
     let mut follows = false;
     for arg in args {
@@ -709,19 +734,27 @@ pub(super) fn flagged(args: &[Arg], short: char, long: &[&str]) -> bool {
     })
 }
 
-/// Whether the reader, when it goes below the folders it names, opens what it
-/// finds through symbolic links. It does not only when it is on this list of
-/// walkers that stay out of them and every flag it is given is one that
-/// walker's own list says does not change that: `ls -R` and `du` (not `-L`,
-/// `-H`, `--dereference`), `grep -r` (not `-R`, `-S`), `rg` and `fd` (not
-/// `-L`, `--follow`), `find` (not `-L`, `-follow`, `-xtype`, and no `-exec` or
-/// `-ok`, which open the names it finds), and `git`, which reads the index and
-/// the objects and takes a link as a link (not `--no-index`). Any other flag,
-/// an abbreviation of one included, or any other reader, a reader added later
-/// and everything in PowerShell and cmd included, is taken to follow them.
-/// `find -H` and `grep -O` follow only the folder named on the command line,
-/// which is the root, and stay on the list. The copiers and packers each
-/// say by their own flags (see the comment below).
+/// Whether the reader opens what it finds through symbolic links.
+///
+/// This is about what it finds when it goes below the folders it names. It
+/// does not follow links only when it is on this list of walkers that stay
+/// out of them. Every flag it is given must also be one that walker's own
+/// list says does not change that:
+///
+/// - `ls -R` and `du` (not `-L`, `-H`, `--dereference`);
+/// - `grep -r` (not `-R`, `-S`);
+/// - `rg` and `fd` (not `-L`, `--follow`);
+/// - `find` (not `-L`, `-follow`, `-xtype`, and no `-exec` or `-ok`, which
+///   open the names it finds);
+/// - `git`, which reads the index and the objects and takes a link as a link
+///   (not `--no-index`).
+///
+/// Any other flag, an abbreviation of one included, is taken to follow them.
+/// So is any other reader, a reader added later and everything in
+/// PowerShell and cmd included. The flags `find -H` and `grep -O` follow
+/// only the folder named on the command line, which is the root. So they
+/// stay on the list. The copiers and packers each say by their own flags
+/// (see the comment below).
 pub(super) fn follows_links(unit: &Unit, key: &str) -> bool {
     if unit.shell != Shell::Posix {
         return true;
@@ -740,9 +773,13 @@ pub(super) fn follows_links(unit: &Unit, key: &str) -> bool {
                 .any(|arg| arg.known().is_none_or(|text| text == "--no-index"));
         }
         // Each copies or packs the links it meets as links, unless a flag
-        // says to follow them: `tar -h`, `cp -L`, `rsync -L` (and `-k`, `-K`
-        // for links to folders, `--copy-unsafe-links` for those that leave
-        // it), `zip` without `-y` (it follows them unless told not to).
+        // says to follow them:
+        //
+        // - `tar -h`;
+        // - `cp -L`;
+        // - `rsync -L`, and `-k`, `-K` for links to folders, and
+        //   `--copy-unsafe-links` for those that leave it;
+        // - `zip` without `-y`, as it follows them unless told not to.
         "tar" | "gtar" | "bsdtar" => return flagged(args, 'h', &["dereference"]),
         "cp" => return cp_follows(args),
         "rsync" => {

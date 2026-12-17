@@ -53,9 +53,10 @@ pub(super) struct Context<'a> {
     /// The stage of the unit being read.
     pub(super) stage: Cell<Option<Stage>>,
     /// Whether the line keeps the physical path as its working directory
-    /// (`cd -P`) somewhere: a `cd` of it may follow links before it applies a
-    /// `..`, so a read is listed both ways, as the flag is the line's and not
-    /// each `cd`'s.
+    /// (`cd -P`) somewhere.
+    ///
+    /// A `cd` of it may follow links before it applies a `..`. The flag is
+    /// the line's and not each `cd`'s, so a read is listed both ways.
     pub(super) physical: bool,
     /// The folder the unit being read runs in, where a `cd` moved the line,
     /// as written.
@@ -64,10 +65,11 @@ pub(super) struct Context<'a> {
     /// the `..` of itself (bash and zsh fall back to the physical path when
     /// the folded folder does not exist, so a target is also listed kept).
     pub(super) cd_target: Cell<bool>,
-    /// What [`place_kind`] answered for each place read so far: a unit is
-    /// read from each folder a `cd` before it may have left the line in,
-    /// and a folder stays one of those for the units after it, so the same
-    /// place is asked for again.
+    /// What [`place_kind`] answered for each place read so far.
+    ///
+    /// A unit is read from each folder a `cd` before it may have left the
+    /// line in. A folder stays one of those for the units after it, so the
+    /// same place is asked for again.
     pub(super) placed: RefCell<HashMap<PlaceKey, (Kind, Option<Place>)>>,
     /// Where each folder a `cd` goes into lands, asked once for the same
     /// reason.
@@ -419,11 +421,13 @@ fn fed_by_listing(unit: &Unit, context: &Context<'_>, text: bool) -> bool {
 
 // The path arguments of each reader.
 
-/// The places a program opens to show or pass on what is in them, for the
-/// programs that [`path_args`] does not know because `effect` does not call
-/// them reads-only: `None` for any other program. `more` and the
-/// compressors only read what they are given; `awk`, `sed` and `tar` take
-/// their program or their archive first.
+/// The places a program opens to show or pass on what is in them.
+///
+/// This is for the programs that [`path_args`] does not know, because
+/// `effect` does not call them reads-only. The answer is `None` for any
+/// other program. The pager `more` and the compressors only read what they
+/// are given. The programs `awk`, `sed` and `tar` take their program or
+/// their archive first.
 pub(crate) fn extra_paths<'a>(unit: &'a Unit, key: &str) -> Option<Vec<Cow<'a, Arg>>> {
     let args = unit.args.as_slice();
     let spec: &Spec = match (unit.shell, key) {
@@ -513,11 +517,13 @@ pub(crate) fn git_reads(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
         .collect()
 }
 
-/// The arguments of a program that are places: its operands, and the values
-/// of the options that take a file. What a valued option takes that is not
-/// a place, or a pattern, is left out when it is known or its expansions
-/// are quoted: an unquoted one could split into more arguments, options
-/// among them, and counts as an operand.
+/// The arguments of a program that are places.
+///
+/// They are its operands, and the values of the options that take a file.
+/// A valued option may take something that is not a place, or a pattern.
+/// That value is left out when it is known or its expansions are quoted. An
+/// unquoted one could split into more arguments, options among them, and
+/// counts as an operand.
 fn paths_of<'a>(args: &'a [Arg], spec: &Spec) -> Opened<'a> {
     let mut paths: Vec<Cow<'a, Arg>> = Vec::new();
     let mut operands: Vec<&Arg> = Vec::new();

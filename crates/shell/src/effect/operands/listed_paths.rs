@@ -80,18 +80,26 @@ pub(super) fn borrowed(args: Vec<&Arg>) -> Opened<'_> {
     }
 }
 
-/// The places a cmd program names. `findstr` takes switches with `/` or `-`
-/// and runs letters together after one prefix, the one with a value last
-/// (`/smf:file`, `-if:file`); `/s/b` is two runs. Three of its switches name
-/// files: `/F:file` is a list of files to open, which the guard never sees, so
-/// it is `Unknown` whatever it names; `/G:file` holds the search strings and
-/// `/D:dir;dir` the folders to search, and their values are places. `/C:string`
-/// and `/A:attr` are data. With `/G:` or `/C:` every operand is a file;
-/// without either, the first operand is what to search for. A run with a letter
-/// `findstr` does not know, or a value switch that is not last, is `Unknown`.
-/// `dir` has `/`-switches that are all data (`/A:`, `/O:`, `/T:`) and `type`
-/// has none. A value known only when it runs, or an operand that is, is an
-/// operand, and so a place.
+/// The places a cmd program names.
+///
+/// The program `findstr` takes switches with `/` or `-`. It runs letters
+/// together after one prefix, the one with a value last (`/smf:file`,
+/// `-if:file`). The text `/s/b` is two runs. Three of its switches name
+/// files:
+///
+/// - `/F:file` is a list of files to open, which the guard never sees. So
+///   it is `Unknown` whatever it names.
+/// - `/G:file` holds the search strings. Its value is a place.
+/// - `/D:dir;dir` names the folders to search. Its value is a place.
+///
+/// The switches `/C:string` and `/A:attr` are data. With `/G:` or `/C:`
+/// every operand is a file. Without either, the first operand is what to
+/// search for. A run with a letter `findstr` does not know is `Unknown`. So
+/// is a value switch that is not last.
+///
+/// The program `dir` has `/`-switches that are all data (`/A:`, `/O:`,
+/// `/T:`), and `type` has none. A value known only when it runs, or an
+/// operand that is, is an operand, and so a place.
 pub(super) fn cmd_paths<'a>(key: &str, args: &'a [Arg]) -> Opened<'a> {
     let mut paths = Vec::new();
     let mut operands: Vec<&Arg> = Vec::new();
@@ -161,10 +169,12 @@ pub(super) enum Switch<'a> {
     },
 }
 
-/// A `findstr` argument read as the switches it is: `/` or `-`, then letters
-/// of `findstr`'s switches (`B E L R S I X V N M O P`, `OFF`, `OFFLINE`, and
-/// `A C D F G`, which take `:value`, the last letter only); `/` also
-/// separates runs (`/s/b`).
+/// A `findstr` argument read as the switches it is.
+///
+/// It is `/` or `-`, then letters of `findstr`'s switches. They are
+/// `B E L R S I X V N M O P`, `OFF`, `OFFLINE`, and `A C D F G`. The last
+/// five take `:value`, the last letter only. A `/` also separates runs
+/// (`/s/b`).
 pub(super) fn findstr_switch(text: &str) -> Switch<'_> {
     let slash = text.starts_with('/');
     let Some(body) = text
