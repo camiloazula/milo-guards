@@ -36,8 +36,8 @@ impl Checker<'_> {
     /// An argument of one of these programs that may split into words when it
     /// runs (`iptables $flag`) may be the option that changes a setting. So a
     /// line the program's own reading finds nothing in is a change all the
-    /// same. Others, such as `service`, `launchctl` and the other service
-    /// managers, take no option that changes what their words do. Their own
+    /// same. Service managers such as `service` and `launchctl` take no option
+    /// that changes what their words do. Their own
     /// reading judges their words one by one, an unknown one included.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn settings(&mut self, at: usize, unit: &Unit, key: &str) {

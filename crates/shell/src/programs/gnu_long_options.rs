@@ -512,9 +512,9 @@ fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static 
 ///
 /// A shortened option is the start of the name of one the program has
 /// (`--target=DIR`). It is read by its whole name (`--target-directory=DIR`),
-/// as `getopt_long` reads it: exactly, or by the one it is the start of.
-/// `None` when no word changes, and for a program the guard does not read
-/// this way. Options end at `--`.
+/// as `getopt_long` reads it: exactly, or by the one it is the start of. It is
+/// `None` when no word changes, and for a program the guard does not read this
+/// way. Options end at `--`.
 pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
     let (all, rewritten) = table(key)?;
     let mut changed = false;

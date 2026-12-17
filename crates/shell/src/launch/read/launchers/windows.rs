@@ -163,12 +163,14 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
         .unwrap_or(Launch::Itself)
 }
 
-/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]` (Sysinternals'
-/// `PsExec`, `PsExec64`, and `PAExec`, which reads the same options and some
-/// more): it runs the program, here or on the computer it names, through a
-/// service it installs, so as an administrator. Its options start with `-`
-/// or `/` and compare without case; `-w DIR` starts the program in `DIR`,
-/// and `-i` takes a session only when a number follows it.
+/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`. This covers
+/// Sysinternals' `PsExec` and `PsExec64`, and `PAExec`, which reads the same
+/// options and some more.
+///
+/// It runs the program, here or on the computer it names, through a service it
+/// installs, so as an administrator. Its options start with `-` or `/` and
+/// compare without case. With `-w DIR` it starts the program in `DIR`, and `-i`
+/// takes a session only when a number follows it.
 pub(crate) fn psexec(args: &[Arg]) -> Launch {
     const VALUES: &[&str] = &[
         "u", "p", "n", "r", "w", "a", "lo", "rlo", "to", "csrc", "clist", "share", "sname",

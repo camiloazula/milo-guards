@@ -66,10 +66,14 @@ pub(crate) fn wsl(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
-/// `launch`, started by `wsl --cd` in `folder` when there is one: a Linux
-/// path, `~` the Linux home, and an absolute Windows path the folder WSL
-/// mounts it at (`C:\Windows` is `/mnt/c/Windows`). WSL refuses any other
-/// path; it is read as a Linux path all the same.
+/// `launch`, started by `wsl --cd` in `folder` when there is one.
+///
+/// - A Linux path is itself.
+/// - `~` is the Linux home.
+/// - An absolute Windows path is the folder WSL mounts it at (`C:\Windows` is
+///   `/mnt/c/Windows`).
+///
+/// WSL refuses any other path, but it is read as a Linux path all the same.
 pub(super) fn in_linux(folder: Option<&Arg>, launch: Launch) -> Launch {
     let Some(folder) = folder else {
         return launch;

@@ -39,9 +39,10 @@ pub(super) fn letters(key: &str) -> Letters {
             ambiguous: "",
             rest: Rest::NextWord,
         },
-        // `sh` may be bash, dash, zsh or any other: `O` takes a name in
-        // bash and is a flag in zsh, `o` takes the rest of its word or the
-        // next, and `T` takes a value in mksh.
+        // `sh` may be bash, dash, zsh or any other:
+        // - `O` takes a name in bash and is a flag in zsh.
+        // - `o` takes the rest of its word or the next.
+        // - `T` takes a value in mksh.
         Some(ShellFamily::Sh) => Letters {
             known: Some("abcefhiklmnprstuvxBCEHP"),
             valued: "o",
