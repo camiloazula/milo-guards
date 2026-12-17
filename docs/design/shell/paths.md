@@ -1747,6 +1747,6 @@ So there a part directly in the workspace folder that fits the name can match it
 But `*\bin` cannot.
 
 A pattern whose last part is a catch-all takes the whole folder.
-The catch-alls are `*`, `?*`, `*/*`, and `*.*` on Windows.
+The catch-all patterns are `*`, `?*`, `*/*`, and `*.*` on Windows.
 A pattern that picks names (`*.log`, `*/*.o`) touches files inside it.
 [Core](../core.md) has the rule.

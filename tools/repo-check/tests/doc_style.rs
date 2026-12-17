@@ -191,8 +191,8 @@ fn long_sentences(page: &str) -> usize {
 fn no_design_page_holds_more_long_sentences_than_its_ceiling() -> Result<(), String> {
     let mut problems = Vec::new();
     for (name, file) in design_pages(&root())? {
-        let page =
-            fs::read_to_string(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        let page = fs::read_to_string(&file)
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         let count = long_sentences(&page);
         let ceiling = CEILINGS
             .iter()
@@ -216,7 +216,10 @@ fn every_design_page_has_a_ceiling_and_every_ceiling_a_page() -> Result<(), Stri
         .map(|(name, _)| name)
         .collect();
     found.sort();
-    let mut named: Vec<String> = CEILINGS.iter().map(|(name, _)| (*name).to_string()).collect();
+    let mut named: Vec<String> = CEILINGS
+        .iter()
+        .map(|(name, _)| (*name).to_string())
+        .collect();
     named.sort();
     assert_eq!(
         found, named,

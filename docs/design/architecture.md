@@ -264,6 +264,7 @@ answer is not. There are four kinds of test, and each has its place:
 | `tools/repo-check/tests/code_map.rs` | `docs/design/shell/code-map.md` has a row for each module of the shell guard, and the launch readers never name the walk's state |
 | `tools/repo-check/tests/comment_style.rs` | no crate holds more comment sentences over 40 words than its ceiling |
 | `tools/repo-check/tests/doc_links.rs` | every relative link and fragment in a Markdown file resolves, and every repository path in backticks exists |
+| `tools/repo-check/tests/doc_style.rs` | no page of `docs/design/` holds more sentences over 30 words than its ceiling |
 | `tools/repo-check/tests/file_size.rs` | no Rust file is over a thousand lines |
 | `tools/repo-check/tests/release_notes.rs` | every release from 0.2.0 on has its page in `docs/releases/` |
 | `tools/repo-check/tests/suite_lists.rs` | every test file of a crate runs exactly once: in its `suite` binary or as a `[[test]]` of its own |
