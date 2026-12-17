@@ -28,14 +28,14 @@ const MOST_WORDS: usize = 40;
 /// The most sentences over [`MOST_WORDS`] each crate may hold: the count of
 /// today. Lower a ceiling when a change brings its count down.
 const CEILINGS: [(&str, usize); 8] = [
-    ("code", 33),
-    ("core", 140),
-    ("file", 7),
-    ("guards", 5),
-    ("script", 30),
-    ("secrets", 21),
-    ("shell", 1162),
-    ("url", 15),
+    ("code", 2),
+    ("core", 0),
+    ("file", 0),
+    ("guards", 0),
+    ("script", 0),
+    ("secrets", 0),
+    ("shell", 1136),
+    ("url", 0),
 ];
 
 /// The files (or, ending in `/`, the folders) whose comments are not
