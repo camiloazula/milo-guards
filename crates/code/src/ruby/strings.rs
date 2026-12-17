@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::unit;
+use crate::parse_budget;
 
 /// The arguments of `call`, as the grammar gives them.
 pub(super) fn arguments(call: Node<'_>) -> Vec<Node<'_>> {
@@ -19,7 +19,7 @@ pub(super) fn arguments(call: Node<'_>) -> Vec<Node<'_>> {
 
 /// The name a hash's key gives (`chdir:`, `:chdir`, `"chdir"`).
 pub(super) fn key_name<'s>(key: Node<'_>, code: &'s str) -> &'s str {
-    let text = unit::text(&key, code);
+    let text = parse_budget::text(&key, code);
     text.trim_start_matches(':')
         .trim_end_matches(':')
         .trim_matches(['"', '\''])

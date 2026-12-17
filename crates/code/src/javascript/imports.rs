@@ -2,15 +2,15 @@
 
 use tree_sitter::Node;
 
-use crate::unit::{Parsed, MAX_TREE_DEPTH};
-use crate::{unit, walk};
+use crate::parse_budget::{Parsed, MAX_TREE_DEPTH};
+use crate::{parse_budget, walk};
 
-use super::kinds::{fresh, kind, member, module, ROOTS};
+use super::call_kinds::{fresh, kind, member, module, ROOTS};
 use super::{end_hashbang, parse, Reader};
 
 impl<'s> Reader<'s> {
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
-        unit::text(&node, self.src)
+        parse_budget::text(&node, self.src)
     }
 
     /// What a name stands for in this code: what `require`, `import` or a
@@ -40,7 +40,7 @@ impl<'s> Reader<'s> {
     /// the code inside the nested code, at any depth; past the depth that can
     /// be read, it is yes.
     pub(super) fn shares_names(&mut self, text: &str) -> bool {
-        if self.nesting >= unit::MAX_DEPTH {
+        if self.nesting >= parse_budget::MAX_DEPTH {
             return true;
         }
         let ended = end_hashbang(text);
@@ -68,7 +68,7 @@ impl<'s> Reader<'s> {
                 .any(|(name, value)| *value != self.resolve(name) && inner.followed(value));
         walk(self.budget, root, |node, _, _| {
             if matches!(node.kind(), "identifier" | "shorthand_property_identifier") {
-                let name = unit::text(&node, &ended);
+                let name = parse_budget::text(&node, &ended);
                 if let Some(value) = self.cache.aliases.get(name) {
                     shares |= *value != fresh(name) && self.followed(value);
                 }
@@ -84,7 +84,7 @@ impl<'s> Reader<'s> {
 
     pub(super) fn collect_aliases(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
             "variable_declarator" | "assignment_expression" | "import_statement" => {
                 found.push(node);
             }

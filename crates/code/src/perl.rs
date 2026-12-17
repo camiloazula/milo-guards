@@ -13,7 +13,7 @@
 //! has no import that is not a `use`, and a `use` of anything beyond a few
 //! pragmas and the modules the reader has rows for is `Unread` too.
 //!
-//! Nothing is understood (see [`crate::strict`]): [`read`] finds the acts,
+//! Nothing is understood (see [`crate::read_whole`]): [`read`] finds the acts,
 //! and a caller that finds none in Perl says unknown.
 
 use std::collections::HashSet;
@@ -21,9 +21,9 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::{walk, Act, Reading};
-use crate::scan;
-use crate::scripting::ScriptReader;
-use crate::unit::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::parse_budget::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::pre_parse_scan;
+use crate::ruby_perl_shared::ScriptReader;
 
 mod calls;
 mod opens;
@@ -99,7 +99,7 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     };
     let mut reader = Reader::new(code, budget);
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let Some(call) = reader.shape(node) else {
             return;
         };
@@ -124,7 +124,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     };
     let reader = Reader::new(code, budget);
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let Some(call) = reader.shape(node) else {
             return;
         };
@@ -146,7 +146,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 /// Parse `code` as Perl, within what is left of `budget`. Code whose
 /// openers nest deeper than [`MAX_TREE_DEPTH`], that goes past what the
 /// grammar's scanner holds, or that holds a character the scanner reads by the
-/// host's C library (see [`scan::perl`]), is not read.
+/// host's C library (see [`pre_parse_scan::perl`]), is not read.
 ///
 /// The grammar closes some constructs the code leaves open at its end with a
 /// token of its own that holds no text (`print (` and `foo(1,` get a `)`
@@ -156,8 +156,8 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 /// grammar as a document, where Perl reads an assignment: a document is read
 /// only after a statement that ends (see [`Reader::visit`]).
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
-    let parsed = unit::parse(budget, &ts_parser_perl::LANGUAGE.into(), code, |code| {
-        let scanned = scan::perl(code);
+    let parsed = parse_budget::parse(budget, &ts_parser_perl::LANGUAGE.into(), code, |code| {
+        let scanned = pre_parse_scan::perl(code);
         let refused = scanned.depth > MAX_TREE_DEPTH
             || scanned.raw_depth > MAX_TREE_DEPTH
             || scanned.marks > 0
@@ -168,7 +168,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
         return parsed;
     };
     let mut closed = true;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         if node.kind() == "unterminated_quote"
             || (node.child_count() == 0
                 && !node.is_named()

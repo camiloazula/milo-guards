@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
+use crate::ruby_perl_shared::ScriptReader;
 
 use super::tables::MAX_ITEMS;
 use super::Reader;

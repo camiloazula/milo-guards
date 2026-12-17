@@ -2,11 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::unit::MAX_TREE_DEPTH;
+use crate::parse_budget::MAX_TREE_DEPTH;
 use crate::{environment, Act};
 
 use super::args::Args;
-use super::kinds::BUILTIN_CLASSES;
+use super::call_kinds::BUILTIN_CLASSES;
 use super::Reader;
 
 impl Reader<'_> {

@@ -2,16 +2,16 @@
 
 use tree_sitter::Node;
 
-use crate::unit::Parsed;
-use crate::{unit, walk, Act, Language};
+use crate::parse_budget::Parsed;
+use crate::{parse_budget, walk, Act, Language};
 
-use super::kinds::{kind, module_named, rebase, PATHS};
+use super::call_kinds::{kind, module_named, rebase, PATHS};
 use super::tables::{fresh, HOLDERS};
 use super::{parse, translate_newlines, Reader};
 
 impl<'s> Reader<'s> {
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
-        unit::text(&node, self.src)
+        parse_budget::text(&node, self.src)
     }
 
     /// What a name stands for in this code: what `import` bound it to, or
@@ -34,7 +34,7 @@ impl<'s> Reader<'s> {
     /// read. The same is asked of the code inside the nested code, at any
     /// depth; past the depth that can be read, it is yes.
     pub(super) fn shares_names(&mut self, text: &str) -> bool {
-        if self.nesting >= unit::MAX_DEPTH {
+        if self.nesting >= parse_budget::MAX_DEPTH {
             return true;
         }
         let translated = translate_newlines(text);
@@ -80,7 +80,7 @@ impl<'s> Reader<'s> {
 
     /// The text of `node` in `src`, which is not the code this reader holds.
     pub(super) fn text_of<'a>(&self, node: Node<'_>, src: &'a str) -> &'a str {
-        unit::text(&node, src)
+        parse_budget::text(&node, src)
     }
 
     /// Note literal code `exec`, `eval` or a profiler runs, which `call` is
@@ -95,7 +95,7 @@ impl<'s> Reader<'s> {
 
     pub(super) fn collect_imports(&mut self, root: Node<'_>) {
         let mut found = Vec::new();
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
             "import_statement" | "import_from_statement" | "assignment" | "named_expression" => {
                 found.push(node);
             }

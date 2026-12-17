@@ -4,11 +4,11 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
-use crate::unit::Parsed;
-use crate::{unit, MAX_ROUNDS};
+use crate::parse_budget::Parsed;
+use crate::{parse_budget, MAX_ROUNDS};
 
 use super::args::Args;
-use super::kinds::{kind, Kind};
+use super::call_kinds::{kind, Kind};
 use super::tables::{CONFIG, PATH, TAR, ZIP};
 use super::{parse, translate_newlines, Reader};
 
@@ -35,7 +35,7 @@ impl Reader<'_> {
             self.constants.mark(&name);
         }
         let mut found = Vec::new();
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
             "assignment"
             | "named_expression"
             | "for_statement"
@@ -46,7 +46,7 @@ impl Reader<'_> {
             }
             _ => {}
         });
-        let ends = unit::chain_ends(&found, "assignment");
+        let ends = parse_budget::chain_ends(&found, "assignment");
         // A name found to be unresolved after a value was worked out from it
         // makes that value stale: the strings are noted again, with it
         // unresolved. Each round marks one more name, so they settle; if they
@@ -105,7 +105,7 @@ impl Reader<'_> {
                 continue;
             }
             // `a = b = 'x'` sets `a` to the string too.
-            value = unit::chain_end(value, "assignment", ends);
+            value = parse_budget::chain_end(value, "assignment", ends);
             if !looped {
                 self.note_object(value, target);
             }
@@ -214,7 +214,7 @@ impl Reader<'_> {
         loose: &mut Vec<String>,
     ) -> bool {
         let mut found = Vec::new();
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
             "assignment"
             | "named_expression"
             | "for_statement"
@@ -293,7 +293,7 @@ impl Reader<'_> {
                 }
                 "case_pattern" => {
                     // A capture pattern, and a name of a class in one.
-                    unit::for_each_node(self.budget, node, |inner| {
+                    parse_budget::for_each_node(self.budget, node, |inner| {
                         if inner.kind() == "identifier" {
                             names.push(self.text(inner).to_string());
                         }
@@ -348,7 +348,7 @@ impl Reader<'_> {
             let Some(text) = self.value(piece, 0) else {
                 continue;
             };
-            if self.nesting + 1 >= unit::MAX_DEPTH {
+            if self.nesting + 1 >= parse_budget::MAX_DEPTH {
                 deep = true;
                 continue;
             }

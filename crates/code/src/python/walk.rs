@@ -5,7 +5,7 @@ use tree_sitter::Node;
 use crate::{walk, writes, Ancestor};
 
 use super::args::Args;
-use super::kinds::{kind, Kind, MODULES};
+use super::call_kinds::{kind, Kind, MODULES};
 use super::tables::{DUNDERS, HOLDERS, METHODS};
 use super::Reader;
 

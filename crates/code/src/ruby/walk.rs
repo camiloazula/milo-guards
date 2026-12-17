@@ -2,8 +2,8 @@
 
 use tree_sitter::Node;
 
-use crate::scripting::ScriptReader;
-use crate::{path, unit, Act, Language};
+use crate::ruby_perl_shared::ScriptReader;
+use crate::{parse_budget, path, Act, Language};
 
 use super::strings::arguments;
 use super::tables::MAX_FETCH_ROUNDS;
@@ -15,7 +15,7 @@ impl Reader<'_, '_> {
     pub(super) fn prepare(&mut self, root: Node<'_>) {
         let mut fetching = Vec::new();
         let mut includes = false;
-        unit::for_each_node(self.budget, root, |node| match node.kind() {
+        parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
             "assignment" => {
                 if let (Some(left), Some(right)) = (
                     node.child_by_field_name("left"),
@@ -29,12 +29,12 @@ impl Reader<'_, '_> {
             "call" => {
                 let name = node
                     .child_by_field_name("method")
-                    .map_or("", |method| unit::text(&method, self.src));
+                    .map_or("", |method| parse_budget::text(&method, self.src));
                 if node.child_by_field_name("receiver").is_none()
                     && matches!(name, "include" | "extend")
-                    && arguments(node)
-                        .iter()
-                        .any(|argument| unit::text(argument, self.src).ends_with("FileUtils"))
+                    && arguments(node).iter().any(|argument| {
+                        parse_budget::text(argument, self.src).ends_with("FileUtils")
+                    })
                 {
                     includes = true;
                 }
@@ -64,7 +64,7 @@ impl Reader<'_, '_> {
     /// `ftp:`, or a name set to one of those.
     pub(super) fn fetches(&self, node: Node<'_>) -> bool {
         let mut found = false;
-        unit::for_each_node(self.budget, node, |inner| {
+        parse_budget::for_each_node(self.budget, node, |inner| {
             let text = self.text(inner);
             found |= match inner.kind() {
                 "scope_resolution" => text.trim_start_matches("::").starts_with("Net::"),

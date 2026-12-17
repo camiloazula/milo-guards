@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::unit;
+use crate::parse_budget;
 
 /// The arguments of a call.
 pub(super) struct Args<'t> {
@@ -42,7 +42,7 @@ impl<'t> Args<'t> {
                         child.child_by_field_name("name"),
                         child.child_by_field_name("value"),
                     ) {
-                        let name = unit::text(&name, src).to_string();
+                        let name = parse_budget::text(&name, src).to_string();
                         args.dir_fd |=
                             matches!(name.as_str(), "dir_fd" | "src_dir_fd" | "dst_dir_fd");
                         args.keywords.push((name, value));

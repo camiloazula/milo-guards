@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::sink::ActSink;
+use crate::act_sink::ActSink;
 use crate::{named_path, Act};
 
 use super::args::Args;

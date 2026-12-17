@@ -2,11 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::sink::ActSink;
+use crate::act_sink::ActSink;
 use crate::{named_path, Act};
 
 use super::args::Args;
-use super::kinds::DISTINCT;
+use super::call_kinds::DISTINCT;
 use super::tables::{GLOBAL_FUNCTIONS, METHODS_OF_TEXT, NAMES_ONLY};
 use super::Reader;
 

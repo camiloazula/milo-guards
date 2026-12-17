@@ -5,20 +5,20 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use crate::fileop::PathArgs;
-use crate::names::NameCache;
-use crate::scan;
-use crate::sink::ActSink;
-use crate::unit::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::act_sink::ActSink;
+use crate::file_ops::PathArgs;
+use crate::parse_budget::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::pre_parse_scan;
+use crate::resolved_names::NameCache;
 
 use super::{Act, Collapsed, Constants, Reading};
 
 mod args;
+mod call_kinds;
 mod calls;
 mod constants;
 mod environment;
 mod imports;
-mod kinds;
 mod methods;
 mod tables;
 mod values;
@@ -71,7 +71,7 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let name = match node.kind() {
             "pair" | "pair_pattern" => node.child_by_field_name("key"),
             "member_expression" => node.child_by_field_name("property"),
@@ -80,7 +80,7 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
             _ => None,
         };
         found |= name.is_some_and(|name| {
-            let text = unit::text(&name, &code).trim_matches(['\'', '"', '`']);
+            let text = parse_budget::text(&name, &code).trim_matches(['\'', '"', '`']);
             matches!(text, "input" | "stdin" | "stdio")
         });
     });
@@ -100,7 +100,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         if node.kind() != "call_expression" {
             return;
         }
@@ -140,20 +140,20 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 /// Parse `code` as JavaScript, within what is left of `budget`. Code whose
 /// brackets and templates nest deeper than [`MAX_TREE_DEPTH`] (as the text is
 /// read, or on its bytes alone),
-/// with more than [`scan::MAX_AWAITED_SLASHES`] `await`s before a `/` (see
-/// [`scan::javascript`]), or with more than [`scan::MAX_ODD_SPACES`] spaces
-/// of [`scan::odd_space`] outside its strings and comments, is not read.
+/// with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s before a `/` (see
+/// [`pre_parse_scan::javascript`]), or with more than [`pre_parse_scan::MAX_ODD_SPACES`] spaces
+/// of [`pre_parse_scan::odd_space`] outside its strings and comments, is not read.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
-    unit::parse(
+    parse_budget::parse(
         budget,
         &tree_sitter_javascript::LANGUAGE.into(),
         code,
         |code| {
-            let scanned = scan::javascript(code);
+            let scanned = pre_parse_scan::javascript(code);
             let refused = scanned.depth > MAX_TREE_DEPTH
-                || scanned.raw_depth > scan::MAX_RAW_DEPTH
-                || scanned.marks > scan::MAX_AWAITED_SLASHES
-                || scanned.odd > scan::MAX_ODD_SPACES
+                || scanned.raw_depth > pre_parse_scan::MAX_RAW_DEPTH
+                || scanned.marks > pre_parse_scan::MAX_AWAITED_SLASHES
+                || scanned.odd > pre_parse_scan::MAX_ODD_SPACES
                 || scanned.classed > 0;
             (scanned, refused.then_some(Refusal::Stopped))
         },

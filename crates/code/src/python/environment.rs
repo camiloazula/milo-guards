@@ -2,11 +2,11 @@
 
 use tree_sitter::Node;
 
-use crate::unit::MAX_TREE_DEPTH;
+use crate::parse_budget::MAX_TREE_DEPTH;
 use crate::Act;
 
 use super::args::Args;
-use super::kinds::{kind, Kind};
+use super::call_kinds::{kind, Kind};
 use super::tables::BUILTIN_CLASSES;
 use super::Reader;
 

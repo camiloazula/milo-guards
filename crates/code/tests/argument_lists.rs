@@ -29,7 +29,7 @@ const MAX_LISTED: usize = 32 * 1024;
 const MAX_LISTED_BYTES: usize = 256 * 1024;
 
 /// The budget of the lists the reader builds for all the calls of a piece of
-/// code, as this file holds it (see `src/unit.rs`).
+/// code, as this file holds it (see `src/parse_budget.rs`).
 const LISTED_BYTES: usize = 16;
 const LISTED_WORD: usize = 8;
 const LISTED_BASE: usize = 256 * 1024;

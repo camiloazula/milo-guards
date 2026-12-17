@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::unit::{Arg, Budget};
+use crate::parse_budget::{Arg, Budget};
 
 /// A node above the one a [`walk`] is at, and the field it fills in its own
 /// parent.

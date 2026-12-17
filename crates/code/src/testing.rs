@@ -9,52 +9,52 @@ use crate::{Language, Reading, Understanding};
 
 /// The longest code the budget's counts were measured to (64 KiB), which
 /// the reader's `MAX_LEN` may not fall below.
-pub const MEASURED_LEN: usize = crate::unit::MEASURED_LEN;
+pub const MEASURED_LEN: usize = crate::parse_budget::MEASURED_LEN;
 
 /// One report of progress the parses of a budget may make for each this
 /// many bytes it is made for, before they are stopped and the code is not
 /// read.
-pub const REPORT_BYTES: usize = crate::unit::REPORT_BYTES;
+pub const REPORT_BYTES: usize = crate::parse_budget::REPORT_BYTES;
 
 /// The reports any budget may make beside [`REPORT_BYTES`] for each byte.
-pub const REPORT_BASE: usize = crate::unit::REPORT_BASE;
+pub const REPORT_BASE: usize = crate::parse_budget::REPORT_BASE;
 
 /// How many bytes the lexers may be handed for a budget, for each byte it
 /// is made for, before the parse is stopped.
-pub const HANDED_BYTES: usize = crate::unit::HANDED_BYTES;
+pub const HANDED_BYTES: usize = crate::parse_budget::HANDED_BYTES;
 
 /// The bytes the lexers may be handed for any budget, beside
 /// [`HANDED_BYTES`] for each byte.
-pub const HANDED_BASE: usize = crate::unit::HANDED_BASE;
+pub const HANDED_BASE: usize = crate::parse_budget::HANDED_BASE;
 
 /// What a byte handed with the log on counts for.
-pub const LOGGED_WEIGHT: usize = crate::unit::LOGGED_WEIGHT;
+pub const LOGGED_WEIGHT: usize = crate::parse_budget::LOGGED_WEIGHT;
 
 /// How many reports one parse may make before it keeps the log: a parse is
 /// first run without it.
-pub const MAX_QUIET: usize = crate::unit::MAX_QUIET;
+pub const MAX_QUIET: usize = crate::parse_budget::MAX_QUIET;
 
 /// The reports the parses of a budget may make without the log in all.
-pub const QUIET_IN_ALL: usize = crate::unit::QUIET_IN_ALL;
+pub const QUIET_IN_ALL: usize = crate::parse_budget::QUIET_IN_ALL;
 
 /// What each byte the lexers move on to takes back of the drops and merges
 /// of versions counted, in thousandths of one.
-pub const TANGLE_RATE: usize = crate::unit::TANGLE_RATE;
+pub const TANGLE_RATE: usize = crate::parse_budget::TANGLE_RATE;
 
 /// The drops and merges of versions left over the code moved through past
 /// which a parse is stopped.
-pub const TANGLE_BASE: usize = crate::unit::TANGLE_BASE;
+pub const TANGLE_BASE: usize = crate::parse_budget::TANGLE_BASE;
 
 /// The stars where Python allows none that code may hold before it is not
 /// parsed.
-pub const MAX_STARS_AFTER_OPERATORS: usize = crate::scan::MAX_STARS_AFTER_OPERATORS;
+pub const MAX_STARS_AFTER_OPERATORS: usize = crate::pre_parse_scan::MAX_STARS_AFTER_OPERATORS;
 
 /// The `await`s before a `/` JavaScript may hold before it is not read.
-pub const MAX_AWAITED_SLASHES: usize = crate::scan::MAX_AWAITED_SLASHES;
+pub const MAX_AWAITED_SLASHES: usize = crate::pre_parse_scan::MAX_AWAITED_SLASHES;
 
 /// The spaces a grammar passes over, other than ASCII ones, that code may
 /// hold outside its strings and comments before it is not read.
-pub const MAX_ODD_SPACES: usize = crate::scan::MAX_ODD_SPACES;
+pub const MAX_ODD_SPACES: usize = crate::pre_parse_scan::MAX_ODD_SPACES;
 
 /// What the scan of `code` in `language` before its parse finds: how deep
 /// its openers nest (counted up to one past the reader's `MAX_TREE_DEPTH`),
@@ -79,11 +79,11 @@ pub fn raw(language: Language, code: &str) -> (usize, usize) {
 
 /// The stars after an operator Python may hold, counted on its bytes alone,
 /// before it is not read.
-pub const MAX_RAW_STARS: usize = crate::scan::MAX_RAW_STARS;
+pub const MAX_RAW_STARS: usize = crate::pre_parse_scan::MAX_RAW_STARS;
 
 /// The brackets that may be left open, counted so that no misreading of the
 /// text lowers the count, before the code is not read.
-pub const MAX_RAW_DEPTH: usize = crate::scan::MAX_RAW_DEPTH;
+pub const MAX_RAW_DEPTH: usize = crate::pre_parse_scan::MAX_RAW_DEPTH;
 
 /// The text of `code` the grammar of `language` is handed: Python with its
 /// line ends as the interpreter reads them, JavaScript with a hashbang line
@@ -97,52 +97,52 @@ pub fn handed(language: Language, code: &str) -> String {
     }
 }
 
-fn scanned(language: Language, code: &str) -> crate::scan::Scanned {
+fn scanned(language: Language, code: &str) -> crate::pre_parse_scan::Scanned {
     match language {
-        Language::Python => crate::scan::python(code),
-        Language::JavaScript => crate::scan::javascript(code),
+        Language::Python => crate::pre_parse_scan::python(code),
+        Language::JavaScript => crate::pre_parse_scan::javascript(code),
         #[cfg(feature = "ruby")]
-        Language::Ruby => crate::scan::ruby(code),
+        Language::Ruby => crate::pre_parse_scan::ruby(code),
         #[cfg(not(feature = "ruby"))]
-        Language::Ruby => crate::scan::Scanned::default(),
+        Language::Ruby => crate::pre_parse_scan::Scanned::default(),
         #[cfg(feature = "perl")]
-        Language::Perl => crate::scan::perl(code),
+        Language::Perl => crate::pre_parse_scan::perl(code),
         #[cfg(not(feature = "perl"))]
-        Language::Perl => crate::scan::Scanned::default(),
+        Language::Perl => crate::pre_parse_scan::Scanned::default(),
     }
 }
 
 /// How many times one parse may choose between the trees of two ways.
-pub const MAX_SELECTED: usize = crate::unit::MAX_SELECTED;
+pub const MAX_SELECTED: usize = crate::parse_budget::MAX_SELECTED;
 
 /// How many times the parses of a budget may in all.
-pub const SELECTED_IN_ALL: usize = crate::unit::SELECTED_IN_ALL;
+pub const SELECTED_IN_ALL: usize = crate::parse_budget::SELECTED_IN_ALL;
 
 /// The units of the reader's own work a budget allows, for each byte,
 /// beside [`WALK_BASE`].
-pub const WALK_BYTES: usize = crate::unit::WALK_BYTES;
+pub const WALK_BYTES: usize = crate::parse_budget::WALK_BYTES;
 
 /// See [`WALK_BYTES`].
-pub const WALK_BASE: usize = crate::unit::WALK_BASE;
+pub const WALK_BASE: usize = crate::parse_budget::WALK_BASE;
 
 /// The bytes of argument lists a budget allows for the calls that start a
 /// program, for each byte, beside [`LISTED_BASE`].
-pub const LISTED_BYTES: usize = crate::unit::LISTED_BYTES;
+pub const LISTED_BYTES: usize = crate::parse_budget::LISTED_BYTES;
 
 /// The bytes a word of a list counts at least.
-pub const LISTED_WORD: usize = crate::unit::LISTED_WORD;
+pub const LISTED_WORD: usize = crate::parse_budget::LISTED_WORD;
 
 /// See [`LISTED_BYTES`].
-pub const LISTED_BASE: usize = crate::unit::LISTED_BASE;
+pub const LISTED_BASE: usize = crate::parse_budget::LISTED_BASE;
 
 /// The bytes the names a reader has worked out may take together while it
 /// keeps them.
-pub const NAMES_KEPT: usize = crate::unit::NAMES_KEPT;
+pub const NAMES_KEPT: usize = crate::parse_budget::NAMES_KEPT;
 
 /// The most bytes a grammar is handed at once (more only to end where a
 /// character does): a parse sees that it is past [`HANDED_BYTES`] only
 /// after the piece that took it there.
-pub const PIECE: usize = crate::unit::PIECE;
+pub const PIECE: usize = crate::parse_budget::PIECE;
 
 /// What the readings within one budget did. It depends on the code only, so it is
 /// the same on every machine.
@@ -173,15 +173,15 @@ pub struct Work {
     /// The parses that met an error and were stopped there.
     pub errors: usize,
     /// The most the scans of the code before its parses found its openers
-    /// nested, and their marks of a costly shape (see [`scan`]).
+    /// nested, and their marks of a costly shape (see [`pre_parse_scan`]).
     pub depth: usize,
     pub marks: usize,
     /// Whether a parse went past a limit and was stopped.
     pub stopped: bool,
 }
 
-impl From<crate::unit::Spent> for Work {
-    fn from(spent: crate::unit::Spent) -> Self {
+impl From<crate::parse_budget::Spent> for Work {
+    fn from(spent: crate::parse_budget::Spent) -> Self {
         Self {
             reports: spent.reports,
             quiet: spent.quiet,
@@ -258,10 +258,10 @@ pub fn spent(budget: &crate::Budget) -> Work {
 #[cfg(feature = "perl")]
 #[must_use]
 pub fn perl_raw(code: &str) -> Option<&'static str> {
-    crate::scan::perl_raw(code.as_bytes()).map(|raw| match raw {
-        crate::scan::PerlRaw::Quotes => "quotes",
-        crate::scan::PerlRaw::Heredocs => "heredocs",
-        crate::scan::PerlRaw::HeredocWord => "heredoc word",
+    crate::pre_parse_scan::perl_raw(code.as_bytes()).map(|raw| match raw {
+        crate::pre_parse_scan::PerlRaw::Quotes => "quotes",
+        crate::pre_parse_scan::PerlRaw::Heredocs => "heredocs",
+        crate::pre_parse_scan::PerlRaw::HeredocWord => "heredoc word",
     })
 }
 
@@ -271,12 +271,12 @@ pub fn perl_raw(code: &str) -> Option<&'static str> {
 #[cfg(feature = "ruby")]
 #[must_use]
 pub fn ruby_raw(code: &str) -> Option<&'static str> {
-    crate::scan::ruby_raw(code.as_bytes()).map(|raw| match raw {
-        crate::scan::Raw::HeredocWord => "heredoc word",
-        crate::scan::Raw::Interpolations => "interpolations",
-        crate::scan::Raw::Heredocs => "heredocs",
-        crate::scan::Raw::Doc => "embedded document",
-        crate::scan::Raw::Escape => "escape",
-        crate::scan::Raw::Nesting => "nesting",
+    crate::pre_parse_scan::ruby_raw(code.as_bytes()).map(|raw| match raw {
+        crate::pre_parse_scan::Raw::HeredocWord => "heredoc word",
+        crate::pre_parse_scan::Raw::Interpolations => "interpolations",
+        crate::pre_parse_scan::Raw::Heredocs => "heredocs",
+        crate::pre_parse_scan::Raw::Doc => "embedded document",
+        crate::pre_parse_scan::Raw::Escape => "escape",
+        crate::pre_parse_scan::Raw::Nesting => "nesting",
     })
 }

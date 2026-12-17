@@ -2,14 +2,14 @@
 
 use tree_sitter::Node;
 
-use crate::fileop::apply_file_op;
-use crate::sink::ActSink;
-use crate::unit::{Arg, MAX_TREE_DEPTH};
+use crate::act_sink::ActSink;
+use crate::file_ops::apply_file_op;
+use crate::parse_budget::{Arg, MAX_TREE_DEPTH};
 use crate::{mode, writes, Act, Ancestor, Language};
 
 use super::args::Source;
 use super::args::{require_source, value_used, Args};
-use super::kinds::{kind, module, readable_member, Kind};
+use super::call_kinds::{kind, module, readable_member, Kind};
 use super::tables::{SHELLS, WRITE_OPTIONS};
 use super::Reader;
 

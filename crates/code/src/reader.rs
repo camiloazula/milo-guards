@@ -4,7 +4,7 @@
 use crate::perl;
 #[cfg(feature = "ruby")]
 use crate::ruby;
-use crate::{javascript, python, scan, Budget, Language, Reading};
+use crate::{javascript, pre_parse_scan, python, Budget, Language, Reading};
 
 /// What the crate asks of the reader of one language.
 pub(crate) trait LanguageReader {
@@ -80,7 +80,7 @@ impl LanguageReader for JavaScript {
     }
 
     fn refusal(&self, code: &str) -> Option<&'static str> {
-        scan::javascript_refusal(code)
+        pre_parse_scan::javascript_refusal(code)
     }
 }
 
@@ -107,7 +107,7 @@ impl LanguageReader for Ruby {
     }
 
     fn refusal(&self, code: &str) -> Option<&'static str> {
-        scan::ruby_refusal(code)
+        pre_parse_scan::ruby_refusal(code)
     }
 }
 
@@ -134,7 +134,7 @@ impl LanguageReader for Perl {
     }
 
     fn refusal(&self, code: &str) -> Option<&'static str> {
-        scan::perl_refusal(code)
+        pre_parse_scan::perl_refusal(code)
     }
 }
 

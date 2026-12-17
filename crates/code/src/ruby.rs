@@ -15,9 +15,9 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::{walk, Act, Parts, Reading};
-use crate::scan;
-use crate::scripting::ScriptReader;
-use crate::unit::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::parse_budget::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::pre_parse_scan;
+use crate::ruby_perl_shared::ScriptReader;
 
 mod calls;
 mod known;
@@ -110,7 +110,7 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| match node.kind() {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| match node.kind() {
         "pair" => {
             found |= node
                 .child_by_field_name("key")
@@ -119,7 +119,7 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
         "call" => {
             let name = node
                 .child_by_field_name("method")
-                .map_or("", |method| unit::text(&method, code));
+                .map_or("", |method| parse_budget::text(&method, code));
             let given = node
                 .child_by_field_name("arguments")
                 .map_or(0, |arguments| arguments.named_child_count());
@@ -145,13 +145,13 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         if node.kind() != "call" {
             return;
         }
         let name = node
             .child_by_field_name("method")
-            .map_or("", |method| unit::text(&method, code));
+            .map_or("", |method| parse_budget::text(&method, code));
         if !RUNS.contains(&name) && !OPEN3.contains(&name) && name != "popen" {
             return;
         }
@@ -172,10 +172,10 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 /// openers nest deeper than [`MAX_TREE_DEPTH`] (as the text is read, or on
 /// its bytes alone), that goes past what the grammar's scanner holds, or that
 /// holds a character the scanner reads by the host's C library (see
-/// [`scan::ruby`]), is not read.
+/// [`pre_parse_scan::ruby`]), is not read.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
-    unit::parse(budget, &tree_sitter_ruby::LANGUAGE.into(), code, |code| {
-        let scanned = scan::ruby(code);
+    parse_budget::parse(budget, &tree_sitter_ruby::LANGUAGE.into(), code, |code| {
+        let scanned = pre_parse_scan::ruby(code);
         let refused = scanned.depth > MAX_TREE_DEPTH
             || scanned.raw_depth > MAX_TREE_DEPTH
             || scanned.marks > 0

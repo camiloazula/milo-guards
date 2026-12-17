@@ -3,7 +3,7 @@
 //! `HANDED_BYTES` and `LOGGED_WEIGHT`, the drops and merges of versions over
 //! the code (`TANGLE_RATE` and `TANGLE_BASE`), the choices between the
 //! trees of two ways (`MAX_SELECTED`, `SELECTED_IN_ALL`), `MAX_QUIET` and
-//! `QUIET_IN_ALL`, and `WALK_BYTES`, in `src/unit.rs`), to the stars where
+//! `QUIET_IN_ALL`, and `WALK_BYTES`, in `src/parse_budget.rs`), to the stars where
 //! Python allows none (`MAX_STARS_AFTER_OPERATORS`, in `src/python.rs`), and
 //! to the rule that code is not read through an error,
 //! never to the clock. The counts depend on the code only, so they are the
@@ -56,7 +56,7 @@ const SIZES: [usize; 7] = [1, 2, 4, 8, 16, 32, 64];
 /// going round the same tokens with no end.
 const ROUND: &str = "c(.c(''.(X%'''\"';c(=";
 
-/// The bounds, as this file holds them (see `src/unit.rs` for each).
+/// The bounds, as this file holds them (see `src/parse_budget.rs` for each).
 const REPORT_BYTES: usize = 6;
 const REPORT_BASE: usize = 64;
 const MAX_QUIET: usize = 32;

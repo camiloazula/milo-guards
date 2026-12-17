@@ -1,7 +1,7 @@
 //! What a literal in the code stands for: environment names, modes, signals and the modules a load names.
 
+use crate::parse_budget::Arg;
 use crate::source::shorten;
-use crate::unit::Arg;
 use crate::Act;
 
 /// Variables, by name, that make a program load code that is not its own or

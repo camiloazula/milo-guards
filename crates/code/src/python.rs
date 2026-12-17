@@ -5,21 +5,21 @@ use std::collections::{HashMap, HashSet};
 
 use tree_sitter::Node;
 
-use crate::fileop::PathArgs;
-use crate::names::NameCache;
-use crate::scan;
-use crate::sink::ActSink;
-use crate::unit::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::act_sink::ActSink;
+use crate::file_ops::PathArgs;
+use crate::parse_budget::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::pre_parse_scan;
+use crate::resolved_names::NameCache;
 
 use super::{Act, Collapsed, Constants, Reading};
 
 mod args;
+mod call_kinds;
 mod calls;
 mod constants;
 mod encoding;
 mod environment;
 mod imports;
-mod kinds;
 mod methods;
 mod tables;
 mod values;
@@ -77,14 +77,17 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         let name = match node.kind() {
             "keyword_argument" => node.child_by_field_name("name"),
             "attribute" => node.child_by_field_name("attribute"),
             _ => None,
         };
         found |= name.is_some_and(|name| {
-            matches!(unit::text(&name, &code), "input" | "stdin" | "communicate")
+            matches!(
+                parse_budget::text(&name, &code),
+                "input" | "stdin" | "communicate"
+            )
         });
         // `os.popen(command, 'w')` writes to the program's input: a `popen`
         // given more than its command may.
@@ -92,7 +95,7 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
         // `p['stdin']`, a member by a string.
         found |= node.kind() == "subscript"
             && node.child_by_field_name("subscript").is_some_and(|key| {
-                let text = unit::text(&key, &code).trim_matches(['\'', '"']);
+                let text = parse_budget::text(&key, &code).trim_matches(['\'', '"']);
                 matches!(text, "stdin" | "input")
             });
     });
@@ -106,7 +109,7 @@ fn popen_given_more(call: Node<'_>, code: &str) -> bool {
     let named = call
         .child_by_field_name("function")
         .is_some_and(|function| {
-            let text = unit::text(&function, code);
+            let text = parse_budget::text(&function, code);
             text == "popen" || text.rsplit('.').next() == Some("popen")
         });
     named
@@ -127,7 +130,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
         return true;
     };
     let mut found = false;
-    unit::for_each_node(budget, tree.root_node(), |node| {
+    parse_budget::for_each_node(budget, tree.root_node(), |node| {
         if node.kind() != "call" {
             return;
         }
@@ -140,7 +143,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
             argument.kind() == "keyword_argument"
                 && argument
                     .child_by_field_name("name")
-                    .is_some_and(|name| unit::text(&name, &code) == wanted)
+                    .is_some_and(|name| parse_budget::text(&name, &code) == wanted)
         };
         // `shell=` given anything but `False`, or arguments that may carry
         // it: a `**` mapping, a `*` list, or positional arguments past the
@@ -156,7 +159,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
             || given.iter().any(|argument| {
                 keyword(argument, "shell")
                     && argument.child_by_field_name("value").is_none_or(|value| {
-                        !matches!(unit::text(&value, &code), "False" | "0" | "None")
+                        !matches!(parse_budget::text(&value, &code), "False" | "0" | "None")
                     })
             });
         let list = |node: Option<Node<'_>>| {
@@ -174,27 +177,28 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
 
 /// Parse `code` as Python, within what is left of `budget`. Code whose
 /// brackets nest deeper than [`MAX_TREE_DEPTH`], or with more than
-/// [`scan::MAX_ODD_SPACES`] spaces of [`scan::odd_space`] outside its
+/// [`pre_parse_scan::MAX_ODD_SPACES`] spaces of [`pre_parse_scan::odd_space`] outside its
 /// strings and comments, is not read; and code with a backtick outside them,
-/// or more than [`scan::MAX_STARS_AFTER_OPERATORS`] stars where Python allows
-/// none (see [`scan::python`]), is not parsed: Python refuses it, and it is
+/// or more than [`pre_parse_scan::MAX_STARS_AFTER_OPERATORS`] stars where Python allows
+/// none (see [`pre_parse_scan::python`]), is not parsed: Python refuses it, and it is
 /// code that does not parse.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
-    unit::parse(budget, &tree_sitter_python::LANGUAGE.into(), code, |code| {
-        let scanned = scan::python(code);
+    parse_budget::parse(budget, &tree_sitter_python::LANGUAGE.into(), code, |code| {
+        let scanned = pre_parse_scan::python(code);
         // What Python itself refuses is code that does not parse, before
         // anything else past a bound.
-        let refusal = if scanned.backticks > 0 || scanned.marks > scan::MAX_STARS_AFTER_OPERATORS {
-            Some(Refusal::Error)
-        } else if scanned.depth > MAX_TREE_DEPTH
-            || scanned.raw_depth > scan::MAX_RAW_DEPTH
-            || scanned.raw_marks > scan::MAX_RAW_STARS
-            || scanned.odd > scan::MAX_ODD_SPACES
-        {
-            Some(Refusal::Stopped)
-        } else {
-            None
-        };
+        let refusal =
+            if scanned.backticks > 0 || scanned.marks > pre_parse_scan::MAX_STARS_AFTER_OPERATORS {
+                Some(Refusal::Error)
+            } else if scanned.depth > MAX_TREE_DEPTH
+                || scanned.raw_depth > pre_parse_scan::MAX_RAW_DEPTH
+                || scanned.raw_marks > pre_parse_scan::MAX_RAW_STARS
+                || scanned.odd > pre_parse_scan::MAX_ODD_SPACES
+            {
+                Some(Refusal::Stopped)
+            } else {
+                None
+            };
         (scanned, refusal)
     })
 }

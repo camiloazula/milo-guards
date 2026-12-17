@@ -2,9 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::parse_budget::Arg;
 use crate::source::{shorten, under};
-use crate::unit::Arg;
-use crate::{unit, Act};
+use crate::{parse_budget, Act};
 
 /// The longest string worked out from names the code sets: a longer one is
 /// no string the reader knows. A name set to a string built from itself, or
@@ -18,7 +18,7 @@ pub(crate) const MAX_STRING: usize = 4 * 1024;
 /// that went over is dropped, not read as any string. A few times the
 /// longest code the budget was measured to, so the strings a line writes out
 /// are all noted.
-pub(crate) const MAX_NOTED: usize = 4 * unit::MEASURED_LEN;
+pub(crate) const MAX_NOTED: usize = 4 * parse_budget::MEASURED_LEN;
 
 /// The most paths one piece of code reads out of names: past it the read is
 /// of code the reader does not follow. A name read with every string it holds

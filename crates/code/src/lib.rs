@@ -53,29 +53,30 @@
 //! assert!(matches!(&reading.acts[..], [Act::Remove(Arg::Unknown(_))]));
 //! ```
 
+mod act_sink;
+mod argument_words;
 mod constants;
-mod fileop;
+mod file_ops;
 mod javascript;
 mod literals;
-mod names;
+mod parse_budget;
 #[cfg(feature = "perl")]
 mod perl;
+mod pre_parse_scan;
 mod python;
+mod read_whole;
 mod reader;
+mod resolved_names;
 #[cfg(feature = "ruby")]
 mod ruby;
-mod scan;
 #[cfg(any(feature = "ruby", feature = "perl"))]
-mod scripting;
-mod sink;
+mod ruby_perl_shared;
 mod source;
-mod strict;
 #[cfg(feature = "__testing")]
 #[doc(hidden)]
 pub mod testing;
-mod unit;
-mod words;
 
+pub(crate) use self::argument_words::argument_lists;
 pub(crate) use self::constants::{Collapsed, Constants, Expansion, Holds, MAX_ROUNDS, MAX_STRING};
 pub(crate) use self::literals::{
     data_url, environment, foreign_module, join, judged_variable, kill, loads, mark_environment,
@@ -84,8 +85,7 @@ pub(crate) use self::literals::{
 pub use self::literals::{is_data_url, is_foreign_module};
 pub(crate) use self::reader::reader;
 pub(crate) use self::source::{named_path, path, read_path, shorten, walk, Ancestor, Parts};
-pub(crate) use self::words::argument_lists;
-pub use unit::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
+pub use parse_budget::{Arg, Budget, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 
 /// The languages whose code is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -197,7 +197,7 @@ impl Reading {
 
 /// What `ask` answers of `code`, and what its parse did, given a budget of
 /// its own.
-fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, unit::Spent) {
+fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, parse_budget::Spent) {
     let budget = Budget::new(code.len());
     let answer = ask(&budget);
     (answer, budget.spent())
@@ -219,7 +219,7 @@ pub fn read(language: Language, code: &str) -> Reading {
 }
 
 /// [`read`], and what its parses did.
-pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, unit::Spent) {
+pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, parse_budget::Spent) {
     counted(code, |budget| budget.read(language, code))
 }
 
@@ -236,7 +236,7 @@ impl Budget {
     /// budget: code whose reading is stopped is not understood.
     #[must_use]
     pub fn understand(&self, language: Language, code: &str) -> Understanding {
-        match strict::reads_whole(language, code, self) {
+        match read_whole::reads_whole(language, code, self) {
             Some(imports) if !self.is_spent() => Understanding::Understood { imports },
             _ => Understanding::NotUnderstood,
         }
@@ -245,7 +245,7 @@ impl Budget {
     /// [`understand_python2`] `code`, within what is left of this budget.
     #[must_use]
     pub fn understand_python2(&self, code: &str) -> Understanding {
-        match strict::reads_whole_python2(code, self) {
+        match read_whole::reads_whole_python2(code, self) {
             Some(imports) if !self.is_spent() => Understanding::Understood { imports },
             _ => Understanding::NotUnderstood,
         }
@@ -300,7 +300,7 @@ pub fn refusal(language: Language, code: &str) -> Option<&'static str> {
 }
 
 /// [`parses`], and what its parse did.
-pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, unit::Spent) {
+pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.parses(language, code))
 }
 
@@ -321,7 +321,7 @@ pub fn gives_input(language: Language, code: &str) -> bool {
 }
 
 /// [`gives_input`], and what its parse did.
-pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, unit::Spent) {
+pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.gives_input(language, code))
 }
 
@@ -350,7 +350,10 @@ pub fn gives_shell_a_list(language: Language, code: &str) -> bool {
 }
 
 /// [`gives_shell_a_list`], and what its parse did.
-pub(crate) fn gives_shell_a_list_counted(language: Language, code: &str) -> (bool, unit::Spent) {
+pub(crate) fn gives_shell_a_list_counted(
+    language: Language,
+    code: &str,
+) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.gives_shell_a_list(language, code))
 }
 
@@ -408,7 +411,10 @@ pub fn understand(language: Language, code: &str) -> Understanding {
 }
 
 /// [`understand`], and what its parse did.
-pub(crate) fn understand_counted(language: Language, code: &str) -> (Understanding, unit::Spent) {
+pub(crate) fn understand_counted(
+    language: Language,
+    code: &str,
+) -> (Understanding, parse_budget::Spent) {
     counted(code, |budget| budget.understand(language, code))
 }
 

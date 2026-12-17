@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use crate::Ancestor;
 
-use super::kinds::{kind, Kind};
+use super::call_kinds::{kind, Kind};
 
 /// Whether a node of this kind is a function or a class, which a name set to
 /// it is something to call.

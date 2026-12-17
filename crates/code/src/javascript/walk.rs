@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use crate::{walk, Ancestor};
 
-use super::kinds::{kind, readable_member, Kind, ROOTS};
+use super::call_kinds::{kind, readable_member, Kind, ROOTS};
 use super::Reader;
 
 impl Reader<'_> {
