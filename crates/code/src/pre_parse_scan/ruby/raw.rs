@@ -37,6 +37,10 @@ pub(crate) enum Raw {
 }
 
 /// See [`Raw`]: the first of them the raw `text` shows, if any.
+#[expect(
+    clippy::too_many_lines,
+    reason = "a frozen hand-written lexer: its body is kept as it was"
+)]
 pub(crate) fn ruby_raw(text: &[u8]) -> Option<Raw> {
     let word_byte = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;
     let mut interpolations = 0;

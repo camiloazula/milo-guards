@@ -327,77 +327,15 @@ impl Reader<'_> {
             return Parts::unknown();
         }
         match node.kind() {
-            node_kinds::STRING => {
-                let mut text = String::new();
-                let mut cursor = node.walk();
-                for part in node.named_children(&mut cursor) {
-                    match part.kind() {
-                        node_kinds::STRING_FRAGMENT => text.push_str(self.text(part)),
-                        node_kinds::ESCAPE_SEQUENCE => match unescape(self.text(part)) {
-                            Some(decoded) => text.push_str(&decoded),
-                            None => return Parts::partial(text),
-                        },
-                        _ => {}
-                    }
-                }
-                Parts::whole(text)
-            }
-            node_kinds::TEMPLATE_STRING => {
-                let mut text = String::new();
-                let mut cursor = node.walk();
-                let parts: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-                for part in parts {
-                    match part.kind() {
-                        node_kinds::STRING_FRAGMENT => text.push_str(self.text(part)),
-                        node_kinds::ESCAPE_SEQUENCE => match unescape(self.text(part)) {
-                            Some(decoded) => text.push_str(&decoded),
-                            None => return Parts::partial(text),
-                        },
-                        node_kinds::TEMPLATE_SUBSTITUTION => {
-                            let Some(expression) = part.named_child(0) else {
-                                return Parts::partial(text);
-                            };
-                            let value = self.parts(expression, level + 1);
-                            text.push_str(&value.text);
-                            if self.constants.over(self.cache.constants_on, &text) {
-                                return Parts::unknown();
-                            }
-                            if !value.whole {
-                                return Parts::partial(text);
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                Parts::whole(text)
-            }
+            node_kinds::STRING => self.string_parts(node),
+            node_kinds::TEMPLATE_STRING => self.template_parts(node, level),
             node_kinds::PARENTHESIZED_EXPRESSION | node_kinds::AWAIT_EXPRESSION => {
                 match node.named_child(0) {
                     Some(inner) => self.parts(inner, level + 1),
                     None => Parts::unknown(),
                 }
             }
-            node_kinds::BINARY_EXPRESSION => {
-                let (Some(operator), Some(left), Some(right)) = (
-                    node.child_by_field_name("operator"),
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                ) else {
-                    return Parts::unknown();
-                };
-                if self.text(operator) != "+" {
-                    return Parts::unknown();
-                }
-                let left = self.parts(left, level + 1);
-                if !left.whole {
-                    return left;
-                }
-                let right = self.parts(right, level + 1);
-                Parts {
-                    text: format!("{}{}", left.text, right.text),
-                    whole: right.whole,
-                }
-            }
+            node_kinds::BINARY_EXPRESSION => self.sum_parts(node, level),
             node_kinds::MEMBER_EXPRESSION
             | node_kinds::IDENTIFIER
             | node_kinds::SUBSCRIPT_EXPRESSION => {
@@ -420,6 +358,77 @@ impl Reader<'_> {
             node_kinds::CALL_EXPRESSION => self.parts_of_call(node, level),
             _ => Parts::unknown(),
         }
+    }
+
+    /// A `+` of two values: their texts joined; any other operator is unknown.
+    fn sum_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
+        let (Some(operator), Some(left), Some(right)) = (
+            node.child_by_field_name("operator"),
+            node.child_by_field_name("left"),
+            node.child_by_field_name("right"),
+        ) else {
+            return Parts::unknown();
+        };
+        if self.text(operator) != "+" {
+            return Parts::unknown();
+        }
+        let left = self.parts(left, level + 1);
+        if !left.whole {
+            return left;
+        }
+        let right = self.parts(right, level + 1);
+        Parts {
+            text: format!("{}{}", left.text, right.text),
+            whole: right.whole,
+        }
+    }
+
+    /// A template string's text, with each substitution's value put in.
+    fn template_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
+        let mut text = String::new();
+        let mut cursor = node.walk();
+        let parts: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
+        for part in parts {
+            match part.kind() {
+                node_kinds::STRING_FRAGMENT => text.push_str(self.text(part)),
+                node_kinds::ESCAPE_SEQUENCE => match unescape(self.text(part)) {
+                    Some(decoded) => text.push_str(&decoded),
+                    None => return Parts::partial(text),
+                },
+                node_kinds::TEMPLATE_SUBSTITUTION => {
+                    let Some(expression) = part.named_child(0) else {
+                        return Parts::partial(text);
+                    };
+                    let value = self.parts(expression, level + 1);
+                    text.push_str(&value.text);
+                    if self.constants.over(self.cache.constants_on, &text) {
+                        return Parts::unknown();
+                    }
+                    if !value.whole {
+                        return Parts::partial(text);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Parts::whole(text)
+    }
+
+    /// A string literal's text, with its escapes read; partial at one that is not.
+    fn string_parts(&self, node: Node<'_>) -> Parts {
+        let mut text = String::new();
+        let mut cursor = node.walk();
+        for part in node.named_children(&mut cursor) {
+            match part.kind() {
+                node_kinds::STRING_FRAGMENT => text.push_str(self.text(part)),
+                node_kinds::ESCAPE_SEQUENCE => match unescape(self.text(part)) {
+                    Some(decoded) => text.push_str(&decoded),
+                    None => return Parts::partial(text),
+                },
+                _ => {}
+            }
+        }
+        Parts::whole(text)
     }
 
     /// The positional arguments of a call joined as `path.join` does, up to a
@@ -484,76 +493,80 @@ impl Reader<'_> {
                 .value()
                 .and_then(|name| environment(&name))
                 .map_or_else(Parts::unknown, Parts::whole),
-            _ => {
-                let Some(property) = function.child_by_field_name("property") else {
-                    return Parts::unknown();
-                };
-                let Some(receiver) = function.child_by_field_name("object") else {
-                    return Parts::unknown();
-                };
-                match self.text(property) {
-                    "toString" if args.positional.is_empty() => self.parts(receiver, level + 1),
-                    // `'/home/me/.ssh/'.concat(name)`.
-                    "concat"
-                        if matches!(
-                            receiver.kind(),
-                            node_kinds::STRING | node_kinds::TEMPLATE_STRING
-                        ) =>
-                    {
-                        let mut parts = self.parts(receiver, level + 1);
-                        let known = args.splat_at.unwrap_or(args.positional.len());
-                        for node in args.positional.iter().take(known) {
-                            if !parts.whole {
-                                break;
-                            }
-                            let part = self.parts(*node, level + 1);
-                            parts = Parts {
-                                text: format!("{}{}", parts.text, part.text),
-                                whole: part.whole,
-                            };
-                            if self.constants.over(self.cache.constants_on, &parts.text) {
-                                return Parts::unknown();
-                            }
-                        }
-                        // A spread may add any parts: the path is known up to it.
-                        if args.splat_at.is_some() && parts.whole {
-                            parts.whole = false;
-                        }
-                        parts
+            _ => self.method_parts(function, &args, level),
+        }
+    }
+
+    /// A method called on a value: `toString`, a string's `concat` and an
+    /// array's `join`; any other method is unknown.
+    fn method_parts(&mut self, function: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+        let Some(property) = function.child_by_field_name("property") else {
+            return Parts::unknown();
+        };
+        let Some(receiver) = function.child_by_field_name("object") else {
+            return Parts::unknown();
+        };
+        match self.text(property) {
+            "toString" if args.positional.is_empty() => self.parts(receiver, level + 1),
+            // `'/home/me/.ssh/'.concat(name)`.
+            "concat"
+                if matches!(
+                    receiver.kind(),
+                    node_kinds::STRING | node_kinds::TEMPLATE_STRING
+                ) =>
+            {
+                let mut parts = self.parts(receiver, level + 1);
+                let known = args.splat_at.unwrap_or(args.positional.len());
+                for node in args.positional.iter().take(known) {
+                    if !parts.whole {
+                        break;
                     }
-                    // `['/home/me/.ssh', name].join('/')`.
-                    "join" if receiver.kind() == node_kinds::ARRAY => {
-                        let separator = match args.positional.first().copied() {
-                            Some(node) => self.parts(node, level + 1).value(),
-                            None => Some(",".to_string()),
-                        };
-                        let Some(separator) = separator else {
-                            return Parts::unknown();
-                        };
-                        let mut cursor = receiver.walk();
-                        let items: Vec<Node<'_>> = receiver
-                            .named_children(&mut cursor)
-                            .filter(|item| item.kind() != node_kinds::COMMENT)
-                            .collect();
-                        let mut text = String::new();
-                        for (at, item) in items.into_iter().enumerate() {
-                            if at > 0 {
-                                text.push_str(&separator);
-                            }
-                            let part = self.parts(item, level + 1);
-                            text.push_str(&part.text);
-                            if self.constants.over(self.cache.constants_on, &text) {
-                                return Parts::unknown();
-                            }
-                            if !part.whole {
-                                return Parts::partial(text);
-                            }
-                        }
-                        Parts::whole(text)
+                    let part = self.parts(*node, level + 1);
+                    parts = Parts {
+                        text: format!("{}{}", parts.text, part.text),
+                        whole: part.whole,
+                    };
+                    if self.constants.over(self.cache.constants_on, &parts.text) {
+                        return Parts::unknown();
                     }
-                    _ => Parts::unknown(),
                 }
+                // A spread may add any parts: the path is known up to it.
+                if args.splat_at.is_some() && parts.whole {
+                    parts.whole = false;
+                }
+                parts
             }
+            // `['/home/me/.ssh', name].join('/')`.
+            "join" if receiver.kind() == node_kinds::ARRAY => {
+                let separator = match args.positional.first().copied() {
+                    Some(node) => self.parts(node, level + 1).value(),
+                    None => Some(",".to_string()),
+                };
+                let Some(separator) = separator else {
+                    return Parts::unknown();
+                };
+                let mut cursor = receiver.walk();
+                let items: Vec<Node<'_>> = receiver
+                    .named_children(&mut cursor)
+                    .filter(|item| item.kind() != node_kinds::COMMENT)
+                    .collect();
+                let mut text = String::new();
+                for (at, item) in items.into_iter().enumerate() {
+                    if at > 0 {
+                        text.push_str(&separator);
+                    }
+                    let part = self.parts(item, level + 1);
+                    text.push_str(&part.text);
+                    if self.constants.over(self.cache.constants_on, &text) {
+                        return Parts::unknown();
+                    }
+                    if !part.whole {
+                        return Parts::partial(text);
+                    }
+                }
+                Parts::whole(text)
+            }
+            _ => Parts::unknown(),
         }
     }
 

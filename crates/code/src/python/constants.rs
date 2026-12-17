@@ -114,40 +114,7 @@ impl Reader<'_> {
                 self.note_object(value, target);
             }
             self.constants.lost = false;
-            let mut values = Vec::new();
-            let mut folder = None;
-            // Whether every value the name is set to is a string the reader
-            // gives whole (or a folder it stands for a path below).
-            let mut whole = true;
-            if !looped {
-                for parts in self.all_parts(&[value]) {
-                    whole &= parts.whole;
-                    values.extend(parts.value());
-                }
-            } else if matches!(
-                value.kind(),
-                node_kinds::LIST | node_kinds::TUPLE | node_kinds::SET
-            ) {
-                // `for f in ['a', 'b']`: each in turn.
-                let mut cursor = value.walk();
-                let items: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
-                for item in items {
-                    if item.kind() == node_kinds::COMMENT {
-                        continue;
-                    }
-                    for parts in self.all_parts(&[item]) {
-                        whole &= parts.whole;
-                        values.extend(parts.value());
-                    }
-                }
-            } else {
-                self.constants.begin();
-                folder = self.listed_under(value, 0);
-                // A folder that is one of several is not one.
-                self.constants.lost |= self.constants.pending();
-                self.constants.begin();
-                whole = folder.is_some();
-            }
+            let (values, folder, whole) = self.values_set(value, looped);
             if std::mem::take(&mut self.constants.lost) {
                 self.constants.mark(name);
                 self.constants.drop_name(name);
@@ -164,6 +131,47 @@ impl Reader<'_> {
             }
         }
         self.cache.constants_on = false;
+    }
+
+    /// The strings `value` sets a name to, each in turn for a loop (`for f in
+    /// ['a', 'b']`), the folder it stands for a path below, and whether every
+    /// one is a string the reader gives whole.
+    fn values_set(&mut self, value: Node<'_>, looped: bool) -> (Vec<String>, Option<String>, bool) {
+        let mut values = Vec::new();
+        let mut folder = None;
+        // Whether every value the name is set to is a string the reader
+        // gives whole (or a folder it stands for a path below).
+        let mut whole = true;
+        if !looped {
+            for parts in self.all_parts(&[value]) {
+                whole &= parts.whole;
+                values.extend(parts.value());
+            }
+        } else if matches!(
+            value.kind(),
+            node_kinds::LIST | node_kinds::TUPLE | node_kinds::SET
+        ) {
+            // `for f in ['a', 'b']`: each in turn.
+            let mut cursor = value.walk();
+            let items: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
+            for item in items {
+                if item.kind() == node_kinds::COMMENT {
+                    continue;
+                }
+                for parts in self.all_parts(&[item]) {
+                    whole &= parts.whole;
+                    values.extend(parts.value());
+                }
+            }
+        } else {
+            self.constants.begin();
+            folder = self.listed_under(value, 0);
+            // A folder that is one of several is not one.
+            self.constants.lost |= self.constants.pending();
+            self.constants.begin();
+            whole = folder.is_some();
+        }
+        (values, folder, whole)
     }
 
     /// The names a binding pattern sets: `x`, `x, y`, `(x, y)`, `[x, *y]`,
@@ -242,84 +250,92 @@ impl Reader<'_> {
         });
         let mut deep = false;
         for node in found {
-            let mut names = Vec::new();
-            // Whether the names are read by `note_round` when they are one
-            // identifier.
-            let mut read = false;
-            match node.kind() {
-                node_kinds::ASSIGNMENT => {
-                    // `x: int` binds nothing.
-                    if node.child_by_field_name("right").is_none() {
-                        continue;
-                    }
-                    if let Some(left) = node.child_by_field_name("left") {
-                        self.pattern_names(left, &mut names);
-                        read = left.kind() == node_kinds::IDENTIFIER;
-                    }
-                    if node
-                        .child_by_field_name("right")
-                        .is_some_and(|right| right.kind() == node_kinds::LAMBDA)
-                    {
-                        self.callables.extend(names.iter().cloned());
-                    }
-                }
-                node_kinds::NAMED_EXPRESSION => {
-                    if let Some(name) = node.child_by_field_name("name") {
-                        self.pattern_names(name, &mut names);
-                        read = true;
-                    }
-                }
-                node_kinds::FOR_STATEMENT | node_kinds::FOR_IN_CLAUSE => {
-                    if let Some(left) = node.child_by_field_name("left") {
-                        self.pattern_names(left, &mut names);
-                        read = left.kind() == node_kinds::IDENTIFIER;
-                    }
-                }
-                node_kinds::AUGMENTED_ASSIGNMENT => {
-                    if let Some(left) = node.child_by_field_name("left") {
-                        self.pattern_names(left, &mut names);
-                        read = true;
-                    }
-                }
-                node_kinds::AS_PATTERN => {
-                    if let Some(alias) = node.child_by_field_name("alias") {
-                        self.pattern_names(alias, &mut names);
-                    }
-                }
-                node_kinds::PARAMETERS
-                | node_kinds::LAMBDA_PARAMETERS
-                | node_kinds::DELETE_STATEMENT => {
-                    self.pattern_names(node, &mut names);
-                }
-                node_kinds::FUNCTION_DEFINITION | node_kinds::CLASS_DEFINITION => {
-                    if let Some(name) = node.child_by_field_name("name") {
-                        self.pattern_names(name, &mut names);
-                        self.callables.extend(names.iter().cloned());
-                        if node.kind() == node_kinds::FUNCTION_DEFINITION {
-                            self.methods.extend(names.iter().cloned());
-                        }
-                    }
-                }
-                node_kinds::CASE_PATTERN => {
-                    // A capture pattern, and a name of a class in one.
-                    parse_budget::for_each_node(self.budget, node, |inner| {
-                        if inner.kind() == node_kinds::IDENTIFIER {
-                            names.push(self.text(inner).to_string());
-                        }
-                    });
-                }
-                node_kinds::CALL | node_kinds::EXEC_STATEMENT => {
-                    deep |= self.nested_bindings(node, all, loose);
-                    continue;
-                }
-                _ => {}
+            if matches!(node.kind(), node_kinds::CALL | node_kinds::EXEC_STATEMENT) {
+                deep |= self.nested_bindings(node, all, loose);
+                continue;
             }
+            let Some((names, read)) = self.names_bound(node) else {
+                continue;
+            };
             all.extend(names.iter().cloned());
             if nested || !read {
                 loose.extend(names);
             }
         }
         deep
+    }
+
+    /// The names one binding `node` sets, and whether [`Self::note_round`]
+    /// reads them when they are one identifier; `None` when it binds
+    /// nothing (`x: int`).
+    fn names_bound(&mut self, node: Node<'_>) -> Option<(Vec<String>, bool)> {
+        let mut names = Vec::new();
+        // Whether the names are read by `note_round` when they are one
+        // identifier.
+        let mut read = false;
+        match node.kind() {
+            node_kinds::ASSIGNMENT => {
+                // `x: int` binds nothing.
+                node.child_by_field_name("right")?;
+                if let Some(left) = node.child_by_field_name("left") {
+                    self.pattern_names(left, &mut names);
+                    read = left.kind() == node_kinds::IDENTIFIER;
+                }
+                if node
+                    .child_by_field_name("right")
+                    .is_some_and(|right| right.kind() == node_kinds::LAMBDA)
+                {
+                    self.callables.extend(names.iter().cloned());
+                }
+            }
+            node_kinds::NAMED_EXPRESSION => {
+                if let Some(name) = node.child_by_field_name("name") {
+                    self.pattern_names(name, &mut names);
+                    read = true;
+                }
+            }
+            node_kinds::FOR_STATEMENT | node_kinds::FOR_IN_CLAUSE => {
+                if let Some(left) = node.child_by_field_name("left") {
+                    self.pattern_names(left, &mut names);
+                    read = left.kind() == node_kinds::IDENTIFIER;
+                }
+            }
+            node_kinds::AUGMENTED_ASSIGNMENT => {
+                if let Some(left) = node.child_by_field_name("left") {
+                    self.pattern_names(left, &mut names);
+                    read = true;
+                }
+            }
+            node_kinds::AS_PATTERN => {
+                if let Some(alias) = node.child_by_field_name("alias") {
+                    self.pattern_names(alias, &mut names);
+                }
+            }
+            node_kinds::PARAMETERS
+            | node_kinds::LAMBDA_PARAMETERS
+            | node_kinds::DELETE_STATEMENT => {
+                self.pattern_names(node, &mut names);
+            }
+            node_kinds::FUNCTION_DEFINITION | node_kinds::CLASS_DEFINITION => {
+                if let Some(name) = node.child_by_field_name("name") {
+                    self.pattern_names(name, &mut names);
+                    self.callables.extend(names.iter().cloned());
+                    if node.kind() == node_kinds::FUNCTION_DEFINITION {
+                        self.methods.extend(names.iter().cloned());
+                    }
+                }
+            }
+            node_kinds::CASE_PATTERN => {
+                // A capture pattern, and a name of a class in one.
+                parse_budget::for_each_node(self.budget, node, |inner| {
+                    if inner.kind() == node_kinds::IDENTIFIER {
+                        names.push(self.text(inner).to_string());
+                    }
+                });
+            }
+            _ => {}
+        }
+        Some((names, read))
     }
 
     /// The names bound by literal code that the call (or Python 2's `exec`

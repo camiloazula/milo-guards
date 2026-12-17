@@ -121,6 +121,7 @@ fn perl_texts_that_stress_the_raw_scan_are_scanned_in_a_bound() {
     clippy::disallowed_types,
     reason = "the readings run on a thread of 1 MiB, as a caller's may"
 )]
+#[allow(clippy::too_many_lines, reason = "a table of rows, one each")]
 fn code_at_the_length_limit_is_read_in_a_bound() {
     use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
     use milo_guards_code::{read, understand, MAX_LEN};

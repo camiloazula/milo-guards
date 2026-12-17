@@ -181,6 +181,7 @@ pub(super) struct KnownNames<'a> {
     python2: bool,
 }
 
+#[allow(clippy::too_many_lines, reason = "a table of node kinds, one arm each")]
 pub(super) fn python_node(
     node: Node<'_>,
     field: Option<&str>,

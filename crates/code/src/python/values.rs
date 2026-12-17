@@ -306,59 +306,12 @@ impl Reader<'_> {
         }
         match node.kind() {
             node_kinds::STRING => self.string(node, level),
-            node_kinds::CONCATENATED_STRING => {
-                let mut cursor = node.walk();
-                let items: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-                let mut text = String::new();
-                for item in items {
-                    let part = self.parts(item, level + 1);
-                    text.push_str(&part.text);
-                    if !part.whole {
-                        return Parts::partial(text);
-                    }
-                }
-                Parts::whole(text)
-            }
+            node_kinds::CONCATENATED_STRING => self.concatenated_parts(node, level),
             node_kinds::PARENTHESIZED_EXPRESSION => match node.named_child(0) {
                 Some(inner) => self.parts(inner, level + 1),
                 None => Parts::unknown(),
             },
-            node_kinds::BINARY_OPERATOR => {
-                let (Some(left), Some(right), Some(operator)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                    node.child_by_field_name("operator"),
-                ) else {
-                    return Parts::unknown();
-                };
-                let operator = self.text(operator);
-                let left = self.parts(left, level + 1);
-                if !left.whole {
-                    return if matches!(operator, "+" | "/") {
-                        left
-                    } else {
-                        Parts::unknown()
-                    };
-                }
-                let right = self.parts(right, level + 1);
-                match operator {
-                    "+" => Parts {
-                        text: format!("{}{}", left.text, right.text),
-                        whole: right.whole,
-                    },
-                    "/" => Parts {
-                        text: join(&left.text, &right.text),
-                        whole: right.whole,
-                    },
-                    // `'/home/me/.ssh/%s' % name`: the text before the first
-                    // conversion.
-                    "%" => match left.text.find('%') {
-                        Some(at) => Parts::partial(left.text[..at].to_string()),
-                        None => Parts::unknown(),
-                    },
-                    _ => Parts::unknown(),
-                }
-            }
+            node_kinds::BINARY_OPERATOR => self.operator_parts(node, level),
             node_kinds::CALL => self.parts_of_call(node, level),
             node_kinds::IDENTIFIER if self.cache.constants_on => {
                 match self.constants.holds(self.text(node)) {
@@ -400,6 +353,60 @@ impl Reader<'_> {
             }
             _ => Parts::unknown(),
         }
+    }
+
+    /// A `+`, a path's `/` or a `%` format of two values; any other operator is
+    /// unknown.
+    fn operator_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
+        let (Some(left), Some(right), Some(operator)) = (
+            node.child_by_field_name("left"),
+            node.child_by_field_name("right"),
+            node.child_by_field_name("operator"),
+        ) else {
+            return Parts::unknown();
+        };
+        let operator = self.text(operator);
+        let left = self.parts(left, level + 1);
+        if !left.whole {
+            return if matches!(operator, "+" | "/") {
+                left
+            } else {
+                Parts::unknown()
+            };
+        }
+        let right = self.parts(right, level + 1);
+        match operator {
+            "+" => Parts {
+                text: format!("{}{}", left.text, right.text),
+                whole: right.whole,
+            },
+            "/" => Parts {
+                text: join(&left.text, &right.text),
+                whole: right.whole,
+            },
+            // `'/home/me/.ssh/%s' % name`: the text before the first
+            // conversion.
+            "%" => match left.text.find('%') {
+                Some(at) => Parts::partial(left.text[..at].to_string()),
+                None => Parts::unknown(),
+            },
+            _ => Parts::unknown(),
+        }
+    }
+
+    /// Strings written side by side (`'a' 'b'`): their texts joined.
+    fn concatenated_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
+        let mut cursor = node.walk();
+        let items: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
+        let mut text = String::new();
+        for item in items {
+            let part = self.parts(item, level + 1);
+            text.push_str(&part.text);
+            if !part.whole {
+                return Parts::partial(text);
+            }
+        }
+        Parts::whole(text)
     }
 
     /// `first`, then each of `nodes`, joined as `os.path.join` does: the

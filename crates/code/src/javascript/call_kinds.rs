@@ -97,6 +97,7 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
 }
 
 /// The calls known by their whole name.
+#[allow(clippy::too_many_lines, reason = "a table of call names, one arm each")]
 pub(super) fn whole(name: &str) -> Option<Kind> {
     Some(match name {
         "rimraf" | "rimraf.sync" | "rimraf.rimraf" | "rimraf.rimrafSync" | "Deno.remove"
