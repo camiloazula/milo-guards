@@ -23,12 +23,12 @@
 //!   - Its delimiter is quoted (`<<'EOF'`), or is a plain name and the body
 //!     holds no `$(`, backquote or backslash.
 //!   - The body does not start with a backslash. While its lines start with
-//!     one, the bash grammar reads them as code (see
-//!     [`Heredoc::literal`](posix_literals::Heredoc::literal)).
+//!     one, the bash grammar reads them as code (see `Heredoc::literal` in
+//!     `posix_literals`).
 //!   - The body ends at a line that is the delimiter and nothing else. The
 //!     grammar ends it at a line that starts with the delimiter, after leading
-//!     blanks, and reads the rest as code (see
-//!     [`Heredoc::body_end`](posix_literals::Heredoc::body_end)).
+//!     blanks, and reads the rest as code (see `Heredoc::body_end` in
+//!     `posix_literals`).
 //! - In cmd, a string quoted on one line.
 //!
 //! One walk over the text finds these literals. It keeps track of double
@@ -62,69 +62,88 @@ use cmd_literals::cmd;
 use pipelines::{Openers, Pipelines};
 use posix_literals::{code_lines, posix};
 
-/// The most here-documents a POSIX script may start on one line before it is
-/// not read: the bash grammar holds each until the line ends and takes time
-/// that grows with the square of how many are waiting (a second, at the
-/// length limit), and no real script starts this many on a line. Here-
-/// documents on lines of their own that follow a command (`cat <<A` and a
-/// line break, repeated) cost no more than the text does, and here-strings
-/// (`<<<`) are not here-documents.
+/// The most here-documents one POSIX line may start before it is not read.
+///
+/// The bash grammar holds each until the line ends. Its time grows with the
+/// square of how many wait: a second, at the length limit. No real script
+/// starts this many on a line.
+///
+/// Here-documents on lines of their own after a command (`cat <<A` and a line
+/// break, repeated) cost no more than their text. Here-strings (`<<<`) are not
+/// here-documents.
 const MAX_HEREDOCS: usize = 256;
 
-/// The most `&`, and the most `|`, a cmd line may hold before it is not
-/// read: cmd's grammar nests a chain one level for each, so a line past
-/// the depth the walk goes is unreadable whatever else it holds, and its
-/// grammar takes time that grows with the square of the chain to find that
-/// out (seconds, at the length limit).
+/// The most `&`, and the most `|`, a cmd line may hold before it is not read.
+///
+/// cmd's grammar nests a chain one level for each. Past the depth the walk
+/// goes, the line is unreadable whatever else it holds. The grammar's time to
+/// find that out grows with the square of the chain: seconds, at the length
+/// limit.
 const MAX_CMD_SEPARATORS: usize = MAX_TREE_DEPTH;
 
-/// The most pipes (`|`, not `||`) one POSIX pipeline may hold outside
-/// quotes before the line is not read: the bash grammar takes time and
-/// memory that grow with the square of the stages of a pipeline that ends in
-/// an error (`a|` repeated to the length limit takes 20 to 30 seconds in a
-/// release build, and `\||`, which is the same pipeline, 4 GB), and no real
-/// pipeline has this many stages. A pipeline ends at `;`, `&`, `&&`, `||` and
-/// a line break that does not follow a `|`, each as an operator (the `;` and
-/// `&` of `\;` and `\&` end nothing, and the `|` after a `\|` is a pipe, not
-/// the second of a `||`; the `&` after a `\|`, `\<` or `\>` is no redirect, and a
-/// line break after an even run of backslashes is a line break, not a joined
-/// line), so a line
-/// may hold many short ones (a script of 450 `grep x f | wc -l`); a list in
-/// brackets (`( … )`, `$( … )`, `{ … }`) is part of the pipeline around it,
-/// whose pipes it adds to. A `|` in a double-quoted string or a comment is
-/// text (a table in a pull request's body) and is not counted.
+/// The most pipes (`|`, not `||`) one POSIX pipeline may hold outside quotes
+/// before the line is not read.
+///
+/// For a pipeline that ends in an error, the bash grammar's time and memory
+/// grow with the square of its stages. `a|` repeated to the length limit takes
+/// 20 to 30 seconds in a release build. `\||`, which is the same pipeline,
+/// takes 4 GB. No real pipeline has this many stages.
+///
+/// A pipeline ends at `;`, `&`, `&&`, `||`, and a line break that does not
+/// follow a `|`, each as an operator. Escapes change some of these:
+///
+/// - the `;` and `&` of `\;` and `\&` end nothing;
+/// - the `|` after a `\|` is a pipe, not the second of a `||`;
+/// - the `&` after a `\|`, `\<` or `\>` is no redirect;
+/// - a line break after an even run of backslashes is a line break, not a
+///   joined line.
+///
+/// So a line may hold many short pipelines, such as a script of 450
+/// `grep x f | wc -l`. A list in brackets (`( … )`, `$( … )`, `{ … }`) is part
+/// of the pipeline around it, and adds its pipes to it. A `|` in a
+/// double-quoted string or a comment is text, and is not counted. A table in a
+/// pull request's body is an example.
 const MAX_PIPES: usize = MAX_TREE_DEPTH;
 
-/// The most pipes a POSIX line may hold in all, its scripts (`bash -c '…'`)
-/// included, whatever pipelines they make. They are counted as [`MAX_PIPES`]
-/// counts them, but for a `|` a backslash escapes (a word to the grammar) and
-/// the body of a here-document past the lines the grammar reads as code (text
-/// to it, which a table or a log written through `cat <<'EOF'` is full of).
-/// Each stage is a command the line has to judge, and the grammar takes about
-/// twice as long over a stage as over a command that ends in `;`, so a line
-/// of pipelines each under [`MAX_PIPES`] still took just over a quarter of a
-/// second at the length limit (`echo ` and `a|` three hundred times and `a;`,
-/// repeated: 0.29 s; `a|` twenty times and `a&`, repeated: 0.27 s). With this
-/// many, such a line takes under a fifth of a second; no real line has so
-/// many (the most of the everyday ones is five, and a script of 450
-/// `grep x f | wc -l` has 450).
+/// The most pipes one POSIX line may hold in all, its scripts (`bash -c '…'`)
+/// included.
+///
+/// They are counted as for [`MAX_PIPES`], with two exceptions. A `|` a
+/// backslash escapes is not counted: it is a word to the grammar. Nor is a pipe
+/// in a here-document body past the lines the grammar reads as code: that is
+/// text to it. A table or a log written through `cat <<'EOF'` is full of those.
+///
+/// Each stage is a command the line must judge. The grammar takes about twice
+/// as long over a stage as over a command that ends in `;`. So a line of
+/// pipelines, each under [`MAX_PIPES`], still took just over a quarter of a
+/// second at the length limit:
+///
+/// - `echo ` and `a|` three hundred times and `a;`, repeated: 0.29 s;
+/// - `a|` twenty times and `a&`, repeated: 0.27 s.
+///
+/// With this limit, such a line takes under a fifth of a second. No real line
+/// has so many: the most among the everyday lines is five. A script of 450
+/// `grep x f | wc -l` has 450.
 const MAX_LINE_PIPES: usize = 4096;
 
-/// Whether the grammar of `shell` would take too long over `text`, and why,
-/// found by counting bytes without parsing, outside the literals the module
-/// comment names:
+/// Why the grammar of `shell` would take too long over `text`, or `None` if it
+/// would not.
 ///
-/// - more brackets opened, with none closed in between, than a parse tree
-///   is walked deep: the line is unreadable whatever the grammar makes of
-///   it, and the grammars take seconds to find that out at the length limit
-///   (see [`Openers`]);
-/// - in cmd, more `&`, or more `|`, than [`MAX_CMD_SEPARATORS`] (`&&` and
-///   `||` count once);
-/// - in a POSIX shell, more here-documents started on one line (a `\` before
-///   the line break continues it) than [`MAX_HEREDOCS`], and more pipes in
-///   one pipeline, outside double quotes, than [`MAX_PIPES`], or more in
-///   all than [`MAX_LINE_PIPES`]: `piped` is how many the line's scripts
-///   read before this one held, and has this one's added.
+/// The bytes are counted without a parse, outside the literals the module
+/// comment names. A line is refused for any of these:
+///
+/// - More brackets open at once than a parse tree is walked deep (see
+///   [`Openers`]). The line is unreadable whatever the grammar makes of it. The
+///   grammars take seconds to find that out at the length limit.
+/// - In cmd, more `&`, or more `|`, than [`MAX_CMD_SEPARATORS`]. `&&` and `||`
+///   count once.
+/// - In a POSIX shell, more here-documents started on one line than
+///   [`MAX_HEREDOCS`]. A `\` before the line break continues the line.
+/// - In a POSIX shell, more pipes in one pipeline, outside double quotes, than
+///   [`MAX_PIPES`], or more in all than [`MAX_LINE_PIPES`].
+///
+/// `piped` is how many pipes the line's earlier scripts held. This text's pipes
+/// are added to it.
 pub(crate) fn over_pre_parse_limit(
     text: &str,
     shell: Shell,
@@ -140,7 +159,7 @@ pub(crate) fn over_pre_parse_limit(
     found
 }
 
-/// [`over_pre_parse_limit`] with the pipes of `pipelines` counted into it.
+/// [`over_pre_parse_limit`], with the pipes counted into `pipelines`.
 fn count(text: &str, shell: Shell, pipelines: &mut Pipelines) -> Option<&'static str> {
     let counted = match shell {
         Shell::Posix => posix(text.as_bytes()),
@@ -205,9 +224,8 @@ fn count(text: &str, shell: Shell, pipelines: &mut Pipelines) -> Option<&'static
 
 /// A text as the counts read it.
 struct Counted {
-    /// The bytes counted: the text, with each literal skipped left as one
-    /// `x` (so the words beside it stay apart), and each here-document body
-    /// skipped left out.
+    /// The bytes counted. Each literal skipped is left as one `x`, so the words
+    /// beside it stay apart. Each here-document body skipped is left out.
     bytes: Vec<u8>,
     /// What each byte is.
     kinds: Vec<Kind>,
@@ -217,10 +235,12 @@ struct Counted {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Code,
-    /// In the body of a here-document that is counted as code (see
-    /// [`Heredoc::literal`]) past the lines the grammar reads as code, which
-    /// it reads as the body: counted as code for a pipeline, but its pipes
-    /// are no work for the grammar, so they are not counted for the line.
+    /// In a here-document body counted as code, past the lines the grammar
+    /// reads as code.
+    ///
+    /// The grammar reads those lines as the body. They count as code for a
+    /// pipeline (see `Heredoc::literal` in `posix_literals`). But their pipes
+    /// are no work for the grammar, so the line's count leaves them out.
     Body,
     /// In a double-quoted string, where a `|` is text.
     Text,
@@ -258,22 +278,22 @@ impl Counted {
         matches!(self.kinds.get(at), Some(Kind::Code | Kind::Body))
     }
 
-    /// Whether the byte at `at` is the text of a here-document body counted
-    /// as code (see [`Kind::Body`]).
+    /// Whether the byte at `at` is in a here-document body counted as code (see
+    /// [`Kind::Body`]).
     fn body(&self, at: usize) -> bool {
         self.kinds.get(at) == Some(&Kind::Body)
     }
 
-    /// The body of a here-document counted as code, as the grammar reads it:
-    /// the lines it reads as code are code, and the rest is [`Kind::Body`].
+    /// Add the body of a here-document counted as code, as the grammar reads
+    /// it. The lines it reads as code are code, and the rest is [`Kind::Body`].
     fn heredoc_body(&mut self, body: &[u8]) {
         let code = code_lines(body);
         self.extend(&body[..code], Kind::Code);
         self.extend(&body[code..], Kind::Body);
     }
 
-    /// Everything from `at` on counted, and the walk over: what comes next
-    /// cannot be followed for sure.
+    /// Count everything from `at` on, and end the walk. What comes next cannot
+    /// be followed for sure.
     fn rest(mut self, bytes: &[u8], at: usize) -> Self {
         self.extend(bytes.get(at..).unwrap_or_default(), Kind::Code);
         self

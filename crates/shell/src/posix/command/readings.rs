@@ -17,8 +17,8 @@ use crate::unit::{self, Arg, Unit};
 use crate::Shell;
 
 impl Walker<'_> {
-    /// Add the unit `parts` make, with the readings of it that zsh and the
-    /// brace lists give.
+    /// Add the unit that `parts` make, with its readings by zsh and by the
+    /// brace lists.
     pub(super) fn add_command(&mut self, parts: CommandParts) {
         let CommandParts {
             program,
@@ -95,12 +95,16 @@ impl Walker<'_> {
         }
     }
 
-    /// Add `unit`, and, when zsh reads some of its words another way with
-    /// `extendedglob` on (`readings`), the unit with those words as a second
-    /// reading, and a third when a word reads as two patterns: a line run by
-    /// bash, where `setopt` fails, reads them as written, so each is judged. A `cd` is not read twice, since the
-    /// second would start where the first went: its words are only known
-    /// when it runs.
+    /// Add `unit`, and the readings of it that zsh's `extendedglob` makes.
+    ///
+    /// With the option on, zsh may read some words another way (`readings`).
+    /// The unit with those words is a second reading. A word that reads as two
+    /// patterns makes a third. bash, where `setopt` fails, reads the words as
+    /// written, so each reading is judged. `spelled` is the reading with the
+    /// words of the brace lists, if there is one.
+    ///
+    /// A `cd` is not read twice. The second reading would start where the first
+    /// went, so its words are only known when it runs.
     fn add_readings(&mut self, mut unit: Unit, readings: Vec<ZshReading>, spelled: Option<Unit>) {
         let moves = std::iter::once(&unit.program)
             .chain(&unit.args)
@@ -141,8 +145,10 @@ impl Walker<'_> {
         self.add_spelled(spelled);
     }
 
-    /// Add `unit`, a command as the line writes it: not a reading of the
-    /// words a brace list makes, whatever it is added inside.
+    /// Add `unit`, a command as the line writes it.
+    ///
+    /// It is not a reading of the words a brace list makes, whatever it is
+    /// added inside.
     fn add_written(&mut self, unit: Unit) {
         self.with_spelled(false, |walker| {
             launch::add(walker.split, unit, walker.depth);
@@ -150,8 +156,10 @@ impl Walker<'_> {
     }
 
     /// Add `unit`, a command read with the values of its variables (see
-    /// [`Split::valued_units`]): read as a reading with the words of its brace
-    /// lists is, and what it would change twice is left out.
+    /// [`Split::valued_units`](crate::unit::Split::valued_units)).
+    ///
+    /// It is read as a brace-list reading is: what it would change twice is
+    /// left out.
     fn add_valued(&mut self, unit: Unit) {
         let valued = std::mem::replace(&mut self.split.readings.valued, true);
         self.with_spelled(true, |walker| {
@@ -160,9 +168,11 @@ impl Walker<'_> {
         self.split.readings.valued = valued;
     }
 
-    /// Add `unit`, a command read with the words its brace lists make, if
-    /// there is one: a program that changes how the shell reads the rest of
-    /// the line is not read so (see [`launch::keeps_its_words`]).
+    /// Add `unit`, the command read with the words its brace lists make, if
+    /// there is one.
+    ///
+    /// A program that changes how the shell reads the rest of the line is not
+    /// read so (see `keeps_its_words` in `launch/read/commands.rs`).
     fn add_spelled(&mut self, unit: Option<Unit>) {
         let Some(unit) = unit else {
             return;
@@ -172,11 +182,13 @@ impl Walker<'_> {
         });
     }
 
-    /// What the word at `node` reads as when zsh reads it with
-    /// `extendedglob` on and that differs from the word as written (see
-    /// [`extended_glob::reading`]): a plain pattern, two that take its names
-    /// between them, or a place only known when it runs. `None` while the
-    /// option is off, and for a word with nothing the option changes.
+    /// What zsh reads the word at `node` as with `extendedglob` on, when that
+    /// differs from the word as written.
+    ///
+    /// The answer is a plain pattern, two patterns that share its names, or a
+    /// place only known when it runs (see [`extended_glob::reading`]). It is
+    /// `None` while the option is off, and for a word the option does not
+    /// change.
     pub(in crate::posix) fn zsh_reading(&self, node: Node<'_>) -> Option<Vec<Arg>> {
         if !self.split.extended_glob() {
             return None;

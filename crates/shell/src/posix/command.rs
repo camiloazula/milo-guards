@@ -29,9 +29,8 @@ use crate::shell_startup::{self, Startup};
 use crate::unit::{self, Arg, Stage, Unit};
 use crate::Shell;
 
-/// How many words of a command, from its program on, a prefix assignment
-/// looks at to tell whether it is in front of a call to a function the line
-/// defines.
+/// How many words of a command a prefix assignment looks at, from the program
+/// on. They tell whether the command calls a function the line defines.
 const PREFIXED_WORDS: usize = 32;
 
 /// The program of a command as the walk reads it.
@@ -44,7 +43,7 @@ struct Called<'t> {
     range: Range<usize>,
 }
 
-/// What a command is made of once its words are read.
+/// What a command is made of, once its words are read.
 struct CommandParts {
     program: Arg,
     /// The word of the program, when the line is read for its ranges.
@@ -67,7 +66,7 @@ mod readings;
 use parts::{argument_nodes, variable_assignments};
 
 impl Walker<'_> {
-    /// Read the command at `node` into the units it runs and add them.
+    /// Read the command at `node` into the units it runs, and add them.
     pub(super) fn command(&mut self, node: Node<'_>, stage: Option<Stage>) {
         let Some(name) = node.child_by_field_name("name") else {
             return;
@@ -134,10 +133,12 @@ impl Walker<'_> {
         }
     }
 
-    /// A command and what it holds. What its substitutions run is handed to
-    /// it, and a redirect in front of it (`< f cat`) feeds it. The shell
-    /// expands its words and redirects before it runs: when it moves the line
-    /// (`cd "$(cat ../x)"`), what they run starts where it does.
+    /// Read a command node, and walk what it holds.
+    ///
+    /// What its substitutions run is handed to the command. A redirect in front
+    /// of it (`< f cat`) feeds it. The shell expands words and redirects before
+    /// the command runs. So when the command moves the line
+    /// (`cd "$(cat ../x)"`), what they run starts where the command starts.
     pub(super) fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A redirect before the name (`< f export X=y`) may fail, and then
         // the shell does not run the command (see [`Self::redirects_may_fail`]).
@@ -147,7 +148,8 @@ impl Walker<'_> {
         });
     }
 
-    /// [`Self::command_node`]'s reading of the command.
+    /// The body of [`Self::command_node`]: add the units, walk the children,
+    /// and note the redirects.
     fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let first = self.split.output.units.len();
         let repeats = self.split.zsh_repeat.repeats_open();
@@ -198,8 +200,10 @@ impl Walker<'_> {
     }
 
     /// Begin reading the command at `node`, for the ranges of the line's
-    /// findings: a command with redirects is its statement, the redirects
-    /// and the words after them included. Kept out of the frame of
+    /// findings.
+    ///
+    /// A command with redirects is its whole statement, the redirects and the
+    /// words after them included. This is kept out of the frame of
     /// [`Self::command_node`], which the walk recurses through.
     #[inline(never)]
     pub(super) fn enter_command(&mut self, node: Node<'_>) {
@@ -213,7 +217,7 @@ impl Walker<'_> {
         }
     }
 
-    /// `name=value`: what runs in the value is what the variable holds.
+    /// Read `name=value`: what runs in the value is what the variable holds.
     pub(super) fn assigned(&mut self, node: Node<'_>, level: usize) {
         let first = self.split.output.units.len();
         self.children(node, None, level);
@@ -230,8 +234,9 @@ impl Walker<'_> {
         }
     }
 
-    /// `export -p` and `declare -x` print the environment: they are programs
-    /// the line runs like any other.
+    /// Read an `export` or `declare` statement as a program the line runs.
+    ///
+    /// `export -p` and `declare -x` print the environment, as any program may.
     pub(super) fn declaration(&mut self, node: Node<'_>, stage: Option<Stage>) {
         let Some(keyword) = node.child(0).filter(|keyword| !keyword.is_named()) else {
             return;
@@ -251,7 +256,7 @@ impl Walker<'_> {
             .push(Unit::new(Shell::Posix, program, args, stage));
     }
 
-    /// `$(<file)` prints the file, as `cat file` does.
+    /// Read `$(<file)` as `cat file`: both print the file.
     #[inline(never)]
     pub(super) fn substituted(&mut self, node: Node<'_>) {
         if node.kind() != node_kinds::COMMAND_SUBSTITUTION {
@@ -277,10 +282,12 @@ impl Walker<'_> {
     }
 
     /// Whether `substitution`, a process substitution, runs a program that
-    /// downloads (`<(curl -s https://x)`, also as a stage of a pipeline or
-    /// in a list: `<(curl -s https://x | gunzip)`). Only its own commands
-    /// are read, a few levels down, so each node is read a bounded number of
-    /// times however the line nests.
+    /// downloads.
+    ///
+    /// Examples: `<(curl -s https://x)`, and the same as a stage of a pipeline
+    /// or in a list: `<(curl -s https://x | gunzip)`. Only its own commands are
+    /// read, a few levels down. So each node is read a bounded number of times,
+    /// however the line nests.
     pub(super) fn downloads(&self, substitution: Node<'_>) -> bool {
         let mut pending = vec![(substitution, 0)];
         while let Some((node, level)) = pending.pop() {

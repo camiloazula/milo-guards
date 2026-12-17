@@ -39,9 +39,11 @@ pub(super) fn variable_assignments(command: Node<'_>) -> Vec<Node<'_>> {
         .collect()
 }
 
-/// Whether `program` with `args` sets `GLOBIGNORE` by a command whose value
-/// the line does not show or reads as an assignment: `read GLOBIGNORE`,
-/// `printf -v GLOBIGNORE`, `printf -vGLOBIGNORE`, `let GLOBIGNORE=1`.
+/// Whether `program` with `args` sets `GLOBIGNORE` through a command, not
+/// through an assignment the walk reads.
+///
+/// Examples: `read GLOBIGNORE`, `printf -v GLOBIGNORE`, `printf -vGLOBIGNORE`,
+/// `let GLOBIGNORE=1`.
 fn sets_globignore(program: &Arg, args: &[Arg]) -> bool {
     let names = |at: usize| args.get(at).and_then(Arg::known) == Some(dotglob::GLOBIGNORE);
     match program.known() {
@@ -62,9 +64,10 @@ fn sets_globignore(program: &Arg, args: &[Arg]) -> bool {
 }
 
 impl Walker<'_> {
-    /// The program of the command at `node` and where its name is, when
-    /// `name` is its first word. `nodes` are its arguments, from which the
-    /// words the grammar cut at a `$` are taken off.
+    /// The program of the command at `node`, and where its name is.
+    ///
+    /// `name` is the command's first word. `nodes` are its arguments. The words
+    /// the grammar cut at a `$` are taken off them.
     pub(super) fn called_program<'t>(
         &mut self,
         node: Node<'_>,
@@ -110,8 +113,10 @@ impl Walker<'_> {
         }
     }
 
-    /// Take off `nodes` the words after a word the grammar cut that are
-    /// assignments too, which are not read as such: the line is unknown.
+    /// Take off `nodes` the assignments that follow a word the grammar cut.
+    ///
+    /// The walk does not read them as assignments, so it notes the line as
+    /// unknown.
     fn skip_assignments_after_cut(&mut self, nodes: &mut Vec<Node<'_>>) {
         let mut skipped = 0;
         while let Some(first) = nodes.get(skipped).copied().filter(|first| {
@@ -129,8 +134,8 @@ impl Walker<'_> {
         nodes.drain(..skipped);
     }
 
-    /// Take off `nodes` the words that are redirects, not arguments, and
-    /// note the downloads among what is left.
+    /// Take off `nodes` the words that are redirects, not arguments. Note the
+    /// downloads among the words left.
     pub(super) fn drop_redirect_words(&mut self, node: Node<'_>, nodes: &mut Vec<Node<'_>>) {
         // The grammar reads the `0` of `cmd 0< f` as an argument and the `<`
         // as a redirect of its own: the `0` is the redirect's descriptor.
@@ -153,10 +158,11 @@ impl Walker<'_> {
         }
     }
 
-    /// Whether the command named `name` with `nodes` for arguments is the
-    /// end of a group, which runs nothing: the `}` that closes a group a
-    /// `coproc` opened, or the `done` that closes the list of a `repeat N
-    /// do`.
+    /// Whether the command named `name`, with `nodes` for arguments, ends a
+    /// group and runs nothing.
+    ///
+    /// There are two such ends. One is the `}` that closes a group a `coproc`
+    /// opened. The other is the `done` that closes the list of a `repeat N do`.
     pub(super) fn ends_group(&mut self, name: Node<'_>, nodes: &[Node<'_>]) -> bool {
         if self.split.zsh_repeat.open_groups > 0
             && nodes.is_empty()
@@ -175,9 +181,10 @@ impl Walker<'_> {
         false
     }
 
-    /// Add the arguments the grammar leaves out of the tree before a
-    /// here-document to `args`, and return the text the here-document or
-    /// here-string of the command at `node` feeds.
+    /// The text a here-document or here-string feeds the command at `node`.
+    ///
+    /// It also adds to `args` the `-` words the grammar leaves out of the tree
+    /// before a here-document.
     pub(super) fn heredoc_input(&self, node: Node<'_>, args: &mut Vec<Arg>) -> Option<Arg> {
         // The grammar leaves a `-` that is the last word before a
         // here-document out of the tree (`cat a - <<EOF` has the argument
@@ -216,9 +223,11 @@ impl Walker<'_> {
         }
     }
 
-    /// The files `BASH_ENV=f bash -c '…'` and the like make the shell the
-    /// command starts run first. Where the command is a special builtin
-    /// (`outlives`), the assignment stays set, so they are the line's.
+    /// The files a shell started by the command runs first:
+    /// `BASH_ENV=f bash -c '…'` and the like.
+    ///
+    /// When the command is a special builtin (`outlives`), the assignment stays
+    /// set. Then the files are the whole line's, not the command's.
     pub(super) fn startup_files(
         &mut self,
         assignments: &[Node<'_>],
@@ -237,8 +246,8 @@ impl Walker<'_> {
         files
     }
 
-    /// Note what the `assignments` in front of `program`, a command with
-    /// `args`, set for the command.
+    /// Note what the `assignments` in front of `program` set for the command.
+    /// `args` are the command's arguments.
     pub(super) fn enter_assignments(
         &mut self,
         assignments: &[Node<'_>],
@@ -278,8 +287,10 @@ impl Walker<'_> {
         }
     }
 
-    /// In front of a special builtin the assignment outlives the command in
-    /// a POSIX shell, as one more value the variable may hold.
+    /// Add the values of `assignments` that outlive a special builtin in a
+    /// POSIX shell.
+    ///
+    /// Each is one more value the variable may hold for the rest of the line.
     pub(super) fn add_outliving_values(&mut self, assignments: &[Node<'_>]) {
         self.with_failing(1, |walker| {
             for assignment in assignments {

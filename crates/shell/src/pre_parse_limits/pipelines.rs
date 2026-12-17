@@ -6,15 +6,20 @@ use super::{MAX_LINE_PIPES, MAX_PIPES};
 use crate::unit::MAX_TREE_DEPTH;
 use crate::Shell;
 
-/// The brackets a script opens and has not closed, counted byte by byte,
-/// each kind apart, so a closer counts off only the kind it closes: `(` in
-/// every shell; `${` in a POSIX shell, where a `{` elsewhere is a word as
-/// often as a group; `{` and `[` in PowerShell, which open a block, a hash
-/// table, a variable's name (`${…}`), a type or an index. To find a line
-/// of them unreadable, cmd's grammar takes time that grows with the square
-/// of the depth, PowerShell's lexer reads on to the next `}` at each `${`,
-/// and the grammars recover from an error at each, up to a second at the
-/// length limit; the count reads the line once.
+/// The brackets a script opens and has not closed, counted byte by byte.
+///
+/// Each kind is counted apart, so a closer counts off only its own kind:
+///
+/// - `(` in every shell;
+/// - `${` in a POSIX shell, where a `{` elsewhere is a word as often as a
+///   group;
+/// - `{` and `[` in PowerShell, which open a block, a hash table, a variable's
+///   name (`${…}`), a type or an index.
+///
+/// The grammars are slow to find a line of these unreadable. cmd's grammar
+/// takes time that grows with the square of the depth. PowerShell's lexer reads
+/// on to the next `}` at each `${`. The grammars recover from an error at each
+/// one, up to a second at the length limit. The count reads the line once.
 #[derive(Default)]
 pub(super) struct Openers {
     parens: usize,
@@ -23,8 +28,8 @@ pub(super) struct Openers {
 }
 
 impl Openers {
-    /// Count the byte at `at`; whether more are open now than a parse tree
-    /// is walked deep.
+    /// Count the byte at `at`. Whether more brackets are now open than a parse
+    /// tree is walked deep.
     pub(super) fn too_deep(&mut self, bytes: &[u8], at: usize, shell: Shell) -> bool {
         let count = match bytes.get(at) {
             Some(b'(' | b')') => &mut self.parens,
@@ -53,18 +58,19 @@ impl Openers {
 pub(super) struct Pipelines {
     /// The pipes of the pipeline the count is in.
     pub(super) piped: usize,
-    /// The pipes of the line so far, in this script and in the scripts read
-    /// before it.
+    /// The pipes of the line so far, in this script and the scripts read before
+    /// it.
     pub(super) total: usize,
-    /// The pipes of the pipeline a separator just ended: a `|` right after
-    /// it is an error the grammar reads as going on with that pipeline.
+    /// The pipes of the pipeline a separator just ended. A `|` right after the
+    /// separator is an error, which the grammar reads as going on with that
+    /// pipeline.
     pub(super) held: Option<usize>,
-    /// The brackets and compound commands open, innermost last, each with
-    /// the pipes counted when it opened: a list in it ends a pipeline only
-    /// back to there.
+    /// The brackets and compound commands open, innermost last. Each has the
+    /// pipes counted when it opened: a list inside it ends a pipeline only back
+    /// to there.
     pub(super) open: Vec<(Group, usize)>,
-    /// Whether a word that starts now is in command position, where a
-    /// reserved word is one.
+    /// Whether a word that starts now is in command position, where a reserved
+    /// word counts as one.
     pub(super) command: bool,
     /// The last byte of code before this one that is not a blank.
     pub(super) last: u8,
@@ -87,8 +93,11 @@ pub(super) enum Group {
 }
 
 impl Pipelines {
-    /// Count the byte of code at `at`; whether the pipeline it is in now
-    /// has too many pipes. A line break is the last byte.
+    /// Count the byte of code at `at`. Whether the pipeline it is in now has
+    /// too many pipes.
+    ///
+    /// A line break is the last byte. `counted` says whether a pipe here counts
+    /// for the whole line too.
     pub(super) fn too_many(&mut self, bytes: &[u8], at: usize, counted: bool) -> bool {
         let byte = bytes.get(at).copied().unwrap_or(b'\n');
         // A byte a backslash escapes is part of a word whatever it is: a `;`
@@ -211,8 +220,8 @@ impl Pipelines {
         self.open.push((group, self.piped));
     }
 
-    /// Close `group` if it is the innermost open; a word or bracket that
-    /// closes another is an error, and closes nothing.
+    /// Close `group` if it is the innermost one open. A word or bracket that
+    /// closes another kind is an error, and closes nothing.
     fn closed(&mut self, group: Group) {
         if self.open.last().map(|(open, _)| *open) == Some(group) {
             self.open.pop();
