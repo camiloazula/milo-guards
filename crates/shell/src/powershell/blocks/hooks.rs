@@ -8,10 +8,12 @@ use crate::powershell::node_kinds;
 use crate::unit::Split;
 use crate::{unit, Rule};
 
-/// The method a call names, in lower case, when the name is written out: a
-/// plain name, or a string with nothing in it that is only known when it runs
-/// (a quoted name, or one with a backtick escape in double quotes). `None`
-/// for a variable, an expression, a block or an expandable string with a `$`
+/// The method a call names, in lower case, when the name is written out.
+///
+/// A name is written out when it is a plain name, or a string with nothing
+/// in it that is only known when it runs. Such a string is a quoted name,
+/// or one with a backtick escape in double quotes. The answer is `None` for
+/// a variable, an expression, a block, or an expandable string with a `$`
 /// part in it.
 pub(crate) fn called(member: Node<'_>, source: &str) -> Option<String> {
     let name = member.named_child(0)?;

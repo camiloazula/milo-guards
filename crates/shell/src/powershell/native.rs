@@ -6,12 +6,20 @@ use crate::unit::Arg;
 
 /// The words a native program named by `key` (see [`crate::unit::key`])
 /// reads from `text`, which follows the arguments `before` on its command
-/// line. A program splits its own command line: most by the rules of the C
-/// runtime (white space between words, double quotes around one, `""` in
-/// quotes and `\"` a quote, backslashes before a quote halved); `cmd` runs
-/// the text as it is, so its words keep their quotes and joining them gives
-/// the command back, once cmd's own rule for the quotes around the command
-/// after `/c` is applied (see [`cmd_quotes`]). `%NAME%` is left as written.
+/// line.
+///
+/// A program splits its own command line. Most split it by the rules of the
+/// C runtime:
+///
+/// - white space goes between words;
+/// - double quotes go around one;
+/// - `""` in quotes and `\"` are a quote;
+/// - backslashes before a quote are halved.
+///
+/// The program `cmd` runs the text as it is. So its words keep their
+/// quotes, and joining them gives the command back. Before that, cmd's own
+/// rule for the quotes around the command after `/c` is applied (see
+/// [`cmd_quotes`]). The text `%NAME%` is left as written.
 pub(crate) fn words(key: &str, before: &[Arg], text: &str) -> Vec<String> {
     if key == "cmd" {
         cmd(before, text)
@@ -91,11 +99,18 @@ fn cmd(before: &[Arg], text: &str) -> Vec<String> {
     words
 }
 
-/// The command after cmd's `/c`, `/k` or `/r` as cmd runs it. When it starts
-/// with a quote, cmd keeps the quotes only when no `/s` came before, there
-/// are just two of them, none of `&<>()@^|` and some white space is between
-/// them, and what is between them is an executable file; otherwise it drops
-/// the first and the last quote. Whether a file exists is not known here, so
+/// The command after cmd's `/c`, `/k` or `/r` as cmd runs it.
+///
+/// When it starts with a quote, cmd keeps the quotes only when all of these
+/// hold:
+///
+/// - no `/s` came before;
+/// - there are just two of them;
+/// - none of `&<>()@^|` and some white space is between them;
+/// - what is between them is an executable file.
+///
+/// Otherwise it drops the first and the last quote. Whether a file exists
+/// is not known here, so
 /// when everything else holds, both readings are given, joined by `&`, and
 /// each is judged.
 fn cmd_quotes(rest: &str, strip: bool) -> String {

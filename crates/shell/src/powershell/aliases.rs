@@ -81,10 +81,11 @@ impl Setting {
     }
 }
 
-/// The aliases and functions a line sets, read from the whole line before
-/// its commands are judged (see [`super::Walker::define`]), so a command
-/// written before the name is set (in a function body, a loop, a trap) is
-/// judged by it too.
+/// The aliases and functions a line sets.
+///
+/// They are read from the whole line before its commands are judged (see
+/// [`super::Walker::define`]). So a command written before the name is set
+/// is judged by it too: in a function body, a loop or a trap.
 #[derive(Debug, Default)]
 pub(crate) struct Aliases {
     /// Each name (in lower case: PowerShell's names ignore case) with what it
@@ -132,11 +133,13 @@ impl Aliases {
         Set::Noted
     }
 
-    /// What a command named `name` may run, past the name itself: every
-    /// target the line sets the name to, and, when a target is a name the
-    /// line sets too, what that one may run (PowerShell looks an alias up
-    /// again when it runs), each name read once. Worked out once for each
-    /// name, until the line sets one more.
+    /// What a command named `name` may run, past the name itself.
+    ///
+    /// That is every target the line sets the name to. When a target is a
+    /// name the line sets too, it is also what that one may run, as
+    /// PowerShell looks an alias up again when it runs. Each name is read
+    /// once. The answer is worked out once for each name, until the line
+    /// sets one more.
     pub(super) fn resolve(&mut self, name: &str) -> Rc<Resolved> {
         let name = name.to_ascii_lowercase();
         if let Some(resolved) = self.resolved.get(&name) {

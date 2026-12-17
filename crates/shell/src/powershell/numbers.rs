@@ -179,10 +179,11 @@ fn opens(byte: u8) -> bool {
         )
 }
 
-/// Where the number that starts at `at` ends, as PowerShell reads one: hex
-/// digits after `0x`, or digits with a fraction and an exponent, then a type
-/// letter and a multiplier. `at` when the word goes on past it (`1MBx`): it
-/// is no number.
+/// Where the number that starts at `at` ends, as PowerShell reads one.
+///
+/// A number is hex digits after `0x`, or digits with a fraction and an
+/// exponent. A type letter and a multiplier may follow. The answer is `at`
+/// when the word goes on past it (`1MBx`), as then it is no number.
 fn number(bytes: &[u8], at: usize) -> usize {
     let digits = |from: usize, hex: bool| {
         bytes.get(from..).map_or(0, |rest| {

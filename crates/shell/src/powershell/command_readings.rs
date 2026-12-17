@@ -213,10 +213,12 @@ impl Walker<'_> {
         scope
     }
 
-    /// Add the `Stop-Process` a method that stops a process stands for
-    /// (`(Get-Process node).Kill()`, `$_.Terminate()`, `% Kill`): it is
-    /// judged as one given the same processes, by its `args`, which of them
-    /// hold a `Get-Process` listing (`listed`) and what the listings are.
+    /// Add the `Stop-Process` a method that stops a process stands for.
+    ///
+    /// Such a method is `(Get-Process node).Kill()`, `$_.Terminate()` or
+    /// `% Kill`. It is judged as a `Stop-Process` given the same processes.
+    /// They are given by its `args`, by which of them hold a `Get-Process`
+    /// listing (`listed`), and by what the listings are.
     fn stop_unit(
         &mut self,
         args: Vec<Arg>,
@@ -236,11 +238,16 @@ impl Walker<'_> {
     }
 
     /// A call of a method that stops a process (see [`blocks::stops_process`])
-    /// on the first of `children`, the object. It is judged as a
-    /// `Stop-Process` of that object: the processes a `Get-Process` listing
-    /// gives, the item of a `ForEach-Object` block, or a process picked by
-    /// an id written out (`[Process]::GetProcessById(1234)`); an object
-    /// the guard cannot trace to one of those is any process.
+    /// on the first of `children`, the object.
+    ///
+    /// It is judged as a `Stop-Process` of that object. The object may be:
+    ///
+    /// - the processes a `Get-Process` listing gives;
+    /// - the item of a `ForEach-Object` block;
+    /// - a process picked by an id written out
+    ///   (`[Process]::GetProcessById(1234)`).
+    ///
+    /// An object the guard cannot trace to one of those is any process.
     pub(super) fn stop_call(&mut self, node: Node<'_>, children: &[Node<'_>]) {
         let Some(object) = children.first() else {
             return;
@@ -268,10 +275,11 @@ impl Walker<'_> {
         }
     }
 
-    /// Add what an element stands for to `args`, and one shape to `shapes` for
-    /// each argument, so the two stay in step: the element's own shape goes
-    /// with the first argument, and any more it stands for (the three of a
-    /// `Where-Object` name filter) are plain.
+    /// Add what an element stands for to `args`, and its shapes to `shapes`.
+    ///
+    /// Each argument gets one shape, so the two stay in step. The element's
+    /// own shape goes with the first argument. Any more arguments it stands
+    /// for are plain, such as the three of a `Where-Object` name filter.
     pub(super) fn push_element(
         &self,
         args: &mut Vec<Arg>,
@@ -373,11 +381,14 @@ impl Walker<'_> {
         (plain && items.iter().all(|item| matches!(item, Arg::Known(_)))).then_some(items)
     }
 
-    /// How a value uses `$_`, the item of a `ForEach-Object` block: not at
-    /// all; as the item or one of the process's own members (`.Id`, `.Name`,
-    /// `.ProcessName`), through any parentheses, `$( )`, `@( )`, cast or
-    /// string that holds nothing else; or as anything else (`$_.Parent`,
-    /// `$_ + 1`, a call), which is not the processes the pipeline hands on.
+    /// How a value uses `$_`, the item of a `ForEach-Object` block.
+    ///
+    /// - Not at all.
+    /// - As the item, or one of the process's own members (`.Id`, `.Name`,
+    ///   `.ProcessName`). Any parentheses, `$( )`, `@( )`, cast or string
+    ///   that holds nothing else may wrap it.
+    /// - As anything else (`$_.Parent`, `$_ + 1`, a call). That is not the
+    ///   processes the pipeline hands on.
     fn item_use(&self, node: Node<'_>) -> ItemUse {
         let mut holds = false;
         unit::for_each_node(node, |inner| {

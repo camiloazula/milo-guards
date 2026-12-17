@@ -143,15 +143,22 @@ struct Sets<'t> {
 #[derive(Debug, Default)]
 pub(crate) struct Defaults {
     entries: Vec<Entry>,
-    /// Whether the line may set defaults the guard does not read: the whole
-    /// table set to a value only known when it runs, a method only known
-    /// when it runs, the variable reached in any other way (`$d =
-    /// $PSDefaultParameterValues`), a variable or item cmdlet that may get,
-    /// set or make it by its name (`Set-Variable PSDefaultParameterValues
-    /// …`, `Get-Variable PSDefaultP*`, `Get-Item Variable:PSDefaultP*`, a
-    /// name only known when it runs), a method given its name as text, or
-    /// more entries than are read. Every cmdlet's paths are then only known
-    /// when it runs.
+    /// Whether the line may set defaults the guard does not read.
+    ///
+    /// It may through:
+    ///
+    /// - the whole table set to a value only known when it runs;
+    /// - a method only known when it runs;
+    /// - the variable reached in any other way
+    ///   (`$d = $PSDefaultParameterValues`);
+    /// - a variable or item cmdlet that may get, set or make it by its name
+    ///   (`Set-Variable PSDefaultParameterValues …`,
+    ///   `Get-Variable PSDefaultP*`, `Get-Item Variable:PSDefaultP*`, a name
+    ///   only known when it runs);
+    /// - a method given its name as text;
+    /// - more entries than are read.
+    ///
+    /// Every cmdlet's paths are then only known when it runs.
     unread: bool,
 }
 
@@ -255,10 +262,12 @@ impl Walker<'_> {
         self.split.powershell.sets_defaults |= unread;
     }
 
-    /// The variable each chain of member accesses and calls starts at, when
-    /// it is the table: worked out from the variable up, once for each node,
-    /// so that a long chain is not walked down again from each of its calls.
-    /// A line that never uses the variable has no chain to walk.
+    /// The variable each chain of member accesses and calls starts at.
+    ///
+    /// Only chains that start at the table are kept. The map is worked out
+    /// from the variable up, once for each node. So a long chain is not
+    /// walked down again from each of its calls. A line that never uses the
+    /// variable has no chain to walk.
     fn chain_starts<'t>(&self, root: Node<'t>, uses: &[Node<'t>]) -> HashMap<usize, Node<'t>> {
         let mut starts: HashMap<usize, Node<'_>> = uses
             .iter()
@@ -449,14 +458,20 @@ impl Walker<'_> {
         found
     }
 
-    /// Whether the command `node` may get, set or make the table by its
-    /// name: `Get-Variable`, `Set-Variable` and `New-Variable` (by name or
-    /// alias, or a name the line makes stand for one) given its name, a
-    /// wildcard that matches it, or a name only known when it runs (and
-    /// `Get-Variable` given no name, which gets every variable), or any
-    /// cmdlet given a path on the `Variable:` drive that may name it (the
-    /// drive itself among them). What a cmdlet that gets only prints, alone
-    /// as a statement of the line, sets nothing.
+    /// Whether the command `node` may get, set or make the table by its name.
+    ///
+    /// It may when it is one of these:
+    ///
+    /// - `Get-Variable`, `Set-Variable` or `New-Variable` given the table's
+    ///   name, a wildcard that matches it, or a name only known when it
+    ///   runs. The cmdlet may be named by name or alias, or by a name the
+    ///   line makes stand for one.
+    /// - `Get-Variable` given no name, which gets every variable.
+    /// - Any cmdlet given a path on the `Variable:` drive that may name it,
+    ///   the drive itself among them.
+    ///
+    /// What a cmdlet that gets only prints, alone as a statement of the
+    /// line, sets nothing.
     fn reaches_table(&mut self, node: Node<'_>) -> bool {
         // A program that is no cmdlet reaches no variable of the session.
         let keys: Vec<String> = self
@@ -579,10 +594,12 @@ impl Walker<'_> {
         }
     }
 
-    /// Give the cmdlet `key` the defaults the session sets for it, after
-    /// its own `args`: a parameter by name (`-Path:` and the value), unless
-    /// the command names that parameter itself, and a value whose parameter
-    /// is only known when it runs as an argument by position. A session
+    /// Give the cmdlet `key` the defaults the session sets for it.
+    ///
+    /// They go after its own `args`. A default for a named parameter is
+    /// given by name (`-Path:` and the value), unless the command names that
+    /// parameter itself. A value whose parameter is only known when it runs
+    /// is given as an argument by position. A session
     /// that may set defaults the guard does not read gives it an argument
     /// only known when it runs. A program that is no cmdlet takes no
     /// defaults. Past [`MOST_GIVEN`] arguments on the line, the line is

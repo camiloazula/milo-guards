@@ -93,13 +93,17 @@ pub(super) const ITEM_SETTERS: [&str; 7] = [
     "add-content",
 ];
 
-/// The members that set a variable by its name or reach the variables of a
-/// scope (`$ExecutionContext.SessionState.PSVariable.Set('sb', $x)`,
-/// `(Get-PSCallStack)[0].GetFrameVariables()`,
-/// `$Host.Runspace.SessionStateProxy.SetVariable('sb', $x)`), or set the
-/// value of what holds one (`(Get-Variable sb).set_Value($x)`, and by
-/// reflection `SetValue`): on a line that names one, no variable is read.
-/// So does a line that sets a member named `Value`.
+/// The members that may set a variable the walk cannot see.
+///
+/// - Members that set a variable by its name or reach the variables of a
+///   scope: `$ExecutionContext.SessionState.PSVariable.Set('sb', $x)`,
+///   `(Get-PSCallStack)[0].GetFrameVariables()` and
+///   `$Host.Runspace.SessionStateProxy.SetVariable('sb', $x)`.
+/// - Members that set the value of what holds one:
+///   `(Get-Variable sb).set_Value($x)`, and by reflection `SetValue`.
+///
+/// On a line that names one, no variable is read. The same holds for a line
+/// that sets a member named `Value`.
 pub(super) const VARIABLE_MEMBERS: [&str; 5] = [
     "psvariable",
     "getframevariables",
@@ -129,8 +133,8 @@ pub(super) const STORE_ALIASES: [&str; 5] = ["ov", "ev", "wv", "iv", "pv"];
 /// list. A deeper one is only known when it runs.
 pub(super) const MAX_DEPTH: usize = 16;
 
-/// How many entries a table written out may have for a splat of it to bind
-/// them (see [`table`]): a splat that binds parameters holds a handful, and
-/// a line that splats a big table many times must not bind each entry each
-/// time.
+/// How many entries a table written out may have for a splat of it to bind.
+///
+/// See [`table`]. A splat that binds parameters holds a handful. A line that
+/// splats a big table many times must not bind each entry each time.
 pub(super) const MAX_SPLATTED: usize = 16;

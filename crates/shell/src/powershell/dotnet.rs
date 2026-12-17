@@ -240,19 +240,27 @@ impl Walker<'_> {
             .collect()
     }
 
-    /// A .NET call that reads a secret or sends what it is given: it is
-    /// judged as the cmdlet that does the same. A read of a file
-    /// (`[IO.File]::ReadAllText('.env')`, a reader or stream opened on it,
-    /// `[IO.StreamReader]::new('.env')`) is a `Get-Content` of it, a read of
-    /// the environment (`[Environment]::GetEnvironmentVariables()`) a
-    /// `Get-ChildItem env:`, an upload (`$wc.UploadFile(url, f)`,
-    /// `$wc.UploadString(url, $b)`, `$client.PostAsync(url, $content)`, a
-    /// `Write` on a network stream) an `Invoke-RestMethod` that posts each
-    /// argument, a file for `UploadFile` and a body for the others, and a
-    /// request (`$wc.DownloadString(url)`, `$client.GetAsync(url)`,
-    /// `[Net.WebRequest]::Create(url)`) an `Invoke-WebRequest` of its
-    /// arguments, whose address can carry a secret. Whether it sends is
-    /// returned: what its object and arguments run is then handed to it.
+    /// A .NET call that reads a secret or sends what it is given.
+    ///
+    /// It is judged as the cmdlet that does the same:
+    ///
+    /// - A read of a file is a `Get-Content` of it. Examples are
+    ///   `[IO.File]::ReadAllText('.env')`, a reader or stream opened on it,
+    ///   and `[IO.StreamReader]::new('.env')`.
+    /// - A read of the environment
+    ///   (`[Environment]::GetEnvironmentVariables()`) is a
+    ///   `Get-ChildItem env:`.
+    /// - An upload is an `Invoke-RestMethod` that posts each argument: a
+    ///   file for `UploadFile` and a body for the others. Examples are
+    ///   `$wc.UploadFile(url, f)`, `$wc.UploadString(url, $b)`,
+    ///   `$client.PostAsync(url, $content)` and a `Write` on a network
+    ///   stream.
+    /// - A request is an `Invoke-WebRequest` of its arguments, whose address
+    ///   can carry a secret. Examples are `$wc.DownloadString(url)`,
+    ///   `$client.GetAsync(url)` and `[Net.WebRequest]::Create(url)`.
+    ///
+    /// Whether it sends is returned. What its object and arguments run is
+    /// then handed to it.
     fn secret_call(&mut self, method: &str, children: &[Node<'_>], stage: Option<Stage>) -> bool {
         let names = children
             .iter()
@@ -340,19 +348,23 @@ impl Walker<'_> {
         sends
     }
 
-    /// A .NET call that unpacks an archive into a folder
-    /// (`[IO.Compression.ZipFile]::ExtractToDirectory('x.zip', $HOME)`,
-    /// `[Formats.Tar.TarFile]::ExtractToDirectory(…)`,
-    /// `$zip.ExtractToDirectory(dir)`) is judged as `Expand-Archive` into that
-    /// folder, and one that unpacks an entry into a file
-    /// (`$entry.ExtractToFile(path)`,
-    /// `[IO.Compression.ZipFileExtensions]::ExtractToFile($e, path)`) as
-    /// `Out-File` of that file: the second argument of a static call (`::`),
-    /// which takes the archive or the entry first, and the first of one
-    /// called on it (`.`). The operator, not the object, tells them apart, as
-    /// a type may be held in a variable (`$t::ExtractToDirectory(…)`) or in
-    /// parentheses; when it cannot be read, both of the first two arguments
-    /// are judged.
+    /// Judge a .NET call that unpacks an archive.
+    ///
+    /// - One that unpacks into a folder is judged as `Expand-Archive` into
+    ///   that folder. Examples are
+    ///   `[IO.Compression.ZipFile]::ExtractToDirectory('x.zip', $HOME)`,
+    ///   `[Formats.Tar.TarFile]::ExtractToDirectory(…)` and
+    ///   `$zip.ExtractToDirectory(dir)`.
+    /// - One that unpacks an entry into a file is judged as `Out-File` of
+    ///   that file. Examples are `$entry.ExtractToFile(path)` and
+    ///   `[IO.Compression.ZipFileExtensions]::ExtractToFile($e, path)`.
+    ///
+    /// The target is the second argument of a static call (`::`), which
+    /// takes the archive or the entry first. It is the first argument of a
+    /// call on the object (`.`). The operator, not the object, tells them
+    /// apart. That is because a type may be held in a variable
+    /// (`$t::ExtractToDirectory(…)`) or in parentheses. When the operator
+    /// cannot be read, both of the first two arguments are judged.
     fn unpack_call(
         &mut self,
         node: Node<'_>,
@@ -395,17 +407,20 @@ impl Walker<'_> {
         }
     }
 
-    /// A .NET call that writes an archive is judged as `Compress-Archive`
-    /// to it: `CreateFromDirectory`
-    /// (`[IO.Compression.ZipFile]::CreateFromDirectory('src', 'x.zip')`,
-    /// `[Formats.Tar.TarFile]::CreateFromDirectory(…)`) reads the folder its
-    /// first argument names and writes its second, and `ZipFile.Open`
-    /// (`[IO.Compression.ZipFile]::Open('x.zip', 'Create')`, on that type or
-    /// one only known when it runs) its first, unless its mode is written
-    /// out as `Read` (`'Read'`, `0`, `[IO.Compression.ZipArchiveMode]::Read`).
-    /// `ZipFile.Open` also reads the archive in every mode, as `Get-Content`
-    /// of it. Whether the call is an `Open` of `ZipFile` written out, judged
-    /// so, is returned: it is then no other open of a file.
+    /// A .NET call that writes an archive is judged as `Compress-Archive`.
+    ///
+    /// - `CreateFromDirectory` reads the folder its first argument names and
+    ///   writes its second. Examples are
+    ///   `[IO.Compression.ZipFile]::CreateFromDirectory('src', 'x.zip')` and
+    ///   `[Formats.Tar.TarFile]::CreateFromDirectory(…)`.
+    /// - `ZipFile.Open` writes its first argument, unless its mode is written
+    ///   out as `Read` (`'Read'`, `0`, `[IO.Compression.ZipArchiveMode]::Read`).
+    ///   An example is `[IO.Compression.ZipFile]::Open('x.zip', 'Create')`,
+    ///   on that type or one only known when it runs. It also reads the
+    ///   archive in every mode, as `Get-Content` of it.
+    ///
+    /// The answer is whether the call is an `Open` of `ZipFile` written out,
+    /// judged so. Such a call is then no other open of a file.
     fn archive_call(
         &mut self,
         node: Node<'_>,

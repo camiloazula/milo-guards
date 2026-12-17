@@ -69,13 +69,18 @@ impl Walker<'_> {
     }
 
     /// Whether the action of a `Register-*Event` command is not a script
-    /// block written out, which the walk reads where it stands. The action is
-    /// the `-Action` parameter or, by position, the last of the parameters
-    /// the command's names leave to be given by position (the docs' order:
-    /// `Register-EngineEvent` takes its source then its action;
-    /// `Register-ObjectEvent` the object, its event, the source, then the
-    /// action; the others a class or query, the source, then the action). A
-    /// splat (`@p`) may hold any of them.
+    /// block written out, which the walk reads where it stands.
+    ///
+    /// The action is the `-Action` parameter. Or, by position, it is the
+    /// last of the parameters the command's names leave to be given by
+    /// position. The docs give this order:
+    ///
+    /// - `Register-EngineEvent` takes its source, then its action;
+    /// - `Register-ObjectEvent` the object, its event, the source, then the
+    ///   action;
+    /// - the others a class or query, the source, then the action.
+    ///
+    /// A splat (`@p`) may hold any of them.
     pub(super) fn action_unread(&self, node: Node<'_>, key: &str) -> bool {
         let Some(elements) = node.child_by_field_name("command_elements") else {
             return false;

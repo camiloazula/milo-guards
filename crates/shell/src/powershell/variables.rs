@@ -276,11 +276,14 @@ impl<'s> Scan<'s> {
         }
     }
 
-    /// Whether every splat binds only the parameters its table holds: the
-    /// line sets it once, before the splat, to a table it writes out, that
-    /// nothing changes in place, no command is given and no code the
-    /// guard does not read may reach, and none of them stores into a
-    /// variable.
+    /// Whether every splat binds only the parameters its table holds.
+    ///
+    /// That holds when the line sets it once, before the splat, to a table it
+    /// writes out, and:
+    /// - nothing changes the table in place;
+    /// - no command is given it;
+    /// - no code the guard does not read may reach it;
+    /// - none of its parameters stores into a variable.
     fn splats_bind_tables(&self) -> bool {
         let tables: HashMap<&str, &Value> = self
             .candidates
@@ -389,28 +392,35 @@ impl Variables {
         self.used_blocks.contains(&node.id())
     }
 
-    /// Whether `node` (however the grammar wraps it) is a value that cannot
-    /// be a script block known only when it runs: text, a number, a word, a
-    /// block written out, a list or table of them, or a variable the line
-    /// sets to one of them.
+    /// Whether `node` cannot be a script block known only when it runs.
+    ///
+    /// This holds however the grammar wraps it. Such a value is text, a
+    /// number, a word, a block written out, a list or table of them, or a
+    /// variable the line sets to one of them.
     pub(super) fn inert(&self, node: Node<'_>, source: &str) -> bool {
         inert(node, source, Some(self), 0)
     }
 
-    /// Whether a chain of members, items and calls (`$x.$h`, `….psobject
-    /// .Properties[…].Value`) reaches a member of the session by a way the
-    /// guard cannot name: a name only known when it runs, an item, the
-    /// result of a call, or the object's own view of its members (`psobject`
-    /// and the like), above a member that leads to the session
+    /// Whether a chain reaches a member of the session by a way the guard cannot name.
+    ///
+    /// The chain is of members, items and calls (`$x.$h`,
+    /// `….psobject.Properties[…].Value`). These ways cannot be named:
+    /// - a name only known when it runs;
+    /// - an item;
+    /// - the result of a call;
+    /// - the object's own view of its members (`psobject` and the like).
+    ///
+    /// Such a way counts above a member that leads to the session
     /// (`InvokeCommand`, `SessionState`, `SessionStateProxy`), whatever the
-    /// chain starts at, or anywhere above `$ExecutionContext`, `(Get-Variable
-    /// ExecutionContext)` or a variable the line sets to what may reach the
-    /// session. Such a member may be a hook, or a method that runs code.
+    /// chain starts at. It counts anywhere above `$ExecutionContext`,
+    /// `(Get-Variable ExecutionContext)`, or a variable the line sets to what
+    /// may reach the session. Such a member may be a hook, or a method that
+    /// runs code.
     ///
     /// What each link gives, with whether the links above it were obscure,
-    /// is kept for the line: every call in a chain asks it of the chain
-    /// before it, so read again at each, a chain of calls took time that
-    /// grows with its square, up to the depth a tree may have.
+    /// is kept for the line. Every call in a chain asks it of the chain
+    /// before it. Read again at each, a chain of calls took time that grows
+    /// with its square, up to the depth a tree may have.
     pub(super) fn reaches_session(&self, node: Node<'_>, source: &str) -> bool {
         let mut node = blocks::unwrap(node);
         let mut obscure = false;
@@ -560,12 +570,13 @@ fn single(node: Node<'_>, source: &str) -> Option<String> {
     (target.kind() == node_kinds::VARIABLE).then(|| normal(unit::text(&target, source)))
 }
 
-/// A variable the assignment `node` sets for certain: a plain `=` to a
-/// variable alone, a statement of its own at the top of the line (not in a
-/// branch, a loop, a block or a chain, which may not run it), to a block
-/// written out or to an inert value.
-/// `top` holds the assignments that are statements of their own at the top
-/// of the line (see [`top_level`]).
+/// A variable the assignment `node` sets for certain.
+///
+/// The assignment is a plain `=` to a variable alone. It is a statement of
+/// its own at the top of the line, not in a branch, a loop, a block or a
+/// chain, which may not run it. Its value is a block written out or an
+/// inert value. `top` holds the assignments that are statements of their
+/// own at the top of the line (see [`top_level`]).
 fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(String, Value)> {
     if !top.contains(&node.id()) {
         return None;
@@ -602,11 +613,12 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
     ))
 }
 
-/// The parameters a table written out binds when it is splatted (`@{ Path
-/// = 'x'; Value = "y" }`): each key a name, once, and each value text with
-/// nothing in it only known when it runs that does not start with `-`,
-/// and at most [`MAX_SPLATTED`] of them, so the parameters every splat of
-/// it binds stay few. `None` for anything else.
+/// The parameters a table written out binds when it is splatted.
+///
+/// An example is `@{ Path = 'x'; Value = "y" }`. Each key is a name, once.
+/// Each value is text that does not start with `-`, with nothing in it only
+/// known when it runs. There are at most [`MAX_SPLATTED`] of them, so the
+/// parameters every splat of it binds stay few. `None` for anything else.
 fn table(value: Node<'_>, source: &str) -> Option<Vec<(String, String)>> {
     let value = blocks::unwrap(value);
     if value.kind() != node_kinds::HASH_LITERAL_EXPRESSION {
@@ -672,9 +684,10 @@ fn literal_text(node: Node<'_>, source: &str) -> Option<String> {
     (!inner.contains(quotes)).then(|| inner.to_string())
 }
 
-/// The assignments that are statements of their own at the top of the line
-/// under `root`, found from the top down: a node's parent is found by a walk
-/// from the root, which on a deep line would cost its depth for each.
+/// The assignments that are statements of their own at the top of the line under `root`.
+///
+/// They are found from the top down. A node's parent is found by a walk from
+/// the root, which on a deep line would cost its depth for each.
 fn top_level(root: Node<'_>) -> HashSet<usize> {
     let mut top = HashSet::new();
     let mut cursor = root.walk();
@@ -698,11 +711,16 @@ fn top_level(root: Node<'_>) -> HashSet<usize> {
     top
 }
 
-/// Whether a command may set a variable the guard does not see set: one of
-/// [`SETTERS`], one whose name is only known when it runs, one of
-/// [`ITEM_SETTERS`] whose path is not written out or may be piped to it, or
-/// a parameter that stores into a variable it names. `piped` says it is not
-/// the first stage of its pipeline.
+/// Whether a command may set a variable the guard does not see set.
+///
+/// It may when it is:
+/// - one of [`SETTERS`];
+/// - one whose name is only known when it runs;
+/// - one of [`ITEM_SETTERS`] whose path is not written out, or may be piped
+///   to it;
+/// - given a parameter that stores into a variable it names.
+///
+/// `piped` says it is not the first stage of its pipeline.
 fn sets_variables(node: Node<'_>, source: &str, piped: bool) -> bool {
     let Some(name) = command_name(node, source) else {
         // `& { … }` runs the block written out, which the pass reads.

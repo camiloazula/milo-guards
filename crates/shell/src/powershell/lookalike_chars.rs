@@ -1,22 +1,31 @@
-//! The characters PowerShell reads as others: a space that is not an ASCII
-//! one splits words, a typographic quote opens and closes a string, and an
-//! en dash, em dash or horizontal bar at the start of a word is a `-`. The
-//! grammar knows none of them, so a line is written with the ASCII ones
+//! The characters PowerShell reads as others.
+//!
+//! - A space that is not an ASCII one splits words.
+//! - A typographic quote opens and closes a string.
+//! - An en dash, em dash or horizontal bar at the start of a word is a `-`.
+//!
+//! The grammar knows none of them, so a line is written with the ASCII ones
 //! before it is parsed.
 
 use std::borrow::Cow;
 
-/// `text` with each character PowerShell reads as another written as that
-/// one, where PowerShell reads it so: outside a string a space that is not an
-/// ASCII one (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029,
-/// U+202F, U+205F, U+3000) is a space, a dash at the start of a word is `-`,
-/// and a typographic quote opens a string; inside a string a quote of its
-/// kind closes it, and everything else is the text it holds, but for a
-/// `$( … )`, which is code again (in a `@" … "@` here-string too). A here-
-/// string opens only at the start of a word, with nothing after its marker
-/// on its line. A backtick keeps the character after it as it is, a comment
-/// is left as written, and so is the text after `--%` up to a pipe or the
-/// end of the line, which PowerShell hands on as it is.
+/// `text` with each character PowerShell reads as another written as that one.
+///
+/// A character is changed only where PowerShell reads it so. Outside a
+/// string:
+///
+/// - a space that is not an ASCII one is a space (U+0085, U+00A0, U+1680,
+///   U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000);
+/// - a dash at the start of a word is `-`;
+/// - a typographic quote opens a string.
+///
+/// Inside a string a quote of its kind closes it, and everything else is the
+/// text it holds. The exception is a `$( … )`, which is code again, in a
+/// `@" … "@` here-string too. A here-string opens only at the start of a
+/// word, with nothing after its marker on its line. A backtick keeps the
+/// character after it as it is. A comment is left as written. So is the
+/// text after `--%` up to a pipe or the end of the line, which PowerShell
+/// hands on as it is.
 pub(super) fn ascii(text: &str) -> Cow<'_, str> {
     if text.is_ascii() {
         return Cow::Borrowed(text);
@@ -272,10 +281,12 @@ enum Within {
     Code(usize),
 }
 
-/// Where the body of a here-string whose marker (`@'` or `@"`) ends before
-/// `at` starts: after the end of the marker's line, which holds nothing but
-/// white space. `None` when something else follows the marker on its line,
-/// and it is not one.
+/// Where the body of a here-string starts, when its marker ends before `at`.
+///
+/// The marker is `@'` or `@"`. The body starts after the end of the
+/// marker's line, which holds nothing but white space. The answer is `None`
+/// when something else follows the marker on its line: then it is not a
+/// here-string.
 fn header(chars: &[char], at: usize) -> Option<usize> {
     let mut line = at;
     while let Some(&c) = chars.get(line) {

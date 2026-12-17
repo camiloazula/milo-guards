@@ -105,10 +105,12 @@ impl Walker<'_> {
         stack[from..].reverse();
     }
 
-    /// Whether a node between a `Get-Process` and the arguments of the
-    /// `Stop-Process` hands on the processes the listing gives: a pipeline,
-    /// parentheses, and a member that is a process's own (`.Id`, `.Name`,
-    /// `.ProcessName`), not one that leads to others (`.Parent`, `.Threads`).
+    /// Whether a node hands on the processes a `Get-Process` listing gives.
+    ///
+    /// The node stands between the listing and the arguments of the
+    /// `Stop-Process`. A pipeline and parentheses hand them on. So does a
+    /// member that is a process's own (`.Id`, `.Name`, `.ProcessName`). A
+    /// member that leads to others (`.Parent`, `.Threads`) does not.
     fn passes(&self, node: Node<'_>) -> bool {
         match node.kind() {
             node_kinds::PIPELINE_CHAIN => true,

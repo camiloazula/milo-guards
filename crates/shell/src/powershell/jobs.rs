@@ -27,14 +27,16 @@ impl Walker<'_> {
             .map(|folder| (*folder).clone())
     }
 
-    /// The script blocks of a `Start-Job`, the descendants of `node` with
-    /// the ids in `blocks`: they run in a process of its own, which starts
-    /// in `folder` when one is given, so a `cd` in them does not move the
-    /// line. They are read after the rest of the command, as the session
-    /// runs its arguments before the job starts, and together, in the order
-    /// they are written; when one of several moves, which runs first (an
-    /// `-InitializationScript` runs before the block) is not read, and every
-    /// path in them is only known when it runs.
+    /// Read the script blocks of a `Start-Job`.
+    ///
+    /// They are the descendants of `node` with the ids in `blocks`. They run
+    /// in a process of its own, which starts in `folder` when one is given.
+    /// So a `cd` in them does not move the line. They are read after the
+    /// rest of the command, as the session runs its arguments before the
+    /// job starts. They are read together, in the order they are written.
+    /// When one of several moves, the walk does not read which runs first.
+    /// (An `-InitializationScript` runs before the block.) Every path in
+    /// them is then only known when it runs.
     pub(super) fn job(
         &mut self,
         node: Node<'_>,

@@ -35,10 +35,11 @@ pub(super) struct Redirects {
     pub(super) then: Option<usize>,
 }
 
-/// What a bare word (a generic token) holds of a redirect. The grammar reads
-/// only `>`, `>>`, `2>` to `6>`, `*>` and their doubled forms as operators;
-/// a `1>`, a `7>` or a `>` glued to its word (`x>f`) is lexed as part of a
-/// word, which PowerShell reads as a redirect.
+/// What a bare word (a generic token) holds of a redirect.
+///
+/// The grammar reads only `>`, `>>`, `2>` to `6>`, `*>` and their doubled
+/// forms as operators. It lexes a `1>`, a `7>` or a `>` glued to its word
+/// (`x>f`) as part of a word. PowerShell reads those as a redirect.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Bare<'t> {
     /// No `>` in it.
