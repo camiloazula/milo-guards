@@ -79,7 +79,7 @@ without `inline`) and runs every test but the timing ones with it (`cargo
 pinned Rust. To run
 `just oldest-rust` locally, install that Rust once, with no component:
 `rustup toolchain install 1.90 --profile minimal`.
-`crates/guards/tests/toolchain/` holds each copy of it to `rust-version`:
+`tools/repo-check/tests/toolchain/` holds each copy of it to `rust-version`:
 `oldest_rust`, the job's `RUSTUP_TOOLCHAIN` and `toolchain:` input, the
 README and this page; it fails when the job is gone, when another job
 overrides the pinned Rust, and when `rust-version` is above the pin.
@@ -169,12 +169,12 @@ required check: once it has passed on `main` steadily, its check,
 Until then nothing keeps a red run from merging or from being released
 (the release workflow builds with the pinned Rust only), so a release runs
 `just oldest-rust` by hand ([Releasing](#releasing)).
-`crates/guards/tests/ci_jobs/` holds each job to its recipes: `verify` to
+`tools/repo-check/tests/ci_jobs/` holds each job to its recipes: `verify` to
 every recipe of `just verify` but `timing`, `timing` to `just timing`,
 `test` to `just test` alone, on those two systems, `oldest-rust` to
 `just oldest-rust` alone, on Linux, `grammars` to `just grammars
---require bash --entries` alone, and `advisories` and `semver` each to the
-recipe of its name alone, on Linux; `just verify` runs none of those three
+--require bash --entries` alone, and `advisories`, `semver` and `typos` each to
+the recipe of its name alone, on Linux; `just verify` runs none of those
 (below).
 
 A timing test lives in its crate's `timing` test (`tests/timing.rs`, or the
@@ -260,7 +260,7 @@ while it is. The pull request whose change breaks a caller's build sets it
 to `minor`, and says so in the Unreleased section of `CHANGELOG.md`. It
 stays `minor` until the release, whose commit empties it, since the version
 it bumps to then says the bump ([Releasing](#releasing)).
-`crates/guards/tests/ci_jobs/` fails when it is `minor` and the Unreleased section is empty, as it is in
+`tools/repo-check/tests/ci_jobs/` fails when it is `minor` and the Unreleased section is empty, as it is in
 that commit. That check is one-sided: `minor` set beside entries that break
 nothing passes it, and keeps the job green for the rest of the cycle. That
 is accepted: the release's own run of the recipe, read from the versions,
@@ -344,10 +344,15 @@ cargo install --locked cargo-hack@0.6.37   # for just features
 cargo install cargo-deny       # for just deny and just advisories
 cargo install --locked cargo-semver-checks@0.51.0   # for just semver
 cargo install --locked cargo-mutants@27.1.0         # for just mutants
+cargo install --locked typos-cli@1.53.0             # for just typos
 ```
 
+`just typos` looks for misspelt words in the prose and the code. It is not
+part of `just verify` and not a required check: CI runs it in its own job,
+`typos`, and a word it flags that the project means goes in `typos.toml`.
+
 CI's `semver` job installs the same cargo-semver-checks, and
-`crates/guards/tests/ci_jobs/` fails when the two differ. It reads the rustdoc JSON of the pinned Rust,
+`tools/repo-check/tests/ci_jobs/` fails when the two differ. It reads the rustdoc JSON of the pinned Rust,
 whose format changes with Rust's releases: when a bump of the pinned Rust
 makes it fail to read that JSON (it says which format it reads), bump it
 here and in the job together.
@@ -413,10 +418,10 @@ and it is never published, so no gate of the workspace builds it and
 `just package`, `just publish` and the release workflow never see it. The
 recipe formats, lints, tests and runs it. `just oldest-rust` does not build
 it: it is not published, so no caller compiles it with an older Rust. Its
-`rust-version` and `edition` are the workspace's (`crates/guards/tests/contract/` holds them),
+`rust-version` and `edition` are the workspace's (`tools/repo-check/tests/contract/` holds them),
 so clippy's `incompatible_msrv` holds its code, tests included, to the
 oldest Rust as it holds the crates'. Its `Cargo.lock` is its own, and
-`crates/guards/tests/contract/` holds every package in it to `Cargo.lock`,
+`tools/repo-check/tests/contract/` holds every package in it to `Cargo.lock`,
 at the same version and from the same source, and the recipe builds it
 `--locked`, so it builds what the gates build and `just advisories` audits; after a change to `Cargo.lock` (a new
 dependency, an update, a release's version bump), bring it in step with
@@ -498,15 +503,15 @@ the inputs and the log, as an artifact of the run, `found-<target>`, for
 three days; nothing of it is in the job's log. Anyone who can read the
 repository can download an artifact: a maintainer downloads it, reports what
 it holds as [SECURITY.md](SECURITY.md) says, and deletes it from the run.
-`crates/guards/tests/ci_jobs/` holds the job to `just fuzz` alone, for
+`tools/repo-check/tests/ci_jobs/` holds the job to `just fuzz` alone, for
 every target `tools/fuzz/Cargo.toml` names, with its one `if:` on that last
-step, and `crates/guards/tests/toolchain/` holds the nightly it installs to the one
+step, and `tools/repo-check/tests/toolchain/` holds the nightly it installs to the one
 `tools/fuzz/rust-toolchain.toml` names, by its date.
 
 The tool is a package of its own, which the workspace excludes, as
 `tools/grammar-check` is: never published, built by no gate, with the
 workspace's lints, edition and `rust-version`, and a lockfile of its own
-that `crates/guards/tests/contract/` holds to `Cargo.lock`, but for the fuzzing harness
+that `tools/repo-check/tests/contract/` holds to `Cargo.lock`, but for the fuzzing harness
 (`libfuzzer-sys`, under the NCSA licence of LLVM's libFuzzer, which
 `deny.toml` allows for it alone, and what it alone builds on). Its one file
 that starts a process is `src/run.rs`, which starts cargo-fuzz. Move its
@@ -893,7 +898,7 @@ its path. A release is:
    GitHub from that page, titled `milo-guards X.Y.Z`; a run again leaves a
    release that is already there alone. Only that job may write to the
    repository, and it holds no crates.io token. `release_notes.rs` in
-   `crates/guards/tests` checks that every version in the changelog from
+   `tools/repo-check/tests` checks that every version in the changelog from
    0.2.0 on has its page.
 
 Those checks are shell inside the workflow's steps, the one exception to

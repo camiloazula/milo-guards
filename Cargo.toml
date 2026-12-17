@@ -86,8 +86,10 @@ members = [
     "crates/secrets",
     "crates/script",
     "crates/guards",
+    "tools/repo-check",
 ]
-# The tools of the repository, never published, each a package of its own
+# The tools of the repository that start processes, never published, each a
+# package of its own
 # with its own lockfile, so no gate of the workspace builds them and no
 # release lists them: one holds the shell guard's grammars to the real
 # shells and starts them (`just grammars`), the other holds the fuzz targets,
@@ -109,7 +111,7 @@ keywords = ["ai-agent", "security", "sandbox", "shell", "guard"]
 categories = ["development-tools", "command-line-interface"]
 # The oldest Rust the crates build and test with, against the versions in
 # Cargo.lock, decided here: `just oldest-rust` and CI's `oldest-rust` job
-# build and test with it, and `crates/guards/tests/toolchain.rs` holds every
+# build and test with it, and `tools/repo-check/tests/toolchain/` holds every
 # copy of it to this one. 1.90 is what the newest tree-sitter-language
 # releases (0.1.8, in Cargo.lock, and 0.1.9) declare, and a caller's default
 # resolve picks one of them today whatever this says; the code and the other

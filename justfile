@@ -9,7 +9,7 @@
 # use these crates.
 
 # The oldest Rust the crates support: `rust-version` in Cargo.toml, which
-# names it, and `crates/guards/tests/toolchain/` keeps this the same.
+# names it, and `tools/repo-check/tests/toolchain/` keeps this the same.
 oldest_rust := "1.90"
 
 # Plain `just` lists the available recipes.
@@ -172,7 +172,7 @@ no-inline:
 # Metadata only, no build. The fuzz tool's lockfile is read too: its
 # harness (`libfuzzer-sys` and what it builds on) is in no build of the
 # workspace, and every other package of it is the workspace's
-# (`crates/guards/tests/contract/`).
+# (`tools/repo-check/tests/contract/`).
 # Dependency gates (deny.toml): bans, licences and sources, of the workspace and the fuzz tool.
 deny:
     cargo deny check bans licenses sources
@@ -191,7 +191,7 @@ advisories:
 # commit empties it again, since its version then says the bump
 # (CONTRIBUTING.md, Releasing). It is not the bump the next release makes:
 # an addition makes it a minor one too, and leaves this empty.
-# `crates/guards/tests/ci_jobs/` holds it to one of the two, and empty
+# `tools/repo-check/tests/ci_jobs/` holds it to one of the two, and empty
 # when the Unreleased section is. That check is one-sided, and accepted so:
 # `minor` set beside entries that break nothing passes it, and keeps the
 # semver job green for the rest of the cycle.
@@ -269,6 +269,14 @@ grammars *flags:
     cargo run --manifest-path tools/grammar-check/Cargo.toml --target-dir target/grammar-check --locked --quiet -- --sandbox-profile target/grammar-check/sandbox.sb
     GRAMMAR_CHECK_SANDBOXED={{grammars_sandboxed}} cargo test --manifest-path tools/grammar-check/Cargo.toml --target-dir target/grammar-check --locked {{grammars_sandbox}}
     cargo run --manifest-path tools/grammar-check/Cargo.toml --target-dir target/grammar-check --locked {{grammars_sandbox}} -- {{flags}}
+
+# Not part of `verify`, which keeps its tools to cargo's: typos is a program
+# of its own (`cargo install --locked typos-cli`, CONTRIBUTING.md), and a
+# word it flags may be a name this project means, so CI runs it as its own
+# job, advisory, and a word it should accept goes in `typos.toml`.
+# Misspelt words in the prose and the code, as `typos.toml` reads them.
+typos:
+    typos --config typos.toml
 
 # The fuzz targets in `tools/fuzz`, a package of its own the workspace
 # excludes: formatted, linted and tested first with the pinned Rust, then

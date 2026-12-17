@@ -86,7 +86,8 @@ fn the_toolchain_files_are_the_roots_and_the_fuzz_tools() -> Result<(), String> 
     // is looked in, a symlink is not followed, and a folder that holds
     // another checkout is not this repository's. The fuzz tool's names the
     // nightly its targets are built with, by its date, and is held here on
-    // purpose: no member of the workspace is in its folder.
+    // purpose: no member of the workspace is in its folder (`tools/repo-check`,
+    // a member, is beside it).
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let manifest = read("Cargo.toml")?;
     let patterns: Vec<String> = workspace_list(&manifest, "members")
@@ -128,8 +129,10 @@ fn the_toolchain_files_are_the_roots_and_the_fuzz_tools() -> Result<(), String> 
     );
     let members = workspace_list(&manifest, "members");
     assert!(
-        members.iter().all(|member| !member.starts_with("tools/")),
-        "no member of the workspace is under tools/, where the fuzz tool's nightly would be read"
+        members
+            .iter()
+            .all(|member| !member.starts_with("tools/fuzz")),
+        "no member of the workspace is the fuzz tool's folder, where its nightly would be read"
     );
     // The fuzz tool's names a dated nightly and nothing else picks a Rust.
     nightly()?;

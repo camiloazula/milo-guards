@@ -106,7 +106,12 @@ pub(crate) fn sample_crate(dir: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), S
 
 #[test]
 fn a_crates_build_script_is_read_with_its_source() -> Result<(), String> {
-    let dir = std::env::temp_dir().join(format!("milo-contract-{}", std::process::id()));
+    // A name no other run shares: the clock's nanoseconds and this thread.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let thread = format!("{:?}", std::thread::current().id()).replace(['(', ')'], "");
+    let dir = std::env::temp_dir().join(format!("milo-contract-{nanos}-{thread}"));
     let result = sample_crate(&dir);
     let _ = fs::remove_dir_all(&dir);
     let (without, with) = result?;
