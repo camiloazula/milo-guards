@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use super::split_ranges::code_here;
-use super::{Edit, Fit, Here, Kind, LinePart, Map, Placing, Spot, Text, Uncompared};
+use super::{Edit, Fit, Here, LinePart, Map, Placing, Spot, Text, Uncompared, WordKind};
 use crate::unit::Arg;
 
 /// What the walk keeps for the ranges of the line's findings, when
@@ -73,7 +73,11 @@ impl Ranges {
         });
         placing.heres.push(Here {
             range,
-            kind: if nested { Kind::Part } else { Kind::Line },
+            kind: if nested {
+                WordKind::Part
+            } else {
+                WordKind::Line
+            },
             target_range: None,
         });
     }
@@ -119,7 +123,7 @@ impl Ranges {
         }
         placing.heres.push(Here {
             range,
-            kind: Kind::Part,
+            kind: WordKind::Part,
             target_range: None,
         });
     }

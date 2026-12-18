@@ -54,19 +54,28 @@ pub(crate) enum Recursion {
     Every,
 }
 
+/// How an archiver compares a member's name with a name in the archive.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NameCase {
+    /// Case counts: `HEAD` is not `head`.
+    Kept,
+    /// Case is folded: `HEAD` is `head`, as 7-Zip compares.
+    Folded,
+}
+
 /// The `.git` folders whose entries the archiver may take by matching `members`.
 ///
 /// This is when it matches the names of `members` in every folder below, as
 /// `recursion` says. A name that can be one of the entries `.git` holds
 /// (`HEAD`, `config`, `*.pack`, see [`glob::can_match_git_entry`]) finds
 /// them. It finds them inside the `.git` of the folder the member names
-/// (`src/*.pack` looks below `src`). `fold` compares without case, as 7-Zip
-/// does. On Windows a name always does.
+/// (`src/*.pack` looks below `src`). `case` says how names are compared:
+/// 7-Zip folds case. On Windows a name always does.
 pub(crate) fn git_reached(
     members: &[Arg],
     recursion: Recursion,
     shell: Shell,
-    fold: bool,
+    case: NameCase,
 ) -> Vec<Arg> {
     if recursion == Recursion::None {
         return Vec::new();
@@ -86,9 +95,9 @@ pub(crate) fn git_reached(
         if recursion == Recursion::Patterns && !glob::has_wildcard(name) {
             continue;
         }
-        let reaches = match (shell, fold) {
-            (Shell::Posix, false) => glob::can_match_git_entry(name, Flavour::Posix),
-            (Shell::Posix, true) => glob::can_match_git_entry_ignoring_case(name),
+        let reaches = match (shell, case) {
+            (Shell::Posix, NameCase::Kept) => glob::can_match_git_entry(name, Flavour::Posix),
+            (Shell::Posix, NameCase::Folded) => glob::can_match_git_entry_ignoring_case(name),
             _ => glob::can_match_git_entry(name, Flavour::Windows),
         };
         if reaches {

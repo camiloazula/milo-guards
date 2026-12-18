@@ -324,8 +324,28 @@ fn unknown_mark(arg: &Arg, via: Via, shell: Shell) -> Option<(&str, &str)> {
         return None;
     }
     let text = source.trim_matches(['"', '\'']);
-    let end = mark_end(written_head(text, shell), true)?;
+    let end = mark_end(written_head(text, shell), DriveLike::Path)?;
     Some((text.get(..end)?, text.get(end..)?))
+}
+
+/// What a letter and a colon after the `@` of a file field are (`f@C:/x`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DriveLike {
+    /// A drive, as a shell of Windows reads it: the path of a file.
+    Path,
+    /// A host, as a POSIX shell's `scp` reads it.
+    Host,
+}
+
+impl DriveLike {
+    /// How `shell` reads it: a POSIX shell as a host, the others as a drive.
+    fn of(shell: Shell) -> Self {
+        if shell == Shell::Posix {
+            Self::Host
+        } else {
+            Self::Path
+        }
+    }
 }
 
 /// Where the mark of a file field ends in the text written before a variable.
@@ -339,9 +359,9 @@ fn unknown_mark(arg: &Arg, via: Via, shell: Shell) -> Option<(&str, &str)> {
 /// text up to the first separator holds nothing but the name and the mark.
 /// So `me@box:/…`, a host of `scp`, is none, and a name with an `=` or a `:`
 /// in it is none. An upload (`f@`) is a mark only when a path, a separator
-/// or the variable itself follows it. In a shell of Windows a drive (`C:\`)
-/// may follow it too. In a POSIX one, `h:/` is a host.
-fn mark_end(head: &str, windows: bool) -> Option<usize> {
+/// or the variable itself follows it. As `drive_like` says, `h:/` may follow
+/// it too, as a drive of Windows (`C:\`), or is a host, as in a POSIX shell.
+fn mark_end(head: &str, drive_like: DriveLike) -> Option<usize> {
     let lead = head.split(['/', '\\']).next().unwrap_or(head);
     let at = lead.find('@')?;
     let name = lead.get(..at)?;
@@ -360,7 +380,9 @@ fn mark_end(head: &str, windows: bool) -> Option<usize> {
         .strip_prefix(|c: char| c.is_ascii_alphabetic())
         .and_then(|after| after.strip_prefix(':'))
         .is_some_and(|after| after.is_empty() || after.starts_with(['/', '\\']));
-    let path = rest.is_empty() || rest.starts_with(['/', '\\']) || (windows && drive);
+    let path = rest.is_empty()
+        || rest.starts_with(['/', '\\'])
+        || (drive_like == DriveLike::Path && drive);
     let plain = !field.is_empty() && !field.contains(['=', ':']);
     (plain && (valued || path)).then_some(at + 1)
 }
@@ -456,7 +478,7 @@ fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
             }
         }
     } else if let Some(end) = matches!((via, arg), (Via::Plain, Arg::Template { .. }))
-        .then(|| mark_end(written_head(text, shell), false))
+        .then(|| mark_end(written_head(text, shell), DriveLike::Host))
         .flatten()
     {
         // A file field the option of a program takes, attached to it (`gh api
@@ -511,7 +533,7 @@ fn name_kept_before_variable(text: &str, marked: bool, shell: Shell) -> usize {
     // the same in PowerShell and cmd, whose words keep their variables as
     // written, so that `head` is empty.
     marked
-        .then(|| mark_end(written_head(text, shell), shell != Shell::Posix))
+        .then(|| mark_end(written_head(text, shell), DriveLike::of(shell)))
         .flatten()
         .unwrap_or(keep)
 }

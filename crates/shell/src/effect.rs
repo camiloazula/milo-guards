@@ -34,7 +34,7 @@ pub use paths::{How, ReadPath};
 
 pub(super) use self::programs::git_subcommand;
 use self::programs::{cmd, git, posix, powershell};
-use crate::programs::option_effects::{gnu, guarded, Kind, TOOLS, WRITERS};
+use crate::programs::option_effects::{gnu, guarded, OptionKind, TOOLS, WRITERS};
 
 /// What a line does to the machine, as far as the guard can read: the answer
 /// of [`effect`](fn@crate::effect), beside [`judge`](crate::judge)'s.
@@ -132,7 +132,7 @@ pub(crate) fn rank(effect: Effect) -> u8 {
 /// uses the same `split` and `findings`, so the two answers cannot disagree
 /// about what the units are.
 pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) -> Effect {
-    read(split, findings, resolver, false).effect
+    read(split, findings, resolver, Gather::EffectOnly).effect
 }
 
 /// The places a line that only reads reads, and how each is read.
@@ -147,7 +147,7 @@ pub(crate) fn paths(
     findings: &[Finding],
     resolver: &ShellResolver,
 ) -> Option<Vec<ReadPath>> {
-    let reads = read(split, findings, resolver, true);
+    let reads = read(split, findings, resolver, Gather::Paths);
     matches!(reads.effect, Effect::ReadsOnly(_))
         .then(|| paths::resolve(&reads.landed, &reads.followed, resolver))
 }
@@ -157,14 +157,28 @@ pub(crate) fn paths(
 /// It holds the line's effect. When the paths were asked for, it also holds
 /// where each read landed, and which pipeline stages hand names on to a
 /// program that opens them.
-struct Read {
+struct LineReading {
     effect: Effect,
     landed: Vec<paths::Landed>,
     followed: BTreeSet<(usize, usize)>,
 }
 
-/// Read the line once: its effect, and the paths when `collect` asks.
-fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: bool) -> Read {
+/// What [`read`] gathers besides the line's effect.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gather {
+    /// Nothing: the effect is all that is asked for.
+    EffectOnly,
+    /// Where each read lands too, for [`paths`].
+    Paths,
+}
+
+/// Read the line once: its effect, and the paths when `gather` asks.
+fn read(
+    split: &Split,
+    findings: &[Finding],
+    resolver: &ShellResolver,
+    gather: Gather,
+) -> LineReading {
     let mut seen = Seen::default();
     add_findings(&mut seen, findings);
     add_beside_units(&mut seen, split, resolver);
@@ -173,7 +187,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
         producers: first_at_each_stage(split.output.units()),
         beyond: Cell::new(false),
         lost: Cell::new(false),
-        landed: collect.then(|| RefCell::new(Vec::new())),
+        landed: (gather == Gather::Paths).then(|| RefCell::new(Vec::new())),
         followed: RefCell::default(),
         stage: Cell::new(None),
         physical: split.locations.physical(),
@@ -197,7 +211,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
     add_unit_effects(&mut seen, split, &context);
     seen.unknown |= context.lost.get();
     let effect = seen.effect(context.beyond.get());
-    Read {
+    LineReading {
         effect,
         landed: context.landed.map(RefCell::into_inner).unwrap_or_default(),
         followed: context.followed.into_inner(),
@@ -210,7 +224,7 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
         // A finding only an option the line does not show turns on is not
         // known to change anything: the line is not understood.
         if finding.reason.ends_with(crate::detect::UNREAD_OPTION) {
-            seen.add(Kind::Unknown);
+            seen.add(OptionKind::Unknown);
         } else {
             seen.add(rule_effect(finding.rule));
         }
@@ -307,11 +321,11 @@ struct Seen {
 }
 
 impl Seen {
-    fn add(&mut self, effect: Kind) {
+    fn add(&mut self, effect: OptionKind) {
         match effect {
-            Kind::Reads => {}
-            Kind::Changes => self.changes = true,
-            Kind::Unknown => self.unknown = true,
+            OptionKind::Reads => {}
+            OptionKind::Changes => self.changes = true,
+            OptionKind::Unknown => self.unknown = true,
         }
     }
 
@@ -334,7 +348,7 @@ impl Seen {
 
 /// What a finding of `rule` says about the line's effect. No fallback arm: a
 /// new rule must be placed here.
-fn rule_effect(rule: Rule) -> Kind {
+fn rule_effect(rule: Rule) -> OptionKind {
     match rule {
         Rule::Delete
         | Rule::WipeDisk
@@ -347,15 +361,17 @@ fn rule_effect(rule: Rule) -> Kind {
         | Rule::StopSystem
         | Rule::StopUnknown
         | Rule::DropData
-        | Rule::DestroyResources => Kind::Changes,
-        Rule::RunDownloaded | Rule::RunInput | Rule::Unknown | Rule::Unreadable => Kind::Unknown,
+        | Rule::DestroyResources => OptionKind::Changes,
+        Rule::RunDownloaded | Rule::RunInput | Rule::Unknown | Rule::Unreadable => {
+            OptionKind::Unknown
+        }
         // Running as root changes nothing by itself: `sudo cat` reads only.
         // Nor does reading a key: `cat ~/.ssh/id_ed25519` reads only, and the
         // finding says which file (the line's `Reach` is `Beyond`); what to
         // do about it is the caller's.
-        Rule::Elevated | Rule::ReadSecret => Kind::Reads,
+        Rule::Elevated | Rule::ReadSecret => OptionKind::Reads,
         // Sending a secret away sends data off the machine: it is not a read.
-        Rule::SendSecret => Kind::Changes,
+        Rule::SendSecret => OptionKind::Changes,
     }
 }
 
@@ -444,7 +460,7 @@ const WRAPPERS: [&str; 23] = [
 const SYSTEM_FOLDERS: [&str; 4] = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
 
 /// What one unit does.
-fn unit_effect(unit: &Unit, context: &Context<'_>) -> Kind {
+fn unit_effect(unit: &Unit, context: &Context<'_>) -> OptionKind {
     judge_unit(&received(unit), context)
 }
 
@@ -470,9 +486,9 @@ pub(crate) fn received(unit: &Unit) -> Cow<'_, Unit> {
 }
 
 /// What one unit does, its arguments as the program receives them.
-fn judge_unit(unit: &Unit, context: &Context<'_>) -> Kind {
+fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
     let Some(key) = program(unit) else {
-        return Kind::Unknown;
+        return OptionKind::Unknown;
     };
     // A `cd` the guard follows only moves the line.
     let own = if let Some(target) = moves_to(unit) {
@@ -488,9 +504,9 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> Kind {
         );
         context.land(unit.shell, None, &at, place.clone(), Manner::default());
         if matches!(place, Place::Unknown) {
-            Kind::Unknown
+            OptionKind::Unknown
         } else {
-            Kind::Reads
+            OptionKind::Reads
         }
     } else {
         match unit.shell {
@@ -504,8 +520,8 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> Kind {
         .iter()
         .all(|wrapper| WRAPPERS.contains(&wrapper.as_str()));
     match own {
-        Kind::Reads if !known_wrappers => Kind::Unknown,
-        Kind::Reads => operands(unit, &key, context),
+        OptionKind::Reads if !known_wrappers => OptionKind::Unknown,
+        OptionKind::Reads => operands(unit, &key, context),
         other => other,
     }
 }

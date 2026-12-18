@@ -3,6 +3,7 @@
 use super::lexical::{
     at_line_start, block_comment, bracketed, hole_end, is_word_char, line, mysql_command,
     psql_command, psql_variable_end, quote_of, quoted, semicolon_or, sqlcmd_command,
+    QuotedBackslash,
 };
 use super::{Backslash, Dialect, Dollar};
 
@@ -253,15 +254,23 @@ impl Tokenizer<'_> {
             '`' if self.holes => self.backtick_hole()?,
             '\'' | '"' => self.string(c)?,
             '`' if dialect.backticks() => {
-                let end = quoted(&self.chars, at, false)?;
-                self.tokens
-                    .push(Token::Quoted(quote_of(&self.chars, at, end, false)));
+                let end = quoted(&self.chars, at, QuotedBackslash::Literal)?;
+                self.tokens.push(Token::Quoted(quote_of(
+                    &self.chars,
+                    at,
+                    end,
+                    QuotedBackslash::Literal,
+                )));
                 self.at = end;
             }
             '[' if dialect.brackets() => {
                 let end = bracketed(&self.chars, at)?;
-                self.tokens
-                    .push(Token::Quoted(quote_of(&self.chars, at, end, false)));
+                self.tokens.push(Token::Quoted(quote_of(
+                    &self.chars,
+                    at,
+                    end,
+                    QuotedBackslash::Literal,
+                )));
                 self.at = end;
             }
             '%' if self.holes => self.percent_hole(),
@@ -372,9 +381,14 @@ impl Tokenizer<'_> {
             Backslash::Never => false,
             Backslash::SingleQuotes => c == '\'',
         };
-        let end = quoted(&self.chars, at, escapes)?;
+        let backslash = if escapes {
+            QuotedBackslash::Escapes
+        } else {
+            QuotedBackslash::Literal
+        };
+        let end = quoted(&self.chars, at, backslash)?;
         self.tokens
-            .push(Token::Quoted(quote_of(&self.chars, at, end, escapes)));
+            .push(Token::Quoted(quote_of(&self.chars, at, end, backslash)));
         self.at = end;
         Some(())
     }

@@ -46,12 +46,14 @@ impl Checker<'_> {
         } else {
             code.dir.as_deref()
         };
+        // `.` holds no wildcard, so no dotglob reading applies to it.
+        let hidden = false;
         matches!(
             self.resolver.place(
                 dir,
                 &Arg::Known(".".to_string()),
                 code.shell,
-                false,
+                hidden,
                 Access::Item
             ),
             Place::Inside | Place::Workspace { exact: true }

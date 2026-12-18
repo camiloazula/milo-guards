@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use super::settings::Landing;
 use super::{files, Checker};
 use crate::path::{Access, Place, Replaces};
+use crate::programs::downloaders::separators;
 use crate::programs::written_files::landings_in_bound;
 use crate::unit::{Arg, Scope, Unit};
 use crate::{Rule, Shell};
@@ -37,6 +38,26 @@ fn protected(place: Place) -> Option<Cow<'static, str>> {
         | Place::Disk
         | Place::Outside
         | Place::Unknown => None,
+    }
+}
+
+/// How deep a copy goes into the folders it is given.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CopyDepth {
+    /// It copies what it is given, and no folder's contents (`mv`, `ln`, `cp`).
+    Top,
+    /// It copies each folder and everything below it (`cp -r`).
+    Recursive,
+}
+
+impl CopyDepth {
+    /// [`CopyDepth::Recursive`] when `recursive`, else [`CopyDepth::Top`].
+    pub(super) fn recursive_if(recursive: bool) -> Self {
+        if recursive {
+            Self::Recursive
+        } else {
+            Self::Top
+        }
     }
 }
 
@@ -174,14 +195,14 @@ impl Checker<'_> {
         scope: Scope<'_>,
         leaves: &[String],
         destination: &Arg,
-        recursive: bool,
+        depth: CopyDepth,
     ) {
         self.copy_to_each(
             shell,
             scope,
             leaves,
             std::slice::from_ref(destination),
-            recursive,
+            depth,
         );
     }
 
@@ -198,7 +219,7 @@ impl Checker<'_> {
         scope: Scope<'_>,
         leaves: &[String],
         destinations: &[Arg],
-        recursive: bool,
+        depth: CopyDepth,
     ) {
         let mut seen = HashSet::new();
         let distinct: Vec<&str> = leaves
@@ -224,21 +245,20 @@ impl Checker<'_> {
                     several: leaves.len() > 1,
                 },
                 destination,
-                recursive,
+                depth,
             );
         }
     }
 
-    /// As [`copy_to`](Self::copy_to), with the names of the files each once.
-    pub(super) fn copy_into(
+    /// Judges the write a copy makes to `destination` itself, before the
+    /// files it puts in it.
+    fn copy_destination(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
-        files: CopiedFiles<'_>,
         destination: &Arg,
         recursive: bool,
     ) {
-        let CopiedFiles { leaves, several } = files;
         // The workspace or a temporary folder itself holds what is below it
         // too (`cp -r tmpl/. .`).
         let words = recursive
@@ -257,20 +277,26 @@ impl Checker<'_> {
                 self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
         }
+    }
+
+    /// As [`copy_to`](Self::copy_to), with the names of the files each once.
+    pub(super) fn copy_into(
+        &mut self,
+        shell: Shell,
+        scope: Scope<'_>,
+        files: CopiedFiles<'_>,
+        destination: &Arg,
+        depth: CopyDepth,
+    ) {
+        let CopiedFiles { leaves, several } = files;
+        let recursive = depth == CopyDepth::Recursive;
+        self.copy_destination(shell, scope, destination, recursive);
         let Some(text) = destination.known() else {
             return;
         };
-        let separators = if shell == Shell::Posix {
-            &['/'][..]
-        } else {
-            &['/', '\\'][..]
-        };
+        let separators = separators(shell);
         let folder = text.trim_end_matches(separators);
-        // Several sources, a trailing separator, `.` and `..` can only be a
-        // folder (`-t` is made one by `sources_and_destination`).
-        let folder_for_sure = several
-            || text.ends_with(separators)
-            || matches!(text.rsplit(separators).next(), Some("." | ".."));
+        let folder_for_sure = several || surely_folder(text, separators);
         // A copy into the root (`/`) lands in it.
         let into = if folder.is_empty() {
             text.get(..1).unwrap_or_default()
@@ -336,4 +362,11 @@ impl Checker<'_> {
             self.add(rule, reason, Some(target));
         }
     }
+}
+
+/// Whether a copy's destination `text` can only be a folder: one with a
+/// trailing separator, `.` or `..`. Several sources make one a folder too,
+/// and `-t` is made one by `sources_and_destination`.
+fn surely_folder(text: &str, separators: &[char]) -> bool {
+    text.ends_with(separators) || matches!(text.rsplit(separators).next(), Some("." | ".."))
 }

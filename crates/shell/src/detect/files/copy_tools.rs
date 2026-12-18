@@ -411,69 +411,91 @@ pub(super) fn tool_operands(args: &[Arg], valued: &Valued) -> (Vec<Arg>, bool) {
             break;
         }
         if let Some(long) = text.strip_prefix("--") {
-            if long.contains('=') {
-                continue;
-            }
-            if valued.long.contains(&long) && optional_choices(long).is_some() {
-                // The value is optional, from a fixed set: the next word is
-                // an operand unless it is one of them.
-                let choices = optional_choices(long).unwrap_or_default();
-                if iter
-                    .peek()
-                    .and_then(|next| next.known())
-                    .is_some_and(|next| choices.contains(&next))
-                {
-                    iter.next();
-                }
-            } else if long == "grants" && valued.long.contains(&long) {
-                // One or more values: each word after the first may be one.
-                iter.next();
-                unsure = true;
-            } else if valued.long.contains(&long) {
-                iter.next();
-            } else if !valued.flags.contains(&long)
-                && iter
-                    .peek()
-                    .and_then(|next| next.known())
-                    .is_none_or(|next| !next.starts_with('-'))
-            {
-                unsure = true;
-            }
+            unsure |= skip_long_value(long, valued, &mut iter);
             continue;
         }
         if let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) {
-            let short = match valued.after_command {
-                Some(after) if !operands.is_empty() => after,
-                _ => valued.short,
-            };
-            let takes = bundle
-                .char_indices()
-                .find(|(_, letter)| short.contains(*letter));
-            if let Some((at, letter)) = takes {
-                if at + letter.len_utf8() == bundle.len() {
-                    iter.next();
-                }
-            }
-            // A letter the guard does not know of a program whose short
-            // options it knows all of may take the next word.
-            if let Some(known) = valued.letters {
-                let before = takes.map_or(bundle.len(), |(at, _)| at);
-                if bundle[..before]
-                    .chars()
-                    .any(|letter| !known.contains(letter) && !short.contains(letter))
-                    && iter
-                        .peek()
-                        .and_then(|next| next.known())
-                        .is_none_or(|next| !next.starts_with('-'))
-                {
-                    unsure = true;
-                }
-            }
+            let after_command = !operands.is_empty();
+            unsure |= skip_bundle_value(bundle, valued, after_command, &mut iter);
             continue;
         }
         operands.push(arg.clone());
     }
     (operands, unsure)
+}
+
+/// The words after a transfer tool's argument, still to read.
+type ToolWords<'a> = std::iter::Peekable<std::slice::Iter<'a, Arg>>;
+
+/// Takes the value of the long option `long` (its `--` taken off) from `iter`,
+/// for [`tool_operands`]. Gives whether the next word may be its value or
+/// an operand, which the line cannot tell.
+fn skip_long_value(long: &str, valued: &Valued, iter: &mut ToolWords<'_>) -> bool {
+    if long.contains('=') {
+        return false;
+    }
+    if valued.long.contains(&long) && optional_choices(long).is_some() {
+        // The value is optional, from a fixed set: the next word is
+        // an operand unless it is one of them.
+        let choices = optional_choices(long).unwrap_or_default();
+        if iter
+            .peek()
+            .and_then(|next| next.known())
+            .is_some_and(|next| choices.contains(&next))
+        {
+            iter.next();
+        }
+    } else if long == "grants" && valued.long.contains(&long) {
+        // One or more values: each word after the first may be one.
+        iter.next();
+        return true;
+    } else if valued.long.contains(&long) {
+        iter.next();
+    } else if !valued.flags.contains(&long) && next_is_no_option(iter) {
+        return true;
+    }
+    false
+}
+
+/// Takes the value of the last letter of the bundle `bundle` (its `-` taken
+/// off) from `iter`, for [`tool_operands`]. `after_command` says an operand
+/// came before it. Gives whether the next word may be the value of a letter
+/// the guard does not know.
+fn skip_bundle_value(
+    bundle: &str,
+    valued: &Valued,
+    after_command: bool,
+    iter: &mut ToolWords<'_>,
+) -> bool {
+    let short = match valued.after_command {
+        Some(after) if after_command => after,
+        _ => valued.short,
+    };
+    let takes = bundle
+        .char_indices()
+        .find(|(_, letter)| short.contains(*letter));
+    if let Some((at, letter)) = takes {
+        if at + letter.len_utf8() == bundle.len() {
+            iter.next();
+        }
+    }
+    // A letter the guard does not know of a program whose short
+    // options it knows all of may take the next word.
+    let Some(known) = valued.letters else {
+        return false;
+    };
+    let before = takes.map_or(bundle.len(), |(at, _)| at);
+    bundle[..before]
+        .chars()
+        .any(|letter| !known.contains(letter) && !short.contains(letter))
+        && next_is_no_option(iter)
+}
+
+/// Whether the next word is none, or does not start with `-`.
+fn next_is_no_option(iter: &mut ToolWords<'_>) -> bool {
+    iter.peek()
+        .and_then(|next| next.known())
+        .is_none_or(|next| !next.starts_with('-'))
 }
 
 /// What the transfer tool `key` copies down to this machine, or none when it
@@ -524,26 +546,31 @@ pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     }
     let sources = operands
         .iter()
-        .map(|source| {
-            let Some(text) = source.known().filter(|_| elsewhere(source)) else {
-                return source.clone();
-            };
-            let path = if url {
-                // `s3://bucket/key`: the key, from the bucket's root.
-                text.split_once("://")
-                    .and_then(|(_, rest)| rest.split_once('/'))
-                    .map_or("", |(_, key)| key)
-            } else {
-                text.split_once(':').map_or(text, |(_, path)| path)
-            };
-            Arg::Known(path.to_string())
-        })
+        .map(
+            |source| match source.known().filter(|_| elsewhere(source)) {
+                Some(text) => Arg::Known(remote_path(text, url).to_string()),
+                None => source.clone(),
+            },
+        )
         .collect();
     Some(Fetched {
         sources,
         destinations,
         recursive,
     })
+}
+
+/// The path on the other machine that `text`, a remote operand, names: the
+/// key of a `url` from its bucket's root (`s3://bucket/key`), or what
+/// follows the host (`host:path`).
+fn remote_path(text: &str, url: bool) -> &str {
+    if url {
+        text.split_once("://")
+            .and_then(|(_, rest)| rest.split_once('/'))
+            .map_or("", |(_, key)| key)
+    } else {
+        text.split_once(':').map_or(text, |(_, path)| path)
+    }
 }
 
 pub(crate) fn remote(arg: &Arg) -> bool {
@@ -630,10 +657,6 @@ pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
 
 /// The operands the transfer tool `key` is given, and what its command line
 /// says of them, or none when it is no copy of files.
-#[allow(
-    clippy::too_many_lines,
-    reason = "a table of transfer tools, one arm each"
-)]
 fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
     match key {
         "scp" => {
@@ -659,68 +682,77 @@ fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
                 recursive: has_flag(args, Some('r'), None),
             })
         }
-        "rclone" => {
-            let (all, unsure) = tool_operands(args, &RCLONE_VALUED);
-            let verb = all.first()?.known()?;
-            if !matches!(
-                verb,
-                "copy" | "copyto" | "sync" | "move" | "moveto" | "copyurl"
-            ) {
-                return None;
-            }
-            let recursive = !verb.ends_with("to");
-            Some(FetchArgs {
-                operands: all[1..].to_vec(),
-                unsure,
-                url: false,
-                recursive,
-            })
-        }
-        "azcopy" => {
-            let (all, unsure) = tool_operands(args, &AZCOPY_VALUED);
-            let verb = all.first()?.known()?;
-            if !matches!(verb, "copy" | "cp" | "sync") {
-                return None;
-            }
-            let recursive = verb == "sync" || has_flag(args, None, Some("recursive"));
-            Some(FetchArgs {
-                operands: all[1..].to_vec(),
-                unsure,
-                url: true,
-                recursive,
-            })
-        }
-        "aws" | "gsutil" | "gcloud" => {
-            let valued = match key {
-                "aws" => &AWS_VALUED,
-                "gcloud" => &GCLOUD_VALUED,
-                _ => &GSUTIL_VALUED,
-            };
-            let (all, unsure) = tool_operands(args, valued);
-            // gcloud's release track stands before its group.
-            let track =
-                crate::programs::cloud_copies::gcloud_track(key, all.first().and_then(Arg::known));
-            let rest = match (key, all.get(track)?.known()?) {
-                ("aws", "s3") | ("gcloud", "storage") => &all[track + 1..],
-                ("gsutil", _) => &all[..],
-                _ => return None,
-            };
-            let verb = rest.first()?.known()?;
-            if !matches!(verb, "cp" | "mv" | "sync" | "rsync") {
-                return None;
-            }
-            let recursive = matches!(verb, "sync" | "rsync")
-                || has_flag(args, Some('r'), Some("recursive"))
-                || has_flag(args, Some('R'), None);
-            Some(FetchArgs {
-                operands: rest[1..].to_vec(),
-                unsure,
-                url: true,
-                recursive,
-            })
-        }
+        "rclone" => rclone_args(args),
+        "azcopy" => azcopy_args(args),
+        "aws" | "gsutil" | "gcloud" => cloud_copy_args(key, args),
         _ => None,
     }
+}
+
+/// [`fetch_args`] of `rclone`: its copy and sync verbs.
+fn rclone_args(args: &[Arg]) -> Option<FetchArgs> {
+    let (all, unsure) = tool_operands(args, &RCLONE_VALUED);
+    let verb = all.first()?.known()?;
+    if !matches!(
+        verb,
+        "copy" | "copyto" | "sync" | "move" | "moveto" | "copyurl"
+    ) {
+        return None;
+    }
+    let recursive = !verb.ends_with("to");
+    Some(FetchArgs {
+        operands: all[1..].to_vec(),
+        unsure,
+        url: false,
+        recursive,
+    })
+}
+
+/// [`fetch_args`] of `azcopy`: `copy` (`cp`) and `sync`.
+fn azcopy_args(args: &[Arg]) -> Option<FetchArgs> {
+    let (all, unsure) = tool_operands(args, &AZCOPY_VALUED);
+    let verb = all.first()?.known()?;
+    if !matches!(verb, "copy" | "cp" | "sync") {
+        return None;
+    }
+    let recursive = verb == "sync" || has_flag(args, None, Some("recursive"));
+    Some(FetchArgs {
+        operands: all[1..].to_vec(),
+        unsure,
+        url: true,
+        recursive,
+    })
+}
+
+/// [`fetch_args`] of the clouds' tools: `aws s3`, `gcloud storage` and
+/// `gsutil`, and their `cp`, `mv`, `sync` and `rsync`.
+fn cloud_copy_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
+    let valued = match key {
+        "aws" => &AWS_VALUED,
+        "gcloud" => &GCLOUD_VALUED,
+        _ => &GSUTIL_VALUED,
+    };
+    let (all, unsure) = tool_operands(args, valued);
+    // gcloud's release track stands before its group.
+    let track = crate::programs::cloud_copies::gcloud_track(key, all.first().and_then(Arg::known));
+    let rest = match (key, all.get(track)?.known()?) {
+        ("aws", "s3") | ("gcloud", "storage") => &all[track + 1..],
+        ("gsutil", _) => &all[..],
+        _ => return None,
+    };
+    let verb = rest.first()?.known()?;
+    if !matches!(verb, "cp" | "mv" | "sync" | "rsync") {
+        return None;
+    }
+    let recursive = matches!(verb, "sync" | "rsync")
+        || has_flag(args, Some('r'), Some("recursive"))
+        || has_flag(args, Some('R'), None);
+    Some(FetchArgs {
+        operands: rest[1..].to_vec(),
+        unsure,
+        url: true,
+        recursive,
+    })
 }
 
 /// The operands of a transfer tool's copy.

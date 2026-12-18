@@ -1,6 +1,6 @@
 //! The files `curl`, `wget`, `http` and `xh` send, and the PowerShell parameters read for them.
 
-use super::copies::to_other_machine;
+use super::copies::{to_other_machine, UnknownHost};
 use super::tables::{cloud_values, SINKS};
 use super::trace::is_parameter;
 use super::uploads::{gist_files, Upload};
@@ -8,12 +8,32 @@ use super::MAX_CURL_GLOB;
 use crate::programs::downloaders::{CURL_VALUES, WGET_VALUES};
 use crate::unit::{has_flag, operands, option_values, Arg, Unit};
 
+/// How the name of a file a unit uploads stands on the line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum UploadName {
+    /// A word of its own, which the shell expands as a pattern (`-T .env*`).
+    Word,
+    /// A part of a word (`-d @.env*`), which the program reads as written.
+    InWord,
+}
+
+impl UploadName {
+    /// [`UploadName::Word`] when `word`, else [`UploadName::InWord`].
+    pub(super) fn word_if(word: bool) -> Self {
+        if word {
+            Self::Word
+        } else {
+            Self::InWord
+        }
+    }
+}
+
 /// A file named in text; a device that is the input is `-`.
-pub(super) fn named(text: &str, word: bool) -> Upload {
+pub(super) fn named(text: &str, name: UploadName) -> Upload {
     let stdin = matches!(text, "/dev/stdin" | "/dev/fd/0");
     Upload {
         arg: Arg::Known(if stdin { "-" } else { text }.to_string()),
-        word,
+        word: name == UploadName::Word,
     }
 }
 
@@ -50,25 +70,6 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else { continue };
-        // `attached` says the value is a part of the option's word.
-        let mut take = |kind: char, value: Option<Arg>, attached: bool| match value {
-            Some(Arg::Known(value)) => {
-                if kind == 'T' && globs {
-                    for name in curl_glob(&value) {
-                        files.extend(curl_file(kind, &name, !attached));
-                    }
-                } else {
-                    files.extend(curl_file(kind, &value, !attached));
-                }
-            }
-            // A value only known when it runs (`@"$F"`, `f=@$F`, a value an
-            // `--expand-…` option makes of a variable, `{{HOME}}`) names
-            // the files it names where it runs.
-            Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
-                files.extend(unknown_curl_files(kind, &value, !attached));
-            }
-            _ => {}
-        };
         if let Some(long) = text.strip_prefix("--") {
             let (name, attached) = long
                 .split_once('=')
@@ -85,7 +86,7 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
                 Some(value) => Some(Arg::Known(value.to_string())),
                 None => iter.next().cloned(),
             };
-            take(kind, value, attached.is_some());
+            curl_value(&mut files, kind, value, attached.is_some(), globs);
         } else if let Some(bundle) = text.strip_prefix('-') {
             for (at, letter) in bundle.char_indices() {
                 let value = |rest: &str, iter: &mut std::slice::Iter<'_, Arg>| {
@@ -97,7 +98,8 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
                 };
                 let rest = bundle.get(at + letter.len_utf8()..).unwrap_or_default();
                 if matches!(letter, 'd' | 'F' | 'T' | 'H') {
-                    take(letter, value(rest, &mut iter), !rest.is_empty());
+                    let value = value(rest, &mut iter);
+                    curl_value(&mut files, letter, value, !rest.is_empty(), globs);
                     break;
                 }
                 if CURL_VALUES.contains(letter) {
@@ -108,6 +110,36 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
         }
     }
     files
+}
+
+/// Adds to `files` the files the value of one of curl's options of `kind`
+/// names. With `attached`, the value is a part of the option's word. With
+/// `globs`, curl expands `{a,b}` in an upload's name.
+fn curl_value(
+    files: &mut Vec<Upload>,
+    kind: char,
+    value: Option<Arg>,
+    attached: bool,
+    globs: bool,
+) {
+    match value {
+        Some(Arg::Known(value)) => {
+            if kind == 'T' && globs {
+                for name in curl_glob(&value) {
+                    files.extend(curl_file(kind, &name, !attached));
+                }
+            } else {
+                files.extend(curl_file(kind, &value, !attached));
+            }
+        }
+        // A value only known when it runs (`@"$F"`, `f=@$F`, a value an
+        // `--expand-…` option makes of a variable, `{{HOME}}`) names the
+        // files it names where it runs.
+        Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
+            files.extend(unknown_curl_files(kind, &value, !attached));
+        }
+        _ => {}
+    }
 }
 
 /// The files one `curl` option's value names, when it is only known when it runs.
@@ -164,13 +196,13 @@ fn curl_file(kind: char, value: &str, word: bool) -> Vec<Upload> {
     match kind {
         'd' | 'H' => value
             .strip_prefix('@')
-            .map(|path| named(path, false))
+            .map(|path| named(path, UploadName::InWord))
             .into_iter()
             .collect(),
         'u' => value
             .split_once('@')
             .filter(|(name, _)| !name.contains('='))
-            .map(|(_, path)| named(path, false))
+            .map(|(_, path)| named(path, UploadName::InWord))
             .into_iter()
             .collect(),
         'F' => value
@@ -182,12 +214,15 @@ fn curl_file(kind: char, value: &str, word: bool) -> Vec<Upload> {
                     .next()
                     .unwrap_or(field)
                     .split(',')
-                    .map(|path| named(path, false))
+                    .map(|path| named(path, UploadName::InWord))
                     .collect()
             })
             .unwrap_or_default(),
         // `-T .` uploads what is on the input.
-        _ => vec![named(if value == "." { "-" } else { value }, word)],
+        _ => vec![named(
+            if value == "." { "-" } else { value },
+            UploadName::word_if(word),
+        )],
     }
 }
 
@@ -224,7 +259,7 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     let mut files: Vec<Upload> = wget_commands(written)
         .into_iter()
         .filter(|(name, _)| matches!(name.as_str(), "postfile" | "bodyfile"))
-        .map(|(_, file)| named(&file, true))
+        .map(|(_, file)| named(&file, UploadName::Word))
         .collect();
     let args = &crate::programs::downloaders::expanded("wget", written);
     let mut iter = args.iter();
@@ -247,7 +282,9 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
             None => iter.next().cloned(),
         };
         match value {
-            Some(Arg::Known(file)) => files.push(named(&file, attached.is_none())),
+            Some(Arg::Known(file)) => {
+                files.push(named(&file, UploadName::word_if(attached.is_none())));
+            }
             Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
                 files.extend(unknown_curl_files('T', &value, attached.is_none()));
             }
@@ -362,7 +399,7 @@ pub(super) fn takes_input(unit: &Unit, key: &str) -> bool {
                 && args.iter().any(|arg| arg.known() == Some("-"))
                 && operands(args, &[])
                     .iter()
-                    .any(|arg| to_other_machine(arg, false, unit.shell))
+                    .any(|arg| to_other_machine(arg, UnknownHost::ByColon, unit.shell))
         }
         _ => SINKS.contains(&key),
     }

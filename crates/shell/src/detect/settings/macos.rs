@@ -65,12 +65,9 @@ impl Checker<'_> {
         // A domain given as a path in the workspace is a file of the
         // workspace's own (`defaults delete ./Info.plist`).
         let own_file = !domain_option
-            && rest.first().is_some_and(|domain| {
-                domain.known().is_some_and(|text| text.contains('/'))
-                    && self
-                        .place(unit.shell, unit.scope(), domain, Access::Item)
-                        .harmless()
-            });
+            && rest
+                .first()
+                .is_some_and(|domain| self.own_domain_file(unit, domain));
         if own_file {
             return;
         }
@@ -97,23 +94,36 @@ impl Checker<'_> {
             return;
         }
         if let Some(domain) = rest.first() {
-            let machine_wide = match domain.known() {
-                None => true,
-                Some(text) if text.contains('/') => {
-                    matches!(
-                        self.place(unit.shell, unit.scope(), domain, Access::Item),
-                        Place::Top(_) | Place::Unknown
-                    )
-                }
-                Some(_) => false,
-            };
-            if machine_wide {
+            if self.machine_wide(unit, domain) {
                 self.add(
                     Rule::SystemSettings,
                     "changes machine-wide preferences",
                     Some(domain),
                 );
             }
+        }
+    }
+
+    /// Whether the `defaults` domain `domain` is a path to a file that does
+    /// no harm, such as one in the workspace.
+    fn own_domain_file(&self, unit: &Unit, domain: &Arg) -> bool {
+        domain.known().is_some_and(|text| text.contains('/'))
+            && self
+                .place(unit.shell, unit.scope(), domain, Access::Item)
+                .harmless()
+    }
+
+    /// Whether the `defaults` domain `domain` may be a file of the whole
+    /// machine: one only known when it runs, or a path outside the user's
+    /// own folders.
+    fn machine_wide(&self, unit: &Unit, domain: &Arg) -> bool {
+        match domain.known() {
+            None => true,
+            Some(text) if text.contains('/') => matches!(
+                self.place(unit.shell, unit.scope(), domain, Access::Item),
+                Place::Top(_) | Place::Unknown
+            ),
+            Some(_) => false,
         }
     }
 

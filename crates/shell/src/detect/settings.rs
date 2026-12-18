@@ -19,6 +19,7 @@ mod security;
 mod units;
 mod valued;
 
+use daemons::BareName;
 use filters::{base_name, is_restore, TABLES};
 use options::{has_long, unknown_option};
 pub(super) use security::Landing;
@@ -46,7 +47,7 @@ impl Checker<'_> {
         // pwsh on Linux and macOS runs a path under `/etc/init.d` as the
         // init script it is; cmd never does.
         if unit.shell != Shell::Cmd {
-            self.init_script(unit, &unit.program, args, false);
+            self.init_script(unit, &unit.program, args, BareName::OnPath);
             self.shell_runs_init_script(unit, key);
         }
         let before = self.found.len();

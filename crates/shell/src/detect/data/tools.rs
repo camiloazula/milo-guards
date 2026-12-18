@@ -6,6 +6,7 @@ use super::feed::runs_file;
 use super::options::{read_text, ClientStatements};
 use super::reader;
 use super::reader::SqlFindings;
+use super::DatabaseOwner;
 use crate::detect::Checker;
 use crate::unit::Arg;
 use crate::{Rule, Shell};
@@ -256,7 +257,7 @@ impl Checker<'_> {
             }
         }
         reading.unseen |= unseen;
-        self.judge(&reading, target, false);
+        self.judge(&reading, target, DatabaseOwner::Other);
     }
 
     /// Whether the line lists keys in Redis, worked out once for the line.

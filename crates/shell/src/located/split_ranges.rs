@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Cut, Fit, From, Here, Kind, Launcher, Placing, Source};
+use super::{Cut, Fit, From, Here, Launcher, Placing, Source, WordKind};
 use crate::unit::Split;
 
 impl Split {
@@ -97,7 +97,7 @@ impl Split {
         if placing.findings.len() < len {
             let line = Rc::new(Here {
                 range: 0..placing.line,
-                kind: Kind::Line,
+                kind: WordKind::Line,
                 target_range: None,
             });
             placing.findings.resize(len, line);
@@ -146,7 +146,7 @@ pub(super) fn code_here(placing: &mut Placing) -> Here {
     match found {
         Some(range) => Here {
             range,
-            kind: Kind::Part,
+            kind: WordKind::Part,
             target_range: None,
         },
         None => here,

@@ -27,7 +27,7 @@ use build::build_options;
 pub(super) use copy::container_copy;
 use mounts::{
     first_field, is_name_char, mount_source, plain_temporary, scanned_mounts, scanned_options,
-    spelled_option, starts_as_option, value_of, volume_source,
+    spelled_option, starts_as_option, value_of, volume_source, MountedBy,
 };
 
 /// The short options of `docker run` that take a value, so that the letters of
@@ -182,8 +182,12 @@ impl Checker<'_> {
                     }
                 }
                 MountOption::Volume(value) => sources.extend(volume_source(&value, folders)),
-                MountOption::Mount(value) => sources.extend(mount_source(&value, folders, false)),
-                MountOption::Secret(value) => sources.extend(mount_source(&value, folders, true)),
+                MountOption::Mount(value) => {
+                    sources.extend(mount_source(&value, folders, MountedBy::Mount));
+                }
+                MountOption::Secret(value) => {
+                    sources.extend(mount_source(&value, folders, MountedBy::Secret));
+                }
                 MountOption::Unread(word) => sources.push(word),
                 // `PATH[:O]`: the overlay the options after the path ask for.
                 MountOption::Rootfs(word) => sources.push(match word.known() {

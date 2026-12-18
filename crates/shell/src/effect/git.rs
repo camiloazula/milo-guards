@@ -10,7 +10,7 @@
 use std::borrow::Cow;
 
 use super::operands::inert;
-use super::Kind;
+use super::OptionKind;
 use crate::arg::dashed;
 use crate::unit::Arg;
 
@@ -395,7 +395,7 @@ impl Opts {
 /// What reading a subcommand's arguments found: its effect, and the places it
 /// names.
 pub(super) struct GitArgsEffect<'a> {
-    pub(super) effect: Kind,
+    pub(super) effect: OptionKind,
     pub(super) paths: Vec<Cow<'a, Arg>>,
     /// The operands that are not options: revisions and pathspecs.
     pub(super) operands: Vec<&'a Arg>,
@@ -551,11 +551,11 @@ impl<'a> Scan<'a> {
                 .extend(self.operands.iter().copied().map(Cow::Borrowed));
         }
         let effect = if self.changes {
-            Kind::Changes
+            OptionKind::Changes
         } else if self.unknown {
-            Kind::Unknown
+            OptionKind::Unknown
         } else {
-            Kind::Reads
+            OptionKind::Reads
         };
         GitArgsEffect {
             effect,

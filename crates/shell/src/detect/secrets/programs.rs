@@ -172,24 +172,7 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
         // What a search shows of a file; `rg --files` lists names only.
         "rg" if has_flag(args, None, Some("files")) => Vec::new(),
         "cat" | "head" | "tail" | "wc" | "grep" | "egrep" | "fgrep" | "rg" | "diff" | "sort"
-        | "less" => {
-            let mut places = table::path_places(unit, key);
-            // The file `sort --files0-from` reads the names of its files from.
-            if key == "sort" {
-                places.extend(
-                    option_values(args, "", &["files0-from"], "ktST")
-                        .into_iter()
-                        .filter(|file| file.known() != Some("-"))
-                        .map(Cow::Owned),
-                );
-            }
-            // A search that goes down into folders and is given none is of
-            // the working directory, unless a pipeline gives it its text.
-            if places.is_empty() && recursive(unit, key) && !from_pipe(unit) {
-                places.push(Cow::Owned(Arg::Known(".".to_string())));
-            }
-            places
-        }
+        | "less" => shown(unit, key, args),
         // A work tree's files, and what an option or `--no-index` names;
         // the folder `-C` names is only looked in.
         "git" => {
@@ -251,6 +234,27 @@ pub(super) fn posix<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'
         }
         _ => table::extra_paths(unit, key).unwrap_or_default(),
     }
+}
+
+/// The files a program that shows or searches what they hold reads: `cat`,
+/// `grep`, `sort` and their kin.
+fn shown<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
+    let mut places = table::path_places(unit, key);
+    // The file `sort --files0-from` reads the names of its files from.
+    if key == "sort" {
+        places.extend(
+            option_values(args, "", &["files0-from"], "ktST")
+                .into_iter()
+                .filter(|file| file.known() != Some("-"))
+                .map(Cow::Owned),
+        );
+    }
+    // A search that goes down into folders and is given none is of the
+    // working directory, unless a pipeline gives it its text.
+    if places.is_empty() && recursive(unit, key) && !from_pipe(unit) {
+        places.push(Cow::Owned(Arg::Known(".".to_string())));
+    }
+    places
 }
 
 /// The files of the repository's history git shows by their path:

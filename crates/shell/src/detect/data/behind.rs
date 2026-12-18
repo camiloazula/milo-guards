@@ -7,6 +7,15 @@ use crate::unit::{self, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Purpose, Rule, Shell};
 use std::rc::Rc;
 
+/// The engine whose `exec` runs a command in a container.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExecEngine {
+    /// `podman`, whose `-l` (`--latest`) names no container.
+    Podman,
+    /// Any other, which reads no `--latest`.
+    Other,
+}
+
 impl Checker<'_> {
     /// `docker exec CONTAINER COMMAND…` and `docker container exec`, and
     /// `docker compose exec`: the command runs in the container.
@@ -16,13 +25,17 @@ impl Checker<'_> {
         };
         // `podman exec --latest` runs in the container made last, and names
         // none.
-        let podman = unit.key().as_deref() == Some("podman");
+        let engine = if unit.key().as_deref() == Some("podman") {
+            ExecEngine::Podman
+        } else {
+            ExecEngine::Other
+        };
         match command.known() {
-            Some("exec") => self.container_exec(at, rest, EXEC_VALUES, podman),
+            Some("exec") => self.container_exec(at, rest, EXEC_VALUES, engine),
             Some("container") => {
                 if let Some((sub, rest)) = resources::command(rest, &[]) {
                     if sub.known() == Some("exec") {
-                        self.container_exec(at, rest, EXEC_VALUES, podman);
+                        self.container_exec(at, rest, EXEC_VALUES, engine);
                     }
                 }
             }
@@ -37,15 +50,16 @@ impl Checker<'_> {
             return;
         };
         if command.known() == Some("exec") {
-            self.container_exec(at, rest, COMPOSE_EXEC_VALUES, false);
+            self.container_exec(at, rest, COMPOSE_EXEC_VALUES, ExecEngine::Other);
         }
     }
 
     /// The command after the container of an `exec`, whose options end at
     /// the container; with `podman`'s `-l` (`--latest`) there is no
     /// container, and the command starts after the options.
-    fn container_exec(&mut self, at: usize, args: &[Arg], values: &[&str], podman: bool) {
-        if let Some(start) = latest_start(args, values).filter(|_| podman) {
+    fn container_exec(&mut self, at: usize, args: &[Arg], values: &[&str], engine: ExecEngine) {
+        let latest = latest_start(args, values).filter(|_| engine == ExecEngine::Podman);
+        if let Some(start) = latest {
             self.behind(at, args.get(start..).unwrap_or_default());
         } else if let Some((_, command)) = resources::command(args, values) {
             self.behind(at, command);

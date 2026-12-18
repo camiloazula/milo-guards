@@ -31,9 +31,9 @@ use milo_guards_core::Sensitivity;
 
 use super::operands::{takes_no_paths, Context, Opened};
 use super::paths::Landed;
-use super::Kind;
+use super::OptionKind;
 use crate::arg::shape;
-use crate::path::{self, Place, Reads};
+use crate::path::{self, PathReads, Place};
 use crate::unit::{moves_to, Arg, Unit};
 use crate::Shell;
 
@@ -97,6 +97,26 @@ pub(super) fn how(unit: &Unit, key: &str, paths: bool) -> Manner {
     }
 }
 
+/// How a path read was written, once joined to where the line runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PathForm {
+    /// The folder a `cd` moved to, with a relative operand after it.
+    JoinedToFolder,
+    /// A path the line wrote out whole: absolute, or from `~`.
+    Whole,
+}
+
+impl PathForm {
+    /// [`PathForm::JoinedToFolder`] when `joined`, else [`PathForm::Whole`].
+    fn joined_if(joined: bool) -> Self {
+        if joined {
+            Self::JoinedToFolder
+        } else {
+            Self::Whole
+        }
+    }
+}
+
 impl Context<'_> {
     /// Record a read of `arg`, written from `dir`, that lands at `place`.
     pub(super) fn land(
@@ -110,17 +130,16 @@ impl Context<'_> {
         let from = path::within(dir, arg, shell);
         // The text is the operand's own, or the folder it was joined to in
         // front of a relative one.
-        let joined = from != *arg;
-        self.record(shell, &from, joined, place, how);
+        let form = PathForm::joined_if(from != *arg);
+        self.record(shell, &from, form, place, how);
     }
 
     /// Record a read of `from` that lands at `place`.
     ///
-    /// The path `from` is already joined to where the line runs. The flag
-    /// `joined` says whether `from` is the folder a `cd` moved to with a
-    /// relative operand after it. If not, it is a path the line wrote out
-    /// whole.
-    fn record(&self, shell: Shell, from: &Arg, joined: bool, place: Place, how: Manner) {
+    /// The path `from` is already joined to where the line runs. Its `form`
+    /// says whether `from` is the folder a `cd` moved to with a relative
+    /// operand after it, or a path the line wrote out whole.
+    fn record(&self, shell: Shell, from: &Arg, form: PathForm, place: Place, how: Manner) {
         // Once a read is beyond the workspace the answer is settled, unless
         // the paths are asked for: those are every read, so each is kept.
         if self.beyond.get() && self.landed.is_none() {
@@ -135,7 +154,7 @@ impl Context<'_> {
         }
         if let (Some(landed), Some(text)) = (&self.landed, from.known()) {
             let (text, glob) = folder_read(text, shell);
-            for folded in self.foldings(&text, joined, shell) {
+            for folded in self.foldings(&text, form, shell) {
                 landed.borrow_mut().push(Landed {
                     text: text.clone(),
                     folded,
@@ -147,35 +166,8 @@ impl Context<'_> {
             }
         }
         let pattern = from.known().is_some_and(glob::has_wildcard);
-        let beyond = self.place_beyond(place, from, shell, pattern);
-        // What a pattern can pick, and what a deep read goes below, may be a
-        // secret that the place of the folder does not say.
-        let beyond = beyond
-            || (how.follows && self.resolver.linked(None, from, shell).is_some())
-            || ((how.deep || pattern)
-                && self
-                    .resolver
-                    .reaches_secret(
-                    from,
-                    shell,
-                    how.hidden,
-                    if how.deep {
-                        Reads::Folder
-                    } else {
-                        Reads::Pattern
-                    },
-                ))
-            // A PowerShell or cmd wildcard is the program's own: with a recursion it
-            // is a filter on every folder below the one it starts in.
-            || (how.deep
-                && pattern
-                && shell != Shell::Posix
-                && self.resolver.reaches_secret(
-                    &Arg::Known(path::pattern_folder(from.text())),
-                    shell,
-                    how.hidden,
-                    Reads::Folder,
-                ));
+        let beyond = self.place_beyond(place, from, shell, pattern)
+            || self.reaches_secret_within(shell, from, pattern, how);
         // Past the work the line may spend, a pattern or a deep read may
         // reach anything: not beyond, not known.
         if beyond && self.resolver.lost(None, from, shell) {
@@ -191,8 +183,41 @@ impl Context<'_> {
         // A part like `.*` picks `..` too, in the shells whose patterns match
         // it: the folder above is read.
         if let Some(above) = from.known().and_then(|text| path::climb(text, shell)) {
-            self.land_arg(shell, &Arg::Known(above), joined, how.shallow());
+            self.land_arg(shell, &Arg::Known(above), form, how.shallow());
         }
+    }
+
+    /// Whether what `from` reaches past its own place may be a secret: a
+    /// link it follows, what a pattern can pick, or what a deep read goes
+    /// below. The flag `pattern` says whether `from` holds a wildcard.
+    fn reaches_secret_within(&self, shell: Shell, from: &Arg, pattern: bool, how: Manner) -> bool {
+        // What a pattern can pick, and what a deep read goes below, may be a
+        // secret that the place of the folder does not say.
+        (how.follows && self.resolver.linked(None, from, shell).is_some())
+            || ((how.deep || pattern)
+                && self
+                    .resolver
+                    .reaches_secret(
+                    from,
+                    shell,
+                    how.hidden,
+                    if how.deep {
+                        PathReads::Folder
+                    } else {
+                        PathReads::Pattern
+                    },
+                ))
+            // A PowerShell or cmd wildcard is the program's own: with a recursion it
+            // is a filter on every folder below the one it starts in.
+            || (how.deep
+                && pattern
+                && shell != Shell::Posix
+                && self.resolver.reaches_secret(
+                    &Arg::Known(path::pattern_folder(from.text())),
+                    shell,
+                    how.hidden,
+                    PathReads::Folder,
+                ))
     }
 
     /// Whether a read of `from` that lands at `place` is beyond the
@@ -264,13 +289,13 @@ impl Context<'_> {
     /// a second way. That way is the text with every `..` kept (a `0`). Both
     /// are returned for a caller to check. A folder with no part after such
     /// a `..` (`cd link/..`, `cd src/../..`) has one way.
-    fn foldings(&self, text: &str, joined: bool, shell: Shell) -> Vec<usize> {
+    fn foldings(&self, text: &str, form: PathForm, shell: Shell) -> Vec<usize> {
         let (folded, second_way) = if self.cd_target.get() {
             (text.len(), dots_before_a_part(text, shell))
         } else {
             let dir = self.dir.borrow();
             match dir.as_deref().filter(|dir| {
-                joined
+                form == PathForm::JoinedToFolder
                     && text
                         .strip_prefix(dir)
                         // A pattern in the folder reduces to the folder itself,
@@ -289,20 +314,20 @@ impl Context<'_> {
     }
 
     /// Record a read of the text `text`, written from where `unit` runs.
-    fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> Kind {
+    fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> OptionKind {
         let from = path::within(
             unit.dir.as_deref(),
             &Arg::Known(text.to_string()),
             unit.shell,
         );
-        let joined = from.known() != Some(text);
-        self.land_arg(unit.shell, &from, joined, how)
+        let form = PathForm::joined_if(from.known() != Some(text));
+        self.land_arg(unit.shell, &from, form, how)
     }
 
     /// Record a read of `from`, a path already joined to where the line
-    /// runs (`joined` as in [`record`](Self::record)): the place it lands, and
+    /// runs (`form` as in [`record`](Self::record)): the place it lands, and
     /// `Unknown` when that cannot be said.
-    fn land_arg(&self, shell: Shell, from: &Arg, joined: bool, how: Manner) -> Kind {
+    fn land_arg(&self, shell: Shell, from: &Arg, form: PathForm, how: Manner) -> OptionKind {
         let mut place = self.resolver.place_joined(from, shell, how.hidden);
         // Another user's home is read as the places it may be, but it is not
         // one that can be named as a path: it stays only known when it runs.
@@ -312,11 +337,11 @@ impl Context<'_> {
         {
             place = Place::Unknown;
         }
-        self.record(shell, from, joined, place.clone(), how);
+        self.record(shell, from, form, place.clone(), how);
         if matches!(place, Place::Unknown) {
-            Kind::Unknown
+            OptionKind::Unknown
         } else {
-            Kind::Reads
+            OptionKind::Reads
         }
     }
 }
@@ -443,12 +468,12 @@ pub(super) fn reads(
     opened: &Opened<'_>,
     how: Manner,
     context: &Context<'_>,
-) -> Kind {
+) -> OptionKind {
     // A `cd` reads its target, which `judge_unit` placed.
     if moves_to(unit).is_some() {
-        return Kind::Reads;
+        return OptionKind::Reads;
     }
-    let mut kind = Kind::Reads;
+    let mut kind = OptionKind::Reads;
     if key == "git" {
         // `git -C a -C b` reads the repository at `a/b`: each folder is
         // relative to the one before it, and an absolute one starts over.
@@ -464,12 +489,17 @@ pub(super) fn reads(
             joined &= after != **next;
             here = after;
         }
-        kind = context.land_arg(unit.shell, &here, joined, how);
+        kind = context.land_arg(unit.shell, &here, PathForm::joined_if(joined), how);
         git_paths(unit, opened, how, context);
     } else if implicit(unit, key, opened) {
         let dot = Arg::Known(".".to_string());
         let here = path::within(unit.dir.as_deref(), &dot, unit.shell);
-        kind = context.land_arg(unit.shell, &here, unit.dir.is_some(), how);
+        kind = context.land_arg(
+            unit.shell,
+            &here,
+            PathForm::joined_if(unit.dir.is_some()),
+            how,
+        );
     }
     // `df` with no operand reports every disk that is mounted.
     if unit.shell == Shell::Posix && key == "df" && opened.operands == 0 {
@@ -517,7 +547,7 @@ fn git_paths(unit: &Unit, opened: &Opened<'_>, how: Manner, context: &Context<'_
             if from_root {
                 for folder in context.resolver.workspaces() {
                     let at = Arg::Known(format!("{folder}/{rest}"));
-                    context.land_arg(unit.shell, &at, false, shallow);
+                    context.land_arg(unit.shell, &at, PathForm::Whole, shallow);
                 }
             }
         }

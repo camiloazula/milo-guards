@@ -22,11 +22,30 @@ pub(super) struct SqlContext {
 /// The most strings of SQL inside strings of SQL that are read.
 pub(super) const MAX_DEPTH: usize = 8;
 
+/// What a string of SQL inside SQL is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Nested {
+    /// The body of a `DO`, a function or a procedure: PL/pgSQL, whose
+    /// `EXECUTE` runs text built at run time.
+    Body,
+    /// Text a statement runs, as `EXEC('…')` does.
+    Text,
+}
+
+/// Which string literals of a call are SQL that it runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunStrings {
+    /// The first only; the others are its parameters (`sp_executesql`).
+    First,
+    /// Every one (`sp_MSforeachtable`).
+    Every,
+}
+
 impl SqlContext {
-    /// The scope of SQL found in a string of this one.
-    pub(super) fn within(self, in_do: bool) -> Self {
+    /// The scope of SQL found in a string of this one, which is `nested`.
+    pub(super) fn within(self, nested: Nested) -> Self {
         Self {
-            in_do,
+            in_do: nested == Nested::Body,
             depth: self.depth + 1,
             ..self
         }
@@ -42,11 +61,13 @@ pub(super) fn read_string(quote: &Quote, scope: SqlContext) -> SqlFindings {
     read_sql(&quote.body, scope)
 }
 
-/// The string literals that are the arguments of a call from `from` on, as
-/// `[@name =] [N]'text'` separated by commas, and the index after them. Only
-/// the first one when `every` is false; the others are its parameters.
-/// `None` when an argument is anything but a literal (`@sql`, `'a' + @b`).
-fn literal_args(tokens: &[Token], from: usize, every: bool) -> Option<(Vec<&Quote>, usize)> {
+/// The string literals that are the arguments of a call from `from` on, and
+/// the index after them.
+///
+/// Each is `[@name =] [N]'text'`, and commas separate them. The choice `run`
+/// takes the first one only, or every one. It is `None` when an argument is
+/// anything but a literal (`@sql`, `'a' + @b`).
+fn literal_args(tokens: &[Token], from: usize, run: RunStrings) -> Option<(Vec<&Quote>, usize)> {
     let mut found = Vec::new();
     let mut i = from;
     loop {
@@ -70,7 +91,7 @@ fn literal_args(tokens: &[Token], from: usize, every: bool) -> Option<(Vec<&Quot
         found.push(quote);
         i += 1;
         match tokens.get(i) {
-            Some(Token::Symbol(',')) if every => i += 1,
+            Some(Token::Symbol(',')) if run == RunStrings::Every => i += 1,
             Some(Token::Symbol(',')) | None => break,
             Some(Token::Symbol(')')) => break,
             Some(Token::Word(word)) if STARTS_A_STATEMENT.contains(&word.as_str()) => break,
@@ -183,10 +204,10 @@ fn is_dblink(name: &str) -> bool {
 }
 
 /// The name of the T-SQL procedures that run the text they are given.
-fn runs_text(name: &str) -> Option<bool> {
+fn runs_text(name: &str) -> Option<RunStrings> {
     match name {
-        "SP_EXECUTESQL" => Some(false),
-        "SP_MSFOREACHTABLE" | "SP_MSFOREACHDB" => Some(true),
+        "SP_EXECUTESQL" => Some(RunStrings::First),
+        "SP_MSFOREACHTABLE" | "SP_MSFOREACHDB" => Some(RunStrings::Every),
         _ => None,
     }
 }
@@ -200,11 +221,11 @@ pub(super) fn dynamic_sql(tokens: &[Token], at: usize, scope: SqlContext) -> Opt
             if tokens.get(at + 1) != Some(&Token::Symbol('(')) {
                 return None;
             }
-            literal_args(tokens, at + 2, false)
+            literal_args(tokens, at + 2, RunStrings::First)
                 .filter(|(_, end)| tokens.get(*end) == Some(&Token::Symbol(')')))
         }
         Token::Word(word) if word == "PREPARE" && is_word(tokens.get(at + 2), "FROM") => {
-            literal_args(tokens, at + 3, false)
+            literal_args(tokens, at + 3, RunStrings::First)
         }
         // PostgreSQL's `dblink`, which runs the SQL it is given in a
         // database it connects to: `dblink_exec('dbname=x', 'DROP TABLE t')`,
@@ -234,7 +255,7 @@ pub(super) fn dynamic_sql(tokens: &[Token], at: usize, scope: SqlContext) -> Opt
     };
     let mut reading = SqlFindings::default();
     for quote in strings {
-        reading.merge(read_string(quote, scope.within(false)));
+        reading.merge(read_string(quote, scope.within(Nested::Text)));
     }
     Some(reading)
 }

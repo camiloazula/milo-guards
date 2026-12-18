@@ -10,6 +10,15 @@ use crate::launch::{git_global, git_long, is_submodule, Global};
 use crate::unit::{could_be, has_flag, may_be_option, operands, unknown_start, Arg, Unit};
 use crate::{Rule, Shell};
 
+/// How [`Subcommand::judge`] reads an argument only known when it runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnknownWords {
+    /// As no option: only the options the line shows count.
+    Operands,
+    /// As any option that throws work away, for a hedged answer.
+    MayBeOptions,
+}
+
 impl Checker<'_> {
     /// git's commands that throw work away.
     ///
@@ -67,9 +76,9 @@ impl Checker<'_> {
                 text == "-C" || text.starts_with("--git-dir") || text.starts_with("--work-tree")
             }),
         };
-        if let Some((rule, said)) = command.judge(false) {
+        if let Some((rule, said)) = command.judge(UnknownWords::Operands) {
             self.add(rule, said, repository);
-        } else if let Some((rule, said)) = command.judge(true) {
+        } else if let Some((rule, said)) = command.judge(UnknownWords::MayBeOptions) {
             let said = Message {
                 reason: hedged(&said.reason),
                 ..said
@@ -226,10 +235,11 @@ impl Subcommand<'_> {
         self.operands.first().and_then(|arg| arg.known())
     }
 
-    /// What the line does with the options it shows, or, with `maybe`, with
-    /// an argument only known when it runs taken as an option that throws
-    /// work away.
-    fn judge(&self, maybe: bool) -> Option<(Rule, Message)> {
+    /// What the line does with the options it shows, or, with
+    /// [`UnknownWords::MayBeOptions`], with an argument only known when it
+    /// runs taken as an option that throws work away.
+    fn judge(&self, unknown: UnknownWords) -> Option<(Rule, Message)> {
+        let maybe = unknown == UnknownWords::MayBeOptions;
         match self.name {
             "push" => self.push_said(maybe),
             "filter-branch" | "filter-repo" => {

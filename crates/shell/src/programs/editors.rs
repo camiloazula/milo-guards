@@ -185,21 +185,7 @@ fn short_options<'a>(
             line.unread = line.unread.or(script).or(Some(arg));
             return ControlFlow::Break(());
         }
-        let takes = match letter {
-            'e' | 'E' => {
-                line.ex = true;
-                false
-            }
-            'R' | 'M' | 'm' => {
-                line.read_only = true;
-                false
-            }
-            's' => !line.ex,
-            'w' => !rest.starts_with(|c: char| c.is_ascii_digit()),
-            'c' | 'S' | 'u' | 'U' | 'i' | 'W' | 'T' | 't' | 'q' => true,
-            _ => false,
-        };
-        if !takes {
+        if !takes_value(line, letter, rest) {
             continue;
         }
         let value = if rest.is_empty() { iter.next() } else { None };
@@ -224,6 +210,25 @@ fn short_options<'a>(
         break;
     }
     ControlFlow::Continue(())
+}
+
+/// Whether the one-letter option `letter`, with `rest` of its bundle after
+/// it, takes a value. A flag that sets the mode of `line` sets it here.
+fn takes_value(line: &mut Line<'_>, letter: char, rest: &str) -> bool {
+    match letter {
+        'e' | 'E' => {
+            line.ex = true;
+            false
+        }
+        'R' | 'M' | 'm' => {
+            line.read_only = true;
+            false
+        }
+        's' => !line.ex,
+        'w' => !rest.starts_with(|c: char| c.is_ascii_digit()),
+        'c' | 'S' | 'u' | 'U' | 'i' | 'W' | 'T' | 't' | 'q' => true,
+        _ => false,
+    }
 }
 
 /// An ex command given as an argument: its text, or the argument when it is

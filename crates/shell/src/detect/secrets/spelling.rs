@@ -183,7 +183,7 @@ pub(super) fn homes(arg: Arg) -> Vec<Arg> {
         .into_iter()
         .map(Arg::Known)
         .collect();
-    if let Some(homes) = crate::path::user_homes(text, false) {
+    if let Some(homes) = crate::path::user_homes(text, milo_guards_core::Flavour::Posix) {
         found.extend(homes.into_iter().map(Arg::Known));
     }
     if found.is_empty() {

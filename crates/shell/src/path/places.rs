@@ -229,10 +229,8 @@ impl ShellResolver {
         hidden: bool,
         holding: Hold,
     ) -> Place {
-        let place_core = |spelling: Spelling<'_>, flavour: Flavour| match holding {
-            Hold::Whole => self.core.place_hidden(spelling, flavour, hidden),
-            Hold::Into => self.core.place_into(spelling, flavour, hidden),
-            Hold::Name => self.core.place_name(spelling, flavour, hidden),
+        let place_core = |spelling: Spelling<'_>, flavour: Flavour| {
+            self.place_held(spelling, flavour, hidden, holding)
         };
         // A brace list (`{~,x}`, `x{,/../..}`) expands to paths its spelling
         // does not show, so it is checked before the text is taken for a
@@ -258,16 +256,7 @@ impl ShellResolver {
         // path is the provider's own path.
         if shell == Shell::PowerShell {
             if let Some((qualifier, rest)) = text.split_once("::") {
-                let provider = qualifier
-                    .rsplit('\\')
-                    .next()
-                    .unwrap_or(qualifier)
-                    .to_ascii_lowercase();
-                return match provider.as_str() {
-                    "filesystem" => self.place_of(rest, shell, hidden, holding),
-                    "registry" => Place::Registry,
-                    other => session(other).unwrap_or(Place::Outside),
-                };
+                return self.provider_place(qualifier, rest, hidden, holding);
             }
         }
         let flavour = flavour(shell);
@@ -300,26 +289,59 @@ impl ShellResolver {
             // read as each place it may be, and lands where the most serious
             // of them does. It is never read as a path of the workspace, as
             // the home of another user is not one.
-            Start::Unknown => {
-                if let Some(rest) = self.own_home(text, shell) {
-                    return place_core(Spelling::Home(rest), flavour);
-                }
-                let windows = self.windows_machine();
-                let homes_flavour = if windows {
-                    Flavour::Windows
-                } else {
-                    Flavour::Posix
-                };
-                user_homes(text, windows)
-                    .filter(|_| shell == Shell::Posix)
-                    .map_or(Place::Unknown, |homes| {
-                        milo_guards_core::Resolver::most_serious_beyond(
-                            homes
-                                .iter()
-                                .map(|home| place_core(Spelling::Plain(home), homes_flavour)),
-                        )
-                    })
-            }
+            Start::Unknown => match self.own_home(text, shell) {
+                Some(rest) => place_core(Spelling::Home(rest), flavour),
+                None if shell == Shell::Posix => self.other_home_place(text, hidden, holding),
+                None => Place::Unknown,
+            },
         }
+    }
+
+    /// Where core places `spelling`, read as `holding` says.
+    fn place_held(
+        &self,
+        spelling: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        holding: Hold,
+    ) -> Place {
+        match holding {
+            Hold::Whole => self.core.place_hidden(spelling, flavour, hidden),
+            Hold::Into => self.core.place_into(spelling, flavour, hidden),
+            Hold::Name => self.core.place_name(spelling, flavour, hidden),
+        }
+    }
+
+    /// The place of the PowerShell path `rest`, qualified by the provider
+    /// `qualifier` (`Microsoft.PowerShell.Core\FileSystem::C:\x`).
+    fn provider_place(&self, qualifier: &str, rest: &str, hidden: bool, holding: Hold) -> Place {
+        let provider = qualifier
+            .rsplit('\\')
+            .next()
+            .unwrap_or(qualifier)
+            .to_ascii_lowercase();
+        match provider.as_str() {
+            "filesystem" => self.place_of(rest, Shell::PowerShell, hidden, holding),
+            "registry" => Place::Registry,
+            other => session(other).unwrap_or(Place::Outside),
+        }
+    }
+
+    /// The place of another user's home in a POSIX shell (`~alice/x`): the
+    /// most serious of the places the system may keep it, or `Unknown` for a
+    /// word that names none.
+    fn other_home_place(&self, text: &str, hidden: bool, holding: Hold) -> Place {
+        let homes_flavour = if self.windows_machine() {
+            Flavour::Windows
+        } else {
+            Flavour::Posix
+        };
+        user_homes(text, homes_flavour).map_or(Place::Unknown, |homes| {
+            milo_guards_core::Resolver::most_serious_beyond(
+                homes.iter().map(|home| {
+                    self.place_held(Spelling::Plain(home), homes_flavour, hidden, holding)
+                }),
+            )
+        })
     }
 }

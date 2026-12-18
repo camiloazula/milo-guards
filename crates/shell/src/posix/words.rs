@@ -217,7 +217,9 @@ pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option
 /// may expand. Any other word is itself.
 pub(super) fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Arg {
     let named = match &value {
-        Arg::Known(text) => crate::path::user_homes(text, false).is_some(),
+        Arg::Known(text) => {
+            crate::path::user_homes(text, milo_guards_core::Flavour::Posix).is_some()
+        }
         _ => false,
     };
     if !named || !quotes_tilde(node, source) {

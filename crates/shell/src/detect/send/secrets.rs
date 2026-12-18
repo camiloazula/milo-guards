@@ -378,23 +378,8 @@ impl Checker<'_> {
                 });
             }
         }
-        // A share of a server only known when it runs may be this machine's
-        // disk: the path after it is that drive's.
-        let share = (unit.shell != Shell::Posix || self.split.platform.on_windows())
-            .then(|| crate::path::share_on_unknown_server(arg, unit.shell))
-            .flatten();
-        let arg = share.as_ref().unwrap_or(arg);
-        // A key below a folder only known when it runs is a key in the home
-        // directory, which that folder may be.
-        let homed = self.homed(
-            arg,
-            unit.shell,
-            unit.standing.hidden,
-            crate::detect::secrets::Via::Plain,
-        );
-        let arg = homed.as_ref().unwrap_or(arg);
-        let name = crate::detect::named_in_unknown_folder(arg);
-        let arg = name.as_ref().unwrap_or(arg);
+        let behind = self.place_behind(unit, arg);
+        let arg = behind.as_ref().unwrap_or(arg);
         let text = arg.known().filter(|text| *text != "-")?;
         // A wildcard in the name of a file the shell does not expand is a
         // letter: it names no other secret.
@@ -420,6 +405,29 @@ impl Checker<'_> {
             target: text.to_string(),
             from,
         })
+    }
+
+    /// The place `arg` stands for, when a folder in it is only known when it
+    /// runs. `None` when it is the place as written.
+    fn place_behind(&self, unit: &Unit, arg: &Arg) -> Option<Arg> {
+        // A share of a server only known when it runs may be this machine's
+        // disk: the path after it is that drive's.
+        let share = (unit.shell != Shell::Posix || self.split.platform.on_windows())
+            .then(|| crate::path::share_on_unknown_server(arg, unit.shell))
+            .flatten();
+        let arg = share.as_ref().unwrap_or(arg);
+        // A key below a folder only known when it runs is a key in the home
+        // directory, which that folder may be.
+        let homed = self.homed(
+            arg,
+            unit.shell,
+            unit.standing.hidden,
+            crate::detect::secrets::Via::Plain,
+        );
+        let arg = homed.as_ref().unwrap_or(arg);
+        crate::detect::named_in_unknown_folder(arg)
+            .or(homed)
+            .or(share)
     }
 
     /// The secret the caller named in the word, read before a look-alike name.

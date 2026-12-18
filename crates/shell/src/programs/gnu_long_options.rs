@@ -531,36 +531,11 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
                 if text == "--" {
                     return arg.clone();
                 }
-                let Some((name, value)) = option_parts(text) else {
-                    return arg.clone();
-                };
-                let Some(full) = rewritten_name(name, &all, rewritten) else {
+                let Some(whole) = whole_template(text, source, *runs, &all, rewritten) else {
                     return arg.clone();
                 };
                 changed = true;
-                let text = match value {
-                    Some(value) => format!("--{full}={value}"),
-                    None => format!("--{full}"),
-                };
-                // A name the source writes some other way (an escape) cannot
-                // be lengthened there. The word is then written anew: the
-                // whole name, and the value as the source spells it
-                // (`--upload-\f=$X/a` is `--upload-file=$X/a`). Where the
-                // value cannot be told apart in the source, it is read by its
-                // text.
-                let source = lengthened_source(source, name, &full[name.len()..]).or_else(|| {
-                    let value = value?;
-                    let written = crate::words::expansions::as_written(value, &text, source);
-                    (written != source.as_ref()).then(|| format!("--{full}={written}"))
-                });
-                return match source {
-                    Some(source) => Arg::Template {
-                        text,
-                        source: source.into(),
-                        runs: *runs,
-                    },
-                    None => Arg::Unknown(text),
-                };
+                return whole;
             }
             let Some(text) = arg.known().or_else(|| written_option(arg)) else {
                 return arg.clone();
@@ -590,6 +565,41 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
         })
         .collect();
     changed.then_some(read)
+}
+
+/// A template written out whole, as [`whole`] writes a word: `None` when its
+/// option is not shortened. `text`, `source` and `runs` are the template's.
+fn whole_template(
+    text: &str,
+    source: &str,
+    runs: bool,
+    all: &[&'static str],
+    rewritten: &[&str],
+) -> Option<Arg> {
+    let (name, value) = option_parts(text)?;
+    let full = rewritten_name(name, all, rewritten)?;
+    let text = match value {
+        Some(value) => format!("--{full}={value}"),
+        None => format!("--{full}"),
+    };
+    // A name the source writes some other way (an escape) cannot be
+    // lengthened there. The word is then written anew: the whole name, and
+    // the value as the source spells it (`--upload-\f=$X/a` is
+    // `--upload-file=$X/a`). Where the value cannot be told apart in the
+    // source, it is read by its text.
+    let source = lengthened_source(source, name, &full[name.len()..]).or_else(|| {
+        let value = value?;
+        let written = crate::words::expansions::as_written(value, &text, source);
+        (written != source).then(|| format!("--{full}={written}"))
+    });
+    Some(match source {
+        Some(source) => Arg::Template {
+            text,
+            source: source.into(),
+            runs,
+        },
+        None => Arg::Unknown(text),
+    })
 }
 
 /// The name of the long option `text` writes, without its `--`, and the value

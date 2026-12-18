@@ -3,7 +3,7 @@
 
 use super::cloud_uploads::{aws_files, bits_files, blob_files};
 use super::tables::{MAILERS, SOCAT_FILES, SOCAT_NETWORK};
-use super::web::{curl_files, item_file, named, parameter, parameter_list, wget_files};
+use super::web::{curl_files, item_file, named, parameter, parameter_list, wget_files, UploadName};
 use crate::unit::{operands, option_values, Arg, Unit};
 use crate::Shell;
 
@@ -45,7 +45,7 @@ pub(super) fn uploads(unit: &Unit, key: &str) -> Vec<Upload> {
             .filter_map(Arg::known)
             .filter(|text| !text.starts_with('-'))
             .filter_map(item_file)
-            .map(|file| named(file, false))
+            .map(|file| named(file, UploadName::InWord))
             .collect(),
         "invoke-webrequest" | "invoke-restmethod" => {
             let mut files: Vec<Upload> = parameter(&unit.args, "infile")
@@ -104,7 +104,7 @@ fn socat_files(args: &[Arg]) -> Vec<Upload> {
         .iter()
         .filter(|address| SOCAT_FILES.contains(&kind(address).as_str()))
         .filter_map(|address| address.split_once(':'))
-        .map(|(_, rest)| named(rest.split(',').next().unwrap_or(rest), false))
+        .map(|(_, rest)| named(rest.split(',').next().unwrap_or(rest), UploadName::InWord))
         .collect()
 }
 
@@ -129,17 +129,17 @@ fn attachments(args: &[Arg]) -> Vec<Upload> {
             if text == "--attach" {
                 taking = true;
             } else if let Some(file) = text.strip_prefix("--attach=") {
-                files.push(named(file, false));
+                files.push(named(file, UploadName::InWord));
             } else if text.starts_with("--") {
             } else if let Some(rest) = text.strip_prefix("-a").or_else(|| text.strip_prefix("-A")) {
                 if rest.is_empty() {
                     taking = true;
                 } else {
-                    files.push(named(rest, false));
+                    files.push(named(rest, UploadName::InWord));
                 }
             }
         } else if taking {
-            files.push(named(text, true));
+            files.push(named(text, UploadName::Word));
         }
     }
     files
