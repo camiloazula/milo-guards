@@ -936,11 +936,11 @@ as set out after the tables. The shapes were:
   JavaScript and Homebrew's Ruby. That made 7,382 windows of 3 KiB, and
   2,238 of 16 KiB. They were
   read as data only, never run.
-- the generators of the two reviews of the length limit. They make the shapes
+- the generators of costly shapes at the length limit. They make the shapes
   below, nested ambiguity, chains of every kind, `eval` and `exec` of long
   code, strings, alias churn, and argument lists near their bounds.
-- the shapes those found. The first measurement had missed them, because each
-  is costly only through a count that the shapes before it did not make
+- the shapes those generators found. The other inputs miss them, because each
+  is costly only through a count that the shapes before it do not make
   large. They follow.
 
 **A chain of calls with arguments.** `x = a`, then
@@ -1006,8 +1006,8 @@ measured at the length:
 | 12 KiB | 139 ms (`node -e`, JavaScript, many calls with a long name) | 59 MB (here-document, Python, the same call) | none |
 | 16 KiB | 129 ms (`node -e`, JavaScript, quotes) | 66 MB (here-document, Python, the same call) | none |
 
-The shapes of the reviews, at the same lengths, give the slowest call and the
-most memory of a shape. The calls are `read`, `understand`, the script
+The costliest shapes at the length limit, at the same lengths, give the
+slowest call and the most memory of a shape. The calls are `read`, `understand`, the script
 guard's judgement and the shell guard on its code, the least of three runs:
 
 | Shape | 3 KiB | 8 KiB | 12 KiB | 16 KiB |
@@ -1089,8 +1089,8 @@ ways:
   of the walk and the bytes of names kept. `tests/argument_lists.rs` holds the
   lists of a call. The script guard's `tests/work.rs` holds its own.
 - **The clock and the memory are read in the optimized build of
-  `just timing`.** The test `tests/timing.rs` holds the shapes of the
-  reviews at the limit. It holds them to a few times what plain code of the
+  `just timing`.** The test `tests/timing.rs` holds the costliest shapes
+  at the limit. It holds them to a few times what plain code of the
   same length takes in the same run. A ratio cancels out a machine's speed: the chain of
   calls with arguments took twenty times. The test `tests/memory.rs` holds
   them to 256 MB of the
@@ -1213,8 +1213,8 @@ So a misreading of a string, a comment, an escape or a regular expression
 cannot make them fewer than the grammar's, as it once did. Code past either
 count's bound is refused.
 
-Each round of review found one more detail of a lexer that the reading of the
-text got otherwise than the grammar:
+A reading of the text can differ from the grammar in these details of a
+lexer, and the scan reads each as the grammar does:
 
 - a named escape whose braces hold quotes;
 - a quote in a format spec;
@@ -1350,7 +1350,7 @@ level: no costly shape needs one.
 
 The scan was measured on 73,696 real files: 38,968 of Python and 34,846 of
 JavaScript, the corpus below and a second corpus. The figures were measured
-before the last round of review.
+on an earlier version of the scan than this one.
 
 | Count | Most in a real file |
 | --- | --- |

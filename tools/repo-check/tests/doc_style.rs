@@ -10,6 +10,15 @@
 //! ceiling fails. A pull request that shortens a page lowers its ceiling to
 //! the new count, so the limit only goes down.
 //!
+//! Three more checks hold the pages to the guidelines:
+//! - A design page over [`LONG_PAGE_LINES`] lines has a "Read this first"
+//!   section, as CONTRIBUTING.md promises.
+//! - No page names a review, which is history. Each use of the word that
+//!   [`REVIEW_ALLOWED`] lists is a process or a GitHub object instead.
+//! - No page holds more compressed sentences than its ceiling in
+//!   [`COMPRESSED_CEILINGS`]. A compressed sentence is a link followed by at
+//!   most five words, or a sentence that holds "is that one".
+//!
 //! Sentences are cut as `comment_style.rs` cuts comment sentences:
 //!
 //! - A run of lines ends at a blank line.
@@ -286,4 +295,248 @@ fn pages_are_read_by_run_and_code_and_tables_are_left_out() {
     // A list item's wrapped lines are part of it.
     let page = format!("- {long}\n  {long}\n");
     assert_eq!(long_sentences(&page), 1);
+}
+
+/// The most lines a design page has before it needs a "Read this first"
+/// section.
+const LONG_PAGE_LINES: usize = 800;
+
+/// The heading of the section that tells a newcomer what to read first.
+const READ_THIS_FIRST: &str = "## Read this first";
+
+/// The words of a review, which a page never names: a page says what a thing
+/// is, not which review found it.
+const REVIEW_WORDS: [&str; 5] = ["review", "reviews", "reviewed", "reviewer", "reviewers"];
+
+/// The uses of a review word a page may hold, each a phrase of one page with
+/// why it is not history.
+///
+/// A use is allowed when its sentence holds the phrase, white space and line
+/// breaks as one space.
+const REVIEW_ALLOWED: [(&str, &str, &str); 8] = [
+    (
+        "CONTRIBUTING.md",
+        "A reviewer reads the diff",
+        "the review of a pull request, a step of submitting a change",
+    ),
+    (
+        "CONTRIBUTING.md",
+        "a ticket or a review",
+        "the rule that a test file is never named after a review",
+    ),
+    (
+        "GUIDELINES.md",
+        "an issue or a review",
+        "the rule that a test file is never named after a review",
+    ),
+    (
+        "GUIDELINES.md",
+        "no ticket, no review",
+        "the rule that a comment names no review",
+    ),
+    (
+        "GUIDELINES.md",
+        "refuses the word review",
+        "the rule of this check",
+    ),
+    (
+        "GUIDELINES.md",
+        "not a past review",
+        "the rule of this check",
+    ),
+    (
+        "docs/design/architecture.md",
+        "the issue or the review",
+        "the rule that a test file is never named after a review",
+    ),
+    (
+        "docs/design/shell/secrets.md",
+        "a comment or a review",
+        "a pull request review, which `gh` can post from a file",
+    ),
+];
+
+/// The pages that may hold compressed sentences, each with how many. Every
+/// other page holds none. Lower a ceiling when a change brings its count
+/// down.
+const COMPRESSED_CEILINGS: [(&str, usize); 0] = [];
+
+/// The most words of a sentence that starts with a link and is still
+/// compressed.
+const MOST_LINK_WORDS: usize = 6;
+
+/// Whether `page`, a design page by its path from the root, is long enough
+/// to need a "Read this first" section.
+fn needs_read_this_first(name: &str, page: &str) -> bool {
+    name.starts_with("docs/design/") && page.lines().count() > LONG_PAGE_LINES
+}
+
+/// The review words in `page`'s prose that no phrase of `allowed` covers.
+fn review_words(page: &str, allowed: &[&str]) -> Vec<String> {
+    let mut found = Vec::new();
+    for run in prose_runs(page) {
+        for sentence in sentences(&run) {
+            if allowed.iter().any(|phrase| sentence.contains(phrase)) {
+                continue;
+            }
+            found.extend(
+                sentence
+                    .split(|c: char| !c.is_alphanumeric())
+                    .filter(|word| REVIEW_WORDS.contains(&word.to_lowercase().as_str()))
+                    .map(|_| sentence.to_string()),
+            );
+        }
+    }
+    found
+}
+
+/// Whether a sentence of a page is compressed.
+///
+/// A page's sentence is compressed in two cases:
+/// - It starts with a link to code, such as ``[`judge`](…)``, and has at
+///   most [`MOST_LINK_WORDS`] words. A link with words, such as a pointer
+///   to the page that explains a rule, is navigation, not a sentence.
+/// - It holds "is that one", but not between quotes, as a page that names
+///   the check quotes it.
+///
+/// A link reference definition, `[name]: target`, is not a sentence.
+fn is_compressed(sentence: &str) -> bool {
+    let is_definition = sentence
+        .split_once(']')
+        .is_some_and(|(_, rest)| rest.starts_with(':'));
+    let short_link = sentence.starts_with("[`")
+        && !is_definition
+        && sentence.split_whitespace().count() <= MOST_LINK_WORDS;
+    let lower = sentence.to_lowercase();
+    let points_back = lower.contains("is that one") && !lower.contains("\"is that one\"");
+    short_link || points_back
+}
+
+/// How many sentences of `page`'s prose are compressed.
+fn compressed_sentences(page: &str) -> usize {
+    prose_runs(page)
+        .iter()
+        .flat_map(|run| {
+            sentences(run)
+                .into_iter()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .filter(|sentence| is_compressed(sentence))
+        .count()
+}
+
+#[test]
+fn every_long_design_page_says_what_to_read_first() -> Result<(), String> {
+    let mut missing = Vec::new();
+    for (name, file) in pages(&root())? {
+        let page = fs::read_to_string(&file)
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        if needs_read_this_first(&name, &page)
+            && !page.lines().any(|line| line.trim_end() == READ_THIS_FIRST)
+        {
+            missing.push(name);
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "these design pages are over {LONG_PAGE_LINES} lines and have no \
+         `{READ_THIS_FIRST}` section, a table of which sections to read first: {}",
+        missing.join(", ")
+    );
+    Ok(())
+}
+
+#[test]
+fn no_page_names_a_review() -> Result<(), String> {
+    let mut problems = Vec::new();
+    for (name, file) in pages(&root())? {
+        let page = fs::read_to_string(&file)
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        let allowed: Vec<&str> = REVIEW_ALLOWED
+            .iter()
+            .filter(|(allowed_page, _, _)| *allowed_page == name)
+            .map(|(_, phrase, _)| *phrase)
+            .collect();
+        for sentence in review_words(&page, &allowed) {
+            problems.push(format!("{name}: {sentence}"));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "say what a thing is, not which review found it:\n{}",
+        problems.join("\n")
+    );
+    Ok(())
+}
+
+#[test]
+fn every_allowed_review_phrase_is_on_its_page() -> Result<(), String> {
+    let root = root();
+    for (name, phrase, _) in REVIEW_ALLOWED {
+        let page =
+            fs::read_to_string(root.join(name)).map_err(|e| format!("cannot read {name}: {e}"))?;
+        let found = prose_runs(&page).iter().any(|run| run.contains(phrase));
+        assert!(
+            found,
+            "REVIEW_ALLOWED names `{phrase}`, which `{name}` no longer holds"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn no_page_holds_more_compressed_sentences_than_its_ceiling() -> Result<(), String> {
+    let mut problems = Vec::new();
+    for (name, file) in pages(&root())? {
+        let page = fs::read_to_string(&file)
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        let count = compressed_sentences(&page);
+        let ceiling = COMPRESSED_CEILINGS
+            .iter()
+            .find(|(page, _)| *page == name)
+            .map_or(0, |(_, ceiling)| *ceiling);
+        if count > ceiling {
+            problems.push(format!(
+                "{name} has {count} compressed sentences, above its ceiling of \
+                 {ceiling}: give the new one a subject, a verb and an object"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn a_page_needs_a_read_this_first_only_past_its_lines_in_the_design_folder() {
+    let short = "line\n".repeat(LONG_PAGE_LINES);
+    let long = "line\n".repeat(LONG_PAGE_LINES + 1);
+    assert!(!needs_read_this_first("docs/design/x.md", &short));
+    assert!(needs_read_this_first("docs/design/shell/x.md", &long));
+    assert!(!needs_read_this_first("CONTRIBUTING.md", &long));
+}
+
+#[test]
+fn a_review_word_is_found_but_an_allowed_phrase_is_not() {
+    let page = "Each round of review found one.\n\nThe reviewer tried it.\n";
+    assert_eq!(review_words(page, &[]).len(), 2);
+    let page = "Never named after a ticket or a\nreview.\n\nReviewing code.\n";
+    assert!(review_words(page, &["a ticket or a review"]).is_empty());
+    assert!(review_words("A preview of it.\n", &[]).is_empty());
+}
+
+#[test]
+fn a_short_sentence_that_opens_with_a_link_or_points_back_is_compressed() {
+    assert!(is_compressed("[`split_on`] a host with no drives."));
+    assert!(is_compressed("Then the same finding is that one."));
+    assert!(!is_compressed(
+        "[`split_on`] splits a line for a host with no drives."
+    ));
+    assert!(!is_compressed("[Fuzzing]: docs/maintainers.md"));
+    assert!(!is_compressed(
+        "[Architecture](docs/design/architecture.md)"
+    ));
+    assert!(!is_compressed(
+        "A sentence that points back with \"is that one\"."
+    ));
 }

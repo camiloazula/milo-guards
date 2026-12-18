@@ -7,6 +7,21 @@ not show. Those are security switches, boot settings, the firewall, the
 services the system runs, backups and machine-wide preferences. The guard
 keeps to what is system-wide or turns protection off.
 
+## Read this first
+
+This page is long: it is the reference for `system_settings` on macOS and Linux, family by family.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [Security switches and boot settings](#security-switches-and-boot-settings) | The switches that turn a protection off, boot settings, and an option that is dynamic | First hour |
+| [The firewall](#the-firewall) | Rules flushed or opened, a ruleset loaded whole, a rule that lets everything in | Reference |
+| [Services the system runs](#services-the-system-runs) | Disabling a service, and the `systemctl` verbs that change many units | First hour |
+| [Stopping a service](#stopping-a-service) | Which stops are safe, patterns of units, the units that protect the machine | Reference |
+| [Other service managers](#other-service-managers) | `rcctl`, `sysrc`, s6, dinit, `insserv`, runlevel folders, Homebrew and `nsenter` | Reference |
+| [Backups and machine-wide preferences](#backups-and-machine-wide-preferences) | `tmutil` backups, `defaults`, `pmset` and other machine-wide preferences, these programs in each shell, and arguments that may be options | Reference |
+| [Environment variables of later sessions](#environment-variables-of-later-sessions) | `setx`, `launchctl setenv` and the variables every later program starts with | Reference |
+
 Contents:
 
 - [Security switches and boot settings](#security-switches-and-boot-settings)

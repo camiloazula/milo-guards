@@ -402,8 +402,8 @@ test file of its name:
 - `tests/cases/urls.cases` has what is safe, what is risky and under which
   rule, the reasons and the targets. `tests/urls.rs` holds every answer of
   it to never show a password.
-- `spellings.cases` is every spelling a reviewer tried, each a permanent
-  case.
+- `spellings.cases` is every spelling of a URL that could fool the guard,
+  each a permanent case.
 - `file.cases` is the `file:` URLs.
 - `address.cases` is what only `judge_address` meets: ports, brackets,
   zones, IPv6 with no brackets, and what is not an address. Each line

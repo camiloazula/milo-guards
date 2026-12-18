@@ -61,9 +61,10 @@ these in order:
    `crates/shell/tests/cases/read_secret.cases`.
 
 The other design pages are reference. Open one when your change touches
-its subject. Each page over about 800 lines starts with a "Read this first"
-section. It says which of its sections to read first, and which to keep
-for later.
+its subject. Each page over 800 lines starts with a "Read this first"
+section, and `tools/repo-check/tests/doc_style.rs` checks it. The section
+says which of the page's sections to read first, and which to keep for
+later.
 
 ## Contents
 

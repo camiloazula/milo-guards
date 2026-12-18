@@ -217,6 +217,9 @@ crates depend on each other and how that is enforced is in
 - **Three or more parallel cases are a list**, one case per line, each with
   its example in backticks.
 - **Say what and why, not history.** No "used to", no ticket, no review.
+  The test `tools/repo-check/tests/doc_style.rs` refuses the word review
+  on a page. It allows only the few uses it lists, which name a process
+  and not a past review.
 - **Keep every fact and every example.** Shortening a comment never drops a
   case it named, nor a link.
 - **Plain words.** Prefer the common word. A project term is defined once,
@@ -229,7 +232,9 @@ crates depend on each other and how that is enforced is in
   - a sentence that points back with "is that one".
 - **Pages follow the same rules.** `tools/repo-check/tests/doc_style.rs`
   counts the sentences over 30 words in each design page and each top-level
-  page, and a page's count only goes down.
+  page, and a page's count only goes down. It counts compressed sentences
+  the same way. A design page over 800 lines starts with a "Read this
+  first" section, and the test checks that too.
 
 ## Words
 

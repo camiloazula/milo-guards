@@ -321,7 +321,7 @@ A file API takes one literal path, so these are `unreadable`, never judged:
 
 ## Spellings it holds against
 
-Every spelling a review could try is a permanent case in the tests
+Every spelling of a path that could fool the guard is a permanent case in the tests
 (`tests/cases/posix.cases`, `windows.cases`, `protected.cases`,
 `named_secrets.cases`); core's own
 rows are in `crates/core/tests`.

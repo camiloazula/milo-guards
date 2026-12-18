@@ -8,6 +8,23 @@ the line, and a later relative path is judged from where it moved to. When a
 each is judged. The page also covers wrappers that start a command in a
 folder, redirects on a `cd`, PowerShell's locations, and devices.
 
+## Read this first
+
+This page is long: it is the reference for how a line moves between folders.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+The text before the first section says which `cd`s reach the rest of the line: read it first.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [A `cd` that may not run, or may fail](#a-cd-that-may-not-run-or-may-fail) | How a line in more than one folder is judged from each of them | First hour |
+| [CDPATH and cdable_vars](#cdpath-and-cdable_vars) | A relative `cd` that looks its name up in other folders | Reference |
+| [autocd](#autocd) | A command of one word that zsh or bash runs as a `cd` | Reference |
+| [Devices in any folder](#devices-in-any-folder) | The names that are devices wherever the line is | Reference |
+| [Wrappers that start a command in a folder](#wrappers-that-start-a-command-in-a-folder) | `env -C` and the like, their options, and redirects on a `cd` or a group | First hour |
+| [A function whose body moves the line](#a-function-whose-body-moves-the-line) | A call to a function that runs a `cd`, and a folder that is not certain | Reference |
+| [Locations in PowerShell, and pushd](#locations-in-powershell-and-pushd) | Location history and stacks, jobs, and `pushd` in a POSIX shell | Reference |
+| [Devices, drives and variables that name a place](#devices-drives-and-variables-that-name-a-place) | PowerShell's devices by drive, rooted paths and drives | Reference |
+
 A `cd` (or `pushd`, or `Set-Location`) moves the rest of the line. A later
 relative path is judged from where it moved to.
 
