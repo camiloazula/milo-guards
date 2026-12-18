@@ -311,7 +311,7 @@ impl Resolver {
 }
 
 /// What a pattern that can match `.git` is called in a reason.
-pub(super) const HIDDEN: &str = "a dotglob file such as the repository's history";
+pub(super) const HIDDEN: &str = "a hidden file such as the repository's history";
 
 /// A place other users' secrets are under, for
 /// [`Resolver::picks_in_other_homes`].
