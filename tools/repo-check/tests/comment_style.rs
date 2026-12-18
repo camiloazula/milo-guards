@@ -45,7 +45,7 @@ const MOST_WORDS: usize = 40;
 /// The two in `code` are comments inside function bodies of
 /// `pre_parse_scan.rs`, which are frozen.
 const CEILINGS: [(&str, usize); 8] = [
-    ("code", 2),
+    ("code", 0),
     ("core", 0),
     ("file", 0),
     ("guards", 0),
@@ -67,13 +67,13 @@ const GUIDELINE_WORDS: usize = 30;
 ///   `pre_parse_limits/pipelines.rs`, split out of the frozen lexer file and
 ///   left as they were.
 const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
-    ("code", 2),
+    ("code", 0),
     ("core", 0),
     ("file", 0),
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 2),
+    ("shell", 0),
     ("url", 0),
 ];
 
@@ -433,13 +433,13 @@ const SUMMARY_WORDS: usize = 15;
 /// opens with no sentence at all. The count is of today: lower a ceiling when
 /// a change brings its count down.
 const SUMMARY_CEILINGS: [(&str, usize); 8] = [
-    ("code", 24),
-    ("core", 1),
+    ("code", 0),
+    ("core", 0),
     ("file", 0),
-    ("guards", 2),
-    ("script", 1),
-    ("secrets", 1),
-    ("shell", 2751),
+    ("guards", 0),
+    ("script", 0),
+    ("secrets", 0),
+    ("shell", 0),
     ("url", 0),
 ];
 
@@ -448,14 +448,14 @@ const SUMMARY_CEILINGS: [(&str, usize); 8] = [
 /// [`compressed_sentences`] says which sentences are compressed. The count
 /// is of today: lower a ceiling when a change brings its count down.
 const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
-    ("code", 6),
-    ("core", 6),
-    ("file", 2),
+    ("code", 0),
+    ("core", 0),
+    ("file", 0),
     ("guards", 0),
-    ("script", 1),
-    ("secrets", 1),
-    ("shell", 32),
-    ("url", 1),
+    ("script", 0),
+    ("secrets", 0),
+    ("shell", 0),
+    ("url", 0),
 ];
 
 /// The most words of a sentence that starts with a link and is still

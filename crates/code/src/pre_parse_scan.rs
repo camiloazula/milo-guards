@@ -254,10 +254,11 @@ pub(crate) fn raw_stars(code: &str) -> usize {
             at += 1;
             continue;
         }
-        // Back over what is passed over, and over a comment: past a line's
-        // end, a line that holds a `#` is read both ways, its last byte (no
-        // comment) and what stands before its first `#` (a comment), and
-        // the star counts if either is an operator.
+        // Step back over what is passed over, and over a comment. Past a
+        // line's end, a line that holds a `#` is read both ways. Without a
+        // comment, its last byte stands before the star. With one, what
+        // stands before its first `#` does. The star counts if either is
+        // an operator.
         let mut counted = false;
         let mut back = at;
         while let Some(c) = code.get(..back).and_then(|head| head.chars().next_back()) {
@@ -306,10 +307,10 @@ pub(crate) fn raw_stars(code: &str) -> usize {
 pub(crate) fn raw_awaits(code: &str) -> usize {
     let text = code.as_bytes();
     // Whether a `/` comes from each byte on, past anything that is not part
-    // of a name; an HTML-like comment (`<!--`, `-->`) read both as one, to
-    // where the grammar ends it (a line feed, U+2028 or U+2029, and not a
-    // carriage return), and as none. Worked out from the end, so the whole
-    // is read once.
+    // of a name. An HTML-like comment (`<!--`, `-->`) is read both ways. As
+    // a comment, it runs to where the grammar ends it: a line feed, U+2028
+    // or U+2029, and not a carriage return. It is also read as no comment.
+    // The table is worked out from the end, so the whole is read once.
     let mut slash = vec![false; text.len() + 1];
     let mut line_end = text.len();
     for at in (0..text.len()).rev() {

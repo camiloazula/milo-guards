@@ -129,9 +129,9 @@ impl Pipelines {
                     self.piped = self.piped.max(held);
                 }
                 self.piped += 1;
-                // An escaped `|` is no pipe to the grammar, and the body of
-                // a here-document is text to it: neither is work for the
-                // line (the pipeline's count errs towards more).
+                // The grammar reads an escaped `|` as no pipe, and a
+                // here-document's body as text. Neither adds work to the
+                // line, though the pipeline's count errs towards more.
                 self.total += usize::from(counted && !escaped);
                 self.command = true;
                 return self.piped > MAX_PIPES || self.total > MAX_LINE_PIPES;
@@ -142,9 +142,9 @@ impl Pipelines {
                 !escaped && !redirect && after != Some(b'>')
             }
             b';' => !escaped,
-            // A line break after a `|` goes on with the pipeline, and one
-            // that a backslash escapes (one after an odd run of them: after
-            // `\\\\` it is not) joins the lines.
+            // A line break after a `|` goes on with the pipeline. A line
+            // break that a backslash escapes joins the lines. It is escaped
+            // after an odd run of backslashes, so not after `\\\\`.
             b'\n' => last != b'|' && !escaped,
             _ => false,
         };
