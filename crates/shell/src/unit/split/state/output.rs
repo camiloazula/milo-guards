@@ -230,6 +230,64 @@ impl Output {
     }
 }
 
+/// The distinct values of a list of grants, and the ones each grant holds.
+struct GrantValues {
+    /// The distinct values of every grant, as far as they are kept. The
+    /// first is the value only known when it runs, which a grant of more is
+    /// given.
+    distinct: Vec<RubyValue>,
+    /// For each grant, the places in `distinct` of the values it holds.
+    held: Vec<Vec<usize>>,
+}
+
+/// The values of `grants`, as [`Output::give_granted`] counts them.
+fn grant_values(grants: &[(Range<usize>, Vec<RubyValue>)]) -> GrantValues {
+    // The distinct values of every grant, as far as they are kept; a
+    // grant of more is given the value only known when it runs.
+    let unknown: RubyValue = (
+        "RUBYOPT".to_string(),
+        Arg::Unknown("variables set past what is read".to_string()),
+    );
+    let mut distinct: Vec<RubyValue> = vec![unknown];
+    let mut held: Vec<Vec<usize>> = Vec::with_capacity(grants.len());
+    for (_, values) in grants {
+        let mut indexes = Vec::new();
+        for value in values {
+            let at = match distinct.iter().position(|seen| seen == value) {
+                Some(at) => at,
+                None if distinct.len() < MOST_GRANTED => {
+                    distinct.push(value.clone());
+                    distinct.len() - 1
+                }
+                None => 0,
+            };
+            if !indexes.contains(&at) {
+                indexes.push(at);
+            }
+        }
+        held.push(indexes);
+    }
+    GrantValues { distinct, held }
+}
+
+/// Where each of `grants` starts and ends among the `end` units, in order:
+/// the place, whether the grant starts there, and which grant it is.
+fn grant_events(
+    grants: &[(Range<usize>, Vec<RubyValue>)],
+    end: usize,
+) -> Vec<(usize, bool, usize)> {
+    let mut events: Vec<(usize, bool, usize)> = Vec::with_capacity(grants.len() * 2);
+    for (at, (range, _)) in grants.iter().enumerate() {
+        let (from, to) = (range.start.min(end), range.end.min(end));
+        if from < to {
+            events.push((from, true, at));
+            events.push((to, false, at));
+        }
+    }
+    events.sort_unstable_by_key(|&(position, adds, _)| (position, adds));
+    events
+}
+
 /// How the walk adds to [`Output`].
 impl Output {
     /// A new pipeline's number; `parent` is the stage of another pipeline it
@@ -305,41 +363,9 @@ impl Output {
     /// runs past that. So the work is that of the units and the grants,
     /// whatever the number of grants a unit is in.
     pub(crate) fn give_granted(&mut self, grants: &[(Range<usize>, Vec<RubyValue>)]) {
-        // The distinct values of every grant, as far as they are kept; a
-        // grant of more is given the value only known when it runs.
-        let unknown: RubyValue = (
-            "RUBYOPT".to_string(),
-            Arg::Unknown("variables set past what is read".to_string()),
-        );
-        let mut distinct: Vec<RubyValue> = vec![unknown];
-        let mut held: Vec<Vec<usize>> = Vec::with_capacity(grants.len());
-        for (_, values) in grants {
-            let mut indexes = Vec::new();
-            for value in values {
-                let at = match distinct.iter().position(|seen| seen == value) {
-                    Some(at) => at,
-                    None if distinct.len() < MOST_GRANTED => {
-                        distinct.push(value.clone());
-                        distinct.len() - 1
-                    }
-                    None => 0,
-                };
-                if !indexes.contains(&at) {
-                    indexes.push(at);
-                }
-            }
-            held.push(indexes);
-        }
+        let GrantValues { distinct, held } = grant_values(grants);
         let end = self.units.len();
-        let mut events: Vec<(usize, bool, usize)> = Vec::with_capacity(grants.len() * 2);
-        for (at, (range, _)) in grants.iter().enumerate() {
-            let (from, to) = (range.start.min(end), range.end.min(end));
-            if from < to {
-                events.push((from, true, at));
-                events.push((to, false, at));
-            }
-        }
-        events.sort_unstable_by_key(|&(position, adds, _)| (position, adds));
+        let events = grant_events(grants, end);
         // How many of the grants in force hold each distinct value.
         let mut counts = vec![0usize; distinct.len()];
         let mut at = 0;
