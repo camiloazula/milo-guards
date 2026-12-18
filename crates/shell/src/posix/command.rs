@@ -26,7 +26,7 @@ use super::words::quoted_time;
 use super::Walker;
 use crate::posix::node_kinds;
 use crate::shell_startup::{self, Startup};
-use crate::unit::{self, Arg, Stage, Unit};
+use crate::unit::{self, Arg, Stage, Unit, WordSpan};
 use crate::Shell;
 
 /// How many words of a command a prefix assignment looks at, from the program
@@ -82,7 +82,7 @@ impl Walker<'_> {
         let assignments = variable_assignments(node);
         let mut nodes = argument_nodes(node);
         let called = self.called_program(node, name, &mut nodes);
-        let program_word = self.spot(called.range.clone(), &called.program, true);
+        let program_word = self.spot(called.range.clone(), &called.program, WordSpan::Whole);
         self.drop_redirect_words(node, &mut nodes);
         if self.ends_group(called.name, &nodes) {
             return;
@@ -268,7 +268,9 @@ impl Walker<'_> {
                 let cat = Arg::Known("cat".to_string());
                 let file = child
                     .child_by_field_name("destination")
-                    .and_then(|destination| self.spot(destination.byte_range(), &target, true));
+                    .and_then(|destination| {
+                        self.spot(destination.byte_range(), &target, WordSpan::Whole)
+                    });
                 // Placed at the substitution, with the word of its file.
                 self.split.placing.enter_command(node.byte_range());
                 let mut unit = Unit::new(Shell::Posix, cat, vec![target], None);

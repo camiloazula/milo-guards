@@ -11,7 +11,7 @@ use super::words::{attach_colon, only_child};
 use super::{is_script_block, names_block, Walker, EVENTS};
 use crate::launch;
 use crate::powershell::node_kinds;
-use crate::unit::{self, Arg, Listing, Stage, Unit, VariablesMark};
+use crate::unit::{self, Arg, Listing, Stage, Unit, VariablesMark, WordSpan};
 use crate::{Rule, Shell};
 
 /// How a value uses `$_` (see [`Walker::item_use`]).
@@ -87,7 +87,7 @@ impl Walker<'_> {
         let program_word = node
             .child_by_field_name("command_name")
             .filter(|_| keep)
-            .and_then(|name| self.spot(name.byte_range(), &program, true));
+            .and_then(|name| self.spot(name.byte_range(), &program, WordSpan::Whole));
         let mut reader = ElementReader::new(key.as_deref(), first);
         let mut words = self.read_elements(node, keep, &mut reader);
         // `$PSDefaultParameterValues['Remove-Item:Path'] = '~'`: a parameter

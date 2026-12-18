@@ -6,7 +6,7 @@ use tree_sitter::Node;
 
 use milo_guards_core::reasons::TOO_DEEP;
 
-use crate::unit::{self, Arg, Defining, OpensFrom, RepeatBody, Split, Stage};
+use crate::unit::{self, Arg, Defining, OpensFrom, RepeatBody, Split, Stage, WordSpan};
 use crate::Rule;
 
 use self::assignments::{
@@ -365,9 +365,10 @@ fn gap_has_escaped_blank(gap: &str) -> bool {
 impl Walker<'_> {
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
-    fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
+    fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         if self.split.placing.is_some() {
             let end = range.end;
+            let whole = span == WordSpan::Whole;
             let at = self.split.placing.spot_in(self.source, range, arg, whole);
             // A `(D)` taken out after the word is the word's.
             if self.marks.contains(&end) {

@@ -50,7 +50,7 @@ pub(crate) use aliases::Aliases;
 pub(crate) use defaults::Defaults;
 
 use crate::finding_message::Message;
-use crate::unit::{self, ActionCopied, Arg, Split, Stage, Unit};
+use crate::unit::{self, ActionCopied, Arg, Split, Stage, Unit, WordSpan};
 use crate::{Rule, Shell};
 
 use self::operators::refused_input;
@@ -397,7 +397,8 @@ impl Walker<'_> {
 
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
-    fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
+    fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
+        let whole = span == WordSpan::Whole;
         self.split.placing.spot_in(self.source, range, arg, whole)
     }
 

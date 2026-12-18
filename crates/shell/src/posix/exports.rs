@@ -15,7 +15,7 @@ use crate::launch::{self, ShellFamily};
 use crate::posix::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Added, Arg, RunsIn};
+use crate::unit::{self, Added, Arg, RunsIn, WordSpan};
 use crate::words::dotglob;
 use crate::words::extended_glob;
 use crate::{Rule, Shell};
@@ -488,7 +488,7 @@ impl Walker<'_> {
             if let Some(value) = assignment.child_by_field_name("value") {
                 let arg = self.arg(value);
                 let end = cut_chain(value, self.source).end;
-                self.spot(value.start_byte()..end, &arg, true);
+                self.spot(value.start_byte()..end, &arg, WordSpan::Whole);
             }
         }
     }

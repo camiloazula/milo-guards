@@ -7,6 +7,27 @@ use super::cd_target::Dir;
 use super::Arg;
 use crate::Shell;
 
+/// How much of a word a spot kept for the ranges of the line's findings
+/// covers (see [`crate::located`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WordSpan {
+    /// The word is that one argument.
+    Whole,
+    /// The word is one of several arguments it holds.
+    Part,
+}
+
+impl WordSpan {
+    /// [`Self::Whole`] when `whole`, otherwise [`Self::Part`].
+    pub(crate) fn whole_if(whole: bool) -> Self {
+        if whole {
+            Self::Whole
+        } else {
+            Self::Part
+        }
+    }
+}
+
 /// The two options that let a wildcard match a leading dot: bash's (`shopt
 /// -s dotglob`, `GLOBIGNORE`) and zsh's (`setopt globdots`). Each has its own
 /// off switch, which is an error in the other shell and so clears only its

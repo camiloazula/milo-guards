@@ -11,7 +11,7 @@ use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
 use super::{Walker, DOWNLOADED_INPUT};
 use crate::posix::node_kinds;
-use crate::unit::{self, Arg, OpensFrom, RedirectForm, Stage, Unit};
+use crate::unit::{self, Arg, OpensFrom, RedirectForm, Stage, Unit, WordSpan};
 use crate::words::source_text;
 use crate::{Rule, Shell};
 
@@ -645,7 +645,7 @@ impl Walker<'_> {
                 .note_download(unit::text(&destination, self.source));
         }
         let end = cut_chain(destination, self.source).end;
-        let file = self.spot(destination.start_byte()..end, &target, true);
+        let file = self.spot(destination.start_byte()..end, &target, WordSpan::Whole);
         if let Some(file) = file {
             self.files.insert(destination.id(), file);
         }

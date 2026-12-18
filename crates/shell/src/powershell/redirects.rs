@@ -8,7 +8,7 @@ use tree_sitter::Node;
 use super::words::unescape;
 use super::{is_script_block, Walker};
 use crate::powershell::node_kinds;
-use crate::unit::{self, Arg, FileNaming, OpensFrom};
+use crate::unit::{self, Arg, FileNaming, OpensFrom, WordSpan};
 use crate::{Rule, Shell};
 
 /// Where the redirects of one command are opened from (see
@@ -212,13 +212,17 @@ impl Walker<'_> {
                 let file = self.glued_target(target);
                 // The file is the end of the word (`1>..\x.txt`).
                 let end = child.end_byte();
-                let word = self.spot(end.saturating_sub(target.len())..end, &file, true);
+                let word = self.spot(
+                    end.saturating_sub(target.len())..end,
+                    &file,
+                    WordSpan::Whole,
+                );
                 self.split.write_at(Shell::PowerShell, file, word);
             }
             _ if target => {
                 state.pending = false;
                 let file = self.expr(child);
-                let word = self.spot(child.byte_range(), &file, true);
+                let word = self.spot(child.byte_range(), &file, WordSpan::Whole);
                 self.split.write_at(Shell::PowerShell, file, word);
                 self.walk(child, None, level);
             }
@@ -288,7 +292,7 @@ impl Walker<'_> {
             .named_children(&mut file.walk())
             .find(|child| child.kind() != node_kinds::COMMAND_ARGUMENT_SEP)
             .map_or_else(|| file.byte_range(), |value| value.byte_range());
-        let file = self.spot(range, &target, true);
+        let file = self.spot(range, &target, WordSpan::Whole);
         self.split.write_at(Shell::PowerShell, target, file);
     }
 }

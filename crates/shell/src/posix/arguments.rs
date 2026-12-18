@@ -15,7 +15,7 @@ use super::words::{
 use super::{bare_balance, Walker};
 use crate::launch;
 use crate::posix::node_kinds;
-use crate::unit::{self, Arg};
+use crate::unit::{self, Arg, WordSpan};
 use crate::words::source_text;
 
 /// The words zsh reads another way with `extendedglob` on, where they stand
@@ -153,7 +153,7 @@ impl Walker<'_> {
             }
         }
         let word = Arg::Unknown(word.to_string());
-        let at = self.spot(range, &word, true);
+        let at = self.spot(range, &word, WordSpan::Whole);
         read.push(word, at);
     }
 
@@ -184,8 +184,11 @@ impl Walker<'_> {
         // the two, not one of them as written.
         if read.placing {
             for word in read.args.get(from..).unwrap_or_default().to_vec() {
-                read.words
-                    .push(self.spot(arg.start_byte()..next.end_byte(), &word, false));
+                read.words.push(self.spot(
+                    arg.start_byte()..next.end_byte(),
+                    &word,
+                    WordSpan::Part,
+                ));
             }
         }
         // A list that starts a word with an escape (`{\-c,x}`) is cut so too,
@@ -200,7 +203,7 @@ impl Walker<'_> {
             if let Some(made) = self.spelled_words(range.clone(), false) {
                 let spots = made
                     .iter()
-                    .map(|word| self.spot(range.clone(), word, false))
+                    .map(|word| self.spot(range.clone(), word, WordSpan::Part))
                     .collect();
                 read.alts.push(Alt {
                     at: from,
@@ -244,7 +247,7 @@ impl Walker<'_> {
                 words: vec![literal],
             });
         }
-        let at = self.spot(arg.start_byte()..chain.end, &value, true);
+        let at = self.spot(arg.start_byte()..chain.end, &value, WordSpan::Whole);
         read.push(value, at);
         for _ in 0..chain.joined {
             nodes.next();
@@ -292,7 +295,7 @@ impl Walker<'_> {
                     .zip(lost.words.iter().cloned())
                     .collect();
                 for (range, word) in spans {
-                    read.words.push(self.spot(range, &word, true));
+                    read.words.push(self.spot(range, &word, WordSpan::Whole));
                 }
             }
         }
@@ -325,7 +328,7 @@ impl Walker<'_> {
             alts.push(args_of.map(|args| {
                 let spots = args
                     .iter()
-                    .map(|word| self.spot(range.clone(), word, false))
+                    .map(|word| self.spot(range.clone(), word, WordSpan::Part))
                     .collect();
                 Alt {
                     at,

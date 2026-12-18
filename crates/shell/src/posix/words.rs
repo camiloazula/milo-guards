@@ -10,7 +10,7 @@ use super::{bare_balance, Walker};
 use crate::arg::OPAQUE;
 use crate::launch;
 use crate::posix::node_kinds;
-use crate::unit::{self, Arg};
+use crate::unit::{self, Arg, WordSpan};
 use crate::words::brace_expansion::{self, BraceSpelling, BraceWord};
 use crate::words::source_text;
 
@@ -433,7 +433,7 @@ impl Walker<'_> {
         };
         let spots = args
             .iter()
-            .map(|word| self.spot(range.clone(), word, false))
+            .map(|word| self.spot(range.clone(), word, WordSpan::Part))
             .collect();
         (
             end,

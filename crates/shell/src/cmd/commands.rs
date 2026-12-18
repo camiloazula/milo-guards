@@ -11,7 +11,7 @@ use super::{
 };
 use crate::cmd::node_kinds;
 use crate::powershell::native;
-use crate::unit::{Arg, Stage, Unit};
+use crate::unit::{Arg, Stage, Unit, WordSpan};
 use crate::words::source_text;
 use crate::{launch, unit, Rule, Shell};
 
@@ -127,7 +127,8 @@ impl Walker<'_> {
 
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
-    pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
+    pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
+        let whole = span == WordSpan::Whole;
         self.split.placing.spot_in(self.source, range, arg, whole)
     }
 
@@ -147,18 +148,22 @@ impl Walker<'_> {
         spans: &[Range<usize>],
     ) -> Option<Recorded> {
         let (range, reading) = (span(word)?, readings.first()?);
-        let program = self.spot(range, &reading.program, reading.first.is_empty());
+        let program = self.spot(
+            range,
+            &reading.program,
+            WordSpan::whole_if(reading.first.is_empty()),
+        );
         let mut words: Vec<Option<usize>> = reading
             .first
             .clone()
             .into_iter()
-            .map(|(arg, range)| self.spot(range, &arg, true))
+            .map(|(arg, range)| self.spot(range, &arg, WordSpan::Whole))
             .collect();
         if args.len() != spans.len() {
             return None;
         }
         for (arg, range) in args.iter().zip(spans) {
-            words.push(self.spot(range.clone(), arg, true));
+            words.push(self.spot(range.clone(), arg, WordSpan::Whole));
         }
         Some(Recorded {
             program: reading.program.clone(),

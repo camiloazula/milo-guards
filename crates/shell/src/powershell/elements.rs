@@ -12,7 +12,7 @@ use super::words::{
 };
 use super::Walker;
 use crate::powershell::node_kinds;
-use crate::unit::{self, Arg};
+use crate::unit::{self, Arg, WordSpan};
 use crate::Shell;
 
 /// A parameter that ends in a `$`: what comes right after it is the rest of
@@ -139,7 +139,7 @@ impl Walker<'_> {
                 // longer its word's.
                 words.resize(before, None);
                 for arg in &made {
-                    words.push(self.spot(element.byte_range(), arg, whole));
+                    words.push(self.spot(element.byte_range(), arg, WordSpan::whole_if(whole)));
                 }
             }
         }
