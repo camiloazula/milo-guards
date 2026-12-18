@@ -2,7 +2,7 @@
 
 use super::git::is_long as git_long;
 use super::option_readers::{after_assignments, after_options_by, runs, Word};
-use super::wrappers::{getopt, in_folder, Getopt};
+use super::wrappers::{getopt, in_folder, Getopt, ValuedOption};
 use crate::launch::Launch;
 use crate::unit::Arg;
 
@@ -15,7 +15,7 @@ pub(super) fn sudo(args: &[Arg]) -> Launch {
     if sudo_edits(args).is_some() {
         return Launch::Itself;
     }
-    let Some(start) = after_options_by(args, |text, next| getopt(text, next, &SUDO_OPTIONS).0)
+    let Some(start) = after_options_by(args, |text, next| getopt(text, next, &SUDO_OPTIONS).word)
         .filter(|start| *start < args.len())
     else {
         return Launch::Itself;
@@ -26,11 +26,15 @@ pub(super) fn sudo(args: &[Arg]) -> Launch {
     while let Some(arg) = own.get(at) {
         at += match arg.known() {
             Some(text) if text.len() > 1 && text.starts_with('-') => {
-                let (word, option) = getopt(text, own.get(at + 1), &SUDO_OPTIONS);
-                if let Some(("chdir", value)) = option {
+                let read = getopt(text, own.get(at + 1), &SUDO_OPTIONS);
+                if let Some(ValuedOption {
+                    name: "chdir",
+                    value,
+                }) = read.valued
+                {
                     folder = value;
                 }
-                if matches!(word, Word::Value) {
+                if matches!(read.word, Word::Value) {
                     2
                 } else {
                     1
@@ -49,7 +53,7 @@ pub(super) fn sudo(args: &[Arg]) -> Launch {
 /// it is not told to edit. Its options are read as `getopt_long` reads them,
 /// up to the first operand.
 pub(crate) fn sudo_edits(args: &[Arg]) -> Option<&[Arg]> {
-    let start = after_options_by(args, |text, next| getopt(text, next, &SUDO_OPTIONS).0)
+    let start = after_options_by(args, |text, next| getopt(text, next, &SUDO_OPTIONS).word)
         .unwrap_or(args.len());
     let own = &args[..start];
     let mut edits = false;
@@ -57,7 +61,7 @@ pub(crate) fn sudo_edits(args: &[Arg]) -> Option<&[Arg]> {
     while let Some(arg) = own.get(at) {
         at += match arg.known() {
             Some(text) if text.len() > 1 && text.starts_with('-') => {
-                let (word, _) = getopt(text, own.get(at + 1), &SUDO_OPTIONS);
+                let word = getopt(text, own.get(at + 1), &SUDO_OPTIONS).word;
                 edits |= git_long(text, "edit")
                     || text.strip_prefix('-').is_some_and(|bundle| {
                         !bundle.starts_with('-')

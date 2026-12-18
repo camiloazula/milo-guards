@@ -39,7 +39,7 @@ pub(super) enum Held {
 }
 
 /// A variable the line sets once, to a value it shows.
-struct Value {
+struct SetOnceValue {
     held: Held,
     /// A table or a list, which a method, an item or a member set on it
     /// changes in place without an assignment to the variable.
@@ -61,7 +61,7 @@ struct Value {
 /// The variables of a line, read before its commands are judged.
 #[derive(Default)]
 pub(super) struct Variables {
-    known: HashMap<String, Value>,
+    known: HashMap<String, SetOnceValue>,
     /// The assignments of a block to a variable a later part of the line
     /// uses: the block runs where the variable is used, not where it is
     /// written.
@@ -92,7 +92,7 @@ struct Scan<'s> {
     sets: HashMap<String, usize>,
     /// The last place each variable is used, read or set.
     last_use: HashMap<String, usize>,
-    candidates: Vec<(String, Value)>,
+    candidates: Vec<(String, SetOnceValue)>,
     /// What may reach the session: the variables set from it for certain.
     seeds: Vec<String>,
     /// For each variable, the ones the line sets from it.
@@ -289,7 +289,7 @@ impl<'s> Scan<'s> {
     /// - no code the guard does not read may reach it;
     /// - none of its parameters stores into a variable.
     fn splats_bind_tables(&self) -> bool {
-        let tables: HashMap<&str, &Value> = self
+        let tables: HashMap<&str, &SetOnceValue> = self
             .candidates
             .iter()
             .map(|(name, value)| (name.as_str(), value))
@@ -377,7 +377,7 @@ impl Variables {
 
     /// The parameters the splat `node` (however the grammar wraps it)
     /// binds, as names and values, when it splats a table the line writes
-    /// out (see [`Value::table`]).
+    /// out (see [`SetOnceValue::table`]).
     pub(super) fn splat(&self, node: Node<'_>, source: &str) -> Option<&[(String, String)]> {
         let node = blocks::unwrap(node);
         let text = unit::text(&node, source);
@@ -583,7 +583,7 @@ fn single(node: Node<'_>, source: &str) -> Option<String> {
 /// chain, which may not run it. Its value is a block written out or an
 /// inert value. `top` holds the assignments that are statements of their
 /// own at the top of the line (see [`top_level`]).
-fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(String, Value)> {
+fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(String, SetOnceValue)> {
     if !top.contains(&node.id()) {
         return None;
     }
@@ -609,7 +609,7 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
     );
     Some((
         name,
-        Value {
+        SetOnceValue {
             held,
             collection,
             after: node.end_byte(),

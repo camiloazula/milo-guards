@@ -4,8 +4,10 @@
 //! The files each program names as the ones it writes are read in
 //! `programs/written_files.rs`.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
+use super::settings::Landing;
 use super::{files, Checker};
 use crate::path::{Access, Place, Replaces};
 use crate::programs::written_files::landings_in_bound;
@@ -18,6 +20,35 @@ use milo_guards_core::spelling::glob;
 /// a folder's contents (`.`, `..`), the home folder and the root. It may
 /// be any name.
 pub(super) const CONTENTS: &str = ".";
+
+/// What `place` says, when it is a protected place.
+fn protected(place: Place) -> Option<Cow<'static, str>> {
+    match place {
+        Place::Protected(words) => Some(words),
+        Place::Inside
+        | Place::Temp { .. }
+        | Place::Null
+        | Place::Session(_)
+        | Place::Workspace { .. }
+        | Place::Home { .. }
+        | Place::Top(_)
+        | Place::Sensitive(..)
+        | Place::Registry
+        | Place::Disk
+        | Place::Outside
+        | Place::Unknown => None,
+    }
+}
+
+/// The files a copy writes into one destination, for
+/// [`copy_into`](Checker::copy_into).
+#[derive(Clone, Copy)]
+pub(super) struct CopiedFiles<'a> {
+    /// The names of the files, each once.
+    pub(super) leaves: &'a [&'a str],
+    /// Whether there are several files: a name given twice is two.
+    pub(super) several: bool,
+}
 
 /// The cmdlets whose files
 /// [`written_by`](crate::programs::written_files::written_by) reads from their
@@ -188,38 +219,26 @@ impl Checker<'_> {
             self.copy_into(
                 shell,
                 scope,
-                (&distinct, leaves.len() > 1),
+                CopiedFiles {
+                    leaves: &distinct,
+                    several: leaves.len() > 1,
+                },
                 destination,
                 recursive,
             );
         }
     }
 
-    /// As [`copy_to`](Self::copy_to), with the names of the files each once,
-    /// and whether there are several files (a name given twice is two).
+    /// As [`copy_to`](Self::copy_to), with the names of the files each once.
     pub(super) fn copy_into(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
-        (leaves, several): (&[&str], bool),
+        files: CopiedFiles<'_>,
         destination: &Arg,
         recursive: bool,
     ) {
-        let protected = |place: Place| match place {
-            Place::Protected(words) => Some(words),
-            Place::Inside
-            | Place::Temp { .. }
-            | Place::Null
-            | Place::Session(_)
-            | Place::Workspace { .. }
-            | Place::Home { .. }
-            | Place::Top(_)
-            | Place::Sensitive(..)
-            | Place::Registry
-            | Place::Disk
-            | Place::Outside
-            | Place::Unknown => None,
-        };
+        let CopiedFiles { leaves, several } = files;
         // The workspace or a temporary folder itself holds what is below it
         // too (`cp -r tmpl/. .`).
         let words = recursive
@@ -258,7 +277,12 @@ impl Checker<'_> {
         } else {
             folder
         };
-        self.selinux_landing((shell, scope.dir), (into, leaves), recursive, destination);
+        let landing = Landing {
+            folder: into,
+            leaves,
+            recursive,
+        };
+        self.selinux_landing(shell, scope.dir, landing, destination);
         // Each name is placed with the whole folder in front of it, so the work
         // is the names times the folder. Past a bound the line is not read name
         // by name.

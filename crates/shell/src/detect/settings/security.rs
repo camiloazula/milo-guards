@@ -22,6 +22,21 @@ pub(super) const BOOT_CHANGES: &str = "changes how the computer starts";
 /// Files that hold `SELinux`'s mode, where a write turns it off at boot.
 const SELINUX_FILES: [&str; 2] = ["/|etc/selinux/config", "/|etc/sysconfig/selinux"];
 
+/// Files copied or moved into a folder: where they land, and what lands.
+#[derive(Clone, Copy)]
+pub(crate) struct Landing<'a> {
+    /// The folder the files land in, as written.
+    pub(crate) folder: &'a str,
+    /// The names of what is copied.
+    ///
+    /// One that is a pattern, or a folder's contents ([`CONTENTS`]), may be
+    /// any.
+    pub(crate) leaves: &'a [&'a str],
+    /// Whether folders are copied whole, so they replace what is below
+    /// where they land.
+    pub(crate) recursive: bool,
+}
+
 impl Checker<'_> {
     /// Writes to the files `SELinux` reads its mode from.
     pub(crate) fn selinux_file(&mut self, shell: Shell, dir: Option<&Arg>, target: &Arg) {
@@ -40,17 +55,20 @@ impl Checker<'_> {
     ///
     /// An example is `cp config /etc/selinux/`. A folder copied whole
     /// replaces what is below where it lands (`cp -r selinux /etc/`). Either
-    /// may be a file `SELinux` reads its mode from. `leaves` are the names of
-    /// what is copied. One that is a pattern, or a folder's contents
-    /// ([`CONTENTS`]), may be any. The folder is placed once, however many
-    /// there are.
+    /// may be a file `SELinux` reads its mode from. The folder is placed
+    /// once, however many names there are.
     pub(crate) fn selinux_landing(
         &mut self,
-        (shell, dir): (Shell, Option<&Arg>),
-        (folder, leaves): (&str, &[&str]),
-        recursive: bool,
+        shell: Shell,
+        dir: Option<&Arg>,
+        landing: Landing<'_>,
         destination: &Arg,
     ) {
+        let Landing {
+            folder,
+            leaves,
+            recursive,
+        } = landing;
         let Some(key) = self
             .resolver
             .file_key(dir, &Arg::Known(folder.to_string()), shell)

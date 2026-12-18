@@ -21,6 +21,7 @@ mod valued;
 
 use filters::{base_name, is_restore, TABLES};
 use options::{has_long, unknown_option};
+pub(super) use security::Landing;
 use security::{BOOT_CHANGES, SELINUX_CHANGES};
 pub(super) use units::is_init_script;
 use valued::{networksetup_valued, scutil_valued};

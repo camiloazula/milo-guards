@@ -557,8 +557,8 @@ fn paths_of<'a>(args: &'a [Arg], spec: &Spec) -> Opened<'a> {
             options = false;
             continue;
         }
-        if let Some(long) = head.strip_prefix("--") {
-            match long_option_paths(arg, (head, long), tail, spec, &mut iter, &mut paths) {
+        if head.starts_with("--") {
+            match long_option_paths(arg, head, tail, spec, &mut iter, &mut paths) {
                 Some(found) => given |= found,
                 // `--name$x`: the name itself is not known.
                 None => operands.push(arg),
@@ -587,19 +587,20 @@ fn known_place<'a>(text: &str) -> Cow<'a, Arg> {
     Cow::Owned(Arg::Known(text.to_string()))
 }
 
-/// Add the places the long option `arg` names (`head`, and `long` after
-/// its `--`), taking its value from `iter` when it is not attached.
+/// Add the places the long option `arg` (`head`, which starts `--`) names,
+/// taking its value from `iter` when it is not attached.
 ///
 /// Gives whether it is an option that gives the pattern, or `None` when
 /// its name is not known (`--name$x`), so it counts as an operand.
 fn long_option_paths<'a>(
     arg: &'a Arg,
-    (head, long): (&str, &str),
+    head: &str,
     tail: bool,
     spec: &Spec,
     iter: &mut std::slice::Iter<'a, Arg>,
     paths: &mut Vec<Cow<'a, Arg>>,
 ) -> Option<bool> {
+    let long = head.strip_prefix("--").unwrap_or(head);
     let (name, value) = long
         .split_once('=')
         .map_or((long, None), |(name, value)| (name, Some(value)));

@@ -1,7 +1,7 @@
 //! git's commands that throw work away: a forced push, a clean, a reset and a checkout.
 
 use super::git_config::{
-    config_executes, config_set, environment_config, harmless_setting, Environment,
+    config_executes, config_set, environment_config, harmless_setting, Environment, TemplateCopy,
 };
 use crate::detect::hedged;
 use crate::detect::Checker;
@@ -45,7 +45,15 @@ impl Checker<'_> {
         // Both copy a template folder, hooks included, into the repository
         // they make.
         if matches!(sub, "clone" | "init") {
-            self.template_hooks(unit, (sub, repository), rest, configs.split_at(given));
+            let (given, environment) = configs.split_at(given);
+            let clone_or_init = TemplateCopy {
+                sub,
+                repository,
+                rest,
+                given,
+                environment,
+            };
+            self.template_hooks(unit, clone_or_init);
         }
         let command = Subcommand {
             name: sub,

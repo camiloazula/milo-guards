@@ -157,18 +157,18 @@ enum Name<'a> {
 
 /// Where an option's value is.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Value<'a> {
+pub(crate) enum OptionValue<'a> {
     /// In the same word: `-Kfile`, `--name=file`.
     Attached(&'a str),
     /// In the next word.
     Next(&'a Arg),
 }
 
-impl Value<'_> {
+impl OptionValue<'_> {
     pub(crate) fn arg(self) -> Arg {
         match self {
-            Value::Attached(text) => Arg::Known(text.to_string()),
-            Value::Next(arg) => arg.clone(),
+            OptionValue::Attached(text) => Arg::Known(text.to_string()),
+            OptionValue::Next(arg) => arg.clone(),
         }
     }
 }
@@ -177,7 +177,7 @@ impl Value<'_> {
 #[derive(Debug, Clone, Copy)]
 struct GivenOption<'a> {
     name: Name<'a>,
-    value: Option<Value<'a>>,
+    value: Option<OptionValue<'a>>,
 }
 
 /// One word that is not an operand, in the order of the line.
@@ -266,7 +266,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
 
     /// The short options given, each letter of a bundle in order, with the
     /// value of the one that takes it.
-    pub(crate) fn short_options(&self) -> Vec<(char, Option<Value<'a>>)> {
+    pub(crate) fn short_options(&self) -> Vec<(char, Option<OptionValue<'a>>)> {
         self.items
             .iter()
             .filter_map(|item| match item {
@@ -305,7 +305,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
             match item {
                 Item::Option(given) => {
                     if given.name.is_one_of(short, long) {
-                        values.extend(given.value.map(Value::arg));
+                        values.extend(given.value.map(OptionValue::arg));
                     }
                 }
                 Item::Maybe(arg) => {
@@ -327,7 +327,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
             Item::Option(GivenOption {
                 name: Name::Word(text),
                 value,
-            }) if words.contains(text) => value.map(Value::arg),
+            }) if words.contains(text) => value.map(OptionValue::arg),
             _ => None,
         })
     }
@@ -346,7 +346,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
                 _ => None,
             })
             .flatten()
-            .map(Value::arg)
+            .map(OptionValue::arg)
     }
 }
 
@@ -412,17 +412,17 @@ impl<'a> Reader<'a, '_> {
         false
     }
 
-    fn push_given(&mut self, name: Name<'a>, value: Option<Value<'a>>) {
+    fn push_given(&mut self, name: Name<'a>, value: Option<OptionValue<'a>>) {
         self.parsed
             .items
             .push(Item::Option(GivenOption { name, value }));
     }
 
     /// The next word as a value, passing over it.
-    fn next_value(&mut self) -> Option<Value<'a>> {
+    fn next_value(&mut self) -> Option<OptionValue<'a>> {
         let next = self.parsed.args.get(self.at);
         self.at += 1;
-        next.map(Value::Next)
+        next.map(OptionValue::Next)
     }
 
     fn long(&mut self, option: &'a str) {
@@ -430,7 +430,7 @@ impl<'a> Reader<'a, '_> {
             .split_once('=')
             .map_or((option, None), |(name, value)| (name, Some(value)));
         let value = match attached {
-            Some(value) => Some(Value::Attached(value)),
+            Some(value) => Some(OptionValue::Attached(value)),
             None if self.parsed.spec.takes_long(name) => self.next_value(),
             None => None,
         };
@@ -449,7 +449,7 @@ impl<'a> Reader<'a, '_> {
                 let value = if rest.is_empty() {
                     self.next_value()
                 } else {
-                    Some(Value::Attached(rest))
+                    Some(OptionValue::Attached(rest))
                 };
                 self.push_given(Name::Short(letter), value);
                 return;
@@ -458,7 +458,7 @@ impl<'a> Reader<'a, '_> {
                 let value = if rest.is_empty() && !self.next_looks_like_option() {
                     self.next_value()
                 } else {
-                    (!rest.is_empty()).then_some(Value::Attached(rest))
+                    (!rest.is_empty()).then_some(OptionValue::Attached(rest))
                 };
                 self.push_given(Name::Short(letter), value);
                 return;

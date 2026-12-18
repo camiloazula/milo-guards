@@ -469,13 +469,19 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
         }
         let mut name = option.trim_start_matches('-');
         if npx {
-            let (unattached, has_next) = (attached.is_none(), next.is_some());
-            let Some(npm_name) =
-                npx_own_option(name, (unattached, has_next), &mut queue, &mut used)
-            else {
-                continue;
-            };
-            name = npm_name;
+            match npx_option(name) {
+                NpxOption::Npm(npm_name) => name = npm_name,
+                NpxOption::Own => continue,
+                NpxOption::OwnWithWord => {
+                    // The word after it is the queue's next word, or else
+                    // the line's next word, which is then used. A value
+                    // after `=` is the word itself.
+                    if attached.is_none() && queue.pop_front().is_none() && next.is_some() {
+                        used = true;
+                    }
+                    continue;
+                }
+            }
         }
         // A value written after `=` stands where the next word would.
         if let Some(value) = &attached {
@@ -523,30 +529,26 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
     operand(call)
 }
 
-/// Take out an option `npx` reads itself, `name`; `None` when it is one,
-/// else the name npm knows it by.
+/// Who reads an option `npx` is given, for [`npx_option`].
+enum NpxOption<'a> {
+    /// `npx` reads it itself, and takes it out.
+    Own,
+    /// `npx` reads it itself, and takes it out with the word after it.
+    OwnWithWord,
+    /// npm reads it, by this name.
+    Npm(&'a str),
+}
+
+/// Who reads the option `name` that `npx` is given.
 ///
-/// `npm`, `node-arg` and `n` are taken out with the word after them. That holds
-/// when no value follows `=` (`unattached`). The word is the queue's next word,
-/// or else the line's next word (`has_next`), which is then `used`.
-fn npx_own_option<'a>(
-    name: &'a str,
-    (unattached, has_next): (bool, bool),
-    queue: &mut VecDeque<String>,
-    used: &mut bool,
-) -> Option<&'a str> {
+/// `npm`, `node-arg` and `n` take the word after them.
+fn npx_option(name: &str) -> NpxOption<'_> {
     match name {
-        "always-spawn" | "ignore-existing" | "shell-auto-fallback" | "no-install" => None,
-        // Taken out together with the word after it.
-        "npm" | "node-arg" | "n" => {
-            if unattached && queue.pop_front().is_none() && has_next {
-                *used = true;
-            }
-            None
-        }
-        "p" => Some("package"),
-        "shell" => Some("script-shell"),
-        _ => Some(name),
+        "always-spawn" | "ignore-existing" | "shell-auto-fallback" | "no-install" => NpxOption::Own,
+        "npm" | "node-arg" | "n" => NpxOption::OwnWithWord,
+        "p" => NpxOption::Npm("package"),
+        "shell" => NpxOption::Npm("script-shell"),
+        _ => NpxOption::Npm(name),
     }
 }
 

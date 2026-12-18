@@ -2,7 +2,7 @@
 //!
 //! This file also reads the variables a wrapper sets for the program it runs.
 
-use super::{getopt, in_folder, is_assignment_word, Launch, Word, ENV_OPTIONS};
+use super::{getopt, in_folder, is_assignment_word, Launch, ValuedOption, Word, ENV_OPTIONS};
 use crate::located::Source;
 use crate::unit::{Arg, Unit};
 use crate::{unit, Shell};
@@ -60,11 +60,21 @@ pub(crate) fn env(unit: &Unit) -> Launch {
             // `-` alone is `-i`.
             Some("-") if options => at += 1,
             Some(text) if options && text.len() > 1 && text.starts_with('-') => {
-                let (word, option) = getopt(text, args.get(at + 1), &ENV_OPTIONS);
-                let used = if matches!(word, Word::Value) { 2 } else { 1 };
-                match option {
-                    Some(("chdir", value)) => folder = value,
-                    Some(("split-string", value)) => {
+                let read = getopt(text, args.get(at + 1), &ENV_OPTIONS);
+                let used = if matches!(read.word, Word::Value) {
+                    2
+                } else {
+                    1
+                };
+                match read.valued {
+                    Some(ValuedOption {
+                        name: "chdir",
+                        value,
+                    }) => folder = value,
+                    Some(ValuedOption {
+                        name: "split-string",
+                        value,
+                    }) => {
                         return split_string(unit, at, used, value, folder);
                     }
                     _ => {}
@@ -255,10 +265,9 @@ pub(crate) fn env_sets(args: &[Arg]) -> Vec<String> {
         // in its place (see [`env`]).
         if arg.known().is_some_and(|text| {
             text.starts_with('-')
-                && matches!(
-                    getopt(text, None, &ENV_OPTIONS).1,
-                    Some(("split-string", _))
-                )
+                && getopt(text, None, &ENV_OPTIONS)
+                    .valued
+                    .is_some_and(|option| option.name == "split-string")
         }) {
             break;
         }
@@ -408,11 +417,19 @@ pub(crate) fn env_unset(args: &[Arg], start: usize) -> Vec<Option<String>> {
             at += 1;
             continue;
         }
-        let (word, option) = getopt(text, args.get(at + 1), &ENV_OPTIONS);
-        if let Some(("unset", value)) = option {
+        let read = getopt(text, args.get(at + 1), &ENV_OPTIONS);
+        if let Some(ValuedOption {
+            name: "unset",
+            value,
+        }) = read.valued
+        {
             names.push(value.and_then(|value| value.known().map(str::to_string)));
         }
-        at += if matches!(word, Word::Value) { 2 } else { 1 };
+        at += if matches!(read.word, Word::Value) {
+            2
+        } else {
+            1
+        };
     }
     names
 }

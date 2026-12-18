@@ -207,6 +207,6 @@ pub(super) const LTRACE_OPTIONS: Getopt = Getopt {
 pub(crate) fn ltrace(args: &[Arg]) -> Launch {
     runs(
         args,
-        after_options_by(args, |text, next| getopt(text, next, &LTRACE_OPTIONS).0),
+        after_options_by(args, |text, next| getopt(text, next, &LTRACE_OPTIONS).word),
     )
 }

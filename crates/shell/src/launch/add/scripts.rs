@@ -167,17 +167,11 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
 
 /// Add `unit`, read as `script` says it runs (a script a `sh` is given) with
 /// its `time` the program, as the second reading of [`both_readings`]. It
-/// leaves the wrappers the walk has not used (`wrappers` of them, `used`
-/// already off), as each launch that reads `unit` again does.
-pub(super) fn add_plain(
-    split: &mut Split,
-    unit: Unit,
-    depth: usize,
-    (wrappers, used): (usize, usize),
-    script: Launch,
-) {
+/// leaves the `left` wrappers the walk has not taken off yet, as each launch
+/// that reads `unit` again does.
+pub(super) fn add_plain(split: &mut Split, unit: Unit, depth: usize, left: usize, script: Launch) {
     split.reading_shell.plain_reading = true;
-    add_launched(split, unit, depth, wrappers - used, Some(script));
+    add_launched(split, unit, depth, left, Some(script));
 }
 
 /// Which reading of a script a `sh` is given is made.

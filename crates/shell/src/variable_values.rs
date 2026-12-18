@@ -53,7 +53,7 @@ pub(crate) const POSITIONAL: &str = "@";
 
 /// One value the line gives a variable.
 #[derive(Debug, Clone)]
-pub(crate) enum Value {
+pub(crate) enum VariableValue {
     /// The text, as the variable holds it.
     Text(String),
     /// A value only known when it runs, as written, or the start of it
@@ -189,15 +189,15 @@ pub(crate) struct Values {
 
 impl Values {
     /// Note that the line sets `name` to `value`.
-    pub(crate) fn add(&mut self, name: &str, value: Value) {
+    pub(crate) fn add(&mut self, name: &str, value: VariableValue) {
         self.followed.clear();
         let entry = self.set.entry(name.to_string()).or_default();
         let text = match value {
-            Value::Unknown(written) => {
+            VariableValue::Unknown(written) => {
                 entry.unknown.get_or_insert(written);
                 return;
             }
-            Value::Text(text) => text,
+            VariableValue::Text(text) => text,
         };
         if entry.texts.contains(&text) {
             return;
@@ -235,8 +235,8 @@ impl Values {
 
     /// Note that the shell is given `value` for `IFS`, which an unquoted
     /// expansion is then split at.
-    pub(crate) fn set_ifs(&mut self, value: &Value) {
-        let Value::Text(text) = value else {
+    pub(crate) fn set_ifs(&mut self, value: &VariableValue) {
+        let VariableValue::Text(text) = value else {
             self.ifs.unknown = true;
             return;
         };
@@ -261,10 +261,10 @@ impl Values {
     /// variables.
     ///
     /// Examples are `y=$x`, `z="$y/id_rsa"` and `w=${x:-~/.ssh}`. This is kept
-    /// besides the [`Value::Unknown`] it is. A command that expands `name` is
-    /// read with what the line gives those variables in place of them. A word
-    /// that expands anything but a variable (`$(cmd)`, `$1`) is not kept, as
-    /// what it comes to is not known.
+    /// besides the [`VariableValue::Unknown`] it is. A command that expands
+    /// `name` is read with what the line gives those variables in place of
+    /// them. A word that expands anything but a variable (`$(cmd)`, `$1`) is
+    /// not kept, as what it comes to is not known.
     /// With `append`, for `name+=…`, it is what each text the line set `name`
     /// to so far, or none, comes to with this added.
     pub(crate) fn add_made(&mut self, name: &str, arg: &Arg, append: bool) {
@@ -321,12 +321,28 @@ impl Values {
         }
     }
 
-    /// The texts the line set `name` to so far, and whether one is only
-    /// known when it runs: what `name+=…` appends to.
-    pub(crate) fn texts(&self, name: &str) -> (Vec<String>, bool) {
-        self.set.get(name).map_or((Vec::new(), false), |entry| {
-            (entry.texts.clone(), entry.unknown.is_some())
-        })
+    /// The value `name+=value` gives `name`: the texts the line set it to
+    /// so far, then `value`.
+    ///
+    /// Pieces may join into a `$(` none of them holds (`x='$'; x+='(cmd)'`).
+    /// So a `$` or a backtick in any piece makes it only known when it runs,
+    /// as does a text set so far that is.
+    pub(crate) fn appended(&self, name: &str, value: VariableValue) -> VariableValue {
+        let VariableValue::Text(added) = value else {
+            return value;
+        };
+        let entry = self.set.get(name);
+        let joined: String = entry
+            .iter()
+            .flat_map(|entry| entry.texts.iter().map(String::as_str))
+            .chain([added.as_str()])
+            .collect();
+        let unknown = entry.is_some_and(|entry| entry.unknown.is_some());
+        if unknown || joined.contains(['$', '`']) {
+            VariableValue::Unknown(joined)
+        } else {
+            VariableValue::Text(joined)
+        }
     }
 
     /// Whether the line sets no variable at all.
@@ -531,7 +547,7 @@ impl Values {
             .cloned()
             .collect();
         for name in positional {
-            self.add(&name, Value::Unknown("shift".to_string()));
+            self.add(&name, VariableValue::Unknown("shift".to_string()));
         }
     }
 
@@ -736,15 +752,15 @@ pub(crate) fn indirect(split: &mut Split, name: &str, site: &str, depth: usize) 
 
 /// A read of a reference, `r` after `declare -n r=value`: the variable the
 /// value names is read, and its subscript is read as arithmetic.
-pub(crate) fn referenced(split: &mut Split, value: &Value, depth: usize) {
+pub(crate) fn referenced(split: &mut Split, value: &VariableValue, depth: usize) {
     match value {
-        Value::Text(text) => {
+        VariableValue::Text(text) => {
             if holds_code(text) {
                 run(split, text, depth);
             }
             arithmetic(split, &index_names(text), text, depth);
         }
-        Value::Unknown(written) => split.problem(Rule::Unknown, UNKNOWN, Some(written)),
+        VariableValue::Unknown(written) => split.problem(Rule::Unknown, UNKNOWN, Some(written)),
     }
 }
 
@@ -800,10 +816,10 @@ mod tests {
     #[test]
     fn a_value_is_followed_through_the_names_it_holds() {
         let mut values = Values::default();
-        values.add("x", Value::Text("y".to_string()));
-        values.add("y", Value::Text("a[$(cmd)]".to_string()));
-        values.add("z", Value::Text("3".to_string()));
-        values.add("w", Value::Unknown("$1".to_string()));
+        values.add("x", VariableValue::Text("y".to_string()));
+        values.add("y", VariableValue::Text("a[$(cmd)]".to_string()));
+        values.add("z", VariableValue::Text("3".to_string()));
+        values.add("w", VariableValue::Unknown("$1".to_string()));
         assert_eq!(values.follow("x").codes, ["a[$(cmd)]"]);
         assert!(values.follow("z").codes.is_empty());
         assert!(values.follow("z").unknown.is_none());
@@ -814,8 +830,8 @@ mod tests {
     #[test]
     fn a_cycle_of_names_ends() {
         let mut values = Values::default();
-        values.add("x", Value::Text("y".to_string()));
-        values.add("y", Value::Text("x".to_string()));
+        values.add("x", VariableValue::Text("y".to_string()));
+        values.add("y", VariableValue::Text("x".to_string()));
         assert!(values.follow("x").codes.is_empty());
     }
 
@@ -823,7 +839,7 @@ mod tests {
     fn too_many_values_are_only_known_when_they_run() {
         let mut values = Values::default();
         for at in 0..=MOST_VALUES {
-            values.add("x", Value::Text(at.to_string()));
+            values.add("x", VariableValue::Text(at.to_string()));
         }
         assert!(values.follow("x").unknown.is_some());
     }

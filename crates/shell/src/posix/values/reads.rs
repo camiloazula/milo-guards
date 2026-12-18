@@ -6,7 +6,7 @@ use super::{DECLARERS, SETTERS};
 use crate::posix::node_kinds;
 use crate::posix::Walker;
 use crate::unit::Arg;
-use crate::variable_values::Value;
+use crate::variable_values::VariableValue;
 use crate::{unit, variable_values, Rule};
 
 impl Walker<'_> {
@@ -85,8 +85,10 @@ impl Walker<'_> {
         for (name, value) in sets {
             if self.split.variables.values.is_integer(&name) {
                 match &value {
-                    Value::Text(text) => variable_values::expression(self.split, text, self.depth),
-                    Value::Unknown(written) => self.split.problem(
+                    VariableValue::Text(text) => {
+                        variable_values::expression(self.split, text, self.depth);
+                    }
+                    VariableValue::Unknown(written) => self.split.problem(
                         Rule::Unknown,
                         "may run code in a value only known when it runs",
                         Some(written),

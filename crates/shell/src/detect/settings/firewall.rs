@@ -17,7 +17,7 @@ pub(in crate::detect) const REPLACES: &str = "replaces the firewall's rules";
 pub(in crate::detect) const OPENS: &str = "lets everything through the firewall";
 
 /// A value given to an option.
-enum Value<'a> {
+enum FirewallValue<'a> {
     /// None was given.
     Missing,
     /// It is only known when the line runs.
@@ -26,7 +26,7 @@ enum Value<'a> {
     Is(&'a str),
 }
 
-impl<'a> Value<'a> {
+impl<'a> FirewallValue<'a> {
     fn of(arg: Option<&'a Arg>) -> Self {
         match arg {
             None => Self::Missing,
@@ -74,9 +74,9 @@ fn every_service(protocol: &str) -> bool {
 struct Added<'a> {
     /// The chain it is added to (`-A`, `-I`, `-R`); `Some(Unknown)` when
     /// only known when it runs.
-    chain: Option<Value<'a>>,
+    chain: Option<FirewallValue<'a>>,
     /// Its target (`-j`); a `-g` goes to a chain, which is not a verdict.
-    target: Option<Value<'a>>,
+    target: Option<FirewallValue<'a>>,
     /// Whether anything narrows what it matches.
     narrowed: bool,
     /// How many words only known when they run it holds that are no
@@ -90,7 +90,7 @@ impl<'a> Added<'a> {
     /// rest of a bundle, an `=value`, or the next argument, taken only when
     /// used). Returns how many values it takes: `value` first, then the
     /// arguments after it.
-    fn option(&mut self, name: &Opt<'_>, value: Value<'a>) -> usize {
+    fn option(&mut self, name: &Opt<'_>, value: FirewallValue<'a>) -> usize {
         let is = |full: &str, least: usize, letter: Option<char>| match name {
             Opt::Long(long) => is_option(long, full, least),
             Opt::Short(short) => Some(*short) == letter,
@@ -100,29 +100,29 @@ impl<'a> Added<'a> {
         } else if is("jump", 1, Some('j')) {
             self.target = Some(value);
         } else if is("goto", 2, Some('g')) {
-            self.target = Some(Value::Is("goto"));
+            self.target = Some(FirewallValue::Is("goto"));
         } else if is("source", 2, Some('s'))
             || is("src", 2, None)
             || is("destination", 3, Some('d'))
             || is("dst", 2, None)
         {
-            self.narrowed |= !matches!(value, Value::Is(text) if anywhere(text));
+            self.narrowed |= !matches!(value, FirewallValue::Is(text) if anywhere(text));
         } else if is("in-interface", 3, Some('i')) || is("out-interface", 2, Some('o')) {
             // `+` names every interface.
-            self.narrowed |= !matches!(value, Value::Is("+"));
+            self.narrowed |= !matches!(value, FirewallValue::Is("+"));
         } else if is("set-counters", 3, Some('c')) {
             // Counters to start from, not a match: `-c PKTS BYTES`, or
             // `-c PKTS,BYTES` in one word.
             return match value {
-                Value::Is(text) if text.contains(',') => 1,
+                FirewallValue::Is(text) if text.contains(',') => 1,
                 _ => 2,
             };
         } else if is("protocol", 2, Some('p')) {
-            self.narrowed |= !matches!(value, Value::Is(text) if every_service(text));
+            self.narrowed |= !matches!(value, FirewallValue::Is(text) if every_service(text));
         } else if is("match", 2, Some('m')) {
             // A comment matches every packet.
             self.narrowed |=
-                !matches!(value, Value::Is(text) if text.eq_ignore_ascii_case("comment"));
+                !matches!(value, FirewallValue::Is(text) if text.eq_ignore_ascii_case("comment"));
         } else if is("table", 2, Some('t'))
             || is("wait-interval", 6, Some('W'))
             || is("modprobe", 2, Some('M'))
@@ -200,8 +200,8 @@ pub(super) fn opens_everything(args: &[Arg]) -> bool {
                 .split_once('=')
                 .map_or((long, None), |(name, value)| (name, Some(value)));
             let value = match attached {
-                Some(value) => Value::Is(value),
-                None => Value::of(iter.peek().copied()),
+                Some(value) => FirewallValue::Is(value),
+                None => FirewallValue::of(iter.peek().copied()),
             };
             let used = rule.option(&Opt::Long(name), value);
             let after = if attached.is_some() {
@@ -221,9 +221,9 @@ pub(super) fn opens_everything(args: &[Arg]) -> bool {
         for (at, letter) in bundle.char_indices() {
             let rest = &bundle[at + letter.len_utf8()..];
             let value = if rest.is_empty() {
-                Value::of(iter.peek().copied())
+                FirewallValue::of(iter.peek().copied())
             } else {
-                Value::Is(rest)
+                FirewallValue::Is(rest)
             };
             let used = rule.option(&Opt::Short(letter), value);
             if used > 0 {
@@ -240,7 +240,7 @@ pub(super) fn opens_everything(args: &[Arg]) -> bool {
 
 /// The values `args` give the long option `full` (or a prefix of it of at
 /// least `least` letters), `--name=value` or `--name value`, up to `--`.
-fn long_values<'a>(args: &'a [Arg], full: &str, least: usize) -> Vec<Value<'a>> {
+fn long_values<'a>(args: &'a [Arg], full: &str, least: usize) -> Vec<FirewallValue<'a>> {
     let mut found = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -265,9 +265,9 @@ fn long_values<'a>(args: &'a [Arg], full: &str, least: usize) -> Vec<Value<'a>> 
         }
         if is_option(name, full, least) {
             found.push(match attached {
-                None => Value::of(iter.next()),
-                Some(_) if holes => Value::Unknown,
-                Some(value) => Value::Is(value),
+                None => FirewallValue::of(iter.next()),
+                Some(_) if holes => FirewallValue::Unknown,
+                Some(value) => FirewallValue::Is(value),
             });
         }
     }
@@ -322,9 +322,9 @@ pub(super) fn zone_opens(args: &[Arg]) -> bool {
     let everyone = long_values(args, "add-source", 10)
         .iter()
         .any(|source| match source {
-            Value::Missing => false,
-            Value::Unknown => true,
-            Value::Is(text) => anywhere(text),
+            FirewallValue::Missing => false,
+            FirewallValue::Unknown => true,
+            FirewallValue::Is(text) => anywhere(text),
         });
     let trusted = long_values(args, "zone", 2)
         .iter()
@@ -672,11 +672,11 @@ enum Source {
 impl Source {
     /// The source of a load from `file`, after loads from `self`: a file
     /// outweighs the input.
-    fn and(self, file: &Value<'_>) -> Self {
+    fn and(self, file: &FirewallValue<'_>) -> Self {
         let source = match file {
-            Value::Missing => return self,
-            Value::Is(name) if is_stdin(name) => Self::Input,
-            Value::Is(_) | Value::Unknown => Self::File,
+            FirewallValue::Missing => return self,
+            FirewallValue::Is(name) if is_stdin(name) => Self::Input,
+            FirewallValue::Is(_) | FirewallValue::Unknown => Self::File,
         };
         if self == Self::File {
             self
@@ -767,9 +767,9 @@ impl Checker<'_> {
         let mut source = Source::Nothing;
         for (letter, given) in &shorts {
             source = match (letter, given) {
-                ('f', ShortOptionValue::Attached(file)) => source.and(&Value::Is(file)),
-                ('f', ShortOptionValue::Next(file)) => source.and(&Value::of(Some(file))),
-                ('i', _) => source.and(&Value::Is("-")),
+                ('f', ShortOptionValue::Attached(file)) => source.and(&FirewallValue::Is(file)),
+                ('f', ShortOptionValue::Next(file)) => source.and(&FirewallValue::of(Some(file))),
+                ('i', _) => source.and(&FirewallValue::Is("-")),
                 _ => source,
             };
         }
@@ -786,10 +786,11 @@ impl Checker<'_> {
                 .split_once('=')
                 .map_or((long, None), |(name, value)| (name, Some(value)));
             if is_option(name, "file", 2) {
-                let file = attached.map_or_else(|| Value::of(iter.next()), Value::Is);
+                let file =
+                    attached.map_or_else(|| FirewallValue::of(iter.next()), FirewallValue::Is);
                 source = source.and(&file);
             } else if is_option(name, "interactive", 3) {
-                source = source.and(&Value::Is("-"));
+                source = source.and(&FirewallValue::Is("-"));
             }
         }
         self.loads(at, unit, source, nft_lists_only)

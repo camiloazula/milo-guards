@@ -9,7 +9,24 @@ use crate::unit::walk_types::{Opening, OpensFrom, Redirect, RedirectForm};
 use crate::unit::{Arg, Write};
 use crate::Shell;
 
+/// Where a loop's body starts in the output, for [`Split::bind`].
+#[derive(Clone, Copy)]
+pub(crate) struct LoopStart {
+    /// The count of units before the body.
+    units: usize,
+    /// The count of redirect reads before the body.
+    reads: usize,
+}
+
 impl Split {
+    /// Where a loop whose body is walked next starts (see [`Self::bind`]).
+    pub(crate) fn loop_start(&self) -> LoopStart {
+        LoopStart {
+            units: self.output.units.len(),
+            reads: self.output.reads.len(),
+        }
+    }
+
     /// Note that the file `target` is redirected onto `units`.
     pub(crate) fn redirect(&mut self, units: Range<usize>, target: Arg, input: bool) {
         self.redirect_at(units, target, input, None);
@@ -166,13 +183,13 @@ impl Split {
 
     /// Record a `for` loop over `words` whose body, the units and the
     /// redirects from `start` on, does not set `variable`.
-    pub(crate) fn bind(&mut self, variable: &str, words: Vec<String>, start: (usize, usize)) {
+    pub(crate) fn bind(&mut self, variable: &str, words: Vec<String>, start: LoopStart) {
         self.output.bindings.push(Binding {
             variable: variable.to_string(),
             words,
             ifs: self.variables.values.splits(),
-            units: start.0..self.output.units.len(),
-            reads: start.1..self.output.reads.len(),
+            units: start.units..self.output.units.len(),
+            reads: start.reads..self.output.reads.len(),
         });
     }
 

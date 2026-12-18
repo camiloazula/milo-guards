@@ -24,7 +24,7 @@ pub(in crate::unit) struct Carried {
     /// Each value with whether the line surely gave it.
     pub(in crate::unit) variables: Vec<(String, Arg, bool)>,
     /// Whether the script set more of the values Ruby's tools read than are
-    /// noted ([`Noted::ruby_overflow`]).
+    /// noted ([`ArgumentVariables::ruby_overflow`]).
     pub(in crate::unit) overflow: (bool, bool),
     pub(in crate::unit) node_options: Vec<Arg>,
     pub(in crate::unit) python_path: Vec<Arg>,
@@ -50,11 +50,11 @@ impl Carried {
 /// `PAGER=a1; git log; PAGER=a2; git log; …`. A copy at each value made the
 /// work grow with the square of the line.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Noted(Option<Rc<NotedValue>>);
+pub(crate) struct ArgumentVariables(Option<Rc<ArgumentVariable>>);
 
-/// One value of [`Noted`], with the values noted before it.
+/// One value of [`ArgumentVariables`], with the values noted before it.
 #[derive(Debug)]
-struct NotedValue {
+struct ArgumentVariable {
     name: String,
     value: Arg,
     /// Whether the line surely gave the variable the value.
@@ -65,13 +65,13 @@ struct NotedValue {
     sure: bool,
     /// How many values the list holds up to this one.
     len: usize,
-    before: Option<Rc<NotedValue>>,
+    before: Option<Rc<ArgumentVariable>>,
     /// Whether the value is one Ruby's tools read for every program (see
     /// [`matters_to_ruby`]).
     ruby: bool,
     /// The nearest value before this one that Ruby's tools read. A reader of
     /// those follows these links only, not every value.
-    ruby_before: Option<Rc<NotedValue>>,
+    ruby_before: Option<Rc<ArgumentVariable>>,
     /// Whether the value makes every program load a library first (see
     /// [`crate::launch::loads_library`]).
     library: bool,
@@ -80,21 +80,21 @@ struct NotedValue {
     /// Asking for the library a program loads follows these links only. Reading
     /// every value was slow: on a line of assignments, each with a command
     /// after it, each command read every earlier value.
-    library_before: Option<Rc<NotedValue>>,
+    library_before: Option<Rc<ArgumentVariable>>,
     /// The nearest value before this one of a [`SETTINGS_VARIABLES`] variable.
     ///
     /// Asking for the config a program reads follows these links only. Reading
     /// every value was slow: on a line of assignments, each with a `git` after
     /// it, each `git` read every earlier value.
-    settings_before: Option<Rc<NotedValue>>,
+    settings_before: Option<Rc<ArgumentVariable>>,
     /// The nearest value before this one of a variable that names a command a
     /// program runs (see [`crate::launch::is_command_variable`]). Asking for
     /// those follows these links only.
-    command_before: Option<Rc<NotedValue>>,
+    command_before: Option<Rc<ArgumentVariable>>,
     /// The nearest value before this one of a variable git reads config from
     /// (see [`git_config_variable`]). Asking for those follows these links
     /// only.
-    git_config_before: Option<Rc<NotedValue>>,
+    git_config_before: Option<Rc<ArgumentVariable>>,
     /// Whether the line set more of the values Ruby's tools read than are noted
     /// one by one, up to this value ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
     overflow: u8,
@@ -108,7 +108,7 @@ pub(in crate::unit) const OVERFLOW_MAIN: u8 = 1;
 /// The same bit for names in another case, which a Windows machine reads.
 pub(in crate::unit) const OVERFLOW_OTHER: u8 = 2;
 
-impl NotedValue {
+impl ArgumentVariable {
     /// Whether the value is one of [`SETTINGS_VARIABLES`].
     fn is_settings(&self) -> bool {
         SETTINGS_VARIABLES.contains(&self.name.as_str())
@@ -126,14 +126,14 @@ impl NotedValue {
     }
 }
 
-impl Drop for NotedValue {
+impl Drop for ArgumentVariable {
     /// Drop the values before this one in a loop, never by recursion. The list
     /// may be as long as the line has assignments.
     fn drop(&mut self) {
         // Every chain is followed with a stack: a value is in each of them,
         // and a chain dropped by recursion is as deep as it is long.
-        let mut stack: Vec<Rc<NotedValue>> = Vec::new();
-        let take = |value: &mut NotedValue, stack: &mut Vec<Rc<NotedValue>>| {
+        let mut stack: Vec<Rc<ArgumentVariable>> = Vec::new();
+        let take = |value: &mut ArgumentVariable, stack: &mut Vec<Rc<ArgumentVariable>>| {
             stack.extend(
                 [
                     value.before.take(),
@@ -156,13 +156,13 @@ impl Drop for NotedValue {
     }
 }
 
-impl PartialEq for Noted {
+impl PartialEq for ArgumentVariables {
     fn eq(&self, other: &Self) -> bool {
         self.len() == other.len() && self.newest_first().eq(other.newest_first())
     }
 }
 
-impl Noted {
+impl ArgumentVariables {
     /// How many values the list holds.
     pub(crate) fn len(&self) -> usize {
         self.0.as_ref().map_or(0, |value| value.len)
@@ -199,7 +199,7 @@ impl Noted {
             None => None,
         };
         let overflow = before.as_ref().map_or(0, |value| value.overflow);
-        self.0 = Some(Rc::new(NotedValue {
+        self.0 = Some(Rc::new(ArgumentVariable {
             ruby: matters_to_ruby(&name),
             library: crate::launch::loads_library(&name, &value),
             name,

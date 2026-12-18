@@ -17,7 +17,7 @@ impl Checker<'_> {
     pub(super) fn awk(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let read = awk_options(args);
-        let mut programs: Vec<Value<'_>> = Vec::new();
+        let mut programs: Vec<AwkValue<'_>> = Vec::new();
         let mut file = false;
         let mut libraries: Vec<Library<'_>> = Vec::new();
         // A shared library `-l` or `@load` loads, with the word that names
@@ -28,7 +28,7 @@ impl Checker<'_> {
                 "file" | "exec" => file = true,
                 "load" => {
                     let unread = match value {
-                        Some(Value::Word(arg)) if arg.known().is_none() => Some(arg),
+                        Some(AwkValue::Word(arg)) if arg.known().is_none() => Some(arg),
                         _ => None,
                     };
                     extension.load(unread);
@@ -53,7 +53,7 @@ impl Checker<'_> {
         let mut operands = args.get(read.end..).unwrap_or_default();
         if programs.is_empty() && !file {
             if let Some((program, rest)) = operands.split_first() {
-                programs.push(Value::Word(program));
+                programs.push(AwkValue::Word(program));
                 operands = rest;
             }
         }
@@ -91,7 +91,7 @@ impl Checker<'_> {
     /// and extensions it loads.
     fn read_awk_programs<'a>(
         &mut self,
-        programs: Vec<Value<'a>>,
+        programs: Vec<AwkValue<'a>>,
         libraries: &mut Vec<Library<'a>>,
         extension: &mut Extension<'a>,
     ) {
@@ -148,10 +148,10 @@ pub(super) enum Library<'a> {
 }
 
 /// The library an `-i` value names.
-pub(super) fn library(value: Value<'_>) -> Library<'_> {
+pub(super) fn library(value: AwkValue<'_>) -> Library<'_> {
     match value {
-        Value::Joined(name) => named_library(name),
-        Value::Word(arg) => match arg.known() {
+        AwkValue::Joined(name) => named_library(name),
+        AwkValue::Word(arg) => match arg.known() {
             Some(name) => named_library(name),
             None => Library::Unread(arg),
         },
@@ -208,12 +208,12 @@ const AWK_OPTIONS: [(&str, char, Takes); 33] = [
 
 /// An option's value: the rest of its word, or the next word.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Value<'a> {
+pub(super) enum AwkValue<'a> {
     Joined(&'a str),
     Word(&'a Arg),
 }
 
-impl<'a> Value<'a> {
+impl<'a> AwkValue<'a> {
     pub(super) fn known(self) -> Option<&'a str> {
         match self {
             Self::Joined(text) => Some(text),
@@ -233,7 +233,7 @@ impl<'a> Value<'a> {
 #[derive(Default)]
 struct AwkOptions<'a> {
     /// Each option given, by its long name, with its value.
-    pub(super) options: Vec<(&'static str, Option<Value<'a>>)>,
+    pub(super) options: Vec<(&'static str, Option<AwkValue<'a>>)>,
     /// The first word that is an option the guard cannot tell: a long one
     /// more than one name starts with, or a `-W` one only known when it
     /// runs.
@@ -319,12 +319,12 @@ fn awk_bundle<'a>(
                 read.options.push((name, None));
                 continue;
             }
-            Takes::Optional => (!rest.is_empty()).then_some(Value::Joined(rest)),
+            Takes::Optional => (!rest.is_empty()).then_some(AwkValue::Joined(rest)),
             Takes::Value if rest.is_empty() => {
                 *at += 1;
-                args.get(*at - 1).map(Value::Word)
+                args.get(*at - 1).map(AwkValue::Word)
             }
-            Takes::Value => Some(Value::Joined(rest)),
+            Takes::Value => Some(AwkValue::Joined(rest)),
         };
         read.options.push((name, value));
         return;
@@ -369,10 +369,10 @@ fn awk_long<'a>(
     };
     let value = match (takes, joined) {
         (Takes::Nothing, _) | (Takes::Optional, None) => None,
-        (_, Some(value)) => Some(Value::Joined(value)),
+        (_, Some(value)) => Some(AwkValue::Joined(value)),
         (Takes::Value, None) => {
             *at += 1;
-            args.get(*at - 1).map(Value::Word)
+            args.get(*at - 1).map(AwkValue::Word)
         }
     };
     read.options.push((full, value));

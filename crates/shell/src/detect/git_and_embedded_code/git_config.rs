@@ -11,6 +11,21 @@ use crate::unit::{
 use crate::{Rule, Shell};
 use std::collections::BTreeMap;
 
+/// A `git clone` or `git init`, read for the template folder it copies.
+#[derive(Clone, Copy)]
+pub(super) struct TemplateCopy<'a> {
+    /// The subcommand: `clone` or `init`.
+    pub(super) sub: &'a str,
+    /// The folder `-C` moves git to.
+    pub(super) repository: Option<&'a Arg>,
+    /// The arguments after the subcommand.
+    pub(super) rest: &'a [Arg],
+    /// The config the line gives with `git -c`, in order.
+    pub(super) given: &'a [&'a str],
+    /// The config the line gives git through its environment.
+    pub(super) environment: &'a [&'a str],
+}
+
 impl Checker<'_> {
     /// Judges the config `git clone -c` gives the new repository, as `git -c` is.
     ///
@@ -71,13 +86,14 @@ impl Checker<'_> {
     /// config is read too. A folder in a workspace is the workspace's own, as
     /// a script there is. One outside, or only known when it runs, is
     /// `unknown`. None, written as an empty value, copies nothing.
-    pub(super) fn template_hooks(
-        &mut self,
-        unit: &Unit,
-        (sub, repository): (&str, Option<&Arg>),
-        rest: &[Arg],
-        (given, environment): (&[&str], &[&str]),
-    ) {
+    pub(super) fn template_hooks(&mut self, unit: &Unit, clone_or_init: TemplateCopy<'_>) {
+        let TemplateCopy {
+            sub,
+            repository,
+            rest,
+            given,
+            environment,
+        } = clone_or_init;
         let mut found: Vec<(Arg, Option<&Arg>)> = Vec::new();
         if let Some(option) = template_option(rest) {
             found.push(option);

@@ -17,30 +17,26 @@ use super::{Arg, Unit};
 use crate::located::{Placing, Ranges};
 use crate::{Purpose, Rule, Shell};
 
-/// Where a line runs.
+/// Where a line runs: the drives of its folders, and whether they are mounted.
 ///
-/// It holds the drive its working directory is on, and the drive its home is
-/// on. It also says whether the caller names a root of Git Bash or Cygwin as
-/// a mount of the drives.
-pub(crate) type Host = (Option<char>, Option<char>, bool);
+/// The default is a host with no drives, as on Linux or macOS.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Host {
+    /// The drive the working directory is on, as `C` in `C:\work`.
+    pub(crate) cwd_drive: Option<char>,
+    /// The drive home is on.
+    pub(crate) home_drive: Option<char>,
+    /// Whether the caller names a root of Git Bash or Cygwin as a mount of
+    /// the drives.
+    pub(crate) drives_mounted: bool,
+}
 
-/// [`split_on`] a host that names no mount.
-pub(crate) fn split(
-    command: &str,
-    shell: Shell,
-    (drive, home_drive): (Option<char>, Option<char>),
-    purpose: Purpose,
-) -> Split {
-    split_on(command, shell, (drive, home_drive, false), purpose)
+/// [`split_on`] a host with no drives.
+pub(crate) fn split(command: &str, shell: Shell, purpose: Purpose) -> Split {
+    split_on(command, shell, Host::default(), purpose)
 }
 
 /// Split `command` into units, as it runs on `host`.
-///
-/// The [`Host`] holds three things:
-/// - the drive of the working directory;
-/// - the drive of home;
-/// - whether the caller names a root of Git Bash or Cygwin as a mount of the
-///   drives.
 ///
 /// The purpose says whether the line is also read for the effect stage, or
 /// keeps where each part of it is, for [`crate::locate`].
@@ -173,28 +169,27 @@ pub(super) fn sets_environment(unit: &Unit) -> bool {
     })
 }
 
-/// Start `split` afresh for a read of the line from the drive `drive`.
+/// Start `split` afresh for a read of the line on `host`.
 ///
-/// The home is on `home_drive`. The flag `psdrive` says the read knows the
-/// drives the line makes. This is a function of its own, as
-/// [`start_again_extended`] is. So the `Split` it builds is not held on the
-/// stack while [`split`] reads the line. The walk of a deeply nested line
-/// needs all of it.
+/// The flag `psdrive` says the read knows the drives the line makes. This is
+/// a function of its own, as [`start_again_extended`] is. So the `Split` it
+/// builds is not held on the stack while [`split`] reads the line. The walk
+/// of a deeply nested line needs all of it.
 #[inline(never)]
-pub(super) fn start(split: &mut Split, psdrive: bool, (drive, home_drive, mounted): Host) {
+pub(super) fn start(split: &mut Split, psdrive: bool, host: Host) {
     let placing = split
         .placing
         .as_deref()
         .map(|placing| Box::new(placing.again()));
     *split = Split {
         cmd: CmdState {
-            current: drive,
-            home: home_drive,
+            current: host.cwd_drive,
+            home: host.home_drive,
             ..CmdState::default()
         },
         platform: Platform {
-            windows: drive.is_some() || home_drive.is_some(),
-            mounted,
+            windows: host.cwd_drive.is_some() || host.home_drive.is_some(),
+            mounted: host.drives_mounted,
             ..Platform::default()
         },
         powershell: PowerShellState {

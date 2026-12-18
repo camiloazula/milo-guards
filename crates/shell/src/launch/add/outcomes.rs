@@ -126,13 +126,24 @@ pub(super) fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: U
     replacement
 }
 
-/// Add `unit`, the archiver `key`, and the `commands` it runs through `shell`
-/// besides, from a folder only known when it runs when it `moves`.
+/// The commands a program runs besides itself, as [`Launch::Commands`]
+/// holds them (`tar --to-command`, `zip -TT`).
+pub(super) struct GivenCommands {
+    /// The shell they run through.
+    pub(super) shell: Shell,
+    /// Each command, as the argument that gives it.
+    pub(super) commands: Vec<Arg>,
+    /// Whether they run from a folder only known when it runs (`tar -C`).
+    pub(super) moves: bool,
+}
+
+/// Add `unit`, the archiver `key`, and the commands it is `given` to run
+/// besides.
 pub(super) fn add_commands(
     split: &mut Split,
     unit: Unit,
     key: &str,
-    (shell, commands, moves): (Shell, Vec<Arg>, bool),
+    given: GivenCommands,
     depth: usize,
 ) {
     // `split --filter` hands each piece of its file to the command's input.
@@ -142,7 +153,7 @@ pub(super) fn add_commands(
     let start = split.output.units.len() + 1;
     // fish's `-c` commands are fish's own.
     let outer_shell = enter_shell(&mut split.reading_shell, key);
-    run_commands(split, unit, shell, commands, moves, depth);
+    run_commands(split, unit, given, depth);
     split.reading_shell.restore(outer_shell);
     if let Some(file) = input {
         let end = split.output.units.len();
@@ -415,19 +426,18 @@ pub(super) fn unread_script(split: &mut Split, script: &Arg) {
     }
 }
 
-/// Add `unit`, an archiver, and the `commands` it runs through `shell`
-/// besides, each nested under it, from a folder only known when it runs
-/// when it `moves`. A function of its own, so that its locals are not on
-/// the stack of [`add_launched`] in the deepest walk of a nested line.
+/// Add `unit`, an archiver, and the commands it is `given` to run besides,
+/// each nested under it.
+///
+/// This is a function of its own, so that its locals are not on the stack of
+/// [`add_launched`] in the deepest walk of a nested line.
 #[inline(never)]
-pub(super) fn run_commands(
-    split: &mut Split,
-    unit: Unit,
-    shell: Shell,
-    commands: Vec<Arg>,
-    moves: bool,
-    depth: usize,
-) {
+pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, depth: usize) {
+    let GivenCommands {
+        shell,
+        commands,
+        moves,
+    } = given;
     let at = split.output.units.len();
     split.push(unit);
     for command in commands {

@@ -19,7 +19,7 @@ mod variables;
 mod walk_types;
 
 pub(crate) use arg_marks::ArgMarks;
-pub(crate) use unit_facts::{Acts, Form, ReadAs, Standing};
+pub(crate) use unit_facts::{Acts, Form, LineStateAtUnit, ReadAs};
 
 // The word type and its readers live in `arg`, the crate's bottom layer.
 // They are named here too, so the stages above `unit` can import them with
@@ -28,7 +28,8 @@ pub(crate) use crate::arg::{
     after_options, could_be, flagged, has_flag, has_switch, is_switch, long_named, may_be_option,
     may_split, operands, operands_clustered, operands_split, option_start, option_values, plain,
     starts_as_option, switch_names, switch_value, unknown_attached, unknown_joined, unknown_start,
-    unread_option, written_after, written_option, Arg, Flagged, OptionArgs, OptionSpec, Value,
+    unread_option, written_after, written_option, Arg, Flagged, OptionArgs, OptionSpec,
+    OptionValue,
 };
 pub(crate) use cd_target::{moves_to, Dir};
 use cd_target::{others, same_folder, Folders};
@@ -38,7 +39,7 @@ pub(crate) use driver::within_limits;
 pub(crate) use driver::Parsed;
 pub(crate) use driver::{
     for_each_node, for_each_node_until, not_read_in_full, parse, parse_unreported, read_again,
-    read_from_variable, read_variable_command, script, script_in, split, split_on, text,
+    read_from_variable, read_variable_command, script, script_in, split, split_on, text, Host,
 };
 #[cfg(feature = "inline")]
 pub(crate) use limits::MAX_LEVELS_ABOVE_CODE;
@@ -46,13 +47,13 @@ pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
 pub(crate) use split::{
-    Added, Binding, Exit, Importing, Link, List, OpensBefore, Platform, ReadingShell, RepeatBody,
-    SavedLocation, Split, Variables,
+    Added, Binding, Exit, Importing, Link, List, LoopStart, OpensBefore, Platform, ReadingShell,
+    RepeatBody, SavedLocation, Split, Variables,
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,
     manager_sources, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,
-    ruby_loader, written_from_pwd, Attributes, Noted, VariablesMark, GIT_CONFIG_COUNT,
+    ruby_loader, written_from_pwd, ArgumentVariables, Attributes, VariablesMark, GIT_CONFIG_COUNT,
     GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR, MOST_SETTINGS_VALUES, PSQL_PROGRAMS,
     SETTINGS_VARIABLES, VERSION_MANAGER,
 };
@@ -64,7 +65,9 @@ pub(crate) use walk_types::{
 /// Where a unit sits in a pipeline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stage {
+    /// The pipeline's number in the line, from 1.
     pub(crate) pipeline: usize,
+    /// The stage in it, from 0.
     pub(crate) index: usize,
 }
 
@@ -72,6 +75,7 @@ pub(crate) struct Stage {
 /// interpreter that reads them from its input rather than an argument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reads {
+    /// It reads no commands from its input.
     Nothing,
     /// A shell reading commands from its input.
     Shell,
@@ -84,7 +88,10 @@ pub(crate) enum Reads {
 pub(crate) struct Unit {
     /// The shell whose syntax its arguments are in.
     pub(crate) shell: Shell,
+    /// The program it runs, as the word the line names it with (`rm`,
+    /// `/usr/bin/env`, `$EDITOR`), once its wrappers are off.
     pub(crate) program: Arg,
+    /// The words after the program, each as the walk read it.
     pub(crate) args: Vec<Arg>,
     /// What the walk marked on each of `args`: an assignment lookalike, a
     /// `Get-Process` listing, a word on a comma list.
@@ -93,7 +100,10 @@ pub(crate) struct Unit {
     pub(crate) form: Form,
     /// The wrappers taken off in front of it, by name: `sudo`, `env`.
     pub(crate) wrappers: Vec<String>,
+    /// Where it sits in a pipeline, or `None` when it is in none.
     pub(crate) stage: Option<Stage>,
+    /// What it reads commands from on its input, when it is a shell or an
+    /// interpreter given none in its arguments (`curl … | sh`).
     pub(crate) reads: Reads,
     /// What a here-document or here-string hands the program as its input.
     ///
@@ -127,7 +137,7 @@ pub(crate) struct Unit {
     /// Its paths are judged from each of them too (see [`Unit::again`]).
     pub(crate) rerun: Folders,
     /// What the line was like where the unit stands.
-    pub(crate) standing: Standing,
+    pub(crate) standing: LineStateAtUnit,
     /// The files `BASH_ENV` names for this unit alone (`BASH_ENV=f cmd`,
     /// `env BASH_ENV=f cmd`): a bash it starts runs each before its own
     /// script. The files the line sets for every shell it starts are in
@@ -158,7 +168,7 @@ pub(crate) struct Unit {
     ///
     /// Shared with the line's, so a long value is not copied for each
     /// program.
-    pub(crate) argument_variables: Noted,
+    pub(crate) argument_variables: ArgumentVariables,
     /// How many levels deep the script it came from is nested.
     ///
     /// It is what the depth limit counts:
@@ -192,7 +202,9 @@ pub(crate) struct Unit {
 /// follows it before the value is used.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Listing {
+    /// The arguments of the `Get-Process`.
     pub(crate) args: Vec<Arg>,
+    /// The stages between it and the `Stop-Process`.
     pub(crate) between: Vec<Between>,
 }
 
@@ -243,7 +255,7 @@ impl Unit {
     pub(crate) fn new(shell: Shell, program: Arg, args: Vec<Arg>, stage: Option<Stage>) -> Self {
         Self {
             shell,
-            standing: Standing::default(),
+            standing: LineStateAtUnit::default(),
             read_as: ReadAs::default(),
             form: Form::default(),
             acts: Acts::default(),
@@ -261,7 +273,7 @@ impl Unit {
             startup: Rc::default(),
             listings: Vec::new(),
             unread_item: false,
-            argument_variables: Noted::default(),
+            argument_variables: ArgumentVariables::default(),
             depth: 0,
             names: None,
             line_part: LinePart::default(),
@@ -430,7 +442,7 @@ impl Unit {
             dir,
             elsewhere: Vec::new(),
             stayed: Vec::new(),
-            standing: Standing {
+            standing: LineStateAtUnit {
                 adrift: false,
                 ..self.standing.clone()
             },
@@ -642,7 +654,9 @@ pub(crate) fn pattern(text: &str) -> bool {
 /// A write a redirect makes: `> file`, `>> file`.
 #[derive(Debug, Clone)]
 pub(crate) struct Write {
+    /// The shell whose syntax the redirect is in.
     pub(crate) shell: Shell,
+    /// The file it writes to, as written.
     pub(crate) target: Arg,
     /// As [`Unit::dir`].
     pub(crate) dir: Dir,

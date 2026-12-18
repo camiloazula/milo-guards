@@ -9,7 +9,7 @@ use milo_guards_core::reasons::UNSEEN_PROGRAM;
 use super::alias::add_aliased;
 use super::outcomes::{
     add_commands, add_either_readings, add_inline, add_itself, add_reading, output_of, replaced,
-    runs_after, runs_from_input, unread_script,
+    runs_after, runs_from_input, unread_script, GivenCommands,
 };
 use super::program_steps::{note_stepped_assignments, with_commands, zip_options};
 use super::scripts::{add_plain, add_script, both_readings, fish_launch, Launching};
@@ -63,7 +63,7 @@ pub(in crate::launch) fn add_launched(
                 return;
             }
             Launch::Plain(inner) => {
-                add_plain(split, unit, depth, (wrappers, used), *inner);
+                add_plain(split, unit, depth, left, *inner);
                 return;
             }
             Launch::Either(first, second) => {
@@ -102,7 +102,12 @@ pub(in crate::launch) fn add_launched(
                 commands,
                 moves,
             } => {
-                add_commands(split, unit, &key, (shell, commands, moves), depth);
+                let given = GivenCommands {
+                    shell,
+                    commands,
+                    moves,
+                };
+                add_commands(split, unit, &key, given, depth);
                 return;
             }
             Launch::Inline(language, code) => {

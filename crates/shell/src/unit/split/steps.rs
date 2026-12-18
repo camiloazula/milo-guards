@@ -14,4 +14,5 @@ mod shell_flags;
 mod variables;
 
 pub(crate) use opens_from::OpensBefore;
+pub(crate) use redirects::LoopStart;
 pub(crate) use variables::Added;

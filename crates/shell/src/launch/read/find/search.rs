@@ -170,7 +170,7 @@ enum Node {
 
 /// What one walk of the expression found.
 #[derive(Debug, Default)]
-struct Walk {
+struct ExpressionFound {
     /// An action that hands on may run.
     hands_on: bool,
     /// A `-prune` is sure to run.
@@ -326,8 +326,8 @@ impl Search {
 
     /// Walks the expression for `place`, below a folder whose `.git` is
     /// spelled in each of `git`.
-    fn walk(&self, place: Subject<'_>, git: Option<&[String]>) -> Walk {
-        let mut walk = Walk::default();
+    fn walk(&self, place: Subject<'_>, git: Option<&[String]>) -> ExpressionFound {
+        let mut walk = ExpressionFound::default();
         let Some(root) = self.root else {
             walk.hands_on = true;
             return walk;
@@ -347,7 +347,7 @@ impl Search {
         place: Subject<'_>,
         git: Option<&[String]>,
         sure: bool,
-        walk: &mut Walk,
+        walk: &mut ExpressionFound,
     ) -> Tri {
         match &self.nodes[at] {
             Node::Fixed(answers) => match place {

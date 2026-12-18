@@ -1,7 +1,7 @@
 //! The variables the walk of a line knows about, one file to a topic.
 //!
-//! - `noted`: the values a line gives the variables programs read, in a list
-//!   the units share.
+//! - `argument_variables`: the values a line gives the variables programs
+//!   read, in a list the units share.
 //! - `known_names`: the names programs read as arguments, settings, a path or
 //!   a command line.
 //! - `pwd`: values written from the folder the line is in (`$PWD`, `$(pwd)`).
@@ -12,20 +12,20 @@
 //!
 //! This file only re-exports, so the rest of the crate names each item here.
 
+mod argument_variables;
 mod attributes;
 mod known_names;
-mod noted;
 mod pwd;
 mod ruby;
 
+pub(in crate::unit) use argument_variables::{unread, Carried, OVERFLOW_MAIN, OVERFLOW_OTHER};
+pub(crate) use argument_variables::{ArgumentVariables, VariablesMark};
 pub(crate) use attributes::{Attributes, NodeOptions};
 pub(crate) use known_names::{
     argument_variable, holds_command_line, literal_settings_tilde, names_one_path, npm_call,
     read_as_arguments, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
     MOST_SETTINGS_VALUES, PSQL_PROGRAMS, SETTINGS_VARIABLES,
 };
-pub(in crate::unit) use noted::{unread, Carried, OVERFLOW_MAIN, OVERFLOW_OTHER};
-pub(crate) use noted::{Noted, VariablesMark};
 pub(crate) use pwd::{from_pwd, pwd_prints_the_folder, written_from_pwd};
 #[cfg(test)]
 pub(crate) use ruby::is_option_loader;
