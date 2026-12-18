@@ -1,10 +1,11 @@
-//! The work of placing a path through the drive mounts the caller names, held
-//! to a count, not to the clock.
+//! The work of placing a path through named drive mounts, held to a count.
+//!
+//! It is held to a count, not to the clock.
 //!
 //! One resolver has one budget of counted work for every walk it makes through
-//! a mount. Past it, a path is only known when it runs, never a place. Each
-//! part of a path costs one lookup in the tree of the mounts' folders, whatever
-//! the number of mounts.
+//! a mount. Past it, a path is dynamic, never a place. Each part of a path
+//! costs one lookup in the tree of the mounts' folders, whatever the number of
+//! mounts.
 //!
 //! A count is the same on every machine, so this runs in every build. It reads
 //! the counts through core's `__testing` feature.
@@ -78,10 +79,10 @@ fn a_pattern_through_the_mounts_costs_each_name_once_for_each_part() {
 
 #[test]
 fn past_the_budget_a_pattern_stops_and_is_never_placed_inside() {
-    // Two thousand mounts in one folder of the workspace, and a pattern of
-    // six hundred `**`: each part is matched against each of them, more than
-    // the budget. What it picks in a drive is the root of a disk, and what
-    // it would pick past the budget is only known when it runs.
+    // Two thousand mounts in one folder of the workspace, and a pattern of six
+    // hundred `**`: each part is matched against each of them, more than the
+    // budget. What it picks in a drive is the root of a disk. What it would
+    // pick past the budget is dynamic.
     let paths =
         posix().with_drive_mounts((0..2_000).map(|at| format!("/home/me/work/repo/m/{at}")));
     let pattern = format!("m/{}x", "**/".repeat(600));

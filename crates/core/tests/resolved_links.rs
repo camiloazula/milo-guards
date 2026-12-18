@@ -125,8 +125,10 @@ fn links_mounts_and_a_windows_home_are_added_by_each_call() {
     assert_eq!(place("/mnt/c/Users/one"), Place::Outside);
 }
 
-/// A link sends what a guard is handed back by its spelling: the workspace a
-/// path is in is the folder the caller named, as the caller spelled it.
+/// A link sends what a guard is handed back by its spelling.
+///
+/// The workspace a path is in is the folder the caller named, as the caller
+/// spelled it.
 #[test]
 fn the_workspace_a_path_is_in_is_spelled_as_the_caller_spelled_it() {
     let paths = Paths::new("/mnt/c/Users/me/repo", "/home/me", ["/mnt/c/Users/me/repo"])
@@ -189,8 +191,9 @@ fn a_workspace_a_link_lands_around_is_not_clear() {
     assert!(!resolver.cwd_is_clear() && !resolver.cwd_is_clear_but_for_named());
 }
 
-/// A path goes through a link only when a link the caller named is on its
-/// way, and with none named it never does.
+/// A path goes through a link only when a named link is on its way.
+///
+/// With none named it never does.
 #[test]
 fn a_path_goes_through_a_link_only_when_one_is_named_on_its_way() {
     let paths =
@@ -206,8 +209,10 @@ fn a_path_goes_through_a_link_only_when_one_is_named_on_its_way() {
     assert!(!resolver.through_link(Spelling::Plain("keys/id_rsa"), Flavour::Posix));
 }
 
-/// A link named with a wildcard or a brace makes a word that spells it the
-/// one path through it, not a pattern; any other link does not.
+/// A link named with a wildcard or a brace is matched as spelled.
+///
+/// A word that spells such a link is the one path through it, not a pattern.
+/// Any other link does not do this.
 #[test]
 fn a_link_named_with_a_wildcard_makes_wild_links() {
     let wild = |name: &str| {
@@ -224,8 +229,9 @@ fn a_link_named_with_a_wildcard_makes_wild_links() {
     assert!(!Resolver::new(&common::cases::posix()).wild_links());
 }
 
-/// A link that climbs (`up` to `..`) is a way to a startup file the pattern
-/// `.vscode/tasks.json` reads as the one place there is, inside.
+/// A link that climbs (`up` to `..`) is a way to a startup file.
+///
+/// The pattern `.vscode/tasks.json` reads it as the one place there is, inside.
 #[test]
 fn a_path_through_a_link_that_climbs_is_one_place_in_the_workspace() {
     let paths = common::cases::posix().with_links([Link::new("/home/me/work/repo/up", "..")]);

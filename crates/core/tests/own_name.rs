@@ -1,5 +1,7 @@
-//! `Resolver::is_own_name`: whether a name is the user whose home directory
-//! the caller gave, without regard to case on a Mac and on Windows only.
+//! `Resolver::is_own_name`: whether a name is the user the home directory is.
+//!
+//! The caller gives that home directory. Case is ignored on a Mac and on
+//! Windows only.
 
 use milo_guards_core::testing::{macos, posix, windows};
 use milo_guards_core::{Paths, Resolver};

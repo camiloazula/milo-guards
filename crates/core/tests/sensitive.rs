@@ -1,5 +1,6 @@
-//! What the path model says about keys, credentials and the paths that reach
-//! them by another spelling.
+//! What the path model says about keys, credentials, and other ways to them.
+//!
+//! The other ways are the paths that reach them by another spelling.
 //!
 //! It covers the kind of a sensitive place, names without case, Windows short
 //! names, other users' homes, long paths and drive-relative paths.

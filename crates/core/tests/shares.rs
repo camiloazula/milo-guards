@@ -84,8 +84,8 @@ fn a_link_takes_a_path_to_a_share_where_its_spelling_does_not_say_so() {
     assert!(lands(&paths, "j"));
     assert!(!lands(&paths, r"keys\id_rsa"));
     assert!(!lands(&paths, r"src\main.rs"));
-    // A spelling that says it is a share, a device, and a path that is only
-    // known when it runs, are not what a link takes.
+    // A spelling that says it is a share, a device, and a dynamic path are not
+    // what a link takes.
     assert!(!lands(&paths, r"\\server\share\x"));
     assert!(!lands(&paths, "nul"));
     assert!(!lands(&paths, r"j\y:a:b"));
