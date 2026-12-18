@@ -14,6 +14,7 @@ mod arg_marks;
 mod cd_target;
 mod driver;
 mod limits;
+mod parsing;
 mod split;
 mod unit_facts;
 mod variables;
@@ -36,18 +37,18 @@ pub(crate) use cd_target::{moves_to, Dir};
 use cd_target::{others, same_folder, Folders};
 #[cfg(feature = "inline")]
 pub(crate) use driver::within_limits;
-#[cfg(feature = "__testing")]
-pub(crate) use driver::Parsed;
 pub(crate) use driver::{
-    for_each_node, for_each_node_until, not_read_in_full, parse, parse_unreported, read_again,
-    read_from_variable, read_variable_command, script, script_in, split, split_on, text, Host,
-    RunsIn,
+    for_each_node, for_each_node_until, read_again, read_from_variable, read_variable_command,
+    script, script_in, split, split_on, text, Host, RunsIn,
 };
 #[cfg(feature = "inline")]
 pub(crate) use limits::MAX_LEVELS_ABOVE_CODE;
 pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
+#[cfg(feature = "__testing")]
+pub(crate) use parsing::Parsed;
+pub(crate) use parsing::{not_read_in_full, parse, parse_unreported};
 pub(crate) use split::{
     ActionCopied, Appended, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
     OpensBefore, ReadingShell, RepeatBody, SavedLocation, Split, StartRead,
