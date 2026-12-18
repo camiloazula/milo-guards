@@ -24,8 +24,9 @@ pub(crate) struct VariablesMark {
 pub(crate) struct RubyOverflow {
     /// More values of names in the case every machine reads.
     pub(crate) same_case: bool,
-    /// More values of names in other cases, which only a machine that reads
-    /// names in any case reads.
+    /// More values of names in other cases.
+    ///
+    /// Only a machine that reads names in any case reads them.
     pub(crate) other_case: bool,
 }
 

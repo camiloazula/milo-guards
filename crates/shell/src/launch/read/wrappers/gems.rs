@@ -500,7 +500,9 @@ pub(super) fn names_bundler(name: &str) -> bool {
 /// hands a program a value named in another case. A POSIX machine does not.
 #[derive(Clone, PartialEq)]
 pub(crate) struct CasedValue {
-    /// The value, or what is made of it, such as the folder of a file it names.
+    /// The value, or what is made of it.
+    ///
+    /// An example is the folder of a file the value names.
     pub(crate) value: Arg,
     /// Whether the name is written in another case than the one looked for.
     ///
