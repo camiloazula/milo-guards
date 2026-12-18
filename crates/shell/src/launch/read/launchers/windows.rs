@@ -140,19 +140,7 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
         if program < segment.len() {
             let mut run = running(unit, "wt", start + program);
             run.args.truncate(end - start - program - 1);
-            let own = &segment[..program];
-            let folder = folder_option(
-                own,
-                &["-d", "--startingDirectory"],
-                ShortValue::NextWord,
-                |text, _| {
-                    if WT_PANE.read(text) == Some(2) {
-                        Word::Value
-                    } else {
-                        Word::Flag
-                    }
-                },
-            );
+            let folder = wt_folder(&segment[..program]);
             readings.push(in_folder(folder, Launch::Replace(Box::new(run))));
             // Each command is one more reading: past the forks a line may make
             // it is unreadable whatever follows, so no more are built.
@@ -168,6 +156,52 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
         .unwrap_or(Launch::Itself)
 }
 
+/// The folder `-d` (`--startingDirectory`) names among the options `own`
+/// of a command of `wt`.
+fn wt_folder(own: &[Arg]) -> Option<Arg> {
+    folder_option(
+        own,
+        &["-d", "--startingDirectory"],
+        ShortValue::NextWord,
+        |text, _| {
+            if WT_PANE.read(text) == Some(2) {
+                Word::Value
+            } else {
+                Word::Flag
+            }
+        },
+    )
+}
+
+/// The options of `psexec` that take a value, without their dash.
+const PSEXEC_VALUES: &[&str] = &[
+    "u", "p", "n", "r", "w", "a", "lo", "rlo", "to", "csrc", "clist", "share", "sname",
+];
+/// The options of `psexec` that take no value, without their dash.
+const PSEXEC_FLAGS: &[&str] = &[
+    "h",
+    "l",
+    "s",
+    "e",
+    "x",
+    "d",
+    "c",
+    "f",
+    "v",
+    "accepteula",
+    "nobanner",
+    "low",
+    "belownormal",
+    "abovenormal",
+    "high",
+    "realtime",
+    "background",
+    "dbg",
+    "noname",
+    "cnodel",
+    "dfr",
+];
+
 /// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`. This covers
 /// Sysinternals' `PsExec` and `PsExec64`, and `PAExec`, which reads the same
 /// options and some more.
@@ -177,32 +211,6 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
 /// compare without case. With `-w DIR` it starts the program in `DIR`, and `-i`
 /// takes a session only when a number follows it.
 pub(crate) fn psexec(args: &[Arg]) -> Launch {
-    const VALUES: &[&str] = &[
-        "u", "p", "n", "r", "w", "a", "lo", "rlo", "to", "csrc", "clist", "share", "sname",
-    ];
-    const FLAGS: &[&str] = &[
-        "h",
-        "l",
-        "s",
-        "e",
-        "x",
-        "d",
-        "c",
-        "f",
-        "v",
-        "accepteula",
-        "nobanner",
-        "low",
-        "belownormal",
-        "abovenormal",
-        "high",
-        "realtime",
-        "background",
-        "dbg",
-        "noname",
-        "cnodel",
-        "dfr",
-    ];
     let mut at = 0;
     if args
         .first()
@@ -233,7 +241,7 @@ pub(crate) fn psexec(args: &[Arg]) -> Launch {
         if option == "w" {
             folder = args.get(at + 1).cloned();
         }
-        at += if VALUES.contains(&option.as_str()) {
+        at += if PSEXEC_VALUES.contains(&option.as_str()) {
             2
         } else if option == "i" {
             let session = args
@@ -241,7 +249,7 @@ pub(crate) fn psexec(args: &[Arg]) -> Launch {
                 .and_then(Arg::known)
                 .is_some_and(|next| !next.is_empty() && next.bytes().all(|b| b.is_ascii_digit()));
             1 + usize::from(session)
-        } else if FLAGS.contains(&option.as_str()) {
+        } else if PSEXEC_FLAGS.contains(&option.as_str()) {
             1
         } else {
             return Launch::Opaque(UNKNOWN_OPTION);
