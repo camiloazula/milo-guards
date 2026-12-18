@@ -1,6 +1,6 @@
-//! Whatever the text, judging it ends, never panics, and never calls it safe.
+//! Whatever the text, judging it ends and never panics.
 //!
-//! A URL or address it could not read is never safe.
+//! It never calls a URL or address it could not read safe.
 //!
 //! It judges an address as the host of a URL with it, and never repeats a
 //! password.

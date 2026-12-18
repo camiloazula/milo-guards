@@ -67,7 +67,7 @@ impl Reader<'_> {
 
     /// A call the reader has no row for.
     ///
-    /// That is not a delete, a write, a read or a command it follows. A `new`
+    /// It is not a delete, a write, a read or a command it follows. A `new`
     /// counts too. It may read, write or delete a file, or run anything, so the
     /// line is `unknown`. The exception is a call on an explicit list of calls
     /// that touch nothing ([`Self::touches_nothing`]). When it is given a path,
