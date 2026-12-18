@@ -30,50 +30,13 @@ impl Walker<'_> {
         self.note_joined_blank(&word);
         let (args, spans) = self.args(&after);
         let mut readings = self.word(&word);
-        // A `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`).
-        // What follows it is skipped, as a comment's text is. That includes
-        // the line a caret and a line break join to it (see
-        // [`Self::joined_line`]).
-        if readings.iter().any(|reading| {
-            reading
-                .program
-                .known()
-                .is_some_and(|program| program.eq_ignore_ascii_case("rem"))
-        }) {
-            if let Some(range) = span(&word) {
-                let skipped = source_text::slice(self.source, range.end..node.end_byte());
-                self.joined_after(node, skipped, level);
-            }
-        }
+        self.skip_rem(node, &word, &readings, level);
         let recorded = if self.split.placing.is_some() {
             self.spots(&word, &readings, &args, &spans)
         } else {
             None
         };
-        // `call.bat`, `for.exe`: the built-in cmd may read before the dot.
-        let mut called = Vec::new();
-        readings.retain(|reading| {
-            if !reading.before_dot {
-                return true;
-            }
-            match reading
-                .program
-                .known()
-                .map(str::to_ascii_lowercase)
-                .as_deref()
-            {
-                Some("call") => match self.called(reading) {
-                    Some(more) => {
-                        called.extend(more);
-                        false
-                    }
-                    None => true,
-                },
-                Some("for") => !self.bad_for(reading, &args),
-                _ => true,
-            }
-        });
-        readings.extend(called);
+        self.read_before_dot(&mut readings, &args);
         if runs_unread_statement(&readings) {
             self.split.problem(
                 Rule::Unreadable,
@@ -106,6 +69,61 @@ impl Walker<'_> {
             units.push(unit);
         }
         launch::add_readings(self.split, units, self.depth);
+    }
+
+    /// A `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`).
+    /// What follows it is skipped, as a comment's text is. That includes
+    /// the line a caret and a line break join to it (see
+    /// [`Self::joined_line`]).
+    fn skip_rem(
+        &mut self,
+        node: Node<'_>,
+        word: &[Node<'_>],
+        readings: &[CmdProgram],
+        level: usize,
+    ) {
+        if readings.iter().any(|reading| {
+            reading
+                .program
+                .known()
+                .is_some_and(|program| program.eq_ignore_ascii_case("rem"))
+        }) {
+            if let Some(range) = span(word) {
+                let skipped = source_text::slice(self.source, range.end..node.end_byte());
+                self.joined_after(node, skipped, level);
+            }
+        }
+    }
+
+    /// `call.bat`, `for.exe`: the built-in cmd may read before the dot.
+    ///
+    /// Such a `call` is read as what it runs (see [`Self::called`]). Such a
+    /// `for` that cmd rejects runs nothing, so it is dropped (see
+    /// [`Self::bad_for`]).
+    fn read_before_dot(&mut self, readings: &mut Vec<CmdProgram>, args: &[Arg]) {
+        let mut called = Vec::new();
+        readings.retain(|reading| {
+            if !reading.before_dot {
+                return true;
+            }
+            match reading
+                .program
+                .known()
+                .map(str::to_ascii_lowercase)
+                .as_deref()
+            {
+                Some("call") => match self.called(reading) {
+                    Some(more) => {
+                        called.extend(more);
+                        false
+                    }
+                    None => true,
+                },
+                Some("for") => !self.bad_for(reading, args),
+                _ => true,
+            }
+        });
+        readings.extend(called);
     }
 
     /// Note a caret and a line break before white space after the first word.
