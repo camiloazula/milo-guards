@@ -15,7 +15,7 @@ fn every_case() {
     common::cases::check("spans");
 }
 
-/// `text` with every span replaced by `with`.
+/// Returns `text` with every span replaced by `with`.
 fn replaced(text: &str, spans: &[Span], with: &str) -> String {
     let mut out = String::new();
     let mut at = 0;

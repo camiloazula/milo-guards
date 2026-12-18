@@ -21,14 +21,16 @@ pub(crate) const FORBIDDEN: [&[&str]; 11] = [
     &["std", "io", "stderr"],
 ];
 
-/// Modules of `std` that hold a forbidden item and so are never imported
-/// whole or by glob: `use std::time;` would hide `time::Instant`.
+/// Modules of `std` that hold a forbidden item, never imported whole or by
+/// glob.
+///
+/// For example, `use std::time;` would hide `time::Instant`.
 pub(crate) const GUARDED_MODULES: [&[&str]; 2] = [&["std", "time"], &["std", "io"]];
 
 /// Macros that write to the terminal.
 pub(crate) const PRINTING: [&str; 4] = ["println!", "print!", "eprintln!", "eprint!"];
 
-/// Why `path` is not allowed, if it is not.
+/// Returns why `path` is not allowed, if it is not.
 pub(crate) fn forbidden(path: &[String]) -> Option<String> {
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
     for banned in FORBIDDEN {
@@ -54,8 +56,9 @@ pub(crate) fn forbidden(path: &[String]) -> Option<String> {
     None
 }
 
-/// Everything wrong with one source file's `code` (comments and strings
-/// already blanked), as lines to print.
+/// Returns everything wrong with one source file's `code`, as lines to print.
+///
+/// The code has its comments and strings already blanked.
 pub(crate) fn violations(code: &str) -> Vec<String> {
     let mut found = Vec::new();
     for path in std_paths(code) {

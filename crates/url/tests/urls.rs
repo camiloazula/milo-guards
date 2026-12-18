@@ -45,7 +45,7 @@ fn no_answer_shows_a_password() {
     assert_eq!(with_one, 8, "the cases with a password");
 }
 
-/// A host name of `196 + last` bytes.
+/// Returns a host name of `196 + last` bytes.
 ///
 /// It is three labels of 63 letters, one of `last` letters, and `com`.
 fn long_name(last: usize) -> String {

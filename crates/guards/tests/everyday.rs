@@ -1,8 +1,10 @@
-//! Everyday commands stay safe through the front door: what an agent runs all
-//! day in a POSIX shell, in PowerShell and in cmd needs no one to ask. The
-//! lines are in `tests/cases/everyday.cases`, read by the shell guard's
-//! runner, which also holds each to the shell guard's own agreement checks:
-//! its `effect`, `explain` and `effect_paths` agree with `judge`.
+//! Checks that everyday commands stay safe through the front door.
+//!
+//! What an agent runs all day in a POSIX shell, in PowerShell and in cmd needs
+//! no one to ask. The lines are in `tests/cases/everyday.cases`, read by the
+//! shell guard's runner. The runner also holds each to the shell guard's own
+//! agreement checks: its `effect`, `explain` and `effect_paths` agree with
+//! `judge`.
 
 #![cfg(feature = "shell")]
 

@@ -38,13 +38,13 @@ use self::dependencies::inline_is_true;
 use self::dependencies::unquote;
 use self::dependencies::Dependency;
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// The folders under `crates/`, by name.
+/// Returns the folders under `crates/`, by name.
 fn crates() -> Result<Vec<String>, String> {
     let dir = root().join("crates");
     let entries = fs::read_dir(&dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
@@ -57,7 +57,7 @@ fn crates() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// Every `.rs` file under `dir`.
+/// Returns every `.rs` file under `dir`.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
     for entry in entries.filter_map(Result::ok) {
@@ -71,8 +71,10 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// The code a crate ships: every `.rs` file under its `src`, and its `build.rs`
-/// if it has one.
+/// Returns the code a crate ships.
+///
+/// That code is every `.rs` file under its `src`, and its `build.rs` if it has
+/// one.
 ///
 /// A `build.rs` runs at build time, so it is as much a part of the guard as its
 /// source.
@@ -87,8 +89,10 @@ fn crate_sources(dir: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 impl Dependency {
-    /// Takes in `key = value` written about this dependency: a `package`,
-    /// `path` or `workspace` key, or an inline table holding them.
+    /// Takes in `key = value` written about this dependency.
+    ///
+    /// The key is `package`, `path` or `workspace`, or an inline table holding
+    /// them.
     fn read(&mut self, key: &str, value: &str) {
         match key {
             "package" => self.package = unquote(value),

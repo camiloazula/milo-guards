@@ -1,5 +1,6 @@
-//! Code judged on a Mac's and a Windows machine's paths. The cases are in
-//! `tests/cases/machines.cases`.
+//! Code judged on a Mac's and a Windows machine's paths.
+//!
+//! The cases are in `tests/cases/machines.cases`.
 
 use crate::common;
 

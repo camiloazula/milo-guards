@@ -15,18 +15,17 @@ use common::{base64url, discord, fill, pem, token};
 use milo_guards_core::testing::check;
 use milo_guards_secrets::{find, find_spans, Rule};
 
-/// The rules a text breaks, in order.
+/// Returns the rules a text breaks, in order.
 fn rules(text: &str) -> Vec<Rule> {
     find_spans(text).iter().map(|span| span.rule).collect()
 }
 
-/// A text with `value` as its only secret has exactly one finding of `rule`.
+/// Checks that a text whose only secret is `value` has one finding of `rule`.
 fn only(text: &str, rule: Rule) {
     assert_eq!(rules(text), [rule], "{text:?}");
 }
 
-/// Every row has exactly one finding, of `rule`, and its span is the row's
-/// secret.
+/// Checks that every row has one finding, of `rule`, spanning the row's secret.
 fn assert_found(rows: &[(String, String)], rule: Rule) {
     for (text, secret) in rows {
         let spans = find_spans(text);
@@ -36,7 +35,7 @@ fn assert_found(rows: &[(String, String)], rule: Rule) {
     }
 }
 
-/// The span of the only finding in `text`.
+/// Returns the span of the only finding in `text`.
 fn only_span(text: &str) -> (Rule, String) {
     let spans = find_spans(text);
     assert_eq!(spans.len(), 1, "{text:?} {spans:?}");

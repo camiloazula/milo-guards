@@ -1,6 +1,6 @@
 //! How the shell guard read a line.
 //!
-//! That is whether its grammar read the line itself whole, the programs it read
+//! It says whether its grammar read the line itself whole, the programs it read
 //! at the line's own depth with their words, and whether it answered safe.
 
 use milo_guards_shell::testing::{self, Grammar};
@@ -15,8 +15,9 @@ pub struct Program {
     pub program: String,
     /// The wrappers taken off in front of it, outermost first.
     pub wrappers: Vec<String>,
-    /// Its arguments after the wrappers' own: the value when the text gives
-    /// it, `None` when it is only known when it runs.
+    /// Its arguments after the wrappers' own.
+    ///
+    /// Each is the value when the text gives it, or `None` when it is dynamic.
     pub args: Vec<Option<String>>,
 }
 
@@ -25,15 +26,18 @@ pub struct Program {
 pub struct Reading {
     /// How the grammar read the line itself.
     pub grammar: Grammar,
-    /// The programs it read at the line's own depth (none nested in a
-    /// script the line hands a shell), in its order.
+    /// The programs it read at the line's own depth, in its order.
+    ///
+    /// None is nested in a script the line hands a shell.
     pub programs: Vec<Program>,
     /// Whether the guard answered safe.
     pub safe: bool,
 }
 
-/// The paths a line is read with: the split does not depend on them, and a
-/// PowerShell line is read on a Windows machine, as its case files read it.
+/// Returns the paths a line is read with.
+///
+/// The split does not depend on them. A PowerShell line is read on a Windows
+/// machine, as its case files read it.
 fn paths(family: Family) -> Paths {
     match family {
         Family::Posix => Paths::new("/work/app", "/home/me", ["/work/app"]),
@@ -41,7 +45,7 @@ fn paths(family: Family) -> Paths {
     }
 }
 
-/// The guard's shell for `family`.
+/// Returns the guard's shell for `family`.
 const fn shell(family: Family) -> Shell {
     match family {
         Family::Posix => Shell::Posix,

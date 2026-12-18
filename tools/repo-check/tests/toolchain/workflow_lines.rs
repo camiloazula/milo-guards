@@ -2,8 +2,9 @@
 
 use crate::{CI, FUZZ, FUZZ_JOB, FUZZ_TOOLCHAIN, OLDEST_JOB};
 
-/// One key of a workflow: the keys above it, its own, and its value without its
-/// comment and quotes.
+/// One key of a workflow: the keys above it, its own, and its value.
+///
+/// The value has no comment and no quotes.
 ///
 /// The keys above it are found by indentation. The keys of an item of a list
 /// sit at the column after its `- `.
@@ -23,15 +24,16 @@ pub(crate) enum Line {
     Key(Key),
     /// Anything else, which no key reads.
     ///
-    /// That is a line of a block (`run: |`), a value continued from the line
-    /// above, and a line whose key is not bare. Such keys are a quoted key, a
-    /// flow mapping, and a plain list item. `label` is set when the line goes
+    /// Such a line is a line of a block (`run: |`), a value continued from the
+    /// line above, or a line whose key is not bare. Such keys are a quoted key,
+    /// a flow mapping, and a plain list item. `label` is set when the line goes
     /// on a `name:`, a step's or a job's label.
     Text { text: String, label: bool },
 }
 
-/// Whether `key` is written the one way a key is read here: bare, as
-/// the `ci_jobs` test reads one.
+/// Whether `key` is written bare, the one way a key is read here.
+///
+/// The `ci_jobs` test reads a key the same way.
 pub(crate) fn bare(key: &str) -> bool {
     !key.is_empty()
         && key
@@ -39,8 +41,9 @@ pub(crate) fn bare(key: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-/// `line` without a comment after it: a `#` at its start or after a space,
-/// outside quotes.
+/// Returns `line` without a comment after it.
+///
+/// A comment is a `#` at its start or after a space, outside quotes.
 ///
 /// An unclosed quote keeps the rest of the line, so a line is never cut shorter
 /// than it is.
@@ -60,12 +63,11 @@ pub(crate) fn uncommented(line: &str) -> &str {
     line
 }
 
-/// Every line of `workflow`, read as the `ci_jobs` test reads a job.
+/// Returns every line of `workflow`, read as the `ci_jobs` test reads a job.
 ///
 /// A key starts at its own column, after any `- `. A key with a value on its
-/// line makes every deeper line below it text. That is a block after `|` or
-/// `>`, and a plain value continued otherwise. A line whose key is not bare is
-/// text.
+/// line makes every deeper line below it text: a block after `|` or `>`, and a
+/// plain value continued otherwise. A line whose key is not bare is text.
 pub(crate) fn lines(workflow: &str) -> Vec<(&str, Line)> {
     let mut found = Vec::new();
     let mut stack: Vec<(usize, String)> = Vec::new();
@@ -135,8 +137,9 @@ pub(crate) fn lines(workflow: &str) -> Vec<(&str, Line)> {
     found
 }
 
-/// How many steps of `workflow` install Rust: every line, a key or not,
-/// that names the install action.
+/// Returns how many steps of `workflow` install Rust.
+///
+/// It counts every line, a key or not, that names the install action.
 pub(crate) fn install_steps(workflow: &str) -> usize {
     workflow
         .lines()
@@ -144,8 +147,9 @@ pub(crate) fn install_steps(workflow: &str) -> usize {
         .count()
 }
 
-/// What `rustup` may do in a step: add to the Rust the install step put in, or
-/// show it.
+/// What `rustup` may do in a step.
+///
+/// It may add to the Rust the install step put in, or show it.
 ///
 /// Anything else can install or select a Rust (`default`, `override`,
 /// `toolchain`, `run`, `install`, `update`), which the install step's
@@ -157,8 +161,11 @@ pub(crate) const RUSTUP_ALLOWED: [&str; 4] = [
     "rustup --version",
 ];
 
-/// `text` with every run of white space one space, and a backslash before
-/// a line break gone, so a command split over lines reads as one.
+/// Returns `text` with white space squeezed, so a command split over lines
+/// reads as one.
+///
+/// Each run of white space becomes one space, and a backslash before a line
+/// break goes.
 pub(crate) fn normalised(text: &str) -> String {
     text.replace("\\\n", " ")
         .split_whitespace()
@@ -167,8 +174,10 @@ pub(crate) fn normalised(text: &str) -> String {
         .join(" ")
 }
 
-/// Why `text`, what a workflow could run, is refused, if it is: it picks a
-/// Rust with `cargo +`, `rustc +` or a `rustup` that is not allowed.
+/// Returns why `text`, what a workflow could run, is refused, if it is.
+///
+/// It is refused when it picks a Rust with `cargo +`, `rustc +` or a `rustup`
+/// that is not allowed.
 pub(crate) fn refused_command(text: &str) -> Option<String> {
     let text = normalised(text);
     let around = |at: usize| {
@@ -209,8 +218,11 @@ pub(crate) fn refused_command(text: &str) -> Option<String> {
     None
 }
 
-/// Everything a step could run in `lines`, read whole, and the keys it
-/// holds; or the first line that names a Rust other than where it is read.
+/// Returns everything a step could run in `lines`, read whole, and the keys it
+/// holds.
+///
+/// It returns the first line that names a Rust other than where it is read
+/// instead.
 fn scan_lines<'a>(file: &str, lines: &'a [(&str, Line)]) -> Result<(String, Vec<&'a Key>), String> {
     // Everything a step could run, read whole: every line but a blank, a
     // comment and a label, whether a key reads it or not.
@@ -253,8 +265,10 @@ fn scan_lines<'a>(file: &str, lines: &'a [(&str, Line)]) -> Result<(String, Vec<
     Ok((runnable, keys))
 }
 
-/// The values of `RUSTUP_TOOLCHAIN` in the workflow's own `env:` and in the
-/// `env:` of the `held` job; or the first place it is set anywhere else.
+/// Returns the values of `RUSTUP_TOOLCHAIN` in the workflow's own `env:` and
+/// the `held` job's.
+///
+/// It returns the first place it is set anywhere else instead.
 fn env_toolchains<'a>(
     file: &str,
     keys: &[&'a Key],
@@ -278,8 +292,9 @@ fn env_toolchains<'a>(
     Ok((global, overrides))
 }
 
-/// Whether `workflow`, the file `file`, names the right Rust everywhere, or the
-/// first place it does not.
+/// Whether `workflow`, the file `file`, names the right Rust everywhere.
+///
+/// It returns the first place it does not instead.
 ///
 /// It must name the pinned Rust everywhere but in two jobs. The oldest-rust job
 /// of ci.yml names the oldest supported one. The fuzz job of fuzz.yml installs
@@ -361,7 +376,9 @@ pub(crate) fn check_workflow(
 }
 
 /// Whether `job`, the oldest-rust job of `file`, installs `oldest` in one
-/// install step and sets `RUSTUP_TOOLCHAIN` to it, alone, in its own `env:`.
+/// install step.
+///
+/// It must also set `RUSTUP_TOOLCHAIN` to it, alone, in its own `env:`.
 fn check_held_job(
     file: &str,
     job: &str,

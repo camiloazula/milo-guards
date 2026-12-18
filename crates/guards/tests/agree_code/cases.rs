@@ -33,7 +33,7 @@ pub(crate) fn windows() -> Paths {
     )
 }
 
-/// The sample machines, by name.
+/// Returns the sample machines, by name.
 pub(crate) fn machines() -> [(&'static str, Paths); 3] {
     [
         ("posix", posix()),
@@ -42,7 +42,7 @@ pub(crate) fn machines() -> [(&'static str, Paths); 3] {
     ]
 }
 
-/// `code` on each sample machine.
+/// Returns `code` on each sample machine.
 pub(crate) fn on_machines(origin: &str, language: Language, code: &str) -> Vec<Code> {
     machines()
         .into_iter()
@@ -56,7 +56,7 @@ pub(crate) fn on_machines(origin: &str, language: Language, code: &str) -> Vec<C
         .collect()
 }
 
-/// The case files of the crate `krate` whose names start with `prefix`.
+/// Returns the case files of the crate `krate` whose names start with `prefix`.
 pub(crate) fn case_files(krate: &str, prefix: &str) -> Result<Vec<(String, PathBuf)>, String> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{krate}/tests/cases"));
     let mut found: Vec<(String, PathBuf)> = fs::read_dir(&folder)
@@ -80,7 +80,8 @@ pub(crate) fn records(shown: &str, path: &Path) -> Result<Vec<format::Record>, S
     format::parse(shown, &source).map_err(|refused| refused.join("\n"))
 }
 
-/// Every piece of code of the code reader's case files, on each machine.
+/// Returns every piece of code of the code reader's case files, on each
+/// machine.
 pub(crate) fn reader_cases() -> Result<Vec<Code>, String> {
     let mut found = Vec::new();
     for (shown, path) in case_files("code", "")? {
@@ -106,7 +107,7 @@ pub(crate) fn reader_cases() -> Result<Vec<Code>, String> {
     Ok(found)
 }
 
-/// The paths a `paths` line of a shell case file declares.
+/// Returns the paths a `paths` line of a shell case file declares.
 pub(crate) fn declared(
     words: &[Word],
     machines: &HashMap<String, Paths>,
@@ -147,11 +148,11 @@ pub(crate) fn declared(
     Ok((declared.name, paths))
 }
 
-/// The code of a POSIX word quoted whole.
+/// Returns the code of a POSIX word quoted whole.
 ///
-/// That is `'…'` with no quote in it, or `"…"` with nothing a shell expands in
-/// it. In `"…"`, a backslash escapes `$`, a backtick, `"`, a backslash and a
-/// line break, and is itself elsewhere.
+/// Such a word is `'…'` with no quote in it, or `"…"` with nothing a shell
+/// expands in it. In `"…"`, a backslash escapes `$`, a backtick, `"`, a
+/// backslash and a line break, and is itself elsewhere.
 pub(crate) fn unquoted(word: &str) -> Option<String> {
     if let Some(inner) = word.strip_prefix('\'').and_then(|w| w.strip_suffix('\'')) {
         return (!inner.contains('\'')).then(|| inner.to_string());
@@ -176,8 +177,9 @@ pub(crate) fn unquoted(word: &str) -> Option<String> {
     Some(code)
 }
 
-/// Every piece of code the shell guard's inline case files write whole on a
-/// POSIX line of its own.
+/// Returns every piece of code the shell guard's inline case files write whole.
+///
+/// Each must be on a POSIX line of its own.
 ///
 /// Each is judged on the paths the case names. When it names a sample machine,
 /// it is judged on every sample machine.
@@ -301,7 +303,7 @@ fn moved_cases(found: &mut Vec<Code>) {
     }
 }
 
-/// What the kernel serves, and the files it shows.
+/// Checks what the kernel serves, and the files it shows.
 fn kernel_cases(found: &mut Vec<Code>) {
     // What the kernel serves, and the files it shows.
     for path in [
@@ -341,7 +343,7 @@ fn kernel_cases(found: &mut Vec<Code>) {
     }
 }
 
-/// What the caller protects, names as a secret, or both.
+/// Checks what the caller protects, names as a secret, or both.
 fn named_cases(found: &mut Vec<Code>) {
     // What the caller protects, names as a secret, or both.
     let named = posix()
@@ -405,7 +407,7 @@ fn named_cases(found: &mut Vec<Code>) {
     }
 }
 
-/// How the caller says WSL spells the Windows drives.
+/// Checks how the caller says WSL spells the Windows drives.
 fn wsl_cases(found: &mut Vec<Code>) {
     // How the caller says WSL spells the Windows drives: under `/mnt`, with
     // the Windows home, from a workspace on this machine's side and from one
@@ -468,7 +470,7 @@ fn wsl_cases(found: &mut Vec<Code>) {
     }
 }
 
-/// The links the caller has resolved.
+/// Checks the links the caller has resolved.
 fn linked_cases(found: &mut Vec<Code>) {
     // The links the caller has resolved, on this machine's side and on a
     // mounted drive.
@@ -532,8 +534,10 @@ fn linked_cases(found: &mut Vec<Code>) {
     }
 }
 
-/// Code made here: acts on files after moves, what the kernel serves, and
-/// the paths the caller protects and names as secrets.
+/// Returns code made here, beside the code of the case files.
+///
+/// It holds acts on files after moves, what the kernel serves, and the paths
+/// the caller protects and names as secrets.
 pub(crate) fn made_cases() -> Vec<Code> {
     let mut found = Vec::new();
     moved_cases(&mut found);

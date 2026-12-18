@@ -19,13 +19,13 @@ use std::path::{Path, PathBuf};
 /// The suite files: the `mod` lines of these name test files.
 const SUITES: [&str; 2] = ["tests/suite.rs", "tests/suite_testing.rs"];
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// The folders of the crates under `crates/`.
+/// Returns the folders of the crates under `crates/`.
 fn crates() -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = fs::read_dir(root().join("crates"))
         .map(|entries| entries.filter_map(Result::ok).map(|e| e.path()).collect())
@@ -35,8 +35,10 @@ fn crates() -> Vec<PathBuf> {
     found
 }
 
-/// The test files of `crate_dir` as paths below it: `tests/NAME.rs` and
-/// `tests/NAME/main.rs`, but not the suite files themselves.
+/// Returns the test files of `crate_dir` as paths below it.
+///
+/// They are `tests/NAME.rs` and `tests/NAME/main.rs`, but not the suite files
+/// themselves.
 fn test_files(crate_dir: &Path) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let entries = fs::read_dir(crate_dir.join("tests")).map(|e| e.filter_map(Result::ok));
@@ -55,7 +57,7 @@ fn test_files(crate_dir: &Path) -> BTreeSet<String> {
     found
 }
 
-/// The `path = "..."` of every `[[test]]` entry of `manifest`.
+/// Returns the `path = "..."` of every `[[test]]` entry of `manifest`.
 fn manifest_paths(manifest: &str) -> BTreeSet<String> {
     let mut paths = BTreeSet::new();
     let mut in_test = false;
@@ -69,8 +71,11 @@ fn manifest_paths(manifest: &str) -> BTreeSet<String> {
     paths
 }
 
-/// The test files `tests/NAME.rs` that the suite files of `crate_dir` list
-/// with `mod NAME;`; `common` is a helper folder, not a test.
+/// Returns the test files `tests/NAME.rs` that the suite files of `crate_dir`
+/// list.
+///
+/// A suite file lists one with `mod NAME;`. The folder `common` holds helpers,
+/// not a test.
 fn suite_modules(crate_dir: &Path) -> BTreeSet<String> {
     let mut modules = BTreeSet::new();
     for suite in SUITES {

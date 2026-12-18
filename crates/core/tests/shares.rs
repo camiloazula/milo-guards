@@ -8,8 +8,8 @@
 //!   (`Resolver::lands_on_share`).
 //!
 //! An administrative share is read as a disk unless something the caller names
-//! is on it. That is its working directory, home directory, a workspace folder,
-//! a protected path or a secret. Any one of them alone is enough.
+//! is on it. That may be its working folder, home directory, a workspace
+//! folder, a protected path or a secret. Any one of them alone is enough.
 
 use milo_guards_core::{Flavour, Link, Paths, Protected, Resolver, Secret, Spelling};
 

@@ -104,7 +104,8 @@ fn perl_texts_that_stress_the_raw_scan_are_scanned_in_a_bound() {
     }
 }
 
-/// Code at the reader's length limit is read and understood in a bound.
+/// Checks that code at the reader's length limit is read and understood in a
+/// bound.
 ///
 /// Each call runs on a thread of 1 MiB.
 ///
@@ -256,7 +257,7 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
 const TIMES_PLAIN: u32 = 5;
 const MARGIN: Duration = Duration::from_millis(50);
 
-/// The least of three runs of `read` and of `understand` of `code`.
+/// Returns the least of three runs of `read` and of `understand` of `code`.
 ///
 /// Each runs on a thread of 1 MiB.
 #[allow(
@@ -290,7 +291,10 @@ fn least_of_three(language: milo_guards_code::Language, code: &str) -> (Duration
     least
 }
 
-/// The costly shapes at the length limit are read in a few times plain code's.
+/// Checks that costly shapes at the length limit read about as fast as plain
+/// code.
+///
+/// They take a few times as long as plain code, no more.
 ///
 /// The shapes are `common::shapes`.
 ///

@@ -104,13 +104,13 @@ const FROZEN: [&str; 4] = [
     "crates/code/src/pre_parse_scan/",
 ];
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// Every `.rs` file under `dir`, but in a folder named `target`.
+/// Returns every `.rs` file under `dir`, but in a folder named `target`.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
     for entry in entries {
@@ -131,8 +131,9 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether `relative`, a path under the repository with `/` for separators,
-/// is a frozen file or in a frozen folder.
+/// Whether `relative` is a frozen file or in a frozen folder.
+///
+/// The path is under the repository, with `/` for separators.
 fn is_frozen(relative: &str) -> bool {
     FROZEN.iter().any(|frozen| {
         if frozen.ends_with('/') {
@@ -161,7 +162,7 @@ fn doc_comments_only(source: &str) -> String {
     kept
 }
 
-/// The text of each run of whole-line comments in `source`.
+/// Returns the text of each run of whole-line comments in `source`.
 ///
 /// A blank comment line ends a run, and a list item or a table row starts
 /// one. The lines of a fenced block are left out.
@@ -201,8 +202,9 @@ fn comment_runs(source: &str) -> Vec<String> {
     runs
 }
 
-/// Whether a comment line starts a list item (`- `, `* `, `1. `) or a table
-/// row (`| `).
+/// Whether a comment line starts a list item or a table row.
+///
+/// A list item starts with `- `, `* ` or `1. `, and a table row with `| `.
 fn starts_a_case(body: &str) -> bool {
     let numbered = body.split_once(". ").is_some_and(|(number, _)| {
         !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
@@ -210,8 +212,9 @@ fn starts_a_case(body: &str) -> bool {
     numbered || ["- ", "* ", "| "].iter().any(|mark| body.starts_with(mark))
 }
 
-/// The sentences of `text`, cut after `.`, `?` or `!` when a space and a
-/// capital letter follow.
+/// Returns the sentences of `text`.
+///
+/// A sentence ends at `.`, `?` or `!` when a space and a capital letter follow.
 fn sentences(text: &str) -> Vec<&str> {
     let bytes = text.as_bytes();
     let mut found = Vec::new();
@@ -228,7 +231,7 @@ fn sentences(text: &str) -> Vec<&str> {
     found
 }
 
-/// How many sentences of `source`'s comments are over `most` words.
+/// Returns how many sentences of `source`'s comments are over `most` words.
 fn long_sentences(source: &str, most: usize) -> usize {
     comment_runs(source)
         .iter()
@@ -242,8 +245,9 @@ fn long_sentences(source: &str, most: usize) -> usize {
         .count()
 }
 
-/// The sum of `count` over the files of `folder`, a path under the repository
-/// with `/` for separators.
+/// Returns the sum of `count` over the files of `folder`.
+///
+/// The folder is a path under the repository, with `/` for separators.
 ///
 /// Only the doc comments of a frozen file are read, as [`doc_comments_only`] keeps them.
 fn count_of(root: &Path, folder: &str, count: impl Fn(&str) -> usize) -> Result<usize, String> {
@@ -267,8 +271,10 @@ fn count_of(root: &Path, folder: &str, count: impl Fn(&str) -> usize) -> Result<
     Ok(total)
 }
 
-/// The entries of `ceilings` whose count of sentences over `most` words is
-/// above their ceiling, each as a line that says so.
+/// Returns a line for each entry of `ceilings` with too many long sentences.
+///
+/// An entry has too many when its count of sentences over `most` words is above
+/// its ceiling.
 ///
 /// The function `folder` gives the folder an entry's name counts.
 fn over_ceilings(
@@ -318,12 +324,14 @@ fn no_test_or_tool_folder_holds_more_sentences_past_the_guideline_than_its_ceili
     Ok(())
 }
 
-/// The folder of `crates/<name>/src`, the code a crate's ceilings count.
+/// Returns the folder of `crates/<name>/src`, the code a crate's ceilings
+/// count.
 fn source_folder(name: &str) -> String {
     format!("crates/{name}/src")
 }
 
-/// The folders under `parent` that hold a `Cargo.toml`, by name, sorted.
+/// Returns the folders under `parent` that hold a `Cargo.toml`, by name,
+/// sorted.
 fn packages(parent: &Path) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = fs::read_dir(parent)
         .map_err(|e| format!("cannot list {}: {e}", parent.display()))?
@@ -335,8 +343,10 @@ fn packages(parent: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// Returns every test or tool folder, sorted: each crate's `tests` and
-/// `examples`, and each package under `tools/`.
+/// Returns every test or tool folder, sorted.
+///
+/// These are each crate's `tests` and `examples`, and each package under
+/// `tools/`.
 fn test_and_tool_folders() -> Result<Vec<String>, String> {
     let root = root();
     let mut folders = Vec::new();

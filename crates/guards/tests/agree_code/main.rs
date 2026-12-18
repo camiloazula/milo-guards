@@ -73,8 +73,9 @@ use self::tables::LEFT_OUT;
 use self::tables::WINDOWS_PATHS;
 use self::tables::WINDOWS_PROGRAM;
 
-/// A finding as the two answers are compared: its rule's wire name, its
-/// reason and what it says to do instead.
+/// A finding as the two answers are compared.
+///
+/// It holds its rule's wire name, its reason and what it says to do instead.
 type Said = (String, String, Option<String>);
 
 fn left_out(case: &Code) -> bool {

@@ -1,5 +1,6 @@
-//! The script guard's command line for a program the code starts is read as the
-//! machine's shell runs it.
+//! Checks how the machine's shell reads the script guard's command lines.
+//!
+//! The script guard writes a command line for each program the code starts.
 //!
 //! The shell guard reads it as cmd on Windows, where `os.system`, `shell=True`
 //! and `child_process.exec` run `cmd.exe`. It reads it as POSIX elsewhere. What
@@ -25,7 +26,7 @@ fn windows() -> Paths {
     )
 }
 
-/// The targets of the script guard's `run_program` findings for `code`.
+/// Returns the targets of the script guard's `run_program` findings for `code`.
 fn targets(language: Language, code: &str, paths: &Paths) -> Vec<String> {
     script::judge(language, code, paths)
         .findings()
@@ -35,12 +36,12 @@ fn targets(language: Language, code: &str, paths: &Paths) -> Vec<String> {
         .collect()
 }
 
-/// The shell guard's shell for the script guard's targets on `paths`.
+/// Returns the shell guard's shell for the script guard's targets on `paths`.
 fn shell_of(paths: &Paths) -> Shell {
     milo_guards::shell_of(script::target_shell(paths))
 }
 
-/// The rules and reasons the shell guard finds in `line`.
+/// Returns the rules and reasons the shell guard finds in `line`.
 fn found(line: &str, shell: Shell, paths: &Paths) -> Vec<(&'static str, String)> {
     shell::judge(line, shell, paths)
         .findings()

@@ -120,7 +120,8 @@ pub(super) fn code_with_an_error_is_not_read_through_it() {
     }
 }
 
-/// `code` is refused before its parse, for stars where Python allows none.
+/// Checks that `code` is refused before its parse, for stars where Python
+/// allows none.
 ///
 /// It gives an `Unread` alone, is not understood, and makes no report.
 pub(super) fn refused(code: &str, label: &str) {
@@ -313,7 +314,7 @@ pub(super) fn real_python_with_stars_in_its_strings_is_read() {
     }
 }
 
-/// `code` is not parsed: it does not parse, or is not read.
+/// Checks that `code` is not parsed: it does not parse, or is not read.
 ///
 /// It gives an `Unread` alone, is not understood, and makes no report.
 pub(super) fn refused_unparsed(language: Language, code: &str, label: &str) -> Work {
@@ -328,7 +329,7 @@ pub(super) fn refused_unparsed(language: Language, code: &str, label: &str) -> W
     work
 }
 
-/// `code` is not read, and not parsed.
+/// Checks that `code` is not read, and not parsed.
 ///
 /// It gives an `Unread` alone, is not understood, and makes no report.
 pub(super) fn not_parsed(language: Language, code: &str, label: &str) -> Work {

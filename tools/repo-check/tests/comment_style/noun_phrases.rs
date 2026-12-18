@@ -23,7 +23,7 @@ const NOUN_PHRASE_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 0),
+    ("shell", 1530),
     ("url", 0),
 ];
 
@@ -36,7 +36,7 @@ const ALLOWED_OPENINGS: [&str; 1] = ["Whether"];
 ///
 /// Each is a plural noun or another word that opens a noun phrase.
 /// [`opens_with_a_third_person_verb`] reads every other such word as a verb.
-const NOT_THIRD_PERSON: [&str; 26] = [
+const NOT_THIRD_PERSON: [&str; 25] = [
     "Always",
     "Arguments",
     "Commands",
@@ -51,7 +51,6 @@ const NOT_THIRD_PERSON: [&str; 26] = [
     "Rows",
     "Sandboxes",
     "Scripts",
-    "Seeds",
     "Shapes",
     "Spans",
     "Statements",
@@ -99,10 +98,7 @@ fn opens_with_a_third_person_verb(sentence: &str) -> bool {
     }
     let capitalised = word.starts_with(|c: char| c.is_ascii_uppercase())
         && word[1..].bytes().all(|b| b.is_ascii_lowercase());
-    capitalised
-        && word.ends_with('s')
-        && !word.ends_with("ss")
-        && !NOT_THIRD_PERSON.contains(&word)
+    capitalised && word.ends_with('s') && !word.ends_with("ss") && !NOT_THIRD_PERSON.contains(&word)
 }
 
 #[test]

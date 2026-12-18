@@ -1,4 +1,4 @@
-//! `Resolver::most_serious_beyond`: the most serious of several places.
+//! Tests `Resolver::most_serious_beyond`: the most serious of several places.
 //!
 //! The first of two equally serious places wins, and the answer is outside when
 //! none is more.
@@ -42,7 +42,7 @@ fn a_path_that_may_be_in_several_folders_is_in_the_most_serious() {
     );
 }
 
-/// The order of the places from the home directory to a key.
+/// Checks the order of the places from the home directory to a key.
 ///
 /// The order covers the home directory, what holds the workspace, a path of the
 /// caller's, a startup file or history, and a key.

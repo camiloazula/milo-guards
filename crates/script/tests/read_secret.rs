@@ -1,5 +1,6 @@
-//! A read of a key or a credential. The cases are in
-//! `tests/cases/read_secret.cases`.
+//! A read of a key or a credential.
+//!
+//! The cases are in `tests/cases/read_secret.cases`.
 
 use crate::common;
 

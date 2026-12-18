@@ -41,7 +41,7 @@ fn field(name: &str, value: &str) -> Word {
     Word::Field(name.to_string(), value.to_string())
 }
 
-/// The one record of a one-line file.
+/// Returns the one record of a one-line file.
 fn one(line: &str) -> Record {
     let records = parse("t.cases", line);
     assert!(
@@ -51,7 +51,7 @@ fn one(line: &str) -> Record {
     records.unwrap_or_default().remove(0)
 }
 
-/// What `source` is refused for, or empty when it is read.
+/// Returns what `source` is refused for, or empty when it is read.
 ///
 /// An empty reason fails the test's own check of what it holds.
 fn refused(source: &str) -> String {
@@ -249,14 +249,14 @@ fn the_first_word_says_what_the_case_is_and_the_paths_it_names() {
     assert_eq!(format::head(&[]), None);
 }
 
-/// The path model's cases of `source`, which must be read.
+/// Returns the path model's cases of `source`, which must be read.
 fn cases_of(source: &str) -> Vec<Case> {
     let cases = runner::parse("t.cases", source);
     assert!(cases.is_ok(), "refused: {cases:?}");
     cases.unwrap_or_default()
 }
 
-/// Why the path model's runner refuses `source`; empty when it is read.
+/// Returns why the path model's runner refuses `source`; empty when it is read.
 fn refused_case(source: &str) -> String {
     runner::parse("t.cases", source)
         .err()
@@ -599,7 +599,7 @@ fn no_case_repeats_another_across_files() {
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }
 
-/// Every case of every case file, one to a line.
+/// Checks every case of every case file, one to a line.
 ///
 /// A line holds, tab separated: where the case is, the flavour, the paths, the
 /// answer, and the path as Rust writes a string.

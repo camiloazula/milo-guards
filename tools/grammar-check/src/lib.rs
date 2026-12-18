@@ -1,5 +1,6 @@
-//! Holds the shell guard's grammars to how the real shells parse a line,
-//! without running one.
+//! Holds the shell guard's grammars to how the real shells parse a line.
+//!
+//! No line is run.
 //!
 //! The shell guard judges the tree its tree-sitter grammar gives it. So a line
 //! the grammar splits otherwise than the shell that runs it is judged as

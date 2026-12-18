@@ -2,8 +2,9 @@
 
 // ---- reading the code, not the comments ----
 
-/// `source` with comments, and the inside of string and character literals,
-/// blanked out, keeping its lines.
+/// Returns `source` with comments and the inside of literals blanked out.
+///
+/// The literals are strings and characters. Every line keeps its place.
 ///
 /// What a comment or a string says is no use of a forbidden API.
 pub(crate) fn code_of(source: &str) -> String {
@@ -77,8 +78,9 @@ pub(crate) fn code_of(source: &str) -> String {
     out
 }
 
-/// For `r"…"` and `r#"…"#` at `at`: the number of `#` and where the text
-/// starts.
+/// Reads a raw string, `r"…"` or `r#"…"#`, at `at`.
+///
+/// It returns the number of `#` and where the text starts.
 pub(crate) fn raw_string_at(chars: &[char], at: usize) -> Option<(usize, usize)> {
     let mut i = at + 1;
     let mut hashes = 0;
@@ -89,8 +91,9 @@ pub(crate) fn raw_string_at(chars: &[char], at: usize) -> Option<(usize, usize)>
     (chars.get(i) == Some(&'"')).then_some((hashes, i + 1))
 }
 
-/// The length of the character literal at `at` (`'a'`, `'\n'`), or `None`
-/// when the quote starts a lifetime.
+/// Returns the length of the character literal at `at` (`'a'`, `'\n'`).
+///
+/// It is `None` when the quote starts a lifetime.
 pub(crate) fn char_literal_len(chars: &[char], at: usize) -> Option<usize> {
     match (chars.get(at + 1)?, chars.get(at + 2)?) {
         ('\\', _) => {
@@ -150,8 +153,9 @@ pub(crate) fn tokens(code: &str) -> Vec<Token> {
     out
 }
 
-/// Steps over the `as alias` that renames what was just imported: the
-/// alias is a new name, not a further path.
+/// Steps over the `as alias` that renames what was just imported.
+///
+/// The alias is a new name, not a further path.
 pub(crate) fn skip_alias(tokens: &[Token], i: &mut usize) {
     let after_spaces = |mut at: usize| {
         while tokens.get(at) == Some(&Token::Other) {
@@ -168,8 +172,10 @@ pub(crate) fn skip_alias(tokens: &[Token], i: &mut usize) {
     }
 }
 
-/// Parses the rest of a path after the name at `tokens[*i - 1]`, pushing
-/// every full path it spells (`std::{io::{stdin, Read}, fs}` is three).
+/// Parses the rest of a path after the name at `tokens[*i - 1]`.
+///
+/// It pushes every full path it spells: `std::{io::{stdin, Read}, fs}` is
+/// three.
 pub(crate) fn paths_from(
     tokens: &[Token],
     i: &mut usize,
@@ -238,8 +244,11 @@ pub(crate) fn paths_from(
     }
 }
 
-/// Every path in `code` that starts at `std`, `core`'s sibling `alloc`
-/// aside: `std::fs::read`, `use std::{env, fs}`, `::std::process::exit`.
+/// Returns every path in `code` that starts at `std`, or at `core`'s sibling
+/// `alloc`.
+///
+/// Examples are `std::fs::read`, `use std::{env, fs}` and
+/// `::std::process::exit`.
 pub(crate) fn std_paths(code: &str) -> Vec<Vec<String>> {
     let tokens = tokens(code);
     let mut out = Vec::new();

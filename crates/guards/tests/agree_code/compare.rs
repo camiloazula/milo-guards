@@ -12,13 +12,14 @@ use milo_guards::shell::Shell;
 use milo_guards::{script, shell, Assessment, Finding, Paths, RuleName};
 use std::collections::BTreeSet;
 
-/// The shell guard's shell for the lines the script guard gives as targets
-/// on the machine `paths` describe.
+/// Returns the shell guard's shell for the script guard's target lines.
+///
+/// The lines are for the machine `paths` describe.
 pub(crate) fn shell_of(paths: &Paths) -> Shell {
     milo_guards::shell_of(script::target_shell(paths))
 }
 
-/// The shell line that hands `code` to the interpreter of `language`.
+/// Returns the shell line that hands `code` to the interpreter of `language`.
 pub(crate) fn line_of(language: Language, code: &str) -> String {
     let word = format!("'{}'", code.replace('\'', "'\\''"));
     match language {
@@ -70,8 +71,7 @@ pub(crate) fn answer<R: RuleName>(assessment: &Assessment<R>) -> String {
         .join("; ")
 }
 
-/// `runs code the guard does not read fully` is said only where nothing
-/// else is.
+/// Drops the reason `runs code the guard does not read fully` beside any other.
 pub(crate) fn settled(mut found: BTreeSet<Said>) -> BTreeSet<Said> {
     if found.iter().any(|said| said.1 != UNREAD_FULLY) {
         found.retain(|said| said.1 != UNREAD_FULLY);
@@ -88,7 +88,7 @@ pub(crate) enum Compared {
     Disagree(String),
 }
 
-/// The script guard's findings as a caller combines them with the shell
+/// Returns the script guard's findings as a caller combines them with the shell
 /// guard's.
 ///
 /// Each `run_program` is replaced by what the shell guard finds in its target.
@@ -121,9 +121,11 @@ fn combine(
     (combined, programs)
 }
 
-/// The script guard's answer as a caller combines it with the shell guard's
-/// answer for each program it starts, against the shell guard's answer for
+/// Returns the script guard's answer, combined, against the shell guard's for
 /// the whole code.
+///
+/// The script guard's answer is combined as a caller combines it with the shell
+/// guard's answer for each program it starts.
 pub(crate) fn compare(case: &Code) -> Compared {
     let Code {
         language,
@@ -203,8 +205,10 @@ pub(crate) fn compare(case: &Code) -> Compared {
     ))
 }
 
-/// Takes out of `combined` each finding that differs from what the shell
-/// guard `said` by design, and gives why each differs.
+/// Takes each finding that differs by design out of `combined`, and gives why.
+///
+/// A finding differs by design when it differs from what the shell guard `said`
+/// for a known reason.
 fn take_by_design(
     combined: &mut BTreeSet<Said>,
     shell_said: &BTreeSet<Said>,
@@ -235,7 +239,7 @@ fn take_by_design(
     designed
 }
 
-/// Code that starts a program on a Windows machine, judged both ways.
+/// Returns code that starts a program on a Windows machine, judged both ways.
 ///
 /// The script guard's answer is combined with cmd's reading of each target. It
 /// is held against the shell guard's answer for the whole code. Both must be

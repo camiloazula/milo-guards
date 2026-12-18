@@ -1,4 +1,6 @@
-//! The paths and the machines of the file guard's cases, and how each guard judges one.
+//! Reads the paths and the machines of the file guard's cases.
+//!
+//! It also says how each guard judges a path.
 
 use crate::format::{NamedKind, Word, PATH_FIELDS};
 use crate::{format, LONGEST};
@@ -9,12 +11,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The folder of the file guard's case files.
+/// Returns the folder of the file guard's case files.
 pub(crate) fn folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../file/tests/cases")
 }
 
-/// The names of the file guard's case files, sorted.
+/// Returns the names of the file guard's case files, sorted.
 pub(crate) fn case_files() -> Result<Vec<String>, String> {
     let entries =
         fs::read_dir(folder()).map_err(|e| format!("cannot read {}: {e}", folder().display()))?;
@@ -28,7 +30,7 @@ pub(crate) fn case_files() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// The records of the file guard's case file `name`.
+/// Returns the records of the file guard's case file `name`.
 pub(crate) fn records_of(name: &str) -> Result<Vec<format::Record>, String> {
     let shown = format!("crates/file/tests/cases/{name}.cases");
     let path = folder().join(format!("{name}.cases"));
@@ -37,8 +39,9 @@ pub(crate) fn records_of(name: &str) -> Result<Vec<format::Record>, String> {
     format::parse(&shown, &source).map_err(|refused| refused.join("\n"))
 }
 
-/// Every path the case file `name` of the file guard names: the path of each
-/// case, and each path a `paths` line names.
+/// Returns every path the case file `name` of the file guard names.
+///
+/// These are the path of each case, and each path a `paths` line names.
 pub(crate) fn paths_of(name: &str) -> Result<Vec<String>, String> {
     let records = records_of(name)?;
     let mut found = Vec::new();
@@ -54,7 +57,8 @@ pub(crate) fn paths_of(name: &str) -> Result<Vec<String>, String> {
     Ok(found)
 }
 
-/// The paths of the file guard's cases: each that a line can name whole.
+/// Returns the paths of the file guard's cases: each that a line can name
+/// whole.
 pub(crate) fn paths_of_the_cases() -> Result<BTreeSet<String>, String> {
     let mut found = BTreeSet::new();
     for name in case_files()? {
@@ -90,7 +94,8 @@ pub(crate) fn shell_says(line: &str, shell: Shell, paths: &Paths) -> bool {
         .any(|finding| finding.rule == shell::Rule::ReadSecret)
 }
 
-/// The lines that read `path` in `shell`, in every form that names it whole.
+/// Returns the lines that read `path` in `shell`, in every form that names it
+/// whole.
 ///
 /// The forms are:
 /// - quoted, so the shell reads it as written;
@@ -177,8 +182,9 @@ pub(crate) fn lines(path: &str, shell: Shell, home: &str) -> Vec<String> {
     lines
 }
 
-/// The three machines a case names by default, by the names a `paths` line's
-/// `base=` gives them.
+/// Returns the three machines a case names by default.
+///
+/// They are named as a `paths` line's `base=` names them.
 pub(crate) fn machines() -> HashMap<String, Paths> {
     HashMap::from([
         (
@@ -200,8 +206,9 @@ pub(crate) fn machines() -> HashMap<String, Paths> {
     ])
 }
 
-/// The machines the `paths` lines of the case file `name` declare, with the
-/// protected paths and the secrets each names, in order.
+/// Returns the machines the `paths` lines of the case file `name` declare.
+///
+/// Each comes with the protected paths and the secrets it names, in order.
 pub(crate) fn declared_in(name: &str) -> Result<Vec<Paths>, String> {
     let mut known = machines();
     let mut declared = Vec::new();
@@ -248,8 +255,9 @@ pub(crate) fn declared_in(name: &str) -> Result<Vec<Paths>, String> {
     Ok(declared)
 }
 
-/// The shells a line is read in on `paths`: POSIX on a POSIX machine,
-/// PowerShell and cmd on a Windows one.
+/// Returns the shells a line is read in on `paths`.
+///
+/// These are POSIX on a POSIX machine, and PowerShell and cmd on a Windows one.
 pub(crate) fn shells_of(paths: &Paths) -> &'static [Shell] {
     let home = paths.home.to_string_lossy();
     if home.starts_with('/') {
@@ -259,8 +267,9 @@ pub(crate) fn shells_of(paths: &Paths) -> &'static [Shell] {
     }
 }
 
-/// Whether the shell and the file guard agree on reading `path` on `paths`, in
-/// every line that names it.
+/// Whether the shell and the file guard agree on reading `path` on `paths`.
+///
+/// They must agree in every line that names it.
 ///
 /// It returns each line they do not agree on, how many lines were judged, and
 /// how many were secrets.

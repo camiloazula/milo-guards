@@ -1,5 +1,6 @@
-//! Whether code hands a shell a list of words. The cases are in
-//! `tests/cases/shell_list.cases`.
+//! Whether code hands a shell a list of words.
+//!
+//! The cases are in `tests/cases/shell_list.cases`.
 
 use crate::common;
 

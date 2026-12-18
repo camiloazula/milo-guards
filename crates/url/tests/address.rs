@@ -25,7 +25,7 @@ fn every_case() {
     common::cases::check("address");
 }
 
-/// The address the host of `url` is.
+/// Returns the address the host of `url` is.
 ///
 /// It is read as the parser reads it and `judge` judges it.
 ///
@@ -46,7 +46,7 @@ fn address_of(url: &str) -> Option<Host<String>> {
     matches!(host, Host::Ipv4(_) | Host::Ipv6(_)).then_some(host)
 }
 
-/// The host of `url` as it is written, with its port.
+/// Returns the host of `url` as it is written, with its port.
 ///
 /// It is after the last `@` of the authority. It is `None` when there is no
 /// `://` to start an authority at.
@@ -57,7 +57,7 @@ fn written_host(url: &str) -> Option<&str> {
     Some(authority.rsplit('@').next().unwrap_or(authority))
 }
 
-/// The cases of every case file but the addresses' own.
+/// Returns the cases of every case file but the addresses' own.
 fn url_cases() -> Vec<Case> {
     format::names()
         .iter()
@@ -66,7 +66,7 @@ fn url_cases() -> Vec<Case> {
         .collect()
 }
 
-/// The local address or metadata finding about `host` in `assessment`.
+/// Returns the local address or metadata finding about `host` in `assessment`.
 ///
 /// It is the finding `judge` makes whose target is the host.
 fn host_findings(assessment: &Assessment, host: &str) -> Vec<Finding> {
@@ -142,10 +142,11 @@ fn every_address_a_url_case_spells_is_read_as_judge_reads_it() {
     assert!(checked > 150, "only {checked} spellings checked");
 }
 
-/// The URL whose host is `address`, when `judge` reads that host as an address.
+/// Returns the URL whose host is `address`, when `judge` reads that host as an
+/// address.
 ///
-/// That is `http://ADDRESS/`, or `http://[ADDRESS]/` for an IPv6 address with
-/// no brackets. Its zone is taken off: a zone is no part of a URL to the
+/// The URL is `http://ADDRESS/`, or `http://[ADDRESS]/` for an IPv6 address
+/// with no brackets. Its zone is taken off: a zone is no part of a URL to the
 /// parser, and is not judged.
 fn url_of(address: &str) -> Option<String> {
     let text = address.trim_matches(AROUND);

@@ -93,8 +93,9 @@ fn pure_code_passes() {
     }
 }
 
-/// The files `crate_sources` finds in a crate with a `src` folder, before and
-/// after a `build.rs` is added.
+/// Returns the files `crate_sources` finds in a crate with a `src` folder.
+///
+/// It returns them before and after a `build.rs` is added.
 pub(crate) fn sample_crate(dir: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
     let io = |e: std::io::Error| e.to_string();
     fs::create_dir_all(dir.join("src")).map_err(io)?;

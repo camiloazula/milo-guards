@@ -1,5 +1,7 @@
-//! The lines compared: every POSIX and PowerShell line of the case files, and a
-//! set generated from their words.
+//! Builds the lines compared.
+//!
+//! They are every POSIX and PowerShell line of the case files, and a set
+//! generated from their words.
 //!
 //! The case files are read with [`crate::cases`], so a line is the line its
 //! case holds, escapes decoded.
@@ -48,8 +50,9 @@ impl Line {
     }
 }
 
-/// Every POSIX and PowerShell line of the case files in `folders`, each once,
-/// in order of family and text.
+/// Returns every POSIX and PowerShell line of the case files in `folders`.
+///
+/// Each comes once, in order of family and text.
 ///
 /// The case files are their `*.cases`, by name. It also gives the case files
 /// that are refused, each line named, when any is.
@@ -91,8 +94,7 @@ pub fn from_cases(root: &Path, folders: &[&Path]) -> Result<Vec<Line>, Vec<Strin
         .collect())
 }
 
-/// The family, line and place of a record that is a POSIX or PowerShell
-/// case.
+/// Returns the family, line and place of a POSIX or PowerShell case's record.
 fn of_record(record: Record) -> Option<(Family, String, String)> {
     let (kind, _) = cases::head(&record.words)?;
     let family = match kind {
@@ -112,8 +114,9 @@ const MOST_WORDS: usize = 6;
 /// A word longer than this is not taken: the set is of short lines.
 const LONGEST_WORD: usize = 32;
 
-/// The text `count` lines of each family, made from the words of `lines`, from
-/// a fixed seed.
+/// Returns `count` lines of each family, made from the words of `lines`.
+///
+/// They come from a fixed seed.
 ///
 /// The words are split at white space, each word once. They are joined by
 /// spaces, and by the operators that end or join a command. The seed is fixed,
@@ -194,8 +197,8 @@ pub fn generated(lines: &[Line], count: usize) -> Vec<Line> {
     out
 }
 
-/// The `SplitMix64` finaliser: the same number for the same input on every
-/// machine.
+/// Returns the `SplitMix64` finaliser: the same number for the same input on
+/// every machine.
 fn mix(value: u64) -> u64 {
     let mut z = value.wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -203,14 +206,14 @@ fn mix(value: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// FNV-1a of `text`'s bytes.
+/// Returns FNV-1a of `text`'s bytes.
 fn fnv(text: &str) -> u64 {
     text.bytes().fold(0xCBF2_9CE4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)
     })
 }
 
-/// `value` brought below `bound`, which is not zero.
+/// Returns `value` brought below `bound`, which is not zero.
 fn below(value: u64, bound: usize) -> usize {
     let bound = u64::try_from(bound).unwrap_or(u64::MAX).max(1);
     usize::try_from(value % bound).unwrap_or(0)

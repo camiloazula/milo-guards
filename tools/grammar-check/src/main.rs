@@ -1,5 +1,7 @@
-//! `grammar-check`: prints how the guard's grammars and the real shells read
-//! each line, and fails on an unknown difference.
+//! Runs `grammar-check`, which compares the guard's grammars with the real
+//! shells.
+//!
+//! It prints how each reads each line, and fails on an unknown difference.
 //!
 //! The lines are every POSIX and PowerShell line of the case files, and a
 //! generated set. A difference fails when it is not on the known list. The
@@ -37,14 +39,15 @@ fn main() {
     }
 }
 
-/// The repository's root, where the case files are.
+/// Returns the repository's root, where the case files are.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// The options of a run, or `None` when the arguments asked for something
-/// else, done here.
+/// Returns the options of a run.
+///
+/// It is `None` when the arguments asked for something else, done here.
 fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, String> {
     let root = root();
     let mut cases = Vec::new();
@@ -116,8 +119,10 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, St
     }))
 }
 
-/// Each shell's status in a run: off unless asked for (PowerShell) or left
-/// out, else where it is, given or found on `PATH`, or not installed.
+/// Returns each shell's status in a run.
+///
+/// A shell is off unless asked for (PowerShell) or left out. Otherwise it says
+/// where the shell is, given or found on `PATH`, or that it is not installed.
 fn shell_statuses(
     paths: &[(RealShell, PathBuf)],
     with: &[RealShell],

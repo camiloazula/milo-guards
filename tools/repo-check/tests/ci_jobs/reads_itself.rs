@@ -37,7 +37,7 @@ fn a_tool_version_is_read_whole_and_full() {
     assert!(installed(doc, "none").is_empty());
 }
 
-/// The value at `path` among `entries`.
+/// Returns the value at `path` among `entries`.
 pub(crate) fn setting_of<'a>(entries: &'a [Entry], path: &[&str]) -> Option<&'a str> {
     entries
         .iter()

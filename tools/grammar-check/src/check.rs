@@ -1,4 +1,6 @@
-//! One run of the check: the lines, the shells found, every parse, every
+//! Runs the check once.
+//!
+//! A run reads the lines and finds the shells. It writes every parse, every
 //! difference beside the known list, and the report.
 
 #![allow(
@@ -48,22 +50,27 @@ pub struct Options {
     pub scratch: PathBuf,
     /// Each shell, and whether it is asked.
     pub shells: Vec<(RealShell, Status)>,
-    /// The shells that must be asked: a run without one is refused, not
-    /// passed (`--require bash`, as CI's job runs it).
+    /// The shells that must be asked: a run without one is refused, not passed.
+    ///
+    /// CI's job runs it as `--require bash`.
     pub required: Vec<RealShell>,
     /// How many lines of each family to generate.
     pub generated: usize,
-    /// Whether to print the lines of what is reported privately: split
-    /// differences, and lines the guard does not read whole and answers
-    /// safe (never in CI).
+    /// Whether to print the lines of what is reported privately (never in CI).
+    ///
+    /// These are split differences, and lines the guard does not read whole and
+    /// answers safe.
     pub private: bool,
-    /// Whether to print each new difference as an entry of the known list,
-    /// its versions filled in and its reason left to write.
+    /// Whether to print each new difference as an entry of the known list.
+    ///
+    /// Its versions are filled in, and its reason is left to write.
     pub entries: bool,
     /// How many shells run at once.
     pub jobs: usize,
-    /// Whether a shell may be started on macOS outside the sandbox of
-    /// `just grammars` (`--unsandboxed`, which the recipe never passes).
+    /// Whether a shell may be started on macOS outside the sandbox of `just
+    /// grammars`.
+    ///
+    /// The flag is `--unsandboxed`, which the recipe never passes.
     pub unsandboxed: bool,
 }
 
@@ -90,8 +97,9 @@ struct Ran {
     kind: RealShell,
     path: PathBuf,
     version: String,
-    /// The answer for each line of its family, by its index in the lines;
-    /// `None` for a line it was not given.
+    /// The answer for each line of its family, by its index in the lines.
+    ///
+    /// It is `None` for a line it was not given.
     answers: Vec<Option<Answer>>,
     /// The lines left out (PowerShell's parser acts on them).
     left_out: usize,
@@ -192,8 +200,9 @@ pub fn run(options: &Options) -> Outcome {
     }
 }
 
-/// The lines (without those that hold a NUL, counted), and the known list,
-/// or why they are refused.
+/// Returns the lines and the known list, or why they are refused.
+///
+/// Lines that hold a NUL are left out and counted.
 fn inputs(options: &Options) -> Result<(Vec<Line>, Vec<Entry>, usize), Vec<String>> {
     let folders: Vec<&Path> = options.cases.iter().map(PathBuf::as_path).collect();
     let mut lines = lines::from_cases(&options.root, &folders)?;
@@ -214,7 +223,7 @@ fn inputs(options: &Options) -> Result<(Vec<Line>, Vec<Entry>, usize), Vec<Strin
     Ok((lines, entries, with_nul))
 }
 
-/// Returns a line that counts the lines of each family, from the case files and generated.
+/// Returns a line that counts the lines of each family, read and generated.
 fn line_counts(lines: &[Line]) -> String {
     let from_files = |family: Family| {
         lines
@@ -237,7 +246,7 @@ fn line_counts(lines: &[Line]) -> String {
     )
 }
 
-/// A folder of this run's own in `scratch`, made new.
+/// Returns a folder of this run's own in `scratch`, made new.
 fn make_run_dir(scratch: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(scratch).map_err(|e| format!("cannot make {}: {e}", scratch.display()))?;
     let id = crate::room::id();
@@ -272,8 +281,9 @@ fn parse_everything(
     Ok(ran)
 }
 
-/// The shells that are installed and on, each with its version, and a note
-/// in `report` of each that is not.
+/// Returns the shells that are installed and on, each with its version.
+///
+/// It notes in `report` each shell that is not.
 fn find_shells(
     options: &Options,
     probe: &Room,
@@ -322,8 +332,9 @@ fn find_shells(
     Ok(ran)
 }
 
-/// The tasks that parse every line of each shell's family, noting the lines
-/// of PowerShell left out.
+/// Returns the tasks that parse every line of each shell's family.
+///
+/// It notes the lines of PowerShell left out.
 fn plan_tasks(ran: &mut [Ran], lines: &[Line]) -> Vec<Task> {
     let mut tasks = Vec::new();
     for (shell, one) in ran.iter_mut().enumerate() {
@@ -375,7 +386,7 @@ fn store_answers(ran: &mut [Ran], tasks: &[Task], results: Vec<TaskResult>) {
     }
 }
 
-/// A line of `report` for each shell that ran.
+/// Writes a line of `report` for each shell that ran.
 fn report_ran(ran: &[Ran], report: &mut String) {
     for one in ran {
         let given = one.answers.iter().filter(|answer| answer.is_some()).count();
@@ -413,8 +424,9 @@ enum TaskResult {
     Pending,
 }
 
-/// Runs every task on `jobs` workers, each in a room of its own, and stops them
-/// all at the first [`Failure::Stop`].
+/// Runs every task on `jobs` workers, each in a room of its own.
+///
+/// It stops them all at the first [`Failure::Stop`].
 fn run_tasks(
     jobs: usize,
     run_dir: &Path,
@@ -474,7 +486,7 @@ fn set(stop: &Mutex<Option<String>>, why: String) {
     }
 }
 
-/// One task in `room`: its answers, or why the run must stop.
+/// Returns one task in `room`: its answers, or why the run must stop.
 fn one_task(
     room: &Room,
     task: &Task,
@@ -528,7 +540,7 @@ fn no_answer(failure: &Failure) -> String {
     }
 }
 
-/// The guard's reading of every line, on `jobs` threads.
+/// Returns the guard's reading of every line, on `jobs` threads.
 fn read_with_guard(lines: &[Line], jobs: usize) -> Vec<Reading> {
     let chunk = lines.len().div_ceil(jobs.max(1)).max(1);
     thread::scope(|scope| {
@@ -558,8 +570,9 @@ struct Shown {
     index: usize,
 }
 
-/// Every difference, beside the known list, into `report`; whether the run
-/// fails.
+/// Writes every difference, beside the known list, into `report`.
+///
+/// It returns whether the run fails.
 fn differences(
     options: &Options,
     lines: &[Line],
@@ -644,7 +657,7 @@ impl<'a> Comparison<'a> {
         }
     }
 
-    /// The version a shell ran at, or nothing.
+    /// Returns the version a shell ran at, or nothing.
     fn version(&self, kind: RealShell) -> &str {
         self.ran
             .iter()
@@ -652,7 +665,7 @@ impl<'a> Comparison<'a> {
             .map_or("", |one| one.version.as_str())
     }
 
-    /// The entry of the known list a difference matches.
+    /// Returns the entry of the known list a difference matches.
     fn known_at(&self, shown: &Shown) -> Option<usize> {
         self.entries.iter().position(|entry| {
             entry.matches(
@@ -739,8 +752,8 @@ impl<'a> Comparison<'a> {
         }
     }
 
-    /// Writes the lines the grammar does not read whole and the guard answers
-    /// safe, and returns those lines.
+    /// Writes and returns the lines that the guard answers safe but does not
+    /// read whole.
     ///
     /// No such line may exist: that is the premise of every `grammar_rejects`
     /// entry.
@@ -766,8 +779,10 @@ impl<'a> Comparison<'a> {
         unread_safe
     }
 
-    /// The entries of the known list that are stale: their shell ran at a
-    /// version they hold for and no difference matched them.
+    /// Returns the entries of the known list that are stale.
+    ///
+    /// An entry is stale when its shell ran at a version it holds for and no
+    /// difference matched it.
     fn stale(&self, used: &[bool]) -> Vec<&Entry> {
         self.entries
             .iter()
@@ -923,12 +938,12 @@ impl<'a> Comparison<'a> {
     }
 }
 
-/// `5.2` of `5.2.21`.
+/// Returns the major and minor version, such as `5.2` of `5.2.21`.
 fn major_minor(version: &str) -> String {
     version.split('.').take(2).collect::<Vec<_>>().join(".")
 }
 
-/// Where a line comes from, the first few places.
+/// Returns where a line comes from, the first few places.
 fn places(from: &[String]) -> String {
     const SHOWN: usize = 3;
     let mut text = from

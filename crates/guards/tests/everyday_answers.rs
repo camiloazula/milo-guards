@@ -55,15 +55,19 @@ const RECORD: &str = "everyday_answers";
 /// past it costs the gate more.
 const MOST_LINES: usize = 4_000;
 
-/// The most lines one template may make, so that no one template weighs on
-/// the shares more than a few of its neighbours do.
+/// The most lines one template may make.
+///
+/// So no one template weighs on the shares more than a few of its neighbours
+/// do.
 const MOST_PER_TEMPLATE: usize = 32;
 
 /// The shells, in the order the report lists them.
 const SHELLS: [Shell; 3] = [Shell::Posix, Shell::PowerShell, Shell::Cmd];
 
-/// A shell as a case file names it. (`Shell` is not exhaustive: a shell
-/// the templates cannot name has no line here.)
+/// Returns a shell as a case file names it.
+///
+/// `Shell` is not exhaustive: a shell the templates cannot name has no line
+/// here.
 fn shell_name(shell: Shell) -> &'static str {
     match shell {
         Shell::Posix => "posix",
@@ -73,8 +77,10 @@ fn shell_name(shell: Shell) -> &'static str {
     }
 }
 
-/// The machine a line of `shell` is judged on: the one a case with no
-/// `@PATHS` is judged on, so the record names none.
+/// Returns the machine a line of `shell` is judged on.
+///
+/// It is the one a case with no `@PATHS` is judged on, so the record names
+/// none.
 fn machine(shell: Shell) -> Paths {
     if shell == Shell::Posix {
         common::posix()
@@ -85,8 +91,9 @@ fn machine(shell: Shell) -> Paths {
 
 // ---- the templates ----
 
-/// A piece of a template: text as it is, or a slot that takes each of its
-/// fillers in turn.
+/// A piece of a template: text as it is, or a slot.
+///
+/// A slot takes each of its fillers in turn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Piece {
     Text(String),
@@ -113,8 +120,10 @@ struct Made {
     line: String,
 }
 
-/// The lines the templates of `source` (the text of the file `file`) make,
-/// in order, or every reason they are refused, each named by where it is.
+/// Returns the lines the templates of `source` make, in order.
+///
+/// The text `source` is that of the file `file`. It returns every reason they
+/// are refused instead, each named by where it is.
 ///
 /// A template file has three kinds of line, besides blank lines and
 /// comments, read with the case files' reading (and so their escapes):
@@ -191,8 +200,9 @@ fn expand(file: &str, source: &str) -> Result<Vec<Made>, Vec<String>> {
     }
 }
 
-/// The lists the `fill` lines of `records` make, by name, and where each is
-/// first given; a malformed `fill` is refused.
+/// Returns the lists the `fill` lines of `records` make, by name.
+///
+/// It also returns where each is first given. A malformed `fill` is refused.
 fn read_fills(
     records: &[format::Record],
     refused: &mut Vec<String>,
@@ -222,8 +232,10 @@ fn read_fills(
     (lists, listed_at)
 }
 
-/// The lines of `templates`, each with the template that made it; a template
-/// that makes too many lines or a bad or a repeated one is refused.
+/// Returns the lines of `templates`, each with the template that made it.
+///
+/// A template that makes too many lines, a bad one or a repeated one is
+/// refused.
 fn made_lines(templates: &[Template], refused: &mut Vec<String>) -> Vec<Made> {
     let mut made: Vec<Made> = Vec::new();
     let mut first: HashMap<(Shell, String), String> = HashMap::new();
@@ -270,8 +282,9 @@ fn is_name(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-/// The pieces of a template's `text`, its slots filled from `lists`, each
-/// list it names added to `used`.
+/// Returns the pieces of a template's `text`, its slots filled from `lists`.
+///
+/// Each list it names is added to `used`.
 fn pieces(
     text: &str,
     lists: &BTreeMap<String, Vec<String>>,
@@ -316,7 +329,7 @@ fn pieces(
     Ok(pieces)
 }
 
-/// Every line `pieces` make, the first slot changing slowest.
+/// Returns every line `pieces` make, the first slot changing slowest.
 fn lines_of(pieces: &[Piece]) -> Vec<String> {
     let mut lines = vec![String::new()];
     for piece in pieces {
@@ -331,7 +344,7 @@ fn lines_of(pieces: &[Piece]) -> Vec<String> {
     lines
 }
 
-/// The lines the repository's templates make; a refusal fails the test.
+/// Returns the lines the repository's templates make; a refusal fails the test.
 #[allow(clippy::disallowed_methods, reason = "it reads the templates")]
 fn made() -> Vec<Made> {
     let file = format!("tests/cases/{TEMPLATES}");
@@ -350,8 +363,10 @@ fn made() -> Vec<Made> {
 
 // ---- the answers ----
 
-/// What the shell guard answers for `line`, as a case writes it: `safe`, or
-/// every rule it finds in order, with the first finding's reason.
+/// Returns what the shell guard answers for `line`, as a case writes it.
+///
+/// The answer is `safe`, or every rule it finds in order, with the first
+/// finding's reason.
 fn answer(shell: Shell, line: &str) -> Expect {
     let assessment = shell::judge(line, shell, &machine(shell));
     let findings = assessment.findings();
@@ -375,7 +390,8 @@ struct Judged {
     answer: Expect,
 }
 
-/// Every line the templates make, with what the guard answers for it today.
+/// Returns every line the templates make, with what the guard answers for it
+/// today.
 fn judged(made: Vec<Made>) -> Vec<Judged> {
     made.into_iter()
         .map(|made| Judged {
@@ -385,7 +401,7 @@ fn judged(made: Vec<Made>) -> Vec<Judged> {
         .collect()
 }
 
-/// The record of `judged`, as [`record`] writes it.
+/// Returns the record of `judged`, as [`record`] writes it.
 ///
 /// It is a header, then each line as a case, in the order the templates make
 /// them. A comment names the group whenever the group changes.
@@ -420,9 +436,10 @@ fn written(judged: &[Judged]) -> String {
     out
 }
 
-/// The record in the repository: every case, by its shell and line, with
-/// the answer it holds; empty when there is no record yet. A record that is
-/// refused fails the test.
+/// Returns the record in the repository: every case, by its shell and line.
+///
+/// Each case holds its answer. It is empty when there is no record yet. A
+/// record that is refused fails the test.
 #[allow(clippy::disallowed_methods, reason = "it reads the record")]
 fn recorded() -> (Option<String>, HashMap<(Shell, String), Expect>) {
     let path = format::file(RECORD);
@@ -446,8 +463,9 @@ fn recorded() -> (Option<String>, HashMap<(Shell, String), Expect>) {
 
 // ---- the report ----
 
-/// `part` of `whole` as a percentage with one decimal, rounded half up, in
-/// integers so it prints the same everywhere.
+/// Returns `part` of `whole` as a percentage with one decimal, rounded half up.
+///
+/// It counts in integers, so it prints the same everywhere.
 fn share(part: usize, whole: usize) -> String {
     if whole == 0 {
         return "-".to_string();
@@ -456,7 +474,7 @@ fn share(part: usize, whole: usize) -> String {
     format!("{}.{}%", tenths / 10, tenths % 10)
 }
 
-/// The rules an answer finds, each once.
+/// Returns the rules an answer finds, each once.
 fn rules_of(answer: &Expect) -> Vec<Rule> {
     let mut rules: Vec<Rule> = Vec::new();
     for rule in answer.rules.iter().flatten() {
@@ -467,7 +485,7 @@ fn rules_of(answer: &Expect) -> Vec<Rule> {
     rules
 }
 
-/// The report of the set.
+/// Returns the report of the set.
 ///
 /// It shows the lines of each shell, the share that is safe, the lines each
 /// rule is found on, and each group. It also shows every line whose answer is
@@ -512,15 +530,16 @@ fn report(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> (St
     (out, differ.len())
 }
 
-/// The judged lines of `shell`, or of every shell when it is `None`.
+/// Returns the judged lines of `shell`, or of every shell when it is `None`.
 fn on_shell(judged: &[Judged], shell: Option<Shell>) -> impl Iterator<Item = &Judged> {
     judged
         .iter()
         .filter(move |line| shell.is_none_or(|shell| line.made.shell == shell))
 }
 
-/// Writes the table of the lines, the safe ones and the false alarms of
-/// each shell, and of all of them.
+/// Writes a table of the lines, safe ones and false alarms, by shell.
+///
+/// It also counts all the shells together.
 fn write_shell_table(out: &mut String, judged: &[Judged]) {
     let _ = writeln!(
         out,
@@ -573,8 +592,8 @@ fn write_rule_table(out: &mut String, judged: &[Judged]) {
     }
 }
 
-/// Writes the table of the lines, the safe ones and the false alarms of each
-/// group of templates.
+/// Writes a table of the lines, safe ones and false alarms, per group of
+/// templates.
 fn write_group_table(out: &mut String, judged: &[Judged]) {
     let _ = writeln!(
         out,
@@ -608,8 +627,9 @@ fn write_group_table(out: &mut String, judged: &[Judged]) {
     }
 }
 
-/// Every line whose answer is not the recorded one, with both answers, and
-/// every recorded line the templates no longer make.
+/// Returns every line whose answer is not the recorded one, with both answers.
+///
+/// It also returns every recorded line the templates no longer make.
 fn moved_answers(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>) -> Vec<String> {
     let mut differ = Vec::new();
     let mut made: HashSet<(Shell, &str)> = HashSet::new();
@@ -647,10 +667,11 @@ fn moved_answers(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>)
 
 // ---- the tests ----
 
-/// Every line the templates make gets the answer the record holds for it,
-/// and the record is exactly what [`record`] writes: no line more, none
-/// less, none edited by hand. The report is printed whatever the outcome,
-/// and shown by `just everyday` (and by the test harness when it fails).
+/// Checks that every line the templates make gets the answer the record holds.
+///
+/// The record must be exactly what [`record`] writes: no line more, none less,
+/// none edited by hand. The report is printed whatever the outcome, and shown
+/// by `just everyday` (and by the test harness when it fails).
 #[test]
 #[allow(clippy::disallowed_macros, reason = "the test prints the report")]
 fn everyday_answers_are_as_recorded() {
@@ -670,16 +691,19 @@ fn everyday_answers_are_as_recorded() {
     );
 }
 
-/// The variable `just everyday-record` sets, without which [`record`]
-/// writes nothing: `cargo test -- --ignored` (or `--include-ignored`), which
-/// runs the `dump` tests, runs it too, and must not rewrite the record.
+/// The variable `just everyday-record` sets, without which [`record`] writes
+/// nothing.
+///
+/// `cargo test -- --ignored` (or `--include-ignored`) runs the `dump` tests,
+/// and so runs it too. It must not rewrite the record then.
 const RECORD_ON_PURPOSE: &str = "MILO_EVERYDAY_RECORD";
 
-/// Prints the report of what moved and, run on purpose by `just
-/// everyday-record` (which sets [`RECORD_ON_PURPOSE`] to `1`), rewrites the
-/// record with today's answers. Without the variable it writes nothing and
-/// says so. Only this test reads the environment, and the gate never runs
-/// it.
+/// Prints the report of what moved, and may rewrite the record.
+///
+/// Run on purpose by `just everyday-record`, which sets [`RECORD_ON_PURPOSE`]
+/// to `1`, it rewrites the record with today's answers. Without the variable it
+/// writes nothing and says so. Only this test reads the environment, and the
+/// gate never runs it.
 #[test]
 #[ignore = "rewrites the record: `just everyday-record` runs it on purpose"]
 #[allow(
@@ -704,8 +728,9 @@ fn record() {
     assert!(wrote.is_ok(), "cannot write the record: {wrote:?}");
 }
 
-/// The record is a case file, and the shell guard's runner checks it as it
-/// checks every case file.
+/// Checks that the record is a case file the shell guard's runner checks.
+///
+/// The runner checks it as it checks every case file.
 ///
 /// Each case gets the answer it holds and goes through the agreement checks.
 /// Its `effect`, `explain` and `effect_paths` agree with `judge`. What each
@@ -715,8 +740,9 @@ fn everyday_answers_agree_with_effect_and_explain() {
     cases::check(RECORD);
 }
 
-/// The templates' own reading: each way of filling the slots, in order, from
-/// a list or from the alternatives written in the slot.
+/// Checks the templates' own reading: each way of filling the slots, in order.
+///
+/// The fillers come from a list or from the alternatives written in the slot.
 #[test]
 fn a_template_makes_a_line_for_each_way_of_filling_it() {
     let made = expand(
@@ -849,8 +875,10 @@ fn a_malformed_template_file_is_refused() {
     assert!(expand("t.templates", "group g\nposix | ls\ncmd | ls\n").is_ok());
 }
 
-/// The report counts each shell, each rule and each group, and names a line
-/// whose answer moved, one that is new and one the templates no longer make.
+/// Checks that the report counts each shell, each rule and each group.
+///
+/// It also names a line whose answer moved, one that is new and one the
+/// templates no longer make.
 #[test]
 fn the_report_names_every_answer_that_moved() {
     let made = expand(
@@ -897,8 +925,9 @@ fn the_report_names_every_answer_that_moved() {
     assert_eq!(share(0, 0), "-");
 }
 
-/// The record writes each line as a case the shell guard's runner reads
-/// back with the same answer.
+/// Checks that the record writes each line as a case the runner reads back.
+///
+/// The shell guard's runner must read it back with the same answer.
 #[test]
 fn the_record_reads_back_as_written() {
     let made = expand(

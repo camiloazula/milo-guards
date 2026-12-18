@@ -1,5 +1,6 @@
-//! Python's `open` and JavaScript's flags read or write by their mode. The
-//! cases are in `tests/cases/open_modes.cases`.
+//! Python's `open` and JavaScript's flags read or write by their mode.
+//!
+//! The cases are in `tests/cases/open_modes.cases`.
 
 use crate::common;
 

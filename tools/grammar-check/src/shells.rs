@@ -1,5 +1,6 @@
-//! The real shells: where each is, which version it is, and how bash is asked
-//! about a line without running it.
+//! Finds the real shells, and asks bash about a line without running it.
+//!
+//! It says where each shell is and which version it is.
 //!
 //! bash is started as `bash --noprofile --norc -r -n`, in a [`Room`], with the
 //! line on its standard input and nothing else. Its flag `-n` is its no-exec
@@ -48,7 +49,7 @@ impl RealShell {
     /// Every shell, in the order the report lists them.
     pub const ALL: [Self; 2] = [Self::Bash, Self::Pwsh];
 
-    /// Its name, as the report and the known list write it.
+    /// Returns its name, as the report and the known list write it.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -57,7 +58,7 @@ impl RealShell {
         }
     }
 
-    /// The shell named `name` in the known list or on the command line.
+    /// Returns the shell named `name` in the known list or on the command line.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.name() == name)
@@ -78,12 +79,12 @@ impl RealShell {
 /// fail. The tests hold them by the arguments the room is given.
 pub const BASH_STARTUP: [&str; 2] = ["--noprofile", "--norc"];
 
-/// The flags that keep a line from running: restricted mode, then no-exec
-/// mode. `-n` is the one that holds: the tests run every canary again
-/// without `-r`.
+/// The flags that keep a line from running: restricted mode, then no-exec mode.
+///
+/// `-n` is the one that holds: the tests run every canary again without `-r`.
 pub const BASH_NO_EXEC: [&str; 2] = ["-r", "-n"];
 
-/// Every argument bash is started with to parse a line, in order.
+/// Returns every argument bash is started with to parse a line, in order.
 pub fn bash_args() -> Vec<OsString> {
     BASH_STARTUP
         .iter()
@@ -92,8 +93,9 @@ pub fn bash_args() -> Vec<OsString> {
         .collect()
 }
 
-/// The first `name` in the folders of `path_var` (a `PATH` value) that is a
-/// file.
+/// Returns the first `name` that is a file in the folders of `path_var`.
+///
+/// The value `path_var` is a `PATH` value.
 #[must_use]
 pub fn on_path(name: &str, path_var: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
     std::env::split_paths(path_var?)
@@ -101,9 +103,9 @@ pub fn on_path(name: &str, path_var: Option<&std::ffi::OsStr>) -> Option<PathBuf
         .find(|candidate| candidate.is_file() && candidate.is_absolute())
 }
 
-/// Asks bash at `path` its version, in `room`, with the same layers as a
-/// parse; bash reads long options only before the others, and stops at
-/// `--version`.
+/// Asks bash at `path` its version, in `room`, with the same layers as a parse.
+///
+/// Bash reads long options only before the others, and stops at `--version`.
 pub fn bash_version(path: &Path, room: &Room) -> Result<String, Failure> {
     let finished = room.start(&Start {
         program: path,
@@ -122,7 +124,7 @@ pub fn bash_version(path: &Path, room: &Room) -> Result<String, Failure> {
         .ok_or_else(|| Failure::Start(format!("{} gave no version", path.display())))
 }
 
-/// The version in what a shell printed of itself.
+/// Returns the version in what a shell printed of itself.
 #[must_use]
 pub fn version_in(kind: RealShell, printed: &str) -> Option<String> {
     let first = printed.lines().next()?;
@@ -144,13 +146,16 @@ pub fn version_in(kind: RealShell, printed: &str) -> Option<String> {
 pub enum Verdict {
     /// It reads the line with no error.
     Accepts,
-    /// It refuses the line, with its first error, as it wrote it but for
-    /// its own name.
+    /// It refuses the line, with its first error.
+    ///
+    /// The error is as it wrote it, but for its own name.
     Rejects(String),
 }
 
-/// How bash at `path` is started to parse `line`: in no-exec mode, the line
-/// on its standard input, nothing on its standard output.
+/// Returns how bash at `path` is started to parse `line`.
+///
+/// It runs in no-exec mode, with the line on its standard input and nothing on
+/// its standard output.
 #[must_use]
 pub fn bash_parse<'a>(path: &'a Path, line: &'a str) -> Start<'a> {
     Start {
@@ -171,7 +176,7 @@ pub fn parse_bash(path: &Path, room: &Room, line: &str) -> Result<Verdict, Failu
         .map_err(|why| Failure::Start(format!("{} {why}", path.display())))
 }
 
-/// What bash's end says of a line: its exit code and what it printed.
+/// Returns what bash's end says of a line: its exit code and what it printed.
 ///
 /// bash refuses a line with 2. bash 5 refuses an array assignment it cannot
 /// read with 1. bash 3.2 says `syntax error` of such an assignment and ends
@@ -198,9 +203,10 @@ pub fn verdict_of(code: Option<i32>, stderr: &str) -> Result<Verdict, String> {
     }
 }
 
-/// The first error line bash printed, without its own name in front
-/// (`/bin/bash: line 1: …`), so the same error reads the same from every path
-/// to it.
+/// Returns the first error line bash printed, without its own name in front.
+///
+/// Bash writes `/bin/bash: line 1: …`. So the same error reads the same from
+/// every path to it.
 #[must_use]
 pub fn first_error(stderr: &str) -> Option<String> {
     let line = stderr.lines().find(|line| !line.trim().is_empty())?;

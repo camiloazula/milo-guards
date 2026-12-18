@@ -1,5 +1,6 @@
-//! The case files: plain text, one case to a line, that a guard's tests read
-//! instead of tables in Rust.
+//! Reads the case files: plain text, one case to a line.
+//!
+//! A guard's tests read them instead of tables in Rust.
 //!
 //! This module reads the format every guard shares. Each guard's `tests/common`
 //! says what the words of a case mean for it, and checks the cases.
@@ -61,7 +62,7 @@ pub enum Word {
     Field(String, String),
 }
 
-/// Where the crate that runs the test keeps its case files.
+/// Returns where the crate that runs the test keeps its case files.
 pub fn folder() -> PathBuf {
     // Read when the test runs: cargo sets it to the crate under test, while
     // `env!` would name this package.
@@ -69,12 +70,12 @@ pub fn folder() -> PathBuf {
     Path::new(&manifest).join("tests/cases")
 }
 
-/// The file of the cases named `name`: `tests/cases/NAME.cases`.
+/// Returns the file of the cases named `name`: `tests/cases/NAME.cases`.
 pub fn file(name: &str) -> PathBuf {
     folder().join(format!("{name}.cases"))
 }
 
-/// The names of every case file in [`folder`], sorted.
+/// Returns the names of every case file in [`folder`], sorted.
 pub fn names() -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(folder()) else {
         return Vec::new();
@@ -89,8 +90,10 @@ pub fn names() -> Vec<String> {
     names
 }
 
-/// The records of the case file named `name`, or every reason it is refused:
-/// a file that is not there is refused too.
+/// Returns the records of the case file named `name`, or every reason it is
+/// refused.
+///
+/// A file that is not there is refused too.
 pub fn read(name: &str) -> Result<Vec<Record>, Vec<String>> {
     let shown = format!("tests/cases/{name}.cases");
     match std::fs::read_to_string(file(name)) {
@@ -99,8 +102,10 @@ pub fn read(name: &str) -> Result<Vec<Record>, Vec<String>> {
     }
 }
 
-/// The records of `source`, the text of the file `file`, or every line that
-/// is refused, each named by its file and line.
+/// Returns the records of `source`, the text of the file `file`.
+///
+/// It returns every line that is refused instead, each named by its file and
+/// line.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
     let mut records = Vec::new();
     let mut refused = Vec::new();
@@ -125,7 +130,9 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
 
 type Parsed = (Vec<Word>, Option<String>);
 
-/// The words and text of one line, `None` when it is blank or a comment.
+/// Returns the words and text of one line.
+///
+/// It is `None` when the line is blank or a comment.
 fn record(line: &str) -> Result<Option<Parsed>, String> {
     if let Some(c) = line.chars().find(|c| c.is_control()) {
         return Err(format!(
@@ -164,7 +171,7 @@ fn record(line: &str) -> Result<Option<Parsed>, String> {
     }
 }
 
-/// The first word of `text`, and what follows it.
+/// Returns the first word of `text`, and what follows it.
 fn take_word(text: &str) -> Result<(Word, &str), String> {
     let end = text.find(' ').unwrap_or(text.len());
     let Some((name, value)) = text.split_once('=').filter(|(name, _)| name.len() < end) else {
@@ -196,7 +203,8 @@ fn take_word(text: &str) -> Result<(Word, &str), String> {
     Ok((Word::Field(name.to_string(), value_text), &value[end..]))
 }
 
-/// The byte index of the quote that closes a quoted value, past escapes.
+/// Returns the byte index of the quote that closes a quoted value, past
+/// escapes.
 fn closing_quote(text: &str) -> Option<usize> {
     let mut escaped = false;
     for (at, c) in text.char_indices() {
@@ -219,8 +227,10 @@ pub enum Quoting {
     Quoted,
 }
 
-/// Returns `text` with its escapes read: `\\`, `\n`, `\t`, `\r`, `\s`, `\u{HEX}`, and
-/// `\"` when `quoting` is [`Quoting::Quoted`]. Any other backslash is refused.
+/// Returns `text` with its escapes read.
+///
+/// The escapes are `\\`, `\n`, `\t`, `\r`, `\s`, `\u{HEX}`, and `\"` when `quoting`
+/// is [`Quoting::Quoted`]. Any other backslash is refused.
 pub fn decode(text: &str, quoting: Quoting) -> Result<String, String> {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
@@ -262,8 +272,9 @@ pub fn decode(text: &str, quoting: Quoting) -> Result<String, String> {
     Ok(out)
 }
 
-/// The text `text` as a case file writes it after the `|`. [`decode`] gives
-/// `text` back.
+/// Returns the text `text` as a case file writes it after the `|`.
+///
+/// The function [`decode`] gives `text` back.
 ///
 /// A backslash is doubled. A line break, tab or carriage return is written as
 /// its escape. A space at either end is `\s`. Any other control or invisible
@@ -288,7 +299,7 @@ pub fn encode(text: &str) -> String {
     out
 }
 
-/// A character that shows as nothing, or as a space that is not one.
+/// Whether `c` shows as nothing, or as a space that is not one.
 fn invisible(c: char) -> bool {
     matches!(
         c,
@@ -296,7 +307,7 @@ fn invisible(c: char) -> bool {
     )
 }
 
-/// The first word of a case, `KIND[@PATHS]`, as its two parts.
+/// Returns the first word of a case, `KIND[@PATHS]`, as its two parts.
 ///
 /// The parts are what the case is (a shell, an access, a language), and the
 /// name of the paths it is judged on. That name is `None` when it names none.
@@ -323,8 +334,9 @@ pub fn head(words: &[Word]) -> Option<(&str, Option<&str>)> {
 pub struct Declaration {
     /// The name a case gives after an `@`.
     pub name: String,
-    /// `base=`: the paths it starts from. Set exactly when `cwd` and `home`
-    /// are not.
+    /// The paths it starts from, given as `base=`.
+    ///
+    /// It is set exactly when `cwd` and `home` are not.
     pub base: Option<String>,
     /// `cwd=`, set with `home`.
     pub cwd: Option<PathBuf>,
@@ -339,13 +351,16 @@ pub struct Declaration {
     pub drive_mounts: Vec<PathBuf>,
     /// `windows_home=` (`Paths::windows_home`).
     pub windows_home: Option<PathBuf>,
-    /// Each `link=` and the `to=` that follows it (`Paths::links`): the link
-    /// and its target, in order.
+    /// Each `link=` and the `to=` that follows it (`Paths::links`).
+    ///
+    /// Each is the link and its target, in order.
     pub links: Vec<(PathBuf, PathBuf)>,
 }
 
-/// A path a `paths` line names: protected (`folder=`, `file=`) or secret
-/// (`secret_folder=`, `secret_file=`), and the `words=` that follow it.
+/// A path a `paths` line names, and the `words=` that follow it.
+///
+/// It is protected (`folder=`, `file=`) or secret (`secret_folder=`,
+/// `secret_file=`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
     /// Whether it is a protected or a secret path, and a folder or a file.
@@ -384,8 +399,10 @@ pub const PATH_FIELDS: [&str; 11] = [
     "to",
 ];
 
-/// The declaration a `paths` line's words make (the words after `paths`),
-/// or why they are refused.
+/// Returns the declaration a `paths` line's words make, or why they are
+/// refused.
+///
+/// The words are those after `paths`.
 pub fn declaration(words: &[Word]) -> Result<Declaration, String> {
     let Some(Word::Bare(name)) = words.first() else {
         return Err("`paths` takes a name first".to_string());
@@ -433,12 +450,15 @@ pub fn declaration(words: &[Word]) -> Result<Declaration, String> {
     Ok(declared)
 }
 
-/// A protected path a declaration names, before its `words`: its kind, the
-/// path and the words.
+/// A protected path a declaration names, before its `words`.
+///
+/// It holds its kind, the path and the words.
 type PendingNamed = (NamedKind, PathBuf, Option<String>);
 
-/// Reads one `field=value` of a `paths` declaration into `declared`, or
-/// into `pending` and `links` when it waits for the field after it.
+/// Reads one `field=value` of a `paths` declaration into `declared`.
+///
+/// It reads into `pending` and `links` instead when it waits for the field
+/// after it.
 fn read_field(
     declared: &mut Declaration,
     pending: &mut Vec<PendingNamed>,

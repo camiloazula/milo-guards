@@ -5,7 +5,7 @@ use crate::common;
 use common::fill;
 use milo_guards_secrets::{find, find_high_entropy, Rule};
 
-/// A base64 string of `length` characters that looks random.
+/// Returns a base64 string of `length` characters that looks random.
 ///
 /// A fixed generator makes it, so it is the same on every run and is no real
 /// key.

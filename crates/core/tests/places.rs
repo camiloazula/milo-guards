@@ -1,4 +1,4 @@
-//! `Resolver::places`: every place a path can land.
+//! Tests `Resolver::places`: every place a path can land.
 //!
 //! The one it is read as written is first, and none of the readings of a path
 //! is dropped.

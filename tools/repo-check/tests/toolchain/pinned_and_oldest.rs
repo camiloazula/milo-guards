@@ -7,7 +7,7 @@ use crate::{
 };
 use std::path::Path;
 
-/// The value of the justfile variable `name` (`name := "value"`).
+/// Returns the value of the justfile variable `name` (`name := "value"`).
 pub(crate) fn just_variable(justfile: &str, name: &str) -> Result<String, String> {
     let head = format!("{name} := ");
     justfile
@@ -17,7 +17,7 @@ pub(crate) fn just_variable(justfile: &str, name: &str) -> Result<String, String
         .ok_or_else(|| format!("the justfile has no variable `{name} := \"…\"`"))
 }
 
-/// The command lines of the justfile recipe `recipe`, trimmed.
+/// Returns the command lines of the justfile recipe `recipe`, trimmed.
 pub(crate) fn recipe_lines(justfile: &str, recipe: &str) -> Result<Vec<String>, String> {
     let head = format!("{recipe}:");
     let mut lines = justfile.lines();
@@ -31,7 +31,7 @@ pub(crate) fn recipe_lines(justfile: &str, recipe: &str) -> Result<Vec<String>, 
         .collect())
 }
 
-/// Every version a text names as `Rust 1.N` or `Rust 1.N.M`, in order.
+/// Returns every version a text names as `Rust 1.N` or `Rust 1.N.M`, in order.
 pub(crate) fn rusts_named(text: &str) -> Vec<String> {
     text.match_indices("Rust ")
         .filter_map(|(at, word)| {

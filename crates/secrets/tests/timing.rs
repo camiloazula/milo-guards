@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use common::hostile::{hostile, HOSTILE};
 use milo_guards_secrets::{find, find_high_entropy, find_spans};
 
-/// The best of `runs` reads of `text`: noise only ever adds.
+/// Returns the best of `runs` reads of `text`: noise only ever adds.
 fn timed(text: &str, runs: usize) -> Duration {
     (0..runs)
         .map(|_| {

@@ -91,19 +91,22 @@ const NAMES_KEPT: usize = 32 * 1024 * 1024;
 const LISTED_BYTES: usize = 16;
 const LISTED_BASE: usize = 256 * 1024;
 
-/// How far past a bound a count may go before the reading sees it. The parse
-/// looks at its counts at each report (each 100 steps) and at each piece of
-/// text handed. A piece is 256 bytes, and three more to end where a character
-/// does, counted twelve times with the log on. The walk looks at each unit.
+/// How far past a bound a count may go before the reading sees it.
+///
+/// The parse looks at its counts at each report (each 100 steps) and at each
+/// piece of text handed. A piece is 256 bytes, and three more to end where a
+/// character does, counted twelve times with the log on. The walk looks at each
+/// unit.
 const OVER_REPORTS: usize = 1;
 const OVER_HANDED: usize = 259 * LOGGED_WEIGHT;
 const OVER_TANGLED: usize = 16;
 const OVER_SELECTED: usize = 4096;
-/// The lists of one call, which the budget sees after it builds them. They are
-/// at most the bytes of one call's lists (`MAX_LISTED_BYTES`), plus the
-/// shortened text of each word it replaced by a dynamic one. That text is up to
-/// 243 bytes each, for as many words as the names' expansions allow. The worst
-/// shape measured spends some 11 KiB past the base.
+/// The lists of one call, which the budget sees after it builds them.
+///
+/// They are at most the bytes of one call's lists (`MAX_LISTED_BYTES`), plus
+/// the shortened text of each word it replaced by a dynamic one. That text is
+/// up to 243 bytes each, for as many words as the names' expansions allow. The
+/// worst shape measured spends some 11 KiB past the base.
 const OVER_LISTED: usize = 256 * 1024 + 64 * 32 * 1024;
 
 /// Whether the reading was stopped by too many merges or tree choices.
@@ -114,13 +117,14 @@ fn held(work: Work) -> bool {
     work.stopped && (work.tangled > TANGLE_BASE || work.selected > MAX_SELECTED)
 }
 
-/// `unit` repeated between `head` and `tail` to fill `size` bytes.
+/// Returns `unit` repeated between `head` and `tail` to fill `size` bytes.
 fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
     let count = (size - head.len() - tail.len()) / unit.len();
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
-/// The work of the readings within a budget for `len` bytes is within bounds.
+/// Checks that the work of the readings of `len` bytes stays within their
+/// budget.
 ///
 /// It is within every bound.
 fn within(len: usize, work: Work, label: &str) {
@@ -169,10 +173,11 @@ fn check(language: Language, code: &str, label: &str) -> (Work, Work) {
     (read, asked)
 }
 
-/// `code` meets an error and is not read through it. It gives an `Unread`
-/// alone, is not understood and not parsed, and may give input and hand a shell
-/// a list. It spends nothing past the reports that led to the error, and does
-/// not spend the budget.
+/// Checks that `code` meets an error and is not read through it.
+///
+/// It gives an `Unread` alone, is not understood and not parsed, and may give
+/// input and hand a shell a list. It spends nothing past the reports that led
+/// to the error, and does not spend the budget.
 fn not_read_for_an_error(language: Language, code: &str, label: &str) -> Work {
     assert!(code.len() <= MAX_LEN, "{label}: {} bytes", code.len());
     let budget = Budget::new(code.len());

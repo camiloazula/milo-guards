@@ -44,7 +44,8 @@ fn secrets_are_added_by_each_call() {
     );
 }
 
-/// A secret the caller names changes the answer only where a path can reach it.
+/// Checks that a named secret changes the answer only where a path can reach
+/// it.
 ///
 /// Every question about a path that cannot reach it gets the answer it gets
 /// with no secret named.
@@ -103,7 +104,7 @@ fn a_named_secret_changes_only_what_can_reach_it() {
     }
 }
 
-/// The named secrets of a project: a file, a folder and a hidden file.
+/// Returns the named secrets of a project: a file, a folder and a hidden file.
 fn repo_secrets() -> Paths {
     common::cases::posix().with_secrets([
         Secret::file("/home/me/work/repo/deploy/token.json", "the deploy token"),
@@ -112,12 +113,14 @@ fn repo_secrets() -> Paths {
     ])
 }
 
-/// After a `cd` the guard cannot follow, a relative name may be a named secret.
+/// Checks that a relative name may be a named secret after an unfollowed `cd`.
+///
+/// The guard cannot follow the `cd`.
 ///
 /// It may be one wherever the folder is.
 ///
-/// That is a name that spells its last names, or a pattern that can pick them,
-/// and a name below a named folder.
+/// Such a name spells its last names, or is a pattern that can pick them, or is
+/// a name below a named folder.
 #[test]
 fn a_name_from_an_unknown_folder_is_matched_by_the_named_paths_last_names() {
     let paths = repo_secrets();
@@ -278,7 +281,7 @@ fn a_name_from_an_unknown_folder_is_read_as_a_home_a_drive_or_a_spelled_wildcard
     assert_eq!(named("*env"), Some("the environment file".into()));
 }
 
-/// A plain name in a workspace holding a named secret may be that secret.
+/// Checks that a plain name may be the named secret its workspace holds.
 ///
 /// So the working directory is not clear. A secret outside the workspace leaves
 /// it clear.

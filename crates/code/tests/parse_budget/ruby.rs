@@ -80,13 +80,13 @@ pub(super) fn ruby_past_what_tree_sitter_ruby_s_scanner_holds_is_not_read() {
     }
 }
 
-/// [`within`] for `code`.
+/// Checks that the work on `code` is [`within`] its bounds.
 pub(super) fn within_len(code: &str, work: Work, label: &str) {
     within(code.len(), work, label);
 }
 
-/// Ruby that takes tree-sitter-ruby's scanner to the assertion that aborts the
-/// process.
+/// Returns Ruby that takes tree-sitter-ruby's scanner to the assertion that
+/// aborts the process.
 ///
 /// Each holds a heredoc's word longer than the scanner holds. Each comes after
 /// a context that a scan before a parse could misread:

@@ -1,6 +1,6 @@
 //! What the tests share.
 //!
-//! That is the machines a URL is judged on, and (in [`cases`]) the runner of
+//! They are the machines a URL is judged on, and (in [`cases`]) the runner of
 //! the case files in `tests/cases`.
 
 #![allow(dead_code, unreachable_pub, unused_imports)]

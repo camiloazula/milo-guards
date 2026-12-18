@@ -63,7 +63,7 @@ const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("url", 0),
 ];
 
-/// The most doc comments each crate may hold whose summary uses a link as its verb.
+/// The most doc comments with a link as their verb each crate may hold.
 ///
 /// [`link_as_verb_summaries`] says which doc comments those are. Every
 /// ceiling is 0.
@@ -153,8 +153,9 @@ const NOT_VERBS: [&str; 38] = [
     "Why",
 ];
 
-/// The most words of a sentence that starts with a link and is still
-/// compressed: one that short rarely names what it says of the link.
+/// The most words of a compressed sentence that starts with a link.
+///
+/// A sentence that short rarely says what it says of the link.
 const MOST_LINK_WORDS: usize = 6;
 
 /// A doc comment: the text of its lines, and the item it documents.
@@ -235,7 +236,9 @@ fn item_from<'a>(lines: &[&'a str]) -> &'a str {
     ""
 }
 
-/// The first paragraph of a doc comment, or `None` when it opens with no prose.
+/// Returns the first paragraph of a doc comment.
+///
+/// It is `None` when the comment opens with no prose.
 ///
 /// The first paragraph is the lines before the first blank line, list item,
 /// table row or fenced block. A comment that opens with one of those, or with
@@ -261,8 +264,9 @@ fn first_paragraph(block: &[&str]) -> Option<String> {
     Some(paragraph.join(" "))
 }
 
-/// The first sentence of a doc comment, or `None` when it opens with no
-/// sentence.
+/// Returns the first sentence of a doc comment.
+///
+/// It is `None` when the comment opens with no sentence.
 ///
 /// The summary is cut from the first paragraph, as [`first_paragraph`] reads
 /// it.
@@ -273,8 +277,10 @@ pub(super) fn summary(block: &[&str]) -> Option<String> {
         .map(|sentence| (*sentence).to_string())
 }
 
-/// How many doc comments of `source` lack a short summary: their first
-/// sentence is over [`SUMMARY_WORDS`] words, or they open with none.
+/// Counts the doc comments of `source` that lack a short summary.
+///
+/// Such a comment's first sentence is over [`SUMMARY_WORDS`] words, or it opens
+/// with none.
 pub(super) fn long_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
@@ -285,7 +291,8 @@ pub(super) fn long_summaries(source: &str) -> usize {
         .count()
 }
 
-/// How many doc comments of `source` run their summary into more sentences.
+/// Returns how many doc comments of `source` run their summary into more
+/// sentences.
 ///
 /// The guideline puts the summary alone in the first paragraph, and the
 /// details after a blank comment line. A first paragraph of two sentences runs
@@ -305,7 +312,7 @@ pub(super) fn run_on_summaries(source: &str) -> usize {
         .count()
 }
 
-/// How many doc comments of `source` open with a link followed by "of".
+/// Returns how many doc comments of `source` open with a link followed by "of".
 ///
 /// An example is ``[`Self::write`] of a redirect``. The summary has no verb:
 /// the reader must guess that it means "runs `write` for a redirect". A comma
@@ -429,7 +436,8 @@ pub(super) fn documents_a_function(item: &str) -> bool {
         .any(|word| word == "fn")
 }
 
-/// How many comment sentences of `source` are compressed past easy reading.
+/// Returns how many comment sentences of `source` are compressed past easy
+/// reading.
 ///
 /// A sentence is compressed in two cases:
 /// - It starts with a link and has at most [`MOST_LINK_WORDS`] words. An
@@ -453,8 +461,8 @@ fn compressed_sentences(source: &str) -> usize {
         .count()
 }
 
-/// The parts of `sentence`, cut where a full stop and a space come before a
-/// link.
+/// Returns the parts of `sentence`, cut before each link that follows a full
+/// stop.
 ///
 /// [`sentences`] cuts only before a capital letter, so a sentence that starts
 /// with a link stays joined to the one before it. This cuts it off.
@@ -483,8 +491,11 @@ fn is_link_definition(text: &str) -> bool {
         .is_some_and(|(_, rest)| rest.starts_with(':'))
 }
 
-/// The entries of `ceilings` whose count, by `count` over the crate's `src`,
-/// is above their ceiling, each as a line that says so and what to do.
+/// Returns a line for each entry of `ceilings` whose count is above its
+/// ceiling.
+///
+/// The function `count` counts over the crate's `src`. Each line says what to
+/// do.
 fn over_source_ceilings(
     ceilings: &[(&str, usize)],
     count: fn(&str) -> usize,

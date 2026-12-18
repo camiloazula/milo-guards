@@ -1,5 +1,6 @@
-//! Seeding a target and running it: the one place this tool writes files and
-//! starts a process.
+//! Seeds a target and runs it.
+//!
+//! This is the one place this tool writes files and starts a process.
 //!
 //! That process is cargo-fuzz, which builds the target and runs it under
 //! `libFuzzer`.
@@ -24,8 +25,9 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The code the runner ends with: named here, the one file of the tool that
-/// names a process.
+/// The code the runner ends with.
+///
+/// It is named here, in the one file of the tool that names a process.
 pub use std::process::ExitCode;
 
 use crate::promises::Target;
@@ -48,19 +50,25 @@ pub const KEEP_GOING: [&str; 4] = [
     "-ignore_ooms=1",
 ];
 
-/// How a run goes: which target, for how long, where its files go,
-/// whether it stops at what it finds, and whether the log is printed.
+/// Describes how a run goes.
+///
+/// It says which target, for how long, where its files go, whether it stops at
+/// what it finds, and whether the log is printed.
 #[derive(Debug, Clone)]
 pub struct Options {
     /// The target.
     pub target: Target,
     /// How long it runs, in seconds.
     pub seconds: u64,
-    /// Where its seeds, its corpus and what it finds go, each in a folder
-    /// named by the target: `seeds/`, `corpus/` and `found/`.
+    /// Where its seeds, its corpus and what it finds go.
+    ///
+    /// Each goes in a folder named by the target: `seeds/`, `corpus/` and
+    /// `found/`.
     pub out: PathBuf,
-    /// Whether it runs its whole time, past what it finds ([`KEEP_GOING`]),
-    /// or stops at the first.
+    /// Whether it runs its whole time, past what it finds, or stops at the
+    /// first.
+    ///
+    /// The flag [`KEEP_GOING`] runs it past what it finds.
     pub keep_going: bool,
     /// Whether the log is printed when the run finds something.
     pub private: bool,
@@ -71,13 +79,15 @@ pub struct Options {
 pub enum Outcome {
     /// It ran its time and found nothing.
     Clean(Counts),
-    /// It found an input that breaks a promise, a hang or a crash: these
-    /// files in `found/`, with the log.
+    /// It found an input that breaks a promise, a hang or a crash.
+    ///
+    /// These are the files in `found/`, with the log.
     Found(Counts, Vec<PathBuf>),
 }
 
-/// How far a run went, as `libFuzzer`'s last status line and final counts
-/// say: none of it is an input.
+/// How far a run went, as `libFuzzer`'s last status line and final counts say.
+///
+/// None of it is an input.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Counts {
     /// The inputs it ran.
@@ -90,20 +100,20 @@ pub struct Counts {
     pub corpus: Option<u64>,
 }
 
-/// The repository's root, two folders above this package.
+/// Returns the repository's root, two folders above this package.
 #[must_use]
 pub fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// This package's folder, where cargo-fuzz is run.
+/// Returns this package's folder, where cargo-fuzz is run.
 fn package() -> PathBuf {
     root().join("tools/fuzz")
 }
 
-/// The nightly the targets are built with: the channel of this package's
-/// `rust-toolchain.toml`.
+/// Returns the nightly the targets are built with: the channel of this
+/// package's `rust-toolchain.toml`.
 pub fn nightly() -> Result<String, String> {
     let file = package().join("rust-toolchain.toml");
     let text =
@@ -137,8 +147,9 @@ pub fn write_seeds(target: Target, folder: &Path) -> Result<usize, String> {
     Ok(written.len())
 }
 
-/// `cargo fuzz` with the nightly, run in this package, with nothing of the
-/// cargo that runs this tool.
+/// Returns `cargo fuzz` with the nightly, run in this package.
+///
+/// It holds nothing of the cargo that runs this tool.
 ///
 /// The nightly is named, never picked by where it runs from or by what started
 /// it.
@@ -221,7 +232,7 @@ pub fn run(options: &Options) -> Result<Outcome, String> {
     Ok(Outcome::Found(counts(&text), inputs))
 }
 
-/// The files a run left in `found`, but its log, sorted.
+/// Returns the files a run left in `found`, but its log, sorted.
 fn kept(found: &Path) -> Result<Vec<PathBuf>, String> {
     let entries =
         fs::read_dir(found).map_err(|e| format!("cannot list {}: {e}", found.display()))?;
@@ -234,8 +245,10 @@ fn kept(found: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
-/// The counts in what `libFuzzer` printed: its last status line (`#N ...
-/// cov: C ft: F corp: K/...`) and its final count of the inputs it ran.
+/// Returns the counts in what `libFuzzer` printed.
+///
+/// These are its last status line (`#N ... cov: C ft: F corp: K/...`) and its
+/// final count of the inputs it ran.
 #[must_use]
 pub fn counts(log: &str) -> Counts {
     let field = |line: &str, key: &str| {

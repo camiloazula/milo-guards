@@ -274,7 +274,7 @@ fn random_code_that_is_safe_is_read_whole() {
     }
 }
 
-/// Code that would be safe, made longer than the limit.
+/// Returns code that would be safe, made longer than the limit.
 fn long(language: Language) -> String {
     match language {
         Python => format!("x = '{}'\nprint(x)", "a".repeat(MAX_LEN)),
@@ -350,7 +350,7 @@ fn code_well_past_the_old_limit_is_judged_act_by_act() {
     }
 }
 
-/// Shapes of code nested `depth` deep in each language.
+/// Returns shapes of code nested `depth` deep in each language.
 ///
 /// Each is followed by a write of a startup file.
 ///
@@ -429,7 +429,8 @@ fn code_nested_too_deeply_is_unreadable_and_never_safe() {
     }
 }
 
-/// Code that runs code `depth` deep, the innermost deleting the home directory.
+/// Returns code that runs code `depth` deep, the innermost deleting the home
+/// directory.
 fn running(language: Language, depth: usize) -> String {
     let mut code = match language {
         Python => "import shutil; shutil.rmtree('/home/me')".to_string(),
@@ -506,8 +507,8 @@ fn code_that_runs_much_code_ends_and_is_never_safe() {
     }
 }
 
-/// The code of every `python`, `javascript` and `ruby` case of the code reader's
-/// case files.
+/// Returns the code of every `python`, `javascript` and `ruby` case of the code
+/// reader.
 fn reader_cases() -> Vec<(Language, String)> {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../code/tests/cases");
     let mut found = Vec::new();

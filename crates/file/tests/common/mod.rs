@@ -1,6 +1,6 @@
 //! What the tests share.
 //!
-//! That is the directories paths are judged against, and a check that names
+//! They are the directories paths are judged against, and a check that names
 //! every wrong row at once. The runner of the case files in `tests/cases` is in
 //! [`cases`].
 
@@ -20,7 +20,7 @@ pub fn check(access: Access, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)
     testing::check(safe, risky, |path| judge(access, path, paths));
 }
 
-/// Every path is safe for `access`.
+/// Checks that every path is safe for `access`.
 pub fn safe(access: Access, paths: &Paths, rows: &[&str]) {
     check(access, paths, rows, &[]);
 }

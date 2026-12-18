@@ -30,9 +30,10 @@ use common::seeds::{self, Seed};
 use milo_guards::code::Language;
 use milo_guards::file::Access;
 
-/// How many inputs each target is held to: the case lines changed at
-/// random. A count, not a time, so the test does the same work on every
-/// machine; see the module's documentation for why it is small.
+/// How many inputs each target is held to: the case lines changed at random.
+///
+/// A count, not a time, so the test does the same work on every machine; see
+/// the module's documentation for why it is small.
 const ROUNDS: usize = 300;
 
 use milo_guards_testkit::lcg::Lcg;
@@ -93,7 +94,7 @@ const PIECES: [&str; 48] = [
     "require('fs')",
 ];
 
-/// The text `text` changed in one to six places at random.
+/// Returns the text `text` changed in one to six places at random.
 ///
 /// Each change puts a piece in, takes a character out or replaces it, repeats a
 /// few characters, swaps two, or splices in the text of another seed.
@@ -130,7 +131,7 @@ fn mutated(random: &mut Lcg, text: &str, other: &str) -> String {
     chars.into_iter().collect()
 }
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
@@ -219,8 +220,7 @@ fn every_case_file_gives_each_target_its_seeds() -> Result<(), String> {
     Ok(())
 }
 
-/// Code that names a path of the Windows drives, on the machine that mounts
-/// them.
+/// Checks code that names a path of the Windows drives, where they are mounted.
 ///
 /// The script guard judges it again on the paths as spelled (see
 /// `Paths::also_judged_on`). There the key is no key, and the code is not read

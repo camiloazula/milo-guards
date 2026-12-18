@@ -1,4 +1,4 @@
-//! `Resolver::holds_protected`: the protected path a program can reach.
+//! Tests `Resolver::holds_protected`: the protected path a program can reach.
 //!
 //! The program reaches it below a folder the line does not name.
 //!
@@ -18,7 +18,7 @@ fn a_folder_holds_the_protected_paths_below_it() {
     common::cases::check("holds_protected");
 }
 
-/// What a search picks by name below a folder.
+/// Checks what a search picks by name below a folder.
 ///
 /// A protected file whose name it never acts on is not reached. The folder that
 /// file is in, the file itself, a protected folder of any name, and a file on
@@ -68,8 +68,8 @@ fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
     );
 }
 
-/// A program that changes files in a dynamic folder can reach any protected
-/// path.
+/// Checks that a program changing files in a dynamic folder can reach any
+/// protected path.
 ///
 /// The answer is the first's words, and none when none is named.
 #[test]

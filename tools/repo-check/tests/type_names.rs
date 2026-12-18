@@ -28,13 +28,13 @@ use std::path::{Path, PathBuf};
 /// It is empty: no name repeats.
 const ALLOWED: [(&str, &str, &str); 0] = [];
 
-/// The repository's root, two folders above this crate.
+/// Returns the repository's root, two folders above this crate.
 fn root() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     root.canonicalize().unwrap_or(root)
 }
 
-/// Every `.rs` file under `dir`, but those in a folder named `target`.
+/// Returns every `.rs` file under `dir`, but those in a folder named `target`.
 ///
 /// An entry that cannot be read fails the walk rather than being skipped.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -56,7 +56,7 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-/// The name a line defines, when it starts a type.
+/// Returns the name a line defines, when it starts a type.
 ///
 /// The line may open with `pub` or `pub(…)`. A `type` line is left out when
 /// `in_block` says it is inside an `impl` or a `trait`.
@@ -75,7 +75,7 @@ fn defined(line: &str, in_block: bool) -> Option<&str> {
     Some(&after[..end]).filter(|name| !name.is_empty())
 }
 
-/// The text of `line` after its indent and any `pub` or `pub(…)`.
+/// Returns the text of `line` after its indent and any `pub` or `pub(…)`.
 ///
 /// It is `None` when a `pub(` is not closed on the line.
 fn without_visibility(line: &str) -> Option<&str> {
@@ -98,7 +98,7 @@ fn opens_block(line: &str) -> bool {
     rest.starts_with("impl ") || rest.starts_with("impl<") || rest.starts_with("trait ")
 }
 
-/// The names `source` defines, each with its line number.
+/// Returns the names `source` defines, each with its line number.
 ///
 /// An `impl` or a `trait` block runs from its first line to the `}` at the
 /// same indent, as `rustfmt` lays it out.
@@ -141,7 +141,7 @@ fn repeats(
         .collect()
 }
 
-/// The folders whose types are read as one crate's, each with its name.
+/// Returns the folders whose types are read as one crate's, each with its name.
 ///
 /// A crate's folder is `crates/<name>/src`, named `<name>`. A tool's is the
 /// whole package, `tools/<name>`, named `tools/<name>`.

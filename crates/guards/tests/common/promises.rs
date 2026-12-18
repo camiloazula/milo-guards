@@ -1,5 +1,6 @@
-//! The promises every entry point of the guards keeps for any input, and how an
-//! input is made of bytes.
+//! Holds the promises every entry point of the guards keeps for any input.
+//!
+//! It also says how an input is made of bytes.
 //!
 //! Each promise is a function that panics on an input that breaks it. The fuzz
 //! targets in `tools/fuzz` call [`check`] on what `libFuzzer` makes. The gate's
@@ -74,8 +75,9 @@ use milo_guards::url;
 use milo_guards::{Paths, Protected, Secret};
 use milo_guards_core::testing::{macos, posix, windows};
 
-/// An entry point a fuzz target holds to its promises: the name is the
-/// target's, in `tools/fuzz/Cargo.toml`.
+/// An entry point a fuzz target holds to its promises.
+///
+/// The name is the target's, in `tools/fuzz/Cargo.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     /// `shell::judge`, `effect`, `explain` and `effect_paths` of a POSIX
@@ -113,7 +115,7 @@ impl Target {
         Self::Script,
     ];
 
-    /// The name of its fuzz target.
+    /// Returns the name of its fuzz target.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -129,7 +131,7 @@ impl Target {
         }
     }
 
-    /// The target named `name`.
+    /// Returns the target named `name`.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|target| target.name() == name)
@@ -139,7 +141,7 @@ impl Target {
 /// How many machines an input may pick from: see [`machine`].
 pub const MACHINES: u8 = 6;
 
-/// The machine `index` names, of [`MACHINES`].
+/// Returns the machine `index` names, of [`MACHINES`].
 ///
 /// The machines are:
 /// - the test machines: a POSIX one, a Mac and a Windows one;
@@ -174,8 +176,9 @@ pub fn machine(index: u8) -> Paths {
     }
 }
 
-/// The input of a target: its first byte picks how the text is judged, and the
-/// rest is the text.
+/// Returns the input of a target.
+///
+/// Its first byte picks how the text is judged, and the rest is the text.
 ///
 /// The first byte picks the machine, and the access or the language where the
 /// target takes one. The text is read as UTF-8, with each byte that is not
@@ -188,7 +191,7 @@ pub fn decode(data: &[u8]) -> (u8, Cow<'_, str>) {
     }
 }
 
-/// The bytes [`decode`] reads as `choice` and `text`.
+/// Returns the bytes [`decode`] reads as `choice` and `text`.
 #[must_use]
 pub fn encode(choice: u8, text: &str) -> Vec<u8> {
     let mut data = Vec::with_capacity(text.len() + 1);
@@ -197,14 +200,15 @@ pub fn encode(choice: u8, text: &str) -> Vec<u8> {
     data
 }
 
-/// The choice of `access`, a read or a write, on the machine `index`.
+/// Returns the choice of `access`, a read or a write, on the machine `index`.
 #[must_use]
 pub fn access_choice(access: Access, index: u8) -> u8 {
     u8::from(access == Access::Write) | (index << 1)
 }
 
-/// The choice of code in `language` on the machine `index`: the language in
-/// its two low bits, the machine above them.
+/// Returns the choice of code in `language` on the machine `index`.
+///
+/// The language is in its two low bits, and the machine above them.
 #[must_use]
 pub fn language_choice(language: Language, index: u8) -> u8 {
     let language = match language {
@@ -216,7 +220,7 @@ pub fn language_choice(language: Language, index: u8) -> u8 {
     language | (index << 2)
 }
 
-/// The language a choice names.
+/// Returns the language a choice names.
 fn language_of(choice: u8) -> Language {
     match choice & 3 {
         0 => Language::Python,
@@ -249,7 +253,7 @@ pub fn check(target: Target, data: &[u8]) {
     }
 }
 
-/// A risky answer names a finding: never an empty `Risky`.
+/// Checks that a risky answer names a finding: never an empty `Risky`.
 fn says_why<R: std::fmt::Debug>(assessment: &milo_guards::Assessment<R>, what: &str) {
     assert_eq!(
         assessment.is_safe(),
@@ -260,15 +264,15 @@ fn says_why<R: std::fmt::Debug>(assessment: &milo_guards::Assessment<R>, what: &
 
 // ---- the shell guard ----
 
-/// The bytes past its budget a lexer may be handed before its parse sees it is
-/// past.
+/// The bytes past its budget a lexer may be handed before its parse notices.
 ///
-/// That is the piece that took it there (`LEXED_PIECE`, and up to three more to
-/// end where a character does). Then each look the lexer takes after that, as
-/// the shell guard's `tests/lexer_budget.rs` allows.
+/// They are the piece that took it there (`LEXED_PIECE`, and up to three more
+/// to end where a character does). Then each look the lexer takes after that,
+/// as the shell guard's `tests/lexer_budget.rs` allows.
 const LEXED_OVERRUN: usize = 2 * shell::testing::LEXED_PIECE;
 
-/// The promises of the shell guard for `line`, run by `which` on `paths`.
+/// Checks the promises of the shell guard for `line`, run by `which` on
+/// `paths`.
 pub fn shell(line: &str, which: Shell, paths: &Paths) {
     let what = format!("{which:?} {line:?}");
     let assessment = shell::judge(line, which, paths);
@@ -334,7 +338,8 @@ pub fn shell(line: &str, which: Shell, paths: &Paths) {
 
 // ---- the file guard ----
 
-/// The promises of the file guard for `path`, read or written on `paths`.
+/// Checks the promises of the file guard for `path`, read or written on
+/// `paths`.
 pub fn file(access: Access, path: &str, paths: &Paths) {
     let what = format!("{access:?} {path:?}");
     let assessment = file::judge(access, path, paths);
@@ -371,12 +376,13 @@ pub fn file(access: Access, path: &str, paths: &Paths) {
 
 // ---- the URL guard ----
 
-/// The longest text the white space around it is added to: well inside
-/// the URL guard's limit, so the text with it is read too.
+/// The longest text the white space around it is added to.
+///
+/// It is well inside the URL guard's limit, so the text with it is read too.
 const AROUND: usize = 16 * 1024;
 
-/// An unreadable finding carries no target, so no copy of what was not
-/// read.
+/// Checks that an unreadable finding carries no target, so it copies nothing
+/// unread.
 fn no_unread_target(assessment: &url::Assessment, what: &str) {
     for finding in assessment.findings() {
         if finding.rule == url::Rule::Unreadable {
@@ -388,7 +394,7 @@ fn no_unread_target(assessment: &url::Assessment, what: &str) {
 /// The white space a URL parser takes off around a URL or an address.
 const AROUND_SPACE: [char; 5] = [' ', '\t', '\n', '\r', '\x0c'];
 
-/// The promises of the URL guard for `text`, fetched on `paths`.
+/// Checks the promises of the URL guard for `text`, fetched on `paths`.
 pub fn url(text: &str, paths: &Paths) {
     let what = format!("{text:?}");
     let assessment = url::judge(text, paths);
@@ -414,7 +420,7 @@ pub fn url(text: &str, paths: &Paths) {
     }
 }
 
-/// The promises of the URL guard for the address `text`.
+/// Checks the promises of the URL guard for the address `text`.
 pub fn address(text: &str) {
     let what = format!("{text:?}");
     let assessment = url::judge_address(text);
@@ -441,8 +447,9 @@ pub fn address(text: &str) {
 
 // ---- the secrets guard ----
 
-/// `target` without the count a mask ends with (`… (8 chars)`): what of the
-/// text a finding shows.
+/// Returns `target` without the count a mask ends with (`… (8 chars)`).
+///
+/// What is left is what of the text a finding shows.
 fn shown_of(target: &str) -> &str {
     match target.rfind("… (") {
         Some(at) if target.ends_with(" chars)") || target.ends_with(" char)") => &target[..at],
@@ -450,7 +457,8 @@ fn shown_of(target: &str) -> &str {
     }
 }
 
-/// Spans on character boundaries, inside the text, in order and apart.
+/// Checks that spans are on character boundaries, inside the text, in order and
+/// apart.
 fn spans_inside(text: &str, spans: &[secrets::Span], what: &str) {
     let mut at = 0;
     for span in spans {
@@ -466,7 +474,7 @@ fn spans_inside(text: &str, spans: &[secrets::Span], what: &str) {
     }
 }
 
-/// The promises of the secrets guard for `text`.
+/// Checks the promises of the secrets guard for `text`.
 pub fn secrets(text: &str) {
     let what = format!("{} bytes", text.len());
     let assessment = secrets::find(text);
@@ -512,8 +520,9 @@ pub fn secrets(text: &str) {
 
 // ---- the code reader ----
 
-/// What understood code may do to a file: open one, at a path the reader may
-/// not follow.
+/// Whether `act` is what understood code may do to a file.
+///
+/// Such code may open one, at a path the reader may not follow.
 ///
 /// For example, `open('/home/me/.ssh/id_' + n)` is a read below the folder, and
 /// of the path it did not read.
@@ -524,8 +533,10 @@ fn opens_only(act: &Act) -> bool {
     )
 }
 
-/// Whether `code` holds a control character other than a line feed or a
-/// tab, or a line separator: what no code that is read whole holds.
+/// Whether `code` holds what no code that is read whole holds.
+///
+/// Such a character is a control character other than a line feed or a tab, or
+/// a line separator.
 fn odd_characters(code: &str) -> bool {
     code.chars().any(|c| {
         (c.is_control() && !matches!(c, '\n' | '\t')) || matches!(c, '\u{2028}' | '\u{2029}')
@@ -537,8 +548,9 @@ fn unread(acts: &[Act]) -> bool {
     acts.iter().any(|act| matches!(act, Act::Unread(_)))
 }
 
-/// The work of one budget is within what it allows for `len` bytes, as the
-/// reader's own `tests/robust.rs` holds it.
+/// Checks that the work of one budget is within what it allows for `len` bytes.
+///
+/// The reader's own `tests/robust.rs` holds it the same way.
 fn within(work: &code::testing::Work, len: usize, what: &str) {
     use code::testing::{
         HANDED_BASE, HANDED_BYTES, LOGGED_WEIGHT, PIECE, QUIET_IN_ALL, REPORT_BASE, REPORT_BYTES,
@@ -556,7 +568,7 @@ fn within(work: &code::testing::Work, len: usize, what: &str) {
     );
 }
 
-/// The promises of the code reader for `code` in `language`.
+/// Checks the promises of the code reader for `code` in `language`.
 pub fn code(language: Language, code: &str) {
     let what = format!("{language:?} {code:?}");
     let (reading, read_work) = code::testing::read(language, code);
@@ -619,9 +631,10 @@ pub fn code(language: Language, code: &str) {
     }
 }
 
-/// One budget asked twice: the reading is `read`'s, asked again it is
-/// answered the same, and once it is spent every reading after it is
-/// stopped.
+/// Checks one budget asked twice.
+///
+/// The reading is `read`'s, and asked again it is answered the same. Once the
+/// budget is spent every reading after it is stopped.
 fn budget_promises(
     language: Language,
     code: &str,
@@ -659,7 +672,7 @@ fn budget_promises(
 
 // ---- the script guard ----
 
-/// The promises of the script guard for `code` in `language`, run on
+/// Checks the promises of the script guard for `code` in `language`, run on
 /// `paths`.
 pub fn script(language: Language, code: &str, paths: &Paths) {
     let what = format!("{language:?} {code:?}");

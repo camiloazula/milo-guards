@@ -12,7 +12,8 @@ use super::{
     WALK_BASE, WALK_BYTES, WALK_NAME_BYTES,
 };
 
-/// Python of `before` KB of statements, then a function of comment lines.
+/// Returns Python of `before` KB of statements, then a function of comment
+/// lines.
 ///
 /// The function's body holds a run of `lines` comment lines of `width`
 /// characters each.
@@ -228,10 +229,10 @@ pub(super) fn a_name_worked_out_costs_a_unit_of_the_walk_for_each_256_bytes() {
     // identifier, worked out twice by each reading.
     //
     // Past a name of 3 bytes, the cost without the bytes, the walk is charged
-    // one unit for each `WALK_NAME_BYTES` of it, each time. That is none below
-    // 256 bytes, one at 256 and 511, and two at 512. So the count changes if
-    // the bound is made larger, smaller, or taken away. It also changes if a
-    // name of exactly the bound is counted free.
+    // one unit for each `WALK_NAME_BYTES` of it, each time. So it is charged
+    // none below 256 bytes, one at 256 and 511, and two at 512. So the count
+    // changes if the bound is made larger, smaller, or taken away. It also
+    // changes if a name of exactly the bound is counted free.
     for language in [JavaScript, Python] {
         let walked = |len: usize| {
             let code = format!("{}.b()", "a".repeat(len - 2));
@@ -259,7 +260,7 @@ pub(super) fn a_name_worked_out_costs_a_unit_of_the_walk_for_each_256_bytes() {
     }
 }
 
-/// A budget for `len` bytes whose walk units are nearly all spent.
+/// Returns a budget for `len` bytes whose walk units are nearly all spent.
 ///
 /// Earlier readings spent all but a few thousand.
 ///

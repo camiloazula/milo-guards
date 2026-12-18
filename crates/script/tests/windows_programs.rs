@@ -11,7 +11,7 @@ fn a_program_on_a_windows_machine_is_a_line_for_cmd() {
     common::cases::check("windows_programs");
 }
 
-/// A program cmd cannot carry has no target.
+/// Checks that a program cmd cannot carry has no target.
 ///
 /// The `unknown` beside it says why, which a case line cannot show of the
 /// target.

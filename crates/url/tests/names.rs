@@ -9,8 +9,10 @@ use milo_guards_core::testing::check_rule_names;
 use milo_guards_core::RuleName;
 use milo_guards_url::Rule;
 
-/// The wire name each rule must have. The match has no fallback arm, so a
-/// rule added to the enum fails to compile here until it is given its name.
+/// Returns the wire name each rule must have.
+///
+/// The match has no fallback arm, so a rule added to the enum fails to compile
+/// here until it is given its name.
 fn expected(rule: Rule) -> &'static str {
     match rule {
         Rule::LocalAddress => "local_address",
