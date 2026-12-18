@@ -53,7 +53,7 @@ struct NumberScan<'a> {
 }
 
 impl NumberScan<'_> {
-    /// Reads code from `at`, as far as `depth` says.
+    /// Reads code from `at`, as far as `depth` sets.
     ///
     /// At `depth` 0 it reads to the end of the line. Deeper, in a subexpression
     /// of a double-quoted string, it reads to the `)` that closes it. The
@@ -164,9 +164,9 @@ fn starts(bytes: &[u8], at: usize) -> bool {
 
 /// Whether a number can begin after `byte`.
 ///
-/// That is after white space, a bracket, a separator or an operator. After a
-/// `-` or `+` it may also be the end of a word (`a-1MB`), which the grammar
-/// reads either way.
+/// A number can begin after white space, a bracket, a separator or an operator.
+/// After a `-` or `+` it may also be the end of a word (`a-1MB`), which the
+/// grammar reads either way.
 fn opens(byte: u8) -> bool {
     byte.is_ascii_whitespace()
         || matches!(
@@ -191,13 +191,13 @@ fn opens(byte: u8) -> bool {
         )
 }
 
-/// Where the number that starts at `at` ends, as PowerShell reads one.
+/// Returns where the number that starts at `at` ends, as PowerShell reads one.
 ///
 /// A number is hex digits after `0x`, or digits with a fraction and an
 /// exponent. A type letter and a multiplier may follow. The answer is `at`
 /// when the word goes on past it (`1MBx`), as then it is no number.
 fn number(bytes: &[u8], at: usize) -> usize {
-    // How many bytes from `from` are digits, as `digit` says.
+    // How many bytes from `from` are digits, as `digit` decides.
     let digits = |from: usize, digit: fn(&u8) -> bool| {
         bytes
             .get(from..)

@@ -9,7 +9,7 @@ use crate::arg::{option_values, Arg};
 use crate::powershell::Params;
 use crate::Shell;
 
-/// The files `curl` or `wget` downloads into:
+/// Returns the files `curl` or `wget` downloads into:
 ///
 /// - `curl -o FILE`, also at the end of a bundle (`-fsSLo FILE`)
 /// - `curl -O` and plain `wget`, which take the URL's last part
@@ -133,7 +133,7 @@ impl SaveTo {
     }
 }
 
-/// What each address is saved as, in the folder `-P` names (`prefix`).
+/// Returns what each address is saved as, in the folder `-P` names (`prefix`).
 ///
 /// It is the address's last part, or `index.html` when it has none. A dynamic
 /// address, or the addresses of a file `-i` reads, are saved as dynamic names.
@@ -166,7 +166,7 @@ fn remote_names(key: &str, args: &[Arg], prefix: Option<&Arg>) -> Vec<Arg> {
     files
 }
 
-/// The files put below the folder curl's `--output-dir` names.
+/// Returns the files put below the folder curl's `--output-dir` names.
 ///
 /// Files given from the root or the home directory are left as they are.
 fn in_folder(files: Vec<Arg>, folder: &Arg) -> Vec<Arg> {
@@ -185,7 +185,7 @@ fn has_input_file(args: &[Arg]) -> bool {
     !option_values(args, "i", &["input-file"], WGET_VALUES).is_empty()
 }
 
-/// The addresses `wget`, or curl's `-O`, is given.
+/// Returns the addresses `wget`, or curl's `-O`, is given.
 ///
 /// - Each word with a scheme.
 /// - Each word that has none but is written as an address: a name with a
@@ -282,7 +282,7 @@ const WGET_VALUED_LONG: [&str; 33] = [
     "cut-dirs",
 ];
 
-/// The name a download of the address `url` is saved as.
+/// Returns the name a download of the address `url` is saved as.
 ///
 /// It is the address's last part, or `index.html` when it has none.
 fn address_name(url: &str) -> String {
@@ -300,7 +300,7 @@ fn address_name(url: &str) -> String {
     }
 }
 
-/// The last part of a URL's path.
+/// Returns the last part of a URL's path.
 ///
 /// A download given no file saves to that name. It is `None` when the path ends
 /// in `/` or names no file.
@@ -363,7 +363,7 @@ impl<'a> Certutil<'a> {
     }
 }
 
-/// The files `certutil` writes.
+/// Returns the files `certutil` writes.
 ///
 /// - `-urlcache` downloads its URL to each operand after it. With `-split`
 ///   and none, it downloads to the URL's name in the folder the line is in.
@@ -398,7 +398,7 @@ pub(crate) fn certutil_trusts(args: &[Arg]) -> bool {
         .any(|name| matches!(name.as_str(), "addstore" | "delstore"))
 }
 
-/// The characters that separate the parts of a path in `shell`.
+/// Returns the characters that separate the parts of a path in `shell`.
 pub(crate) fn separators(shell: Shell) -> &'static [char] {
     if shell == Shell::Posix {
         &['/']
@@ -407,9 +407,9 @@ pub(crate) fn separators(shell: Shell) -> &'static [char] {
     }
 }
 
-/// The files a download tool other than curl and wget saves to.
+/// Returns the files a download tool other than curl and wget saves to.
 ///
-/// - aria2c's `-o`, in its `-d` folder or in the working directory;
+/// - aria2c's `-o`, in its `-d` folder or in the working folder;
 /// - `HTTPie`'s and xh's `-o` (`--output`) when it downloads;
 /// - `bitsadmin /transfer`'s local name, the word after each URL;
 /// - the `-Destination` of a `Start-BitsTransfer` that downloads, its
@@ -442,7 +442,7 @@ pub(crate) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The files aria2c saves to.
+/// Returns the files aria2c saves to.
 ///
 /// They are in its `-d` folder. In it, each is its `-o` name, the names `-O`
 /// gives the files of a torrent, or the last part of each address.
@@ -476,7 +476,7 @@ fn aria2c_saved(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The files a `Start-BitsTransfer` that downloads saves to: its
+/// Returns the files a downloading `Start-BitsTransfer` saves to: its
 /// `-Destination`, or its second positional argument.
 fn bits_transfer_saved(args: &[Arg]) -> Vec<Arg> {
     let params = Params::read(args);

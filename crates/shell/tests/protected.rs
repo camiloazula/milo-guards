@@ -23,8 +23,10 @@ fn every_case_holds() {
     common::cases::check("protected");
 }
 
-/// A permission change of a protected folder says so in the caller's words,
-/// beside the finding of the mode itself.
+/// Checks that a permission change of a protected folder says so in the
+/// caller's words.
+///
+/// The finding of the mode itself stands beside it.
 #[test]
 fn a_permission_change_of_a_protected_folder_says_so() {
     let paths =

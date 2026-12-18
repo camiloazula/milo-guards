@@ -1,5 +1,5 @@
-//! PowerShell code known only when it runs, given to a cmdlet as a script block
-//! or built from text.
+//! Dynamic PowerShell code, given to a cmdlet as a script block or built from
+//! text.
 //!
 //! The forms are `Invoke-Command $b`, `[scriptblock]::Create(…)`,
 //! `InvokeScript(…)` and `Start-Job`. They also include a splat on a cmdlet

@@ -1,4 +1,4 @@
-//! Where in the line each finding is, as `locate` says.
+//! Where in the line each finding is, as `locate` sets.
 //!
 //! The cases are in `tests/cases/locate.cases`. They cover a word as written, a
 //! redirect, nested code, and the line as the caller passed it. They also cover
@@ -9,8 +9,8 @@
 //! also when what is put in front holds the very word a finding covers.
 //!
 //! Every case of every case file is also held to `locate`'s agreement with
-//! `judge`, and to ranges that read as their targets. That is in `tests/common`
-//! (`misplaced`).
+//! `judge`, and to ranges that read as their targets. The check is in
+//! `tests/common` (`misplaced`).
 
 use crate::common;
 
@@ -22,11 +22,11 @@ fn every_case_holds() {
     common::cases::check("locate");
 }
 
-/// What may be put in front of a line of `shell` without changing what it
-/// finds.
+/// Returns what may go in front of a line of `shell` without changing its
+/// findings.
 ///
-/// That is white space, and a command that does nothing with a word of
-/// characters of two, three and four bytes.
+/// What may go there is white space, and a command that does nothing with a
+/// word of characters of two, three and four bytes.
 fn fronts(shell: Shell) -> [&'static str; 2] {
     match shell {
         Shell::Posix => ["  \t ", ": 'é€𝄞' ; "],
@@ -35,8 +35,9 @@ fn fronts(shell: Shell) -> [&'static str; 2] {
     }
 }
 
-/// What is wrong with `moved` (see [`moved_wrong`]), holding only the
-/// findings that cover their target to it unless `all`.
+/// Returns what is wrong with `moved` (see [`moved_wrong`]).
+///
+/// It holds only the findings that cover their target to it, unless `all`.
 fn moved_wrong_of(
     at: &[Located],
     moved: &[Located],
@@ -56,8 +57,10 @@ fn moved_wrong_of(
     moved_wrong(&at, &moved, front, len)
 }
 
-/// Whether `at` and `moved`, what `locate` gives a line and the line with
-/// something put in front, give the same findings.
+/// Whether `at` and `moved` give the same findings.
+///
+/// `at` is what `locate` gives a line. `moved` is what it gives the line with
+/// something put in front.
 fn same_findings(at: &[Located], moved: &[Located]) -> bool {
     at.len() == moved.len()
         && at
@@ -66,7 +69,7 @@ fn same_findings(at: &[Located], moved: &[Located]) -> bool {
             .all(|(at, moved)| at.finding == moved.finding)
 }
 
-/// What is wrong with `moved`, against `at`, when the two give the same
+/// Returns what is wrong with `moved`, against `at`, when the two give the same
 /// findings.
 ///
 /// `moved` is what `locate` gives the line with `front` put in front of it.
@@ -98,8 +101,9 @@ fn moved_wrong(at: &[Located], moved: &[Located], front: &str, len: usize) -> Op
     })
 }
 
-/// A command that prints `word`, the word a finding covers, to put in front of
-/// a line of `shell`.
+/// Returns a command that prints `word`, to put in front of a line of `shell`.
+///
+/// `word` is the word a finding covers.
 ///
 /// The word is quoted so nothing in it runs or expands. It reads the same as
 /// the target. So a range the guard found by searching for a word that reads as

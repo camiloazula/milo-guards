@@ -154,7 +154,7 @@ impl Checker<'_> {
                 listed_hidden,
             } = self.pipeline_places(unit, target);
             let scope = Scope {
-                hidden: unit.standing.hidden || listed_hidden || hidden,
+                dotglob: unit.standing.dotglob || listed_hidden || hidden,
                 ..unit.scope()
             };
             for arg in found {

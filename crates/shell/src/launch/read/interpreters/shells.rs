@@ -10,7 +10,7 @@ use crate::located::Source;
 use crate::unit::{Arg, InputReader};
 use crate::Shell;
 
-/// A POSIX shell.
+/// Returns a POSIX shell.
 ///
 /// - `-c` runs its first operand.
 /// - A script file is its own business.
@@ -53,7 +53,7 @@ pub(crate) fn single_dash(key: &str, text: &str) -> Dashed {
     }
 }
 
-/// The words of `args` the shell `key` reads as one-dash long options.
+/// Returns the words of `args` the shell `key` reads as one-dash long options.
 ///
 /// An example is `-rcfile`. Those are the words among the ones that start its
 /// arguments while each is a long option. Any other `-word` is a cluster of
@@ -144,7 +144,7 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
     }
 }
 
-/// A shell's command-line word, spelled with two dashes if it is a long option.
+/// Returns a shell's command-line word, spelled with two dashes if it is a long option.
 ///
 /// It is spelled so when it is a long option with one dash (`-norc`), in the
 /// `leading` run of them.
@@ -170,7 +170,7 @@ struct ShellFlags {
     stdin: bool,
 }
 
-/// What a shell does with the first word after its options, `operand`.
+/// Returns what a shell does with the first word after its options, `operand`.
 ///
 /// After a `-c` it is the command. Otherwise it is the script, which goes in
 /// `script`, unless the shell reads its input (`-s`, `-`, `/dev/stdin`). A
@@ -189,7 +189,7 @@ fn script_launch(operand: &Arg, flags: ShellFlags, script: &mut Option<Arg>) -> 
     }
 }
 
-/// The line of csh or tcsh with a word it cannot read.
+/// Returns the line of csh or tcsh with a word it cannot read.
 ///
 /// The commands already read come first, and they are judged still.
 pub(super) fn unknown_after(mut codes: Vec<Arg>, word: Arg) -> Launch {
@@ -207,7 +207,7 @@ pub(super) fn unknown_after(mut codes: Vec<Arg>, word: Arg) -> Launch {
     }
 }
 
-/// csh and tcsh.
+/// Reads what csh and tcsh run.
 ///
 /// - The word after `-c` is the command, whatever it is, and each later `-c`
 ///   has one more.
@@ -231,8 +231,8 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
     let mut operand = false;
     // `--` has been read: the next word is the script, `-` its input.
     let mut ended = false;
-    // A dynamic word after the command is an argument of it. That is unless a
-    // word follows it, which it may have made an option.
+    // A dynamic word after the command is an argument of it, unless a word
+    // follows it, which it may have made an option.
     let mut pending: Option<Arg> = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -301,7 +301,7 @@ enum CshStep {
 /// The word is `arg`, written `text`. It is an operand, a script, or the `-`
 /// that reads the input.
 ///
-/// The flag `ended` says that a `--` came just before it.
+/// The flag `ended` marks that a `--` came just before it.
 fn csh_operand(
     arg: &Arg,
     text: &str,
@@ -390,7 +390,7 @@ fn csh_cluster(
     CshStep::Next
 }
 
-/// What csh runs once its words are read.
+/// Returns what csh runs once its words are read.
 ///
 /// It runs its `codes`, the script, or itself. It reads the commands from its
 /// input when `flags` say so, or when no `operand` was read.
@@ -428,7 +428,7 @@ pub(crate) fn trap(args: &[Arg]) -> Launch {
     }
 }
 
-/// The action of a `trap` and its signals, when the command sets one.
+/// Returns the action of a `trap` and its signals, when the command sets one.
 pub(super) fn trap_operands(args: &[Arg]) -> Option<(&Arg, &[Arg])> {
     let mut rest = args;
     if let Some(Arg::Known(first)) = rest.first() {

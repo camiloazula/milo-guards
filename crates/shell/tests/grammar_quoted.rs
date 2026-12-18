@@ -1,5 +1,5 @@
-//! How `testing::grammar` says the guard read a PowerShell line whose word is a
-//! variable and a path.
+//! How `testing::grammar` shows a PowerShell word that is a variable and a
+//! path.
 //!
 //! An example word is `$HOME/notes.txt`. The grammar errors on it, so the guard
 //! reads it again with such words in double quotes. If that reading has no

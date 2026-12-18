@@ -2,8 +2,9 @@
 //!
 //! The stoppers are `Stop-Process`, `taskkill`, `tskill`, `wmic`, a method such
 //! as `.Kill()`, and WMI's `Terminate`. Each stops a process safely only when
-//! the guard reads which one for sure. That is a name that is not the system's,
-//! a `Get-Process` listing of those, or an id in digits other than 0 and 1.
+//! the guard reads which one for sure. It must be a name that is not the
+//! system's, a `Get-Process` listing of those, or an id in digits other than 0
+//! and 1.
 //!
 //! A name, a filter or a listing that picks every process is `stop_system`. So
 //! is one that picks a process the system needs: `explorer`, `svchost`, the
@@ -27,8 +28,10 @@ fn every_case_holds() {
     common::cases::check("stop_processes_windows");
 }
 
-/// A listing nested deep is still found, and one nested deeper than the
-/// guard reads is not safe. (The lines with no listing in them are cases.)
+/// Checks that a deep listing is still found, and a deeper one is not safe.
+///
+/// The deeper one is past what the guard reads. The lines with no listing in
+/// them are cases.
 #[test]
 fn a_nested_listing_is_one_finding_and_a_command_with_none_is_not_one() {
     let windows = windows();
@@ -56,7 +59,7 @@ fn a_nested_listing_is_one_finding_and_a_command_with_none_is_not_one() {
     }
 }
 
-/// The forms a `-match` pattern is stopped through, one line each.
+/// Returns the forms a `-match` pattern is stopped through, one line each.
 fn match_lines(pattern: &str) -> Vec<String> {
     vec![
         format!("Get-Process | Where-Object {{ $_.Name -match '{pattern}' }} | Stop-Process"),
@@ -69,7 +72,7 @@ fn match_lines(pattern: &str) -> Vec<String> {
     ]
 }
 
-/// Every form of each pattern breaks `rule`.
+/// Checks that every form of each pattern breaks `rule`.
 fn all_risky(patterns: &[&str], rule: Rule) {
     let lines: Vec<String> = patterns.iter().flat_map(|p| match_lines(p)).collect();
     let risky: Vec<(&str, Rule)> = lines.iter().map(|line| (line.as_str(), rule)).collect();
@@ -106,7 +109,7 @@ fn every_form_of_a_dotnet_match_pattern_is_judged_alike() {
     // `[.`, `[=` and `[:` that does not close with `word:]` are a plain `[`
     // to .NET, which closes the set at the next `]`; `[a-z-[0]]` is a set
     // minus another. The POSIX reading skips or splits them differently, so
-    // the guard cannot say which processes they pick.
+    // the guard cannot tell which processes they pick.
     all_risky(
         &[
             "zz[[.]|.|.]]",

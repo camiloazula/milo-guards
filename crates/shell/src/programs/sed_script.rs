@@ -69,7 +69,7 @@ struct SedEffects {
     reads: Vec<Arg>,
 }
 
-/// The script of the `sed` that is given `args`, and what it does.
+/// Returns the script of the `sed` that is given `args`, and what it does.
 pub(crate) fn read(args: &[Arg]) -> SedActs<'_> {
     let mut acts = SedActs::default();
     // Each script with how many bytes of its word are the option it is
@@ -106,7 +106,7 @@ pub(crate) fn read(args: &[Arg]) -> SedActs<'_> {
     acts
 }
 
-/// Reads the long option `arg` of `sed`, and says whether it gives a script.
+/// Reads the long option `arg` of `sed`, and tells whether it gives a script.
 ///
 /// `long` is what follows its `--`. Its value is taken from `iter` when it is
 /// not attached.
@@ -144,7 +144,7 @@ fn read_long<'a>(
     given
 }
 
-/// Reads a bundle of one-letter `sed` options, and says whether it gives a
+/// Reads a bundle of one-letter `sed` options, and tells whether it gives a
 /// script.
 ///
 /// The bundle is `arg`, whose text is `text`. A value is taken from `iter` when
@@ -235,7 +235,7 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
     }
 }
 
-/// What the script `pieces` make does, joined one to a line.
+/// Returns what the script `pieces` make does, joined one to a line.
 ///
 /// It is `None` when no reading of it parses.
 fn effects(pieces: &[SedPiece]) -> Option<SedEffects> {
@@ -275,7 +275,7 @@ fn effects(pieces: &[SedPiece]) -> Option<SedEffects> {
     found
 }
 
-/// For each position in `chars`, how many holes come before it.
+/// Counts, for each position in `chars`, the holes that come before it.
 ///
 /// It is empty when there are no `holes`.
 fn holes_before(chars: &[char], holes: &[String]) -> Vec<usize> {
@@ -292,7 +292,7 @@ fn holes_before(chars: &[char], holes: &[String]) -> Vec<usize> {
     before
 }
 
-/// The characters of `arg`, with a hole for each expansion.
+/// Returns the characters of `arg`, with a hole for each expansion.
 ///
 /// It is `None` for a dynamic word, whose script is not its text.
 fn piece(arg: &Arg, skip: usize) -> Option<SedPiece> {
@@ -364,7 +364,7 @@ impl SedPass<'_> {
         }
     }
 
-    /// The commands of the script; `None` when it cannot be split.
+    /// Reads the commands of the script; `None` when it cannot be split.
     fn script(&mut self) -> Option<()> {
         loop {
             while matches!(self.peek(), Some(' ' | '\t' | '\n' | ';')) {
@@ -419,7 +419,7 @@ impl SedPass<'_> {
         }
     }
 
-    /// The rest of the line, to its new line.
+    /// Reads the rest of the line, to its new line.
     fn line(&mut self) {
         while let Some(c) = self.take() {
             if c == '\n' {
@@ -430,8 +430,8 @@ impl SedPass<'_> {
 
     /// Reads what ends a command.
     ///
-    /// That is a blank, then the end of the script or of the line, a `;`, a `}`
-    /// or a comment.
+    /// A command ends with a blank, then the end of the script or of the line,
+    /// a `;`, a `}` or a comment.
     fn end(&mut self) -> Option<()> {
         self.blanks();
         match self.peek() {
@@ -440,7 +440,7 @@ impl SedPass<'_> {
         }
     }
 
-    /// The digits of a line number in an address.
+    /// Reads the digits of a line number in an address.
     ///
     /// It is `None` when an expansion stands among them.
     fn digits(&mut self) -> Option<()> {
@@ -456,7 +456,7 @@ impl SedPass<'_> {
         }
     }
 
-    /// The name of a label (`:a`), which ends at a blank or a `;`.
+    /// Reads the name of a label (`:a`), which ends at a blank or a `;`.
     ///
     /// A hole cannot make it.
     fn label(&mut self) -> Option<()> {
@@ -476,7 +476,7 @@ impl SedPass<'_> {
         }
     }
 
-    /// The addresses before a command, if any.
+    /// Reads the addresses before a command, if any.
     fn address(&mut self) -> Option<()> {
         if !self.one()? {
             return Some(());
@@ -495,7 +495,7 @@ impl SedPass<'_> {
         Some(())
     }
 
-    /// One address, and whether there was one.
+    /// Returns one address, and whether there was one.
     ///
     /// An address is a line number, `first~step`, `$` or a pattern with its
     /// flags.
@@ -603,7 +603,7 @@ impl SedPass<'_> {
         None
     }
 
-    /// The delimiter of `s` and `y`.
+    /// Returns the delimiter of `s` and `y`.
     fn delimiter(&mut self) -> Option<char> {
         let delimiter = self.take()?;
         DELIMITERS.contains(delimiter).then_some(delimiter)
@@ -639,7 +639,7 @@ impl SedPass<'_> {
         self.end()
     }
 
-    /// The text of `a`, `i` and `c`, to the end of the line.
+    /// Reads the text of `a`, `i` and `c`, to the end of the line.
     ///
     /// It starts after a backslash and a new line, or a blank. A backslash
     /// continues it past the end of the line.
@@ -663,7 +663,7 @@ impl SedPass<'_> {
         }
     }
 
-    /// The file name that ends the command, to the end of the line.
+    /// Returns the file name that ends the command, to the end of the line.
     ///
     /// It is a dynamic file if it holds an expansion.
     fn file(&mut self) -> Option<Arg> {

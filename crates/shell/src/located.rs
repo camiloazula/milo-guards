@@ -1,6 +1,6 @@
 //! Where in the caller's line each finding is.
 //!
-//! This is what [`locate`](crate::locate) reads. The walk of the line keeps
+//! This is what [`locate`](crate::locate) reads. The walk over the line keeps
 //! it only when it is asked for. A finding's range is worked out from it.
 //!
 //! The walk reads several texts: the line, as its grammar is handed it, and
@@ -12,21 +12,21 @@
 //! - a word that is a variable and a path is put in quotes;
 //! - a line break is put at the end of a cmd line.
 //!
-//! A [`Map`] says where each byte of such a text is in the caller's line. It
+//! A [`Map`] tells where each byte of such a text is in the caller's line. It
 //! is exact where it is the same byte there, and only as a whole where it is
 //! not. Each word the walk reads for a program, an argument or a redirect's
 //! file is kept as a [`Spot`]. Each unit keeps the spots of its program and
 //! its arguments ([`Words`]).
 //!
 //! A rule that makes a finding about an argument it was handed tells
-//! [`crate::detect`] which argument by where it is in memory ([`Ident`]).
-//! The finding's range is that argument's word. A finding with no such word
-//! is placed at the part of the line it was found in ([`Here`]). That is its
-//! command, or the word that holds the script or code it was found in. No
-//! word is ever found by what it reads as.
+//! [`crate::detect`] which argument by where it is in memory ([`Ident`]). The
+//! finding's range is that argument's word. A finding with no such word is
+//! located at the part of the line it was found in ([`Here`]). That part is its
+//! command, or the word that holds the script or code it was found in. No word
+//! is ever found by what it reads as.
 //!
 //! None of it is kept when no range is asked for. Then the split's
-//! `placing`, a [`KeptRanges`], holds `None`. The functions `judge`, `effect`
+//! `ranges`, a [`KeptRanges`], holds `None`. The functions `judge`, `effect`
 //! and `explain` read the line as before. A finding never depends on it, so
 //! `locate` gives `judge`'s findings.
 
@@ -74,7 +74,7 @@ struct Launcher {
 
 /// What the walk keeps for the ranges of a line's findings.
 #[derive(Debug, Default)]
-pub(crate) struct Placing {
+pub(crate) struct FindingRanges {
     /// The length of the caller's line.
     line: usize,
     texts: Vec<Text>,
@@ -92,7 +92,7 @@ pub(crate) struct Placing {
     /// The second range is the part of the line the redirect is read in (see
     /// `KeptRanges::hold_redirect`).
     holds: Vec<(Range<usize>, Range<usize>)>,
-    /// The work done to place the line, counted in steps.
+    /// The work done to locate the line's findings, counted in steps.
     ///
     /// A step is a spot kept, a piece of a map made, or an argument read for
     /// where a script comes from. The test `tests/robust/locate_work.rs` holds
@@ -100,7 +100,7 @@ pub(crate) struct Placing {
     pub(crate) work: usize,
 }
 
-impl Placing {
+impl FindingRanges {
     pub(crate) fn new(line: usize) -> Self {
         Self {
             line,
@@ -108,7 +108,7 @@ impl Placing {
         }
     }
 
-    /// A fresh one for the same line, for a read of it again.
+    /// Returns a fresh one for the same line, for a read of it again.
     pub(crate) fn again(&self) -> Self {
         Self {
             line: self.line,
@@ -117,7 +117,7 @@ impl Placing {
         }
     }
 
-    /// The part being read now: the line, when nothing is.
+    /// Returns the part being read now: the line, when nothing is.
     fn here(&self) -> Here {
         match self.heres.last() {
             Some(here) => Here {
@@ -137,7 +137,7 @@ impl Placing {
         self.texts.last().map(|text| &text.map)
     }
 
-    /// Where `text`, handed to a grammar, is.
+    /// Returns where `text`, handed to a grammar, is.
     ///
     /// - A part of the text being read, by where it is in memory.
     /// - What the unit that runs it gives it (see [`Self::launched`]).
@@ -159,7 +159,7 @@ impl Placing {
         Map::whole(len, self.here().range)
     }
 
-    /// The map of `text`, a script or code the unit being launched hands on.
+    /// Returns the map of `text`, a script or code the unit being launched passes on.
     ///
     /// It comes from the words its launcher says it was made of (see
     /// [`From`]). It maps to one of:
@@ -236,10 +236,10 @@ fn is_joined(words: &[(String, Option<usize>)], text: &str) -> bool {
 }
 
 impl Map {
-    /// A text made of `words` joined by a space.
+    /// Returns a text made of `words` joined by a space.
     ///
-    /// Each word is placed as a whole at its word of `spots`. Each space is
-    /// placed at what is between the two words.
+    /// Each word is located as a whole at its word of `spots`. Each space is
+    /// located at what is between the two words.
     fn joined(words: &[(String, Option<usize>)], spots: &[&Spot]) -> Self {
         let mut pieces = Vec::new();
         let mut from = 0;

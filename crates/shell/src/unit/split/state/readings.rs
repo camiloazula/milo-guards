@@ -1,6 +1,6 @@
 //! Which reading of a command the units being added are.
 //!
-//! A command is read as written, with its brace lists spelled out, or with the
+//! A command is taken as written, with its brace lists spelled out, or with the
 //! values of variables.
 
 use crate::unit::Split;
@@ -8,122 +8,117 @@ use std::collections::HashSet;
 
 /// Which reading of a command the units being added are.
 ///
-/// A command is read as written, with its brace lists spelled out, or with the
+/// A command is taken as written, with its brace lists spelled out, or with the
 /// values of variables.
 #[derive(Debug, Default)]
 pub(crate) struct Readings {
     /// Whether the units being added read a command with its brace lists
-    /// spelled.
+    /// spelled out.
     ///
-    /// That reading uses the words the shell makes of its brace lists. It is
-    /// besides the one as the line writes it.
-    pub(in crate::unit) spelled: bool,
-    /// Whether the units being added are a reading of a command with values.
+    /// That reading uses the words the shell makes of its brace lists. The
+    /// command is also read as the line writes it.
+    pub(in crate::unit) brace_reading: bool,
+    /// Whether the units being added read a command with its variables' values.
     ///
     /// In that reading, the values the line gives the variables stand in
-    /// place of them. It is besides the reading as the line writes it, and a
-    /// spelled one too. What changes the line or a variable is not read
-    /// twice, and says nothing.
-    pub(in crate::unit) valued: bool,
+    /// place of them. The command is also read as the line writes it, and
+    /// with its brace lists spelled out. What changes the line's folder or a
+    /// variable is not applied a second time, and makes no finding there.
+    pub(in crate::unit) value_reading: bool,
     /// Whether the line's other folder comes only from the command as written.
     ///
     /// The other folder is the one the line may be in since its last `cd`.
     /// It counts when only the command as written leads to it. Then a
     /// reading with a value of a `cd` has no other reason to leave the line
     /// where it was.
-    pub(in crate::unit) valued_other: bool,
-    /// The units the line may be in another folder for, by their place in
+    pub(in crate::unit) other_folder_only_as_written: bool,
+    /// The units the line may be in another folder for, by their index in
     /// `units`.
     ///
     /// They are there only because the command as written leads to that
-    /// folder (see [`Readings::valued_other`]). A finding from there does not
-    /// say a `cd` failed or did not run.
-    pub(in crate::unit) valued_others: HashSet<usize>,
+    /// folder (see [`Readings::other_folder_only_as_written`]). A finding from
+    /// there does not claim a `cd` failed or did not run.
+    pub(in crate::unit) units_elsewhere_as_written: HashSet<usize>,
 }
 
 impl Readings {
     /// Whether the units being added read a command with its brace lists
-    /// spelled.
-    ///
-    /// That reading uses the words its brace lists make.
-    pub(in crate::unit) fn is_spelled(&self) -> bool {
-        self.spelled
+    /// spelled out.
+    pub(in crate::unit) fn is_brace_reading(&self) -> bool {
+        self.brace_reading
     }
 
     /// Whether the units being added read a command with its variables' values.
-    pub(in crate::unit) fn is_valued(&self) -> bool {
-        self.valued
+    pub(in crate::unit) fn is_value_reading(&self) -> bool {
+        self.value_reading
     }
 
     /// Turns the reading with brace lists spelled out on or off.
     ///
-    /// It gives back what it was, for [`Self::back_to_spelled`].
-    pub(in crate::unit) fn enter_spelled(&mut self, on: bool) -> bool {
-        std::mem::replace(&mut self.spelled, on)
+    /// It returns the old setting, for [`Self::restore_brace_reading`].
+    pub(in crate::unit) fn set_brace_reading(&mut self, on: bool) -> bool {
+        std::mem::replace(&mut self.brace_reading, on)
     }
 
-    /// Puts back what [`Self::enter_spelled`] gave back.
-    pub(in crate::unit) fn back_to_spelled(&mut self, before: bool) {
-        self.spelled = before;
+    /// Restores the setting [`Self::set_brace_reading`] returned.
+    pub(in crate::unit) fn restore_brace_reading(&mut self, before: bool) {
+        self.brace_reading = before;
     }
 
     /// Turns the reading with the values of variables on.
     ///
-    /// It gives back what it was, for [`Self::back_to_valued`].
-    pub(in crate::unit) fn enter_valued(&mut self) -> bool {
-        std::mem::replace(&mut self.valued, true)
+    /// It returns the old setting, for [`Self::restore_value_reading`].
+    pub(in crate::unit) fn start_value_reading(&mut self) -> bool {
+        std::mem::replace(&mut self.value_reading, true)
     }
 
-    /// Puts back what [`Self::enter_valued`] gave back.
-    pub(in crate::unit) fn back_to_valued(&mut self, before: bool) {
-        self.valued = before;
+    /// Restores the setting [`Self::start_value_reading`] returned.
+    pub(in crate::unit) fn restore_value_reading(&mut self, before: bool) {
+        self.value_reading = before;
     }
 
-    /// Whether only the command as written may put the unit at `at` elsewhere.
-    ///
-    /// That is, the unit may be in another folder only because the command as
-    /// written leads there.
-    pub(in crate::unit) fn in_valued_other(&self, at: usize) -> bool {
-        self.valued_others.contains(&at)
+    /// Whether the unit at `at` is in another folder only by the command as written.
+    pub(in crate::unit) fn is_elsewhere_only_as_written(&self, at: usize) -> bool {
+        self.units_elsewhere_as_written.contains(&at)
     }
 }
 
 /// What the rest of the crate may read and change of the group `readings`.
 impl Split {
-    /// Puts back what [`Split::enter_spelled`] gave back.
-    pub(crate) fn back_to_spelled(&mut self, before: bool) {
-        self.readings.back_to_spelled(before);
+    /// Restores the setting [`Split::set_brace_reading`] returned.
+    pub(crate) fn restore_brace_reading(&mut self, before: bool) {
+        self.readings.restore_brace_reading(before);
     }
 
-    /// Puts back what [`Split::enter_valued`] gave back.
-    pub(crate) fn back_to_valued(&mut self, before: bool) {
-        self.readings.back_to_valued(before);
+    /// Restores the setting [`Split::start_value_reading`] returned.
+    pub(crate) fn restore_value_reading(&mut self, before: bool) {
+        self.readings.restore_value_reading(before);
     }
 
     /// Turns the reading with brace lists spelled out on or off.
     ///
-    /// It gives back the old value.
-    pub(crate) fn enter_spelled(&mut self, on: bool) -> bool {
-        self.readings.enter_spelled(on)
+    /// It returns the old setting.
+    pub(crate) fn set_brace_reading(&mut self, on: bool) -> bool {
+        self.readings.set_brace_reading(on)
     }
 
-    /// Turns the reading with variable values on; give back the old value.
-    pub(crate) fn enter_valued(&mut self) -> bool {
-        self.readings.enter_valued()
+    /// Turns the reading with variable values on, and returns the old setting.
+    pub(crate) fn start_value_reading(&mut self) -> bool {
+        self.readings.start_value_reading()
     }
 
     /// Whether the units being added are a reading with brace lists spelled out.
-    pub(crate) fn in_spelled_reading(&self) -> bool {
-        self.readings.is_spelled()
+    pub(crate) fn in_brace_reading(&self) -> bool {
+        self.readings.is_brace_reading()
     }
 
-    /// Whether the unit at `at` may be elsewhere only because of its reading with values.
-    pub(crate) fn in_valued_other(&self, at: usize) -> bool {
-        self.readings.in_valued_other(at)
+    /// Whether the unit at `at` is in another folder only by the command as written.
+    pub(crate) fn is_elsewhere_only_as_written(&self, at: usize) -> bool {
+        self.readings.is_elsewhere_only_as_written(at)
     }
 
     /// Whether the units being added are a reading with the values of variables.
-    pub(crate) fn in_valued_reading(&self) -> bool {
-        self.readings.is_valued()
+    pub(crate) fn in_value_reading(&self) -> bool {
+        self.readings.is_value_reading()
     }
 }

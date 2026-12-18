@@ -51,7 +51,7 @@ impl Checker<'_> {
                         self.resolver.place_name(
                             Scope {
                                 dir,
-                                hidden: unit.standing.hidden,
+                                dotglob: unit.standing.dotglob,
                             },
                             value,
                             shell,

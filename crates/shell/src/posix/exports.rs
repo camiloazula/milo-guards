@@ -26,10 +26,10 @@ use crate::{Rule, Shell};
 impl PosixWalker<'_> {
     /// Whether `assignment` gives a variable a value that turns the option on.
     ///
-    /// That is `GLOBIGNORE` not empty, or `BASHOPTS` with `dotglob`.
-    pub(super) fn sets_hiding(&self, assignment: Node<'_>) -> bool {
+    /// Such values are `GLOBIGNORE` not empty, and `BASHOPTS` with `dotglob`.
+    pub(super) fn assignment_turns_dotglob_on(&self, assignment: Node<'_>) -> bool {
         assignment.child_by_field_name("name").is_some_and(|name| {
-            dotglob::hides(
+            dotglob::turns_dotglob_on(
                 unit::text(&name, self.source),
                 assignment
                     .child_by_field_name("value")
@@ -91,7 +91,7 @@ impl PosixWalker<'_> {
     fn exported_value(&mut self, name: &str, appends: bool, value: Arg, source: &str) -> bool {
         if unit::read_as_arguments(name) {
             // A value of a variable Ruby reads, written with the folder
-            // the line is in, is judged against every move of the line.
+            // the line is in, is judged against every folder the line moves to.
             self.split.note_ruby_pwd(name, source);
             let sure = self.split.sure_named(name);
             if appends {
@@ -271,12 +271,12 @@ impl PosixWalker<'_> {
     /// exported as `export NAME=VALUE` exports it, with the same rules and
     /// notes.
     ///
-    /// A fish `set` that gives a variable a value is one whether or not it
-    /// says `--export` (`-x`). It keeps the export status of a variable the
-    /// shell inherited, which the guard cannot see. That is what
-    /// `NAME=value; cmd` does in bash. Only `-u` (`--unexport`) and the forms
-    /// that erase, query, name, show or list set nothing. An append or a
-    /// prepend (`-a`, `-p`) is the append of `NAME+=VALUE`.
+    /// A fish `set` that gives a variable a value is one whether or not it says
+    /// `--export` (`-x`). It keeps the export status of a variable the shell
+    /// inherited, which the guard cannot see, as `NAME=value; cmd` does in
+    /// bash. Only `-u` (`--unexport`) and the forms that erase, query, name,
+    /// show or list set nothing. An append or a prepend (`-a`, `-p`) is the
+    /// append of `NAME+=VALUE`.
     ///
     /// A dynamic name may be any variable. A value of more than one word is
     /// dynamic. In csh and tcsh a `set` of one of the four variables they tie
@@ -314,7 +314,7 @@ impl PosixWalker<'_> {
         self.exported_pair(name, &args[at + 1..], op);
     }
 
-    /// Where the name is among the words of fish's `set`, after its options.
+    /// Returns where the name is among the words of fish's `set`, after its options.
     ///
     /// It comes with whether the `set` sets or appends. The answer is `None`
     /// when the `set` exports nothing.
@@ -456,8 +456,8 @@ impl PosixWalker<'_> {
     ///
     /// The argument is `node`, and the assignment is one that turns the option
     /// on.
-    pub(super) fn arg_hides(&self, node: Node<'_>) -> bool {
-        dotglob::assigns_hiding(&self.arg(node))
+    pub(super) fn arg_turns_dotglob_on(&self, node: Node<'_>) -> bool {
+        dotglob::assigns_dotglob(&self.arg(node))
     }
 
     pub(super) fn assignment(&mut self, node: Node<'_>) {
@@ -471,7 +471,7 @@ impl PosixWalker<'_> {
             let value = self.arg(value);
             self.reference_assigned(text, &value);
         }
-        if self.sets_hiding(node) {
+        if self.assignment_turns_dotglob_on(node) {
             self.split.turn_dotglob_on();
         }
         if self.sets_option(node, extended_glob::EXTENDED_GLOB) {
@@ -493,7 +493,7 @@ impl PosixWalker<'_> {
     /// Keeps the value `assignment` gives its variable, for the ranges of
     /// findings.
     ///
-    /// The ranges are those of the line's findings (see [`crate::located`]).
+    /// The ranges are where the line's findings are (see [`crate::located`]).
     pub(super) fn value_spot(&mut self, assignment: Node<'_>) {
         if self.split.is_locating() {
             if let Some(value) = assignment.child_by_field_name("value") {
@@ -538,7 +538,7 @@ impl PosixWalker<'_> {
         // value it is given is one more it may hold.
         let locked = self.split.is_variable_locked(name);
         // A value of a variable Ruby reads, written with the folder the line
-        // is in, is judged against every move of the line, once it is read.
+        // is in, is judged against every folder the line moves to, once it is read.
         if terraform {
             let written = unit::text(&assignment, self.source);
             self.split.note_ruby_pwd(name, written);
@@ -600,7 +600,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// What an append adds in the shell the line is read in.
+    /// Returns what an append adds in the shell the line is read in.
     ///
     /// It adds a word of a list in fish, and text elsewhere.
     fn appended(&self) -> Appended {
@@ -636,7 +636,7 @@ impl PosixWalker<'_> {
     /// Notes a value given `ZIPOPT` or `ZIP`.
     ///
     /// With `appends`, it is added to the value the line gave it with `+=`.
-    /// The `certainty` says whether the value surely takes the place of the
+    /// The `certainty` tells whether the value surely takes the place of the
     /// one before.
     fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, certainty: Certainty) {
         if appends {

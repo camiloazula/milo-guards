@@ -28,7 +28,7 @@ fn every_case_holds() {
     common::cases::check("posix_wildcards");
 }
 
-/// A write into a long pattern of folders is judged by its last part.
+/// Checks that a write into a long pattern of folders is judged by its end.
 ///
 /// A plain name stays the agent's own. A file a tool runs on its own is planted
 /// wherever the pattern lands.

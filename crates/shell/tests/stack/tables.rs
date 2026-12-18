@@ -3,9 +3,11 @@
 use milo_guards_shell::Shell;
 
 /// The nesting constructs of each shell, as `(shell, name, open, middle,
-/// close)`: a line is `open` repeated, the `middle`, and `close` repeated as
-/// many times. Each of the grammars' ways to nest, and the openers that never
-/// close, are here.
+/// close)`.
+///
+/// A line is `open` repeated, the `middle`, and `close` repeated as many times.
+/// Each of the grammars' ways to nest is here, with the openers that never
+/// close.
 pub(crate) const NESTERS: &[(Shell, &str, &str, &str, &str)] = &[
     (Shell::Posix, "subshell", "( ", "echo x", " )"),
     (Shell::Posix, "cmdsub", "echo $(", "echo x", ")"),
@@ -337,10 +339,12 @@ pub(crate) const NESTERS: &[(Shell, &str, &str, &str, &str)] = &[
     (Shell::Cmd, "cmd-close", ")", "", ""),
 ];
 
-/// The most levels of each construct of [`NESTERS`] that reads, as `(name, edge)`,
-/// in the order of `NESTERS`: one more level is too deep. The flat constructs of
-/// [`FLAT`] have none. Found once by halving; pinned so that the test makes two
-/// readings of each, not nine.
+/// The most levels of each construct of [`NESTERS`] that reads, as `(name,
+/// edge)`.
+///
+/// They are in the order of `NESTERS`, and one more level is too deep. The flat
+/// constructs of [`FLAT`] have none. They were found once by halving. They are
+/// pinned so that the test makes two readings of each, not nine.
 pub(crate) const EDGES: &[(&str, usize)] = &[
     ("subshell", 397),
     ("cmdsub", 198),
@@ -470,8 +474,9 @@ pub(crate) const EDGES: &[(&str, usize)] = &[
     ("cmd-open-paren", 400),
 ];
 
-/// The most levels each shell of a line of [`shared_budget`] may have for the
-/// whole to read.
+/// The most levels each shell of a line of [`shared_budget`] may have.
+///
+/// With more, the whole line does not read.
 ///
 /// Each row is `(name, scripts, levels)`, pinned as [`EDGES`] are. One more
 /// level is too deep, or past the length limit.
@@ -534,8 +539,9 @@ pub(crate) const BUDGETS: &[(&str, usize, usize)] = &[
     ("python3 heredoc cmdsubs", 8, 0),
 ];
 
-/// The constructs of [`NESTERS`] that read at every count tried, flat ones
-/// that have no edge to hold, sorted.
+/// The constructs of [`NESTERS`] that read at every count tried, sorted.
+///
+/// They are flat ones that have no edge to hold.
 pub(crate) const FLAT: &[&str] = &[
     "ansi",
     "arith-comma",

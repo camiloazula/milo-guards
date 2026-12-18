@@ -60,7 +60,7 @@ const ARIA2C_READ: [&str; 6] = [
     "rpc-certificate",
 ];
 
-/// The options of aria2c the guard reads, in the order they are looked up.
+/// Returns the options of aria2c the guard reads, in the order they are looked up.
 ///
 /// The order matters when a name is the start of more than one. An option
 /// that runs a program comes before the files it takes options from. Those
@@ -76,7 +76,7 @@ fn aria2c_names() -> Vec<&'static str> {
     .concat()
 }
 
-/// The options of aria2c, each shortened long name read as the whole name.
+/// Returns the options of aria2c, each shortened long name read as the whole name.
 ///
 /// This holds for each long option written as the start of the name of one
 /// the guard reads, as `getopt_long` reads it. The guard has not the table
@@ -124,7 +124,7 @@ pub(super) fn aria2c_expanded(args: &[Arg]) -> Vec<Arg> {
     out
 }
 
-/// The option of `names` that `name` is the whole or the start of.
+/// Returns the option of `names` that `name` is the whole or the start of.
 ///
 /// `name` is a long option written without its `--` and its value. It matches
 /// exactly, or as the first of those it starts.
@@ -141,7 +141,7 @@ fn aria2c_full<'a>(name: &str, names: &[&'a str]) -> Option<&'a str> {
         })
 }
 
-/// The programs `aria2c` runs when a download starts, stops, pauses or ends.
+/// Returns the programs `aria2c` runs when a download starts, stops, pauses or ends.
 ///
 /// Ending is failing or completing (`--on-download-complete` and the others).
 /// They are read by the value of each of those options. The downloader runs the
@@ -154,7 +154,7 @@ pub(crate) fn aria2c_hooks(args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The files `aria2c` takes options from that the line does not show.
+/// Returns the files `aria2c` takes options from that the line does not show.
 ///
 /// They are its `--conf-path` and `-i` (`--input-file`). `-` is the input.
 pub(crate) fn aria2c_option_files(args: &[Arg]) -> Vec<Arg> {
@@ -162,7 +162,7 @@ pub(crate) fn aria2c_option_files(args: &[Arg]) -> Vec<Arg> {
     option_values(&args, "i", &ARIA2C_OPTION_FILES, ARIA2C_VALUED)
 }
 
-/// The files `aria2c` reads.
+/// Returns the files `aria2c` reads.
 ///
 /// They are those it takes options from, the cookies, the `netrc`, and the keys
 /// and certificates it presents. `-` is the input.
@@ -182,7 +182,7 @@ pub(crate) fn aria2c_no_conf(args: &[Arg]) -> bool {
     })
 }
 
-/// The files `aria2c` writes besides the download.
+/// Returns the files `aria2c` writes besides the download.
 ///
 /// - its log (`-l`);
 /// - the cookies (`--save-cookies`) and the session (`--save-session`) it
@@ -198,7 +198,7 @@ pub(crate) fn aria2c_logged_to(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// Where aria2c saves the download: the folder, the name, the torrent names.
+/// Returns where aria2c saves the download: the folder, the name, the torrent names.
 ///
 /// The torrent names are by place in the torrent (`INDEX=PATH`). Each of
 /// `--dir`, `--out` and `--index-out` counts by the last value it is given,

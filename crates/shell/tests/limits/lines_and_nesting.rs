@@ -1,4 +1,6 @@
-//! The longest line, the deepest nesting, the levels of scripts, lists, shells, here documents and brackets.
+//! The longest line, the deepest nesting, and the most levels of each kind.
+//!
+//! The kinds are scripts, lists, shells, here documents and brackets.
 
 use crate::common::{posix, windows};
 use crate::noise::SHELLS;
@@ -199,7 +201,7 @@ fn the_longest_chain_of_lists_that_reads_is_the_limit() {
     }
 }
 
-/// `text` as the script of `sh -c "…"`, with its backslashes and double
+/// Returns `text` as the script of `sh -c "…"`, its backslashes and double
 /// quotes escaped.
 pub(crate) fn shell_around(text: &str) -> String {
     format!(
@@ -208,8 +210,9 @@ pub(crate) fn shell_around(text: &str) -> String {
     )
 }
 
-/// Whether `line`, which hides `rm -rf /` at its centre, is read as far as
-/// the delete: it is when the line is risky as a delete and not unreadable.
+/// Whether `line`, which hides `rm -rf /` at its centre, is read to the delete.
+///
+/// The line must be risky as a delete and not unreadable.
 pub(crate) fn reads_the_delete(line: &str) -> bool {
     let assessment = judge(line, Shell::Posix, &posix());
     let rules: Vec<Rule> = assessment
@@ -294,8 +297,9 @@ fn the_most_here_documents_started_on_a_line_that_read_is_the_limit() {
     }
 }
 
-/// The text `text` written so the grammar of `shell` reads it as plain text,
-/// while the counts still count it.
+/// Returns `text` written so that `shell`'s grammar reads it as plain text.
+///
+/// The counts still count it.
 ///
 /// In a POSIX shell and PowerShell, it is in a double-quoted string. In cmd,
 /// whose counts do not read a string, each byte is escaped by `^`.

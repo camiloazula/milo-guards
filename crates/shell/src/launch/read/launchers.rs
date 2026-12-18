@@ -34,7 +34,7 @@ struct LauncherTable {
 }
 
 impl LauncherTable {
-    /// How many words the option `text` takes, itself among them.
+    /// Returns how many words the option `text` takes, itself among them.
     ///
     /// It is `None` for one the table does not name.
     fn read(&self, text: &str) -> Option<usize> {
@@ -68,7 +68,7 @@ impl LauncherTable {
         Some(1)
     }
 
-    /// What a launcher runs, given the program after these options.
+    /// Returns what a launcher runs, given the program after these options.
     ///
     /// The options start at the word at `from`. It is the program, or a command
     /// that is not read past an option the table does not name.
@@ -80,8 +80,8 @@ impl LauncherTable {
     }
 }
 
-/// task-spooler's `tsp [OPTIONS] COMMAND…`: it queues the command and runs it
-/// later.
+/// Reads task-spooler's `tsp [OPTIONS] COMMAND…`, which queues the command and
+/// runs it later.
 ///
 /// The options `-L`, `-D`, `-W` and `-N` take a value. An option that acts on
 /// the queue (`-l`, `-t`, `-k`, …) runs no command.
@@ -94,7 +94,7 @@ pub(super) fn tsp(args: &[Arg]) -> Launch {
     queued(args, ACTS, &TABLE)
 }
 
-/// What a queue of commands runs.
+/// Returns what a queue of commands runs.
 ///
 /// It runs the command after its options (`table`). It runs none when one of
 /// them acts on the queue (a letter of `acts`).
@@ -205,7 +205,7 @@ const RUNUSER: LauncherTable = LauncherTable {
     ],
 };
 
-/// util-linux's `runuser`.
+/// Reads util-linux's `runuser`.
 ///
 /// `-c CMD` runs a shell line as the user. It may be written `--command`, and
 /// stands wherever getopt finds it. With `-u USER`, the command after the
@@ -282,7 +282,7 @@ pub(super) fn sg(args: &[Arg]) -> Launch {
     }
 }
 
-/// util-linux's `setpriv [OPTIONS] PROGRAM…`, which runs the program.
+/// Reads util-linux's `setpriv [OPTIONS] PROGRAM…`, which runs the program.
 ///
 /// It runs it with the user, groups and privileges its options give.
 pub(super) fn setpriv(args: &[Arg]) -> Launch {
@@ -382,7 +382,7 @@ pub(super) fn numactl(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// libcgroup's `cgexec [-g CONTROLLERS:PATH] [--sticky] PROGRAM…`.
+/// Reads libcgroup's `cgexec [-g CONTROLLERS:PATH] [--sticky] PROGRAM…`.
 pub(super) fn cgexec(args: &[Arg]) -> Launch {
     LauncherTable {
         values: &["-g"],
@@ -435,8 +435,8 @@ pub(super) fn as_user(args: &[Arg]) -> Launch {
     }
 }
 
-/// runit's `chpst [OPTIONS] PROGRAM…`, whose options read as `getopt` reads
-/// them.
+/// Reads runit's `chpst [OPTIONS] PROGRAM…`, whose options read as `getopt`
+/// reads them.
 ///
 /// With `-C DIR` it starts the program in `DIR`. With `-/ ROOT` it starts it in
 /// a file system rooted at `ROOT`, so a path it names may be any folder.
@@ -460,8 +460,8 @@ pub(super) fn chpst(args: &[Arg]) -> Launch {
     }
 }
 
-/// daemontools' and runit's programs that run the program after a word of their
-/// own:
+/// Reads daemontools' and runit's programs that run the program after a word
+/// of their own:
 ///
 /// - `setuidgid USER`
 /// - `envuidgid USER`
@@ -636,7 +636,7 @@ pub(super) const TERMINALS: [&str; 25] = [
     "aterm",
 ];
 
-/// What a terminal emulator runs.
+/// Returns what a terminal emulator runs.
 ///
 /// - The words after `-x`, `--execute` or `--` run as a program and its
 ///   arguments.

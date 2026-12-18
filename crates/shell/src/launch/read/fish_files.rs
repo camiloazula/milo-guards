@@ -14,7 +14,7 @@
 //! then decide what it is: a startup file, a path in the workspace, or
 //! somewhere else. The folder is `~/.config/fish`, because the guard reads no
 //! environment. A line that moves it with `XDG_CONFIG_HOME` is judged as if it
-//! had not. That is as risky as where it writes, or riskier.
+//! had not. The real write is as risky as that, or riskier.
 //!
 //! These files are fish's. Code known to be another shell's is not read for
 //! them: `zsh -c`, `bash -c`, csh and tcsh ([`LineShell::Other`]). Where the shell
@@ -86,7 +86,7 @@ impl Read<'_> {
     }
 }
 
-/// The long option of `spec` that `name` names.
+/// Returns the long option of `spec` that `name` names.
 ///
 /// It names it exactly, or by being the start of only that one option, as
 /// `getopt_long` reads it.
@@ -101,7 +101,7 @@ fn long_of(spec: &[FishOption], name: &str) -> Option<FishOption> {
     starts.next().is_none().then_some(*first)
 }
 
-/// Reads `args` by `spec`, with options where `places` says.
+/// Reads `args` by `spec`, with options where `places` sets.
 ///
 /// An option `spec` does not hold is skipped, and a dynamic word is an operand.
 fn read<'a>(args: &'a [Arg], spec: &[FishOption], places: OptionPlaces) -> Read<'a> {
@@ -233,7 +233,7 @@ const FUNCSAVE: [FishOption; 3] = [
     ('h', "help", Takes::Nothing),
 ];
 
-/// The files that `key`, run with `args`, writes beyond its output.
+/// Returns the files that `key`, run with `args`, writes beyond its output.
 ///
 /// They come from fish's own options when `key` is fish, in any shell but
 /// cmd. They also come from the builtins and functions above, which only a
@@ -263,7 +263,9 @@ pub(in crate::launch) fn written(
     }
 }
 
-/// A universal variable is set or erased: `set -U NAME …`, `set -Ue NAME`.
+/// Returns the file fish writes when a universal variable is set or erased.
+///
+/// The commands are `set -U NAME …` and `set -Ue NAME`.
 ///
 /// With no name `set -U` lists them, and `-q`, `-S`, `-n` and `-h` read.
 fn set(args: &[Arg]) -> Vec<Arg> {
@@ -280,7 +282,7 @@ fn set(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The variables an `abbr` line saves.
+/// Returns the variables an `abbr` line saves.
 ///
 /// An abbreviation is added, erased or renamed. Before fish 3.6 each is a
 /// universal variable, and the guard cannot tell the version. The flag `-g`
@@ -380,7 +382,7 @@ fn funced(args: &[Arg]) -> Vec<Arg> {
     })
 }
 
-/// The functions `names` finds in `read`, when it saves.
+/// Returns the functions `names` finds in `read`, when it saves.
 fn saved(read: &Read<'_>, names: impl Fn(&Read<'_>) -> Vec<Option<String>>) -> Vec<Arg> {
     if !read.has("save") || read.has("help") {
         return Vec::new();
@@ -405,7 +407,7 @@ fn funcsave(args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The names of functions in `operands`, each `None` when it is dynamic.
+/// Returns the names of functions in `operands`, each `None` when it is dynamic.
 fn names(operands: &[&Arg]) -> Vec<Option<String>> {
     operands
         .iter()
@@ -413,7 +415,7 @@ fn names(operands: &[&Arg]) -> Vec<Option<String>> {
         .collect()
 }
 
-/// The name `alias` defines: `NAME=BODY` or `NAME BODY`.
+/// Returns the name `alias` defines: `NAME=BODY` or `NAME BODY`.
 ///
 /// An alias with no body, or with more words than that, defines none in fish.
 fn alias_names(operands: &[&Arg]) -> Vec<Option<String>> {
@@ -431,7 +433,7 @@ fn alias_names(operands: &[&Arg]) -> Vec<Option<String>> {
     }
 }
 
-/// The file `funcsave` writes a function to.
+/// Returns the file `funcsave` writes a function to.
 ///
 /// It is `NAME.fish` in `folder`, or in fish's `functions`. A dynamic name is
 /// any file of the folder. With a dynamic folder, the file is dynamic.

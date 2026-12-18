@@ -25,7 +25,7 @@ pub(crate) fn rvm_shell(args: &[Arg]) -> Launch {
     }
 }
 
-/// The file `gem install -g` (`--file`) and `gem build` evaluate.
+/// Returns the file `gem install -g` (`--file`) and `gem build` evaluate.
 ///
 /// It is a list of gems that is Ruby, or a gemspec.
 pub(super) fn gem_file(args: &[Arg]) -> Option<Arg> {
@@ -61,7 +61,7 @@ pub(super) fn gem_file(args: &[Arg]) -> Option<Arg> {
     }
 }
 
-/// The files `gem`'s global `--config-file` names (`--config-file=FILE` too).
+/// Returns the files `gem`'s global `--config-file` names (`--config-file=FILE` too).
 ///
 /// They are code the guard does not read, where they are not the workspace's
 /// own.
@@ -104,7 +104,7 @@ pub(super) fn gem_command_file(args: &[Arg]) -> Option<Arg> {
     }
 }
 
-/// The word after an option that may have a value, when it is no option.
+/// Returns the word after an option that may take a value, unless an option.
 ///
 /// An example is `-g FILE`.
 fn placed(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<Arg> {
@@ -116,7 +116,7 @@ fn placed(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<A
     }
 }
 
-/// The file of gems `gem install` or `gem update` reads with `-g`.
+/// Returns the file of gems `gem install` or `gem update` reads with `-g`.
 ///
 /// It is found in the words after the command in `iter`.
 fn file_to_install(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Option<Arg> {
@@ -167,7 +167,7 @@ fn file_to_install(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) ->
     flagged.then(|| file.unwrap_or_else(|| Arg::Known("Gemfile".to_string())))
 }
 
-/// The gemspec `gem build` evaluates, from the words after the command in
+/// Returns the gemspec `gem build` evaluates, from the words after the command in
 /// `iter`.
 fn gemspec_to_build(iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>) -> Arg {
     let mut dir = None;
@@ -298,7 +298,7 @@ pub(super) const BUNDLE_COMMANDS: [&str; 31] = [
     "version", "viz",
 ];
 
-/// The command of `names` that `word` is.
+/// Returns the command of `names` that `word` is.
 ///
 /// It is written in full, or as a start of the name that only one command has.
 /// `RubyGems` and Thor accept `inst` for `install`. It is `None` for a word
@@ -327,10 +327,10 @@ pub(crate) fn bundle_opens(key: &str, args: &[Arg]) -> bool {
         == Some("open")
 }
 
-/// The `.gem` files `gem install` is given, by their paths.
+/// Returns the `.gem` files `gem install` is given, by their paths.
 ///
 /// The package is unpacked and its extensions built (`extconf.rb`) from where
-/// it is. That is code the guard does not read.
+/// it is. The guard does not read that code.
 pub(crate) fn gem_local_files(args: &[Arg]) -> Vec<Arg> {
     let (rest, word) = bundle_word(args, GEM_EXEC_VALUES);
     let Some(at) = word.and_then(|word| rest.iter().position(|arg| std::ptr::eq(arg, word))) else {
@@ -361,7 +361,7 @@ pub(crate) fn gem_local_files(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The definition file that `rbenv install DEFINITION` is given by its path.
+/// Returns the definition file that `rbenv install DEFINITION` is given by its path.
 ///
 /// `ruby-build` reads it the same way. It is a shell script that builds the
 /// Ruby, run from where it is.
@@ -414,7 +414,7 @@ pub(super) fn bundle_console(args: &[Arg]) -> bool {
         == Some("console")
 }
 
-/// The command of `gem` a word stands for.
+/// Returns the command of `gem` a word stands for.
 pub(super) fn gem_command(word: &str) -> Option<&'static str> {
     match word {
         "i" => Some("install"),
@@ -424,7 +424,7 @@ pub(super) fn gem_command(word: &str) -> Option<&'static str> {
     }
 }
 
-/// The command of `bundle` a word stands for, with its aliases.
+/// Returns the command of `bundle` a word stands for, with its aliases.
 pub(super) fn bundle_command(word: &str) -> Option<&'static str> {
     match word {
         "c" => Some("check"),
@@ -435,7 +435,7 @@ pub(super) fn bundle_command(word: &str) -> Option<&'static str> {
     }
 }
 
-/// Says whether the Ruby that `key` starts first requires `bundler`.
+/// Tells whether the Ruby that `key` starts first requires `bundler`.
 ///
 /// Requiring `bundler/setup` evaluates the `Gemfile`. A Ruby requires it
 /// with `-r`, or through the `RUBYOPT` the line gives. The name may be in any
@@ -516,7 +516,7 @@ pub(crate) struct CasedValue {
 
 /// Returns every value of the variable `name` the line gives, each once.
 ///
-/// Each says whether it is given in another case than `name` (see
+/// Each tells whether it is given in another case than `name` (see
 /// [`CasedValue`]). Each is judged, for the line may have set it where it need
 /// not run (`… || export NAME=…`, in a group, in a function). The list holds
 /// few (see [`MOST_RUBY_VALUES`](crate::unit)).
@@ -547,9 +547,9 @@ pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<CasedValue> {
     found
 }
 
-/// The values `rake NAME=VALUE` gives the variable `name`, as [`variable_values`] does.
+/// Returns the values `rake NAME=VALUE` gives the variable `name`, as [`variable_values`] does.
 ///
-/// `rails` hands what is not its own to rake. Each value says whether `NAME`
+/// `rails` hands what is not its own to rake. Each value tells whether `NAME`
 /// is written in another case than `name`. rake sets them in its own
 /// environment, which the Ruby it runs reads.
 pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<CasedValue> {
@@ -567,7 +567,7 @@ pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<CasedValue>
         .collect()
 }
 
-/// The arguments of `bundle` past the version, and its subcommand.
+/// Returns the arguments of `bundle` past the version, and its subcommand.
 ///
 /// `RubyGems` lets a gem's program be started at a version (`bundle _2.4.0_
 /// exec`). The subcommand is the first word past its options.
@@ -582,7 +582,7 @@ pub(super) fn bundle_word<'a>(args: &'a [Arg], values: &[&str]) -> (&'a [Arg], O
     (rest, word)
 }
 
-/// Why `bundle` or `asdf` with these arguments does what the line does not show.
+/// Returns why `bundle` or `asdf` with these arguments does what the line does not show.
 ///
 /// `None` when it does not. The commands `bundle plugin install` and `asdf
 /// plugin add` download a plugin and run it. The command `bundle config` writes
@@ -602,7 +602,7 @@ pub(crate) fn bundle_note(key: &str, unit: &Unit) -> Option<&'static str> {
     bundler_note(key, unit)
 }
 
-/// The note of [`bundle_note`], for `asdf`.
+/// Returns the note of [`bundle_note`], for `asdf`.
 fn asdf_note(unit: &Unit) -> Option<&'static str> {
     let (rest, word) = bundle_word(&unit.args, &[]);
     let word = word?;
@@ -631,7 +631,7 @@ fn asdf_note(unit: &Unit) -> Option<&'static str> {
     }
 }
 
-/// The note of [`bundle_note`], for `gem`.
+/// Returns the note of [`bundle_note`], for `gem`.
 fn gem_note(unit: &Unit) -> Option<&'static str> {
     let (_, word) = bundle_word(&unit.args, GEM_EXEC_VALUES);
     // The command is the first word that is one (`gem -C DIR install x`
@@ -689,7 +689,7 @@ fn bundler_note(key: &str, unit: &Unit) -> Option<&'static str> {
     }
 }
 
-/// The folder that holds a `Gemfile`, by its path.
+/// Returns the folder that holds a `Gemfile`, by its path.
 ///
 /// The path is written with `/`, or with `\` where it has no `/`
 /// (`C:\Users\me\x\Gemfile`, `..\x\Gemfile`).

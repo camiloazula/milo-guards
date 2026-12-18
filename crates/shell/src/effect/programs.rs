@@ -5,27 +5,27 @@
 use super::operands::inert;
 use crate::arg::dashed;
 
-use super::{gnu, guarded, OptionKind, TOOLS, WRITERS};
+use super::{gnu, guarded, RawEffect, TOOLS, WRITERS};
 use crate::launch::FIND_VALUED;
 use crate::unit::{has_flag, Arg, Unit};
 
-/// The table for a POSIX shell.
+/// Returns the table for a POSIX shell.
 #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
+pub(super) fn posix(key: &str, unit: &Unit) -> RawEffect {
     let args = unit.args.as_slice();
     match key {
         // No flag of these writes or runs anything.
         "ls" | "cat" | "head" | "tail" | "wc" | "stat" | "pwd" | "echo" | "grep" | "egrep"
         | "fgrep" | "diff" | "du" | "df" | "which" | "realpath" | "basename" | "dirname"
-        | "true" | "false" | "test" | "[" => OptionKind::Reads,
+        | "true" | "false" | "test" | "[" => RawEffect::Reads,
         // A `pushd` that moves is read by `moves_to`; one that does not
         // (`-n`) only changes the stack of folders.
-        "pushd" => OptionKind::Reads,
+        "pushd" => RawEffect::Reads,
         // `printf -v NAME` sets a variable.
         "printf" => match args.first().map(Arg::known) {
-            Some(Some(first)) if first.starts_with("-v") => OptionKind::Unknown,
-            Some(None) => OptionKind::Unknown,
-            _ => OptionKind::Reads,
+            Some(Some(first)) if first.starts_with("-v") => RawEffect::Unknown,
+            Some(None) => RawEffect::Unknown,
+            _ => RawEffect::Reads,
         },
         // GNU `sort`, `file` and `less` take any unambiguous prefix of a long
         // option. So only the long options named here read (see
@@ -93,7 +93,7 @@ pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
                 ],
                 &["log-file"],
             ) {
-                OptionKind::Reads if command => OptionKind::Unknown,
+                RawEffect::Reads if command => RawEffect::Unknown,
                 other => other,
             }
         }
@@ -119,7 +119,7 @@ pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
                 !name.is_empty() && ("exec".starts_with(name) || "exec-batch".starts_with(name))
             });
             if abbreviated {
-                OptionKind::Unknown
+                RawEffect::Unknown
             } else {
                 guarded(
                     args,
@@ -130,8 +130,8 @@ pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
         }
         "find" => find(args),
         "git" => git(args),
-        key if WRITERS.contains(&key) || TOOLS.contains(&key) => OptionKind::Changes,
-        _ => OptionKind::Unknown,
+        key if WRITERS.contains(&key) || TOOLS.contains(&key) => RawEffect::Changes,
+        _ => RawEffect::Unknown,
     }
 }
 
@@ -140,18 +140,18 @@ pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
 /// What `-exec` and `-ok` run are units of their own. A dynamic argument could
 /// be `-delete`. It is not when it is the quoted value of a test that takes one
 /// (`-name "$p"`).
-pub(super) fn find(args: &[Arg]) -> OptionKind {
+pub(super) fn find(args: &[Arg]) -> RawEffect {
     const WRITES: [&str; 5] = ["-delete", "-fprint", "-fprint0", "-fprintf", "-fls"];
     if args
         .iter()
         .filter_map(Arg::known)
         .any(|text| WRITES.contains(&text))
     {
-        return OptionKind::Changes;
+        return RawEffect::Changes;
     }
     // The start points are read from a file, which the guard never sees.
     if args.iter().any(|arg| arg.known() == Some("-files0-from")) {
-        return OptionKind::Unknown;
+        return RawEffect::Unknown;
     }
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -161,14 +161,14 @@ pub(super) fn find(args: &[Arg]) -> OptionKind {
                     .next()
                     .is_some_and(|value| dashed(value) || !inert(value))
                 {
-                    return OptionKind::Unknown;
+                    return RawEffect::Unknown;
                 }
             }
             Some(_) => {}
-            None => return OptionKind::Unknown,
+            None => return RawEffect::Unknown,
         }
     }
-    OptionKind::Reads
+    RawEffect::Reads
 }
 
 /// The subcommands of git that change the repository or the work tree.
@@ -197,7 +197,7 @@ pub(super) const GIT_WRITERS: [&str; 22] = [
     "gc",
 ];
 
-/// The subcommand of a `git` command.
+/// Returns the subcommand of a `git` command.
 ///
 /// It comes after the options that only choose where to look and how to page.
 pub(crate) fn git_subcommand(args: &[Arg]) -> Option<&str> {
@@ -219,16 +219,16 @@ pub(crate) fn git_subcommand(args: &[Arg]) -> Option<&str> {
 ///
 /// The option `-c`, and every other option before the subcommand, can make
 /// git run a command. So they are not read.
-pub(super) fn git(args: &[Arg]) -> OptionKind {
+pub(super) fn git(args: &[Arg]) -> RawEffect {
     let mut at = 0;
     let subcommand = loop {
         let Some(text) = args.get(at).and_then(Arg::known) else {
-            return OptionKind::Unknown;
+            return RawEffect::Unknown;
         };
         match text {
             "-C" => at += 2,
             "--no-pager" | "-P" | "--no-optional-locks" => at += 1,
-            other if other.starts_with('-') => return OptionKind::Unknown,
+            other if other.starts_with('-') => return RawEffect::Unknown,
             other => break other,
         }
     };
@@ -238,13 +238,13 @@ pub(super) fn git(args: &[Arg]) -> OptionKind {
         // `--output` writes a file (see [`git`]).
         "status" | "log" | "diff" | "show" | "blame" | "rev-parse" | "ls-files" => {
             super::git::read_only_args(subcommand, rest)
-                .map_or(OptionKind::Unknown, |reading| reading.effect)
+                .map_or(RawEffect::Unknown, |reading| reading.effect)
         }
         "branch" => listing(rest, &BRANCH),
         "tag" => listing(rest, &TAG),
         "remote" => match rest {
-            [] => OptionKind::Reads,
-            [only] if matches!(only.known(), Some("-v" | "--verbose")) => OptionKind::Reads,
+            [] => RawEffect::Reads,
+            [only] if matches!(only.known(), Some("-v" | "--verbose")) => RawEffect::Reads,
             [first, ..]
                 if matches!(
                     first.known(),
@@ -261,12 +261,12 @@ pub(super) fn git(args: &[Arg]) -> OptionKind {
                     )
                 ) =>
             {
-                OptionKind::Changes
+                RawEffect::Changes
             }
-            _ => OptionKind::Unknown,
+            _ => RawEffect::Unknown,
         },
-        other if GIT_WRITERS.contains(&other) => OptionKind::Changes,
-        _ => OptionKind::Unknown,
+        other if GIT_WRITERS.contains(&other) => RawEffect::Changes,
+        _ => RawEffect::Unknown,
     }
 }
 
@@ -363,10 +363,10 @@ pub(super) const TAG: GitListing = GitListing {
 ///
 /// They only read when they only list.
 ///
-/// That is when every flag is one that lists and there is no operand to create
-/// (`git branch topic` makes one). Patterns after `--list` are not operands to
-/// create.
-pub(super) fn listing(args: &[Arg], spec: &GitListing) -> OptionKind {
+/// They list when every flag is one that lists and there is no operand to
+/// create (`git branch topic` makes one). Patterns after `--list` are not
+/// operands to create.
+pub(super) fn listing(args: &[Arg], spec: &GitListing) -> RawEffect {
     let (mut changes, mut unknown, mut operand, mut list) = (false, false, false, false);
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -409,23 +409,23 @@ pub(super) fn listing(args: &[Arg], spec: &GitListing) -> OptionKind {
         }
     }
     if changes || (operand && !list && !unknown) {
-        OptionKind::Changes
+        RawEffect::Changes
     } else if unknown {
-        OptionKind::Unknown
+        RawEffect::Unknown
     } else {
-        OptionKind::Reads
+        RawEffect::Reads
     }
 }
 
-/// The table for PowerShell, by the cmdlet's name.
+/// Returns the table for PowerShell, by the cmdlet's name.
 ///
 /// An alias the guard knows is already its cmdlet.
-pub(super) fn powershell(key: &str, unit: &Unit) -> OptionKind {
+pub(super) fn powershell(key: &str, unit: &Unit) -> RawEffect {
     match key {
         "get-childitem" | "get-content" | "select-string" | "get-item" | "get-location"
         | "test-path" | "resolve-path" | "write-output" | "write-host" | "where-object"
         | "select-object" | "sort-object" | "measure-object" | "cat" | "gc" | "type" | "sls"
-        | "echo" | "pwd" => OptionKind::Reads,
+        | "echo" | "pwd" => RawEffect::Reads,
         "remove-item"
         | "copy-item"
         | "move-item"
@@ -443,22 +443,22 @@ pub(super) fn powershell(key: &str, unit: &Unit) -> OptionKind {
         | "stop-process"
         | "mkdir"
         | "md"
-        | "ren" => OptionKind::Changes,
+        | "ren" => RawEffect::Changes,
         "git" => git(&unit.args),
-        key if TOOLS.contains(&key) => OptionKind::Changes,
-        _ => OptionKind::Unknown,
+        key if TOOLS.contains(&key) => RawEffect::Changes,
+        _ => RawEffect::Unknown,
     }
 }
 
-/// The table for cmd.
-pub(super) fn cmd(key: &str, unit: &Unit) -> OptionKind {
+/// Returns the table for cmd.
+pub(super) fn cmd(key: &str, unit: &Unit) -> RawEffect {
     match key {
-        "dir" | "type" | "findstr" | "echo" | "cd" | "chdir" => OptionKind::Reads,
+        "dir" | "type" | "findstr" | "echo" | "cd" | "chdir" => RawEffect::Reads,
         "del" | "erase" | "rd" | "rmdir" | "md" | "mkdir" | "copy" | "xcopy" | "move" | "ren"
         | "rename" | "robocopy" | "attrib" | "icacls" | "takeown" | "format" | "diskpart"
-        | "reg" | "taskkill" | "tskill" | "shutdown" => OptionKind::Changes,
+        | "reg" | "taskkill" | "tskill" | "shutdown" => RawEffect::Changes,
         "git" => git(&unit.args),
-        key if TOOLS.contains(&key) => OptionKind::Changes,
-        _ => OptionKind::Unknown,
+        key if TOOLS.contains(&key) => RawEffect::Changes,
+        _ => RawEffect::Unknown,
     }
 }

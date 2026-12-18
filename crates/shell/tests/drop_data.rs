@@ -2,8 +2,8 @@
 //! something is `drop_data`.
 //!
 //! Reading, inserting, creating, and a statement that picks its rows are safe.
-//! A statement only known when it runs is `unknown`. One the line does not
-//! show, such as a file or a stage the guard does not read, is `drop_data`.
+//! A dynamic statement is `unknown`. One the line does not show, such as a file
+//! or a stage the guard does not read, is `drop_data`.
 //!
 //! How the text a client gets is read is in `drop_data_input.rs`. That text may
 //! be fed by `printf`, `echo`, `cat` or a here-document. How PowerShell hands

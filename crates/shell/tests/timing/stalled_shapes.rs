@@ -8,7 +8,8 @@ use crate::Time::{Grows, Stops};
 use crate::{serial, took, Grown, Time};
 use milo_guards_shell::Shell;
 
-/// Each shape that can stall a grammar or a rule, with how its time must grow.
+/// Returns each shape that can stall a grammar or a rule, with its time's
+/// growth.
 #[allow(
     clippy::too_many_lines,
     reason = "a table of line shapes, one row each"

@@ -1,7 +1,7 @@
 //! What `tar` is asked to do.
 //!
-//! That is its mode, the folders it unpacks into, the files it packs and the
-//! commands it runs.
+//! This covers its mode, the folders it unpacks into, the files it packs and
+//! the commands it runs.
 
 use super::zip::readable;
 use super::{long_option, Removed};
@@ -40,19 +40,19 @@ pub(crate) struct Tar {
     /// The archives it writes: the files `-f` (`--file`) names, when the mode
     /// writes an archive.
     ///
-    /// That is a mode that makes, adds to or rewrites one (`-c`, `-r`, `-u`,
-    /// `-A`, `--delete`). It is also a dynamic mode, when no mode letter rules
-    /// that out.
+    /// Such a mode makes, adds to or rewrites one (`-c`, `-r`, `-u`, `-A`,
+    /// `--delete`). It is also a dynamic mode, when no mode letter rules that
+    /// out.
     pub(crate) written: Vec<Arg>,
     /// Whether it writes them only with a dynamic mode.
     pub(crate) may_write: bool,
 }
 
 impl Tar {
-    /// The folders `tar` unpacks into.
+    /// Returns the folders `tar` unpacks into.
     ///
-    /// That is `-C dir` (`-Cdir`, `--directory dir`, `--directory=dir`),
-    /// wherever it stands, or the working directory.
+    /// They are the folders `-C dir` names (`-Cdir`, `--directory dir`,
+    /// `--directory=dir`), wherever it stands, or the working folder.
     pub(crate) fn unpacks_into(mut self) -> Option<Vec<Arg>> {
         if !self.unpacks {
             return None;
@@ -166,7 +166,7 @@ const TAR_LONG_FLAGS: [&str; 5] = [
 /// path. That bounds the cost of reading a long line of them.
 const TAR_FOLDER_LIMIT: usize = 512;
 
-/// Where `-C folder` moves the members that follow, from where `under` had
+/// Returns where `-C folder` moves the members that follow, from where `under` had
 /// moved them.
 fn moved(under: Option<&Arg>, folder: &Arg, shell: Shell) -> Arg {
     match within(under, folder, shell) {
@@ -187,7 +187,7 @@ fn split_member(value: &Arg, under: Option<&Arg>, shell: Shell, members: &mut Ve
     splits
 }
 
-/// What `tar` is asked to do.
+/// Returns what `tar` is asked to do.
 ///
 /// A mode that only the line's run shows (`tar "$mode" -f x.tar`) counts as
 /// extracting, and as packing. The argument `key` is the program's name.
@@ -277,7 +277,7 @@ struct TarMode {
 }
 
 impl TarMode {
-    /// A mode named `name` that packs and may be shortened to `least` letters.
+    /// Returns a mode named `name` that packs and may be shortened to `least` letters.
     const fn packing(name: &'static str, least: usize) -> Self {
         Self {
             name,
@@ -286,7 +286,7 @@ impl TarMode {
         }
     }
 
-    /// A mode named `name` that extracts and may be shortened to `least` letters.
+    /// Returns a mode named `name` that extracts and may be shortened to `least` letters.
     const fn extracting(name: &'static str, least: usize) -> Self {
         Self {
             name,
@@ -320,7 +320,7 @@ const TAR_COMMANDS: [&str; 5] = [
 ];
 
 impl<'a> TarRead<'a> {
-    /// A reading of the program `key`'s arguments in `shell`, with nothing
+    /// Returns a reading of the program `key`'s arguments in `shell`, with nothing
     /// read yet.
     fn new(shell: Shell, key: &'a str) -> Self {
         TarRead {
@@ -342,7 +342,7 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// What [`tar`] was asked to do, once every argument is read.
+    /// Returns what [`tar`] was asked to do, once every argument is read.
     fn finish(self, args: &[Arg]) -> Tar {
         // With no mode read, a dynamic argument may be `-x`, or `-c`.
         let mode_unknown = self.unknown && !self.other_mode && !self.extract;
@@ -472,7 +472,7 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// The long option `name` when it sets the mode.
+    /// Reads the long option `name` when it sets the mode.
     ///
     /// Whether it did.
     fn long_mode(&mut self, name: &str) -> bool {
@@ -561,7 +561,7 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// The one-letter option `letter`, which takes a value, with its value.
+    /// Reads the one-letter option `letter`, which takes a value, with its value.
     fn valued_letter(&mut self, letter: char, value: Option<Arg>) {
         if let Some(value) = &value {
             self.split(value);
@@ -595,8 +595,8 @@ impl<'a> TarRead<'a> {
 
 /// Whether `value`, given to `tar -I`, is a command that runs a compressor.
 ///
-/// Examples are `zstd`, `xz -9` and `/usr/bin/pigz`. That is GNU tar's reading.
-/// It is not a file of members, as bsdtar would read it.
+/// Examples are `zstd`, `xz -9` and `/usr/bin/pigz`, as GNU tar reads it. It is
+/// not a file of members, as bsdtar would read it.
 fn names_compressor(value: &Arg) -> bool {
     const COMPRESSORS: [&str; 18] = [
         "brotli", "bzip2", "bzip3", "compress", "gzip", "lbzip2", "lrzip", "lz4", "lzip", "lzma",
@@ -616,7 +616,7 @@ pub(crate) fn from_list() -> Arg {
     Arg::Unknown("<files from a list>".to_string())
 }
 
-/// A dynamic argument that starts as a long option with a value.
+/// Returns a dynamic argument that starts as a long option with a value.
 ///
 /// An example is `--file="$OUT"`. It gives the option's name and its value.
 pub(crate) fn unknown_long(arg: &Arg) -> Option<(&str, Arg)> {
@@ -633,7 +633,7 @@ pub(crate) fn unknown_long(arg: &Arg) -> Option<(&str, Arg)> {
     plain.then(|| (name, Arg::Unknown(value.to_string())))
 }
 
-/// The command `--checkpoint-action` runs: the one after `exec=`.
+/// Returns the command `--checkpoint-action` runs: the one after `exec=`.
 ///
 /// A dynamic value may be one, unless it starts with the name of an action that
 /// runs nothing.

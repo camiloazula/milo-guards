@@ -1,4 +1,6 @@
-//! Timing of `find` expressions, wildcard classes, many flags and words, nested codes, named secrets and many pipelines.
+//! Timing of `find` expressions, wildcard classes, and many flags and words.
+//!
+//! Nested codes, named secrets and many pipelines are timed too.
 
 use crate::cmd_lines::no_slower_than;
 use crate::common::lines::{distinct_folders, Shape, FIND_EXPRESSIONS};
@@ -28,8 +30,9 @@ fn find_expressions_are_read_in_linear_time() {
     }
 }
 
-/// A line of `unit` repeated to at most `size` bytes between `head` and
-/// `tail`, which hold the characters past ASCII `here` writes.
+/// Returns `unit` repeated between `head` and `tail`, to at most `size` bytes.
+///
+/// `head` and `tail` hold the characters past ASCII `here` writes.
 pub(crate) fn repeated(head: &str, unit: &str, tail: &str, size: usize) -> String {
     let count = size.saturating_sub(head.len() + tail.len()) / unit.len();
     format!("{head}{}{tail}", unit.repeat(count))
@@ -110,7 +113,7 @@ fn characters_a_library_may_class_are_read_in_linear_time() {
     }
 }
 
-/// Distinct words, each `/a` and a number, of at most `size` bytes in all.
+/// Returns distinct words, each `/a` and a number, of at most `size` bytes in all.
 pub(crate) fn distinct_words(size: usize) -> String {
     let mut words = String::new();
     let mut at = 0;
@@ -177,7 +180,7 @@ fn a_shell_given_many_flags_and_words_is_read_in_linear_time() {
     }
 }
 
-/// `word` in double quotes, so that a shell given it reads it back.
+/// Returns `word` in double quotes, so that a shell given it reads it back.
 pub(crate) fn double_quoted(word: &str) -> String {
     let mut quoted = String::from("\"");
     for c in word.chars() {
@@ -190,8 +193,9 @@ pub(crate) fn double_quoted(word: &str) -> String {
     quoted
 }
 
-/// `program` given `fan` codes (`-c`), each a `program` given `fan` codes,
-/// to `depth` levels, in the quotes of each level.
+/// Returns `program` given `fan` codes (`-c`), nested `depth` levels deep.
+///
+/// Each code is a `program` given `fan` codes, in the quotes of its level.
 pub(crate) fn nested_codes(program: &str, fan: usize, depth: usize) -> String {
     let mut code = "true".to_string();
     for _ in 0..depth {

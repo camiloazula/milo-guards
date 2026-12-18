@@ -65,8 +65,9 @@ pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
     pub origin: String,
     pub shell: Shell,
-    /// The name of the paths it is judged on: `posix`, `macos`, `windows` or
-    /// the name of a `paths` line, as the dump prints it.
+    /// The name of the paths a case is judged on, as the dump prints it.
+    ///
+    /// It is `posix`, `macos`, `windows` or the name of a `paths` line.
     pub machine: String,
     pub paths: Paths,
     pub expect: Expect,
@@ -106,14 +107,14 @@ pub enum Instead {
 }
 
 impl Instead {
-    /// What `instead` on a finding says this is.
+    /// Returns what `instead` on a finding says this is.
     fn of(instead: Option<&String>) -> Self {
         instead.map_or(Self::Nothing, |text| Self::Says(text.clone()))
     }
 }
 
 impl Expect {
-    /// The answer as a case file writes it, its fields in a fixed order.
+    /// Returns the answer as a case file writes it, its fields in a fixed order.
     pub fn spelled(&self) -> String {
         let names = |rules: &[Rule]| {
             rules
@@ -173,7 +174,7 @@ impl Expect {
     }
 }
 
-/// What a range covers, as a case file writes it.
+/// Returns what a range covers, as a case file writes it.
 pub fn covers_name(covers: Covers) -> &'static str {
     match covers {
         Covers::Target => "target",
@@ -183,7 +184,7 @@ pub fn covers_name(covers: Covers) -> &'static str {
     }
 }
 
-/// An effect as a case file writes it.
+/// Returns an effect as a case file writes it.
 pub fn effect_name(effect: Effect) -> &'static str {
     match effect {
         Effect::ReadsOnly(Reach::Workspace) => "reads_workspace",
@@ -193,7 +194,7 @@ pub fn effect_name(effect: Effect) -> &'static str {
     }
 }
 
-/// Every case of the file named `name`, checked.
+/// Checks every case of the file named `name`.
 ///
 /// A missing file, a refused line and a wrong case each fail the test, named by
 /// file and line.
@@ -201,18 +202,19 @@ pub fn check(name: &str) {
     runner::check_cases(name, cases, wrong);
 }
 
-/// The cases of the file named `name`; every refusal fails the test.
+/// Returns the cases of the file named `name`; every refusal fails the test.
 pub fn load(name: &str) -> Vec<Case> {
     runner::load_cases(name, cases)
 }
 
-/// The cases of `source`, the text of the file `file`, or every refusal.
+/// Returns the cases of `source`, the text of the file `file`, or every refusal.
 pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first: the shell, the paths, the
-/// line and the answer.
+/// Returns the key a repeated case shares with the first.
+///
+/// The key is the shell, the paths, the line and the answer.
 pub fn key(case: &Case) -> (Shell, String, String, Expect) {
     (
         case.shell,
@@ -222,8 +224,10 @@ pub fn key(case: &Case) -> (Shell, String, String, Expect) {
     )
 }
 
-/// One line for a case: where it is, the shell, the paths, the answer and
-/// the line as Rust writes a string, tab separated.
+/// Returns one line for a case, tab separated.
+///
+/// The line holds where the case is, the shell, the paths, the answer and the
+/// line as Rust writes a string.
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{:?}\t{}\t{}\t{:?}",
@@ -235,8 +239,10 @@ pub fn dumped(case: &Case) -> String {
     )
 }
 
-/// What is wrong with `case`: one message for each expectation it misses,
-/// and for each answer that disagrees with `judge`.
+/// Returns what is wrong with `case`.
+///
+/// There is one message for each expectation it misses, and for each answer
+/// that disagrees with `judge`.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case {
         origin,
@@ -311,8 +317,10 @@ pub fn wrong(case: &Case) -> Vec<String> {
     wrong
 }
 
-/// The expectations of the words of `of`, the finding they are about, that
-/// it misses: its `reason` and its `instead`.
+/// Returns the expectations of the words of `of` that it misses.
+///
+/// `of` is the finding the words are about. The words are its `reason` and its
+/// `instead`.
 fn missed_words(expect: &Expect, of: Option<&milo_guards_shell::Finding>) -> Vec<String> {
     let mut missed = Vec::new();
     if let Some(reason) = &expect.reason {
@@ -332,9 +340,11 @@ fn missed_words(expect: &Expect, of: Option<&milo_guards_shell::Finding>) -> Vec
     missed
 }
 
-/// The expectations about where `of`, the finding `reason` and `instead` are
-/// about, sits in the line (`range`, `at`, `covers`) that `locate` does not
-/// say.
+/// Returns the expectations about where a finding sits that `locate` does not
+/// meet.
+///
+/// The finding is `of`, the one `reason` and `instead` are about. The
+/// expectations are `range`, `at` and `covers`.
 fn missed_placement(
     case: &Case,
     findings: &[milo_guards_shell::Finding],
@@ -381,11 +391,11 @@ fn missed_placement(
     missed
 }
 
-/// What is wrong with what `finding` says.
+/// Returns what is wrong with what `finding` says.
 ///
 /// Its reason and its `instead` must each be one plain sentence, as a
-/// permission prompt shows it. That is not empty, on one line, with no space at
-/// either end, no trailing period and no second sentence.
+/// permission prompt shows it. Each must be not empty, on one line, with no
+/// space at either end, no trailing period and no second sentence.
 pub fn unsaid(finding: &milo_guards_shell::Finding) -> Vec<String> {
     [
         ("reason", Some(&finding.reason)),
@@ -404,8 +414,10 @@ pub fn unsaid(finding: &milo_guards_shell::Finding) -> Vec<String> {
     .collect()
 }
 
-/// The cases of `records`, or every refusal: an unknown word or field, a
-/// malformed answer, an unknown machine, a repeated case.
+/// Returns the cases of `records`, or every refusal.
+///
+/// A refusal is an unknown word or field, a malformed answer, an unknown
+/// machine or a repeated case.
 fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     let machines: HashMap<String, Paths> = [
         ("posix".to_string(), posix()),
@@ -432,7 +444,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     )
 }
 
-/// The shell, paths (with their name) and answer of a case's words.
+/// Returns the shell, paths (with their name) and answer of a case's words.
 fn case(
     words: &[Word],
     machines: &HashMap<String, Paths>,
@@ -463,7 +475,7 @@ fn case(
     Ok((shell, (machine.to_string(), paths), expect))
 }
 
-/// `expect` with the word `name` (and its `value`) added.
+/// Adds the word `name`, and its `value`, to `expect`.
 fn answer(expect: &mut Expect, name: &str, value: Option<&str>) -> Result<(), String> {
     match (name, value) {
         ("safe", None) => expect.safe = true,

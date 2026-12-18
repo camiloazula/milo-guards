@@ -83,7 +83,7 @@ pub(super) fn flock(args: &[Arg]) -> Launch {
         .unwrap_or(Launch::Itself)
 }
 
-/// The readings of `args` from `from`, as options and then the lock file.
+/// Adds the readings of `args` from `from`, as options and then the lock file.
 fn flock_from(args: &[Arg], from: usize, unknowns: usize, readings: &mut Vec<Launch>) {
     let rest = args.get(from..).unwrap_or_default();
     let file = after_options_by(rest, |text, next| getopt(text, next, &FLOCK_OPTIONS).word)
@@ -107,7 +107,7 @@ fn flock_from(args: &[Arg], from: usize, unknowns: usize, readings: &mut Vec<Lau
     }
 }
 
-/// What `args` run, for one placing of the options and the lock file.
+/// Returns what `args` run, for one placing of the options and the lock file.
 ///
 /// The options start at `from`, and the lock file is the word at `file`.
 fn flock_reading(args: &[Arg], from: usize, file: usize) -> Launch {
@@ -234,7 +234,7 @@ pub(super) fn launchctl(unit: &Unit) -> Launch {
 /// it is, is not known.
 pub(super) const UNKNOWN_OPTION: &str = "runs a command after an option that cannot be read";
 
-/// The index of the first word of `args`, from `at`, that is no wrapper option.
+/// Returns the index of the first word of `args`, from `at`, that is no option.
 ///
 /// `read` gives how many words each option takes, itself among them. A `--`
 /// ends the options. It is `Err` with the index of an option that `read` does
@@ -271,7 +271,7 @@ pub(super) fn follows(args: &[Arg], at: usize, words: &[&str]) -> bool {
         .any(|arg| arg.known().is_some_and(|text| words.contains(&text)))
 }
 
-/// What a program does when given an unknown option before its subcommand.
+/// Returns what a program does when given an unknown option before its subcommand.
 ///
 /// The option is one the guard does not know, and it may take the
 /// subcommand as its value. When one of the `subcommands` that run a command
@@ -285,7 +285,7 @@ pub(super) fn unknown_before(args: &[Arg], at: usize, subcommands: &[&str]) -> L
     }
 }
 
-/// What a program does when a dynamic word stands for its subcommand.
+/// Returns what a program does when a dynamic word stands for its subcommand.
 ///
 /// When one of `words`, which follow the subcommand that runs a command,
 /// follows from `at`, the word may be that subcommand. Then the command is
@@ -298,7 +298,7 @@ pub(super) fn unknown_subcommand(args: &[Arg], at: usize, words: &[&str]) -> Lau
     }
 }
 
-/// How many words the option `text` takes, itself among them, as cobra reads it.
+/// Returns how many words the option `text` takes, itself among them, as cobra reads it.
 ///
 /// This is for a Go program built on cobra:
 /// - `--name=value` and `-xVALUE` take one;

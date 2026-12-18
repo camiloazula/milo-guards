@@ -474,7 +474,7 @@ impl Checker<'_> {
             if self.found.len() == before {
                 let scope = Scope {
                     dir,
-                    hidden: unit.standing.hidden,
+                    dotglob: unit.standing.dotglob,
                 };
                 let outside = Outside {
                     temp: TempFolders::Allowed,

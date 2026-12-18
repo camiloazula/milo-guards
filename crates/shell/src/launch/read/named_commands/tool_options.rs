@@ -6,7 +6,7 @@ use super::{git_global, git_long, read_value, shell_word, values_of, CommandValu
 use crate::unit;
 use crate::unit::{Arg, Unit};
 
-/// The commands git's own subcommands are told to run by their options.
+/// Returns the commands git's own subcommands are told to run by their options.
 ///
 /// - `rebase -x CMD` (`--exec`);
 /// - `bisect run CMD ARGS…`;
@@ -100,7 +100,7 @@ pub(super) const GREP_LONG_VALUED: [&str; 7] = [
     "parent-basename",
 ];
 
-/// The commands `git grep -O` and `--open-files-in-pager` give.
+/// Returns the commands `git grep -O` and `--open-files-in-pager` give.
 ///
 /// They take their command only joined to them. Alone, they run the pager.
 /// git reads options up to the first word that is not one. It skips the
@@ -154,7 +154,7 @@ pub(super) fn git_grep_pager(rest: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// The command `git bisect run CMD ARGS…` runs at each step.
+/// Returns the command `git bisect run CMD ARGS…` runs at each step.
 ///
 /// The first word is a shell line, as written. The others are handed to it
 /// as words, as git runs it (`sh -c 'CMD "$@"' CMD ARGS…`), so each is read
@@ -185,7 +185,7 @@ pub(super) fn bisect_run(rest: &[Arg]) -> Option<Arg> {
     )
 }
 
-/// The program GNU `sort --compress-program=PROG` compresses its temporary files with.
+/// Returns the program GNU `sort --compress-program=PROG` compresses its temporary files with.
 ///
 /// The option may also be any prefix of the name that no other option starts
 /// (`--co`), with its value as the next word. The `sort` program runs it by its
@@ -218,7 +218,7 @@ pub(super) fn sort_options(args: &[Arg]) -> Vec<Arg> {
     .collect()
 }
 
-/// The command line of a program cargo runs, with the words cargo gives it.
+/// Returns the command line of a program cargo runs, with the words cargo gives it.
 ///
 /// Those words (`$CARGO_ARGS`) are dynamic.
 pub(super) fn with_cargo_arguments(line: Arg) -> Arg {
@@ -228,7 +228,7 @@ pub(super) fn with_cargo_arguments(line: Arg) -> Arg {
     }
 }
 
-/// What a setting of cargo's `--config KEY=VALUE` runs, by its key.
+/// Returns what a setting of cargo's `--config KEY=VALUE` runs, by its key.
 ///
 /// - One program ([`CommandValueKind::Program`]): the compiler and the
 ///   programs that wrap it, the documentation tool and the browser it opens,
@@ -263,7 +263,7 @@ pub(super) fn cargo_setting(key: &str) -> Option<CommandValueKind> {
     }
 }
 
-/// The words of a TOML value of a setting that names a program.
+/// Returns the words of a TOML value of a setting that names a program.
 ///
 /// A string (basic or literal, or the bare word cargo accepts) is one word. An
 /// array of strings is each of its elements.
@@ -315,8 +315,8 @@ pub(super) fn toml_words(value: &str) -> Vec<String> {
     words
 }
 
-/// The programs `cargo` is told to run by `--config KEY=VALUE`, read as the
-/// setting is.
+/// Returns the programs `cargo --config KEY=VALUE` runs, read as the setting
+/// is.
 ///
 /// Each is a command line that runs it with what cargo gives it (`$CARGO_ARGS`,
 /// which is dynamic). A dynamic setting (`--config "$C"`) may be any of them.
@@ -362,7 +362,7 @@ pub(super) fn cargo_options(args: &[Arg]) -> Vec<Arg> {
     found
 }
 
-/// A file that `cargo --config` is given for its settings.
+/// Returns a file that `cargo --config` is given for its settings.
 ///
 /// It is one that is no `KEY=VALUE`: a file of settings the guard does not
 /// read.
@@ -375,7 +375,7 @@ pub(crate) fn cargo_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
         .find(|setting| setting.known().is_some_and(|text| !text.contains('=')))
 }
 
-/// The shell commands `less` is given to run when it starts.
+/// Returns the shell commands `less` is given to run when it starts.
 ///
 /// They are `+!CMD` (also `++!CMD`, and after other commands, `+G!CMD`), and
 /// `+|mCMD`, which pipes to `CMD`.
@@ -407,7 +407,7 @@ pub(super) fn less_options(args: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// What `fd` (Debian's `fdfind`) does.
+/// Returns what `fd` (Debian's `fdfind`) does.
 ///
 /// It reads. With `-x CMD…` (`--exec`) it runs the command for each path it
 /// finds, and with `-X CMD…` (`--exec-batch`) once with them all. The command
@@ -492,7 +492,7 @@ fn place_paths(words: &mut Vec<Arg>) {
 /// fd's short options that take a value.
 pub(super) const FD_VALUED: &str = "dteEcjSoC";
 
-/// The first word of the command that `fd --exec=$X` or `-x$X` gives.
+/// Returns the first word of the command that `fd --exec=$X` or `-x$X` gives.
 ///
 /// This holds when the option is attached to a dynamic word. `-Hx$X` and
 /// `-x=$X` count too.
@@ -506,7 +506,9 @@ pub(super) fn fd_unknown(arg: &Arg) -> Option<Arg> {
     })
 }
 
-/// What fd's bundle of short options says of `-x` or `-X`, as clap reads it.
+/// Returns what fd's bundle of short options holds for `-x` or `-X`.
+///
+/// It is read as clap reads it.
 ///
 /// Examples are `-Hx`, `-HIxrm` and `-X=rm`. `None` when it holds neither
 /// before a letter that takes a value of its own (`-dx` gives `-d` the value
@@ -532,7 +534,7 @@ pub(super) fn fd_bundle(text: &str) -> Option<&str> {
 /// The placeholders of `fd -x` for the path it found.
 pub(super) const PLACEHOLDERS: [&str; 5] = ["{}", "{/}", "{//}", "{.}", "{/.}"];
 
-/// The programs `rg` runs.
+/// Returns the programs `rg` runs.
 ///
 /// They are `--pre PROG`, the preprocessor it hands each file to, and
 /// `--hostname-bin PROG`, which prints the host's name.

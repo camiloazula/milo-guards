@@ -53,7 +53,7 @@ pub(super) const FISH_LONG: [&str; 17] = [
     "version",
 ];
 
-/// The long option of fish that `name` names.
+/// Returns the long option of fish that `name` names.
 ///
 /// It names it exactly, or by being a prefix of only that option.
 pub(super) fn fish_option(name: &str) -> Option<&'static str> {
@@ -179,7 +179,7 @@ impl FishFound {
     }
 }
 
-/// What fish does with what it is given to run.
+/// Returns what fish does with what it is given to run.
 ///
 /// All of it is one script, as fish reads every command in one parser. So a
 /// `cd` or a `set` carries to the next. Each is also read on its own, as
@@ -189,9 +189,9 @@ impl FishFound {
 ///
 /// A dynamic command is one more. A dynamic word among the options makes the
 /// line unknown. With no `-c`, fish runs what it is handed besides, or reads
-/// its input. That is unknown for a script named by a relative path, since the
-/// `-C` commands may have changed the folder. It is `None` when it is given no
-/// command.
+/// its input. Either is unknown for a script named by a relative path, since
+/// the `-C` commands may have changed the folder. It is `None` when it is given
+/// no command.
 pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     let FishCodes {
         codes,
@@ -203,7 +203,7 @@ pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
         return unknown.map(Launch::Unread);
     }
     // What fish reads in a way the grammar does not is spelled the grammar's
-    // way; what cannot be is read as written, and the line is unknown.
+    // way; what cannot be is taken as written, and the line is unknown.
     let mut unsure = false;
     let codes: Vec<(Arg, Source)> = codes
         .into_iter()
@@ -248,7 +248,7 @@ pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     })
 }
 
-/// What fish runs after its `-C` commands, given no `-c`.
+/// Returns what fish runs after its `-C` commands, given no `-c`.
 ///
 /// It runs what it is handed besides, or its input. A script named by a
 /// relative path is unknown, since the `-C` commands may have changed the

@@ -1,7 +1,7 @@
 //! What the walk notes of the inline code a line runs.
 //!
-//! That is code it cannot read, imports, the files it reads and the working
-//! directory it sets.
+//! It notes code it cannot read, imports, the files it reads and the working
+//! folder it sets.
 
 use std::rc::Rc;
 
@@ -18,12 +18,12 @@ impl Split {
     /// has a finding of its own.
     pub(crate) fn unread_code(&mut self, code: &str) {
         if self.output.unread.is_empty() {
-            self.place_unread();
+            self.locate_unread();
             self.output.unread.push(Self::unread_finding(code));
         }
     }
 
-    /// What inline code the guard does not read whole comes to.
+    /// Returns what inline code the guard does not read whole comes to.
     pub(crate) fn unread_finding(code: &str) -> Finding {
         Finding {
             rule: Rule::Unknown,
@@ -42,7 +42,7 @@ impl Split {
         allow(dead_code, reason = "only the reader of inline code notes an import")
     )]
     pub(crate) fn imports(&mut self, code: &str) {
-        let place = self.placing.placed_here();
+        let place = self.ranges.placed_here();
         self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
             runs: InlineCodeRuns {
@@ -71,7 +71,7 @@ impl Split {
         if self.depth.bodies == 0 {
             return;
         }
-        let place = self.placing.placed_here();
+        let place = self.ranges.placed_here();
         self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
             runs: InlineCodeRuns {
@@ -91,8 +91,8 @@ impl Split {
     /// The runner runs the project's code.
     ///
     /// The `folder` is from where the line is. The line is `unknown` when that
-    /// folder is not the workspace's. That is judged with the directories, as
-    /// an import is (see [`Output::importing`]).
+    /// folder is not the workspace's. The directories decide that, as an import
+    /// is (see [`Output::importing`]).
     pub(crate) fn project_file(
         &mut self,
         folder: &Arg,
@@ -101,7 +101,7 @@ impl Split {
         windows_only: bool,
     ) {
         let dir = self.moved_to(self.locations.dir.as_deref(), folder, shell);
-        let place = self.placing.placed_here();
+        let place = self.ranges.placed_here();
         self.output.importing.push(Importing {
             dir: Some(Rc::new(dir)),
             runs: InlineCodeRuns {

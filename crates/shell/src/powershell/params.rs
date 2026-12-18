@@ -147,7 +147,7 @@ impl<'a> Params<'a> {
         )
     }
 
-    /// The arguments of `Get-Item`, read as a listing without its switch
+    /// Returns the arguments of `Get-Item`, read as a listing without its switch
     /// aliases.
     ///
     /// It lists with the value parameters of a listing, but has none of its
@@ -156,7 +156,7 @@ impl<'a> Params<'a> {
         Self::read_with(args, &[], &LISTING_VALUES)
     }
 
-    /// The arguments of an `-ItemProperty` cmdlet.
+    /// Returns the arguments of an `-ItemProperty` cmdlet.
     ///
     /// Its `-Type`, `-PropertyType` and `-NewName` take a value. The `-Type` is
     /// an alias of `-PropertyType`, and `-NewName` is `Rename-ItemProperty`'s.
@@ -252,7 +252,7 @@ impl<'a> Params<'a> {
         })
     }
 
-    /// One cmdlet's arguments, read by its own parameters.
+    /// Returns one cmdlet's arguments, read by its own parameters.
     ///
     /// Each name given is resolved to the parameter it names: its name or
     /// alias, or a prefix of one. Only a parameter that takes a value takes
@@ -316,7 +316,7 @@ impl<'a> Params<'a> {
             .any(|(name, _)| fulls.contains(&name.as_str()))
     }
 
-    /// The values of the parameters that abbreviate one of `fulls`.
+    /// Returns the values of the parameters that abbreviate one of `fulls`.
     pub(crate) fn values(&self, fulls: &[&str]) -> Vec<&'a Arg> {
         self.named
             .iter()
@@ -358,7 +358,7 @@ impl Param {
         self.name.starts_with(typed) || self.aliases.iter().any(|alias| alias.starts_with(typed))
     }
 
-    /// The parameter `typed` names.
+    /// Returns the parameter `typed` names.
     ///
     /// An exact name or alias comes first, then a prefix of one. The first that
     /// fits wins.
@@ -558,7 +558,7 @@ pub(crate) const SET_ACL: [Param; 14] = [
     Param::switch("usetransaction", &["usetx"]),
 ];
 
-/// The two parameters a cmdlet takes first and second by position.
+/// Returns the two parameters a cmdlet takes first and second by position.
 ///
 /// An example is `Set-Alias NAME VALUE`. Each is given as the names that
 /// bind it (`-Path` or `-LiteralPath`). They are bound as PowerShell binds
@@ -597,7 +597,7 @@ pub(super) struct Bound {
 }
 
 impl Bound {
-    /// The arguments read by a cmdlet's parameters `own`, those after `--`
+    /// Returns the arguments read by a cmdlet's parameters `own`, those after `--`
     /// taken by position.
     pub(super) fn params(&self, own: &[Param]) -> Params<'_> {
         let end = self.end.unwrap_or(self.args.len());
@@ -607,7 +607,7 @@ impl Bound {
         params
     }
 
-    /// The items of `arg`, one of the arguments.
+    /// Returns the items of `arg`, one of the arguments.
     ///
     /// They are those of the list it is, or itself.
     pub(super) fn items<'a>(&'a self, arg: &'a Arg) -> Vec<&'a Arg> {
@@ -676,7 +676,7 @@ pub(super) const COMMON: [Param; 12] = [
     Param::value("pipelinevariable", &["pv"]),
 ];
 
-/// A parameter's name with its `-`, when `arg` is one.
+/// Returns a parameter's name with its `-`, when `arg` is one.
 ///
 /// A word with white space in it is a string, never a parameter (`'-c "x"'`).
 pub(super) fn parameter(arg: &Arg) -> Option<&str> {
@@ -687,7 +687,7 @@ pub(super) fn parameter(arg: &Arg) -> Option<&str> {
 }
 
 impl PowerShellWalker<'_> {
-    /// The arguments of a command as `Set-Alias`, `New-Alias` and `Set-Item`
+    /// Returns the arguments of a command as `Set-Alias`, `New-Alias` and `Set-Item`
     /// bind them.
     ///
     /// A list (`-Option ReadOnly,AllScope`, `'a','b'`) is one argument, which
@@ -735,7 +735,7 @@ impl PowerShellWalker<'_> {
         bound
     }
 
-    /// The items of `element`.
+    /// Returns the items of `element`.
     ///
     /// They are each of a list of two or more, or the element alone.
     fn element_items(&self, element: Node<'_>) -> Vec<Arg> {

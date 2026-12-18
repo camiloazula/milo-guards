@@ -74,10 +74,10 @@ struct RedirectedRun<'t> {
 }
 
 impl RedirectedRun<'_> {
-    /// The command the redirect is on, when it is one.
+    /// Returns the command the redirect is on, when it is one.
     ///
-    /// That is a plain command's own units, or the last command of a list,
-    /// pipeline or negation.
+    /// The command is a plain command's own units, or the last command of a
+    /// list, pipeline or negation.
     fn mover(&self) -> Range<usize> {
         match self.body {
             RedirectedBody::Command => self.own.clone(),
@@ -86,7 +86,7 @@ impl RedirectedRun<'_> {
         }
     }
 
-    /// Where the shell opens a redirect from.
+    /// Returns where the shell opens a redirect from.
     ///
     /// It is the folder the command starts in, or the last command of a list,
     /// pipeline or negation. For a group, a loop or a branch, it is the folder
@@ -173,7 +173,7 @@ impl PosixWalker<'_> {
         self.hold_redirects(node, body_node, last, run);
     }
 
-    /// The body of the statement, with the units it makes noted in `run`.
+    /// Walks the body of the statement, with the units it makes noted in `run`.
     fn redirected_body(
         &mut self,
         body: Node<'_>,
@@ -244,7 +244,7 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// A redirect or other part of the statement after its body.
+    /// Walks a redirect or other part of the statement after its body.
     ///
     /// Its units start at `first`.
     ///
@@ -348,7 +348,7 @@ impl PosixWalker<'_> {
     /// Gives the statement's body what the redirect `part` opens, feeds and
     /// holds.
     ///
-    /// The `held` value says what it is held on.
+    /// The `held` value tells what it is held on.
     fn hold_redirect(&mut self, part: PartUnits<'_>, held: &HeldOn<'_>) {
         let PartUnits {
             node: child,

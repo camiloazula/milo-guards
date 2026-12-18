@@ -245,7 +245,7 @@ impl CmdWalker<'_> {
     }
 }
 
-/// The name a command's word `whole` starts with, and the rest of it.
+/// Returns the name a command's word `whole` starts with, and the rest of it.
 ///
 /// The shell skips the `,`, `;` and `=` before the name. It ends the name at
 /// the first one after, as at a space (see `CmdWalker::word`). So `ca^ll,,rd`

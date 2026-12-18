@@ -480,7 +480,7 @@ const CURL_FILES: &[&str] = &[
     "variable",
 ];
 
-/// The long options the guard knows of the program `key`, read as `getopt_long` does.
+/// Returns the long options the guard knows of the program `key`, read as `getopt_long` does.
 ///
 /// With them come those it reads by their whole name only:
 /// - the one that names the folder a copy lands in;
@@ -508,7 +508,7 @@ fn table(key: &str) -> Option<(Cow<'static, [&'static str]>, &'static [&'static 
     Some((Cow::Borrowed(all), rewritten))
 }
 
-/// The arguments of `key` with each shortened long option written out whole.
+/// Returns the arguments of `key` with each shortened long option written out whole.
 ///
 /// A shortened option is the start of the name of one the program has
 /// (`--target=DIR`). It is read by its whole name (`--target-directory=DIR`),
@@ -567,7 +567,7 @@ pub(crate) fn whole(key: &str, args: &[Arg]) -> Option<Vec<Arg>> {
     changed.then_some(read)
 }
 
-/// A template written out whole, as [`whole`] writes a word.
+/// Returns a template written out whole, as [`whole`] writes a word.
 ///
 /// It is `None` when its option is not shortened. `text`, `source` and `runs`
 /// are the template's.
@@ -604,7 +604,7 @@ fn whole_template(
     })
 }
 
-/// The name of the long option `text` writes, and the value after its `=`.
+/// Returns the name of the long option `text` writes, and the value after its `=`.
 ///
 /// The name is without its `--`. It is `None` for a word that is no long
 /// option.
@@ -616,7 +616,7 @@ fn option_parts(text: &str) -> Option<(&str, Option<&str>)> {
     )
 }
 
-/// The whole name of the option that `name` starts.
+/// Returns the whole name of the option that `name` starts.
 ///
 /// It is given when `name` is not already whole and the guard reads that option
 /// by its whole name.
@@ -624,7 +624,7 @@ fn rewritten_name(name: &str, all: &[&'static str], rewritten: &[&str]) -> Optio
     long_named(name, all).filter(|full| *full != name && rewritten.contains(full))
 }
 
-/// The source of a template with its shortened option name written out.
+/// Returns the source of a template with its shortened option name written out.
 ///
 /// The option name `name` is written as a start of a longer one. The rest
 /// of the name, `missing`, is put in where the name ends. Quotes may stand

@@ -9,7 +9,7 @@ use tree_sitter::Node;
 
 use crate::powershell::node_kinds;
 
-/// The `text` with each variable-and-path bare word put in double quotes.
+/// Returns the `text` with each variable-and-path bare word put in double quotes.
 ///
 /// Such a word is a variable followed by a path (`$HOME\.ssh\id_rsa`,
 /// `$env:USERPROFILE/.aws`). PowerShell reads it as an expandable string, as
@@ -89,8 +89,8 @@ enum Skip {
     No,
 }
 
-/// What starts at `at` in `chars` that [`variable_paths`] keeps as written,
-/// after the character `previous`.
+/// Returns what starts at `at` in `chars` that [`variable_paths`] keeps as
+/// written, after `previous`.
 fn skip_end(chars: &[char], at: usize, previous: Option<&char>) -> Skip {
     let to = |end: Option<usize>| end.map_or(Skip::Unreadable, Skip::To);
     match chars[at] {
@@ -127,7 +127,7 @@ fn push_quoted(out: &mut String, word: &[char], mut quoted: Option<&mut Vec<usiz
     out.push('"');
 }
 
-/// Where the `#>` that ends the block comment opened at `at` starts.
+/// Returns where the `#>` that ends the block comment opened at `at` starts.
 fn block_comment_end(chars: &[char], at: usize) -> Option<usize> {
     (at + 2..chars.len().saturating_sub(1)).find(|&i| chars[i] == '#' && chars[i + 1] == '>')
 }
@@ -158,7 +158,7 @@ pub(super) fn quoted_arguments(tree: &tree_sitter::Tree, quoted: &[usize]) -> bo
     })
 }
 
-/// Where the single-quoted string that opens at `at` ends.
+/// Returns where the single-quoted string that opens at `at` ends.
 ///
 /// The end is after its closing quote. A `''` inside is a quote.
 fn single_quoted(chars: &[char], at: usize) -> Option<usize> {
@@ -176,7 +176,7 @@ fn single_quoted(chars: &[char], at: usize) -> Option<usize> {
     None
 }
 
-/// Where the double-quoted string that opens at `at` ends.
+/// Returns where the double-quoted string that opens at `at` ends.
 ///
 /// A backtick escapes, `""` is a quote; a `$(` inside is a subexpression with
 /// quotes of its own, which is not followed, so the scan gives up on it.
@@ -199,7 +199,7 @@ fn double_quoted(chars: &[char], at: usize) -> Option<usize> {
     None
 }
 
-/// Where a word of the form `$name\path` that begins at `at` ends.
+/// Returns where a word of the form `$name\path` that begins at `at` ends.
 ///
 /// Such a word is a variable name (`$HOME`, `$env:USERPROFILE`, `${HOME}`),
 /// then a `\` or `/` right after it. Plain path characters follow, up to a

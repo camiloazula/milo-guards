@@ -192,10 +192,10 @@ fn the_lines_of_a_body_the_grammar_reads_as_code_stop_where_it_cannot_tell() {
 
 #[test]
 fn the_first_word_of_a_line_is_in_command_position() {
-    // A `case` opens its group. So the `)` that ends a pattern leaves the
-    // next word in command position. A `{` there opens a group, and a `;`
-    // in it ends the pipeline back to that group. That is the two pipes of
-    // the pattern, not none.
+    // A `case` opens its group. So the `)` that ends a pattern leaves the next
+    // word in command position. A `{` there opens a group, and a `;` in it ends
+    // the pipeline back to that group. So the pattern holds two pipes, not
+    // none.
     let pipes = |n: usize| {
         let line = format!("case x in a|b|c) {{ :; {}:; }}", ":|".repeat(n));
         over_pre_parse_limit(&line, Shell::Posix, &mut 0).is_some()

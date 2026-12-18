@@ -16,7 +16,7 @@ pub(crate) enum Certainty {
     Sure,
     /// It may not.
     ///
-    /// That is a branch that may not run, or a value a command is handed for
+    /// It may be a branch that may not run, or a value a command is handed for
     /// itself only.
     Unsure,
 }
@@ -64,20 +64,20 @@ impl WordSpan {
 ///
 /// They are bash's (`shopt -s dotglob`, `GLOBIGNORE`) and zsh's
 /// (`setopt globdots`). Each has its own off switch. That switch is an error in
-/// the other shell, and so clears only its own. Hidden names match when either
-/// is on.
+/// the other shell, and so clears only its own. Dotglob is on when either is
+/// on.
 ///
 /// zsh's `extendedglob` (see [`crate::words::extended_glob`]) is kept with them: it
 /// does not make a wildcard match a leading dot, but reaches as far and is
 /// given back the same way.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Hidden {
+pub(crate) struct DotglobFlags {
     pub(super) bash: bool,
     pub(super) zsh: bool,
     pub(super) extended: bool,
 }
 
-impl Hidden {
+impl DotglobFlags {
     pub(super) const ON: Self = Self {
         bash: true,
         zsh: true,
@@ -88,7 +88,7 @@ impl Hidden {
         self.bash || self.zsh
     }
 
-    /// Either shell's flag on in `self` or `other`.
+    /// Returns each shell's flag on when it is on in `self` or `other`.
     pub(crate) fn or(self, other: Self) -> Self {
         Self {
             bash: self.bash || other.bash,
@@ -120,9 +120,9 @@ pub(crate) enum OpensFrom {
     Both(Box<Start>),
     /// Any of these folders, and also where the line is when the redirect is read.
     ///
-    /// A call to a function whose body moves the line starts in the folder
-    /// the line is in when it is called. That is not known. The folders it
-    /// was defined in are the ones the walk can name.
+    /// A call to a function whose body moves the line starts in the folder the
+    /// line is in when it is called, which is not known. The folders it was
+    /// defined in are the ones the walk can name.
     Among(Vec<Dir>),
 }
 
@@ -159,7 +159,7 @@ pub(super) enum Went {
 }
 
 impl OpensFrom {
-    /// The folder `dir` a unit starts in, with `others` the line may be in.
+    /// Returns the folder `dir` a unit starts in, with `others` the line may be in.
     ///
     /// No `cd` that may not have run left it there.
     pub(super) fn sure_start(dir: Dir, others: Vec<Dir>) -> Self {
@@ -240,8 +240,8 @@ pub(crate) struct Opening {
     pub(crate) redirect: Option<usize>,
     /// The folders the shell opens its file from (see [`OpensFrom`]).
     ///
-    /// That is where a group's starts, not where its commands go. It is empty
-    /// when it names no file.
+    /// For a group they are where it starts, not where its commands go. It is
+    /// empty when it names no file.
     pub(crate) from: Vec<Dir>,
 }
 
@@ -268,7 +268,7 @@ pub(crate) struct RedirectForm {
     pub(crate) from: Vec<Dir>,
     /// The units the shell opens it on, when fewer than the redirect is held on.
     ///
-    /// That is the last command of a list or a pipeline that ends in it. So
+    /// Those are the last command of a list or a pipeline that ends in it. So
     /// `a | b 3< f` opens `f` for `b` only, though the redirect is held on
     /// both. It is `None` when they are the same.
     pub(crate) placed: Option<Range<usize>>,
@@ -276,8 +276,8 @@ pub(crate) struct RedirectForm {
 
 /// Units a command is handed the result of.
 ///
-/// That is what runs in its `$(…)` and `<(…)`, in its here-document, and in the
-/// value of an argument.
+/// These are what runs in its `$(…)` and `<(…)`, in its here-document, and in
+/// the value of an argument.
 #[derive(Debug, Clone)]
 pub(crate) struct NestedUnits {
     /// The command's own units, by index in [`Output::units`].
@@ -304,7 +304,7 @@ pub(crate) struct Assigned {
     pub(crate) uses: Vec<String>,
 }
 
-/// The variables `text` names, as `$k`, `${k}` and `${k:-x}` do (`$key` is
+/// Returns the variables `text` names, as `$k`, `${k}` and `${k:-x}` do (`$key` is
 /// not `k`).
 pub(crate) fn referenced(text: &str) -> Vec<String> {
     text.split('$')
@@ -320,7 +320,7 @@ pub(crate) fn referenced(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The variables PowerShell `text` names, in lower case, without a scope.
+/// Returns the variables PowerShell `text` names, in lower case, without a scope.
 ///
 /// PowerShell matches them in lower case. `$k`, `${K}` and `$script:k` all name
 /// `k`, and `$env:k` names the environment, `env`.
@@ -347,7 +347,7 @@ pub(crate) fn referenced_powershell(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The variables `text` names in `shell`: see [`referenced`] and
+/// Returns the variables `text` names in `shell`: see [`referenced`] and
 /// [`referenced_powershell`].
 pub(crate) fn referenced_in(text: &str, shell: Shell) -> Vec<String> {
     match shell {

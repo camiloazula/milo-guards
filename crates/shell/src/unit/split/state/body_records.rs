@@ -33,7 +33,7 @@ pub(crate) struct Began {
 }
 
 impl Began {
-    /// How many `cd`s the walk had read in all.
+    /// Returns how many `cd`s the walk had read in all.
     pub(crate) fn moved(&self) -> usize {
         self.moved
     }

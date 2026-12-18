@@ -4,7 +4,7 @@
 //! `launch/`, `unit/`) uses it to tell what a program starts, runs or
 //! writes. The rules of `detect/` use it to judge what the program does. It
 //! is a leaf: no file here names a walk, `detect` or `effect`. The code map's
-//! table of layers says what it may name, and a test in `tools/repo-check`
+//! table of layers tells what it may name, and a test in `tools/repo-check`
 //! holds it to that.
 //!
 //! One file or folder holds one family of programs:

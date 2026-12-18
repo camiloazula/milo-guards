@@ -4,8 +4,10 @@ use crate::common::posix;
 use crate::{MAX_LEN, MAX_LINE, MAX_TREE_DEPTH, STACK};
 use milo_guards_shell::{effect, judge, Shell};
 
-/// Code at the bounds of the reader's scan before a parse, each within the
-/// length limit, as `(python, code)`.
+/// Returns code at the bounds of the reader's scan before a parse, as `(python,
+/// code)`.
+///
+/// Each is within the length limit.
 ///
 /// The rows are:
 /// - code nested just within the depth the scan lets through, by each opener it
@@ -86,8 +88,9 @@ pub(crate) fn at_the_bounds() -> Vec<(bool, String)> {
     ]
 }
 
-/// Ruby at the bounds of the reader's scan before a parse, each within the
-/// length limit.
+/// Returns Ruby at the bounds of the reader's scan before a parse.
+///
+/// Each is within the length limit.
 ///
 /// The rows are:
 /// - code nested just within the depth the scan lets through, by each opener it
@@ -304,8 +307,8 @@ fn a_shell_line_with_many_letters_it_does_not_know_nested_deep_fits_a_small_stac
         .unwrap();
 }
 
-/// Ruby that takes tree-sitter-ruby's scanner to the assertion that aborts the
-/// process.
+/// Returns Ruby that takes tree-sitter-ruby's scanner to the assertion that
+/// aborts.
 ///
 /// Each holds a heredoc's word longer than the scanner holds. Each comes after
 /// a context that a scan before a parse could misread:

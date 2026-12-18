@@ -52,7 +52,7 @@ pub(super) struct XargsOptions {
     arg_file: Option<Arg>,
 }
 
-/// The options of `xargs` as it reads them.
+/// Returns the options of `xargs` as it reads them.
 ///
 /// A long one is read by its whole name, or by any start of it that no
 /// other long option starts with, as `getopt_long` reads it. One that takes
@@ -68,7 +68,7 @@ pub(super) fn xargs_options(args: &[Arg]) -> XargsOptions {
     while let Some(arg) = args.get(found.at) {
         let Some(text) = arg.known() else {
             // An option with a dynamic value attached to it (`--max-args="$N"`,
-            // `-n$N`) is one word of xargs's own. One whose value says what
+            // `-n$N`) is one word of xargs's own. One whose value tells what
             // xargs puts the words in place of, or where it reads them from, is
             // not read.
             if xargs_valued(arg, &names) {
@@ -203,7 +203,7 @@ impl XargsOptions {
 /// Whether `arg` is an `xargs` option with a value that only counts or splits.
 ///
 /// `arg` is a partly dynamic word. The value is attached,
-/// and only counts or splits what xargs hands on (`--max-args=$N`,
+/// and only counts or splits what xargs passes on (`--max-args=$N`,
 /// `--max-a=$N`, `-n$N`, `-0d$D`). Its name, and every letter of a cluster,
 /// must be written out before the value.
 pub(super) fn xargs_valued(arg: &Arg, names: &[&str]) -> bool {
@@ -247,7 +247,7 @@ pub(crate) fn xargs(args: &[Arg]) -> Launch {
     }
 }
 
-/// The file `xargs -a FILE` (`--arg-file`) reads the arguments from.
+/// Returns the file `xargs -a FILE` (`--arg-file`) reads the arguments from.
 ///
 /// It reads them from there instead of its input. The last one given among its
 /// own options counts.
@@ -255,7 +255,7 @@ pub(crate) fn arg_file(args: &[Arg]) -> Option<Arg> {
     xargs_options(args).arg_file
 }
 
-/// What `tmux` runs through the user's shell in its sessions and windows.
+/// Returns what `tmux` runs through the user's shell in its sessions and windows.
 ///
 /// The last operand of such a subcommand is that command.
 pub(crate) fn tmux(args: &[Arg]) -> Launch {

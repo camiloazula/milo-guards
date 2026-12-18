@@ -2,7 +2,7 @@
 //!
 //! The words are `coproc`, `time`, `!`, `{` and zsh's `repeat`. This file also
 //! answers three questions the driver asks of a program's words. Does a runner
-//! run a variable's value? Does a wrapper hand on an environment? Does a
+//! run a variable's value? Does a wrapper pass on an environment? Does a
 //! program keep its words from a brace list?
 
 use super::interpreters::ShellFamily;
@@ -18,13 +18,13 @@ pub(super) fn piped(unit: &Unit) -> bool {
 
 /// Whether the unit is handed an input of its own.
 ///
-/// That is another program's output piped into it, or a file, a here-document
-/// or a here-string redirected onto it (`python < x.py`).
+/// The input is another program's output piped into it, or a file, a
+/// here-document or a here-string redirected onto it (`python < x.py`).
 pub(in crate::launch) fn fed(unit: &Unit) -> bool {
     piped(unit) || unit.stdin.is_some()
 }
 
-/// What `coproc` runs: its first word past all of these.
+/// Returns what `coproc` runs: its first word past all of these.
 ///
 /// - an optional name
 /// - the `{` words that open a group (`coproc NAME { { cmd; }; }`)
@@ -37,7 +37,7 @@ pub(crate) fn coproc(words: CommandPrefixArgs<'_>) -> Launch {
     command_after(words, coproc_name(words.args), StartedBy::Other)
 }
 
-/// How many words name a `coproc` (`coproc NAME { … }`): one or none.
+/// Returns how many words name a `coproc` (`coproc NAME { … }`): one or none.
 ///
 /// A name stands before a group or a compound command; before a simple command
 /// the first word is the program.
@@ -49,7 +49,7 @@ pub(crate) fn coproc_name(args: &[Arg]) -> usize {
     usize::from(!opens(0) && !stuck(0) && (opens(1) || stuck(1) || compound(1)))
 }
 
-/// How many groups a `coproc` opens when its words past the name are only `{`.
+/// Counts the groups a `coproc` opens when its words past the name are only `{`.
 ///
 /// The group's commands are then on the lines after it (`coproc NAME {`, a
 /// newline, `ls`). It is `None` when it has other words, or none.
@@ -91,7 +91,7 @@ pub(in crate::launch) enum StartedBy {
     Other,
 }
 
-/// What runs after a word that starts its own command, from the word at `at`.
+/// Returns what runs after a word that starts its own command, from word `at`.
 ///
 /// Such words are `coproc`, `time`, `!`, `{` and zsh's `repeat`. What runs
 /// is the first word past the `{` words that open a group, `!` and
@@ -136,7 +136,7 @@ pub(in crate::launch) fn command_after(
 /// Why the line is unknown when the program reads as an assignment.
 pub(super) const LOOKS_LIKE_ASSIGNMENT: &str = "runs a program named like a variable assignment";
 
-/// How many groups the words before a `coproc`'s command open.
+/// Returns how many groups the words before a `coproc`'s command open.
 ///
 /// This also holds for `time`, `!` and `repeat`. Each `{` of the words
 /// [`command_after`] steps over counts (`{ {` is one word, two groups).
@@ -279,7 +279,7 @@ pub(crate) struct CommandPrefixArgs<'a> {
     fish: bool,
 }
 
-/// The variables a `coproc`, `time`, `!` or `{` sets for the command it runs.
+/// Returns the variables a `coproc`, `time`, `!` or `{` sets for the command it runs.
 ///
 /// They are the assignments before the program `launched` starts. This is for
 /// `effect`.
@@ -301,11 +301,11 @@ pub(in crate::launch) fn assigned_before(
         .collect()
 }
 
-/// The files `source` and `.` run, from their `args`.
+/// Returns the files `source` and `.` run, from their `args`.
 ///
-/// That is the first operand after a `--`. With `-p PATH` (bash 5.3), it is the
-/// file of that name in each folder of the list `PATH` names. When the `PATH`
-/// word is dynamic, it is that word.
+/// The file is the first operand after a `--`. With `-p PATH` (bash 5.3), it is
+/// the file of that name in each folder of the list `PATH` names. When the
+/// `PATH` word is dynamic, it is that word.
 pub(crate) fn sourced(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     fn skip(args: &[Arg]) -> &[Arg] {
         match args.first().and_then(Arg::known) {
@@ -337,13 +337,13 @@ pub(crate) fn sourced(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     }
 }
 
-/// A script path that is the program's own input: what is piped into it.
+/// Whether a script path is the program's own input: what is piped into it.
 pub(crate) fn is_stdin(path: &str) -> bool {
     matches!(path, "-" | "/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0")
 }
 
 impl<'a> CommandPrefixArgs<'a> {
-    /// The arguments of `unit`, read as fish's when `fish`.
+    /// Returns the arguments of `unit`, read as fish's when `fish`.
     pub(crate) fn of(unit: &'a Unit, fish: bool) -> Self {
         Self {
             args: &unit.args,
@@ -352,7 +352,7 @@ impl<'a> CommandPrefixArgs<'a> {
         }
     }
 
-    /// The arguments of `unit`, read as fish's.
+    /// Returns the arguments of `unit`, read as fish's.
     pub(crate) fn of_fish(unit: &'a Unit) -> Self {
         Self {
             args: &unit.args,
@@ -372,8 +372,9 @@ impl<'a> CommandPrefixArgs<'a> {
 
     /// Whether the word at `at` is one that is stepped over.
     ///
-    /// That is an assignment as written, when the word is the shell's and every
-    /// wrapper in front of it is a word of the shell too, never a program's.
+    /// Such a word is an assignment as written. The word must be the shell's,
+    /// and every wrapper in front of it a word of the shell too, never a
+    /// program's.
     fn steps_over(&self, at: usize) -> bool {
         match self.unit {
             Some(unit) => {

@@ -25,19 +25,18 @@
 //! - A word written with one `/` is read both ways, and every finding of
 //!   each is kept. Git Bash hands the program a path: `/d` is the drive's
 //!   `D:/`, and any other (`/etc`, `/usr/bin`, `/MIR`) is a folder of Git for
-//!   Windows. Cygwin hands it on as written, an option to the program. Which
+//!   Windows. Cygwin passes it on as written, an option to the program. Which
 //!   shell runs the line is not known.
 //!
-//! This holds only where the line runs on Windows. That is when the working
-//! directory or the home is on a drive. It is so too when the caller names
-//! the root of Git Bash (`/`) or Cygwin (`/cygdrive`) as a mount of the
-//! drives. Anywhere else these are names the guard knows nothing of, as they
-//! were.
+//! This holds only where the line runs on Windows: when the working folder or
+//! the home is on a drive. It is so too when the caller names the root of Git
+//! Bash (`/`) or Cygwin (`/cygdrive`) as a mount of the drives. Anywhere else
+//! these are names the guard knows nothing of, as they were.
 //!
-//! It does not hold for a `format` that a package runner starts
-//! (`pnpm format`, `uv run format`). That is a script of the project, unless
-//! it is given a drive (`pnpm format D:`). Any other program a runner starts
-//! is the Windows one.
+//! It does not hold for a `format` that a package runner starts (`pnpm format`,
+//! `uv run format`). Such a `format` is a script of the project, unless it is
+//! given a drive (`pnpm format D:`). Any other program a runner starts is the
+//! Windows one.
 
 use crate::path::ShellResolver;
 use crate::unit::{Arg, Unit};
@@ -84,7 +83,7 @@ enum OptionSign {
     AsWritten,
 }
 
-/// The units cmd's rules read in place of `unit`.
+/// Returns the units cmd's rules read in place of `unit`.
 ///
 /// The `unit` is a POSIX command that runs a Windows program.
 ///
@@ -141,7 +140,7 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver
     views
 }
 
-/// The unit the POSIX rules read in place of `unit`, a Windows program.
+/// Returns the unit the POSIX rules read in place of `unit`, a Windows program.
 ///
 /// The POSIX line of a host that names the mount starts the program. It is
 /// judged again without the mount. The unit holds the words as the shell
@@ -194,7 +193,8 @@ fn runs_windows_program(unit: &Unit) -> bool {
 
 /// Whether `text` names a drive as `format` takes it.
 ///
-/// That is a letter and a colon (`D:`), with a separator or nothing after it.
+/// Such a drive is a letter and a colon (`D:`), with a separator or nothing
+/// after it.
 fn names_drive(text: &str) -> bool {
     let mut chars = text.chars();
     matches!(
@@ -225,7 +225,7 @@ fn is_windows_program(program: &str) -> bool {
         || (program.starts_with(['/', '\\']) && program.to_ascii_lowercase().ends_with(".exe"))
 }
 
-/// A word `~name` as the shell reads it, which cmd's rules do not.
+/// Returns a word `~name` as the shell reads it, which cmd's rules do not.
 ///
 /// It is one of:
 /// - the caller's home directory, for the caller's own name (`~me/.ssh` is
@@ -261,7 +261,7 @@ fn rewritten_word(text: &str, sign: OptionSign) -> Option<Arg> {
         return Some(Arg::Known(path));
     }
     // The shell takes an extra `/` off a word `//E` (a host with a drive has
-    // read it so already, where the working directory or the home is on one).
+    // read it so already, where the working folder or the home is on one).
     if let Some(switch) = crate::posix::msys_switch(text) {
         return Some(Arg::Known(switch));
     }
@@ -274,7 +274,7 @@ fn rewritten_word(text: &str, sign: OptionSign) -> Option<Arg> {
     None
 }
 
-/// The option `/NAME` a word `-NAME` is to a program that takes either.
+/// Returns the option `/NAME` a word `-NAME` is to a program that takes either.
 fn slashed_option(text: &str) -> Option<String> {
     let name = text.strip_prefix('-')?;
     name.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -287,7 +287,7 @@ fn slashed_option(text: &str) -> Option<String> {
 /// `schtasks -delete`.
 const DASHED_NATIVE: &[&str] = &["robocopy", "schtasks"];
 
-/// The unit cmd's and PowerShell's rules read in place of a dashed `unit`.
+/// Returns the unit cmd's and PowerShell's rules read in place of a dashed `unit`.
 ///
 /// `unit` is a [`DASHED_NATIVE`] program given an option written `-NAME`.
 /// The new unit has the words with each such option as `/NAME`, which those
@@ -311,7 +311,7 @@ pub(crate) fn dashes(unit: &Unit) -> Option<Unit> {
     changed.then_some(read)
 }
 
-/// A switch with a drive path as its value, as the program is given it.
+/// Returns a switch whose value is a drive path, as the program is given it.
 ///
 /// Examples are `-d:/c/Users/me`, `/f:/cygdrive/c/x` and `/LOG+:/c/x`. The
 /// value becomes `C:/…`. The switch becomes `/` where the program takes
@@ -332,13 +332,13 @@ fn switch_value(text: &str, sign: OptionSign) -> Option<String> {
     Some(format!("{written}{name}:{path}"))
 }
 
-/// The path Git Bash hands a Windows program for a word `text`.
+/// Returns the path Git Bash hands a Windows program for a word `text`.
 ///
 /// The word is written with one `/`.
 ///
-/// That is the drive's root for `/d`, and below Git for Windows's folder for
-/// any other name (`/etc`). It is `None` for a word that is an option with a
-/// value (`/R:1`, `/LOG=x`) or help (`/?`). The shell does not take those for
+/// The path is the drive's root for `/d`, and below Git for Windows's folder
+/// for any other name (`/etc`). It is `None` for a word that is an option with
+/// a value (`/R:1`, `/LOG=x`) or help (`/?`). The shell does not take those for
 /// a path.
 fn handed_on(text: &str) -> Option<String> {
     let name = text.strip_prefix('/')?;
@@ -354,7 +354,7 @@ fn handed_on(text: &str) -> Option<String> {
     }
 }
 
-/// The drive's path a word `/c/x` or `/cygdrive/c/x` is to a Windows program:
+/// Returns the drive's path a word `/c/x` or `/cygdrive/c/x` is to a Windows program:
 /// `C:/x`.
 ///
 /// A word `/c` alone is an option as well as a drive (see [`views`]).

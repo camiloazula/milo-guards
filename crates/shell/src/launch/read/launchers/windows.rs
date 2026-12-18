@@ -159,7 +159,7 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
         .unwrap_or(Launch::Itself)
 }
 
-/// The folder `-d` (`--startingDirectory`) names among the options `own`
+/// Returns the folder `-d` (`--startingDirectory`) names among the options `own`
 /// of a command of `wt`.
 fn wt_folder(own: &[Arg]) -> Option<Arg> {
     folder_option(

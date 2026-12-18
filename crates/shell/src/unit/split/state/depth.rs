@@ -17,8 +17,7 @@ pub(crate) struct Depth {
     ///
     /// Running apart is running in a process of its own.
     ///
-    /// That is the right side of `&&` and `||`, a branch, a loop, a function
-    /// body, or a background command.
+    /// |`,|Such a part is the right side of `&&` and `||`,||`, a branch, a loop, a function body, or a background command.
     pub(in crate::unit) branches: usize,
     /// How many of [`Depth::branches`] are an `if true; then …; fi`.
     ///
@@ -200,7 +199,7 @@ impl Depth {
         self.inherits_input > 0
     }
 
-    /// How many levels of `find … -exec find …` the line is inside.
+    /// Returns how many levels of `find … -exec find …` the line is inside.
     pub(in crate::unit) fn find_execs(&self) -> usize {
         self.find_exec
     }
@@ -214,7 +213,7 @@ impl Depth {
         level + self.tree_base > MAX_TREE_DEPTH
     }
 
-    /// The tree levels above the node being read, in every script.
+    /// Returns the tree levels above the node being read, in every script.
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code asks")
@@ -288,7 +287,7 @@ impl Split {
         self.depth.enter_tree_level(level)
     }
 
-    /// How many levels of `find … -exec find …` the line is inside.
+    /// Returns how many levels of `find … -exec find …` the line is inside.
     pub(crate) fn find_exec_depth(&self) -> usize {
         self.depth.find_execs()
     }
@@ -353,7 +352,7 @@ impl Split {
         self.depth.too_deep_at(level)
     }
 
-    /// The tree levels above the node being read, in every script.
+    /// Returns the tree levels above the node being read, in every script.
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code asks")

@@ -259,8 +259,8 @@ fn ruby_given_a_long_list_in_a_loader_variable_is_read_in_linear_time() {
     let _serial = serial();
     let (shell, paths) = (Shell::Posix, posix());
     let powershell = paths_for(Shell::PowerShell);
-    // A value of many parts is only known when it runs, judged once, and so
-    // is a line of many values, in every spelling of the name.
+    // A value of many parts is dynamic, judged once, and so is a line of many
+    // values, in every spelling of the name.
     assert_linear("a long list in RUBYLIB", shell, &paths, |size| {
         tail(
             size,
@@ -375,7 +375,7 @@ fn ruby_given_many_values_of_many_parts_is_read_in_linear_time() {
     });
 }
 
-/// `head`, then as many `x; ` commands as fill the line.
+/// Returns `head`, then as many `x; ` commands as fill the line.
 fn tail(size: usize, head: &str) -> String {
     let mut line = head.to_string();
     line.push_str(&filled("x; ", size, head.len() + 8));
@@ -412,10 +412,10 @@ fn rspec_patterns_of_many_braces_or_alternatives_are_read_in_linear_time() {
     let _serial = serial();
     // A value of rspec's patterns is bounded before its braces are expanded.
     //
-    // A value of any of these shapes is only known when it runs, however long.
-    // If each group's alternatives were copied before they were counted, it
-    // would take up to 940 ms at the length limit, and 890 MB. A value of empty
-    // alternatives, repeated, takes minutes when they are not counted at all.
+    // A value of any of these shapes is dynamic, however long. If each group's
+    // alternatives were copied before they were counted, it would take up to
+    // 940 ms at the length limit, and 890 MB. A value of empty alternatives,
+    // repeated, takes minutes when they are not counted at all.
     let (shell, paths) = (Shell::Posix, posix());
     for at in 0..common::lines::rspec_pattern_shapes(64 * 1024).len() {
         let what = common::lines::rspec_pattern_shapes(64 * 1024)[at].0;
@@ -435,9 +435,9 @@ fn a_pattern_in_the_options_of_rspec_is_read_once_for_the_commands_after_it() {
     // A pattern in the options a line sets is expanded once for the line.
     //
     // Those options are in the environment of every command after it. A value
-    // that expands to more than a few paths is only known when it runs. Take a
-    // value of 64 paths of 400 bytes. Expanded again by each command, with each
-    // path judged, it takes 1.8 s at the length limit. With groups of a single
+    // that expands to more than a few paths is dynamic. Take a value of 64
+    // paths of 400 bytes. Expanded again by each command, with each path
+    // judged, it takes 1.8 s at the length limit. With groups of a single
     // alternative besides, it takes 4.7 s. A value with no pattern takes 0.2 s.
     //
     // The line grows with its commands, which the time follows. So it is held

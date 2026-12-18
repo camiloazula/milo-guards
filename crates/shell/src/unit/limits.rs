@@ -65,12 +65,12 @@ pub(crate) const LEXED_PIECE: usize = 256;
 /// unreadable. The count is what the grammar's log says (`resume version`,
 /// see [`Recovery::Counted`]).
 ///
-/// Each start tries every token the grammar knows as a missing one, with
-/// every reduction that token allows. That is up to some tens of
-/// microseconds in PowerShell, whose grammar has hundreds of tokens and a
-/// dozen levels of expression. So noise that recovers at every token
-/// (`${a}` or `1 2 ` repeated) took half a second at the length limit. It
-/// read no more text, and took no more steps, than a plain line.
+/// Each start tries every token the grammar knows as a missing one, with every
+/// reduction that token allows. Each start takes up to some tens of
+/// microseconds in PowerShell, whose grammar has hundreds of tokens and a dozen
+/// levels of expression. So noise that recovers at every token (`${a}` or `1 2
+/// ` repeated) took half a second at the length limit. It read no more text,
+/// and took no more steps, than a plain line.
 ///
 /// A line with any error is unreadable already; past this many only the
 /// findings beside the errors are lost. A line people write recovers a few

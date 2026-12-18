@@ -10,7 +10,7 @@ pub(crate) struct LineStateAtUnit {
     ///
     /// Such options are `shopt -s dotglob`, `setopt globdots` and a non-empty
     /// `GLOBIGNORE`. Then its patterns can match `.git`.
-    pub(crate) hidden: bool,
+    pub(crate) dotglob: bool,
     /// Whether it sits in a loop or a function body.
     ///
     /// Such a body runs it again with other values.
@@ -40,16 +40,16 @@ pub(crate) struct ReadAs {
     pub(crate) spelled: bool,
     /// Whether it may run as an `autocd`.
     ///
-    /// That is a POSIX command of one word, no builtin, run after the line may
-    /// have turned zsh's `autocd` on.
+    /// It may be a POSIX command of one word, no builtin, run after the line
+    /// may have turned zsh's `autocd` on.
     ///
     /// Zsh runs it as a `cd` to the word when that names a folder (see
     /// [`Autocd::on`]).
     pub(crate) autocd: bool,
     /// Whether it is what a use of an alias the line defines runs.
     ///
-    /// That is the alias's last command with the use's words after its own (see
-    /// [`Split::alias_command`]). It is not expanded again.
+    /// Such a unit is the alias's last command with the use's words after its
+    /// own (see [`Split::alias_command`]). It is not expanded again.
     pub(crate) aliased: bool,
 }
 

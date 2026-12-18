@@ -1,5 +1,4 @@
-//! A path is read by the rules of the system the shell is for, never by those
-//! of the guard's host.
+//! A path is read by the rules of its shell's system, never the guard's host's.
 //!
 //! That covers its last name and extension, and the order and the set of the
 //! paths `effect_paths` lists. So an answer is the same on every host. See

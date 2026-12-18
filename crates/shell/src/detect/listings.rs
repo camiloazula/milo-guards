@@ -7,7 +7,7 @@
 use super::pipeline_input::PipelinePlaces;
 use super::Checker;
 use crate::launch::find_targets;
-use crate::path::{Access, Place, WILDCARD_MATCHES_DOT};
+use crate::path::{Access, Place, DOTGLOB_ON};
 use crate::powershell::Params;
 use crate::unit::{operands, plain, Arg, Between, Scope, Split, Unit};
 use crate::{path, Shell};
@@ -160,7 +160,7 @@ pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: boo
                     let names_git = if pattern.filter {
                         glob::can_match_git_folder(text)
                     } else {
-                        glob::matches(text, ".git", Flavour::Windows, WILDCARD_MATCHES_DOT)
+                        glob::matches(text, ".git", Flavour::Windows, DOTGLOB_ON)
                     };
                     let reaches_below = recurses
                         && if pattern.filter {
@@ -406,7 +406,7 @@ impl Checker<'_> {
             listed_hidden,
         } = self.pipeline_places(unit, arg);
         let scope = Scope {
-            hidden: unit.standing.hidden || listed_hidden,
+            dotglob: unit.standing.dotglob || listed_hidden,
             ..unit.scope()
         };
         let item = self.is_handed_by_get_item(unit);

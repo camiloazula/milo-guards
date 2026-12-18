@@ -18,8 +18,9 @@ use milo_guards_shell::{effect_paths, How, Paths, ReadPath, Shell};
 const ROOT: &str = "/home/me/work/repo";
 const WIN_ROOT: &str = r"C:\Users\me\dev\repo";
 
-/// A disk with a few links, played by a table, since the guard does no I/O and
-/// neither do its tests.
+/// Resolves `path` on a disk with a few links, played by a table.
+///
+/// The guard does no I/O, and neither do its tests.
 ///
 /// It gives where `path` really is. Each link is followed before the next part,
 /// so a `..` climbs from where the parts before it led. This is what a caller
@@ -51,8 +52,9 @@ fn resolve(path: &str) -> String {
     }
 }
 
-/// Apply the `..` of an absolute POSIX path by spelling: what the list was
-/// before, and what `effect` still judges.
+/// Applies the `..` of an absolute POSIX path by spelling.
+///
+/// The list was made this way before, and `effect` still judges this way.
 fn fold(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for part in path.split('/').filter(|part| !part.is_empty()) {
@@ -65,7 +67,7 @@ fn fold(path: &str) -> String {
     format!("/{}", parts.join("/"))
 }
 
-/// The one path a line lists, when it lists exactly one.
+/// Returns the one path a line lists, when it lists exactly one.
 fn only(line: &str, paths: &Paths) -> Option<PathBuf> {
     let list = effect_paths(line, Shell::Posix, paths)?;
     (list.len() == 1).then(|| list[0].path.clone())
@@ -230,7 +232,7 @@ fn applying_the_dotdot_of_each_listed_path_by_spelling_is_the_old_answer() {
     }
 }
 
-/// `effect` keeps judging by spelling.
+/// Checks that `effect` keeps judging by spelling.
 #[test]
 fn every_case_holds() {
     common::cases::check("paths_links");
@@ -344,8 +346,9 @@ fn a_cd_that_keeps_the_physical_path_follows_links_before_its_dotdot() {
     }
 }
 
-/// Where each path of the list is on the table disk (none when the line has
-/// no list).
+/// Returns where each path of the list is on the table disk.
+///
+/// The answer is empty when the line has no list.
 fn places(line: &str, paths: &Paths) -> Vec<String> {
     effect_paths(line, Shell::Posix, paths)
         .unwrap_or_default()

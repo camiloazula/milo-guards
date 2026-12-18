@@ -19,7 +19,7 @@ use crate::{unit, Shell};
 /// Each is run with the download's number and files as its arguments, which are
 /// dynamic.
 #[inline(never)]
-/// The string of code `Invoke-Expression` runs.
+/// Returns the string of code `Invoke-Expression` runs.
 ///
 /// It is its `-Command`, or the first word that is no parameter's.
 pub(crate) fn expression_script(args: &[Arg]) -> Option<&Arg> {
@@ -139,7 +139,7 @@ pub(super) fn mapfile(args: &[Arg]) -> Launch {
     }
 }
 
-/// What an archiver does that may also run commands through a shell.
+/// Returns what an archiver does that may also run commands through a shell.
 ///
 /// It runs itself alone, or with the commands its arguments give.
 #[inline(never)]
@@ -184,7 +184,7 @@ pub(super) fn faketime(args: &[Arg]) -> Launch {
     }
 }
 
-/// What a bubblewrap or proot run is read as.
+/// Returns what a bubblewrap or proot run is read as.
 ///
 /// It is the program it starts, judged as written, and unreadable as well.
 /// A bind or another root makes a path it names stand for any folder
@@ -349,7 +349,7 @@ pub(super) fn proot(args: &[Arg]) -> Launch {
     }
 }
 
-/// The commands `man` is told to run, which it hands to a shell.
+/// Returns the commands `man` is told to run, which it hands to a shell.
 ///
 /// They are the pager (`-P CMD`, `-PCMD`, `--pager=CMD`) and the browser
 /// (`-HCMD`, `--html=CMD`). Its short options are read as getopt reads them, in
@@ -421,7 +421,7 @@ pub(super) fn fzf(args: &[Arg]) -> Launch {
     each_script(Shell::Posix, preview_commands(args)).unwrap_or(Launch::Itself)
 }
 
-/// The script zsh's `emulate` runs.
+/// Returns the script zsh's `emulate` runs.
 ///
 /// It is the word after its `-c`, alone or among its other flags (`-c`, `-Lc`,
 /// `-LRc`). It is found past the value of each `-o` and `+o`. It is `None` when
@@ -447,7 +447,7 @@ pub(super) fn emulated(args: &[Arg]) -> Option<Arg> {
     None
 }
 
-/// The commands `fzf` runs for each line: each `--preview`.
+/// Returns the commands `fzf` runs for each line: each `--preview`.
 ///
 /// The option may stand anywhere among the options, also past a `--`. It may
 /// also be dynamic. Each is read, as a later one replaces an earlier one.

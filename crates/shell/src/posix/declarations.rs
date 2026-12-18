@@ -29,7 +29,8 @@ impl PosixWalker<'_> {
             .iter()
             .any(|name| name.starts_with('-') && !name.starts_with("--") && name.contains('f'));
         if !function && names.contains(&dotglob::GLOBIGNORE) {
-            self.split.show(DotglobOption::Bash, stage.is_none());
+            self.split
+                .turn_dotglob_off(DotglobOption::Bash, stage.is_none());
         }
         if !function {
             self.forget_unset(node);
@@ -37,7 +38,7 @@ impl PosixWalker<'_> {
         self.children(node, stage, level);
     }
 
-    /// The variables `unset` takes out (see [`Self::forget`]).
+    /// Forgets the variables `unset` takes out (see [`Self::forget`]).
     pub(super) fn forget_unset(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let names: Vec<Arg> = node
@@ -68,7 +69,7 @@ impl PosixWalker<'_> {
         self.declares_after(&effects);
     }
 
-    /// What the declaration `node` does to the variables it names (see
+    /// Returns what the declaration `node` does to the variables it names (see
     /// [`effects_of_declaration`]).
     pub(super) fn declaration_effects(&self, node: Node<'_>) -> Declared {
         let Some(keyword) = node.child(0).filter(|keyword| !keyword.is_named()) else {
@@ -90,7 +91,7 @@ impl PosixWalker<'_> {
     /// Notes what a declaration does to the variables it names, before it is
     /// read.
     ///
-    /// That is the attributes that change the values it gives.
+    /// It notes the attributes that change the values it gives.
     pub(super) fn declares_before(&mut self, effects: &Declared) {
         if effects.attributes.is_some() {
             for name in &effects.names {
@@ -198,20 +199,20 @@ impl PosixWalker<'_> {
         declaration_fails(unit::text(&keyword, self.source), &options)
     }
 
-    /// The reading of the declaration for [`Self::declaration_node`].
+    /// Reads the declaration for [`Self::declaration_node`].
     pub(super) fn declaration_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         if self.cut_children(node) {
             self.split.read_as_two(Some(node.kind()));
         }
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if child.kind() != node_kinds::VARIABLE_ASSIGNMENT && self.arg_hides(child) {
+            if child.kind() != node_kinds::VARIABLE_ASSIGNMENT && self.arg_turns_dotglob_on(child) {
                 self.split.turn_dotglob_on();
             }
             if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {
                 self.exported_options(child);
                 let text = unit::text(&child, self.source);
-                // What the declaration is given is read as written: a brace
+                // What the declaration is given is taken as written: a brace
                 // list in it makes words the guard does not read for what it
                 // sets.
                 if brace_expansion::spell(text, self.split) != BraceSpelling::Plain {

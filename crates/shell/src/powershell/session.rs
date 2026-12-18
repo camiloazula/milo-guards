@@ -12,7 +12,7 @@ use super::locations::names_location;
 use super::params::Params;
 use super::variables;
 use super::PowerShellWalker;
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
@@ -55,7 +55,7 @@ pub(super) enum Session {
 impl Session {
     const BOTH: [Self; 2] = [Self::Environment, Self::Variables];
 
-    /// The items of the drive that name a place.
+    /// Returns the items of the drive that name a place.
     fn places(self) -> &'static [&'static str] {
         match self {
             Self::Environment => &PLACE_ENVIRONMENT,
@@ -86,7 +86,7 @@ impl SessionChanges {
 
     /// Notes that the line changes the item `name` (lower case) of `drive`.
     ///
-    /// That is the place it names, or each a wildcard in it matches. A name
+    /// The item is the place it names, or each a wildcard in it matches. A name
     /// that holds a separator (`Env:\\a\\..\\TEMP`), or none at all (the drive
     /// itself), may be any.
     pub(super) fn name(&mut self, split: &mut Split, drive: Session, name: &str) {
@@ -101,7 +101,7 @@ impl SessionChanges {
         let pattern = glob::has_wildcard(name);
         for place in drive.places() {
             if *place == name
-                || (pattern && glob::matches(name, place, Flavour::Windows, WILDCARD_MATCHES_DOT))
+                || (pattern && glob::matches(name, place, Flavour::Windows, DOTGLOB_ON))
             {
                 reassign(split, drive, place);
             }
@@ -155,7 +155,7 @@ impl ItemChange {
         })
     }
 
-    /// The words of `args` that may name an item.
+    /// Returns the words of `args` that may name an item.
     ///
     /// They are the values of the parameters that name one, and the positions.
     /// A dynamic value that a `Set-Item` sets (`Set-Item Env:FOO $x`) is left
@@ -180,7 +180,7 @@ impl ItemChange {
     }
 }
 
-/// The session's drive the word `word` names a path on, quoted or not.
+/// Returns the session's drive the word `word` names a path on, quoted or not.
 ///
 /// The drive is `Env:` or `Variable:`, or its provider by its own name
 /// (`Environment::PATH`, `Microsoft.PowerShell.Core\Variable::x`). With it
@@ -203,9 +203,9 @@ pub(super) fn session_drive(word: &str) -> Option<(Session, String)> {
     }
 }
 
-/// The place a variable names, by its lower-case name without `$`.
+/// Returns the place a variable names, by its lower-case name without `$`.
 ///
-/// It is the home directory, the working directory, or the folders `env:` names.
+/// It is the home directory, the working folder, or the folders `env:` names.
 pub(super) fn place_variable(name: &str) -> Option<&'static str> {
     Some(match name {
         "home" | "env:userprofile" | "env:home" => "~",
@@ -231,9 +231,9 @@ impl PowerShellWalker<'_> {
     ///
     /// Each word is read as the walk reads it, with its escapes and quotes
     /// taken off (`` Env`:TEMP ``, a here-string). It is read only where a
-    /// cmdlet changes an item. That is the paths and names of an item or
-    /// content cmdlet, and what the stages before it in its pipeline hand it.
-    /// A read (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
+    /// cmdlet changes an item. Those words are the paths and names of an item
+    /// or content cmdlet, and what the stages before it in its pipeline hand
+    /// it. A read (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
     ///
     /// What each word changes:
     /// - a name written out changes that variable;
@@ -264,7 +264,7 @@ impl PowerShellWalker<'_> {
         self.variable_location = location[Session::Variables as usize];
     }
 
-    /// Each item cmdlet's words that may name an item, and whether it moves one.
+    /// Returns each item cmdlet's words that may name an item, and whether it moves one.
     ///
     /// It also gives the item cmdlets by node, for the stages before them. A
     /// location cmdlet's folder on a session drive marks the drive in `location`.
@@ -392,7 +392,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The keys of the commands that `node` may run.
+    /// Returns the keys of the commands that `node` may run.
     ///
     /// These are its own, and each the line sets its name to stand for (see
     /// [`PowerShellWalker::readings`]).
@@ -425,11 +425,11 @@ impl PowerShellWalker<'_> {
     /// The object it is reached from may be the session's `InvokeCommand`,
     /// whatever it is written as.
     ///
-    /// What each link of the chain gives is kept for the line. Every call in
-    /// a chain asks it of the chain before it. Read again at each,
+    /// What each link of the chain gives is kept for the line. Every call in a
+    /// chain asks it of the chain before it. Read again at each,
     /// `$PSDefaultParameterValues.Add(1, $b)` followed by `.Add(1, $b)`
-    /// repeated took time that grows with the square of the chain. That is
-    /// up to the depth a tree may have.
+    /// repeated took time that grows with the square of the chain, up to the
+    /// depth a tree may have.
     pub(super) fn names_hook(&mut self, node: Node<'_>) -> bool {
         let mut passed = Vec::new();
         let mut at = blocks::unwrap(node);
@@ -452,7 +452,7 @@ impl PowerShellWalker<'_> {
         found
     }
 
-    /// Says whether `node` starts at `name`, as [`variables::root_is`] does.
+    /// Whether `node` starts at `name`, as [`variables::root_is`] does.
     ///
     /// The variable each link starts at is kept for the line.
     ///

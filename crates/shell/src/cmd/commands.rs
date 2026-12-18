@@ -17,7 +17,7 @@ use crate::words::source_text;
 use crate::{launch, unit, Rule, Shell};
 
 impl CmdWalker<'_> {
-    /// A command as the program its first word names.
+    /// Adds a command as the program its first word names.
     ///
     /// A `call`, `if` or `for` read here is one [`Self::statement`] did not
     /// read as the statement it is. It is spelled in a way that function does
@@ -72,7 +72,7 @@ impl CmdWalker<'_> {
         launch::add_readings(self.split, units, self.depth);
     }
 
-    /// A `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`).
+    /// Skips a `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`).
     ///
     /// What follows it is skipped, as a comment's text is. That includes the
     /// line a caret and a line break join to it (see [`Self::joined_line`]).
@@ -147,7 +147,7 @@ impl CmdWalker<'_> {
 
     /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
-    /// The ranges are those of the line's findings (see [`crate::located`]).
+    /// The ranges are where the line's findings are (see [`crate::located`]).
     pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         let whole = span == WordSpan::Whole;
         self.split.keep_word_spot(self.source, range, arg, whole)
@@ -194,7 +194,7 @@ impl CmdWalker<'_> {
         })
     }
 
-    /// The words of `unit`, from the reading `recorded` was kept for and `args`.
+    /// Returns the words of `unit`, from the reading `recorded` was kept for and `args`.
     ///
     /// `args` are the arguments after its word, made of `pieces`. The words
     /// are in step with its arguments when [`Self::unit`] only put the rest
@@ -223,15 +223,15 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// What a `call` may read before a `.`, `\` or `:` of its word.
+    /// Returns what a `call` may read before a `.`, `\` or `:` of its word.
     ///
     /// These are the readings cmd may run for the word.
     ///
     /// An example is `call.bat x`. It runs the program the rest of the word
-    /// names. That is read with the character that ends the built-in's name:
-    /// `.bat`, or `\..\Windows\System32\shutdown.exe`, a path. It is also read
-    /// without it, as `echo.` drops it. Then it is `bat`, or a built-in, so
-    /// `call.rd /s /q C:\x` runs `rd`. The answer is `None` when the rest is
+    /// names. The rest is read with the character that ends the built-in's
+    /// name: `.bat`, or `\..\Windows\System32\shutdown.exe`, a path. It is also
+    /// read without it, as `echo.` drops it. Then it is `bat`, or a built-in,
+    /// so `call.rd /s /q C:\x` runs `rd`. The answer is `None` when the rest is
     /// not known, or is that character alone.
     pub(super) fn called(&self, reading: &CmdProgram) -> Option<Vec<CmdProgram>> {
         let (first, span) = reading.first.first()?;
@@ -276,11 +276,12 @@ impl CmdWalker<'_> {
         next.is_some_and(|next| !starts_loop(next)) && !starts_loop(first)
     }
 
-    /// The arguments of a program that splits its own command line, as it reads them.
+    /// Splits the arguments of a program that splits its own command line, as it does.
     ///
     /// cmd hands every program it starts the text after its name as written.
-    /// That is all but its own built-in commands. The carets outside quotes
-    /// and the variables are put apart (`raw`). The program splits the text.
+    /// This holds for all but its own built-in commands. The carets outside
+    /// quotes and the variables are put apart (`raw`). The program splits the
+    /// text.
     ///
     /// A program splits it by the C runtime's rules, where `\"` is a quote
     /// and a quote does not end a word. So `bash -c "echo \"hi\"; rm -rf ~"`
@@ -327,7 +328,7 @@ impl CmdWalker<'_> {
             .collect();
     }
 
-    /// The unit of `reading`, with `args` after it.
+    /// Returns the unit of `reading`, with `args` after it.
     ///
     /// The unit holds the program and what is left of its word. Then come
     /// `args`, the arguments after the word, made of the grammar's `pieces`.

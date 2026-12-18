@@ -20,8 +20,8 @@ pub(super) struct MsysWords {
 }
 
 impl MsysWords {
-    /// Words not yet read, of a line that runs on Windows when `on_windows`
-    /// says so.
+    /// Returns the words not yet read of a line, on Windows when `on_windows`
+    /// is set.
     pub(super) fn new(on_windows: bool) -> Self {
         MsysWords {
             on_windows,

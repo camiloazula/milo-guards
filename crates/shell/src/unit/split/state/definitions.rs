@@ -69,7 +69,7 @@ pub(crate) struct Definitions {
 }
 
 impl Definitions {
-    /// Each function the line defines, by name, with the units of its body.
+    /// Returns each function the line defines, by name, with the units of its body.
     pub(in crate::unit) fn function_bodies(&self) -> &[(String, Range<usize>)] {
         &self.function_bodies
     }
@@ -122,7 +122,7 @@ impl Definitions {
         self.aliases.insert(name.to_string());
     }
 
-    /// The units of the last commands of the values an `alias` gives `name`.
+    /// Returns the units of the last commands of the values an `alias` gives `name`.
     ///
     /// It is `None` when no `alias` on the line defines `name`.
     pub(in crate::unit) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
@@ -139,7 +139,7 @@ impl Definitions {
         self.aliases.contains(name)
     }
 
-    /// The units of the bodies a unit that runs the program `name` may run.
+    /// Returns the units of the bodies a unit that runs the program `name` may run.
     ///
     /// They are the functions and aliases of that name the line defines.
     pub(in crate::unit) fn bodies_of(&self, name: &str) -> &[Range<usize>] {
@@ -176,12 +176,12 @@ impl Definitions {
 
 /// What the rest of the crate may read and change of the group `definitions`.
 impl Split {
-    /// The units of the last commands an `alias` of `name` holds, if any.
+    /// Returns the units of the last commands an `alias` of `name` holds, if any.
     pub(crate) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
         self.definitions.alias_commands(name)
     }
 
-    /// The units of the functions and aliases named `name` that the line defines.
+    /// Returns the units of the functions and aliases named `name` that the line defines.
     pub(crate) fn bodies_run_by(&self, name: &str) -> &[Range<usize>] {
         self.definitions.bodies_of(name)
     }
@@ -201,7 +201,7 @@ impl Split {
         self.definitions.defines_function(name)
     }
 
-    /// Each function the line defines, by name, with the units of its body.
+    /// Returns each function the line defines, by name, with the units of its body.
     pub(crate) fn function_bodies(&self) -> &[(String, Range<usize>)] {
         self.definitions.function_bodies()
     }
@@ -226,7 +226,7 @@ impl Split {
         self.definitions.renames_builtins()
     }
 
-    /// Takes, and forget, the units of the last POSIX script's last command.
+    /// Takes and forgets the units of the last POSIX script's last command.
     pub(crate) fn take_last_read(&mut self) -> Range<usize> {
         self.definitions.take_last_read()
     }

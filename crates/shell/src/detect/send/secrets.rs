@@ -176,7 +176,7 @@ impl Checker<'_> {
                         .home_path_of(
                             &drive,
                             unit.shell,
-                            unit.standing.hidden,
+                            unit.standing.dotglob,
                             crate::detect::secrets::Via::Plain,
                         )
                         .unwrap_or(drive),
@@ -282,7 +282,7 @@ impl Checker<'_> {
                 } else {
                     crate::detect::secrets::Via::Plain
                 };
-                if let Some(home) = self.home_path_of(arg, unit.shell, unit.standing.hidden, via) {
+                if let Some(home) = self.home_path_of(arg, unit.shell, unit.standing.dotglob, via) {
                     return Some(home);
                 }
                 // A word of cmd has no name to read, only a key below it.
@@ -442,7 +442,7 @@ impl Checker<'_> {
         let homed = self.home_path_of(
             arg,
             unit.shell,
-            unit.standing.hidden,
+            unit.standing.dotglob,
             crate::detect::secrets::Via::Plain,
         );
         let arg = homed.as_ref().unwrap_or(arg);
@@ -479,7 +479,7 @@ impl Checker<'_> {
                             unit.dir.as_deref(),
                             arg,
                             unit.shell,
-                            unit.standing.hidden,
+                            unit.standing.dotglob,
                         )
                     })
                     .flatten()
@@ -503,7 +503,7 @@ impl Checker<'_> {
             text,
             unit.shell,
             Matching {
-                hidden: unit.standing.hidden,
+                hidden: unit.standing.dotglob,
                 glob,
             },
         ) {
@@ -559,7 +559,7 @@ impl Checker<'_> {
                     unit.dir.as_deref(),
                     arg,
                     unit.shell,
-                    unit.standing.hidden,
+                    unit.standing.dotglob,
                 )
             })
             .flatten()
@@ -584,7 +584,7 @@ impl Checker<'_> {
                             unit.dir.as_deref(),
                             arg,
                             unit.shell,
-                            unit.standing.hidden,
+                            unit.standing.dotglob,
                         )
                     })
                     .flatten()

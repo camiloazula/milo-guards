@@ -20,7 +20,7 @@ pub(crate) enum Replaces {
 }
 
 impl ShellResolver {
-    /// The words for `arg` when it is a file a tool runs on its own.
+    /// Returns the words for `arg` when it is a file a tool runs itself.
     ///
     /// The file is in a workspace folder at any depth (`.envrc`,
     /// `.github/workflows/ci.yml`). With `Replaces::Below`, it is one a
@@ -32,18 +32,18 @@ impl ShellResolver {
         &self,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         replaces: Replaces,
     ) -> Option<Cow<'static, str>> {
         let text = arg.known()?;
-        self.startup_of(text, self.spelling_shell(text, shell), hidden, replaces)
+        self.startup_of(text, self.spelling_shell(text, shell), dotglob, replaces)
     }
 
     pub(super) fn startup_of(
         &self,
         text: &str,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         replaces: Replaces,
     ) -> Option<Cow<'static, str>> {
         if brace_list(text)
@@ -57,16 +57,16 @@ impl ShellResolver {
                 let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
                 return provider
                     .eq_ignore_ascii_case("filesystem")
-                    .then(|| self.startup_of(rest, shell, hidden, replaces))
+                    .then(|| self.startup_of(rest, shell, dotglob, replaces))
                     .flatten();
             }
         }
         let flavour = flavour(shell);
         let ask = |spelling| {
             if replaces == Replaces::Below {
-                self.core.startup_below(spelling, flavour, hidden)
+                self.core.startup_below(spelling, flavour, dotglob)
             } else {
-                self.core.startup(spelling, flavour, hidden)
+                self.core.startup(spelling, flavour, dotglob)
             }
         };
         match start(text, shell) {
@@ -80,7 +80,7 @@ impl ShellResolver {
         }
     }
 
-    /// The caller's words for a protected path a program can reach in `arg`.
+    /// Returns the caller's words for a protected path a program can reach in `arg`.
     ///
     /// The program picks the files it changes in the folder `arg` itself: a
     /// search, a patch, an archive or a recursive copy. It runs from `dir`.
@@ -89,19 +89,19 @@ impl ShellResolver {
     ///
     /// The answer is `None` for a dynamic folder. It is `None` too for one the
     /// shell reads another way: a brace list, a device, a registry or other
-    /// provider path. That folder's own place says what it is.
+    /// provider path. That folder's own place tells what it is.
     pub(crate) fn holds_protected(
         &self,
         dir: Option<&Arg>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
     ) -> Option<Cow<'static, str>> {
         let shell = self.spelling_shell_of(dir, arg, shell);
-        self.holds_protected_of(within(dir, arg, shell).known()?, shell, hidden)
+        self.holds_protected_of(within(dir, arg, shell).known()?, shell, dotglob)
     }
 
-    /// The words of a protected path that a program can reach in a dynamic
+    /// Returns the words of a protected path a program can reach in a dynamic
     /// folder.
     ///
     /// The program changes files in that folder (see
@@ -110,9 +110,9 @@ impl ShellResolver {
         self.core.any_protected()
     }
 
-    /// The workspace folder that holds `arg`, run from `dir`, or is it.
+    /// Returns the workspace folder that holds `arg`, run from `dir`, or is it.
     ///
-    /// That is the top of the work tree git works at from there (see
+    /// The folder is the top of the work tree git works at from there (see
     /// `ShellResolver::workspace_of`). The answer is `None` when it is in none,
     /// or is dynamic.
     pub(crate) fn workspace_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<Arg> {
@@ -150,12 +150,12 @@ impl ShellResolver {
         &self,
         text: &str,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
     ) -> Option<Cow<'static, str>> {
-        self.holds_protected_picked(text, self.spelling_shell(text, shell), hidden, None)
+        self.holds_protected_picked(text, self.spelling_shell(text, shell), dotglob, None)
     }
 
-    /// Says whether a search's pick holds a protected path, as
+    /// Tells whether a search's pick holds a protected path, as
     /// [`Self::holds_protected_of`] does.
     ///
     /// `picks` is as for [`place_picked`](Self::place_picked).
@@ -163,7 +163,7 @@ impl ShellResolver {
         &self,
         text: &str,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         picks: Option<&dyn Fn(&str) -> bool>,
     ) -> Option<Cow<'static, str>> {
         if brace_list(text)
@@ -177,7 +177,7 @@ impl ShellResolver {
                 let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
                 return provider
                     .eq_ignore_ascii_case("filesystem")
-                    .then(|| self.holds_protected_picked(rest, shell, hidden, picks))
+                    .then(|| self.holds_protected_picked(rest, shell, dotglob, picks))
                     .flatten();
             }
         }
@@ -185,8 +185,8 @@ impl ShellResolver {
         let ask = |spelling| match picks {
             Some(picks) => self
                 .core
-                .holds_protected_picked(spelling, flavour, hidden, picks),
-            None => self.core.holds_protected(spelling, flavour, hidden),
+                .holds_protected_picked(spelling, flavour, dotglob, picks),
+            None => self.core.holds_protected(spelling, flavour, dotglob),
         };
         match start(text, shell) {
             PathStart::Plain => ask(Spelling::Plain(text)),

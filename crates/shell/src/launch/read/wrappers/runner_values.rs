@@ -344,7 +344,7 @@ pub(super) enum RunnerOptions {
 }
 
 impl RunnerOptions {
-    /// The index of the first argument that is not an option.
+    /// Returns the index of the first argument that is not an option.
     pub(super) fn after(self, args: &[Arg]) -> Option<usize> {
         match self {
             RunnerOptions::List(values) => after_options(args, values),

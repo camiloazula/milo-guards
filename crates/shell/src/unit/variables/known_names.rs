@@ -10,7 +10,7 @@ use crate::unit::Arg;
 
 /// Whether terraform reads the variable `name` as arguments to its command.
 ///
-/// That is `TF_CLI_ARGS`, and `TF_CLI_ARGS_<command>` for one command.
+/// It does for `TF_CLI_ARGS`, and for `TF_CLI_ARGS_<command>` for one command.
 pub(crate) fn is_tf_cli_args(name: &str) -> bool {
     name == "TF_CLI_ARGS" || name.starts_with("TF_CLI_ARGS_")
 }
@@ -47,7 +47,7 @@ pub(crate) const GIT_CONFIG_PARAMETERS: &str = "GIT_CONFIG_PARAMETERS";
 /// takes its place.
 pub(crate) const GIT_TEMPLATE_DIR: &str = "GIT_TEMPLATE_DIR";
 
-/// The variable that says how many `GIT_CONFIG_KEY_<n>` and
+/// The variable that tells how many `GIT_CONFIG_KEY_<n>` and
 /// `GIT_CONFIG_VALUE_<n>` pairs git reads.
 pub(crate) const GIT_CONFIG_COUNT: &str = "GIT_CONFIG_COUNT";
 
@@ -103,7 +103,7 @@ pub(crate) fn read_as_arguments(name: &str) -> bool {
 
 /// Whether the variable `name` holds one path a program reads.
 ///
-/// That is a file or a folder, not a list of options or a command.
+/// The path is a file or a folder, not a list of options or a command.
 ///
 /// An append (`NAME+=x`) the line did not set before joins what the variable
 /// already holds. The guard cannot see that, so the path is dynamic.
@@ -167,7 +167,7 @@ pub(crate) const SETTINGS_VARIABLES: [&str; 16] = [
     "APPDATA",
 ];
 
-/// The value `value` of `name`, as a word the shell may have left as is.
+/// Returns `value`, the value of `name`, as a word the shell may leave as is.
 ///
 /// When `name` is one of [`SETTINGS_VARIABLES`], a `~` it starts with is a
 /// folder of that name where the program runs (`./~/x`). So a value from the
@@ -190,8 +190,9 @@ pub(crate) fn literal_settings_tilde(name: &str, value: &str) -> Arg {
 /// reads is dynamic.
 pub(crate) const MOST_SETTINGS_VALUES: usize = 16;
 
-/// The name a program reads, when `name` is one of [`read_as_arguments`]'s
-/// written in any case.
+/// Returns the name a program reads for `name`, one of [`read_as_arguments`]'s.
+///
+/// The name may be written in any case.
 ///
 /// Windows reads the names of variables in any case. Examples:
 ///

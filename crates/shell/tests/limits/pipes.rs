@@ -248,9 +248,9 @@ fn literal_text_is_not_counted_before_parsing() {
     assert!(stopped_by(&after, Shell::Posix, "too deeply"));
     // The same text where the shell may run it is counted.
     //
-    // That is a here-document whose body substitutes or joins lines, or whose
-    // delimiter cannot be followed. It is also a quote left open, and a string
-    // the walk cannot follow past.
+    // Such text is a here-document whose body substitutes or joins lines, or
+    // whose delimiter cannot be followed. It is also a quote left open, and a
+    // string the walk cannot follow past.
     for line in [
         format!("cat <<EOF\n$(a)\n{}EOF", "(\n".repeat(500)),
         format!("cat <<EOF\n\\\n{}EOF", "(\n".repeat(500)),

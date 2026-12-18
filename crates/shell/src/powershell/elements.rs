@@ -215,7 +215,7 @@ impl PowerShellWalker<'_> {
         false
     }
 
-    /// Reads `--% rest`, whose words are handed on as written, but for
+    /// Reads `--% rest`, whose words are passed on as written, but for
     /// `%NAME%`.
     ///
     /// PowerShell puts the environment variable in for `%NAME%`. The program
@@ -269,7 +269,7 @@ impl PowerShellWalker<'_> {
         true
     }
 
-    /// A separator between arguments, which may hold a colon (`-Path :x`).
+    /// Reads a separator between arguments, which may hold a colon (`-Path :x`).
     fn separator(element: Node<'_>, reader: &mut ElementReader<'_>, source: &str) {
         let text = unit::text(&element, source);
         if !text.contains(':') {
@@ -285,7 +285,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The items of a comma list written out, each an argument.
+    /// Reads the items of a comma list written out, each an argument.
     fn array_items(&mut self, element: Node<'_>, reader: &mut ElementReader<'_>) {
         let mut items = element.walk();
         for (index, item) in element.named_children(&mut items).enumerate() {

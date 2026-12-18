@@ -1,4 +1,5 @@
-//! Timing of redirects on a `cd` and on a group, functions that move the line, and secrets sent.
+//! Timing of redirects on a `cd` and a group, line-moving functions, and
+//! secrets sent.
 
 use crate::common::lines::{
     many_definitions_that_may_not_run, many_functions_that_move_the_line,

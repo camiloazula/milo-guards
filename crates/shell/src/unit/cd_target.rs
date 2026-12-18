@@ -13,13 +13,13 @@ use crate::arg::has_flag;
 use crate::arg::{operands, plain};
 use crate::Shell;
 
-/// Whether a name may hold code or stand for other names as the working directory.
+/// Whether a name may hold code or stand for other names as the working folder.
 ///
-/// That is once the shell has it as the working directory. It holds:
+/// The name may do so once the shell has it as the working folder. It holds:
 /// - `$(…)` or a backtick;
 /// - a backslash (`\044(…)`);
-/// - a wildcard, which matches a name the line made but did not write out
-///   (`*`, `?`, `[`, and an extglob's `+(`, `@(`, `!(`).
+/// - a wildcard, which matches a name the line made but did not write out (`*`,
+///   `?`, `[`, and an extglob's `+(`, `@(`, `!(`).
 pub(super) fn holds_code(name: &str) -> bool {
     name.contains(['$', '`', '\\', '*', '?', '['])
         || ["+(", "@(", "!("].iter().any(|glob| name.contains(glob))
@@ -28,8 +28,8 @@ pub(super) fn holds_code(name: &str) -> bool {
 /// Whether `unit` makes the shell keep the physical path as its working
 /// directory.
 ///
-/// That is `cd -P` and `pushd -P`, `set -P`, `set -o physical`, `shopt -so
-/// physical`, and a bash that starts with the same option. It is read
+/// Such units are `cd -P` and `pushd -P`, `set -P`, `set -o physical`, `shopt
+/// -so physical`, and a bash that starts with the same option. It is read
 /// loosely: an option turned off again still counts.
 pub(super) fn makes_physical(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
@@ -46,7 +46,7 @@ pub(super) fn makes_physical(unit: &Unit) -> bool {
             && unit.args.iter().any(|arg| arg.known() == Some("physical")))
 }
 
-/// The drive a cmd unit switches to.
+/// Returns the drive a cmd unit switches to.
 ///
 /// `D:` is read as the program `D` given `:`.
 pub(super) fn cmd_drive_switch(unit: &Unit) -> Option<char> {
@@ -57,7 +57,7 @@ pub(super) fn cmd_drive_switch(unit: &Unit) -> Option<char> {
         .then_some(letter)
 }
 
-/// The folders in `elsewhere` and `stayed` that are not `dir`, each once.
+/// Returns the folders in `elsewhere` and `stayed` that are not `dir`, each once.
 ///
 /// A dynamic folder is among them when the line is `adrift` (see
 /// [`Unit::others`]).
@@ -107,7 +107,7 @@ pub(super) fn add_folder(folders: &mut Vec<Dir>, folder: &Dir) {
     }
 }
 
-/// The ranges of indices `bodies` cover, each once and in order, with their folders.
+/// Returns the ranges of indices `bodies` cover, each once and in order, with their folders.
 ///
 /// Each range comes with the folders of every body that holds it. Bodies nest,
 /// so each one's folders are joined once with those of the one around it. An
@@ -190,7 +190,7 @@ pub(super) fn same_folder(a: Option<&Arg>, b: Option<&Arg>) -> bool {
     a == b || matches!((a, b), (Some(a), Some(b)) if a.known().is_none() && b.known().is_none())
 }
 
-/// The folder `folder` names, as a key two spellings of one folder share.
+/// Returns the folder `folder` names, as a key two spellings of one folder share.
 ///
 /// The `..` a `cd` folds is folded under the rules of `folds`, the shell whose
 /// spelling it is (`None`: not folded). So two spellings of one folder compare
@@ -271,7 +271,7 @@ pub(super) fn names_defaults(unit: &Unit) -> bool {
     })
 }
 
-/// Where a POSIX `cd` or `pushd` to `target` goes when the line sets `CDPATH`.
+/// Returns where a POSIX `cd` or `pushd` to `target` goes when the line sets `CDPATH`.
 ///
 /// A relative name that does not start with `.` or `..` is looked up in each
 /// folder `CDPATH` names before the working folder. So it goes to a dynamic
@@ -397,7 +397,7 @@ pub(super) fn fold_dots(text: &str, shell: Shell) -> Option<String> {
     Some(folded)
 }
 
-/// Where a `cd` (`pushd`, `Set-Location`) moves to, when `unit` is one.
+/// Returns where a `cd` (`pushd`, `Set-Location`) moves to, when `unit` is one.
 pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     // What a package runner starts is a program (`npx cd src`), not the
     // shell's builtin: it cannot move the shell.
@@ -425,7 +425,7 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     builtin_target(unit, key)
 }
 
-/// Where a program name that is itself a move goes.
+/// Returns where a program name that is itself a move goes.
 ///
 /// It goes to a drive (`D:`), or it is a `cd` joined to its folder (`cd..`,
 /// `cd\`).
@@ -464,7 +464,7 @@ fn moved_by_name(unit: &Unit, program: &str) -> Option<Arg> {
     None
 }
 
-/// Where the builtin or cmdlet `key` of `unit` moves to.
+/// Returns where the builtin or cmdlet `key` of `unit` moves to.
 ///
 /// It is set when the builtin or cmdlet is one that moves.
 fn builtin_target(unit: &Unit, key: String) -> Option<Arg> {
@@ -505,7 +505,7 @@ fn builtin_target(unit: &Unit, key: String) -> Option<Arg> {
     }
 }
 
-/// Where a PowerShell `Set-Location` or `Push-Location` moves to.
+/// Returns where a PowerShell `Set-Location` or `Push-Location` moves to.
 ///
 /// `None` when it does not move. The command is read by its own
 /// parameters, so the value of `-StackName` is not the folder. A `--` ends
@@ -570,7 +570,7 @@ pub(super) fn renames_location(unit: &Unit, key: &str) -> bool {
     }
 }
 
-/// Where a POSIX `pushd` moves to, `None` when it does not move.
+/// Returns where a POSIX `pushd` moves to, `None` when it does not move.
 ///
 /// Its options come before the folder, as `cd`'s do, and none is the folder:
 /// - `-n`: the stack is changed and the shell stays where it is;

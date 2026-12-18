@@ -4,8 +4,9 @@ use super::super::filled;
 use super::calls_and_names::chain;
 use super::folders_and_patterns::{after, Shape};
 
-/// The shapes of [`HOME_FROM_PWD`], of about `size`: a home set from the
-/// working folder, over and over.
+/// Returns the shapes of [`HOME_FROM_PWD`], of about `size`.
+///
+/// Each sets a home from the working folder, over and over.
 ///
 /// The home is set by `export HOME=$PWD`, each time followed by the `git` that
 /// reads it. Before it is a head of folders the line may be in
@@ -34,13 +35,14 @@ pub fn homes_from_the_working_folder(
     line
 }
 
-/// Eight `cd … || true`, so the line may be in as many folders, then the unit
-/// as many times as fit.
+/// Eight `cd … || true`, then the unit as many times as fit.
+///
+/// After the `cd`s the line may be in as many folders.
 pub const MANY_FOLDERS: &str =
     "cd /tmp/a0 || true; cd /tmp/a1 || true; cd /tmp/a2 || true; cd /tmp/a3 || true; \
      cd /tmp/a4 || true; cd /tmp/a5 || true; cd /tmp/a6 || true; cd /tmp/a7 || true; ";
 
-/// A shape of [`homes_from_the_working_folder`]: its name, the head and the
+/// Returns a shape of [`homes_from_the_working_folder`]: its name, the head and the
 /// unit of the `at`th.
 pub type HomeShape = (&'static str, &'static str, fn(usize) -> String);
 
@@ -58,8 +60,9 @@ pub const HOME_FROM_PWD: [HomeShape; 2] = [
     ),
 ];
 
-/// `find -exec find …` lines whose arguments weigh a lot, each named, and each
-/// at most 64 KB.
+/// Returns `find -exec find …` lines whose arguments weigh a lot, each named.
+///
+/// Each line is at most 64 KB.
 ///
 /// The work of `find -exec` is the bytes it builds, not the arguments it hands
 /// on. So a few arguments of many `{}` each, or one big one, would blow up a
@@ -114,8 +117,9 @@ pub fn finds_in_finds_of_heavy_arguments() -> [(&'static str, String); 4] {
     ]
 }
 
-/// cmd lines of 64 KB, or nested 390 deep, that delete `C:\` after commands cmd
-/// reads again.
+/// Returns cmd lines that delete `C:\` after commands cmd reads again.
+///
+/// Each is 64 KB long, or nested 390 deep.
 ///
 /// cmd reads those as statements of their own: `ver && if …`, `i^f`, `f^or`,
 /// `ca^ll` and `call call`. Each holds the rest of the line.
@@ -142,13 +146,16 @@ pub fn cmd_commands_read_again() -> [String; 9] {
     ]
 }
 
-/// The line cmd reads two ways, with command extensions on and off: the
-/// caret before a part of `CD` that is nothing escapes the quote or the `%`.
-/// It deletes the home directory when the quote is escaped.
+/// The line cmd reads two ways, with command extensions on and off.
+///
+/// The caret before a part of `CD` that is nothing escapes the quote or the
+/// `%`. The line deletes the home folder when the quote is escaped.
 pub const CMD_TWO_WAYS: &str = "echo ^%CD:~0,0%\" & rd /s /q C:\\Users\\me & echo \"";
 
-/// cmd lines that nest texts the guard reads again, 16 to 64 deep, before
+/// Returns cmd lines that nest texts the guard reads again, before
 /// [`CMD_TWO_WAYS`].
+///
+/// They nest 16 to 64 deep.
 ///
 /// The texts are `call`, and a `rem.` or a label that a caret and a line break
 /// join to the next line. Each line is named by what it nests. Each text is
@@ -172,8 +179,9 @@ pub fn cmd_nested_before_two_ways() -> [(String, String); 7] {
     ]
 }
 
-/// cmd lines of about a size that delete `C:\x` after a chain of lines a caret
-/// and a line break join.
+/// cmd lines of about a size that delete `C:\x` after a chain of joined lines.
+///
+/// A caret and a line break join each line to the next.
 ///
 /// Each joined line is only a label, a comment or a `rem`: cmd skips it, or
 /// runs the line after it. The chain is read once, not once for each line of
@@ -190,14 +198,16 @@ pub const CMD_CHAINS: [Shape; 3] = [
     }),
 ];
 
-/// [`CMD_CHAINS`], but each `rem.` joins the line after it, which is a command
-/// of its own that line, a statement for each.
+/// [`CMD_CHAINS`], but each `rem.` joins the line after it.
+///
+/// That line is a command of its own, a statement for each.
 pub const CMD_JOINED_LINES: Shape = ("`rem. ^<LF>x<LF>` lines", |size| {
     format!("{}rd /s /q C:\\x", filled("rem. ^\nx\n", size, 16))
 });
 
-/// cmd lines of about a size that delete `C:\\` with the `'VBS` marker in them,
-/// with a caret before each marker.
+/// cmd lines of about a size that delete `C:\\` with the `'VBS` marker in them.
+///
+/// A caret stands before each marker.
 ///
 /// cmd's grammar reads the marker as a comment. The guard reads it again as the
 /// command cmd runs. The rows have many markers, after a space or a tab, after

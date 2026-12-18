@@ -11,7 +11,7 @@ use crate::unit::Arg;
 use crate::{unit, Shell};
 
 impl PowerShellWalker<'_> {
-    /// The folder a `Start-Job` among `own` starts its job in.
+    /// Returns the folder a `Start-Job` among `own` starts its job in.
     ///
     /// It is its `-WorkingDirectory`, or where the line is when it names none.
     pub(super) fn job_folder(&self, own: Range<usize>) -> Option<Arg> {

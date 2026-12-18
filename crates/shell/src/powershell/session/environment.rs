@@ -9,7 +9,7 @@ use milo_guards_core::Flavour;
 use tree_sitter::Node;
 
 use crate::launch;
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::powershell::blocks;
 use crate::powershell::node_kinds;
 use crate::powershell::params::{Param, Params, NEW_ITEM, START_PROCESS};
@@ -68,7 +68,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The value `$env:NAME = …` gives the variable.
+    /// Returns the value `$env:NAME = …` gives the variable.
     ///
     /// The assignment is `node`, and `left` is its name. The value is known
     /// only for a plain `=` of a string written out. `terraform` is the name
@@ -206,7 +206,7 @@ impl PowerShellWalker<'_> {
         let is = |special: &str| {
             unknown
                 || special.eq_ignore_ascii_case(name)
-                || (pattern && glob::matches(name, special, Flavour::Windows, WILDCARD_MATCHES_DOT))
+                || (pattern && glob::matches(name, special, Flavour::Windows, DOTGLOB_ON))
         };
         let mut argument = unit::argument_variable(name);
         if argument.is_none() && (unknown || pattern) {
@@ -290,7 +290,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The variables the `-Environment` of `Start-Process` gives.
+    /// Returns the variables the `-Environment` of `Start-Process` gives.
     ///
     /// Each is a name and a value. The name is `None` when it is dynamic.
     fn environment_given(&self, node: Node<'_>) -> Vec<(Option<String>, Arg)> {
@@ -385,7 +385,7 @@ enum Shells {
     Left,
 }
 
-/// The name of the environment variable `text`, written `$env:X` or `${env:X}`.
+/// Returns the name of the environment variable `text`, written `$env:X` or `${env:X}`.
 ///
 /// The answer is `None` for another variable.
 fn env_variable_name(text: &str) -> Option<&str> {
@@ -399,7 +399,7 @@ fn env_variable_name(text: &str) -> Option<&str> {
         .and_then(|_| name.get(4..))
 }
 
-/// The string literal `right` holds as its only child, at any depth.
+/// Returns the string literal `right` holds as its only child, at any depth.
 ///
 /// Otherwise it is the innermost node of single children.
 fn string_or_innermost(mut right: Node<'_>) -> Node<'_> {

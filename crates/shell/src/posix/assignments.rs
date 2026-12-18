@@ -10,7 +10,7 @@ use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
 use crate::unit::{self, Arg, Attributes, Split};
 
-/// The variables a walk of the line finds set.
+/// The variables a walk over the line finds set.
 pub(super) struct AssignedNames {
     /// Every variable the line sets anywhere.
     pub(super) names: Vec<String>,
@@ -20,7 +20,7 @@ pub(super) struct AssignedNames {
     pub(super) unread: bool,
 }
 
-/// The variables the line sets anywhere, and among them those a `for` or `read` sets.
+/// Returns the variables the line sets, with those a `for` or `read` sets.
 ///
 /// A line sets variables by assignments (also after `export` or `local`),
 /// `for` variables, `unset` and `read`. Each variable a `for` loop or a
@@ -109,7 +109,7 @@ pub(super) fn declared_names(node: Node<'_>, source: &str, names: &mut Vec<Strin
     unread
 }
 
-/// The variable `${NAME:=…}` or `${NAME=…}` sets, from the expansion's text.
+/// Returns the variable `${NAME:=…}` or `${NAME=…}` sets, from the expansion's text.
 fn default_set(text: &str) -> Option<String> {
     let rest = text.strip_prefix("${")?;
     let end = rest
@@ -120,7 +120,7 @@ fn default_set(text: &str) -> Option<String> {
         .then(|| name.to_string())
 }
 
-/// The variables a nameref declaration makes another name for.
+/// Returns the variables a nameref declaration makes another name for.
 ///
 /// Such declarations are `declare -n r=CDPATH`, `typeset -n` and `local -n`.
 /// The variable is the name it is given. When that is dynamic, it is also
@@ -204,7 +204,7 @@ pub(super) struct Declared {
     pub(super) names: Vec<Option<String>>,
     /// Whether an assignment to one later fails.
     ///
-    /// That is so for `readonly` and `declare -r`. It is so for `local` too,
+    /// It fails for `readonly` and `declare -r`. It fails for `local` too,
     /// which outside a function names no variable of the line.
     pub(super) locks: bool,
     /// What an assignment to one may give besides what it is given.
@@ -212,7 +212,7 @@ pub(super) struct Declared {
     /// These are the attributes of `declare` that change a value (`-l`, `-u`,
     /// `-i`, `-A`, `-n`).
     pub(super) attributes: Option<Attributes>,
-    /// Says whether `export -n` or `declare +x` stop handing the variables to
+    /// Whether `export -n` or `declare +x` stop handing the variables to
     /// programs.
     pub(super) unexports: bool,
     /// What each `declare -n NAME=TARGET` makes `NAME` stand for.
@@ -221,7 +221,7 @@ pub(super) struct Declared {
     pub(super) references: Vec<Option<String>>,
 }
 
-/// The variable a word of a declaration names, as the shell reads it.
+/// Returns the variable a word of a declaration names, as the shell reads it.
 ///
 /// The name is before an `=` or `+=`, without a subscript. It is `None` for a
 /// word that names no variable. It is `Some(None)` for a dynamic name, which
@@ -252,7 +252,7 @@ pub(super) fn plain_name(name: &str) -> Option<String> {
     .then(|| name.to_string())
 }
 
-/// What the declaration `program` given `words` does to the variables it names.
+/// Returns what the declaration `program` given `words` does to the variables it names.
 ///
 /// The `program` is one of [`DECLARERS`]. See [`Declared`] for what it does.
 pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
@@ -355,11 +355,11 @@ fn declaration_options(words: &[Arg]) -> DeclarationOptions {
     }
 }
 
-/// The builtin `program` is once `builtin` and `command` in front of it are off.
+/// Returns the builtin `program` is once `builtin` and `command` in front of it are off.
 ///
 /// With it comes where its own words start in `args`. The builtin `builtin`
 /// takes a `--` before the name, as `command` takes its options. The answer
-/// is `None` for `command -v` and `-V`, which only say what a name is.
+/// is `None` for `command -v` and `-V`, which only tell what a name is.
 pub(super) fn behind_builtins<'a>(
     program: Option<&'a str>,
     args: &'a [Arg],
@@ -388,7 +388,7 @@ pub(super) fn behind_builtins<'a>(
     Some((name, at.min(args.len())))
 }
 
-/// The variable `printf` sets, and where its format starts in `words`.
+/// Returns the variable `printf` sets, and where its format starts in `words`.
 ///
 /// `words` are the words after `printf`, read as bash reads them:
 /// - only the words before the format are options, and `--` ends them;
@@ -421,13 +421,13 @@ pub(super) fn printf_variable(words: &[Arg]) -> Option<(Arg, usize)> {
             None => return None,
         }
     }
-    // With no format, `printf` only says how it is used.
+    // With no format, `printf` only tells how it is used.
     variable
         .filter(|_| at < words.len())
         .map(|variable| (variable, at))
 }
 
-/// An unknown option word of `printf` that may be `-v` and so set a variable.
+/// Returns an unknown `printf` option word that may be `-v` and so set a variable.
 ///
 /// The word is before the format and dynamic. As `-v` it makes `printf` set the
 /// variable the word after it names (`printf "$o" NAME %s x`, with `o=-v`).
@@ -471,7 +471,7 @@ fn reads_variable(name: &str) -> bool {
         || unit::read_as_arguments(name)
 }
 
-/// What `printf` puts in the variable of `-v NAME`.
+/// Returns what `printf` puts in the variable of `-v NAME`.
 ///
 /// It is given the words after the options (see [`printf_variable`]). The value
 /// is what the format prints for them, when every word is known and the format
@@ -490,7 +490,7 @@ pub(super) fn printf_value(words: &[Arg]) -> Arg {
     printf_text(format, given).map_or_else(|| Arg::Unknown(format.to_string()), Arg::Known)
 }
 
-/// The text `printf FORMAT WORDS…` prints, for a plain `format`.
+/// Returns the text `printf FORMAT WORDS…` prints, for a plain `format`.
 ///
 /// The format holds no escape and no conversion but `%s` and `%%`. It is used
 /// again for the words it did not use, with an empty string for a word it
@@ -580,7 +580,7 @@ pub(super) fn assigns_in_test(node: Node<'_>, source: &str) -> bool {
         })
 }
 
-/// Where in a builtin's `words` the variables its `sets` options name are.
+/// Returns where in a builtin's `words` the variables its `sets` options name are.
 ///
 /// Each is the word and the byte of it the name starts at. The options are
 /// the words before the first that is not one, and `--` ends them. Each is a
@@ -616,7 +616,7 @@ pub(super) fn option_variables(words: &[Arg], takes: &str, sets: char) -> Vec<(u
     found
 }
 
-/// Where in `words`, the arguments of `zparseopts`, the arrays it sets are.
+/// Returns where in `words`, the arguments of `zparseopts`, the arrays it sets are.
 ///
 /// They are:
 /// - the word after `-a` and `-A`;
@@ -639,7 +639,7 @@ pub(super) fn zparseopts_arrays(words: &[Arg]) -> Vec<(usize, usize)> {
     found
 }
 
-/// The variables set by a builtin that is not an assignment.
+/// Returns the variables set by a builtin that is not an assignment.
 ///
 /// These are `printf -v NAME`, the array of `mapfile` and `readarray`, and the
 /// variable of `getopts`. Any word that is not an option may be one.
@@ -685,7 +685,7 @@ pub(super) fn names_set_by_builtin(node: Node<'_>, source: &str) -> Vec<String> 
     }
 }
 
-/// The variable of a `for` statement, or the names a `read` is given.
+/// Returns the variable of a `for` statement, or the names a `read` is given.
 fn loop_variables(node: Node<'_>, source: &str) -> Vec<String> {
     match node.kind() {
         node_kinds::FOR_STATEMENT => node
@@ -708,7 +708,7 @@ fn loop_variables(node: Node<'_>, source: &str) -> Vec<String> {
     }
 }
 
-/// The variables the line sets or unsets, for `effect`.
+/// Notes the variables the line sets or unsets, for `effect`.
 ///
 /// - Assignments, also in front of a command, and after `export` or
 ///   `local`, quoted or not.

@@ -46,7 +46,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The `Get-Process` listings a `Stop-Process`'s arguments hand it.
+    /// Returns the `Get-Process` listings a `Stop-Process`'s arguments hand it.
     ///
     /// The arguments are `elements`. A listing is one where nothing but a
     /// pipeline, parentheses and the members `Id`, `Name` and `ProcessName`
@@ -110,10 +110,10 @@ impl PowerShellWalker<'_> {
         stack[from..].reverse();
     }
 
-    /// Whether a node hands on the processes a `Get-Process` listing gives.
+    /// Whether a node passes on the processes a `Get-Process` listing gives.
     ///
     /// The node stands between the listing and the arguments of the
-    /// `Stop-Process`. A pipeline and parentheses hand them on. So does a
+    /// `Stop-Process`. A pipeline and parentheses pass them on. So does a
     /// member that is a process's own (`.Id`, `.Name`, `.ProcessName`). A
     /// member that leads to others (`.Parent`, `.Threads`) does not.
     fn passes(&self, node: Node<'_>) -> bool {
@@ -121,7 +121,7 @@ impl PowerShellWalker<'_> {
             node_kinds::PIPELINE_CHAIN => true,
             // Wrappers that hold the listing and nothing else: one with a
             // second part (`(Get-Process node), $x`, `$(Get-Process node; $x)`)
-            // hands on that part too, which the listing says nothing of.
+            // passes on that part too, which the listing says nothing of.
             node_kinds::PIPELINE
             | node_kinds::PARENTHESIZED_EXPRESSION
             | node_kinds::SUB_EXPRESSION
@@ -154,7 +154,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// One `Get-Process` that starts at the arguments.
+    /// Returns one `Get-Process` that starts at the arguments.
     ///
     /// It holds its own arguments and the stages after it in its pipeline. The
     /// answer is `None` when something comes before it in the pipeline, which
@@ -175,7 +175,7 @@ impl PowerShellWalker<'_> {
         })
     }
 
-    /// A stage that follows a listing.
+    /// Returns a stage that follows a listing.
     pub(super) fn stage(&self, stage: Node<'_>) -> Between {
         if stage.kind() != node_kinds::COMMAND {
             return Between::Other;

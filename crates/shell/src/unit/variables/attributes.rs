@@ -64,7 +64,7 @@ impl NodeOptions {
         &self.values
     }
 
-    /// The first value that loads a module before any script node runs.
+    /// Returns the first value that loads a module before any script node runs.
     pub(crate) fn preload(&self) -> Option<&Arg> {
         self.preloads
             .last()
@@ -82,15 +82,15 @@ impl NodeOptions {
     reason = "each attribute is a separate fact `declare` gives a variable"
 )]
 pub(crate) struct Attributes {
-    /// Says whether `-l` lowers the value.
+    /// Whether `-l` lowers the value.
     pub(crate) lower: bool,
-    /// Says whether `-u` raises the value.
+    /// Whether `-u` raises the value.
     pub(crate) upper: bool,
-    /// Says whether `-i`, `-A`, `-c`, `-n` or a dynamic option is given.
+    /// Whether `-i`, `-A`, `-c`, `-n` or a dynamic option is given.
     ///
     /// With these the value becomes another one, which is dynamic.
     pub(crate) other: bool,
-    /// Says whether `-n` makes the variable another name for the one it is
+    /// Whether `-n` makes the variable another name for the one it is
     /// given.
     ///
     /// An assignment to it names that one.
@@ -98,7 +98,7 @@ pub(crate) struct Attributes {
 }
 
 impl Attributes {
-    /// The attributes of `self` and `other` together.
+    /// Returns the attributes of `self` and `other` together.
     pub(in crate::unit) fn with(self, other: Self) -> Self {
         Self {
             lower: self.lower || other.lower,

@@ -3,7 +3,7 @@
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-use super::{flavour, WILDCARD_MATCHES_DOT};
+use super::{flavour, DOTGLOB_ON};
 use crate::Shell;
 
 /// The name that stands for an entry a search or a filtered listing finds.
@@ -17,7 +17,7 @@ use crate::Shell;
 /// only a finding where the folder holds a protected path.
 pub(crate) const FOUND: &str = "\u{2026}";
 
-/// The name that stands for a folder a search or a listing hands on whole.
+/// The name that stands for a folder a search or a listing passes on whole.
 ///
 /// Examples are `find . -type f`, `ls` and `Get-ChildItem -Recurse`. It
 /// stands for the folder itself, judged as it is (a delete of it says so).
@@ -25,7 +25,7 @@ pub(crate) const FOUND: &str = "\u{2026}";
 /// the folder holds. It is read as [`FOUND`] is.
 pub(crate) const WHOLE: &str = "\u{22ef}";
 
-/// What a pattern finds when its last part matches in every folder below.
+/// Returns what a pattern finds when its last part matches in every folder below.
 ///
 /// The folders are below the one the pattern starts in.
 ///
@@ -40,17 +40,17 @@ pub(crate) fn found_below(pattern: &str) -> String {
     found_in(&folder)
 }
 
-/// An entry a search finds inside `folder` (see [`FOUND`]).
+/// Returns an entry a search finds inside `folder` (see [`FOUND`]).
 pub(crate) fn found_in(folder: &str) -> String {
     format!("{folder}/{FOUND}")
 }
 
-/// Returns `folder` marked as handed on whole (see [`WHOLE`]).
+/// Returns `folder` marked as passed on whole (see [`WHOLE`]).
 pub(crate) fn whole_of(folder: &str) -> String {
     format!("{folder}/{WHOLE}")
 }
 
-/// The folder `text` stands for when it is exactly a folder handed on whole.
+/// Returns the folder `text` stands for when it is exactly a folder passed on whole.
 ///
 /// See [`WHOLE`]. A path made from one does not count. The folder is what a
 /// delete of `text` deletes.
@@ -59,7 +59,7 @@ pub(crate) fn whole_folder(text: &str) -> Option<&str> {
     Some(if folder.is_empty() { "/" } else { folder })
 }
 
-/// The folder a search or a listing found the entry `text` in.
+/// Returns the folder a search or a listing found the entry `text` in.
 ///
 /// This holds when `text` is such an entry, marked with `marker`, or is made
 /// from one (`-exec cp {} {}.bak`). The folder is what comes before the first
@@ -70,7 +70,7 @@ pub(super) fn marked_folder<'a>(text: &'a str, marker: &str) -> Option<&'a str> 
     Some(if folder.is_empty() { "/" } else { folder })
 }
 
-/// The parent folder a wildcard part can also pick, written as a path to read.
+/// Returns the parent folder a wildcard part can also pick, as a path to read.
 ///
 /// A part that starts with a dot and matches `..` (`.*`, `.?`) is `..` in
 /// the shells whose patterns match it. So `cat .*/x` can read the folder
@@ -81,7 +81,7 @@ pub(crate) fn climb(text: &str, shell: Shell) -> Option<String> {
     for part in text.split(flavour.separators()) {
         if part.starts_with('.')
             && glob::has_wildcard(part)
-            && glob::matches(part, "..", flavour, WILDCARD_MATCHES_DOT)
+            && glob::matches(part, "..", flavour, DOTGLOB_ON)
         {
             return Some(format!("{}..", &text[..start]));
         }
@@ -90,7 +90,7 @@ pub(crate) fn climb(text: &str, shell: Shell) -> Option<String> {
     None
 }
 
-/// How the absolute path `text`, a folder the caller names, is spelled.
+/// Returns how the absolute path `text`, a folder the caller names, is spelled.
 ///
 /// It is spelled the Windows way when it starts with a drive or a backslash.
 /// Otherwise it is spelled as `flavour`.
@@ -104,7 +104,7 @@ pub(super) fn spelled_flavour(text: &str, flavour: Flavour) -> Flavour {
     }
 }
 
-/// The last name of `text`, a path as `shell`'s system spells it.
+/// Returns the last name of `text`, a path as `shell`'s system spells it.
 ///
 /// The name is after the last `/`, with trailing separators left off. On
 /// Windows it is also after the last `\`, and after the drive of `C:name`.
@@ -125,7 +125,7 @@ pub(crate) fn last_name(text: &str, shell: Shell) -> Option<&str> {
     (!name.is_empty() && name != "..").then_some(name)
 }
 
-/// The extension of the last name of `text` (see [`last_name`]), as
+/// Returns the extension of the last name of `text` (see [`last_name`]), as
 /// `std::path::Path::extension` reads one.
 ///
 /// It is what follows the name's last dot. There is none when that dot is the
@@ -141,7 +141,7 @@ pub(crate) fn extension(text: &str, shell: Shell) -> Option<&str> {
     }
 }
 
-/// The folder a pattern starts in.
+/// Returns the folder a pattern starts in.
 ///
 /// It is what comes before the pattern's first wildcard, up to the last
 /// separator before it, or `.` when there is none. A text with no wildcard

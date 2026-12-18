@@ -196,8 +196,8 @@ struct PosixWalker<'a> {
     /// The chain of `&&`, `||` and `|` being walked.
     ///
     /// It is kept by the node id of its outermost list, pipeline, negation or
-    /// redirected statement. That is where a short zsh `repeat` in it ends
-    /// (see [`unit::Split::end_repeats`]).
+    /// redirected statement, where a short zsh `repeat` in it ends (see
+    /// [`unit::Split::end_repeats`]).
     chain: Option<usize>,
     /// The chains set aside while the walk reads a node with statements of
     /// its own.
@@ -240,7 +240,7 @@ struct PosixWalker<'a> {
 }
 
 impl<'a> PosixWalker<'a> {
-    /// A walker of `source`, a line read at `depth`, into `split`.
+    /// Returns a walker of `source`, a line read at `depth`, into `split`.
     fn new(source: &'a str, marks: &'a [usize], depth: usize, split: &'a mut Split) -> Self {
         PosixWalker {
             source,
@@ -288,7 +288,7 @@ enum Job {
 }
 
 impl Job {
-    /// The job of the statement at `at` among the children `all`.
+    /// Returns the job of the statement at `at` among the children `all`.
     fn at(all: &[Node<'_>], at: usize) -> Self {
         if all
             .get(at + 1)
@@ -300,7 +300,7 @@ impl Job {
         }
     }
 
-    /// How many branches the job opens: one when it runs in the background.
+    /// Returns how many branches the job opens: one when it runs in the background.
     fn branches(self) -> usize {
         usize::from(self == Self::Background)
     }
@@ -351,7 +351,7 @@ fn comment_after_escaped_blank(root: Node<'_>, text: &str) -> bool {
     }
 }
 
-/// How many bare `{` of `text` are not closed by a bare `}`.
+/// Returns how many bare `{` of `text` are not closed by a bare `}`.
 ///
 /// The count is negative when there are more `}` than `{`. The quotes and
 /// escapes are read as the shell reads them.
@@ -395,7 +395,7 @@ fn gap_has_escaped_blank(gap: &str) -> bool {
 impl PosixWalker<'_> {
     /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
-    /// The ranges are those of the line's findings (see [`crate::located`]).
+    /// The ranges are where the line's findings are (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         if self.split.is_locating() {
             let end = range.end;
@@ -424,7 +424,7 @@ impl PosixWalker<'_> {
         self.walk_in(node, stage, level, Job::Foreground);
     }
 
-    /// Walks `node`, run as `job` says.
+    /// Walks `node`, run as `job` sets.
     fn walk_in(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize, job: Job) {
         if !self.enter(node, level, job) {
             return;
@@ -518,7 +518,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// After the walk read `node`, which [`PosixWalker::enter`] let it read.
+    /// Finishes a node the walk read, which [`PosixWalker::enter`] let it read.
     #[inline(never)]
     fn leave(&mut self, node: Node<'_>, job: Job) {
         if self.contexts.last().is_some_and(|(id, _)| *id == node.id()) {
@@ -608,7 +608,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// A redirected statement, with its redirects and the words they took.
+    /// Walks a redirected statement, with its redirects and the words they took.
     ///
     /// Those words are at hand for its body. This is kept out of `node`, which
     /// the walk recurses through.
@@ -617,7 +617,7 @@ impl PosixWalker<'_> {
         let outer_lost = self.lost.take();
         self.redirected = self.redirects(node);
         self.lost = self.lost_words(node);
-        // A statement's redirects are read in it: a write is placed at the
+        // A statement's redirects are read in it: a write is located at the
         // statement, and the commands it redirects hold it (see
         // `Split::hold_redirect`).
         self.split.enter_located_command(node.byte_range());
@@ -648,8 +648,8 @@ impl PosixWalker<'_> {
         Some(Box::new(self.split.defining(name, opens)))
     }
 
-    /// A call to some functions opens its redirects from the folder of the
-    /// call.
+    /// Notes that a call to some functions opens its redirects from the call's
+    /// folder.
     ///
     /// Such a function's body moves the line, or its definition is redirected.
     ///
@@ -660,7 +660,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The parts of a function definition.
+    /// Walks the parts of a function definition.
     ///
     /// The redirect on it is opened at each call, from the folder the call is
     /// made in. The walk takes that to be the folder the line is in where it
@@ -698,8 +698,9 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The stages of `node`, numbered from `first` in `pipeline`, and the
-    /// number after the last.
+    /// Walks the stages of `node`, numbered from `first` in `pipeline`.
+    ///
+    /// The answer is the number after the last stage.
     ///
     /// A child may itself be a pipeline: the grammar nests the rest of a
     /// pipeline that follows a here-document. That child is part of the same
@@ -775,7 +776,7 @@ impl PosixWalker<'_> {
         self.split.bind(name, words, start);
     }
 
-    /// The children of a `for`, as [`Self::children`] walks them.
+    /// Walks the children of a `for`, as [`Self::children`] walks them.
     ///
     /// The loop's variable is then set from what runs in its words, and from
     /// the variables they name. So `for k in $(cat f)` sets it as
@@ -816,7 +817,7 @@ impl PosixWalker<'_> {
     }
 }
 
-/// The switch a word `//name` is to a Windows program Git Bash starts.
+/// Returns the switch a word `//name` is to a Windows program Git Bash starts.
 ///
 /// The word has no other separator, and the switch is `/name`. MSYS2 does the
 /// same as Git Bash. The answer is `None` for any other word, a share
@@ -834,9 +835,9 @@ pub(crate) fn msys_switch(text: &str) -> Option<String> {
     .then(|| format!("/{name}"))
 }
 
-/// The path a word `//C:/x` or `//./C:/x` is, on a Windows machine.
+/// Returns the path a word `//C:/x` or `//./C:/x` is, on a Windows machine.
 ///
-/// Git Bash and MSYS2 open it and hand it on as the drive's `C:/x`. The answer
+/// Git Bash and MSYS2 open it and pass it on as the drive's `C:/x`. The answer
 /// is `None` for any other word.
 fn msys_drive(text: &str) -> Option<String> {
     let path = text

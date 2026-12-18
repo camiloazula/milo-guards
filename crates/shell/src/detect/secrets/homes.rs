@@ -138,7 +138,7 @@ impl Checker<'_> {
                     (true, false, true) => Via::Curl(None),
                     _ => Via::Read,
                 };
-                self.home_path_of(arg, unit.shell, unit.standing.hidden, via)
+                self.home_path_of(arg, unit.shell, unit.standing.dotglob, via)
             })
             .collect();
         if homes.iter().all(Option::is_none) {

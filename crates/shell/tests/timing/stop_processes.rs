@@ -42,7 +42,8 @@ fn the_process_rules_read_long_patterns_in_linear_time() {
     }
 }
 
-/// `f(){ OPEN×depth f; ×calls CLOSE×depth }`: a body nested `depth` deep.
+/// Returns `f(){ OPEN×depth f; ×calls CLOSE×depth }`: a body nested `depth`
+/// deep.
 pub(crate) fn nested(open: &str, close: &str, depth: usize, calls: usize) -> String {
     format!(
         "f(){{ {}{}{} }}",

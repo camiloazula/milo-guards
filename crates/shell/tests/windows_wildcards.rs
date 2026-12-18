@@ -24,8 +24,9 @@ fn every_case_holds() {
     common::cases::check("windows_wildcards");
 }
 
-/// `filters` each piped into a delete by every listing of `listings`, the
-/// `{filter}` in a listing replaced by the filter.
+/// Returns `filters`, each piped into a delete by every listing of `listings`.
+///
+/// The `{filter}` in a listing is replaced by the filter.
 fn listed(listings: &[&str], filters: &[&str]) -> Vec<String> {
     filters
         .iter()
@@ -37,7 +38,7 @@ fn listed(listings: &[&str], filters: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// Each of `lines` deletes, in PowerShell on a Windows machine.
+/// Checks that each of `lines` deletes, in PowerShell on a Windows machine.
 fn all_delete(lines: &[String]) {
     let rows: Vec<(&str, Rule)> = lines
         .iter()
@@ -46,8 +47,9 @@ fn all_delete(lines: &[String]) {
     check(Shell::PowerShell, &windows(), &[], &rows);
 }
 
-/// A filter is matched against the short name of `.git` (`GIT~1`) as well
-/// as its name, by each listing.
+/// Checks that a filter is matched against `.git`'s short name (`GIT~1`) too.
+///
+/// Each listing matches its name as well.
 #[test]
 fn a_filter_is_matched_against_the_short_name_of_git_too() {
     all_delete(&listed(
@@ -63,8 +65,9 @@ fn a_filter_is_matched_against_the_short_name_of_git_too() {
     ));
 }
 
-/// The file system reads `<`, `>` and `"` in a filter as DOS wildcards, by
-/// each listing.
+/// Checks that the file system reads `<`, `>` and `"` in a filter as wildcards.
+///
+/// That holds for each listing.
 #[test]
 fn a_filter_reads_the_dos_wildcards_of_the_file_system() {
     all_delete(&listed(
@@ -79,8 +82,9 @@ fn a_filter_reads_the_dos_wildcards_of_the_file_system() {
     ));
 }
 
-/// A dot before a wildcard can match nothing, by each listing, and in a
-/// filter of 25,000 of them.
+/// Checks that a dot before a wildcard can match nothing, by each listing.
+///
+/// That also holds in a filter of 25,000 of them.
 #[test]
 fn every_dot_before_a_wildcard_can_match_nothing() {
     let long = "*.".repeat(25_000);

@@ -7,7 +7,7 @@ use milo_guards_core::Paths;
 use crate::arg::Arg;
 use crate::Shell;
 
-/// The drive letter a path starts with (`C` for `C:\Users\me`).
+/// Returns the drive letter a path starts with (`C` for `C:\Users\me`).
 pub(crate) fn drive_of(dir: &str) -> Option<char> {
     let mut chars = dir.chars();
     let letter = chars.next().filter(char::is_ascii_alphabetic)?;
@@ -61,7 +61,7 @@ pub(super) struct ShareParts<'a> {
     pub(super) path: &'a str,
 }
 
-/// The server, share and path of `text`, spelled from a share of a server.
+/// Returns the server, share and path of `text`, spelled from a share of a server.
 ///
 /// Examples are `//host/C$/x` and `\\host\ADMIN$\x`, as a Windows program is
 /// handed them. A long or device path to a share (`\\?\UNC\host\C$\x`) names
@@ -92,7 +92,7 @@ pub(super) enum Admin {
     Windows,
 }
 
-/// What `share` is when it is an administrative one, in any case.
+/// Returns what `share` is when it is an administrative one, in any case.
 pub(super) fn admin_share(share: &str) -> Option<Admin> {
     if share.eq_ignore_ascii_case("admin$") {
         return Some(Admin::Windows);
@@ -122,7 +122,7 @@ pub(crate) fn on_admin_share(text: &str) -> bool {
     })
 }
 
-/// The path on the disk that `arg`, spelled from an administrative share,
+/// Returns the path on the disk that `arg`, spelled from an administrative share,
 /// names.
 ///
 /// The share is of a dynamic server (`\\%COMPUTERNAME%\C$\x`,
@@ -164,7 +164,7 @@ pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
     Some(Arg::Known(drive))
 }
 
-/// The drive letter one of the caller's directories is on.
+/// Returns the drive letter one of the caller's directories is on.
 ///
 /// It is read through a long path's prefix as core reads it: `C` for
 /// `\\?\C:\Users\me` and `//?/C:/Users/me`.

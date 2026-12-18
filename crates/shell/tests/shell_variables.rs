@@ -17,8 +17,8 @@
 //! the code it holds.
 //!
 //! The lines and their answers are in `tests/cases/shell_variables.cases`. Here
-//! are the bounds past which a value is only known when it runs. The time of
-//! lines made of many assignments or reads is in `tests/timing/`.
+//! are the bounds past which a value is dynamic. The time of lines made of many
+//! assignments or reads is in `tests/timing/`.
 
 use crate::common;
 

@@ -14,7 +14,7 @@ use crate::Covers;
 pub(crate) struct Spot {
     /// Where the word is in the line.
     ///
-    /// It is the word as written. When the text holding the word is placed only
+    /// It is the word as written. When the text holding the word is located only
     /// as a whole, it is the part that holds the word.
     pub(crate) range: Range<usize>,
     /// Whether `range` is the word as written.
@@ -40,7 +40,7 @@ pub(crate) struct Spot {
     pub(crate) read_as: String,
 }
 
-/// The words a unit was read from, by their place in [`Placing::spots`].
+/// The words a unit was read from, by their index in [`FindingRanges::spots`].
 ///
 /// They are its program's word, and each argument's, in step with
 /// [`Unit::args`] (`crate::unit::Unit`). The walk that reads a command sets
@@ -76,7 +76,7 @@ impl<T> PartialEq for Uncompared<T> {
 pub(crate) type Worded = Uncompared<Option<Rc<Words>>>;
 
 impl Worded {
-    /// The words of the unit a wrapper runs.
+    /// Returns the words of the unit a wrapper runs.
     ///
     /// That unit is what is left when the first `start` arguments come off. The
     /// one at `start` is the program.
@@ -91,21 +91,21 @@ impl Worded {
 }
 
 impl Worded {
-    /// One more argument at the end, with no word of its own.
+    /// Adds one more argument at the end, with no word of its own.
     pub(crate) fn push(&mut self, word: Option<usize>) {
         if let Some(words) = self.0.as_mut() {
             Rc::make_mut(words).args.push(word);
         }
     }
 
-    /// The words of a unit read from `program` and `args`.
+    /// Returns the words of a unit read from `program` and `args`.
     pub(crate) fn new(program: Option<usize>, args: Vec<Option<usize>>) -> Self {
         Self(Some(Rc::new(Words { program, args })))
     }
 }
 
 impl Words {
-    /// The spot of the argument at `at` of a unit whose arguments are `args`.
+    /// Returns the spot of the argument at `at` of a unit whose arguments are `args`.
     ///
     /// It is found when the unit's words are in step with them, and the word
     /// still reads as the argument.
@@ -187,7 +187,7 @@ pub(crate) enum Cut {
     Join { first: usize, count: usize },
 }
 
-/// Where `arg` is in memory.
+/// Returns where `arg` is in memory.
 pub(super) fn address(arg: &Arg) -> usize {
     std::ptr::from_ref(arg) as usize
 }
@@ -196,7 +196,7 @@ impl Source {
     /// A script made of no argument it can be told by.
     pub(crate) const NONE: Self = Self(None);
 
-    /// The script is the value of `arg`, an argument of the unit.
+    /// Returns a script that is the value of `arg`, an argument of the unit.
     pub(crate) fn arg(arg: &Arg) -> Self {
         Self(Some(Cut::Arg {
             address: address(arg),
@@ -204,7 +204,7 @@ impl Source {
         }))
     }
 
-    /// The script is `part`, a part of the value of `arg`.
+    /// Returns a script that is `part`, a part of the value of `arg`.
     ///
     /// An example is what follows `--eval=`. The part is found by where it is
     /// in memory. It is none when `part` is not part of the value.
@@ -222,7 +222,7 @@ impl Source {
         }
     }
 
-    /// The script is `args`, arguments of the unit, joined by a space.
+    /// Returns a script that is `args`, arguments of the unit, joined by a space.
     pub(crate) fn joined(args: &[Arg]) -> Self {
         match args.first() {
             Some(first) => Self(Some(Cut::Join {

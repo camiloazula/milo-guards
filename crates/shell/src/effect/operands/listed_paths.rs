@@ -38,7 +38,7 @@ pub(crate) struct Opened<'a> {
     pub(crate) dirs: Vec<&'a Arg>,
 }
 
-/// The arguments of `unit` that are places its program opens.
+/// Returns the arguments of `unit` that are places its program opens.
 ///
 /// It also gives the places that switches name (`findstr /F:file`), which are
 /// not whole arguments.
@@ -76,7 +76,7 @@ pub(super) fn path_args<'a>(unit: &'a Unit, key: &str) -> Opened<'a> {
     paths
 }
 
-/// The places a program opens as the table says, for the key-reading rule.
+/// Returns the places a program opens as the table gives, for the key-reading rule.
 ///
 /// It is the same table that [`operands`] judges and `reach` reads.
 pub(crate) fn path_places<'a>(unit: &'a Unit, key: &str) -> Vec<Cow<'a, Arg>> {
@@ -91,7 +91,7 @@ pub(super) fn borrowed(args: Vec<&Arg>) -> Opened<'_> {
     }
 }
 
-/// The places a cmd program names.
+/// Returns the places a cmd program names.
 ///
 /// The program `findstr` takes switches with `/` or `-`. It runs letters
 /// together after one prefix, the one with a value last (`/smf:file`,
@@ -182,7 +182,7 @@ pub(super) enum Switch<'a> {
     },
 }
 
-/// A `findstr` argument read as the switches it is.
+/// Returns a `findstr` argument read as the switches it is.
 ///
 /// It is `/` or `-`, then letters of `findstr`'s switches. They are
 /// `B E L R S I X V N M O P`, `OFF`, `OFFLINE`, and `A C D F G`. Of these,
@@ -232,7 +232,7 @@ pub(super) fn findstr_switch(text: &str) -> Switch<'_> {
     Switch::Run { value, text }
 }
 
-/// The places a `find` searches.
+/// Returns the places a `find` searches.
 ///
 /// They are its arguments before the first test or action, after its own
 /// options.
@@ -256,7 +256,7 @@ pub(super) fn find_starts(args: &[Arg]) -> Vec<&Arg> {
         .collect()
 }
 
-/// The places a `git` command names.
+/// Returns the places a `git` command names.
 ///
 /// They are the folder of `-C`, and what its reading subcommand names (see
 /// [`git::read_only_args`]). The other operands are revisions and pathspecs inside the
@@ -285,7 +285,7 @@ pub(super) fn git_paths(args: &[Arg]) -> Opened<'_> {
     opened
 }
 
-/// The places a PowerShell cmdlet names.
+/// Returns the places a PowerShell cmdlet names.
 ///
 /// They are named by:
 /// - `-Path` and `-LiteralPath`, of `Get-ChildItem`, `Get-Item`, `Get-Content`,
@@ -344,8 +344,8 @@ pub(super) fn listing_parameter(arg: &Arg) -> bool {
 /// Whether `arg` can be the value of `-Depth` or `-Attributes` and nothing
 /// else.
 ///
-/// That is a number, or attribute names (`Hidden`, `!System`, `Hidden+System`)
-/// with no separator, drive or dot in them.
+/// Such a value is a number, or attribute names (`Hidden`, `!System`,
+/// `Hidden+System`) with no separator, drive or dot in them.
 pub(super) fn listing_value(arg: &Arg) -> bool {
     arg.known().is_some_and(|text| {
         !text.is_empty()

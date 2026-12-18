@@ -27,8 +27,9 @@ fn serial() -> MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// How long `judge` takes to judge `line`: the best of three runs, so a
-/// busy machine slows it less.
+/// Times `judge` on `line`: the best of three runs.
+///
+/// So a busy machine slows it less.
 #[allow(
     clippy::disallowed_methods,
     reason = "the guard keeps no clock; only a test times it, to catch a quadratic read"
@@ -44,7 +45,7 @@ fn took(line: &str, shell: Shell, paths: &Paths) -> Duration {
         .unwrap_or_default()
 }
 
-/// A line a quarter of the size takes about a quarter of the time of `judge`.
+/// Checks that `judge` takes a quarter of the time on a quarter-size line.
 ///
 /// A line read in quadratic time takes sixteen times as long. This is
 /// `assert_linear_by`, with the time of [`took`].
@@ -55,8 +56,11 @@ fn assert_linear(what: &str, shell: Shell, paths: &Paths, line: impl Fn(usize) -
 /// How the time of a row of a timed table grows with its length.
 #[derive(Clone, Copy)]
 enum Time {
-    /// With the length: the row at the length limit takes about four times
-    /// as long as the row a quarter as long, not sixteen (`assert_linear`).
+    /// With the length: the row at the length limit takes about four times as
+    /// long.
+    ///
+    /// It is compared with the row a quarter as long, and must not take sixteen
+    /// times as long (`assert_linear`).
     Grows,
     /// A row the guard reads up to a count or a budget, and no further.
     ///
@@ -67,8 +71,8 @@ enum Time {
     ///
     /// A fixed bound of 250 ms measures the machine. One row goes past it on
     /// GitHub's runner: `${` nested in PowerShell, 263 ms at 2 KB. The slowest
-    /// take 30 to 60 ms here. That is within half of the bound on a runner two
-    /// to four times slower.
+    /// take 30 to 60 ms here, within half of the bound on a runner two to four
+    /// times slower.
     Stops,
 }
 
@@ -89,15 +93,15 @@ mod stop_processes;
 mod variables;
 mod written_files;
 
-/// What makes a row of a timed table of the size it is given, boxed, so
-/// that a table holds rows that keep what they build from.
+/// What makes a row of a timed table of the size it is given, boxed.
+///
+/// So a table holds rows that keep what they build from.
 type Grown = Box<dyn Fn(usize) -> String>;
 
 impl Time {
-    /// Holds the row `line` makes, of the size it is given, to how its time
-    /// grows.
+    /// Holds the row `line` makes, at its given size, to how its time grows.
     ///
-    /// The time of a line is taken by `took`. It says what is wrong if the row
+    /// The time of a line is taken by `took`. It tells what is wrong if the row
     /// does not hold, so a table names every row that does not.
     fn holds(
         self,

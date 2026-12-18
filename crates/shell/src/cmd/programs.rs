@@ -33,12 +33,12 @@ pub(crate) fn names_program(path: &str) -> bool {
         .any(|extension| lower.ends_with(extension))
 }
 
-/// The bytes of the source that the touching `pieces` cover.
+/// Returns the bytes of the source that the touching `pieces` cover.
 pub(super) fn span(pieces: &[Node<'_>]) -> Option<Range<usize>> {
     Some(pieces.first()?.start_byte()..pieces.last()?.end_byte())
 }
 
-/// The variables that name a known place, as paths the resolver reads.
+/// Returns the variables that name a known place, as paths the resolver reads.
 pub(crate) fn place(name: &str) -> Option<&'static str> {
     Some(match name.to_ascii_lowercase().as_str() {
         "userprofile" => "~",

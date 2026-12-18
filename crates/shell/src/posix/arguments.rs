@@ -53,7 +53,7 @@ pub(super) struct Arguments {
     /// Where the last of the brace words spelled out ends.
     alt_until: usize,
     /// Whether the line is read for the ranges of its words.
-    placing: bool,
+    locating: bool,
 }
 
 impl Arguments {
@@ -66,13 +66,13 @@ impl Arguments {
             lookalikes: Vec::new(),
             qualified,
             alt_until: 0,
-            placing: false,
+            locating: false,
         }
     }
 
     /// Adds `arg`, written at `word`.
     fn push(&mut self, arg: Arg, word: Option<usize>) {
-        if self.placing {
+        if self.locating {
             self.words.push(word);
         }
         self.args.push(arg);
@@ -94,7 +94,7 @@ pub(super) struct LostWords {
 }
 
 impl PosixWalker<'_> {
-    /// The arguments the nodes of a command are.
+    /// Returns the arguments the nodes of a command are.
     ///
     /// - `exec {fd}>out` names a descriptor, not an argument.
     /// - `$"text"` and `coproc { {rm,-rf,~}; }` are words the grammar cuts
@@ -103,7 +103,7 @@ impl PosixWalker<'_> {
     pub(super) fn read_arguments(&mut self, nodes: Vec<Node<'_>>) -> Arguments {
         let qualified = nodes.iter().any(|arg| self.qualified(*arg));
         let mut read = Arguments::new(nodes.len(), qualified);
-        read.placing = self.split.is_locating();
+        read.locating = self.split.is_locating();
         let mut nodes = Cursor::new(nodes);
         while let Some(arg) = nodes.next() {
             // `exec {fd}>out`: a `{NAME}` stuck to a redirect is where bash
@@ -146,7 +146,7 @@ impl PosixWalker<'_> {
         read
     }
 
-    /// The word `$"text"` is dynamic.
+    /// Reads the word `$"text"` as dynamic.
     ///
     /// The text is a locale's translation, or the text itself where there is
     /// none. So a `~` in the text is a plain character there.
@@ -193,7 +193,7 @@ impl PosixWalker<'_> {
         });
         // Words the shell reads apart from what the grammar read: each is in
         // the two, not one of them as written.
-        if read.placing {
+        if read.locating {
             for word in read.args.get(from..).unwrap_or_default().to_vec() {
                 read.words.push(self.spot(
                     arg.start_byte()..next.end_byte(),
@@ -299,7 +299,7 @@ impl PosixWalker<'_> {
             }
             read.args.extend(lost.words.iter().cloned());
             read.qualified |= lost.qualified;
-            if read.placing {
+            if read.locating {
                 let spans: Vec<(Range<usize>, Arg)> = lost
                     .ranges
                     .iter()
@@ -314,7 +314,7 @@ impl PosixWalker<'_> {
         LostWords { before, alts }
     }
 
-    /// The words the shell makes of the brace lists among `ranges`.
+    /// Returns the words the shell makes of the brace lists among `ranges`.
     ///
     /// The `ranges` are the words the grammar took for a redirect's files.
     /// There is one entry for each word. The grammar cuts these words as the

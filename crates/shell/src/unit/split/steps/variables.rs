@@ -37,7 +37,7 @@ impl Split {
     /// Notes a value as [`Self::note_argument_variable`] does, with how sure
     /// the line is to give it.
     ///
-    /// The `certainty` says whether the line surely gives the value (see
+    /// The `certainty` tells whether the line surely gives the value (see
     /// `Depth::sure`).
     ///
     /// A value a command is handed for itself is not sure. It is not what the
@@ -51,8 +51,8 @@ impl Split {
         let sure = certainty.is_sure();
         // The variables Ruby loads code through, and the project's file, are
         // read for every unit that follows. Past a count of them set on one
-        // line, the next ones are a dynamic value. That is `unknown` for
-        // them, and adds nothing after itself.
+        // line, the next ones are a dynamic value. Such a value is `unknown`
+        // for them, and adds nothing after itself.
         if matters_to_ruby(&name) && self.program_env.note_ruby_value(&name, &value) {
             return;
         }
@@ -89,7 +89,7 @@ impl Split {
     ///
     /// The guard keeps it for the file a shell runs first, `NODE_OPTIONS`,
     /// `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the variables of
-    /// [`read_as_arguments`]. The name is compared as `names` says: a Windows
+    /// [`read_as_arguments`]. The name is compared as `names` sets: a Windows
     /// shell reads the names of variables in any case.
     pub(crate) fn note_variable(&mut self, name: &str, value: Arg, names: Names, depth: usize) {
         let is = |full: &str| {
@@ -230,7 +230,7 @@ impl Split {
         }
     }
 
-    /// The values the line gave `name` that an append joins, newest first.
+    /// Returns the values the line gave `name` that an append joins, newest first.
     ///
     /// They go back to the newest it surely gave (see [`Self::note_append`]).
     fn held_values(&mut self, name: &str) -> AppendHeld {
@@ -353,7 +353,7 @@ impl Split {
         }
     }
 
-    /// The line sets more `BASH_ENV` files than are read.
+    /// Notes that the line sets more `BASH_ENV` files than are read.
     ///
     /// Any shell it starts may run one of those left out.
     pub(crate) fn startup_overflow(&mut self) {
@@ -386,7 +386,7 @@ struct AppendHeld {
     given: bool,
 }
 
-/// What an append of `appended`, written `source`, makes of `before`.
+/// Returns what an append of `appended`, written `source`, makes of `before`.
 ///
 /// It is the two joined, by a space when `added` is a word.
 fn joined(before: &Arg, appended: &Arg, added: Appended, source: &str) -> Arg {

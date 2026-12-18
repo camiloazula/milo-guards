@@ -7,7 +7,7 @@ use super::percent_expansion::{self, CmdVariables};
 use super::place;
 use crate::unit::{Arg, Split};
 
-/// How many bytes of `rest`, the text after a `^`, the caret escapes.
+/// Returns how many bytes of `rest`, the text after a `^`, the caret escapes.
 ///
 /// It escapes the character after it. When that is a line break (`\r\n` or
 /// `\n`), it joins the next line, and escapes the first character of that
@@ -21,7 +21,7 @@ pub(super) fn caret_escapes(rest: &str) -> usize {
     line + rest[line..].chars().next().map_or(0, char::len_utf8)
 }
 
-/// Where the first character of `text` that `stop` takes is.
+/// Finds the first character of `text` that `stop` takes.
 ///
 /// It is looked for outside double quotes and `%…%`, since cmd puts a
 /// variable's value in before it reads the word. A character escaped with
@@ -49,13 +49,13 @@ pub(super) fn find_unquoted(text: &str, stop: impl Fn(char) -> bool) -> Option<u
     None
 }
 
-/// The text cmd runs for `text`, a comment the grammar reads, with `'VBS` escaped.
+/// Returns the text cmd runs for `text`, a comment the grammar reads, with `'VBS` escaped.
 ///
 /// A caret goes before each `'VBS` outside double quotes, so the grammar no
-/// longer reads a comment for it. Then cmd takes the caret off:
-/// `rd /s /q C:\ ^'VBS` runs as `rd /s /q C:\ 'VBS` does. In quotes a caret
-/// stays. So a `'VBS` there that the grammar may read a comment for cannot be
-/// read: the answer is `None`. That is one after a space or a tab, or at the
+/// longer reads a comment for it. Then cmd takes the caret off: `rd /s /q C:\
+/// ^'VBS` runs as `rd /s /q C:\ 'VBS` does. In quotes a caret stays. So a
+/// `'VBS` there that the grammar may read a comment for cannot be read: the
+/// answer is `None`. Such a `'VBS` comes after a space or a tab, or at the
 /// start. A comment with no `'VBS` outside quotes to put a caret before is
 /// `None` too.
 pub(super) fn vbs_read(text: &str) -> Option<String> {
@@ -89,11 +89,11 @@ pub(super) fn vbs_read(text: &str) -> Option<String> {
 /// An argument and where it is in the source.
 pub(super) type ArgInSource = (Arg, Range<usize>);
 
-/// One way cmd may read a command's first word (see [`CmdWalker::word`]).
+/// Returns one way cmd may read a command's first word (see [`CmdWalker::word`]).
 ///
-/// It is `written`, a word as written, without the double quotes around it.
-/// That is when it is one plain word or one in a pair of quotes. `None` for
-/// a quote left open.
+/// It is `written`, a word as written, without the double quotes around it. The
+/// text must be one plain word or one in a pair of quotes. `None` for a quote
+/// left open.
 pub(super) fn unquoted(written: &str) -> Option<&str> {
     match written.strip_prefix('"') {
         Some(rest) => rest.strip_suffix('"'),
@@ -101,8 +101,8 @@ pub(super) fn unquoted(written: &str) -> Option<&str> {
     }
 }
 
-/// Where the first `&` or `|` outside double quotes and not escaped with
-/// `^` is.
+/// Finds the first `&` or `|` outside double quotes and not escaped with
+/// `^`.
 pub(super) fn unquoted_operator(text: &str) -> Option<usize> {
     match unquoted_any(text, &['&', '|']) {
         CommandTextScan::Found(at) => Some(at),
@@ -139,7 +139,7 @@ pub(super) enum CommandTextScan {
     Opaque(Option<usize>),
 }
 
-/// Where the first of `found` is, outside double quotes and not escaped.
+/// Returns where the first of `found` is, outside double quotes and not escaped.
 ///
 /// Inside double quotes a `^` is a character; outside, it escapes. The text
 /// is read as cmd reads it, which puts in the value of each `%…%` first (see
@@ -160,15 +160,16 @@ pub(super) fn unquoted_any(text: &str, found: &[char]) -> CommandTextScan {
 /// It puts in the variables that name a known place.
 ///
 /// An escape is like `^&`, which is `&`. The answer is `None` when another
-/// variable makes the text dynamic. That is any other variable (`%X%`, `%%f`,
-/// `!X!`), or one the line sets, or the PowerShell line that starts this cmd.
+/// variable makes the text dynamic. Another variable is any other one (`%X%`,
+/// `%%f`, `!X!`), or one the line sets, or the PowerShell line that starts this
+/// cmd.
 pub(super) fn expand(text: &str, split: &Split) -> Option<String> {
     expand_variables(&unescape(text), split)
 }
 
 /// Returns `text` with known places put in and its carets left as they are.
 ///
-/// The variables put in are those that name a known place, as [`expand`] says.
+/// The variables put in are those that name a known place, as [`expand`] gives.
 pub(super) fn expand_variables(text: &str, split: &Split) -> Option<String> {
     if text.matches('!').count() >= 2 {
         return None;

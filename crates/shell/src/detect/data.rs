@@ -473,7 +473,7 @@ impl Checker<'_> {
         let scope = if acts.moves_folder {
             crate::unit::Scope {
                 dir: Some(&moved),
-                hidden: unit.standing.hidden,
+                dotglob: unit.standing.dotglob,
             }
         } else {
             unit.scope()

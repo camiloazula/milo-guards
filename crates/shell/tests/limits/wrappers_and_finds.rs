@@ -69,7 +69,7 @@ fn the_most_work_find_exec_may_do_is_counted_in_bytes_and_is_the_limit() {
     //
     // Each run costs the bytes of its arguments, with `{}` replaced by the
     // place. Here each place costs the bytes of `echo` and five hundred `{}`.
-    // The place is `a`, searched whole, so it is handed on as the folder and
+    // The place is `a`, searched whole, so it is passed on as the folder and
     // what it holds, five bytes. The edge is where the budget, 1 MiB, runs out.
     let why = "runs too many programs";
     let line = |places: usize| {
@@ -120,8 +120,8 @@ fn the_most_jobs_sources_and_bytes_parallel_builds_that_read_are_the_limit() {
     // as far as the longest line.
     //
     // Three jobs, and the one that takes every value, are four lines. Each is
-    // `echo`, the command, and a value or three, ended by a line break. That is
-    // 4n + 36 bytes.
+    // `echo`, the command, and a value or three, ended by a line break. In all
+    // they take 4n + 36 bytes.
     let bytes = edge(40_000, |n| {
         !stopped_by(
             &format!("parallel echo {} ::: a b c", "x".repeat(n)),

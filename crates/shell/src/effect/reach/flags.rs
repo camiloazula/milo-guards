@@ -1,6 +1,6 @@
 //! The flags of the programs that list or search a folder, as tables.
 //!
-//! They say which flags go below the folder.
+//! They tell which flags go below the folder.
 
 use crate::arg::{shape, FlagShape};
 use crate::unit::Arg;

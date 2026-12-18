@@ -21,7 +21,7 @@ pub(crate) struct LoopStart {
 }
 
 impl Split {
-    /// Where a loop whose body is walked next starts (see [`Self::bind`]).
+    /// Returns where a loop whose body is walked next starts (see [`Self::bind`]).
     pub(crate) fn loop_start(&self) -> LoopStart {
         LoopStart {
             units: self.output.units.len(),
@@ -52,8 +52,8 @@ impl Split {
 
     /// Notes that the file `target` is redirected onto `units`.
     ///
-    /// It is their input or takes their output, as `flow` says. The redirect is
-    /// written as `written` says, such as on the descriptor `3` in `3< file`.
+    /// It is their input or takes their output, as `flow` sets. The redirect is
+    /// written as `written` sets, such as on the descriptor `3` in `3< file`.
     pub(crate) fn redirect_on(
         &mut self,
         units: Range<usize>,
@@ -62,7 +62,7 @@ impl Split {
         spot: Option<usize>,
         written: RedirectForm,
     ) {
-        self.placing.hold_redirect(units.clone());
+        self.ranges.hold_redirect(units.clone());
         if let Some(number) = written.descriptor {
             self.note_opening(Opening {
                 units: written.placed.unwrap_or_else(|| units.clone()),
@@ -84,7 +84,7 @@ impl Split {
     /// Notes that the text `target` (a here-string, a here-document) is fed
     /// to `units`.
     pub(crate) fn feed(&mut self, units: Range<usize>, target: Arg) {
-        self.placing.hold_redirect(units.clone());
+        self.ranges.hold_redirect(units.clone());
         self.redirections.files.push(Redirect {
             units,
             target,
@@ -129,7 +129,7 @@ impl Split {
         self.redirections.openings.push(opening);
     }
 
-    /// The folders a redirect read now opens its file from, as
+    /// Returns the folders a redirect read now opens its file from, as
     /// [`Opening::from`] holds them.
     pub(crate) fn opening_dirs(&self) -> Vec<Dir> {
         self.redirect_dirs()
@@ -150,8 +150,8 @@ impl Split {
     ///
     /// See [`crate::located`] for what a spot is.
     pub(crate) fn write_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
-        let hidden = self.options.hidden();
-        let line_part = self.placing.placed_here();
+        let dotglob = self.options.dotglob_on();
+        let line_part = self.ranges.placed_here();
         for RedirectDir {
             dir,
             in_other_folder,
@@ -161,13 +161,13 @@ impl Split {
                 self.bodies.write_in_body.push(self.output.writes.len());
             }
             let other_folder_by_value = in_other_folder
-                && self.readings.valued_other
+                && self.readings.other_folder_only_as_written
                 && self.locations.elsewhere.contains(&dir);
             self.output.writes.push(Write {
                 shell,
                 target: target.clone(),
                 dir,
-                hidden,
+                dotglob,
                 line_part: line_part.clone(),
                 spot,
                 in_other_folder,
@@ -188,7 +188,7 @@ impl Split {
                 shell,
                 target,
                 dir: self.locations.dir.clone(),
-                hidden,
+                dotglob,
                 line_part,
                 spot,
                 in_other_folder: false,
@@ -220,8 +220,8 @@ impl Split {
 
     /// Runs [`Self::read`] for a redirect whose file the walk kept as `spot`.
     pub(crate) fn read_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
-        let hidden = self.options.hidden();
-        let place = self.placing.placed_here();
+        let dotglob = self.options.dotglob_on();
+        let place = self.ranges.placed_here();
         for RedirectDir { dir, .. } in self.redirect_dirs() {
             if self.depth.bodies > 0 {
                 self.bodies.read_in_body.push(self.output.reads.len());
@@ -230,7 +230,7 @@ impl Split {
                 shell,
                 target: target.clone(),
                 dir,
-                hidden,
+                dotglob,
                 place: place.clone(),
                 spot,
             });

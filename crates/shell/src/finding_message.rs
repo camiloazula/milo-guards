@@ -10,7 +10,7 @@ use crate::{Finding, Rule};
 /// What a finding says.
 ///
 /// It says the reason, in a few words a permission prompt can show. Where
-/// there is a real way out, it also says what to do instead, in the same
+/// there is a real way out, it also tells what to do instead, in the same
 /// voice: one short sentence, no trailing period. A plain `&str` or `String`
 /// is a reason with no advice; [`Message::instead`] adds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +29,7 @@ impl Message {
         }
     }
 
-    /// What a downloaded script run straight away says, with its way out.
+    /// Returns what a downloaded script run straight away says, with its way out.
     ///
     /// Examples are `curl … | sh`, `bash <(curl …)` and `iwr … | iex`. Every
     /// `RunDownloaded` finding of a shell line says it, so it is said here.
@@ -40,13 +40,13 @@ impl Message {
         )
     }
 
-    /// What inline code that runs code it downloads says, with its way out.
+    /// Returns what inline code that runs code it downloads says, with its way out.
     #[cfg(feature = "inline")]
     pub(crate) fn downloaded_code() -> Self {
         Self::instead(RUNS_DOWNLOADED, DOWNLOAD_FIRST)
     }
 
-    /// The finding of `rule` that says this, about `target`.
+    /// Returns the finding of `rule` that says this, about `target`.
     pub(crate) fn finding(self, rule: Rule, target: Option<String>) -> Finding {
         Finding {
             rule,

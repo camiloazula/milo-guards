@@ -1,6 +1,6 @@
 //! What the tables share.
 //!
-//! That is:
+//! They share:
 //! - the directories commands run with;
 //! - a check that names every wrong row at once, and one that a row breaks one
 //!   rule and not another;
@@ -31,8 +31,10 @@ use milo_guards_shell::{
 };
 
 /// The format characters of Unicode 17.0 (category `Cf`), which the tree
-/// writes as escapes. The library's own test lists the ones it must hold
-/// without reading this table.
+/// escapes.
+///
+/// The library's own test lists the ones it must hold without reading this
+/// table.
 const FORMAT: [(char, char); 21] = [
     ('\u{00ad}', '\u{00ad}'),
     ('\u{0600}', '\u{0605}'),
@@ -57,8 +59,10 @@ const FORMAT: [(char, char); 21] = [
     ('\u{e0020}', '\u{e007f}'),
 ];
 
-/// A text as the tree prints it: a control character, a line or paragraph
-/// separator and a format character written as an escape.
+/// Returns a text as the tree prints it.
+///
+/// A control character, a line or paragraph separator and a format character
+/// are written as escapes.
 pub fn as_printed(text: &str) -> String {
     text.chars()
         .flat_map(|c| {
@@ -74,8 +78,10 @@ pub fn as_printed(text: &str) -> String {
         .collect()
 }
 
-/// The shell guard's `judge`, with the line's `effect` and `explain` held to
-/// agree with it (see [`disagreements`]).
+/// Runs the shell guard's `judge`, holding the line's `effect` and `explain` to
+/// agree.
+///
+/// See [`disagreements`].
 ///
 /// The tests of a finding's target and of what a line nested too deep gives
 /// judge their lines through this. So each line they name goes through both
@@ -86,15 +92,16 @@ pub fn judge_agreeing(command: &str, shell: Shell, paths: &Paths) -> milo_guards
     judge(command, shell, paths)
 }
 
-/// The rules a line breaks, in order.
+/// Returns the rules a line breaks, in order.
 pub fn rules(command: &str, shell: Shell, paths: &Paths) -> Vec<Rule> {
     testing::rules(command, |line| judge(line, shell, paths))
 }
 
-/// Every `safe` line is safe and every `risky` line breaks its rule; the
-/// rows that do not are named together. Every row also goes through
-/// [`effect`], whose answer must agree with `judge`'s: see
-/// [`disagreements`].
+/// Checks that every `safe` line is safe and every `risky` line breaks its
+/// rule.
+///
+/// The rows that do not are named together. Every row also goes through
+/// [`effect`], whose answer must agree with `judge`'s: see [`disagreements`].
 pub fn check(shell: Shell, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)]) {
     let rows = safe
         .iter()
@@ -105,13 +112,15 @@ pub fn check(shell: Shell, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)])
     testing::check(safe, risky, |line| judge(line, shell, paths));
 }
 
-/// The lines of `rows` that `judge` finds risky, yet `effect` calls reads-only,
-/// and lines `explain` gets wrong.
+/// Returns the lines of `rows` the three readers disagree on.
 ///
-/// Risky here means for anything but running as root or reading a key. That is
-/// a delete, an overwrite, a disk wipe, a discard of git work, a script the
-/// guard does not read, and so on. There must be none: a line the guard flags
-/// is not one that only reads.
+/// Those are the lines `judge` finds risky yet `effect` calls reads-only, and
+/// the lines `explain` gets wrong.
+///
+/// Risky here means for anything but running as root or reading a key. Such
+/// risks are a delete, an overwrite, a disk wipe, a discard of git work, a
+/// script the guard does not read, and so on. There must be none: a line the
+/// guard flags is not one that only reads.
 ///
 /// The command `sudo cat` is `Elevated` and reads only. The command
 /// `cat ~/.ssh/id_rsa` is `ReadSecret` and reads only. So neither alone counts.
@@ -154,9 +163,10 @@ pub fn disagreements<'a>(
         .collect()
 }
 
-/// What is wrong with the ranges [`locate`] gives `line`: every case of
-/// every case file, every row of every table and the random lines go
-/// through this.
+/// Returns what is wrong with the ranges [`locate`] gives `line`.
+///
+/// Every case of every case file, every row of every table and the random lines
+/// go through this.
 ///
 /// - The findings are `judge`'s, in the same order.
 /// - Every range is inside the line and on its character boundaries, and
@@ -183,7 +193,7 @@ pub fn misplaced(shell: Shell, paths: &Paths, line: &str) -> Vec<String> {
     wrong
 }
 
-/// What is wrong with the range of one finding of `line` (see
+/// Returns what is wrong with the range of one finding of `line` (see
 /// [`misplaced`]).
 fn misplaced_one(shell: Shell, paths: &Paths, line: &str, at: &Located) -> Option<String> {
     let range = at.range.clone();
@@ -211,7 +221,7 @@ fn misplaced_one(shell: Shell, paths: &Paths, line: &str, at: &Located) -> Optio
 /// Whether `text`, the range of a finding of `shell`, reads as `target`.
 ///
 /// It does when its bytes are the target: a word with nothing to read in it, or
-/// a part of the line the guard handed on as it is. It also does when the guard
+/// a part of the line the guard passed on as it is. It also does when the guard
 /// reads the text as one word, as it reads every word, and reads it as that one
 /// word and nothing else.
 ///
@@ -220,7 +230,7 @@ fn misplaced_one(shell: Shell, paths: &Paths, line: &str, at: &Located) -> Optio
 ///   `Write-Output`, a program cmd hands its line to);
 /// - as a line of its own, for a program or a wrapper.
 ///
-/// It is read in the shell of the line and in the other two. A word of a script
+/// It is read in the line's shell and in the other two. A word of a script
 /// the line runs (`pwsh -c '…'`) is read in that script's shell.
 pub fn reads_as(text: &str, target: &str, shell: Shell, paths: &Paths) -> bool {
     if text == target {
@@ -288,8 +298,10 @@ pub fn path_disagreement(shell: Shell, paths: &Paths, line: &str) -> Option<Stri
         .map(|path| format!("reads only in the workspace, but lists {path}: {line}"))
 }
 
-/// Where `list`, an `effect_paths` answer, is out of order or holds a path
-/// twice by its text.
+/// Returns where `list`, an `effect_paths` answer, is out of order or repeats a
+/// path.
+///
+/// A path repeats when its text does.
 ///
 /// A path is read as the system it is spelled for reads it, not as the tests'
 /// host does. A Windows path, with a drive or a `\` first, is split at `\` and
@@ -319,7 +331,9 @@ fn unordered(list: &[ReadPath]) -> Option<String> {
 }
 
 /// Whether `path` is inside a workspace folder or a temporary folder, as
-/// spelled (the macOS names for the root volume dropped).
+/// spelled.
+///
+/// The macOS names for the root volume are dropped first.
 fn stays(path: &str, paths: &Paths, windows: bool) -> bool {
     let key = |text: &str| {
         let text = if windows {
@@ -381,8 +395,9 @@ fn stays(path: &str, paths: &Paths, windows: bool) -> bool {
         .any(|folder| inside(path, &folder))
 }
 
-/// Every `lines` row breaks `has` and does not break `lacks`; the rows that
-/// do not are named together.
+/// Checks that every `lines` row breaks `has` and does not break `lacks`.
+///
+/// The rows that do not are named together.
 pub fn only(shell: Shell, paths: &Paths, has: Rule, lacks: Rule, lines: &[&str]) {
     let wrong: Vec<String> = lines
         .iter()
@@ -400,8 +415,9 @@ pub fn only(shell: Shell, paths: &Paths, has: Rule, lacks: Rule, lines: &[&str])
     );
 }
 
-/// `effect` of each `lines` row is `expected`; the rows that are not are
-/// named together.
+/// Checks that the `effect` of each `lines` row is `expected`.
+///
+/// The rows that are not are named together.
 pub fn check_effect(shell: Shell, paths: &Paths, expected: Effect, lines: &[&str]) {
     let wrong: Vec<String> = lines
         .iter()
@@ -422,9 +438,10 @@ pub fn check_effect(shell: Shell, paths: &Paths, expected: Effect, lines: &[&str
     );
 }
 
-/// `effect_paths` of each row's line is the row's list, and agrees with
-/// `effect` (see [`path_disagreement`]); the rows that do not are named
-/// together.
+/// Checks that `effect_paths` of each row's line is the row's list.
+///
+/// It must also agree with `effect` (see [`path_disagreement`]). The rows that
+/// do not are named together.
 pub fn lists(shell: Shell, paths: &Paths, rows: &[(&str, Vec<ReadPath>)]) {
     let wrong: Vec<String> = rows
         .iter()
@@ -443,7 +460,7 @@ pub fn lists(shell: Shell, paths: &Paths, rows: &[(&str, Vec<ReadPath>)]) {
     );
 }
 
-/// A path read as it is.
+/// Returns a path read as it is.
 pub fn exact(path: &str) -> ReadPath {
     ReadPath {
         path: PathBuf::from(path),
@@ -451,7 +468,7 @@ pub fn exact(path: &str) -> ReadPath {
     }
 }
 
-/// A pattern: the folder it expands in, and the rest.
+/// Returns a pattern: the folder it expands in, and the rest.
 pub fn glob(path: &str, rest: &str) -> ReadPath {
     ReadPath {
         path: PathBuf::from(path),
@@ -459,7 +476,7 @@ pub fn glob(path: &str, rest: &str) -> ReadPath {
     }
 }
 
-/// A walk of the folder at `path` that never opens what links lead to.
+/// Returns a walk of the folder at `path` that never opens what links lead to.
 pub fn walk(path: &str) -> ReadPath {
     ReadPath {
         path: PathBuf::from(path),
@@ -469,7 +486,7 @@ pub fn walk(path: &str) -> ReadPath {
     }
 }
 
-/// A walk of the folder at `path` that opens what links lead to.
+/// Returns a walk of the folder at `path` that opens what links lead to.
 pub fn walk_through_links(path: &str) -> ReadPath {
     ReadPath {
         path: PathBuf::from(path),
@@ -479,7 +496,7 @@ pub fn walk_through_links(path: &str) -> ReadPath {
     }
 }
 
-/// The reason of the first finding of `rule` that `judge` gives `line`.
+/// Returns the reason of the first finding of `rule` that `judge` gives `line`.
 pub fn reason(line: &str, shell: Shell, paths: &Paths, rule: Rule) -> Option<String> {
     judge(line, shell, paths)
         .findings()
@@ -488,7 +505,7 @@ pub fn reason(line: &str, shell: Shell, paths: &Paths, rule: Rule) -> Option<Str
         .map(|finding| finding.reason.clone())
 }
 
-/// A line a quarter of the size must take about a quarter of the time.
+/// Checks that a line a quarter the size takes about a quarter of the time.
 ///
 /// A line read in quadratic time takes sixteen times as long instead. The time
 /// of a line is taken by `took`, and `line` makes the line of a size. The two
@@ -509,8 +526,9 @@ pub fn assert_linear_by(
     assert!(held.is_ok(), "{}", held.err().unwrap_or_default());
 }
 
-/// [`assert_linear_by`], saying what is wrong instead of failing, so a table
-/// of rows names every row that is.
+/// Runs [`assert_linear_by`], but returns what is wrong instead of failing.
+///
+/// So a table of rows names every row that is.
 pub fn linear_by(
     what: &str,
     took: impl Fn(&str) -> Duration,
@@ -541,12 +559,15 @@ pub fn linear_by(
     }
 }
 
-/// The sizes, in KB, at which [`assert_within`] holds a stage that feeds
-/// many clients: finer around 16 to 24 KB, where the count is reached.
+/// The sizes, in KB, at which [`assert_within`] holds a stage that feeds many
+/// clients.
+///
+/// They are finer around 16 to 24 KB, where the count is reached.
 pub const STAGE_SIZES: [usize; 9] = [4, 8, 12, 16, 20, 24, 32, 48, 64];
 
-/// For a shape the guard reads only to a count, past which it stops: each size
-/// is held to `bound`.
+/// Checks that each size of a shape is held to `bound`.
+///
+/// The guard reads such a shape only to a count, past which it stops.
 ///
 /// Two sizes cannot show how the time grows below the count. So the line of
 /// each of `sizes`, in KB, up to and past the count, is held to `bound`. The
@@ -564,8 +585,10 @@ pub fn assert_within(
     assert!(held.is_ok(), "{}", held.err().unwrap_or_default());
 }
 
-/// [`assert_within`], saying what is wrong at the first size over the bound
-/// instead of failing, so a table of rows names every row that is.
+/// Runs [`assert_within`], but returns what is wrong instead of failing.
+///
+/// It names the first size over the bound. So a table of rows names every row
+/// that is.
 pub fn within(
     what: &str,
     bound: Duration,
@@ -602,15 +625,17 @@ pub fn within(
     }
 }
 
-/// The sizes, in KB, at which [`steady_by`] holds how the time of a shape read
-/// only to a count grows.
+/// The sizes, in KB, at which [`steady_by`] holds how a shape's time grows.
+///
+/// The guard reads such a shape only to a count.
 ///
 /// Each size is paired with the line four times as long. So the pairs run from
 /// 1 KB against 4 KB to 16 KB against the length limit.
 pub const STEADY_SIZES: [usize; 5] = [1, 2, 4, 8, 16];
 
-/// For a shape the guard reads only to a count, past which it stops: each pair
-/// is held to a ratio.
+/// Checks that each pair of sizes of a shape is held to a ratio.
+///
+/// The guard reads such a shape only to a count, past which it stops.
 ///
 /// Two sizes cannot show how its time grows below the count. A fixed bound
 /// measures the machine. On GitHub's runner one such row went past one, and
@@ -675,7 +700,7 @@ pub fn steady_by(
     }
 }
 
-/// The first 40 characters of `line`, to name a row by.
+/// Returns the first 40 characters of `line`, to name a row by.
 pub fn head(line: &str) -> String {
     line.chars().take(40).collect()
 }
@@ -690,8 +715,7 @@ pub fn under(what: &str, took: Duration, bound: Duration) -> bool {
     took < bound
 }
 
-/// Says on standard output how near a timed row came to its bound, `share` of
-/// it.
+/// Prints how near a timed row came to its bound, `share` of it.
 ///
 /// The line reads `timing: 41.0% <the row>`. The `just timing` recipe shows
 /// what each passing test printed (`--show-output`). So the timing job's log
@@ -709,13 +733,15 @@ pub fn report(what: &str, share: f64) {
 /// What makes a line of about a size, for [`assert_linear_by`].
 pub type Maker<'a> = &'a dyn Fn(usize) -> String;
 
-/// `part` repeated to fill `size` bytes, less `slack` for what is around it.
+/// Returns `part` repeated to fill `size` bytes, less `slack` for what is
+/// around it.
 pub fn filled(part: &str, size: usize, slack: usize) -> String {
     part.repeat((size - slack) / part.len())
 }
 
-/// The count `count` a line of 64 KB has, scaled to a line of `size`, for
-/// [`assert_linear_by`].
+/// Scales `count`, the count of a line of 64 KB, to a line of `size`.
+///
+/// It is for [`assert_linear_by`].
 ///
 /// A row is written at the length limit, and the same row a quarter as long.
 pub fn at(count: usize, size: usize) -> usize {

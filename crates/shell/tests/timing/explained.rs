@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 
 // ---- `judge`, `explain` and the tree it draws, over the lines `robust/` reads ----
 
-/// How long the slowest of `judge`, `explain` and the tree `explain` draws
-/// takes on `line`.
+/// Times the slowest of `judge`, `explain` and the tree `explain` draws on
+/// `line`.
 ///
 /// Each is the quickest of three runs, and a bound holds for each. The tree is
 /// timed apart from the reading it draws, as a caller pays for it apart. It
@@ -44,8 +44,9 @@ pub(crate) fn took_explained(line: &str, shell: Shell, paths: &Paths) -> Duratio
         .fold(took(line, shell, paths), Duration::max)
 }
 
-/// [`took_explained`] of one run each, for `steady_by`, which times a pair
-/// again while it is over its ratio.
+/// Runs [`took_explained`] once each, for `steady_by`.
+///
+/// `steady_by` times a pair again while it is over its ratio.
 #[allow(
     clippy::disallowed_methods,
     reason = "the guard keeps no clock; only a test times it, to catch a quadratic read"
@@ -615,12 +616,14 @@ fn a_home_set_from_the_working_folder_is_read_in_linear_time() {
     }
 }
 
-/// How many of the shapes of [`wrapper_shapes`] are read whole, before the
-/// ones read only to a count.
+/// How many of the shapes of [`wrapper_shapes`] are read whole.
+///
+/// They come before the ones read only to a count.
 pub(crate) const WRAPPERS_READ_WHOLE: usize = 8;
 
-/// `script` given its output and then a file of its own, `-O a0 -O a1 …`,
-/// as many times as fit in `size` bytes.
+/// Returns `script` given its output, then a file of its own, as often as fits.
+///
+/// The options are `-O a0 -O a1 …`, in at most `size` bytes.
 pub(crate) fn numbered_outputs(size: usize) -> String {
     let mut line = "script -c ls -O /etc/passwd ".to_string();
     for at in 0.. {

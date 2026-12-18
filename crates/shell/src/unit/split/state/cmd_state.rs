@@ -1,6 +1,6 @@
 //! What the walk knows of cmd.
 //!
-//! That is the drive it is on and whether command extensions are on.
+//! It holds the drive cmd is on and whether command extensions are on.
 
 use crate::arg::is_switch;
 use crate::unit::cd_target::cmd_drive_switch;
@@ -9,7 +9,7 @@ use crate::unit::{Arg, Unit};
 
 /// What the walk knows of cmd.
 ///
-/// That is the drive it is on and whether command extensions are on.
+/// It holds the drive cmd is on and whether command extensions are on.
 #[derive(Debug, Default)]
 pub(crate) struct CmdState {
     /// In cmd, the drive the line is on, in upper case.
@@ -38,10 +38,10 @@ impl CmdState {
         self.extensions_off
     }
 
-    /// Where the cmd unit `unit`, which moves to `target`, takes the line.
+    /// Returns where the cmd unit `unit`, which moves to `target`, takes the line.
     ///
     /// `None` when it leaves the line where it was. A `cd` or `chdir`
-    /// without `/d` sets the working directory of the drive it names. It does
+    /// without `/d` sets the working folder of the drive it names. It does
     /// not change the drive the line is on. So a path on another drive does
     /// not move the line. A `/d`, a `pushd` and a drive switch (`D:`) change
     /// the drive.
@@ -98,7 +98,7 @@ impl CmdState {
             return Some(target);
         }
         match named {
-            // Only the drive's own working directory is shown: nothing moves.
+            // Only the drive's own working folder is shown: nothing moves.
             DriveNamed::Named(Some(_)) if text.len() == 2 => None,
             DriveNamed::Unnamed => Some(target),
             DriveNamed::Named(there) if there.is_some() && there == self.current => Some(target),
@@ -107,7 +107,7 @@ impl CmdState {
         }
     }
 
-    /// The drive a path `text` names: its own letter, or home's for `~`.
+    /// Returns the drive a path `text` names: its own letter, or home's for `~`.
     fn drive_named(&self, text: &str) -> DriveNamed {
         if let Some(letter) = crate::path::drive_of(text) {
             DriveNamed::Named(Some(letter))
@@ -121,7 +121,7 @@ impl CmdState {
         }
     }
 
-    /// The line is now on `to` (`None`: not known).
+    /// Moves the line to the drive `to` (`None`: not known).
     ///
     /// It is surely there only when it surely was, and the move did not change
     /// the drive.

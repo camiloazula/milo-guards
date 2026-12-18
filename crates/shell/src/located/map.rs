@@ -40,14 +40,14 @@ pub(super) struct Piece {
     ///
     /// Spelled again means a character for a character, or a quote put in.
     /// Then a word that ends at it ends where the line's does. It is not so
-    /// for a text placed as a whole at the part that holds it. There no word
+    /// for a text located as a whole at the part that holds it. There no word
     /// of it ends where it does in the line.
     pub(super) respelled: bool,
 }
 
 /// The most bytes an edit may make, and replace, to count as a respelling.
 ///
-/// That is one character. A respelling spells again what it replaces (see
+/// The most is one character. A respelling spells again what it replaces (see
 /// [`Piece::respelled`]).
 pub(super) const RESPELLED: usize = 4;
 
@@ -62,7 +62,7 @@ pub(crate) struct Map {
     pub(super) pieces: Vec<Piece>,
     /// The part of the line the whole text lands in.
     ///
-    /// An empty text has no piece, so it is placed here.
+    /// An empty text has no piece, so it is located here.
     pub(super) all: Range<usize>,
 }
 
@@ -76,11 +76,11 @@ pub(crate) struct Edit {
     pub(crate) new: Range<usize>,
 }
 
-/// The edits that made `new` of `old`, checked to hold.
+/// Returns the edits that made `new` of `old`, checked to hold.
 ///
 /// The `edits` are kept when what they leave is the same bytes in both texts.
-/// Otherwise this returns one edit of the whole text, which places it as a
-/// whole. A range is never placed by edits that do not hold.
+/// Otherwise this returns one edit of the whole text, which locates it as a
+/// whole. A range is never located by edits that do not hold.
 pub(crate) fn verified(old: &str, new: &str, edits: Vec<Edit>) -> Vec<Edit> {
     let (mut at_new, mut at_old) = (0, 0);
     let mut holds = true;
@@ -108,7 +108,7 @@ pub(crate) fn verified(old: &str, new: &str, edits: Vec<Edit>) -> Vec<Edit> {
 }
 
 impl Map {
-    /// A text of `len` bytes that is the line's bytes from `at` on.
+    /// Returns a text of `len` bytes that is the line's bytes from `at` on.
     pub(crate) fn exact(len: usize, at: usize) -> Self {
         let pieces = if len == 0 {
             Vec::new()
@@ -128,7 +128,7 @@ impl Map {
         }
     }
 
-    /// A text of `len` bytes that lands in `range` only as a whole.
+    /// Returns a text of `len` bytes that lands in `range` only as a whole.
     ///
     /// It is a script decoded, joined from several words, or read from a
     /// word with escapes in it.
@@ -148,9 +148,9 @@ impl Map {
         Self { pieces, all: range }
     }
 
-    /// The part of this text `len` bytes long, starting `at` bytes in.
+    /// Returns the part of this text `len` bytes long, starting `at` bytes in.
     ///
-    /// It is placed as this text places it.
+    /// It is located as this text locates it.
     pub(crate) fn slice(&self, at: usize, len: usize) -> Self {
         let end = at + len;
         let (all, _) = self.locate(at, end);
@@ -182,17 +182,17 @@ impl Map {
         Self { pieces, all }
     }
 
-    /// The text `edits` make of this one, `len` bytes long.
+    /// Returns the text `edits` make of this one, `len` bytes long.
     ///
-    /// What is left as it was is placed as it was. What an edit made is
-    /// placed where the part it replaced is, as a whole.
+    /// What is left as it was is located as it was. What an edit made is
+    /// located where the part it replaced is, as a whole.
     pub(crate) fn edited(&self, edits: &[Edit], len: usize) -> Self {
         let mut pieces = Vec::new();
         // Where the text after and the text before are, between the edits.
         let (mut new, mut old) = (0, 0);
         for edit in edits {
             // Edits out of order, or that do not line up with the text, are
-            // not the guard's: the text is placed as a whole.
+            // not the guard's: the text is located as a whole.
             if edit.new.start < new
                 || edit.old.start < old
                 || edit.new.start - new != edit.old.start - old
@@ -262,7 +262,7 @@ impl Map {
         }
     }
 
-    /// The pieces that overlap `range` of the text, found by halving.
+    /// Returns the pieces that overlap `range` of the text, found by halving.
     ///
     /// The pieces are in order and apart. So a slice or an edit costs the
     /// pieces it keeps, not every piece of the text.
@@ -272,7 +272,7 @@ impl Map {
         self.pieces.get(first..last.max(first)).unwrap_or_default()
     }
 
-    /// Where the line goes on after `to` of the text.
+    /// Returns where the line goes on after `to` of the text.
     ///
     /// This is for a text the guard took bytes out of at `to`.
     ///
@@ -284,7 +284,7 @@ impl Map {
             .checked_sub(1)
             .and_then(|before| self.pieces.get(before))?;
         // The text goes on at the next piece, or, at its end, where the
-        // line it is placed in ends.
+        // line it is located in ends.
         let next = match self.pieces.get(at) {
             Some(next) if next.from == to => next.start,
             Some(_) => return None,
@@ -310,7 +310,7 @@ impl Map {
         self.locate(from, to)
     }
 
-    /// Where `from..to` of the text is in the line, and how it fits there.
+    /// Returns where `from..to` of the text is in the line, and how it fits there.
     pub(crate) fn locate(&self, from: usize, to: usize) -> (Range<usize>, Fit) {
         let (from, to) = (from.min(to), to.max(from));
         let (Some(first), Some(last)) = (self.pieces.first(), self.pieces.last()) else {
@@ -366,9 +366,9 @@ impl Map {
     }
 }
 
-/// The edits that made `new` of `old`, character for character.
+/// Returns the edits that made `new` of `old`, character for character.
 ///
-/// Each character of one is the character of the other at the same place.
+/// Each character of one is the character of the other at the same index.
 /// Examples are PowerShell's spaces, quotes and dashes written in ASCII,
 /// and a number's letters in lower case. There is one edit for each run of
 /// characters that differ. Texts of different counts of characters are one

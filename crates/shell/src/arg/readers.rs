@@ -9,7 +9,7 @@ use super::option_spec::{has_flag, OptionArgs, OptionSpec};
 use super::Arg;
 use crate::Shell;
 
-/// The text a program reads its options from, for a dynamic word.
+/// Returns the text a program reads its options from, for a dynamic word.
 ///
 /// For a template it is the template's text, which has no quotes. For any
 /// other word it is the source as written (PowerShell's and cmd's
@@ -68,7 +68,7 @@ pub(crate) fn starts_as_option(arg: &Arg) -> bool {
         .unwrap_or(false)
 }
 
-/// What a dynamic word holds after its first `before` bytes of text.
+/// Returns what a dynamic word holds after its first `before` bytes of text.
 ///
 /// The answer is as written, with these rules:
 /// - the quotes the word is written with, and the backslashes that escape
@@ -113,9 +113,9 @@ pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
     )
 }
 
-/// The value of a long option, attached with `=` to a dynamic argument.
+/// Returns the value of a long option, attached with `=` to a dynamic argument.
 ///
-/// The function `long` says which option is the one. An example is
+/// The function `long` tells which option is the one. An example is
 /// `--pre="$X"`. The value is what is after the `=`, as written, and it is
 /// dynamic too.
 pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
@@ -124,7 +124,7 @@ pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<A
     long(&format!("--{name}")).then(|| written_after(arg, 2 + name.len() + 1))
 }
 
-/// The value of the option `letter`, attached to it in a bundle of short
+/// Returns the value attached to the option `letter` in a bundle of short
 /// options.
 ///
 /// The end of the bundle is dynamic (`-x$CMD`, `-ix"$CMD"`). The value is what
@@ -154,7 +154,7 @@ pub(crate) fn unknown_attached(
     None
 }
 
-/// The operands of a POSIX-style program, with its options read as `getopt` does.
+/// Returns the operands of a POSIX-style program, with its options read as `getopt` does.
 ///
 /// It is as [`operands`] reads them, but:
 /// - `short` holds the letters that take a value. The value is the rest of
@@ -177,7 +177,7 @@ pub(crate) fn operands_clustered<'a>(
     OptionArgs::read(args, spec).operands().collect()
 }
 
-/// The long option of `all` that `name` names.
+/// Returns the long option of `all` that `name` names.
 ///
 /// The `name` is written without its `--` and with no `=`. It names an option
 /// exactly, or as a prefix of only that one option.
@@ -263,16 +263,16 @@ fn unquoted_expansion(text: &str) -> bool {
     false
 }
 
-/// The start of an unknown argument, when that start makes it an option.
+/// Returns the start of an unknown argument, when that start makes it an option.
 ///
 /// The argument is dynamic, and is one word. Its start is its text up to the
 /// first expansion, quotes taken off. It counts when it starts with `-`, or
 /// with `/` (a switch) in cmd: `"-$F"`, `-"$F"`, `"--remove-$X"`.
 ///
 /// In a POSIX shell the start also takes in:
-/// - the start of the value a default or an alternate writes out. That is
-///   what the word is when the variable is unset or empty
-///   (`"${X:---force}"`, `"${X:+--force}"`).
+/// - the start of the value a default or an alternate writes out, which is what
+///   the word is when the variable is unset or empty (`"${X:---force}"`,
+///   `"${X:+--force}"`).
 /// - the text of an ANSI-C or locale quote, which the reader keeps as dynamic
 ///   (`$'--force'`, `$"-f"`).
 ///
@@ -291,7 +291,7 @@ pub(crate) fn option_start(arg: &Arg, shell: Shell) -> Option<String> {
     (start.is_empty() || start.starts_with(dashes)).then_some(start)
 }
 
-/// The text a dynamic argument is sure to start with.
+/// Returns the text a dynamic argument is sure to start with.
 ///
 /// It may be any text (see [`option_start`]): `+` for `"+$B"`. The answer is
 /// `None` for a known value, and when nothing is written before the first
@@ -309,7 +309,7 @@ pub(crate) fn unknown_start(arg: &Arg, shell: Shell) -> Option<String> {
     }
 }
 
-/// The text of a dynamic word that is an option, as written.
+/// Returns the text of a dynamic word that is an option, as written.
 ///
 /// It is an option when it starts with a dash. It is one too when it is all
 /// in one pair of double quotes and starts with a dash inside them
@@ -328,7 +328,7 @@ pub(crate) fn written_option(arg: &Arg) -> Option<&str> {
     (text.len() > 1 && text.starts_with('-')).then_some(text)
 }
 
-/// The start of a POSIX word up to its first expansion, quotes taken off.
+/// Returns the start of a POSIX word up to its first expansion, quotes taken off.
 ///
 /// See [`option_start`]. It is `None` when nothing is written before the
 /// expansion and no default writes it out.
@@ -382,7 +382,7 @@ fn posix_start(text: &str) -> Option<String> {
     (!start.is_empty()).then_some(start)
 }
 
-/// What a `${…}` holds, read from `chars` up to its closing `}`.
+/// Returns what a `${…}` holds, read from `chars` up to its closing `}`.
 ///
 /// The reading starts after its `{`.
 fn braced(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
@@ -400,7 +400,7 @@ fn braced(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
         .collect()
 }
 
-/// The start of the value a `${NAME:-word}` writes out.
+/// Returns the start of the value a `${NAME:-word}` writes out.
 ///
 /// The same holds for `${NAME-word}`, `${NAME:=word}` and `${NAME:+word}`. The
 /// `inner` text is what is between the braces.
@@ -417,7 +417,7 @@ fn default_start(inner: &str) -> Option<String> {
     posix_start(word)
 }
 
-/// The start of a PowerShell or cmd word up to its first expansion.
+/// Returns the start of a PowerShell or cmd word up to its first expansion.
 ///
 /// Quotes are taken off, and `escape` keeps the character after it. See
 /// [`option_start`].
@@ -500,7 +500,7 @@ impl Flagged {
         }
     }
 
-    /// This, or `Unread` when it is `Absent` and `unread`.
+    /// Returns `Unread` when this is `Absent` and `unread` is set, else this.
     pub(crate) fn or_unread(self, unread: bool) -> Self {
         if self == Self::Absent && unread {
             Self::Unread
@@ -510,7 +510,7 @@ impl Flagged {
     }
 }
 
-/// How the POSIX-style option `-short` or `--long` is given.
+/// Returns how the POSIX-style option `-short` or `--long` is given.
 ///
 /// It is written out ([`has_flag`]). Or it may be given by a dynamic argument
 /// before `--` (see [`may_be_option`] and [`could_be`]).
@@ -525,7 +525,7 @@ pub(crate) fn flagged(
     }))
 }
 
-/// The arguments that are not POSIX-style options.
+/// Returns the arguments that are not POSIX-style options.
 ///
 /// They are everything after `--`, and what does not start with `-` before
 /// it. The `takes_value` list names the options whose next argument is their
@@ -549,7 +549,7 @@ pub(crate) fn operands_split<'a>(
     operands_where(args, takes_value, |value| may_split(value, shell))
 }
 
-/// The operands as [`operands`] reads them, with some option values.
+/// Returns the operands as [`operands`] reads them, with some option values.
 ///
 /// Each value of an option in `takes_value` that `counts` takes is one more.
 fn operands_where<'a>(
@@ -611,7 +611,7 @@ pub(crate) fn is_switch(text: &str) -> bool {
     switch_names(text).is_some()
 }
 
-/// The names of the switches `text` is, in order.
+/// Returns the names of the switches `text` is, in order.
 ///
 /// An example: `/a:h/s/q` is `a`, `s` and `q`. The answer is `Some` when `text`
 /// is a switch by [`is_switch`], and `None` for a path.
@@ -655,7 +655,7 @@ pub(crate) fn switch_names(text: &str) -> Option<Vec<&str>> {
 /// path with folders.
 const RUN_NAME: usize = 3;
 
-/// The value of a `/NAME:value` switch whose name is one of `names`.
+/// Returns the value of a `/NAME:value` switch whose name is one of `names`.
 ///
 /// Names match without case (`/LOG:C:\x.txt`, `/exclude:list.txt`). The value
 /// is a path, which [`is_switch`] leaves to be judged as one.
@@ -667,7 +667,7 @@ pub(crate) fn switch_value<'a>(text: &'a str, names: &[&str]) -> Option<&'a str>
         .then_some(value)
 }
 
-/// The arguments that are not `/X`-style switches.
+/// Returns the arguments that are not `/X`-style switches.
 pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
     args.iter()
         .filter(|arg| !arg.known().is_some_and(is_switch))

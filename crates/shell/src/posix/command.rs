@@ -94,9 +94,9 @@ impl PosixWalker<'_> {
         let stdin = self.heredoc_input(node, &mut arguments.args);
         self.note_environment_writes(&called.program, &arguments.args);
         // In front of a special builtin the assignment outlives it. It stays
-        // set, and exported, for the rest of the line. That is in POSIX mode,
-        // and for an `EXIT` or `RETURN` trap that runs with it still set. It
-        // is read as the line-level statement it then is.
+        // set, and exported, for the rest of the line. This happens in POSIX
+        // mode, and for an `EXIT` or `RETURN` trap that runs with it still set.
+        // It is read as the line-level statement it then is.
         let outlives = called
             .program
             .known()
@@ -106,7 +106,7 @@ impl PosixWalker<'_> {
         self.declared(program, &arguments.args);
         self.set_by_builtin(program, &arguments.args);
         self.foreign_export(program, &arguments.args);
-        let prefixed = self.prefixed_hiding(&assignments, program);
+        let prefixed = self.prefix_turns_dotglob_on(&assignments, program);
         let mut scope = CommandScope::open(self.split, prefixed, assignments.len());
         self.enter_assignments(&assignments, &called.program, &arguments.args);
         scope.enter_words(self.split, arguments.qualified);
@@ -133,10 +133,10 @@ impl PosixWalker<'_> {
     /// An example is `GLOBIGNORE=x bash -c '…'`: the shell it starts has the
     /// option. In front of a call to a function the line defines, it is set
     /// while the body runs.
-    fn prefixed_hiding(&mut self, assignments: &[Node<'_>], program: Option<&str>) -> bool {
+    fn prefix_turns_dotglob_on(&mut self, assignments: &[Node<'_>], program: Option<&str>) -> bool {
         let prefixed = assignments
             .iter()
-            .any(|assignment| self.sets_hiding(*assignment));
+            .any(|assignment| self.assignment_turns_dotglob_on(*assignment));
         if prefixed && program.is_some_and(|name| self.split.defines_function(name)) {
             self.split.turn_dotglob_on_in_functions();
         }
@@ -158,8 +158,8 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// The body of [`Self::command_node`]: add the units, walk the children,
-    /// and note the redirects.
+    /// Reads a command for [`Self::command_node`]: adds the units, walks the
+    /// children and notes the redirects.
     fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let first = self.split.next_unit();
         let repeats = self.split.repeats_open();

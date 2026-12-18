@@ -55,9 +55,9 @@ pub(crate) const SPECIAL: [&str; 15] = [
 
 /// The variable that names a file an interactive POSIX `sh` runs first.
 ///
-/// The `sh` runs it before it reads its commands. That is dash, ksh and the
-/// like, and bash only when it is `sh`. Every other program leaves it be.
-/// It is a name many programs give their own setting (`ENV=production`).
+/// The `sh` runs it before it reads its commands. Such an `sh` is dash, ksh and
+/// others like them, and bash only when it is `sh`. Every other program leaves
+/// it be. It is a name many programs give their own setting (`ENV=production`).
 pub(crate) const SH_ENV: &str = "ENV";
 
 /// The shells that run the file [`SH_ENV`] names.
@@ -75,8 +75,8 @@ pub(crate) struct Startup {
     /// Whether the name went through an expansion (`$PWD/e.sh`).
     ///
     /// Then the shell that assigned it resolved it where the assignment ran.
-    /// That is not where the shell that runs the file is. A name written out is
-    /// the child's to resolve.
+    /// That place is not where the shell that runs the file is. A name written
+    /// out is the child's to resolve.
     pub(crate) expanded: bool,
     /// The folder the line had moved to when it was assigned.
     pub(crate) assigned: Dir,
@@ -121,7 +121,7 @@ const PLAIN: [&str; 11] = [
 /// hold code (see [`Split::pwd_is_plain`]).
 const PLACES: [&str; 3] = ["HOME", "PWD", "TMPDIR"];
 
-/// The variable an assignment to `name` sets, when it is one of [`VARIABLES`].
+/// Returns the variable an assignment to `name` sets, when it is one of [`VARIABLES`].
 ///
 /// `PS4[0]` is `PS4`. So is any subscript that may be the first element,
 /// which is the variable's value (`PS4[i]`, `PS4[$n]`). Only a number other
@@ -295,7 +295,7 @@ pub(crate) fn function_variable(name: &str, names: Names) -> bool {
     })
 }
 
-/// The function a variable of [`function_variable`] defines.
+/// Returns the function a variable of [`function_variable`] defines.
 ///
 /// The name must be a shape bash imports, and the function's name a plain
 /// one. The shapes are `BASH_FUNC_name%%`, `BASH_FUNC_name()` (older bash)
@@ -333,7 +333,7 @@ pub(crate) fn named_file(name: &str) -> bool {
 
 /// Notes `value`, given to the variable `name`, when it names a startup file.
 ///
-/// That is a file that a shell the line starts runs (see [`entry`]).
+/// A startup file is one that a shell the line starts runs (see [`entry`]).
 ///
 /// The value is given by PowerShell (`$env:BASH_ENV = …`, `Set-Item
 /// Env:BASH_ENV …`, .NET) or by cmd (`set BASH_ENV=…`).
@@ -347,7 +347,7 @@ pub(crate) fn environment(split: &mut Split, name: Option<&str>, value: Arg, dep
     }
 }
 
-/// The file `value` names for a shell.
+/// Returns the file `value` names for a shell.
 ///
 /// The `value` is given to the variable `name` in PowerShell or cmd.
 ///
@@ -566,7 +566,7 @@ pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize,
     }
 }
 
-/// The assignments among the words of `env` (`env PS4=… cmd`): the files
+/// Returns the assignments among the words of `env` (`env PS4=… cmd`): the files
 /// `BASH_ENV` names.
 pub(crate) fn env(split: &mut Split, words: &[Arg], depth: usize) -> Vec<Startup> {
     words
@@ -589,7 +589,7 @@ pub(crate) fn env(split: &mut Split, words: &[Arg], depth: usize) -> Vec<Startup
         .collect()
 }
 
-/// The name and the value of `text`, an assignment.
+/// Returns the name and the value of `text`, an assignment.
 ///
 /// The name ends at the first `=` outside a subscript (`a[i=1]=x`), without the
 /// `+` of `+=`.
@@ -626,7 +626,7 @@ pub(crate) fn appends(arg: &Arg) -> bool {
     false
 }
 
-/// The name and the value of a word that is a `NAME=value` assignment.
+/// Returns the name and the value of a word that is a `NAME=value` assignment.
 ///
 /// Examples are `env 'PS4=…'` and `export "PS4=…"`.
 pub(crate) fn word(arg: &Arg) -> Option<(String, Arg)> {
@@ -675,7 +675,7 @@ pub(crate) fn read_into(program: &str, args: &[Arg]) -> bool {
 /// Whether each expansion in `value` names a variable the shell sets to plain
 /// text.
 ///
-/// The expansions are read as written.
+/// The expansions are taken as written.
 fn plain(value: &Arg, split: &Split) -> bool {
     let Arg::Template { source, .. } = value else {
         return false;
@@ -825,7 +825,7 @@ enum Closer {
     Back,
 }
 
-/// The index after what closes the construct opened just before `at`.
+/// Returns the index after what closes the construct opened just before `at`.
 ///
 /// It is read as the shell does. A backslash takes the next character.
 /// Quotes, `${…}`, `$(…)` and backticks are read to their ends. It is `None`
@@ -899,7 +899,7 @@ fn letter(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_'
 }
 
-/// The index after the quote that closes the one opened at `at`.
+/// Returns the index after the quote that closes the one opened at `at`.
 ///
 /// A `'` ends at the next `'`. A `"` ends at the next `"` a backslash does not
 /// take.
@@ -916,7 +916,7 @@ fn quoted(text: &[u8], at: usize) -> Option<usize> {
     None
 }
 
-/// The index after the `'` that ends a `$'…'` string.
+/// Returns the index after the `'` that ends a `$'…'` string.
 ///
 /// The string's text begins at `at`. A backslash takes the next character.
 fn ansi(text: &[u8], at: usize) -> Option<usize> {

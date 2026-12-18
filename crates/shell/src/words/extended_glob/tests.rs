@@ -15,7 +15,7 @@ fn args(words: &[&str]) -> Vec<Arg> {
         .collect()
 }
 
-/// A word as typed.
+/// Returns a word as typed.
 ///
 /// A `\` makes the next character itself, and so does anything inside
 /// `'…'`.

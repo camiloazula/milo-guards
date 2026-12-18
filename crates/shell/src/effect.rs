@@ -9,9 +9,9 @@
 //! - the rules found nothing but an elevation or a read of a key.
 //!
 //! A reader is a program in a short table. A program the table does not know
-//! is [`Effect::Unknown`], never reading. The same table says which files a
+//! is [`Effect::Unknown`], never reading. The same table tells which files a
 //! reader opens, which is what the rule about reading a key judges. Where the
-//! reads land is [`Reach`]: the `reach` module says what a unit reads.
+//! reads land is [`Reach`]: the `reach` module tells what a unit reads.
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -34,7 +34,7 @@ pub use paths::{How, ReadPath};
 
 pub(super) use self::programs::git_subcommand;
 use self::programs::{cmd, git, posix, powershell};
-use crate::programs::option_effects::{gnu, guarded, OptionKind, TOOLS, WRITERS};
+use crate::programs::option_effects::{gnu, guarded, RawEffect, TOOLS, WRITERS};
 
 /// What a line does to the machine, as far as the guard can read.
 ///
@@ -55,7 +55,7 @@ pub enum Effect {
     /// The line changes nothing on the machine.
     ///
     /// Every part of the line is a known reader run with reading flags, and
-    /// nothing is written. The [`Reach`] says whether what it reads stays in
+    /// nothing is written. The [`Reach`] tells whether what it reads stays in
     /// the workspace.
     ReadsOnly(Reach),
     /// Something in the line changes things.
@@ -63,7 +63,7 @@ pub enum Effect {
     /// It is a known writer, or writes through a redirect, or is a package
     /// manager or a build tool. Or a rule found it risky for what it changes.
     Changes,
-    /// The guard cannot say what the line does.
+    /// The guard cannot tell what the line does.
     ///
     /// The cause is a program it does not know, a dynamic program or script, or
     /// a line it could not read in full. It is never
@@ -77,9 +77,9 @@ pub enum Effect {
 /// `Reach` is about reading what is not the project's.
 ///
 /// [`Workspace`](Self::Workspace) says every place the line reads is the
-/// project's own. That is inside a workspace folder, a temporary file, or
-/// the null device. The repository's history, a startup file and a path the
-/// caller protects are inside the workspace too.
+/// project's own: inside a workspace folder, a temporary file, or the null
+/// device. The repository's history, a startup file and a path the caller
+/// protects are inside the workspace too.
 ///
 /// [`Beyond`](Self::Beyond) says at least one read lands elsewhere: the home
 /// folder, a system folder, anything else outside the workspace, or a secret
@@ -89,7 +89,7 @@ pub enum Effect {
 /// What a line reads is:
 /// - every file operand, and the source of every `<` redirect;
 /// - the folders a lister lists;
-/// - the working directory, when a reader with no file operand reads it
+/// - the working folder, when a reader with no file operand reads it
 ///   implicitly (`ls`, `git status`, `rg TODO`, `find`, `grep -r x`).
 ///
 /// So `ls` run from outside the workspace, or after `cd ~`, is `Beyond`. A
@@ -127,7 +127,7 @@ pub(crate) fn flagged(args: &[Arg], short: char, long: &[&str]) -> bool {
     reach::flagged(args, short, long)
 }
 
-/// How cautious a caller must be of an [`Effect`], from least to most.
+/// Returns how cautious a caller must be of an [`Effect`], from least to most.
 ///
 /// The caller is one that lets reads in the workspace through. The order is:
 /// reads in the workspace, reads beyond it, changes, unknown.
@@ -140,7 +140,7 @@ pub(crate) fn rank(effect: Effect) -> u8 {
     }
 }
 
-/// The effect of a line already split and judged by the rules.
+/// Returns the effect of a line already split and judged by the rules.
 ///
 /// `judge` uses the same `split` and `findings`. So the two answers cannot
 /// disagree about what the units are.
@@ -148,12 +148,12 @@ pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) 
     read_line(split, findings, resolver, Gather::EffectOnly).effect
 }
 
-/// The places a line that only reads reads, and how each is read.
+/// Returns the places a line that only reads reads, and how each is read.
 ///
 /// They come from the same reading as [`of`], and are `None` for any other
 /// line. They are absolute, sorted, and without repeats. A read that is not a
 /// place on a disk has none and is left out. Such a read is a device, or a
-/// path on another drive's own working directory. It is judged by its place
+/// path on another drive's own working folder. It is judged by its place
 /// already.
 pub(crate) fn paths(
     split: &Split,
@@ -168,7 +168,7 @@ pub(crate) fn paths(
 /// What reading a line gave.
 ///
 /// It holds the line's effect. When the paths were asked for, it also holds
-/// where each read landed, and which pipeline stages hand names on to a
+/// where each read landed, and which pipeline stages pass names on to a
 /// program that opens them.
 struct LineReading {
     effect: Effect,
@@ -237,7 +237,7 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
         // A finding only an option the line does not show turns on is not
         // known to change anything: the line is not understood.
         if finding.reason.ends_with(crate::detect::UNREAD_OPTION) {
-            seen.add(OptionKind::Unknown);
+            seen.add(RawEffect::Unknown);
         } else {
             seen.add(rule_effect(finding.rule));
         }
@@ -246,7 +246,7 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
 
 /// Adds what the line does that is read but not a unit.
 ///
-/// That is the variables it sets, its loops and its redirects.
+/// These are the variables it sets, its loops and its redirects.
 fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
     seen.unknown |= split.holds_opaque();
     seen.changes |= split.wrapper_changes();
@@ -258,7 +258,7 @@ fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
         let place = resolver.place(
             Scope {
                 dir: write.dir.as_deref(),
-                hidden: write.hidden,
+                dotglob: write.dotglob,
             },
             &write.target,
             write.shell,
@@ -268,7 +268,7 @@ fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
     });
 }
 
-/// The first unit at each pipeline stage, for what a stage is handed.
+/// Returns the first unit at each pipeline stage, for what a stage is handed.
 fn first_at_each_stage(units: &[Unit]) -> HashMap<(usize, usize), &Unit> {
     let mut producers = HashMap::new();
     for unit in units {
@@ -305,12 +305,12 @@ fn add_unit_effects(seen: &mut Seen, split: &Split, context: &Context<'_>) {
             context
                 .dir
                 .replace(unit.dir.as_deref().and_then(Arg::known).map(str::to_string));
-            // The shell applies the `..` of a `cd` target itself:
-            // `cd link/..` is the folder `link` is in. That is not so when
-            // the `cd` keeps the physical path. `cd` is not told, so a line
-            // with a `-P` lists both. Bash and zsh fall back to the physical
-            // path when a folder is missing before a `..`. So a part after a
-            // `..` is listed both ways.
+            // The shell applies the `..` of a `cd` target itself: `cd link/..`
+            // is the folder `link` is in. A `cd` that keeps the physical path
+            // does not do this. `cd` is not told, so a line with a `-P` lists
+            // both. Bash and zsh fall back to the physical path when a folder
+            // is missing before a `..`. So a part after a `..` is listed both
+            // ways.
             context.cd_target.set(moves_to(unit).is_some());
             match substituted(unit, &enclosing) {
                 Some(copies) => {
@@ -333,15 +333,15 @@ struct Seen {
 }
 
 impl Seen {
-    fn add(&mut self, effect: OptionKind) {
+    fn add(&mut self, effect: RawEffect) {
         match effect {
-            OptionKind::Reads => {}
-            OptionKind::Changes => self.changes = true,
-            OptionKind::Unknown => self.unknown = true,
+            RawEffect::Reads => {}
+            RawEffect::Changes => self.changes = true,
+            RawEffect::Unknown => self.unknown = true,
         }
     }
 
-    /// The line's effect, given whether a read reaches `beyond` the workspace.
+    /// Returns the line's effect, given whether a read reaches `beyond` the workspace.
     ///
     /// A line with a known writer changes things whatever else it holds. What
     /// the guard cannot read only matters when nothing is known to change. A
@@ -359,10 +359,10 @@ impl Seen {
     }
 }
 
-/// What a finding of `rule` says about the line's effect.
+/// Returns what a finding of `rule` says about the line's effect.
 ///
 /// No fallback arm: a new rule must be placed here.
-fn rule_effect(rule: Rule) -> OptionKind {
+fn rule_effect(rule: Rule) -> RawEffect {
     match rule {
         Rule::Delete
         | Rule::WipeDisk
@@ -375,17 +375,17 @@ fn rule_effect(rule: Rule) -> OptionKind {
         | Rule::StopSystem
         | Rule::StopUnknown
         | Rule::DropData
-        | Rule::DestroyResources => OptionKind::Changes,
+        | Rule::DestroyResources => RawEffect::Changes,
         Rule::RunDownloaded | Rule::RunInput | Rule::Unknown | Rule::Unreadable => {
-            OptionKind::Unknown
+            RawEffect::Unknown
         }
         // Running as root changes nothing by itself: `sudo cat` reads only.
         // Nor does reading a key: `cat ~/.ssh/id_ed25519` reads only, and the
-        // finding says which file (the line's `Reach` is `Beyond`); what to
+        // finding tells which file (the line's `Reach` is `Beyond`); what to
         // do about it is the caller's.
-        Rule::Elevated | Rule::ReadSecret => OptionKind::Reads,
+        Rule::Elevated | Rule::ReadSecret => RawEffect::Reads,
         // Sending a secret away sends data off the machine: it is not a read.
-        Rule::SendSecret => OptionKind::Changes,
+        Rule::SendSecret => RawEffect::Changes,
     }
 }
 
@@ -429,7 +429,8 @@ const TIED: [&str; 4] = ["path", "cdpath", "fpath", "manpath"];
 
 /// Whether a `for` loop's variable is only a name for each of its words.
 ///
-/// It is when it is a lower-case name that zsh does not tie to a search path.
+/// The variable must have a lower-case name that zsh does not tie to a search
+/// path.
 fn plain_loop(name: &str) -> bool {
     !name.is_empty()
         && name
@@ -478,12 +479,12 @@ const WRAPPERS: [&str; 23] = [
 /// someone put there.
 const SYSTEM_FOLDERS: [&str; 4] = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
 
-/// What one unit does.
-fn unit_effect(unit: &Unit, context: &Context<'_>) -> OptionKind {
+/// Returns what one unit does.
+fn unit_effect(unit: &Unit, context: &Context<'_>) -> RawEffect {
     judge_unit(&received(unit), context)
 }
 
-/// The unit with its arguments as the program receives them.
+/// Returns the unit with its arguments as the program receives them.
 ///
 /// A PowerShell word with quotes in it (`--contents="\\evil\s"`) reaches the
 /// program with the quotes taken off. It is judged so.
@@ -505,10 +506,10 @@ pub(crate) fn received(unit: &Unit) -> Cow<'_, Unit> {
     Cow::Borrowed(unit)
 }
 
-/// What one unit does, its arguments as the program receives them.
-fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
+/// Returns what one unit does, its arguments as the program receives them.
+fn judge_unit(unit: &Unit, context: &Context<'_>) -> RawEffect {
     let Some(key) = program(unit) else {
-        return OptionKind::Unknown;
+        return RawEffect::Unknown;
     };
     // A `cd` the guard follows only moves the line.
     let own = if let Some(target) = moves_to(unit) {
@@ -517,14 +518,14 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
         let entered = path::within(unit.dir.as_deref(), &target, unit.shell);
         let scope = Scope {
             dir: unit.dir.as_deref(),
-            hidden: unit.standing.hidden,
+            dotglob: unit.standing.dotglob,
         };
         let place = operands::entered(context, unit.shell, scope, &target);
         context.land(unit.shell, None, &entered, place.clone(), Manner::default());
         if matches!(place, Place::Unknown) {
-            OptionKind::Unknown
+            RawEffect::Unknown
         } else {
-            OptionKind::Reads
+            RawEffect::Reads
         }
     } else {
         match unit.shell {
@@ -538,13 +539,13 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
         .iter()
         .all(|wrapper| WRAPPERS.contains(&wrapper.as_str()));
     match own {
-        OptionKind::Reads if !known_wrappers => OptionKind::Unknown,
-        OptionKind::Reads => operands(unit, &key, context),
+        RawEffect::Reads if !known_wrappers => RawEffect::Unknown,
+        RawEffect::Reads => operands(unit, &key, context),
         other => other,
     }
 }
 
-/// The name the tables know the unit's program by, when it means that program.
+/// Returns the name the tables know the unit's program by, when it means that program.
 ///
 /// The program must be known, not a script or batch file, and not named in
 /// a folder other than the system's.

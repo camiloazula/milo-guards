@@ -1,12 +1,12 @@
 //! The options of each interpreter, from a table per program.
 //!
-//! The table says which options take a value, which give code and which load
+//! The table tells which options take a value, which give code and which load
 //! files.
 
 use super::{is_ipython, is_jruby, is_node, is_python, is_ruby, is_ts_node, loads_ruby_libraries};
 use crate::unit::Arg;
 
-/// The options of the interpreter `key` that carry code to run.
+/// Returns the options of the interpreter `key` that carry code to run.
 ///
 /// They are given by letter and by long name: `perl -e`, `python3 -c`, `node
 /// -p`, `php -r`.
@@ -30,7 +30,7 @@ pub(crate) fn code_options(key: &str) -> (&'static [char], &'static [&'static st
     }
 }
 
-/// The short options of the interpreter `key` that take a plain value.
+/// Returns the short options of the interpreter `key` that take a plain value.
 ///
 /// The value is neither code nor a file it reads. Such an option ends a bundle:
 /// python's `-W ignore`, php's `-d foo=1`, perl's `-I lib`.
@@ -248,7 +248,7 @@ pub(super) const NODE_VALUES: [&str; 58] = [
     "scope-dir",
 ];
 
-/// The options table of the interpreter `key`.
+/// Returns the options table of the interpreter `key`.
 #[allow(
     clippy::too_many_lines,
     reason = "a table of what each interpreter reads, one arm each"
@@ -562,7 +562,7 @@ impl<'a> InterpreterOptionReader<'a> {
         self.short_bundle(bundle)
     }
 
-    /// The word after the one being read, when there is one.
+    /// Returns the word after the one being read, when there is one.
     fn script_after(&self) -> Option<usize> {
         (self.at + 1 < self.args.len()).then_some(self.at + 1)
     }
@@ -776,7 +776,7 @@ impl<'a> InterpreterOptionReader<'a> {
     }
 }
 
-/// What ruby's `-0`, `-T`, `-W` and `-K` take of the rest of their word.
+/// Returns what ruby's `-0`, `-T`, `-W` and `-K` take of the rest of their word.
 ///
 /// The answer is in bytes.
 ///

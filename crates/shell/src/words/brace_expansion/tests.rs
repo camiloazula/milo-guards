@@ -6,7 +6,7 @@ fn spelled(source: &str) -> BraceSpelling {
     spell(source, &mut Split::default())
 }
 
-/// The text of each word `source` is spelled into.
+/// Returns the text of each word `source` is spelled into.
 ///
 /// It is `None` when `source` is not spelled out.
 fn words(source: &str) -> Option<Vec<String>> {

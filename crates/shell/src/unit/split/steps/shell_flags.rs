@@ -55,36 +55,36 @@ impl Split {
     ///
     /// A pipeline stage runs in a subshell, and a branch may not run. So
     /// neither can be counted on to. The other shell's option stays.
-    pub(crate) fn show(&mut self, flag: DotglobOption, certain: bool) {
+    pub(crate) fn turn_dotglob_off(&mut self, flag: DotglobOption, certain: bool) {
         if certain && self.depth.branches == 0 {
             match flag {
-                DotglobOption::Bash => self.options.hidden.bash = false,
-                DotglobOption::Zsh => self.options.hidden.zsh = false,
+                DotglobOption::Bash => self.options.dotglob_flags.bash = false,
+                DotglobOption::Zsh => self.options.dotglob_flags.zsh = false,
             }
         }
     }
 
-    /// After the walk, judge bodies with the option on if the line ever set it.
+    /// Judges bodies with the option on, after the walk, if the line ever set it.
     ///
     /// A function body or a loop may run after the line has turned the option
     /// on. So what they hold is judged with it on.
-    pub(crate) fn hide_bodies(&mut self) {
+    pub(crate) fn turn_dotglob_on_in_bodies(&mut self) {
         if !self.options.dotglob.ever {
             return;
         }
         for &at in &self.bodies.in_body {
             if let Some(unit) = self.output.units.get_mut(at) {
-                unit.standing.hidden = true;
+                unit.standing.dotglob = true;
             }
         }
         for &at in &self.bodies.write_in_body {
             if let Some(write) = self.output.writes.get_mut(at) {
-                write.hidden = true;
+                write.dotglob = true;
             }
         }
         for &at in &self.bodies.read_in_body {
             if let Some(read) = self.output.reads.get_mut(at) {
-                read.hidden = true;
+                read.dotglob = true;
             }
         }
     }

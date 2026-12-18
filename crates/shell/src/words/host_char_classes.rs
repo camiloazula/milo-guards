@@ -17,24 +17,24 @@
 //! text that holds one where a scanner may ask is `unknown` as well.
 //!
 //! A POSIX text is handed to the grammar with every character past ASCII
-//! written as `_`, once for each byte it has. That is a name's character to
-//! every scanner, and a space or a letter to none. So every range of the
-//! tree is a range of the text as written, and the walk reads the words
-//! from it. The grammar's own lexer reads such a character as part of a
-//! word, as it is read here. So the tree is the one it makes of the text.
+//! written as `_`, once for each byte it has. The `_` is a name's character to
+//! every scanner, and a space or a letter to none. So every range of the tree
+//! is a range of the text as written, and the walk reads the words from it. The
+//! grammar's own lexer reads such a character as part of a word, as it is read
+//! here. So the tree is the one it makes of the text.
 //!
 //! Where a name's end is read, the character is written as one that is no
-//! name's character, of the same length (see [`posix_stand_in`]). That is
-//! right after the letters, digits and `_` of a `$NAME`, where a shell ends
+//! name's character, of the same length (see [`posix_stand_in`]). Such a place
+//! is right after the letters, digits and `_` of a `$NAME`, where a shell ends
 //! the name at a character past ASCII.
 //!
 //! A POSIX text is `unknown` as well when it holds either of these:
 //! - a space, or a blank some library reads as one, where a scanner may ask
-//!   about it. That is outside quotes and comments. It is also inside a
-//!   substitution, an expansion, or the text of a here-document where it
-//!   starts a line. And it is in double quotes right after a bare `$`.
-//! - a character past ASCII in the name of an assignment. zsh reads it as
-//!   one where bash runs a command.
+//!   about it: outside quotes and comments. It is also inside a substitution,
+//!   an expansion, or the text of a here-document where it starts a line. And
+//!   it is in double quotes right after a bare `$`.
+//! - a character past ASCII in the name of an assignment. zsh reads it as one
+//!   where bash runs a command.
 //!
 //! A text whose here-document has a delimiter with a character past ASCII in
 //! it is `unreadable`. Two delimiters of a length would be one word to the
@@ -137,7 +137,7 @@ fn stand_in(text: &str, blanks: Blanks) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// A PowerShell text as the grammar is handed it.
+/// Returns a PowerShell text as the grammar is handed it.
 ///
 /// Some characters past U+FFFF have low 16 bits that Microsoft's table
 /// classes as a space, such as U+13000, whose low bits are U+3000. Each is
@@ -158,10 +158,11 @@ pub(crate) fn powershell_stand_in(text: &str) -> Cow<'_, str> {
     )
 }
 
-/// A space a library may class as one.
+/// Whether a library may class `c` as a space.
 ///
-/// That is Unicode's white space, the control characters of ASCII, and the few
-/// some tables count too (U+180E, U+200B to U+200F, U+2060, U+FEFF).
+/// Such characters are Unicode's white space, the control characters of ASCII,
+/// and the few some tables count too (U+180E, U+200B to U+200F, U+2060,
+/// U+FEFF).
 fn space(c: char) -> bool {
     c.is_whitespace()
         || c.is_ascii_control()
@@ -178,7 +179,7 @@ pub(crate) fn holds_control_blank(text: &str) -> bool {
     text.bytes().any(|byte| matches!(byte, 0x1c..=0x1f))
 }
 
-/// A character that some C library reads as a space or a blank.
+/// Whether some C library reads `c` as a space or a blank.
 ///
 /// These are:
 /// - Unicode's white space past ASCII: U+0085, U+00A0, U+1680, U+2000 to

@@ -22,10 +22,10 @@ pub(crate) struct Cds {
     pub(in crate::unit) all: usize,
     /// For each of those `cd`s, in order, where it is among the units.
     ///
-    /// That is one of:
+    /// The place is one of:
     /// - the `cd`'s own unit, or the first unit read after it;
-    /// - in a loop, where the outermost loop or body around it begins. What
-    ///   the loop runs before the `cd` runs again after it (see
+    /// - in a loop, where the outermost loop or body around it begins. What the
+    ///   loop runs before the `cd` runs again after it (see
     ///   [`Self::uncalled_since`]).
     pub(in crate::unit) unit_places: Vec<usize>,
     /// How many of them go to a folder the line does not write out whole.
@@ -37,14 +37,14 @@ pub(crate) struct Cds {
     pub(in crate::unit) relative: usize,
     /// The units that move the line from a folder that is not certain.
     ///
-    /// They are kept by their place in `units`.
+    /// They are kept by their index in `units`.
     ///
     /// See [`Locations::maybe_moved`]. A loop or a function body runs again
     /// from where its last `cd` went.
     pub(in crate::unit) unsure_starts: HashSet<usize>,
     /// The units that move the line from a folder that may hold code.
     ///
-    /// They are kept by their place in `units`.
+    /// They are kept by their index in `units`.
     ///
     /// See [`Locations::dir_code`]. What the shell expands for one before it
     /// runs is read from there (see `Split::enter_start`).
@@ -118,7 +118,7 @@ impl Cds {
         self.all > 0
     }
 
-    /// How many `cd`s this shell has run so far, for `Split::opens_before`.
+    /// Returns how many `cd`s this shell has run so far, for `Split::opens_before`.
     ///
     /// A subshell gives the count back, as it does the directory. So a `cd` in
     /// one has not moved the line.
@@ -126,7 +126,7 @@ impl Cds {
         self.in_shell
     }
 
-    /// How many `cd`s the walk has read, in a subshell or not, for
+    /// Returns how many `cd`s the walk has read, in a subshell or not, for
     /// `Split::opens_before`.
     pub(in crate::unit) fn moved_so_far(&self) -> usize {
         self.all
@@ -148,12 +148,12 @@ impl Cds {
 
 /// What the rest of the crate may read and change of the group `cds`.
 impl Split {
-    /// How many `cd`s the walk has read, in a subshell or not, for `Split::opens_before`.
+    /// Returns how many `cd`s the walk has read, in a subshell or not, for `Split::opens_before`.
     pub(crate) fn cds_read_so_far(&self) -> usize {
         self.cds.moved_so_far()
     }
 
-    /// How many `cd`s this shell has run so far, for `Split::opens_before`.
+    /// Returns how many `cd`s this shell has run so far, for `Split::opens_before`.
     pub(crate) fn cds_run_so_far(&self) -> usize {
         self.cds.moves_so_far()
     }

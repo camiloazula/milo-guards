@@ -1,6 +1,6 @@
 //! What the walk knows of a PowerShell line.
 //!
-//! That is its location stacks, aliases, default parameter values and drives.
+//! It holds its location stacks, aliases, default parameter values and drives.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,14 +11,15 @@ use crate::unit::Split;
 
 /// What the walk knows of a PowerShell line.
 ///
-/// That is its location stacks, aliases, default parameter values and drives.
+/// It holds its location stacks, aliases, default parameter values and drives.
 #[derive(Debug, Default)]
 pub(crate) struct PowerShellState {
     /// The folders PowerShell's `Push-Location` saved (see [`LocationStacks`]).
     pub(in crate::unit) stacks: LocationStacks,
     /// How many times the line has used a location stack.
     ///
-    /// That is each time it saved or took a folder of one, or picked the stack.
+    /// A use is each time it saved or took a folder of one, or picked the
+    /// stack.
     ///
     /// An action that runs later and does either leaves every stack unknown.
     pub(in crate::unit) stack_steps: usize,
@@ -79,12 +80,12 @@ pub(crate) struct StringTemplate {
 }
 
 impl PowerShellState {
-    /// The aliases and functions a PowerShell line sets.
+    /// Returns the aliases and functions a PowerShell line sets.
     pub(in crate::unit) fn aliases(&self) -> &crate::powershell::Aliases {
         &self.aliases
     }
 
-    /// The aliases and functions a PowerShell line sets, to change.
+    /// Returns the aliases and functions a PowerShell line sets, to change.
     ///
     /// The PowerShell walk notes each it reads and resolves a name through
     /// them.
@@ -92,12 +93,12 @@ impl PowerShellState {
         &mut self.aliases
     }
 
-    /// The default parameter values of the PowerShell session the walk is in.
+    /// Returns the default parameter values of the PowerShell session the walk is in.
     pub(in crate::unit) fn defaults(&self) -> &crate::powershell::Defaults {
         &self.defaults
     }
 
-    /// The default parameter values of the session, to add to.
+    /// Returns the default parameter values of the session, to add to.
     ///
     /// The PowerShell walk adds to them as the line sets them.
     pub(in crate::unit) fn defaults_mut(&mut self) -> &mut crate::powershell::Defaults {
@@ -115,7 +116,7 @@ impl PowerShellState {
         self.sets_defaults |= sets;
     }
 
-    /// The drives the line makes with `New-PSDrive`.
+    /// Returns the drives the line makes with `New-PSDrive`.
     pub(in crate::unit) fn drives(&self) -> &[crate::path::MadeDrive] {
         &self.drives
     }
@@ -135,7 +136,7 @@ impl PowerShellState {
 
     /// Notes the text the PowerShell double-quoted string `source` holds.
     ///
-    /// Its expansions stand as `${}`. The note also says whether one of them
+    /// Its expansions stand as `${}`. The note also tells whether one of them
     /// runs a command (`$(…)`). It is `None` when the string cannot be read
     /// so.
     pub(in crate::unit) fn note_template(&self, source: &str, text: Option<StringTemplate>) {
@@ -145,7 +146,7 @@ impl PowerShellState {
             .or_insert(text);
     }
 
-    /// The PowerShell double-quoted string `source` as a template.
+    /// Returns the PowerShell double-quoted string `source` as a template.
     ///
     /// The string's expansions are dynamic. The template is the text it holds
     /// with each expansion standing as `${}`. A reader of a database statement
@@ -219,32 +220,32 @@ impl Split {
         self.powershell.note_template(source, text);
     }
 
-    /// The aliases and functions a PowerShell line sets.
+    /// Returns the aliases and functions a PowerShell line sets.
     pub(crate) fn powershell_aliases(&self) -> &crate::powershell::Aliases {
         self.powershell.aliases()
     }
 
-    /// The aliases and functions a PowerShell line sets, for the walk to add to.
+    /// Returns the aliases and functions a PowerShell line sets, for the walk to add to.
     pub(crate) fn powershell_aliases_mut(&mut self) -> &mut crate::powershell::Aliases {
         self.powershell.aliases_mut()
     }
 
-    /// The default parameter values of the PowerShell session the walk is in.
+    /// Returns the default parameter values of the PowerShell session the walk is in.
     pub(crate) fn powershell_defaults(&self) -> &crate::powershell::Defaults {
         self.powershell.defaults()
     }
 
-    /// The default parameter values of the session, for the walk to add to.
+    /// Returns the default parameter values of the session, for the walk to add to.
     pub(crate) fn powershell_defaults_mut(&mut self) -> &mut crate::powershell::Defaults {
         self.powershell.defaults_mut()
     }
 
-    /// The drives the line makes with `New-PSDrive`.
+    /// Returns the drives the line makes with `New-PSDrive`.
     pub(crate) fn powershell_drives(&self) -> &[crate::path::MadeDrive] {
         self.powershell.drives()
     }
 
-    /// The PowerShell double-quoted string `source` as a template.
+    /// Returns the PowerShell double-quoted string `source` as a template.
     pub(crate) fn powershell_template(&self, source: &str) -> Option<Arg> {
         self.powershell.template(source)
     }

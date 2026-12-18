@@ -12,7 +12,7 @@
 //!
 //! An action that may run on `.git` as a folder, or on an ordinary entry, hands
 //! on the whole folder searched. One that may run on `.git` as a file, or on an
-//! entry inside it, hands on `.git`.
+//! entry inside it, passes on `.git`.
 //!
 //! A `-prune` sure to run on `.git` as a folder keeps the search out of it. It
 //! does not when the search goes depth first: `-depth`, `-d`, or `-delete`,
@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::unit::{may_split, Arg, Certainty};
 use crate::Shell;
 use expression_parser::FindParser;
@@ -81,7 +81,7 @@ impl Tri {
         }
     }
 
-    /// The answer of a test asked of several spellings of one place.
+    /// Returns the answer of a test asked of several spellings of one place.
     fn all(answers: impl Iterator<Item = Self>) -> Self {
         let (mut any_true, mut any_false) = (false, false);
         for answer in answers {
@@ -106,7 +106,7 @@ enum SearchTarget {
     GitFolder,
     /// The same `.git` as a file or a link, with nothing below it.
     ///
-    /// That is how it is in a linked worktree or a submodule.
+    /// A linked worktree or a submodule has it so.
     GitFile,
     /// An entry `.git` holds, at any depth below it.
     Entry,
@@ -167,13 +167,13 @@ enum Node {
     /// Holds `-path` and its kin: the pattern, as written and as read.
     ///
     /// The pattern as `find`'s matching reads it is `None` when it is not read.
-    /// It also says whether it compares without case.
+    /// It also tells whether it compares without case.
     Path {
         raw: Option<String>,
         read: Option<String>,
         fold: bool,
     },
-    /// An action that hands on or deletes what it is run on, and its answer.
+    /// An action that passes on or deletes what it is run on, and its answer.
     HandOn(Tri),
     /// Marks `-prune`.
     Prune,
@@ -186,7 +186,7 @@ enum Node {
 /// What one walk of the expression found.
 #[derive(Debug, Default)]
 struct ExpressionFound {
-    /// An action that hands on may run.
+    /// An action that passes on may run.
     hands_on: bool,
     /// A `-prune` is sure to run.
     prunes: bool,
@@ -212,12 +212,12 @@ pub(super) struct Search {
     root: Option<usize>,
     /// Whether every folder searched is taken whole.
     ///
-    /// It is when the expression could not be read, or holds no test of a name
-    /// or a path.
+    /// Every folder is taken whole when the expression could not be read, or
+    /// holds no test of a name or a path.
     whole: bool,
     /// It goes depth first, so a `-prune` keeps nothing out.
     depth_first: bool,
-    /// Whether it has an action that hands on.
+    /// Whether it has an action that passes on.
     ///
     /// Without one, `find` prints what the whole expression is true for.
     acts: bool,
@@ -259,7 +259,7 @@ impl Search {
         }
     }
 
-    /// What the search does below each of `starts`.
+    /// Returns what the search does below each of `starts`.
     pub(super) fn reach_all(&self, starts: &[Arg]) -> Vec<FolderReach> {
         if self.whole {
             return vec![FolderReach::Whole; starts.len()];
@@ -313,11 +313,11 @@ impl Search {
 
     /// Whether the search may act on a file named `name` below a folder it searches.
     ///
-    /// That is at any depth, whatever its path and kind. Only its name tests
-    /// can say it does not. The file may be stored with its name in any case,
-    /// as a file system that ignores case finds it (see [`named_answer`]). A
-    /// name that is not ASCII may be stored in another form, so only an ASCII
-    /// one is read.
+    /// The file may be at any depth, whatever its path and kind. Only its name
+    /// tests can say it does not. The file may be stored with its name in any
+    /// case, as a file system that ignores case finds it (see
+    /// [`named_answer`]). A name that is not ASCII may be stored in another
+    /// form, so only an ASCII one is read.
     pub(super) fn may_act_on_named(&self, name: &str) -> bool {
         if self.whole || !name.is_ascii() {
             return true;
@@ -325,8 +325,8 @@ impl Search {
         self.walk(Subject::Named(name), None).hands_on
     }
 
-    /// What the search does below a folder whose `.git` is spelled in each of
-    /// `git`.
+    /// Returns what the search does below a folder whose `.git` is spelled as
+    /// `git` says.
     ///
     /// `git` is `None` when the folder is dynamic, or no test asks.
     fn reach(&self, git: Option<&[String]>) -> FolderReach {
@@ -359,9 +359,9 @@ impl Search {
         walk
     }
 
-    /// The answer of the node `at` for `place`.
+    /// Returns the answer of the node `at` for `place`.
     ///
-    /// It notes in `walk` what the node may run. `reached` says whether the
+    /// It notes in `walk` what the node may run. `reached` tells whether the
     /// node is sure to be reached.
     fn eval(
         &self,
@@ -416,7 +416,7 @@ impl Search {
         }
     }
 
-    /// The answer of the nodes `parts`, all of which hold.
+    /// Returns the answer of the nodes `parts`, all of which hold.
     ///
     /// Each is reached only while those before it hold (see [`Self::eval`]).
     fn all(
@@ -443,7 +443,7 @@ impl Search {
         answer
     }
 
-    /// The answer of the nodes `parts`, any of which holds.
+    /// Returns the answer of the nodes `parts`, any of which holds.
     ///
     /// Each is reached only while those before it do not (see [`Self::eval`]).
     fn any(
@@ -471,7 +471,7 @@ impl Search {
     }
 }
 
-/// The ways a search of `start` spells the path of `.git` inside it.
+/// Returns the ways a search of `start` spells the path of `.git` inside it.
 ///
 /// GNU find drops the trailing `/` of a folder (`./` gives `./.git`). BSD and
 /// macOS find keep it (`.//.git`).
@@ -488,12 +488,12 @@ fn git_spellings(start: &str) -> Vec<String> {
     spellings
 }
 
-/// The path of the `.git` folder inside `start`.
+/// Returns the path of the `.git` folder inside `start`.
 pub(super) fn git_inside(start: &str) -> String {
     format!("{}/.git", start.trim_end_matches('/'))
 }
 
-/// The answer of a `-path` test for `place`, below a folder.
+/// Returns the answer of a `-path` test for `place`, below a folder.
 ///
 /// The folder's `.git` is spelled in each of `git`.
 fn path_answer(place: SearchTarget, raw: &str, read: &str, fold: bool, git: &[String]) -> Tri {
@@ -554,8 +554,9 @@ fn matches_every(raw: &str) -> bool {
 
 /// Whether a pattern is read exactly.
 ///
-/// It is when it holds no bracket and no backslash. Those are read only as
-/// widely as needed for the answer never to be wrongly `false`.
+/// A pattern is read exactly when it holds no bracket and no backslash. Those
+/// are read only as widely as needed for the answer never to be wrongly
+/// `false`.
 fn exact(raw: &str) -> bool {
     !raw.contains(['[', '\\'])
 }
@@ -565,13 +566,13 @@ fn exact(raw: &str) -> bool {
 /// A wildcard matches a leading dot. With `fold`, case does not count.
 fn matches(read: &str, subject: &str, fold: bool) -> bool {
     if fold {
-        glob::matches_ignoring_case(read, subject, Flavour::Posix, WILDCARD_MATCHES_DOT)
+        glob::matches_ignoring_case(read, subject, Flavour::Posix, DOTGLOB_ON)
     } else {
-        glob::matches(read, subject, Flavour::Posix, WILDCARD_MATCHES_DOT)
+        glob::matches(read, subject, Flavour::Posix, DOTGLOB_ON)
     }
 }
 
-/// The answer of a pattern for one name or path.
+/// Returns the answer of a pattern for one name or path.
 ///
 /// It is sure when the pattern is read exactly.
 fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
@@ -584,7 +585,7 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
     }
 }
 
-/// The answer of a name test for a file known by its name alone.
+/// Returns the answer of a name test for a file known by its name alone.
 ///
 /// A file system that ignores case may store the file in any case. The
 /// `-iname` test compares without case, as `find` does, and is sure when it
@@ -596,14 +597,14 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
 fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     if fold {
         matching(raw, read, name, fold)
-    } else if glob::matches_in_any_case(read, name, Flavour::Posix, WILDCARD_MATCHES_DOT) {
+    } else if glob::matches_in_any_case(read, name, Flavour::Posix, DOTGLOB_ON) {
         Tri::Maybe
     } else {
         Tri::False
     }
 }
 
-/// A pattern as `find`'s matching (`fnmatch`) reads it.
+/// Returns a pattern as `find`'s matching (`fnmatch`) reads it.
 ///
 /// A backslash makes the next character itself. So `\*` is a star, and `\H` is
 /// `H`. A backslash before a backslash is read as any character, wider than it

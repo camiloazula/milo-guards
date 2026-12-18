@@ -53,32 +53,32 @@ impl ArgMarks {
         Self::default().with_lookalikes(lookalikes)
     }
 
-    /// The marks of the argument at `at`; no mark past the last one set.
+    /// Returns the marks of the argument at `at`; no mark past the last one set.
     pub(crate) fn at(&self, at: usize) -> ArgMark {
         self.each.get(at).copied().unwrap_or_default()
     }
 
-    /// The marks from the argument at `from` on.
+    /// Returns the marks from the argument at `from` on.
     pub(crate) fn from(&self, from: usize) -> &[ArgMark] {
         self.each.get(from..).unwrap_or_default()
     }
 
-    /// How many arguments the lookalike marks were set for.
+    /// Returns how many arguments the lookalike marks were set for.
     pub(crate) fn lookalikes_set(&self) -> usize {
         self.lookalikes
     }
 
-    /// How many arguments the comma-list marks were set for.
+    /// Returns how many arguments the comma-list marks were set for.
     pub(crate) fn joined_set(&self) -> usize {
         self.joined
     }
 
-    /// The lookalike mark of each argument it was set for.
+    /// Returns the lookalike mark of each argument it was set for.
     pub(crate) fn lookalikes(&self) -> Vec<bool> {
         self.kind(self.lookalikes, |mark| mark.lookalike)
     }
 
-    /// These marks with the lookalikes set to `lookalikes`.
+    /// Returns these marks with the lookalikes set to `lookalikes`.
     pub(crate) fn with_lookalikes(&self, lookalikes: Vec<bool>) -> Self {
         let mut marks = self.clone();
         marks.set_lookalikes(lookalikes);
@@ -106,7 +106,7 @@ impl ArgMarks {
         self.trim();
     }
 
-    /// The marks of one kind, for the `count` arguments it was set for.
+    /// Returns the marks of one kind, for the `count` arguments it was set for.
     fn kind(&self, count: usize, mark: fn(&ArgMark) -> bool) -> Vec<bool> {
         self.each.iter().take(count).map(mark).collect()
     }

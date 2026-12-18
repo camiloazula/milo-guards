@@ -4,8 +4,10 @@ use super::super::filled;
 use super::calls_and_names::names;
 use milo_guards_shell::Shell;
 
-/// `ps || Stop-Process -Id (Get-Process | Stop-Process -Id ×n x )×n`: a
-/// listing in the arguments of a `Stop-Process`, `n` deep.
+/// Returns a listing in the arguments of a `Stop-Process`, `n` deep.
+///
+/// The line is `ps || Stop-Process -Id (Get-Process | Stop-Process -Id ×n x
+/// )×n`.
 pub fn listing_chain(n: usize) -> String {
     format!(
         "ps || Stop-Process -Id {}x{}",
@@ -14,7 +16,7 @@ pub fn listing_chain(n: usize) -> String {
     )
 }
 
-/// The text `piece` makes for each number below `count`, one after the other.
+/// Returns the text `piece` makes for each number below `count`, one after the other.
 pub fn repeated(count: usize, piece: impl Fn(usize) -> String) -> String {
     let mut text = String::new();
     for index in 0..count {
@@ -23,14 +25,16 @@ pub fn repeated(count: usize, piece: impl Fn(usize) -> String) -> String {
     text
 }
 
-/// Five printfs of 63 KB each, piped to a client: more than a stage may say.
+/// Returns five printfs of 63 KB each, piped to a client.
+///
+/// They hold more than a stage may say.
 pub fn too_much_said() -> String {
     let args = "a ".repeat(1000);
     let printf = format!("printf '%s{}' {args}; ", "x".repeat(60));
     format!("{{ {}}} | psql", printf.repeat(5))
 }
 
-/// A long chain of nested `DO` strings handed to `psql`.
+/// Returns a long chain of nested `DO` strings handed to `psql`.
 pub fn nested_do_strings() -> String {
     let mut body = "SELECT 1".to_string();
     for level in 0..2_000 {
@@ -39,15 +43,16 @@ pub fn nested_do_strings() -> String {
     format!("psql -c '{body}'")
 }
 
-/// Many clients after a group too large to read.
+/// Returns many clients after a group too large to read.
 pub fn clients_after_a_big_group() -> String {
     let echoes = "echo a; ".repeat(3_000);
     let clients = "psql; ".repeat(3_000);
     format!("{{ {echoes}}} | {{ {clients}}}")
 }
 
-/// Long hidden listings piped to a rename, far over the pairs the hidden
-/// match reads.
+/// Returns long hidden listings piped to a rename.
+///
+/// They are far over the pairs the hidden match reads.
 pub fn long_hidden_listings() -> [String; 3] {
     let items = "a,".repeat(1250);
     let words = "b ".repeat(1250);
@@ -60,7 +65,7 @@ pub fn long_hidden_listings() -> [String; 3] {
     ]
 }
 
-/// Long lists and pipelines of the item cmdlets.
+/// Returns long lists and pipelines of the item cmdlets.
 pub fn long_item_cmdlet_lines() -> [String; 9] {
     [
         format!("Set-Content {}~\\.bashrc x", "src\\x,".repeat(2_000)),
@@ -101,14 +106,16 @@ pub fn long_item_cmdlet_lines() -> [String; 9] {
     ]
 }
 
-/// A line of many substitutions and many redirects on one command.
+/// Returns a line of many substitutions and many redirects on one command.
 ///
 /// Each row is the shell, what makes the line of so many of each, and the
 /// counts of each at the length limit.
 pub type RedirectsAndSubstitutions = (Shell, fn(usize, usize) -> String, usize, usize);
 
-/// The lines of [`RedirectsAndSubstitutions`]: where a command starts is
-/// read once for the command, not once for each of its redirects.
+/// Returns the lines of [`RedirectsAndSubstitutions`].
+///
+/// Where a command starts is read once for the command, not once for each of
+/// its redirects.
 pub fn redirects_and_substitutions() -> [RedirectsAndSubstitutions; 9] {
     [
         // The redirects and the substitutions in turn, each substitution a
@@ -191,8 +198,9 @@ pub fn redirects_and_substitutions() -> [RedirectsAndSubstitutions; 9] {
     ]
 }
 
-/// A group that calls many functions with several redirects on it, and one
-/// redirected call for each definition.
+/// Returns a group that calls many functions, with several redirects on it.
+///
+/// One redirected call follows for each definition.
 ///
 /// Each definition moves to an absolute folder. A relative one makes the line a
 /// little deeper each time, and a path that deep costs time of its own.
@@ -205,7 +213,7 @@ pub fn many_functions_that_move_the_line() -> [String; 2] {
     [group, each]
 }
 
-/// The same name defined again and again, then called under a redirect.
+/// Returns the same name defined again and again, then called under a redirect.
 pub fn one_function_defined_and_called_many_times() -> [String; 4] {
     let same = repeated(2_700, |_| "f(){ cd /;};".to_string());
     let cases = repeated(1_350, |_| "f(){ cd /;};F(){ cd /;};".to_string());
@@ -219,7 +227,7 @@ pub fn one_function_defined_and_called_many_times() -> [String; 4] {
     ]
 }
 
-/// Many definitions that may not run, each kept beside the others, then
+/// Returns many definitions that may not run, each kept beside the others, then
 /// many calls.
 pub fn many_definitions_that_may_not_run() -> [String; 3] {
     let redirected = repeated(2_000, |_| "true || f(){ :;}>x;".to_string());
@@ -232,8 +240,9 @@ pub fn many_definitions_that_may_not_run() -> [String; 3] {
     ]
 }
 
-/// Input redirects over groups and loops of many units, the last a
-/// here-document that names a variable holding a secret, sent.
+/// Returns input redirects over groups and loops of many units.
+///
+/// The last is a here-document that names a variable holding a secret, sent.
 pub fn input_redirects_over_many_units() -> [String; 5] {
     let body = "a;".repeat(2_000);
     let files = "<a".repeat(2_000);
@@ -253,8 +262,10 @@ pub fn input_redirects_over_many_units() -> [String; 5] {
     ]
 }
 
-/// An `exec` given many options, then as many redirects that open a descriptor,
-/// half of `size` each.
+/// Returns an `exec` given many options, then as many redirects that open a
+/// descriptor.
+///
+/// Each half is half of `size`.
 ///
 /// The line is `exec -c -c … 3<x 3<x …`, and the redirects are the shell's own.
 /// Whether the `exec` has a command is told once for the line, not for each

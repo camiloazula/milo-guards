@@ -27,7 +27,7 @@ pub(super) const SCRIPT_LONG: &[&str] = &[
     "output-limit",
 ];
 
-/// What `script` runs.
+/// Returns what `script` runs.
 ///
 /// `-c` (`--command`) runs a shell line, wherever it stands, as util-linux
 /// reads its options. Otherwise, the words after the file it records to are the
@@ -117,7 +117,7 @@ pub(super) const SCRIPT_OPTIONS: Getopt = Getopt {
 
 /// Lists the options of [`SCRIPT_OPTIONS`] with FreeBSD's `-F pipe`.
 ///
-/// That is the named pipe it also writes the session to.
+/// `-F pipe` names a pipe it also writes the session to.
 pub(super) const SCRIPT_PIPE: Getopt = Getopt {
     short: &[
         ('c', "command"),
@@ -177,7 +177,7 @@ pub(crate) enum ScriptOutput {
     Command(Arg),
 }
 
-/// What the program `key` writes its own output to, by `args`.
+/// Returns what the program `key` writes its own output to, by `args`.
 ///
 /// - `strace -o` and `ltrace -o` (`--output`);
 /// - `time -o` and `gtime -o` (`--output`, with or without `-a`);
@@ -209,11 +209,11 @@ pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<ScriptOutput> {
     }
 }
 
-/// The values of a program's own options that `read` says are files it writes.
+/// Returns the values of a program's own options that `read` marks as files it writes.
 ///
 /// The options come before what the program runs. `read` is given each word
-/// that starts with a dash and the word after it. It says what the word is
-/// (see [`WrapperWord`]) and the file it names. The value `places` says whether its
+/// that starts with a dash and the word after it. It tells what the word is
+/// (see [`WrapperWord`]) and the file it names. The value `places` tells whether its
 /// options are read among its operands too. Then they are read up to a `--`,
 /// as GNU `getopt` reads them.
 pub(super) fn written(
@@ -243,7 +243,7 @@ pub(super) fn written(
     files
 }
 
-/// What [`getopt`] read, with the value of an option among `writes`.
+/// Returns what [`getopt`] read, with the value of an option among `writes`.
 pub(super) fn named(read: GetoptWord, writes: &[&str]) -> (WrapperWord, Option<Arg>) {
     let file = read
         .valued
@@ -279,7 +279,7 @@ pub(super) fn strace_option(text: &str, next: Option<&Arg>) -> (WrapperWord, Opt
     (word, file)
 }
 
-/// The output `file` of `strace -o`.
+/// Returns the output `file` of `strace -o`.
 ///
 /// A name that starts with `|` or `!` is a command strace pipes its output to,
 /// run by a shell.
@@ -294,7 +294,7 @@ pub(super) fn strace_output(file: Arg) -> ScriptOutput {
     }
 }
 
-/// The files `script` writes.
+/// Returns the files `script` writes.
 ///
 /// - The file it records to: the first word after its options, or
 ///   `typescript` in the folder it runs in when there is none. It is not

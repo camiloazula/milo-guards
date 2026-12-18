@@ -1,8 +1,10 @@
-//! `effect_paths`: the absolute paths a reads-only line reads, from the same
-//! reading as `effect`. Each row names the list for a line; a line that does
-//! not only read has none. Every case of every case file is also held to
-//! agree with `effect` (see `common::path_disagreement`); the effect of the
-//! lines here that only that checks is in `tests/cases/paths.cases`.
+//! `effect_paths`: the absolute paths a reads-only line reads.
+//!
+//! It comes from the same reading as `effect`. Each row names the list for a
+//! line. A line that does not only read has none. Every case of every case file
+//! is also held to agree with `effect` (see `common::path_disagreement`). The
+//! effect of the lines here that only that checks is in
+//! `tests/cases/paths.cases`.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -14,7 +16,7 @@ use milo_guards_shell::{effect_paths, Paths, Shell};
 mod listed;
 mod walks;
 
-/// The places `effect_paths` lists for a line, each once, whatever way it is
+/// Returns the places `effect_paths` lists for a line, each once, whatever way it is
 /// read.
 fn places(line: &str, shell: Shell, paths: &Paths) -> Option<Vec<PathBuf>> {
     let mut places: Vec<PathBuf> = effect_paths(line, shell, paths)?
@@ -27,8 +29,9 @@ fn places(line: &str, shell: Shell, paths: &Paths) -> Option<Vec<PathBuf>> {
     Some(places)
 }
 
-/// The paths of each row, or none, written as the row says; the rows that
-/// differ are named together.
+/// Checks the paths of each row, or none, against what the row says.
+///
+/// The rows that differ are named together.
 fn check(shell: Shell, paths: &Paths, rows: &[(&str, Option<&[&str]>)]) {
     let wrong: Vec<String> = rows
         .iter()

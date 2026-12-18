@@ -76,7 +76,7 @@ impl PosixWalker<'_> {
         false
     }
 
-    /// The values `node` gives variables, read where it runs.
+    /// Notes the values `node` gives variables, read where it runs.
     ///
     /// A value given to a variable with the integer attribute is read as
     /// arithmetic. One given to a reference names the variable a read of it
@@ -186,7 +186,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// What a command reads again.
+    /// Notes what a command reads again.
     ///
     /// Each word of `let` is an expression. Some commands read a name with a
     /// subscript, which is arithmetic. They are `read`, `printf -v`,

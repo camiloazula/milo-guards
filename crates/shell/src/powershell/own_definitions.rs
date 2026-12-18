@@ -12,7 +12,7 @@ use crate::powershell::node_kinds;
 use crate::unit::{self, Arg};
 use crate::{Rule, Shell};
 
-/// The left side of an assignment, inside the nodes the grammar wraps it in.
+/// Returns the left side of an assignment, inside the nodes the grammar wraps it in.
 ///
 /// Parentheses are among those nodes. The left side is a variable, a cast of
 /// one, or a list of targets.
@@ -34,7 +34,7 @@ fn assigned_list(node: Node<'_>) -> Node<'_> {
     }
 }
 
-/// The variable a target of an assignment sets (`$x`, `[string]$x`, `($x)`).
+/// Returns the variable a target of an assignment sets (`$x`, `[string]$x`, `($x)`).
 ///
 /// It is given when it is one: not an item or a member of one (`$a[0]`,
 /// `$a.b`).
@@ -58,7 +58,7 @@ fn assigned_variable(node: Node<'_>) -> Option<Node<'_>> {
     }
 }
 
-/// The variables on the left side of an assignment.
+/// Returns the variables on the left side of an assignment.
 ///
 /// Any assignment inside it is read on its own. The walk has no recursion,
 /// so a deep tree cannot overflow the stack.
@@ -84,7 +84,7 @@ fn left_variables(left: Node<'_>) -> Vec<Node<'_>> {
     }
 }
 
-/// A variable's name in lower case, without `$` or braces, with its scope.
+/// Returns a variable's name in lower case, without `$` or braces, with its scope.
 ///
 /// The scope may be a drive: `${function:x}` is `function:x`. The function
 /// [`variable_name`] drops the scope and the drive.
@@ -96,7 +96,7 @@ fn scoped_variable_name(node: Node<'_>, source: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The alias a path of the `Alias:` drive names (`Alias:x`, `alias:\x`).
+/// Returns the alias a path of the `Alias:` drive names (`Alias:x`, `alias:\x`).
 ///
 /// It is given when the path names one alias. A wildcard is not one, as it may
 /// match any number of them.
@@ -109,7 +109,7 @@ fn alias_item(path: &str) -> Option<String> {
     (!name.is_empty() && !name.contains(['*', '?', '[', '\\', '/'])).then(|| name.to_string())
 }
 
-/// A name without the scope in front of it (`global:f` is `f`).
+/// Returns a name without the scope in front of it (`global:f` is `f`).
 fn unscoped(name: &str) -> &str {
     ["global:", "script:", "local:", "private:"]
         .iter()
@@ -174,7 +174,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The aliases a command sets.
+    /// Returns the aliases a command sets.
     ///
     /// - `Set-Alias` and `New-Alias` (`sal`, `nal`).
     /// - `Set-Item` (`si`) on paths of the `Alias:` drive.
@@ -250,7 +250,7 @@ impl PowerShellWalker<'_> {
             })
     }
 
-    /// The names an assignment sets.
+    /// Returns the names an assignment sets.
     ///
     /// `$alias:x = 'Remove-Item'` sets an alias. `$function:f = $b` sets a
     /// function whose body is dynamic. A block written out is read where it
@@ -303,7 +303,7 @@ impl PowerShellWalker<'_> {
         found
     }
 
-    /// What the target variable `name` of an assignment sets.
+    /// Returns what the target variable `name` of an assignment sets.
     ///
     /// The assignment is written `text`. The `value` is the value it takes,
     /// when that is written out.
@@ -332,7 +332,7 @@ impl PowerShellWalker<'_> {
     }
 }
 
-/// The targets of an assignment whose left side is `left`.
+/// Returns the targets of an assignment whose left side is `left`.
 ///
 /// They are each target of a list, or the one.
 fn assigned_targets(left: Node<'_>) -> Vec<Option<Node<'_>>> {
@@ -349,7 +349,7 @@ fn assigned_targets(left: Node<'_>) -> Vec<Option<Node<'_>>> {
     }
 }
 
-/// The value each of `count` targets takes from `value`, when it is written
+/// Returns the value each of `count` targets takes from `value`, when it is written
 /// out.
 ///
 /// One target takes the value. More take the elements of a list as long as

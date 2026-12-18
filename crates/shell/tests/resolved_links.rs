@@ -17,7 +17,7 @@ fn repo() -> Paths {
     Paths::new("/home/me/work/repo", "/home/me", ["/home/me/work/repo"])
 }
 
-/// A pattern over a package manager's links into its store.
+/// Checks a pattern over a package manager's links into its store.
 ///
 /// Each link lands in the workspace, on nothing serious. So the pattern reads
 /// none of them again, and however many there are, it is the workspace's to
@@ -45,8 +45,10 @@ fn a_pattern_over_many_harmless_links_reads_the_workspace() {
     }
 }
 
-/// A read whose walk through the links passes the work a line may spend is of a
-/// place only known when it runs.
+/// Checks that a read whose walk through links passes the work budget is
+/// unknown.
+///
+/// The budget is the work a line may spend. The place read is dynamic.
 ///
 /// Its effect is unknown, never a place beyond the workspace.
 #[test]

@@ -9,7 +9,7 @@ use crate::unit::{Arg, ArgMarks, Unit};
 use crate::Shell;
 use std::rc::Rc;
 
-/// The unit a runner runs: the program at `program`, with the arguments after.
+/// Returns the unit a runner runs: the program at `program`, with the arguments after.
 ///
 /// The program is taken as a package without its version.
 pub(crate) fn running(unit: &Unit, key: &str, program: usize) -> Unit {
@@ -74,7 +74,7 @@ pub(crate) fn without_version(program: &Arg) -> Arg {
     }
 }
 
-/// The folder of the project a runner sets up from its file.
+/// Returns the folder of the project a runner sets up from its file.
 ///
 /// The runner runs the project's code: a `Gemfile` is Ruby, and uv builds a
 /// project, running its build backend. The runners are:
@@ -117,7 +117,7 @@ pub(crate) fn project_folders(key: &str, unit: &Unit) -> Vec<CasedValue> {
     found
 }
 
-/// The folder the Ruby `key` runs in once every `-C` and `-X` has moved it.
+/// Returns the folder the Ruby `key` runs in once every `-C` and `-X` moved it.
 ///
 /// The moves start from the folder the line runs in. It is `None` when none
 /// moves it. Each moves from where the one before it moved to.
@@ -147,11 +147,11 @@ pub(super) fn joined(moved: Option<&Arg>, path: Arg, shell: Shell) -> Arg {
     }
 }
 
-/// The folders of the projects a runner sets up (see [`project_folder`]'s reading).
+/// Returns the folders of the projects a runner sets up (see [`project_folder`]'s reading).
 ///
-/// Each says whether it is only so when the machine reads the names of
-/// variables in any case, as a Windows one does (see [`CasedValue`]). That is a
-/// variable named in another case than the one Ruby's tools read on a POSIX
+/// Each tells whether it is only so when the machine reads the names of
+/// variables in any case, as a Windows one does (see [`CasedValue`]). Such a
+/// variable is named in another case than the one Ruby's tools read on a POSIX
 /// machine.
 pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<CasedValue> {
     // `gem install -g FILE` and `gem build FILE.gemspec` evaluate the file.
@@ -239,7 +239,7 @@ fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<CasedValue> {
     found
 }
 
-/// How an option of `list` is read.
+/// Returns how an option of `list` is read.
 ///
 /// One in the list takes a value, and any other is a flag.
 fn value_words(list: &'static [&'static str]) -> impl Fn(&str, Option<&Arg>) -> WrapperWord {
@@ -252,7 +252,7 @@ fn value_words(list: &'static [&'static str]) -> impl Fn(&str, Option<&Arg>) -> 
     }
 }
 
-/// The folders of the `Gemfile` that a Ruby `key` may start evaluates.
+/// Returns the folders of the `Gemfile` that a Ruby `key` may start evaluates.
 ///
 /// It is the one `BUNDLE_GEMFILE` names, or the one of the folder it runs in
 /// when it requires `bundler`.
@@ -277,7 +277,7 @@ fn ruby_gemfile_folders(key: &str, unit: &Unit) -> Vec<CasedValue> {
     found
 }
 
-/// The folder of the project `uv` builds.
+/// Returns the folder of the project `uv` builds.
 ///
 /// It is the one `--project` or `--directory` names, or the one it runs in for
 /// `uv run`.
