@@ -345,15 +345,15 @@ fn long_folder_allocations(split: &Split) -> usize {
     folders.extend(split.output.writes.iter().map(|write| &write.dir));
     folders.extend(split.output.reads.iter().map(|read| &read.dir));
     folders.extend(split.output.importing.iter().map(|code| &code.dir));
-    let mut at: Vec<*const Arg> = folders
+    let mut long_folders: Vec<*const Arg> = folders
         .into_iter()
         .flatten()
         .filter(|folder| folder.text().len() > MAX_DIR_LEN)
         .map(Rc::as_ptr)
         .collect();
-    at.sort_unstable();
-    at.dedup();
-    at.len()
+    long_folders.sort_unstable();
+    long_folders.dedup();
+    long_folders.len()
 }
 
 #[test]

@@ -617,7 +617,7 @@ impl Split {
     ///
     /// The action runs in this shell, after the rest of the line or between
     /// its commands. If the line moves with a `cd` after it, where its
-    /// relative paths land is not known. [`Split::settle_later`] says so
+    /// relative paths land is not known. [`Split::settle_later_actions`] says so
     /// once the line is read. A `cd` in the action itself may run before any
     /// of the line, so the rest of the line is read from somewhere unknown.
     pub(crate) fn end_later(&mut self, began: Began, copied: ActionCopied) {
@@ -650,7 +650,7 @@ impl Split {
     ///
     /// This runs after the whole line is read. When a `cd` came after an
     /// action, its relative paths are dynamic.
-    pub(crate) fn settle_later(&mut self) {
+    pub(crate) fn settle_later_actions(&mut self) {
         // Ruby loads code through some variables. Their values reach these
         // commands, each kept as a range of units with its values:
         // - values the line gives after an action are in its environment

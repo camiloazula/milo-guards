@@ -27,10 +27,10 @@ impl Split {
     ///
     /// It is part of an argument of the unit at `unit`.
     ///
-    /// The part is the argument at `at`, from `offset` on (see
+    /// The part is the argument at index `arg`, from its byte `byte` on (see
     /// [`Placing::launched`]).
-    pub(crate) fn launch_at(&mut self, unit: usize, at: usize, offset: usize) {
-        self.placing.launch_at(self.output.unit(unit), at, offset);
+    pub(crate) fn launch_at(&mut self, unit: usize, arg: usize, byte: usize) {
+        self.placing.launch_at(self.output.unit(unit), arg, byte);
     }
 
     /// Note where the finding about to be added to [`Split::findings`] was found.
@@ -121,8 +121,10 @@ impl Split {
         self.placing.as_deref()
     }
 
-    /// Stretch the spot at `at` over what the guard cut off after it.
-    pub(crate) fn stretch_spot_past_cut(&mut self, at: Option<usize>, to: usize) {
-        self.placing.spot_past_cut(at, to);
+    /// Stretches the spot at index `spot` over what the guard cut off after it.
+    ///
+    /// The word ended at the byte `word_end` of the text being read.
+    pub(crate) fn stretch_spot_past_cut(&mut self, spot: Option<usize>, word_end: usize) {
+        self.placing.spot_past_cut(spot, word_end);
     }
 }

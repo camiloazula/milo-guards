@@ -303,11 +303,11 @@ enum Purpose {
     Effect,
 }
 
-/// A line read once: split into units and judged by the rules.
+/// A line split into units once and judged by the rules.
 ///
 /// Each of [`judge`], [`effect`] and [`explain`] takes its answer from it. So
 /// they cannot disagree about what the units are or what they found.
-struct Reading {
+struct JudgedLine {
     split: unit::Split,
     judged: detect::Judged,
     resolver: path::ShellResolver,
@@ -331,7 +331,7 @@ struct OtherPathsJudged {
     others: Vec<(path::ShellResolver, Vec<Finding>)>,
 }
 
-impl Reading {
+impl JudgedLine {
     /// What the line does.
     ///
     /// The line is also judged with the other sets of paths. The answer is
@@ -363,10 +363,11 @@ impl Reading {
             })
     }
 
-    /// Read `command` for `purpose`: what is found is the same whatever it
-    /// is.
+    /// Splits and judges `command` for `purpose`.
+    ///
+    /// The findings are the same for every purpose. The purpose only decides
+    /// what the split and the resolver keep besides.
     fn new(command: &str, shell: Shell, paths: &Paths, purpose: Purpose) -> Self {
-        let effect = purpose == Purpose::Effect;
         let split = unit::split_on(
             command,
             shell,
@@ -377,11 +378,7 @@ impl Reading {
             },
             purpose,
         );
-        let mut resolver = path::ShellResolver::new(paths);
-        resolver.made(split.powershell_drives());
-        if effect {
-            resolver.keep(paths);
-        }
+        let resolver = resolver_for(paths, &split, purpose);
         let mut judged = detect::findings(&split, &resolver);
         let others = paths.also_judged_on();
         let other_paths = (!others.is_empty()).then(|| {
@@ -389,11 +386,7 @@ impl Reading {
             let others = others
                 .iter()
                 .map(|other| {
-                    let mut resolver = path::ShellResolver::new(other);
-                    resolver.made(split.powershell_drives());
-                    if effect {
-                        resolver.keep(other);
-                    }
+                    let resolver = resolver_for(other, &split, purpose);
                     let found = detect::findings(&split, &resolver);
                     let each = found.found.clone();
                     judged.merge(found);
@@ -411,6 +404,19 @@ impl Reading {
     }
 }
 
+/// Returns the resolver that places the paths of `split` against `paths`.
+///
+/// It reads the drives the line makes with `New-PSDrive`. For [`effect`] it
+/// also keeps the workspace folders.
+fn resolver_for(paths: &Paths, split: &unit::Split, purpose: Purpose) -> path::ShellResolver {
+    let mut resolver = path::ShellResolver::new(paths);
+    resolver.add_made_drives(split.powershell_drives());
+    if purpose == Purpose::Effect {
+        resolver.keep_workspace_folders(paths);
+    }
+    resolver
+}
+
 /// Judge `command`, run by `shell` with the directories in `paths`.
 ///
 /// The arguments are in the order of the other functions of this crate
@@ -419,7 +425,7 @@ impl Reading {
 /// needs besides, in its own order.
 #[must_use = "the assessment is the answer: it says whether the line is safe"]
 pub fn judge(command: &str, shell: Shell, paths: &Paths) -> Assessment {
-    Reading::new(command, shell, paths, Purpose::Judge)
+    JudgedLine::new(command, shell, paths, Purpose::Judge)
         .judged
         .found
         .into_iter()
@@ -517,8 +523,8 @@ pub struct Located {
 /// ```
 #[must_use = "the findings are the answer: they say what is risky and where"]
 pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
-    let reading = Reading::new(command, shell, paths, Purpose::Locate);
-    located::locate(command, &reading)
+    let judged_line = JudgedLine::new(command, shell, paths, Purpose::Locate);
+    located::locate(command, &judged_line)
 }
 
 /// Say whether `command` only reads, changes something, or cannot be told.
@@ -557,7 +563,7 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
 /// ```
 #[must_use = "the effect is the answer: it says whether the line only reads"]
 pub fn effect(command: &str, shell: Shell, paths: &Paths) -> Effect {
-    Reading::new(command, shell, paths, Purpose::Effect).effect()
+    JudgedLine::new(command, shell, paths, Purpose::Effect).effect()
 }
 
 /// Show how `command`, run by `shell` with the directories in `paths`, was
@@ -592,8 +598,8 @@ pub fn effect(command: &str, shell: Shell, paths: &Paths) -> Effect {
 /// ```
 #[must_use = "the explanation is the answer: it shows how the line was read"]
 pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
-    let reading = Reading::new(command, shell, paths, Purpose::Judge);
-    explain::explanation(command, shell, &reading)
+    let judged_line = JudgedLine::new(command, shell, paths, Purpose::Judge);
+    explain::explanation(command, shell, &judged_line)
 }
 
 /// The places `command` reads, and how each is read.
@@ -733,11 +739,11 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 /// ```
 #[must_use = "the paths are the answer: they are what the line reads"]
 pub fn effect_paths(command: &str, shell: Shell, paths: &Paths) -> Option<Vec<ReadPath>> {
-    let reading = Reading::new(command, shell, paths, Purpose::Effect);
-    if !matches!(reading.effect(), Effect::ReadsOnly(_)) {
+    let judged_line = JudgedLine::new(command, shell, paths, Purpose::Effect);
+    if !matches!(judged_line.effect(), Effect::ReadsOnly(_)) {
         return None;
     }
-    effect::paths(&reading.split, &reading.judged.found, &reading.resolver)
+    effect::paths(&judged_line.split, &judged_line.judged.found, &judged_line.resolver)
 }
 
 /// The README's example, compiled and run with the doctests.

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use crate::detect::Judged;
 use crate::path::{Access, Scope, ShellResolver};
 use crate::unit::{self, Arg, Split, Unit};
-use crate::{Assessment, Finding, Reading, Shell};
+use crate::{Assessment, Finding, JudgedLine, Shell};
 
 /// How an argument's value is known.
 ///
@@ -184,13 +184,13 @@ const fn shell_name(shell: Shell) -> &'static str {
     }
 }
 
-pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Explanation {
-    let Reading {
+pub(crate) fn explanation(command: &str, shell: Shell, judged_line: &JudgedLine) -> Explanation {
+    let JudgedLine {
         split,
         judged,
         resolver,
         ..
-    } = reading;
+    } = judged_line;
     let Judged {
         found,
         line,

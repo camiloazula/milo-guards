@@ -458,11 +458,11 @@ impl ShellResolver {
         self.mounted
     }
 
-    /// Read every path on a drive made with `New-PSDrive` as that drive's
-    /// provider.
+    /// Adds the drives the line makes with `New-PSDrive`.
     ///
-    /// See [`ShellResolver::made_drive`].
-    pub(crate) fn made(&mut self, made: &[MadeDrive]) {
+    /// Every path on such a drive is then read as that drive's provider (see
+    /// [`ShellResolver::made_drive`]).
+    pub(crate) fn add_made_drives(&mut self, made: &[MadeDrive]) {
         self.placed.get_mut().clear();
         for drive in made {
             match &drive.name {
@@ -498,12 +498,12 @@ impl ShellResolver {
         })
     }
 
-    /// Keep the directories that only `effect` asks for.
+    /// Keeps the workspace folders, which only `effect` asks for.
     ///
     /// It asks whether a path is inside a workspace folder whatever else it is.
     /// It also asks for the workspace folders themselves. `judge` does not keep
     /// them.
-    pub(crate) fn keep(&mut self, paths: &Paths) {
+    pub(crate) fn keep_workspace_folders(&mut self, paths: &Paths) {
         self.paths = Some(paths.clone());
     }
 

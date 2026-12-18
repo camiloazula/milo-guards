@@ -61,8 +61,8 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
         split.enter_repeats(1);
         split.begin_body();
         split.note_last_read(0..0);
-        if let Some((at, offset)) = within {
-            split.launch_at(shell_at, at, offset);
+        if let Some((arg, byte)) = within {
+            split.launch_at(shell_at, arg, byte);
         }
         unit::script_in(split, &value, shell, depth + 1, RunsIn::ThisShell);
         split.launch_done();

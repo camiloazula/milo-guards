@@ -123,8 +123,8 @@ pub(crate) fn ruby_moved(key: &str, unit: &Unit) -> Option<Arg> {
     if dirs.len() > MOST_MOVES {
         return Some(Arg::Unknown("where ruby moves to".to_string()));
     }
-    dirs.into_iter().fold(None, |at: Option<Arg>, dir| {
-        Some(joined(at.as_ref(), dir, unit.shell))
+    dirs.into_iter().fold(None, |moved: Option<Arg>, dir| {
+        Some(joined(moved.as_ref(), dir, unit.shell))
     })
 }
 

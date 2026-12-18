@@ -761,20 +761,20 @@ impl PosixWalker<'_> {
     ///
     /// See [`option_variables`].
     fn set_by_options(&mut self, words: &[Arg], takes: &str, sets: char) {
-        for (at, from) in option_variables(words, takes, sets) {
-            self.set_by_word(words, at, from);
+        for (word, from_byte) in option_variables(words, takes, sets) {
+            self.set_by_word(words, word, from_byte);
         }
     }
 
-    /// Set the variable that word `at` of `words` names to a dynamic value.
+    /// Sets the variable that the word at index `word` names to a dynamic value.
     ///
-    /// The name starts at the word's byte `from`.
-    fn set_by_word(&mut self, words: &[Arg], at: usize, from: usize) {
-        let Some(word) = words.get(at) else {
+    /// The name starts at the word's byte `from_byte`.
+    fn set_by_word(&mut self, words: &[Arg], word: usize, from_byte: usize) {
+        let Some(word) = words.get(word) else {
             return;
         };
         let name = match word.known() {
-            Some(text) => Arg::Known(text.get(from..).unwrap_or_default().to_string()),
+            Some(text) => Arg::Known(text.get(from_byte..).unwrap_or_default().to_string()),
             None => word.clone(),
         };
         self.set_by_reading(&name, Arg::Unknown(word.text().to_string()));
