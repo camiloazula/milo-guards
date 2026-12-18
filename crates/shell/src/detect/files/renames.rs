@@ -14,7 +14,7 @@ use std::collections::HashSet;
 /// Whose `rename` a line runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RenameTool {
-    /// `rename`: util-linux's, or perl's when its operands are an expression.
+    /// Marks util-linux's `rename`, or perl's when its operands are an expression.
     UtilLinuxOrPerl,
     /// Perl's only (`perl-rename`, `prename`, `file-rename`).
     Perl,
@@ -141,7 +141,7 @@ impl Checker<'_> {
     }
 }
 
-/// `text` with the first `from` in it (every one, with `all`) replaced.
+/// Returns `text` with the first `from` in it replaced, or every one with `all`.
 pub(super) fn replace(text: &str, from: &str, to: &str, all: bool) -> String {
     if all {
         text.replace(from, to)
@@ -164,7 +164,7 @@ fn renamed(from: &Arg, name: &Arg) -> Arg {
 
 /// What the arguments of util-linux's `rename` say.
 struct RenameArgs<'a> {
-    /// `-a` (`--all`): every `FROM` in a name becomes `TO`.
+    /// Says whether `-a` (`--all`) is given, so every `FROM` in a name becomes `TO`.
     all: bool,
     /// An option the guard does not read.
     unread: bool,

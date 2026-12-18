@@ -59,7 +59,7 @@ fn holds_hidden(text: &str) -> bool {
         .any(|term| term.starts_with(['h', 'H']))
 }
 
-/// `name` inside the folder a listing of `text` hands on.
+/// Returns `name` inside the folder a listing of `text` hands on.
 ///
 /// The folder's last part, a wildcard or not, is read as the folder itself.
 fn inside(text: &str, name: &str) -> String {
@@ -212,7 +212,7 @@ struct ItemListing {
     filtered: bool,
     /// What a hidden listing's filter may name.
     patterns: Vec<Pattern>,
-    /// `-Recurse` or `-Depth`.
+    /// Says whether `-Recurse` or `-Depth` is given.
     recurses: bool,
 }
 
@@ -389,7 +389,7 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// `arg`, or the places the stage before lists when it is the pipeline's input.
+    /// Returns `arg`, or the places the stage before lists when `arg` is the pipeline's input.
     ///
     /// A listing (`Get-ChildItem`, `ls`, `dir`) of the whole workspace hands
     /// on what is inside it, so that place is dropped. The exception is a

@@ -1,4 +1,4 @@
-//! `sqlite3` and `duckdb`: a database in a file, which is the agent's own or not.
+//! Judges `sqlite3` and `duckdb`, whose database is a file, the agent's own or not.
 
 use super::clients::ClientLanguage;
 use super::feed::{runs_file, StageReading};

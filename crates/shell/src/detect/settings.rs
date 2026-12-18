@@ -35,7 +35,7 @@ use valued::{networksetup_valued, scutil_valued};
 const FIREWALL_UNKNOWN: &str = "may change the firewall with an option only known when it runs";
 
 impl Checker<'_> {
-    /// Machine settings of macOS and Linux.
+    /// Judges the machine settings of macOS and Linux.
     ///
     /// An argument of one of these programs that may split into words when it
     /// runs (`iptables $flag`) may be the option that changes a setting. So a

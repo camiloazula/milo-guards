@@ -1,4 +1,4 @@
-//! `docker cp` and its kin: the files of this machine a copy reads and writes.
+//! Judges the files of this machine `docker cp` and its kin read and write.
 
 use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::detect::Checker;

@@ -14,7 +14,7 @@ use crate::path::{within, FOUND};
 use crate::unit::{may_be_option, Arg, Unit};
 
 impl Checker<'_> {
-    /// `patch`, in any shell.
+    /// Judges `patch`, in any shell.
     pub(super) fn judge_patch(&mut self, unit: &Unit) {
         let shell = unit.shell;
         let read = Patch::read(&unit.args);
@@ -77,18 +77,19 @@ impl Checker<'_> {
 /// What `patch`'s arguments say, as GNU and BSD patch read them.
 #[derive(Debug, Default)]
 struct Patch {
-    /// `--dry-run`, or BSD's `--check`: nothing is written.
+    /// Says whether `--dry-run`, or BSD's `--check`, is given, so nothing is written.
     dry: bool,
-    /// `--help`, `--version` or `-v`: it only says something.
+    /// Says whether `--help`, `--version` or `-v` is given, so it only prints text.
     info: bool,
-    /// `-r FILE`, `--reject-file=FILE`: where the hunks that fail go.
+    /// Holds where the hunks that fail go: `-r FILE` or `--reject-file=FILE`.
     reject: Option<Arg>,
-    /// `-B`, `--prefix`, `-Y`, `--basename-prefix`: what a backup's name
-    /// starts with.
+    /// Holds what a backup's name starts with.
+    ///
+    /// The options are `-B`, `--prefix`, `-Y` and `--basename-prefix`.
     prefixes: Vec<Arg>,
-    /// `-d DIR`, `--directory=DIR`: the folder it works in.
+    /// Holds the folder it works in: `-d DIR` or `--directory=DIR`.
     directory: Option<Arg>,
-    /// `-o FILE`, `--output=FILE`: the one file it writes.
+    /// Holds the one file it writes: `-o FILE` or `--output=FILE`.
     output: Option<Arg>,
     /// The first operand, the file it patches; a second is the patch.
     original: Option<Arg>,

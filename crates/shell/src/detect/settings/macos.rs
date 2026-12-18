@@ -39,7 +39,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `defaults` changes preferences.
+    /// Judges `defaults`, which changes preferences.
     ///
     /// An application's own keys are everyday work; deleting or importing over
     /// a whole domain, or any change to a file beyond the user's own, is not.
@@ -133,7 +133,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `pmset [-a | -b | -c | -u] [setting value]`: the flag is optional.
+    /// Judges `pmset [-a | -b | -c | -u] [setting value]`, whose flag is optional.
     ///
     /// So any first operand sets a power setting, except the actions that only
     /// act or read. `-g` reads.
@@ -191,8 +191,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `hostnamectl set-hostname` and `timedatectl set-timezone`: the commands
-    /// that start `set-`.
+    /// Judges the commands that start `set-`.
+    ///
+    /// Examples are `hostnamectl set-hostname` and `timedatectl set-timezone`.
     ///
     /// Since systemd 249, also the commands of `hostnamectl` that set a value
     /// when given one (`hostname NAME`, `chassis vm`). Those print the value
@@ -230,8 +231,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `hostname name` (or `-F file`) sets the computer's name; with no
-    /// name it prints it.
+    /// Judges `hostname name` (or `-F file`), which sets the computer's name.
+    ///
+    /// With no name it prints it.
     pub(super) fn judge_hostname(&mut self, args: &[Arg]) {
         if !operands(args, &["-F", "--file"]).is_empty() || has_flag(args, Some('F'), Some("file"))
         {

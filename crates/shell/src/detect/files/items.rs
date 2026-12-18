@@ -127,7 +127,7 @@ pub(super) fn narrowed<'a>(
     kept.into_iter().map(Cow::Owned).collect()
 }
 
-/// `items` without one given twice (the same argument, not the same text).
+/// Returns `items` without one given twice: the same argument, not the same text.
 pub(super) fn dedup(items: Vec<&Arg>) -> Vec<&Arg> {
     let mut seen: HashSet<*const Arg> = HashSet::with_capacity(items.len());
     items
@@ -435,7 +435,7 @@ pub(crate) const MAX_ITEM_PAIRS: usize = 64 * 64;
 struct ItemCopy<'a> {
     key: &'a str,
     params: &'a Params<'a>,
-    /// `-Recurse`.
+    /// Says whether `-Recurse` is given.
     recursive: bool,
 }
 

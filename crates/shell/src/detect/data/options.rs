@@ -100,7 +100,7 @@ pub(super) struct Holes {
     pub(super) runs: bool,
 }
 
-/// `text` as the value of an option attached to it, as an argument.
+/// Returns `text`, the value of an option attached to it, as an argument.
 ///
 /// It is a template when it has expansions in it. They run a command when
 /// `holes` says they do.
@@ -157,7 +157,7 @@ pub(super) enum Asked<'u> {
     /// A client of a database server, and what its statements are written
     /// in.
     Server(ClientStatements, ClientLanguage),
-    /// `sqlite3` or `duckdb`, which open a file.
+    /// Marks `sqlite3` or `duckdb`, which open a file.
     Embedded(Embedded<'u>, Dialect),
 }
 

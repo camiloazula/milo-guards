@@ -147,7 +147,7 @@ impl Checker<'_> {
         })
     }
 
-    /// `unit` with words under an unknown folder read by the name they end in.
+    /// Returns `unit` with words under an unknown folder read by the name they end in.
     ///
     /// The folder is dynamic (see [`crate::detect::named`]). So `curl -T
     /// "$PWD/.env"` sends `.env`. The folder may be the home directory, so a
@@ -224,7 +224,7 @@ impl Checker<'_> {
         })
     }
 
-    /// `hit` with its target named as its word is written, and with that word.
+    /// Returns `hit` with its target named as its word is written, and with that word.
     ///
     /// `hit` was found in a word of `unit`, read as [`Self::unit_with_empty_values_dropped`] reads it.
     /// The target is named as written (`~/.ssh$Y/id_rsa`, not `~/.ssh/id_rsa`).
@@ -253,8 +253,9 @@ impl Checker<'_> {
         hit
     }
 
-    /// `unit` with each word read by the name it ends in (see
-    /// [`Self::unit_with_unknown_folders_named`]).
+    /// Returns `unit` with each word read by the name it ends in.
+    ///
+    /// See [`Self::unit_with_unknown_folders_named`].
     fn unit_with_words_named<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let curl = unit.key().as_deref() == Some("curl");
         let aws = unit.key().as_deref() == Some("aws");
@@ -707,7 +708,7 @@ fn dumps_environment(unit: &Unit, key: &str) -> bool {
     }
 }
 
-/// `/proc/self/environ` and the like: the environment, as a file.
+/// Says whether `text` is `/proc/self/environ` or the like: the environment, as a file.
 fn is_environ(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.starts_with("/proc/") && lower.ends_with("/environ")

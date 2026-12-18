@@ -157,7 +157,7 @@ impl LineWrites {
     }
 }
 
-/// `path` as the folder it is in and its file name.
+/// Returns `path` as the folder it is in and its file name.
 ///
 /// The folder is the working folder, `.`, when it has no separator.
 fn split_name(path: &str, shell: Shell) -> (String, &str) {

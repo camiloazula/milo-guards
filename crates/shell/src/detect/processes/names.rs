@@ -202,7 +202,7 @@ fn may_match_anything(pattern: &str) -> bool {
             .any(|piece| pattern.contains(piece))
 }
 
-/// `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`.
+/// Returns `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`.
 ///
 /// A `{` with no `}` after it is a plain character, as the shell reads it. One
 /// whose list is not closed takes the rest of the pattern, which a `*` matches
@@ -427,11 +427,11 @@ fn is_one_of(name: &str, processes: &[&str]) -> bool {
 /// One piece of a wildcard.
 #[derive(Clone, Copy)]
 pub(super) enum NamePiece {
-    /// `*`: any run of characters.
+    /// Marks `*`, any run of characters.
     ///
     /// Runs of them are one.
     Star,
-    /// `?`, or a `[…]` set, which counts as any one character.
+    /// Marks `?`, or a `[…]` set, which counts as any one character.
     ///
     /// That can only make a pattern match more.
     One,

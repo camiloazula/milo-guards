@@ -295,7 +295,7 @@ impl Checker<'_> {
         })
     }
 
-    /// `mysqladmin drop DATABASE`.
+    /// Judges `mysqladmin drop DATABASE`.
     pub(super) fn judge_mysqladmin(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut commands = Vec::new();

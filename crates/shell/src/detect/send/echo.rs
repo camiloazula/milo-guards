@@ -38,7 +38,7 @@ pub(super) fn printed(unit: &Unit) -> Option<String> {
     Some(unescape_c(&text))
 }
 
-/// `printf`'s output for a known format and values.
+/// Returns what `printf` prints for a known format and values.
 ///
 /// Each conversion takes the next value, and `%%` is a `%`. The format is
 /// used again while values are left. A value is printed as written, whatever

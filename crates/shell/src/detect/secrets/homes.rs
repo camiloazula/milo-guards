@@ -7,7 +7,7 @@ use crate::Shell;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// `arg` as the path in the home directory it may be.
+    /// Returns `arg` as the path in the home directory it may be.
     ///
     /// This is when it is a name below a dynamic folder, and that path is a key
     /// or a credential (see [`crate::path::below_unknown_folder`]). The folder
@@ -112,7 +112,7 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// `unit` with each key below a dynamic folder put in the home directory.
+    /// Returns `unit` with each key below a dynamic folder put in the home directory.
     ///
     /// Each such word becomes the path in the home directory it may be (see
     /// [`Self::home_path_of`]).

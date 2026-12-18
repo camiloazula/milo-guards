@@ -64,7 +64,7 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     Some(Arg::Known(name))
 }
 
-/// `unit` with its words read by the name they end in.
+/// Returns `unit` with its words read by the name they end in.
 ///
 /// This is for the rules that follow a secret (`secret_unit_reads`,
 /// `judge_secrets_sent`, `judge_secrets`). So `curl -T "$PWD/.env"` sends `.env` from
@@ -110,7 +110,7 @@ pub(super) const JOINED_VERBS: [&str; 6] = [
     "throws",
 ];
 
-/// `reason`, a finding's, said as what a program may do.
+/// Returns `reason`, a finding's, said as what a program may do.
 ///
 /// It is said so when only an option the line does not show turns it on. So
 /// `deletes a tag` becomes `may delete a tag with an option only known when

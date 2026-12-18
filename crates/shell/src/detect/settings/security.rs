@@ -105,7 +105,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `spctl`:
+    /// Judges `spctl`:
     ///
     /// - turning Gatekeeper off
     /// - adding a rule that lets what it names pass Gatekeeper's check
@@ -215,7 +215,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `auditctl` options that turn auditing off or delete its rules.
+    /// Judges the `auditctl` options that turn auditing off or delete its rules.
     ///
     /// - `-D` deletes every audit rule.
     /// - `-e` with anything but `1` (on) or `2` (on and locked) turns auditing

@@ -11,7 +11,7 @@ use super::{certutil_trusts, Checker};
 use crate::unit::{has_switch, plain, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Rule, Shell};
 impl Checker<'_> {
-    /// Disks, permissions, stopping the system and its settings.
+    /// Judges disks, permissions, stopping the system and its settings.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn judge_disks_permissions_and_power(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
@@ -178,7 +178,7 @@ impl Checker<'_> {
         self.judge_permission_change(unit, &targets, CHANGES_PERMISSIONS);
     }
 
-    /// `kill [-s SIG | -n SIG | -SIG] [--] ID...`.
+    /// Judges `kill [-s SIG | -n SIG | -SIG] [--] ID...`.
     ///
     /// A signal to process 0 goes to every process in the caller's own group,
     /// the program that ran the line included. One to a negative id goes to a
@@ -430,7 +430,7 @@ fn is_positive_expansion(text: &str) -> bool {
     matches!(text, "$!" | "$$" | "${!}" | "${$}")
 }
 
-/// `chmod`/`chown` operands: the mode or owner first, the files after.
+/// Returns the operands of `chmod` or `chown`: the mode or owner first, the files after.
 ///
 /// Their options are a few letters (`-R`, `-f`, `-v`); a mode like `-x` is the
 /// mode, not an option.

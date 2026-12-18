@@ -279,7 +279,7 @@ impl Checker<'_> {
         self.current = outer;
     }
 
-    /// [`Self::judge_unit_with_views`], once the unit is the one being judged.
+    /// Runs [`Self::judge_unit_with_views`] once the unit is the one being judged.
     fn judge_unit(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         self.judge_powershell_program_secret(unit);
         let Some(key) = unit.key() else {

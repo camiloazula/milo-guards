@@ -1,4 +1,4 @@
-//! `killall` and `pkill`.
+//! Judges `killall` and `pkill`.
 //!
 //! This reads their options, the names or patterns they stop and the signals
 //! they send.
@@ -25,7 +25,7 @@ enum OneDash {
 }
 
 impl Checker<'_> {
-    /// `killall`: names as written, or regular expressions with `-r`.
+    /// Judges `killall`, which takes names as written, or regular expressions with `-r`.
     pub(crate) fn judge_killall(&mut self, args: &[Arg]) {
         // psmisc's `killall` also takes its long options with one dash (`-user
         // me`, `-ignore-case`, `-context x`). The BSD one reads those as
@@ -66,7 +66,7 @@ impl Checker<'_> {
         self.judge_stop_all(&names, kind, picks);
     }
 
-    /// `pkill`: regular expressions, searched for in each name.
+    /// Judges `pkill`, which takes regular expressions searched for in each name.
     pub(crate) fn judge_pkill(&mut self, args: &[Arg]) {
         let options = KillOptions::read(args, "uUGgPstFjMNqrO", &PKILL_LONGS, OneDash::Letters);
         if options.has("v") || options.has("inverse") {

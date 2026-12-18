@@ -27,27 +27,30 @@ use tokenize::{tokenize, tokenize_prefix, PrefixTokens, Token};
 /// read. So what it would hide is read as code, never skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Dialect {
-    /// `psql`, with its own strings, comments and commands.
+    /// Marks `psql`, with its own strings, comments and commands.
     ///
     /// It has `$tag$` and `E'…'` strings and block comments that nest. It has
     /// backslash commands anywhere outside a string.
     Postgres,
-    /// `sqlite3`: backtick and `[…]` identifiers, dot commands.
+    /// Marks `sqlite3`, with backtick and `[…]` identifiers and dot commands.
     Sqlite,
-    /// `duckdb`: PostgreSQL's parser, so `$tag$` and `E'…'` strings, and dot
-    /// commands.
+    /// Marks `duckdb`, which reads with PostgreSQL's parser.
+    ///
+    /// So it has `$tag$` and `E'…'` strings, and dot commands.
     ///
     /// Block comments may nest, so a comment that holds `/*` is not read.
     DuckDb,
-    /// `sqlcmd`: `[…]` identifiers and block comments that nest.
+    /// Marks `sqlcmd`, with `[…]` identifiers and block comments that nest.
     SqlServer,
-    /// `mysql` and `mariadb`, with their own comments, escapes and commands.
+    /// Marks `mysql` and `mariadb`, with their own comments, escapes and commands.
     ///
     /// They have `#` comments, backslash escapes and backticks. They have
     /// `/*! … */` comments that run, and `\g` and `\G`. Their `--` needs a space.
     MySql,
-    /// `clickhouse-client`: `#` comments, block comments that nest, backslash
-    /// escapes, backticks, `$tag$` strings, `\G`.
+    /// Marks `clickhouse-client`, which has its own comments, escapes and strings.
+    ///
+    /// They are `#` comments, block comments that nest, backslash escapes, backticks, `$tag$`
+    /// strings and `\G`.
     ClickHouse,
     /// Cassandra's CQL: `//` comments and `$$` strings.
     Cql,
@@ -57,9 +60,9 @@ pub(super) enum Dialect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Dollar {
     None,
-    /// `$$ … $$` only.
+    /// Marks `$$ … $$` strings only.
     Plain,
-    /// `$tag$ … $tag$`.
+    /// Marks `$tag$ … $tag$` strings.
     Tagged,
 }
 

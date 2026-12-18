@@ -393,7 +393,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `rc-update del name [runlevel]` takes a service out of a runlevel.
+    /// Judges `rc-update del name [runlevel]`, which takes a service out of a runlevel.
     pub(super) fn judge_rc_update(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         match first_word(&words) {
@@ -407,8 +407,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `update-rc.d name disable|remove` takes a service out of what starts at
-    /// boot.
+    /// Judges `update-rc.d name disable|remove`, which stops a service starting at boot.
     ///
     /// So does the legacy `update-rc.d name stop NN runlevel... .` for a
     /// runlevel the system runs in ([`services::legacy_stops`]).
@@ -463,8 +462,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `launchctl bootout`, `unload`, `remove` and `disable` take a service
-    /// away from the system.
+    /// Judges the `launchctl` commands that take a service away from the system.
+    ///
+    /// They are `bootout`, `unload`, `remove` and `disable`.
     ///
     /// The one thing read as the user's own is a plist inside the workspace,
     /// which the workspace installed.
@@ -593,7 +593,7 @@ impl Checker<'_> {
         false
     }
 
-    /// `kill signal target` and `stop label` end the process of a service.
+    /// Judges `kill signal target` and `stop label`, which end the process of a service.
     fn judge_launchctl_stops(&mut self, rest: &[&Arg]) {
         match rest.last().map(|target| (target, target.known())) {
             Some((target, Some(label))) if is_system_label(label) => self.add_finding(

@@ -95,7 +95,7 @@ impl Say<'_> {
 }
 
 impl Checker<'_> {
-    /// Containers, clusters, infrastructure stacks and cloud resources.
+    /// Judges containers, clusters, infrastructure stacks and cloud resources.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn judge_resources(&mut self, unit: &Unit, key: &str) {
         if unit.shell == Shell::PowerShell && !has_extension(unit) {

@@ -266,7 +266,7 @@ impl Cpio {
         read
     }
 
-    /// Pass-through (`-p`): it copies into the folder its first operand names.
+    /// Returns what the pass-through mode (`-p`) writes: the folder its first operand names.
     ///
     /// GNU cpio moves to `-D` first, so the folder is under it.
     fn pass_through(&self, shell: Shell) -> Archiving {
@@ -400,11 +400,11 @@ fn pax(args: &[Arg]) -> Archiving {
     reason = "each is one thing an argument of pax may say, read in any order"
 )]
 struct Pax<'a> {
-    /// `-r`.
+    /// Says whether `-r` is given.
     reads: bool,
-    /// `-w`.
+    /// Says whether `-w` is given.
     writes: bool,
-    /// `-s`, which renames each path by a rule.
+    /// Says whether `-s` is given, which renames each path by a rule.
     renames: bool,
     /// A dynamic argument, which may be a mode.
     unknown: bool,
@@ -684,11 +684,11 @@ const JAR_LONG_VALUES: [&str; 9] = [
 /// The modes a `jar` line names.
 #[derive(Default)]
 struct JarModes {
-    /// `x`: it unpacks.
+    /// Says whether `x` is given, so it unpacks.
     extract: bool,
     /// Any other mode: it lists, creates or updates.
     other_mode: bool,
-    /// `c` or `u`: it writes the archive.
+    /// Says whether `c` or `u` is given, so it writes the archive.
     writes: bool,
 }
 
@@ -881,7 +881,7 @@ fn created_archive(rest: Option<&str>, next: Option<&Arg>) -> Vec<Arg> {
 ///
 /// It is read when the bundle neither lists, tests nor makes an archive.
 enum ModuleBundle<'t> {
-    /// `-e`, and the value attached to it, if any.
+    /// Holds `-e`, and the value attached to it, if any.
     Extract(Option<&'t str>),
     /// Any other.
     Other,
@@ -911,7 +911,7 @@ fn module_bundle<'t>(
 }
 
 impl ModuleArgs {
-    /// `--filter`, its value attached to `text` or the next word.
+    /// Reads `--filter`, with its value attached to `text` or in the next word.
     fn filter<'a>(&mut self, text: &str, iter: &mut impl Iterator<Item = &'a Arg>) {
         self.filtered = true;
         let filter = match text.split_once('=') {

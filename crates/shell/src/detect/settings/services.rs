@@ -207,7 +207,8 @@ impl Checker<'_> {
         }
     }
 
-    /// `sysrc [options] name[[+|-]=value]...`, FreeBSD's, sets the variables of `rc.conf`.
+    /// Judges FreeBSD's `sysrc [options] name[[+|-]=value]...`, which sets the variables of
+    /// `rc.conf`.
     ///
     /// A word that takes a service out of what starts at boot
     /// ([`sysrc_disables`]) is a disable of it. `-c` only checks whether a
@@ -251,7 +252,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `s6-svc [options] servicedir...`: what it does to each service.
+    /// Judges what `s6-svc [options] servicedir...` does to each service.
     ///
     /// `-d` and `-D` take each service down. Pausing with `-p` or `-P` (or `-s
     /// STOP`) freezes it. The options `-u`, `-r`, `-o` and the signals that end
@@ -285,7 +286,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `s6-rc [options] command [service...]`: what it takes down.
+    /// Judges what `s6-rc [options] command [service...]` takes down.
     ///
     /// `change` with `-d` or `-D` (`-u` is its default) and `stop` take each
     /// service down. Under `-a` they take down every service that is up. The
@@ -330,7 +331,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `dinitctl [options] command [service...]`: what it stops.
+    /// Judges what `dinitctl [options] command [service...]` stops.
     ///
     /// - `stop` and `release` stop each service.
     /// - `signal SIGNAL service` sends one to it, as `systemctl kill` does.
@@ -401,8 +402,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `insserv -r script` takes a script out of the boot sequence, whatever
-    /// the service.
+    /// Judges `insserv -r script`, which takes a script out of the boot sequence.
+    ///
+    /// It does so whatever the service.
     ///
     /// The option may be `--remove`, or a prefix of it such as `--rem`, as
     /// `getopt_long` reads one. With `-n` (`--dryrun`) it only shows what it

@@ -11,7 +11,7 @@ use std::rc::Rc;
 /// The engine whose `exec` runs a command in a container.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ExecEngine {
-    /// `podman`, whose `-l` (`--latest`) names no container.
+    /// Marks `podman`, whose `-l` (`--latest`) names no container.
     Podman,
     /// Any other, which reads no `--latest`.
     Other,
@@ -47,7 +47,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `docker-compose exec SERVICE COMMAND…`.
+    /// Judges `docker-compose exec SERVICE COMMAND…`.
     pub(super) fn judge_compose_exec(&mut self, at: usize, args: &[Arg]) {
         let Some((command, rest)) = resources::command(args, resources::COMPOSE_VALUES) else {
             return;
@@ -77,7 +77,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `kubectl exec POD -- COMMAND…` and `oc exec`.
+    /// Judges `kubectl exec POD -- COMMAND…` and `oc exec`.
     pub(super) fn judge_kube_exec(&mut self, at: usize, args: &[Arg]) {
         let Some((command, rest)) = resources::command(args, resources::KUBECTL_VALUES) else {
             return;
@@ -245,5 +245,5 @@ const EXEC_VALUES: &[&str] = &[
 /// Options of `docker compose exec` that take a value.
 const COMPOSE_EXEC_VALUES: &[&str] = &["-e", "--env", "-u", "--user", "-w", "--workdir", "--index"];
 
-/// `ssh`'s options that take a value.
+/// Lists the options of `ssh` that take a value.
 const SSH_VALUES: &str = "BbcDEeFIiJLlmOoPpQRSWw";

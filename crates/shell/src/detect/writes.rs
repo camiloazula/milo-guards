@@ -227,7 +227,7 @@ impl Checker<'_> {
         );
     }
 
-    /// As [`judge_copy_to`](Self::judge_copy_to), for each of `destinations`.
+    /// Runs [`judge_copy_to`](Self::judge_copy_to) for each of `destinations`.
     ///
     /// A copy that does not know which operand is the destination has many.
     /// The names of the files are made distinct once, not once for each
@@ -302,7 +302,7 @@ impl Checker<'_> {
         }
     }
 
-    /// As [`judge_copy_to`](Self::judge_copy_to), with the names of the files each once.
+    /// Runs [`judge_copy_to`](Self::judge_copy_to) with the names of the files, each once.
     pub(super) fn judge_copy_into(
         &mut self,
         shell: Shell,
@@ -373,7 +373,7 @@ impl Checker<'_> {
         }
     }
 
-    /// As [`add_finding`](Self::add_finding), unless the same finding is already there.
+    /// Runs [`add_finding`](Self::add_finding), unless the same finding is already there.
     pub(super) fn add_finding_once(&mut self, rule: Rule, reason: String, target: &Arg) {
         let target_text = target.text().to_string();
         let seen = self.found.iter().any(|found| {

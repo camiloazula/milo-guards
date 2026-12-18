@@ -87,7 +87,7 @@ pub(super) enum Loose {
 pub(super) enum ClientLanguage {
     Sql(Dialect),
     Mongo,
-    /// `redis-cli`'s commands, one on each line.
+    /// Marks the commands of `redis-cli`, one on each line.
     Redis,
 }
 

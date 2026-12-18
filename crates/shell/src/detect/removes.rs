@@ -44,7 +44,7 @@ impl Checker<'_> {
         self.judge_delete_picked(unit, targets, verb, &DeleteMatch::default());
     }
 
-    /// [`Checker::judge_delete`] by a program that deletes a link, not what it points to.
+    /// Runs [`Checker::judge_delete`] for a program that deletes a link, not what it points to.
     ///
     /// Such programs are `rm`, `unlink` and `rd /s`. A path that ends at a
     /// link the caller named is the link, unless a trailing separator says to
@@ -215,8 +215,9 @@ impl Checker<'_> {
         self.judge_move_from(unit, sources, verb, link);
     }
 
-    /// [`Checker::judge_move_away`]; `link` says what the program moves of a link
-    /// it is given (see [`Checker::judge_move_link`]).
+    /// Runs [`Checker::judge_move_away`] for a program that moves links as `link` says.
+    ///
+    /// See [`Checker::judge_move_link`].
     fn judge_move_from(&mut self, unit: &Unit, sources: &[&Arg], verb: &str, link: LinkTarget) {
         for source in sources {
             let scope = unit.scope();

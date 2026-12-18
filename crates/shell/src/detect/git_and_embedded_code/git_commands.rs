@@ -191,7 +191,7 @@ enum Beside {
 }
 
 impl Beside {
-    /// `Listing` when `lists`.
+    /// Returns `Listing` when `lists`, else `Other`.
     fn of(lists: bool) -> Self {
         if lists {
             Self::Listing
@@ -221,7 +221,7 @@ impl Subcommand<'_> {
         self.flag(short, long) || (maybe && self.unread(short, long))
     }
 
-    /// As [`Self::may`], but a dynamic argument is no delete beside a listing.
+    /// Works as [`Self::may`] does, but a dynamic argument is no delete beside a listing.
     ///
     /// Both `git branch` and `git tag` refuse a delete beside `-l`, and a tag
     /// beside `-v` too.

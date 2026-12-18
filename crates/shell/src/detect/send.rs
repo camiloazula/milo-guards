@@ -299,7 +299,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Sending a secret:
+    /// Judges a secret sent away.
+    ///
+    /// The ways it is sent are:
     ///
     /// - an upload that names a file
     /// - a copy to another machine

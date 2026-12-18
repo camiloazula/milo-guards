@@ -170,9 +170,9 @@ pub(super) fn volume_source(value: &Arg, folders: FolderWrites) -> Option<Arg> {
 /// The option whose value [`mount_source`] reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum MountedBy {
-    /// `--mount`.
+    /// Marks `--mount`.
     Mount,
-    /// `--secret`, which may name a file of the machine with `type=file`.
+    /// Marks `--secret`, which may name a file of the machine with `type=file`.
     Secret,
 }
 

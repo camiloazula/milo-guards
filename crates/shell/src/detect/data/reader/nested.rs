@@ -156,9 +156,9 @@ pub(super) fn restores_backup(tokens: &[Token], at: usize) -> bool {
 
 /// How a string that is the body of a function or procedure is written.
 pub(super) enum Prefix {
-    /// `AS '…'`, and `AS E'…'`, whose backslashes escape.
+    /// Marks `AS '…'`, and `AS E'…'`, whose backslashes escape.
     Plain,
-    /// `AS U&'…'`, whose backslashes spell characters by their code.
+    /// Marks `AS U&'…'`, whose backslashes spell characters by their code.
     Unicode,
 }
 

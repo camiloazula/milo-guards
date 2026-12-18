@@ -344,9 +344,9 @@ pub(super) fn zone_opens(args: &[Arg]) -> bool {
 enum RulePiece<'a> {
     /// A word: its text, or `None` when it is dynamic.
     Word(Option<&'a str>),
-    /// `{`, which opens a block.
+    /// Marks `{`, which opens a block.
     Open,
-    /// `}`, which closes one.
+    /// Marks `}`, which closes one.
     Close,
     /// The end of a command (`;`, a newline).
     ///

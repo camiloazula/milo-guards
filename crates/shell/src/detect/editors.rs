@@ -16,7 +16,7 @@ use crate::Rule;
 const UNREAD: &str = "runs editor commands the guard does not read";
 
 impl Checker<'_> {
-    /// `ex`, `vi`, `vim`, `nvim`, `view`, `vimdiff` and `gvim`: what they write.
+    /// Judges what `ex`, `vi`, `vim`, `nvim`, `view`, `vimdiff` and `gvim` write.
     ///
     /// Each file it is given may be written, with or without a command that
     /// says so, since an editor's input may hold `:wq` too. So may each file

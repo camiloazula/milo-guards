@@ -8,7 +8,7 @@ use crate::finding_message::Message;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 impl Checker<'_> {
-    /// `pre-commit`, and `prek`, which reads the same commands.
+    /// Judges `pre-commit`, and `prek`, which reads the same commands.
     ///
     /// - `install` writes the git hook of each `-t` (`--hook-type`), or
     ///   `pre-commit` when none is given. It is judged as a write of

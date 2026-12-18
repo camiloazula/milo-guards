@@ -297,8 +297,9 @@ const BROTLI: Spec = Spec {
     ..BASE
 };
 
-/// `pixz` deletes the file unless `-k` keeps it, writes `x.tar` as `x.tpxz`,
-/// and ignores `-c`.
+/// Describes `pixz`, which deletes the file unless `-k` keeps it.
+///
+/// It writes `x.tar` as `x.tpxz`, and ignores `-c`.
 ///
 /// - `-t` says the input is no tarball.
 /// - `-l` (list) and `-x` (extract to the screen) write no file of their own.
@@ -320,7 +321,7 @@ const PIXZ: Spec = Spec {
     ..BASE
 };
 
-/// `bzip3` keeps the file unless `--rm` says not to.
+/// Describes `bzip3`, which keeps the file unless `--rm` says not to.
 ///
 /// - `-r` (`--recover`) decompresses.
 /// - `-e` (`--encode`) compresses.
@@ -341,7 +342,7 @@ const BZIP3: Spec = Spec {
     ..BASE
 };
 
-/// `zopfli` keeps the file and writes `x.gz` beside it.
+/// Describes `zopfli`, which keeps the file and writes `x.gz` beside it.
 ///
 /// With `--zlib` or `--deflate` it writes `.zlib` or `.deflate` instead. With
 /// `-c` it writes to the screen. It reads only whole options, and only
@@ -488,7 +489,7 @@ impl CompressRun {
         self.maybe_mode = false;
     }
 
-    /// `-t` or `-l`: test or list, unless a later mode says otherwise.
+    /// Reads `-t` or `-l` as a test or a listing, unless a later mode differs.
     fn test(&mut self) {
         self.nothing = true;
         self.maybe_mode = false;

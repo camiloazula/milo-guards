@@ -15,20 +15,20 @@ const MAX_NESTING: usize = 32;
 /// A regular expression as the guard reads it.
 enum Re {
     Char(char),
-    /// `.`, an escape, or what is only known to be one character.
+    /// Matches `.`, an escape, or what is only known to be one character.
     Any,
     Set(Box<Set>),
-    /// `^`: only at the start of the name.
+    /// Matches `^`, only at the start of the name.
     Start,
-    /// `$`: only at its end.
+    /// Matches `$`, only at its end.
     End,
     Seq(Vec<Re>),
     Alt(Vec<Re>),
-    /// `x*`.
+    /// Matches `x*`.
     Star(Box<Re>),
-    /// `x+`.
+    /// Matches `x+`.
     Plus(Box<Re>),
-    /// `x?`.
+    /// Matches `x?`.
     Opt(Box<Re>),
 }
 
@@ -49,7 +49,7 @@ struct Set {
 /// Whether a character is in a class.
 type Class = fn(&char) -> bool;
 
-/// `[:alpha:]` and the others.
+/// Names `[:alpha:]` and the other character classes.
 const CLASSES: [(&str, Class); 12] = [
     ("alpha", char::is_ascii_alphabetic),
     ("digit", char::is_ascii_digit),

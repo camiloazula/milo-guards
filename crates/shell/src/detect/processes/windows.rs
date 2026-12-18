@@ -1,4 +1,7 @@
-//! `taskkill`, `tskill`, `Stop-Process`, `wmic` and a `Get-Process` listing that feeds a stop.
+//! Judges the commands that stop Windows processes.
+//!
+//! They are `taskkill`, `tskill`, `Stop-Process`, `wmic`, and a `Get-Process` listing that feeds a
+//! stop.
 
 use super::ProcessNames;
 use crate::detect::regex;
@@ -17,7 +20,7 @@ pub(crate) struct Pipeline {
     between: Vec<Between>,
 }
 
-/// `Stop-Process`'s own parameters.
+/// Lists the own parameters of `Stop-Process`.
 const STOP_PROCESS: [Param; 7] = [
     Param::value("name", &["processname"]),
     Param::value("id", &[]),
@@ -28,7 +31,7 @@ const STOP_PROCESS: [Param; 7] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// `Get-Process`'s own parameters.
+/// Lists the own parameters of `Get-Process`.
 const GET_PROCESS: [Param; 7] = [
     Param::value("name", &["processname"]),
     Param::value("id", &["pid"]),
@@ -40,7 +43,7 @@ const GET_PROCESS: [Param; 7] = [
 ];
 
 impl Checker<'_> {
-    /// `taskkill /IM name`, `/FI "IMAGENAME eq name"`, `/FI "USERNAME eq me"`.
+    /// Judges `taskkill /IM name`, `/FI "IMAGENAME eq name"` and `/FI "USERNAME eq me"`.
     pub(crate) fn judge_taskkill(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut named = false;
@@ -197,8 +200,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `Stop-Process` given processes by id or by object (see
-    /// [`Self::judge_stop_process`]).
+    /// Judges `Stop-Process` given processes by id or by object.
+    ///
+    /// See [`Self::judge_stop_process`].
     fn judge_stop_picked(&mut self, unit: &Unit, params: &Params<'_>) {
         // Picked by id or by object: judged by what they hold. That is a
         // listing written in the argument, or `$_` in a block that is a stage
@@ -249,8 +253,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `wmic process where name="node.exe" call terminate` and `wmic process
-    /// where processid=1234 delete`.
+    /// Judges `wmic process` given a command that stops processes.
+    ///
+    /// Examples are `wmic process where name="node.exe" call terminate` and `wmic process where
+    /// processid=1234 delete`.
     ///
     /// They stop the processes the `where` clause picks, judged as `taskkill`
     /// judges a name and an id. A clause that is not one of those two
@@ -307,7 +313,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `Invoke-CimMethod` and `Invoke-WmiMethod` calls that stop or start processes.
+    /// Judges `Invoke-CimMethod` and `Invoke-WmiMethod` calls that stop or start processes.
     ///
     /// `Invoke-CimMethod -MethodName Terminate` and `Invoke-WmiMethod -Name
     /// Terminate` stop the processes their instances are. Those come from a

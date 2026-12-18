@@ -207,7 +207,7 @@ enum Sent {
     Context(Arg),
     /// The value of `-f` (`--file`): the file sent as the Dockerfile.
     Dockerfile(Arg),
-    /// `--ssh`, the option that gives the build the keys or the agent.
+    /// Holds `--ssh`, the option that gives the build the keys or the agent.
     Ssh(Arg),
 }
 

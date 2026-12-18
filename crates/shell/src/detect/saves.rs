@@ -237,8 +237,9 @@ const GH_VALUED: &str = "RpAn";
 /// and `-L`, and `-v`, the number of the reroll.
 const FORMAT_PATCH_VALUED: &str = "SGOULv";
 
-/// `gh release download -D DIR -O FILE` (`--dir`, `--output`), and `gh run
-/// download -D DIR`.
+/// Returns what `gh release download` and `gh run download` save.
+///
+/// They are `-D DIR` and `-O FILE` (`--dir`, `--output`), and the `-D DIR` of `gh run download`.
 fn github(args: &[Arg]) -> Vec<Arg> {
     let words = words(args);
     let download = matches!(
@@ -334,8 +335,9 @@ fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
         .collect()
 }
 
-/// `git config --file FILE KEY VALUE` (also `-f`) writes the file, unless it
-/// only reads.
+/// Returns the file `git config --file FILE KEY VALUE` (also `-f`) writes.
+///
+/// It writes none when it only reads.
 ///
 /// It only reads with a read option (`--get`, `--list`), the verb `get` or
 /// `list`, or no value to give a key. The repository's own config
@@ -381,7 +383,9 @@ fn config_file(rest: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// `git clone URL DIR`: the folder, and the one `--separate-git-dir` names.
+/// Returns the folders `git clone URL DIR` writes.
+///
+/// They are the folder, and the one `--separate-git-dir` names.
 ///
 /// Every operand but the first, which is the repository, may be the folder,
 /// whatever an option the guard does not know may have taken.
@@ -416,7 +420,7 @@ fn clone_folders(rest: &[Arg]) -> Vec<Arg> {
     folders
 }
 
-/// `git bundle create FILE REV…`: the file.
+/// Returns the file `git bundle create FILE REV…` writes.
 fn bundle_file(rest: &[Arg]) -> Vec<Arg> {
     let words = operands(rest, &[]);
     match words.as_slice() {

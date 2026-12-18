@@ -236,13 +236,13 @@ fn may_be_switch_from(args: &[Arg], shell: Shell, switch: &str) -> bool {
 )]
 struct SevenZipAdd {
     recurses: Recursion,
-    /// `-sdel`: delete the files once added.
+    /// Says whether `-sdel` deletes the files once they are added.
     deletes: bool,
     /// The command adds files (`a`, `u`), or may.
     adds: bool,
     /// An `-i` names members, or may.
     included: bool,
-    /// `-si`: it packs its input.
+    /// Says whether `-si` packs the input.
     input: bool,
     positional: usize,
     /// The operands that cannot be a switch.
@@ -366,9 +366,9 @@ fn add_included(text: &str, members: &mut Vec<Arg>, recursive_members: &mut Vec<
 
 /// What a `-i` switch of 7-Zip includes.
 enum Include<'a> {
-    /// `-i!pattern`, with how the name is looked for in the folders below.
+    /// Holds `-i!pattern`, with how the name is looked for in the folders below.
     Pattern(&'a str, Recursion),
-    /// `-i@list`: the names a file lists.
+    /// Holds `-i@list`: the names a file lists.
     List,
     Nothing,
 }

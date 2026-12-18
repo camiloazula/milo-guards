@@ -34,7 +34,7 @@ pub(super) struct Said {
 /// runs the line.
 #[derive(Clone, Copy)]
 pub(super) struct Quirks {
-    /// `\xHH`: dash leaves it as written.
+    /// Says whether `\xHH` is decoded, which dash leaves as written.
     hex: bool,
     /// Whether it leaves `\NNN` with no 0 in front as written.
     ///
@@ -88,7 +88,7 @@ enum EscapeReads {
     /// In it `\NNN` is one to three octal digits, with a 0 in front counting as
     /// one. An escape it does not know is not read.
     Format,
-    /// `echo -e` and the `%b` of `printf`.
+    /// Marks `echo -e` and the `%b` of `printf`.
     ///
     /// In them `\0NNN` is a 0 and up to three octal digits, and `\c` ends the
     /// output. What is not an escape stays as written.
@@ -99,7 +99,7 @@ enum EscapeReads {
 enum Escape {
     /// Decoded, and put on the output.
     Decoded,
-    /// `\c`: the output ends.
+    /// Marks `\c`, after which the output ends.
     Ends,
     /// Not decoded here: the backslash stays as written.
     Literal,
@@ -305,7 +305,7 @@ fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
     fit(out, left)
 }
 
-/// `out` as what `printf` printed, when it is within the limits.
+/// Returns `out` as what `printf` printed, when it is within the limits.
 fn fit(out: String, left: usize) -> Printed {
     if out.len() > PRINTED_LIMIT {
         Printed::Unknown
@@ -534,7 +534,7 @@ pub(super) fn together<'a>(said: impl Iterator<Item = SaidText<'a>>) -> Arg {
     )
 }
 
-/// `texts` without one that is the same as an earlier one.
+/// Returns `texts` without any that is the same as an earlier one.
 pub(super) fn unique<'a>(texts: impl Iterator<Item = &'a Arg>) -> Vec<&'a Arg> {
     let mut found: Vec<&Arg> = Vec::new();
     for text in texts {

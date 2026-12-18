@@ -89,7 +89,7 @@ pub(super) struct ClientWrite {
 }
 
 impl Checker<'_> {
-    /// Database clients and the tools that drop a database.
+    /// Judges database clients and the tools that drop a database.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn judge_databases(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();

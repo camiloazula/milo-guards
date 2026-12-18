@@ -1,4 +1,4 @@
-//! `atool` and its `aunpack`, `apack` and `arepack`.
+//! Judges `atool` and its `aunpack`, `apack` and `arepack`.
 //!
 //! The modes and options it is given are read into what it unpacks and
 //! writes.
@@ -72,11 +72,11 @@ pub(super) struct AtoolModes {
 /// The options that change how atool reads the modes.
 #[derive(Default)]
 pub(super) struct AtoolSwitches {
-    /// `-e`, `--each`.
+    /// Says whether `-e` (`--each`) is given.
     each: bool,
     /// A mode that writes nothing (`-l`, `-c`, `-d`).
     pub(super) other_mode: bool,
-    /// `-S`, `--simulate`.
+    /// Says whether `-S` (`--simulate`) is given.
     simulate: bool,
 }
 

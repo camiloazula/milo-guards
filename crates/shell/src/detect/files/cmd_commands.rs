@@ -11,7 +11,7 @@ use milo_guards_core::Flavour;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// `del /s` from the workspace folder.
+    /// Judges `del /s` from the workspace folder.
     ///
     /// It deletes the files of every folder below it that its name pattern
     /// matches. It takes `.git`'s own files (`HEAD`, `config`, `index`, ...)

@@ -132,7 +132,7 @@ impl Checker<'_> {
         }
     }
 
-    /// As [`Self::landing_of`], for a path something is written into.
+    /// Returns where a path something is written into lands, as [`Self::landing_of`] does.
     pub(super) fn write_landing_of(
         &self,
         shell: Shell,

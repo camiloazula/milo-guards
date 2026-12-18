@@ -30,7 +30,7 @@ use milo_guards_core::spelling::glob;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// `sdelete`: delete what it is given, or wipe a drive's free space.
+    /// Judges `sdelete`, which deletes what it is given or wipes a drive's free space.
     ///
     /// Sysinternals' secure delete overwrites what it deletes, and
     /// with `-z` or `-c` the free space of a drive.
@@ -48,7 +48,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `find` with `-delete`: delete what the search finds.
+    /// Judges `find` with `-delete`, which deletes what the search finds.
     ///
     /// Some dynamic arguments may be the option that deletes (`-delete`,
     /// `--delete`, `/MIR`) or edits in place (`-i`). Such an argument is taken
@@ -112,7 +112,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `Remove-Item`: delete the items its parameters or the pipeline name.
+    /// Judges `Remove-Item`, which deletes the items its parameters or the pipeline name.
     pub(super) fn judge_remove_item(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let params = Params::read(args);
@@ -146,7 +146,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `mv`: move what is named away, and write where it lands.
+    /// Judges `mv`, which moves what is named away and writes where it lands.
     pub(super) fn judge_mv(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -167,7 +167,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `cp` and `install`: write where each source lands.
+    /// Judges `cp` and `install`, which write where each source lands.
     pub(super) fn judge_cp(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -187,7 +187,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `ln`: reach each target through the link, and write the link.
+    /// Judges `ln`, which reaches each target through the link and writes the link.
     pub(super) fn judge_ln(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -275,7 +275,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `robocopy`: copy folders, and write the log and job files it names.
+    /// Judges `robocopy`, which copies folders and writes the log and job files it names.
     pub(super) fn judge_robocopy(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -327,7 +327,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `rsync`: write and delete what it copies, here or on another machine.
+    /// Judges `rsync`, which writes and deletes what it copies, here or on another machine.
     pub(super) fn judge_rsync(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -381,7 +381,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `Rename-Item`: write the new name in each source's folder.
+    /// Judges `Rename-Item`, which writes the new name in each source's folder.
     ///
     /// Renaming: the new name is a name in the source's folder, and
     /// that is where the file lands.
@@ -443,7 +443,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `Clear-Item` and `Set-Item`: write the items they name.
+    /// Judges `Clear-Item` and `Set-Item`, which write the items they name.
     ///
     /// A registry key or an item of another provider: judged by where
     /// its path lands, as `Remove-Item` is.
@@ -478,7 +478,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `mkdir`, `touch` and `mkfifo`: create the files and folders named.
+    /// Judges `mkdir`, `touch` and `mkfifo`, which create the files and folders named.
     ///
     /// Creating a file or folder beyond the workspace: `touch
     /// ~/.hushlogin` changes what login does.
@@ -497,7 +497,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `sed`: edit the files `-i` names, and run what its script runs.
+    /// Judges `sed`, which edits the files `-i` names and runs what its script runs.
     pub(super) fn judge_sed(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -653,7 +653,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `dd`: write the files its operands name.
+    /// Judges `dd`, which writes the files its operands name.
     ///
     /// A dynamic output may be a disk: an unknown output of `cp` is a write,
     /// and one of `dd` writes over a disk.
@@ -682,7 +682,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `curl` and `wget`: write the files they save, log and read options from.
+    /// Judges the files `curl` and `wget` save, log to and read options from.
     ///
     /// In PowerShell the key is `curl` only for the program itself
     /// (`curl.exe`): a bare `curl` is `Invoke-WebRequest`.
@@ -734,7 +734,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `split` and `csplit`: write the pieces of a file.
+    /// Judges `split` and `csplit`, which write the pieces of a file.
     ///
     /// The pieces `split` and `csplit` cut a file into are written
     /// by the prefix and a suffix.
@@ -752,7 +752,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `scp`, `sftp`, `rclone` and the cloud copiers: write where a copy lands here.
+    /// Judges where a copy by `scp`, `sftp`, `rclone` or a cloud copier lands here.
     ///
     /// A copy from another machine writes where it lands on this one,
     /// as `cp` and `rsync` do.
@@ -775,7 +775,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `aria2c`, `http`, `xh` and the BITS tools: write the files they save.
+    /// Judges the files `aria2c`, `http`, `xh` and the BITS tools save.
     pub(super) fn judge_other_downloads(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -805,7 +805,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `Export-Csv` and `Export-Clixml`: write the file they name.
+    /// Judges `Export-Csv` and `Export-Clixml`, which write the file they name.
     pub(super) fn judge_export_files(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -851,8 +851,7 @@ impl Checker<'_> {
     }
 }
 
-/// `arg` of `Rename-Item`, with `-NewName` (and what abbreviates it) read as
-/// `-Name`.
+/// Returns `arg` of `Rename-Item` with `-NewName`, or what abbreviates it, read as `-Name`.
 fn new_name_as_name(arg: &Arg) -> Arg {
     let named = arg.known().and_then(|text| text.strip_prefix('-'));
     let (name, colon) = match named {
