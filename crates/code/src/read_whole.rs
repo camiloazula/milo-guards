@@ -1,15 +1,16 @@
-//! The one gate in front of the inline readers: whether code is read whole.
+//! The one gate in front of `understand`: whether code is read whole.
 //!
-//! A line with nothing found in code read whole is safe.
+//! A caller may take code as harmless when it is read whole and the readers
+//! find no act in it.
 //!
 //! The readers find the calls that delete, write, move and run, and the paths
-//! they name. What they find is kept whatever the code looks like. But a line
-//! whose code they find nothing in is only safe when the code is nothing else
-//! than a few plain statements the guard reads in full. Those statements are an
-//! allow-list of what the grammar may hold, not a list of what is known to be
-//! dangerous. Code that has anything else in it is `unknown`, because the
-//! reader has no row for what it does. That is a function, a class, a loop,
-//! an import off the list, a call off the list, or a name nothing bound.
+//! they name. What they find is kept whatever the code looks like. Finding no
+//! act says the code is harmless only when it is a few plain statements the
+//! reader reads in full. Those statements are an allow-list of what the grammar
+//! may hold, not a list of what is known to be dangerous. Code that holds
+//! anything else is not understood, because the reader has no row for what it
+//! does. Such code holds a function, a class, a loop, an import off the list,
+//! a call off the list, or a name nothing bound.
 //!
 //! The subset, for Python and for JavaScript alike:
 //!
@@ -72,17 +73,21 @@ pub(super) enum MemberUse {
     Read,
 }
 
-/// Whether code is read whole, and whether it may load a module.
+/// Says whether code is read whole, and whether it may load a module.
+///
+/// It is what `understand` answers before it checks the budget:
+/// [`ReadWhole::NotWholetWhole`] becomes `NotUnderstood`, and the two others become
+/// `Understood`, with `imports` set for [`ReadWhole::WholeWithImports`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum ReadWhole {
     /// Something in the code is outside the subset above, or its parse stopped.
-    No,
+    NotWhole,
     /// The code is read whole and loads no module.
-    Yes,
+    Whole,
     /// The code is read whole and may load a module.
     ///
     /// A module is looked for in the folder the code runs in first.
-    YesWithImports,
+    WholeWithImports,
 }
 
 /// Whether `code` is read whole: nothing in it is outside the subset above.
@@ -92,7 +97,7 @@ pub(super) enum ReadWhole {
 /// parse is stopped is not read whole.
 pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> ReadWhole {
     if has_odd_character(code) {
-        return ReadWhole::No;
+        return ReadWhole::NotWhole;
     }
     let whole = match language {
         Language::Python => return python_whole(python(code, PythonVersion::Three, budget)),
@@ -107,16 +112,16 @@ pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> Re
         Language::Perl => false,
     };
     if whole {
-        ReadWhole::Yes
+        ReadWhole::Whole
     } else {
-        ReadWhole::No
+        ReadWhole::NotWhole
     }
 }
 
 /// Says whether Python 2 code is read whole; Python 2 has fewer modules built in.
 pub(super) fn reads_whole_python2(code: &str, budget: &Budget) -> ReadWhole {
     if has_odd_character(code) {
-        return ReadWhole::No;
+        return ReadWhole::NotWhole;
     }
     python_whole(python(code, PythonVersion::Two, budget))
 }
@@ -126,9 +131,9 @@ pub(super) fn reads_whole_python2(code: &str, budget: &Budget) -> ReadWhole {
 /// Python code read whole always counts as importing a module.
 fn python_whole(whole: bool) -> ReadWhole {
     if whole {
-        ReadWhole::YesWithImports
+        ReadWhole::WholeWithImports
     } else {
-        ReadWhole::No
+        ReadWhole::NotWhole
     }
 }
 

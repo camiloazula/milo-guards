@@ -5,7 +5,7 @@
 /// They only look at a name, give back a string made of it, or compute. Or
 /// they look at the metadata of a file, or list a folder. A call of a module
 /// the reader has no row for, that is not one of these, may read, write or
-/// delete a file, or run anything. So the line is unknown.
+/// delete a file, or run anything. So it is code not read.
 pub(super) const NAMES_ONLY: &[&str] = &[
     "console.",
     "path.",

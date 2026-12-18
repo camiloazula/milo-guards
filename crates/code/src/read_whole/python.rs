@@ -143,7 +143,9 @@ pub(super) fn python(code: &str, version: PythonVersion, budget: &Budget) -> boo
                         && !name.starts_with('_')
                         && !PYTHON_CALLS.contains(&name)
                         && !PYTHON_MODULES.contains(&name)
-                        // Names of modules that were once importable.
+                        // The reader takes calls of these modules
+                        // (`json.loads`) as touching nothing, so a name the
+                        // code sets may not shadow one.
                         && !matches!(name, "json" | "math" | "re");
                     assigned.insert(name.to_string());
                 }

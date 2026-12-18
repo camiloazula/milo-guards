@@ -276,7 +276,7 @@ impl Budget {
         self.understanding(read_whole::reads_whole_python2(code, self))
     }
 
-    /// The answer of `understand` for code read as `whole`.
+    /// Returns the answer of `understand` for code read as `whole`.
     ///
     /// Code is not understood once a reading within this budget was stopped.
     fn understanding(&self, whole: ReadWhole) -> Understanding {
@@ -284,9 +284,9 @@ impl Budget {
             return Understanding::NotUnderstood;
         }
         match whole {
-            ReadWhole::No => Understanding::NotUnderstood,
-            ReadWhole::Yes => Understanding::Understood { imports: false },
-            ReadWhole::YesWithImports => Understanding::Understood { imports: true },
+            ReadWhole::NotWhole => Understanding::NotUnderstood,
+            ReadWhole::Whole => Understanding::Understood { imports: false },
+            ReadWhole::WholeWithImports => Understanding::Understood { imports: true },
         }
     }
 

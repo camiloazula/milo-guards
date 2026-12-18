@@ -22,8 +22,8 @@ pub(super) const METHODS: [&str; 10] = [
 ///
 /// They only look at a name, compute, or give back a string made of it. A
 /// call of a module the reader has no row for may read, write or delete a
-/// file, or run anything. That holds unless it is one of these, or of
-/// [`NAMES_ONLY_MORE`]. So the line is unknown.
+/// file, or run anything, so it is code not read. That holds unless it is one
+/// of these, or of [`NAMES_ONLY_MORE`].
 pub(super) const NAMES_ONLY: &[&str] = &[
     "os.path.",
     "posixpath.",

@@ -23,14 +23,15 @@ pub(super) enum Entries {
 }
 
 impl PythonReader<'_> {
-    /// A call the reader has no row for.
+    /// Notes a call the reader has no row for.
     ///
     /// It is not a delete, a write, a read or a command it follows. It may
-    /// read, write or delete a file, or run anything, so the line is `unknown`.
-    /// The exception is a call on an explicit list of calls that touch nothing
-    /// ([`Self::touches_nothing`]). When it is given a path, as a string or
-    /// built from the home directory, the path is what is judged: `unknown`, or
-    /// `read_secret` when it is a key.
+    /// read, write or delete a file, or run anything, so it is code not read
+    /// ([`Act::Unread`]). The exception is a call on an explicit list of calls
+    /// that touch nothing ([`Self::touches_nothing`]). When it is given a path,
+    /// as a string or built from the home directory, it is an [`Act::Opaque`]
+    /// of that path instead. A caller judges such a path as `cat PATH` when it
+    /// is a key.
     pub(super) fn unmodeled(
         &mut self,
         function: Node<'_>,

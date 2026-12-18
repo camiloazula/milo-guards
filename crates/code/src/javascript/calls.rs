@@ -480,8 +480,9 @@ impl JavaScriptReader<'_> {
 
     /// Runs what the call at `before` added from the directory `cwd` names.
     ///
-    /// That is as if the line had gone there first. A dynamic directory cannot
-    /// be told, so the call is `unknown` besides.
+    /// They become an [`Act::In`] of that directory, as if the code had gone
+    /// there first. A dynamic directory cannot be told, so the acts stay as
+    /// they are and the directory is code not read.
     pub(super) fn within(&mut self, cwd: Option<Arg>, before: usize) {
         let Some(dir) = cwd else {
             return;
