@@ -54,7 +54,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges a file copied or moved into a folder, which lands there at its own name.
+    /// Judges a file copied or moved into a folder, landing there at its own name.
     ///
     /// An example is `cp config /etc/selinux/`. A folder copied whole
     /// replaces what is below where it lands (`cp -r selinux /etc/`). Either

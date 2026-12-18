@@ -1,4 +1,4 @@
-//! Where each word of a line is in memory, and which word each finding is about.
+//! Where each word of a line is in memory, and which word each finding names.
 //!
 //! This tells which of the split's words a rule was handed. [`FindingWords`]
 //! keeps, for each finding, the word its rule judged.

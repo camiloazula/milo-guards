@@ -263,7 +263,7 @@ impl Subcommand<'_> {
         }
     }
 
-    /// Returns the finding of a command that discards changes, a branch, a tag or a stash.
+    /// Returns the finding of a command that discards changes, a branch, a tag or stash.
     #[allow(
         clippy::too_many_lines,
         reason = "a table of git commands, one arm each"
