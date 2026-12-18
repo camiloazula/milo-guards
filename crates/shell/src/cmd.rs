@@ -24,6 +24,7 @@ mod statements;
 use statements::Reread;
 
 pub(crate) use percent_expansion::extensions_off;
+use percent_expansion::CmdVariables;
 
 use self::command_text::{
     expand, expand_variables, find_unquoted, uncaret, unescape, unquoted, unquoted_any,
@@ -74,7 +75,12 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     // written as a letter, the same length. The words are read from the
     // text as written, where the program gets its `"`.
     let dynamic = !split.cmd.extensions_off();
-    let phase = percent_expansion::read(text, &[], dynamic);
+    let variables = if dynamic {
+        CmdVariables::Defined
+    } else {
+        CmdVariables::Undefined
+    };
+    let phase = percent_expansion::read(text, &[], variables);
     let itself = match (dynamic, phase.extensions) {
         (false, _) => Itself::Undefined,
         (true, false) => Itself::Defined,
@@ -230,8 +236,12 @@ enum Itself {
 
 impl Itself {
     /// Whether the variables are defined.
-    fn defined(self) -> bool {
-        self != Self::Undefined
+    fn defined(self) -> CmdVariables {
+        if self == Self::Undefined {
+            CmdVariables::Undefined
+        } else {
+            CmdVariables::Defined
+        }
     }
 }
 

@@ -36,9 +36,19 @@ pub(super) struct Phase {
     /// No line shows that; the registry sets them. It reads another way with
     /// a `^` before a part of a variable cmd defines itself that is nothing,
     /// then a quote, a caret, an operator or a line break. The text is then
-    /// also read with those variables not defined (`read` with `dynamic`
-    /// false).
+    /// also read with those variables not defined (`read` with
+    /// [`CmdVariables::Undefined`]).
     pub(super) extensions: bool,
+}
+
+/// Whether the variables cmd defines itself (see [`DYNAMIC`]) are defined.
+/// They are with command extensions on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CmdVariables {
+    /// Defined, as with command extensions on.
+    Defined,
+    /// Not defined, as with command extensions off.
+    Undefined,
 }
 
 /// What stands where a `%…%` was, or a character that was not in one.
@@ -179,9 +189,9 @@ fn zero_length(part: &str) -> bool {
 /// starts the next where the `%` that closed it is. The text is read with
 /// each pair taken for a variable. The flag `uncertain` is true when another
 /// way would read a quote, a caret or an operator that this one does not.
-/// The flag `dynamic` is whether the variables cmd defines itself are
-/// defined (see [`DYNAMIC`]).
-pub(super) fn read(text: &str, found: &[char], dynamic: bool) -> Phase {
+/// `variables` says whether the variables cmd defines itself are defined.
+pub(super) fn read(text: &str, found: &[char], variables: CmdVariables) -> Phase {
+    let dynamic = variables == CmdVariables::Defined;
     let marks: Vec<usize> = text.match_indices('%').map(|(at, _)| at).collect();
     // Whichever `%` starts a pair, a name that brings a quote or an
     // operator in may be the one.
@@ -392,19 +402,19 @@ mod tests {
 
     #[test]
     fn a_percent_that_closes_no_variable_starts_the_next_pair() {
-        let phase = read("%%CD%&", &['&'], true);
+        let phase = read("%%CD%&", &['&'], CmdVariables::Defined);
         assert_eq!(phase.unquoted, Some(5));
         assert!(!phase.uncertain);
     }
 
     #[test]
     fn a_caret_escapes_the_character_after_a_value_that_is_nothing() {
-        let phase = read("^%CD:~0,0%\"", &[], true);
+        let phase = read("^%CD:~0,0%\"", &[], CmdVariables::Defined);
         assert_eq!(phase.escaped, vec![10]);
         // Where extensions are off the caret escapes the `%`, which no line
         // shows: the text is read that way too.
         assert!(phase.uncertain && phase.extensions);
-        let phase = read("^%CD:~0,0%x", &[], true);
+        let phase = read("^%CD:~0,0%x", &[], CmdVariables::Defined);
         assert_eq!(phase.escaped, Vec::<usize>::new());
         assert!(!phase.uncertain && !phase.extensions);
     }
@@ -419,10 +429,10 @@ mod tests {
             "^%CD:~+0,0%\"",
             "^%CD:~999,1%%CD:~0,0%\"",
         ] {
-            assert!(read(text, &[], true).uncertain, "{text}");
+            assert!(read(text, &[], CmdVariables::Defined).uncertain, "{text}");
         }
         for text in ["^%CD:~999,1%x", "^%CD:~999,1%%CD:~999,1%x", "^%CD:~999,1%"] {
-            assert!(!read(text, &[], true).uncertain, "{text}");
+            assert!(!read(text, &[], CmdVariables::Defined).uncertain, "{text}");
         }
     }
 
@@ -430,9 +440,9 @@ mod tests {
     fn the_variables_cmd_defines_are_nothing_only_with_extensions_on() {
         // Defined, the part is nothing, and the text is read the other way
         // too; not defined, it may be, and the text is read both ways.
-        let on = read("^%CD:~0,0%\"", &[], true);
+        let on = read("^%CD:~0,0%\"", &[], CmdVariables::Defined);
         assert!(on.uncertain && on.extensions);
-        let off = read("^%CD:~0,0%\"", &[], false);
+        let off = read("^%CD:~0,0%\"", &[], CmdVariables::Undefined);
         assert!(off.uncertain && !off.extensions);
     }
 
@@ -463,11 +473,11 @@ mod tests {
 
     #[test]
     fn a_caret_and_a_line_break_before_another_line_break_escape_it() {
-        assert!(read("r^\n\nd", &[], true).escaped_break);
-        assert!(read("r^\r\n\r\nd", &[], true).escaped_break);
-        assert!(!read("r^\nd", &[], true).escaped_break);
-        assert!(!read("r^\r\nd", &[], true).escaped_break);
-        assert!(!read("r^^\n\nd", &[], true).escaped_break);
-        assert!(!read("r^\n", &[], true).escaped_break);
+        assert!(read("r^\n\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(read("r^\r\n\r\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(!read("r^\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(!read("r^\r\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(!read("r^^\n\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(!read("r^\n", &[], CmdVariables::Defined).escaped_break);
     }
 }

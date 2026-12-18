@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     assigned, ended_at, escaped_quotes_as_letters, find_unquoted, parts, percent_expansion,
-    phase_problems, span, unescape, Itself, LineBreaks, Walker, DELIMITERS,
+    phase_problems, span, unescape, CmdVariables, Itself, LineBreaks, Walker, DELIMITERS,
 };
 use crate::cmd::node_kinds;
 use crate::unit;
@@ -192,7 +192,7 @@ impl Walker<'_> {
         // nothing another way, as it has no part of a variable that is
         // nothing.
         if phase.extensions && (level == 0 || self.itself != Itself::BothWays) {
-            let off = percent_expansion::read(text, &[], false);
+            let off = percent_expansion::read(text, &[], CmdVariables::Undefined);
             let on = std::mem::replace(&mut self.itself, Itself::Undefined);
             let reread = Reread {
                 text,
