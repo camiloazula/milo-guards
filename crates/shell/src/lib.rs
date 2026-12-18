@@ -16,11 +16,11 @@
 //!    its own grammar.
 //!
 //!    Python, JavaScript, Ruby and Perl given inline are read with their own
-//! grammars: `python3 -c`, `node -e`, `ruby -e`, `perl -e`, a here-document fed
-//! to `python3 -`. The `milo-guards-code` crate reads them, behind the `inline`
-//! feature. Ruby and Perl are also behind `ruby` and `perl`; all are on by
-//! default. What the code deletes, writes and runs is judged like the same
-//! shell command.
+//!    grammars: `python3 -c`, `node -e`, `ruby -e`, `perl -e`, a
+//!    here-document fed to `python3 -`. The `milo-guards-code` crate reads
+//!    them, behind the `inline` feature. Ruby and Perl are also behind
+//!    `ruby` and `perl`; all are on by default. What the code deletes,
+//!    writes and runs is judged like the same shell command.
 //!
 //!    A line is safe for such code only when the code is read whole:
 //!    written on the line, plain statements, calls on a short list. Any
