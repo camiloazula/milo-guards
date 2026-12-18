@@ -8,9 +8,10 @@ use super::{
 use crate::unit::Arg;
 use crate::Shell;
 
-/// Where the program a runner `key` starts is among `args`: the first word
-/// past the runner's own options and subcommand, and that program, when
-/// the runner names one.
+/// Where the program a runner `key` starts is among `args`.
+///
+/// It gives the first word past the runner's own options and subcommand. It
+/// also gives that program, when the runner names one.
 pub(super) fn located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)> {
     match key {
         "npx" => Some((0, Opts::Npx.after(args))),
@@ -61,14 +62,17 @@ pub(super) fn located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)>
     }
 }
 
-/// The program of a runner whose command starts at `at` in `args`: none
-/// when `at` is past the last argument.
+/// The program of a runner whose command starts at `at` in `args`.
+///
+/// It is none when `at` is past the last argument.
 fn starts_at(args: &[Arg], at: usize) -> (usize, Option<usize>) {
     (at, Some(at).filter(|at| *at < args.len()))
 }
 
-/// Where the program of `pnpm` is. `recursive`, `multi` and `m` are pnpm's
-/// own spellings of `-r`, so `pnpm recursive exec` is `pnpm -r exec`.
+/// Where the program of `pnpm` is.
+///
+/// `recursive`, `multi` and `m` are pnpm's own spellings of `-r`. So `pnpm
+/// recursive exec` is `pnpm -r exec`.
 fn pnpm_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     locate(
         args,
@@ -134,8 +138,9 @@ fn uv_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     .or_else(|| uv_run(args))
 }
 
-/// Where the program of `hatch run CMD` and `hatch env run [--] CMD` is,
-/// past the matrix variables in front of the command (`+py=3.12`).
+/// Where the program of `hatch run CMD` and `hatch env run [--] CMD` is.
+///
+/// It is past the matrix variables in front of the command (`+py=3.12`).
 fn hatch_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     let values = packages::run_values("hatch").unwrap_or_default();
     locate(args, &[(Opts::List(values), &["run"])], Opts::List(values))
@@ -220,8 +225,9 @@ fn rvm_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     Some(starts_at(args, start))
 }
 
-/// Where the program of `mise exec TOOLS -- CMD` is: the command is the one
-/// after `--`.
+/// Where the program of `mise exec TOOLS -- CMD` is.
+///
+/// The command is the one after `--`.
 fn mise_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     let (from, _) = locate(
         args,
@@ -296,8 +302,9 @@ pub(super) fn programs(args: &[Arg], from: usize, values: &[&str]) -> Vec<usize>
     found
 }
 
-/// `npm explore PKG [--] CMD`: the shell line it runs in the package's
-/// folder (npm's own abbreviations of `explore` too). `None` without one.
+/// `npm explore PKG [--] CMD`: the shell line it runs in the package's folder.
+///
+/// npm's own abbreviations of `explore` count too. It is `None` without one.
 pub(super) fn npm_explore(args: &[Arg]) -> Option<Arg> {
     let (_, package) = locate(
         args,
@@ -320,9 +327,11 @@ pub(super) fn uv_run(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     )
 }
 
-/// The file `uv run` hands to Python: the command when it is a `.py` or `.pyw`
-/// file, or whatever follows `--script`, `-s` or `--gui-script`. It is `None`
-/// for anything else, and for a module (`-m`).
+/// The file `uv run` hands to Python.
+///
+/// It is the command when it is a `.py` or `.pyw` file, or whatever follows
+/// `--script`, `-s` or `--gui-script`. It is `None` for anything else, and for
+/// a module (`-m`).
 pub(crate) fn uv_script(args: &[Arg], shell: Shell) -> Option<&Arg> {
     let (from, at) = uv_run(args)?;
     let at = at?;

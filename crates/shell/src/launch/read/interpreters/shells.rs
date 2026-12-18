@@ -28,8 +28,9 @@ pub(crate) fn shell(key: &str, args: &[Arg], line: Shell) -> Launch {
     }
 }
 
-/// How bash reads the word `text` that has one dash and the name of a long
-/// option (`-rcfile`). Bash reads it as the option, which it takes. An `sh` may
+/// How bash reads a word with one dash and a long option's name (`-rcfile`).
+///
+/// The word is `text`. Bash reads it as the option, which it takes. An `sh` may
 /// be bash, or may read the same word as a cluster of flags.
 pub(crate) enum Dashed {
     /// A cluster of flags, or no long option of the shell.
@@ -52,8 +53,9 @@ pub(crate) fn single_dash(key: &str, text: &str) -> Dashed {
     }
 }
 
-/// The words of `args` that the shell `key` reads as a long option spelled with
-/// one dash (`-rcfile`). Those are the words among the ones that start its
+/// The words of `args` the shell `key` reads as one-dash long options.
+///
+/// An example is `-rcfile`. Those are the words among the ones that start its
 /// arguments while each is a long option. Any other `-word` is a cluster of
 /// flags.
 pub(crate) fn dashed_options(key: &str, args: &[Arg]) -> Vec<usize> {
@@ -141,8 +143,10 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
     }
 }
 
-/// A word of a shell's command line, spelled with two dashes when it is a
-/// long option with one (`-norc`), when it is in the `leading` run of them.
+/// A shell's command-line word, spelled with two dashes if it is a long option.
+///
+/// It is spelled so when it is a long option with one dash (`-norc`), in the
+/// `leading` run of them.
 ///
 /// It is `None` when it may be either that or a cluster of flags.
 fn spelled<'t>(key: &str, text: &'t str, leading: bool) -> Option<Cow<'t, str>> {
@@ -158,9 +162,9 @@ fn spelled<'t>(key: &str, text: &'t str, leading: bool) -> Option<Cow<'t, str>> 
 
 /// What a shell does with the first word after its options, `operand`.
 ///
-/// After a `-c` it is the command. Otherwise it is the script, which goes
-/// in `script`, unless the shell reads its input (`-s`, `-`, `/dev/stdin`).
-/// A script only known when it runs is judged as a command.
+/// After a `-c` it is the command. Otherwise it is the script, which goes in
+/// `script`, unless the shell reads its input (`-s`, `-`, `/dev/stdin`). A
+/// dynamic script is judged as a command.
 fn script_launch(operand: &Arg, command: bool, stdin: bool, script: &mut Option<Arg>) -> Launch {
     match operand {
         _ if command => Launch::Script(Shell::Posix, operand.clone(), Source::arg(operand)),
@@ -175,13 +179,14 @@ fn script_launch(operand: &Arg, command: bool, stdin: bool, script: &mut Option<
     }
 }
 
-/// The line of csh or tcsh with a word it cannot read, after the commands
-/// already read, which are judged still.
+/// The line of csh or tcsh with a word it cannot read.
+///
+/// The commands already read come first, and they are judged still.
 pub(super) fn unknown_after(mut codes: Vec<Arg>, word: Arg) -> Launch {
     if codes.is_empty() {
         return Launch::Unread(word);
     }
-    // A command only known when it runs makes the line unknown already.
+    // A dynamic command makes the line unknown already.
     if codes.iter().all(|code| code.known().is_some()) {
         codes.push(Arg::Unknown(word.text().to_string()));
     }
@@ -216,8 +221,8 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
     let mut operand = false;
     // `--` has been read: the next word is the script, `-` its input.
     let mut ended = false;
-    // A word only known when it runs after the command: an argument of it,
-    // unless a word follows it, which it may have made an option.
+    // A dynamic word after the command is an argument of it. That is unless a
+    // word follows it, which it may have made an option.
     let mut pending: Option<Arg> = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -282,8 +287,10 @@ enum CshStep {
     Launch(Launch),
 }
 
-/// Read a word of csh's that is not an option, `text` (the word `arg`): an
-/// operand, a script, or the `-` that reads the input.
+/// Read a word of csh's that is not an option.
+///
+/// The word is `arg`, written `text`. It is an operand, a script, or the `-`
+/// that reads the input.
 ///
 /// The flag `ended` says that a `--` came just before it.
 fn csh_operand(
@@ -312,8 +319,9 @@ fn csh_operand(
     CshStep::Operand
 }
 
-/// Read an option of csh's, `text` (the word `arg`): a long option or a
-/// cluster of short ones (see [`csh_cluster`]).
+/// Read an option of csh's, `text` (the word `arg`).
+///
+/// It is a long option or a cluster of short ones (see [`csh_cluster`]).
 fn csh_option(
     key: &str,
     arg: &Arg,
@@ -334,8 +342,9 @@ fn csh_option(
     }
 }
 
-/// Read one cluster of csh's short options, `text` (the word `arg`), taking
-/// a command after `-c` from `iter`.
+/// Read one cluster of csh's short options, `text` (the word `arg`).
+///
+/// A command after `-c` is taken from `iter`.
 fn csh_cluster(
     key: &str,
     arg: &Arg,
@@ -372,8 +381,10 @@ fn csh_cluster(
     CshStep::Next
 }
 
-/// What csh runs once its words are read: its `codes`, the script or
-/// itself; `reads_input` says it reads the commands from its input.
+/// What csh runs once its words are read.
+///
+/// It runs its `codes`, the script, or itself. `reads_input` says it reads the
+/// commands from its input.
 fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
     match codes.len() {
         0 if command => Launch::Itself,
@@ -427,11 +438,13 @@ pub(super) fn trap_operands(args: &[Arg]) -> Option<(&Arg, &[Arg])> {
     }
 }
 
-/// Whether a subshell may copy the trap: zsh copies `ERR` (`ZERR`) and
-/// `DEBUG`, bash `ERR` with `set -E` and `DEBUG` and `RETURN` with `set -T`,
-/// also in `$(…)`. Then it runs from where a subshell has moved to as well.
-/// A signal the guard does not know, or one only known when it runs, counts
-/// as one that is. `EXIT` and the ordinary signals are reset in a subshell.
+/// Whether a subshell may copy the trap.
+///
+/// zsh copies `ERR` (`ZERR`) and `DEBUG`. bash copies `ERR` with `set -E`, and
+/// `DEBUG` and `RETURN` with `set -T`, also in `$(…)`. Then it runs from where
+/// a subshell has moved to as well. A signal the guard does not know, or a
+/// dynamic one, counts as one that is. `EXIT` and the ordinary signals are
+/// reset in a subshell.
 pub(crate) fn trap_inherited(args: &[Arg]) -> bool {
     let Some((_, signals)) = trap_operands(args) else {
         return false;

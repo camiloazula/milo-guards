@@ -13,13 +13,14 @@ use crate::Shell;
 pub(crate) enum Replaces {
     /// The file the path names.
     Itself,
-    /// What a recursive copy to it can replace: the folders that hold a file
-    /// a tool runs on its own count too.
+    /// What a recursive copy to it can replace.
+    ///
+    /// The folders that hold a file a tool runs on its own count too.
     Below,
 }
 
 impl ShellResolver {
-    /// The words for a file a tool runs on its own that a write to `arg` is.
+    /// The words for `arg` when it is a file a tool runs on its own.
     ///
     /// The file is in a workspace folder at any depth (`.envrc`,
     /// `.github/workflows/ci.yml`). With `Replaces::Below`, it is one a
@@ -86,10 +87,9 @@ impl ShellResolver {
     /// The protected path is one the folder is, is under or holds, whatever
     /// else the folder is (see `ShellResolver::holds_protected`).
     ///
-    /// The answer is `None` for a folder only known when it runs. It is
-    /// `None` too for one the shell reads another way: a brace list, a
-    /// device, a registry or other provider path. That folder's own place
-    /// says what it is.
+    /// The answer is `None` for a dynamic folder. It is `None` too for one the
+    /// shell reads another way: a brace list, a device, a registry or other
+    /// provider path. That folder's own place says what it is.
     pub(crate) fn holds_protected(
         &self,
         dir: Option<&Arg>,
@@ -101,8 +101,11 @@ impl ShellResolver {
         self.holds_protected_of(within(dir, arg, shell).known()?, shell, hidden)
     }
 
-    /// The words of a protected path a program that changes files in a folder
-    /// only known when it runs can reach (see `ShellResolver::any_protected`).
+    /// The words of a protected path that a program can reach in a dynamic
+    /// folder.
+    ///
+    /// The program changes files in that folder (see
+    /// `ShellResolver::any_protected`).
     pub(crate) fn any_protected(&self) -> Option<Cow<'static, str>> {
         self.core.any_protected()
     }
@@ -110,8 +113,8 @@ impl ShellResolver {
     /// The workspace folder that holds `arg`, run from `dir`, or is it.
     ///
     /// That is the top of the work tree git works at from there (see
-    /// `ShellResolver::workspace_of`). The answer is `None` when it is in
-    /// none, or is only known when it runs.
+    /// `ShellResolver::workspace_of`). The answer is `None` when it is in none,
+    /// or is dynamic.
     pub(crate) fn workspace_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<Arg> {
         let shell = self.reading_of(dir, arg, shell);
         let absolute = self.absolute(within(dir, arg, shell).known()?, shell)?;
@@ -122,9 +125,11 @@ impl ShellResolver {
         Some(Arg::Known(top.to_string_lossy().into_owned()))
     }
 
-    /// Whether `arg`, run from `dir`, is the config of a workspace folder's
-    /// own repository (`/home/me/work/repo/.git/config`), which `git config
-    /// --file` writes as `--local` does.
+    /// Whether `arg`, run from `dir`, is the config of a workspace's own
+    /// repository.
+    ///
+    /// An example is `/home/me/work/repo/.git/config`. `git config --file`
+    /// writes it as `--local` does.
     pub(crate) fn workspace_git_config(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
         let Some(top) = self.workspace_of(dir, arg, shell) else {
             return false;

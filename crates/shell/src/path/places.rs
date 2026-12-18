@@ -12,11 +12,12 @@ use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {
-    /// Where `arg` lands when `shell` runs it from `dir`, where an earlier
-    /// `cd` moved; `hidden` says a wildcard in it may match a leading dot
-    /// (`dotglob`). A device is the same in any folder, so it is read as
-    /// written, before `arg` is joined to `dir`; in PowerShell only where
-    /// that holds (see [`Access`]).
+    /// Where `arg` lands when `shell` runs it from `dir`.
+    ///
+    /// The folder `dir` is where an earlier `cd` moved. `hidden` says a
+    /// wildcard in `arg` may match a leading dot (`dotglob`). A device is the
+    /// same in any folder, so it is read as written, before `arg` is joined to
+    /// `dir`. In PowerShell that holds only in some cases (see [`Access`]).
     pub(crate) fn place(
         &self,
         dir: Option<&Arg>,
@@ -56,8 +57,9 @@ impl ShellResolver {
         )
     }
 
-    /// As [`place`](Self::place), for a path something is written into: a
-    /// folder that only holds a protected path is not a write of it.
+    /// As [`place`](Self::place), for a path something is written into.
+    ///
+    /// A folder that only holds a protected path is not a write of it.
     pub(crate) fn place_into(
         &self,
         dir: Option<&Arg>,
@@ -91,8 +93,9 @@ impl ShellResolver {
         self.locate(Scope { dir, hidden }, arg, shell, access, reading)
     }
 
-    /// Where `arg` lands, a path already joined to where the line runs: a
-    /// bare device name is read as written, as it is with no `cd` before it.
+    /// Where `arg` lands, a path already joined to where the line runs.
+    ///
+    /// A bare device name is read as written, as it is with no `cd` before it.
     pub(crate) fn place_joined(&self, arg: &Arg, shell: Shell, hidden: bool) -> Place {
         self.locate(
             Scope { dir: None, hidden },
@@ -269,11 +272,11 @@ impl ShellResolver {
             // `Function:` change what a later command runs, and any other
             // provider's items are beyond the workspace.
             Start::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
-            // cmd keeps a working directory for every drive, and the line
-            // never shows where each is. So `C:x` is a place only known when
-            // it runs, whichever drive the line is on. Read from the line's
-            // own folder it may land somewhere that matters (`C:..\..\.ssh`).
-            // Then that is what it is judged as.
+            // cmd keeps a working directory for every drive, and the line never
+            // shows where each is. So `C:x` is a dynamic place, whichever drive
+            // the line is on. Read from the line's own folder it may land
+            // somewhere that matters (`C:..\..\.ssh`). Then that is what it is
+            // judged as.
             Start::DriveRelative(letter, rest) if shell == Shell::Cmd => self
                 .on_cwd_drive(letter, rest)
                 .map(|rest| place_core(Spelling::Plain(rest), flavour))
@@ -327,9 +330,10 @@ impl ShellResolver {
         }
     }
 
-    /// The place of another user's home in a POSIX shell (`~alice/x`): the
-    /// most serious of the places the system may keep it, or `Unknown` for a
-    /// word that names none.
+    /// The place of another user's home in a POSIX shell (`~alice/x`).
+    ///
+    /// It is the most serious of the places the system may keep it. It is
+    /// `Unknown` for a word that names none.
     fn other_home_place(&self, text: &str, hidden: bool, holding: Hold) -> Place {
         let homes_flavour = if self.windows_machine() {
             Flavour::Windows

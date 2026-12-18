@@ -10,8 +10,10 @@ use crate::unit::Arg;
 pub(crate) struct ToolLoads {
     /// The libraries `-r` (`--require`) names, a library by name or a path.
     pub(crate) libraries: Vec<Arg>,
-    /// The folders `-I` adds to the load path, and the file of options
-    /// `-O` (`--options`) reads: lists of paths.
+    /// The paths of the folders and files the options name.
+    ///
+    /// They are the folders `-I` adds to the load path, and the file of options
+    /// `-O` (`--options`) reads, each a list of paths.
     pub(crate) paths: Vec<Arg>,
     /// The spec files and folders rspec is told to run.
     pub(crate) files: Vec<Arg>,
@@ -52,31 +54,34 @@ pub(super) const RSPEC_VALUES: [&str; 16] = [
     "--drb-port",
 ];
 
-/// The options of rspec that name where it looks for its examples: the default
-/// path and the patterns of the files it loads. A pattern is a list at its
-/// commas. Each part is joined to the default path unless it is absolute.
+/// The options of rspec that name where it looks for its examples.
+///
+/// They are the default path and the patterns of the files it loads. A pattern
+/// is a list at its commas. Each part is joined to the default path unless it
+/// is absolute.
 pub(super) const RSPEC_PLACES: [&str; 3] = ["default-path", "pattern", "exclude-pattern"];
 
-/// The most paths a value of rspec's patterns is expanded to; a value with
-/// more is read as one only known when it runs.
+/// The most paths a value of rspec's patterns is expanded to.
+///
+/// A value with more is read as a dynamic one.
 pub(super) const MOST_PLACES: usize = 64;
 
 /// The most steps the expansion of one value takes.
 ///
-/// A step is a path whose first group is expanded, or a path that has none.
-/// The limit is a multiple of [`MOST_PLACES`] that holds every pattern of a
-/// few groups of a few alternatives, with room to spare. Past it, the value
-/// is only known when it runs. Each step scans a path no longer than the
-/// value. So the work a value costs is bounded by this and by the value's
-/// length, however its groups nest or how many alternatives are empty.
+/// A step is a path whose first group is expanded, or a path that has none. The
+/// limit is a multiple of [`MOST_PLACES`] that holds every pattern of a few
+/// groups of a few alternatives, with room to spare. Past it, the value is
+/// dynamic. Each step scans a path no longer than the value. So the work a
+/// value costs is bounded by this and by the value's length, however its groups
+/// nest or how many alternatives are empty.
 pub(super) const MOST_STEPS: usize = 8 * MOST_PLACES;
 
 /// The most bytes a value of rspec's patterns has to be expanded.
 ///
 /// [`MOST_GROUPS`] and [`MOST_NESTED`] below bound its brace groups and the
 /// levels of braces inside one another. A longer value, or one with more, is
-/// only known when it runs. So what a line makes the guard copy and rescan is
-/// bounded by these, not by the length of the line.
+/// dynamic. So what a line makes the guard copy and rescan is bounded by these,
+/// not by the length of the line.
 pub(super) const MOST_PATTERN: usize = 4096;
 
 pub(super) const MOST_GROUPS: usize = 64;
@@ -92,7 +97,7 @@ pub(super) const MOST_NESTED: usize = 8;
 /// alternatives, nested ones too. Each path it makes is a place
 /// (`spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`).
 ///
-/// A value is only known when it runs if it:
+/// A value is dynamic if it:
 /// - has an escape, since a glob drops a backslash (`spec/.\./x` is
 ///   `spec/../x`);
 /// - has braces that do not pair;
@@ -169,8 +174,9 @@ pub(super) fn expand_braces(text: &str) -> Option<Vec<String>> {
     Some(found)
 }
 
-/// Whether the braces of `text` pair up, with no more than [`MOST_GROUPS`]
-/// groups and [`MOST_NESTED`] levels of them.
+/// Whether the braces of `text` pair up, within the limits.
+///
+/// The limits are [`MOST_GROUPS`] groups and [`MOST_NESTED`] levels of them.
 fn groups_fit(text: &str) -> bool {
     let mut depth = 0usize;
     let mut groups = 0usize;
@@ -193,8 +199,9 @@ fn groups_fit(text: &str) -> bool {
     depth == 0
 }
 
-/// Where the group that opens at `open` in `path` is cut into its
-/// alternatives: at each of its own commas, and where it closes, last.
+/// Where the group that opens at `open` in `path` is cut into its alternatives.
+///
+/// It is cut at each of its own commas, and last where it closes.
 ///
 /// The answer is `None` when it does not close.
 fn group_cuts(path: &str, open: usize) -> Option<Vec<usize>> {
@@ -325,15 +332,18 @@ pub(super) const RUBOCOP_LIBRARIES: [&str; 2] = ["require", "plugin"];
 
 pub(super) const RUBOCOP_CONFIG: [&str; 1] = ["config"];
 
-/// The short options of rspec and of rubocop that take a value, other than
-/// `-r`, `-I`, `-O` and rubocop's `-c`. In a bundle of flags (`-wf doc`), the
-/// rest of the bundle, or the next word, is theirs.
+/// The short options of rspec and rubocop that take a value, with exceptions.
+///
+/// The exceptions are `-r`, `-I`, `-O` and rubocop's `-c`. In a bundle of flags
+/// (`-wf doc`), the rest of the bundle, or the next word, is theirs.
 pub(super) const RSPEC_SHORT_VALUES: [char; 6] = ['e', 'E', 'f', 'o', 't', 'P'];
 
 pub(super) const RUBOCOP_SHORT_VALUES: [char; 4] = ['f', 'o', 's', 'C'];
 
-/// The script the Ruby `key` runs and the words after it, when it is a
-/// binstub of a tool by name (`ruby bin/rspec`), its name in lower case.
+/// The script the Ruby `key` runs and the words after it, for a tool binstub.
+///
+/// A binstub is a tool's script by name (`ruby bin/rspec`). The name comes back
+/// in lower case.
 pub(super) fn ruby_script<'a>(key: &str, args: &'a [Arg]) -> Option<(String, &'a [Arg])> {
     let read = options(key, own_args(key, args));
     let at = read.script.filter(|_| !read.searches)?;
@@ -372,7 +382,7 @@ pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
     };
     while let Some(arg) = reading.words.next() {
         let Some(text) = arg.known() else {
-            // A word only known when it runs may be a file the tool is given.
+            // A dynamic word may be a file the tool is given.
             reading.found.files.push(arg.clone());
             continue;
         };
@@ -391,14 +401,16 @@ pub(crate) fn tool_loads(key: &str, args: &[Arg]) -> Option<ToolLoads> {
     Some(reading.found)
 }
 
-/// The options of an `rspec` or `rubocop` line being read, one word at a
-/// time, with the names the tool reads its options by.
+/// The options of an `rspec` or `rubocop` line being read, one word at a time.
+///
+/// It also holds the names the tool reads its options by.
 struct ToolReading<'a> {
     words: std::slice::Iter<'a, Arg>,
     found: ToolLoads,
     rspec: bool,
-    /// The long options that name a library to load, and those that name a
-    /// list of paths.
+    /// The long options that name a library to load.
+    ///
+    /// Those that name a list of paths are among them too.
     libraries: &'static [&'static str],
     lists: &'static [&'static str],
     /// The long options that name a place, and a file.

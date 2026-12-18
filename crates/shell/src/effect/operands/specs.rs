@@ -1,8 +1,11 @@
-//! The options of the programs that read files, as one table row each,
-//! saying which take a value or a file.
+//! The options of the programs that read files, one table row each.
+//!
+//! Each row says which options take a value or a file.
 
-/// How a program's arguments divide: which options take a value that is not
-/// a place, which take a file, and whether the first operand is a pattern.
+/// How a program's arguments divide.
+///
+/// It says which options take a value that is not a place, and which take a
+/// file. It also says whether the first operand is a pattern.
 #[derive(Default)]
 pub(super) struct Spec {
     /// Short options whose value is not a place.
@@ -11,14 +14,17 @@ pub(super) struct Spec {
     /// Short options whose value is a file the program reads.
     pub(super) files: &'static str,
     pub(super) file_longs: &'static [&'static str],
-    /// Options whose value is a file that lists files to open: the guard
-    /// never sees the list, so the line is `Unknown` whatever it names.
+    /// Options whose value is a file that lists files to open.
+    ///
+    /// The guard never sees the list, so the line is `Unknown` whatever it
+    /// names.
     pub(super) lists: &'static str,
     pub(super) list_longs: &'static [&'static str],
     /// Whether the first operand is a pattern.
     pub(super) pattern: bool,
-    /// The options that give the pattern or the places instead, so that no
-    /// operand is the pattern.
+    /// The options that give the pattern or the places instead.
+    ///
+    /// When one is given, no operand is the pattern.
     pub(super) given: &'static str,
     pub(super) given_longs: &'static [&'static str],
 }

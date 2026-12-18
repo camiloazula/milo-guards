@@ -25,7 +25,7 @@ pub(crate) enum Owned {
     Redirect(usize),
 }
 
-/// What the rule that made a finding judged, when it was a word of the line.
+/// What the rule behind a finding judged, when it was a word of the line.
 ///
 /// It is the argument the rule was handed. Or it is the one the rule was
 /// judging by what it expands to (`{/etc,/usr}`, a pattern, a variable's
@@ -35,15 +35,18 @@ pub(crate) enum Owned {
 pub(crate) enum Ident {
     Is(Owned),
     Holds(Owned),
-    /// The finding is about what two units do together: the one at this
-    /// place in `Split::units`, and the one it was found in.
+    /// The finding is about what two units do together.
+    ///
+    /// The two are the one at this place in `Split::units`, and the one it was
+    /// found in.
     ///
     /// For example one reads a secret and the other sends it. It holds both.
     Spans(usize),
 }
 
-/// Where a finding of the line came from, for its range when no word of it
-/// is what it judged: the step of [`crate::detect`] that found it.
+/// Where a finding of the line came from: the step of [`crate::detect`].
+///
+/// It gives the finding's range when no word of the line is what it judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
     /// What splitting found, by its place in [`Split::findings`].
@@ -89,8 +92,9 @@ pub enum Covers {
     /// A finding with no target and one whose target has no word of its own
     /// are both `Part`.
     Part,
-    /// The whole line: the finding is about no one part of it (it cannot
-    /// be read, it is too long, or it is empty).
+    /// The whole line, when the finding is about no one part of it.
+    ///
+    /// That is when the line cannot be read, is too long, or is empty.
     Line,
 }
 
@@ -164,8 +168,9 @@ pub(super) fn resolve(
     }
 }
 
-/// The spot of the word `owned` names, while it reads as the word the rule
-/// judged.
+/// The spot of the word that `owned` names.
+///
+/// It is found while that word reads as the word the rule judged.
 fn owned_spot(split: &Split, spots: &[Spot], owned: Owned) -> Option<usize> {
     let (spot, text) = match owned {
         Owned::Arg { unit, at } => {
@@ -197,8 +202,10 @@ pub(crate) fn locate(line: &str, reading: &Reading) -> Vec<crate::Located> {
     counted(line, reading).0
 }
 
-/// [`locate`], and the steps it and the walk took (see [`Placing::work`]),
-/// which `tests/robust.rs` holds to a bound through the `__testing` feature.
+/// [`locate`], also returning the steps it and the walk took.
+///
+/// The steps are counted as [`Placing::work`] says. The test `tests/robust.rs`
+/// holds them to a bound through the `__testing` feature.
 pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, usize) {
     let found = &reading.judged.found;
     let Some(placing) = reading.split.placing() else {
@@ -252,8 +259,9 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
     (located, placing.work + swept + found.len())
 }
 
-/// Each of `found` as covering the whole of `line`, for a line whose words
-/// were not placed.
+/// Each of `found` as covering the whole of `line`.
+///
+/// This is for a line whose words were not placed.
 fn whole_line(line: &str, found: &[Finding]) -> Vec<crate::Located> {
     found
         .iter()
@@ -265,8 +273,9 @@ fn whole_line(line: &str, found: &[Finding]) -> Vec<crate::Located> {
         .collect()
 }
 
-/// Where the unit at `at` is: its own place, and the redirects it holds
-/// (see [`held`]).
+/// Where the unit at `at` is.
+///
+/// It is the unit's own place, and the redirects it holds (see [`held`]).
 pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
     let place = split.unit(at)?.line_part.0.as_deref()?;
     Some(match held.get(at).cloned().flatten() {

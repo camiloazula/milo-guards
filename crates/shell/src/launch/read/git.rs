@@ -14,8 +14,9 @@ pub(crate) struct Global<'a> {
     pub(crate) at: usize,
     /// The folder `-C` moves git to.
     pub(crate) repository: Option<&'a Arg>,
-    /// Every folder `-C` moves git to, in order: each is read from the one
-    /// before it.
+    /// Every folder `-C` moves git to, in order.
+    ///
+    /// Each is read from the one before it.
     pub(crate) folders: Vec<&'a Arg>,
     /// The places `--git-dir` and `--work-tree` name, as written.
     pub(crate) places: Vec<Arg>,
@@ -24,26 +25,29 @@ pub(crate) struct Global<'a> {
     pub(crate) exec_paths: Vec<Arg>,
     /// The `-c key=value` settings it is given.
     pub(crate) configs: Vec<&'a str>,
-    /// The settings whose value is only known when it runs: a `-c` value
-    /// not known in full, and every `--config-env`, whose value git takes
-    /// from the environment.
+    /// The settings whose value is dynamic.
+    ///
+    /// They are a `-c` value not known in full, and every `--config-env`, whose
+    /// value git takes from the environment.
     pub(crate) unread: Vec<Unread<'a>>,
 }
 
-/// A setting of git's own options whose value is only known when it runs.
+/// A setting of git's own options whose value is dynamic.
 pub(crate) struct Unread<'a> {
     /// The word that holds `key=value` (`-c`'s) or `key=VARIABLE`
     /// (`--config-env`'s).
     pub(crate) arg: &'a Arg,
-    /// What is written before the setting in that word: `--config-env=`
-    /// when it is joined to its option, or nothing.
+    /// What is written before the setting in that word.
+    ///
+    /// It is `--config-env=` when it is joined to its option, or nothing.
     pub(crate) prefix: &'static str,
 }
 
-/// Read git's own options, up to its subcommand. They take no abbreviation. A
-/// long option may have its value joined to it, where the value is only known
-/// when it runs (`--git-dir="$D"`, `--work-tree=$W`). It is one of them all the
-/// same, and the subcommand comes after it.
+/// Read git's own options, up to its subcommand.
+///
+/// They take no abbreviation. A long option may have a dynamic value joined to
+/// it (`--git-dir="$D"`, `--work-tree=$W`). It is one of them all the same, and
+/// the subcommand comes after it.
 pub(crate) fn global(args: &[Arg]) -> Global<'_> {
     let mut global = Global {
         at: 0,
@@ -76,8 +80,9 @@ pub(crate) fn global(args: &[Arg]) -> Global<'_> {
 }
 
 impl<'a> Global<'a> {
-    /// Read the option `arg`, written out as `text`, at `self.at` in `args`:
-    /// false when it is no option, and so git's subcommand.
+    /// Read the option `arg`, written out as `text`, at `self.at` in `args`.
+    ///
+    /// It is false when it is no option, and so git's subcommand.
     fn option(&mut self, args: &'a [Arg], arg: &'a Arg, text: &'a str) -> bool {
         match text {
             "-C" => {
@@ -133,8 +138,9 @@ impl<'a> Global<'a> {
     }
 }
 
-/// Read a git option `arg` whose value, joined to it, is only known when it
-/// runs: an `--exec-path`, a `--git-dir` or `--work-tree`, or a config.
+/// Read a git option `arg` whose joined value is dynamic.
+///
+/// It is an `--exec-path`, a `--git-dir` or `--work-tree`, or a config.
 fn read_unknown_joined<'a>(
     arg: &'a Arg,
     exec_paths: &mut Vec<Arg>,
@@ -159,9 +165,10 @@ fn read_unknown_joined<'a>(
 /// git's `--config-env` joined to its value.
 const CONFIG_ENV: &str = "--config-env=";
 
-/// Whether `text`, a word as written, is a long option whose name is
-/// written out and whose value is joined to it with `=`: `--git-dir="$D"`.
-/// A name that is itself only known when it runs (`--$o`) may be one that
+/// Whether `text`, a word as written, is a long option with a joined value.
+///
+/// Its name is written out and its value is joined to it with `=`:
+/// `--git-dir="$D"`. A name that is itself dynamic (`--$o`) may be one that
 /// takes the next word as its value, so it is not one.
 fn joined_option(text: &str) -> bool {
     text.strip_prefix("--")
@@ -172,8 +179,9 @@ fn joined_option(text: &str) -> bool {
         })
 }
 
-/// The long options of git that are the whole name of one and also the start of
-/// the name of another the guard reads. These are `send-email`'s `--to` and
+/// The long options of git that are one's whole name and another's start.
+///
+/// The other is one the guard reads. These are `send-email`'s `--to` and
 /// `--cc`, not `--to-cmd` and `--cc-cmd`.
 const WHOLE: [&str; 2] = ["to", "cc"];
 
@@ -191,9 +199,10 @@ pub(crate) fn is_long(text: &str, long: &str) -> bool {
         })
 }
 
-/// Whether a git subcommand is `submodule`, or `submodule--helper`, the
-/// helper it calls, which runs the same commands (`foreach`, `update`,
-/// `deinit`) when called directly.
+/// Whether a git subcommand is `submodule`, or its helper `submodule--helper`.
+///
+/// The helper runs the same commands (`foreach`, `update`, `deinit`) when
+/// called directly.
 pub(crate) fn is_submodule(sub: &str) -> bool {
     matches!(sub, "submodule" | "submodule--helper")
 }

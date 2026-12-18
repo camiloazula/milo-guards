@@ -1,11 +1,10 @@
-//! Which arguments of a reader are places it opens, and whether each is one
-//! the guard can name, for [`super::of`].
+//! Which arguments of a reader are places it opens, for [`super::of`].
 //!
-//! A reader of a place known only when it runs may read a network device or a
-//! share, so it is not reads-only. But only what the program opens as a file
-//! is a place. A pattern, a count or an author is not one (`grep "$P" .`,
-//! `head -n "$N" x`). Each reader's table entry says which arguments are
-//! places.
+//! It also says whether the guard can name each place. A reader of a dynamic
+//! place may read a network device or a share, so it is not reads-only. But
+//! only what the program opens as a file is a place. A pattern, a count or an
+//! author is not one (`grep "$P" .`, `head -n "$N" x`). Each reader's table
+//! entry says which arguments are places.
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -46,11 +45,14 @@ pub(super) struct Context<'a> {
     /// be read or placed, or past the work the line may spend. Then the
     /// line's effect is not known, and no read is beyond for it.
     pub(super) lost: Cell<bool>,
-    /// Where each read landed, as written, when the caller asks for the
-    /// paths (`None` otherwise, so that `effect` pays nothing for them).
+    /// Where each read landed, as written, when the caller asks for the paths.
+    ///
+    /// It is `None` otherwise, so that `effect` pays nothing for them.
     pub(super) landed: Option<RefCell<Vec<Landed>>>,
-    /// The pipeline stages whose listing a later stage hands to a program that
-    /// opens the names, as (pipeline, index).
+    /// The pipeline stages whose listing a later stage hands to a name opener.
+    ///
+    /// Each is kept as (pipeline, index). The opener is a program that opens
+    /// the names.
     pub(super) followed: RefCell<BTreeSet<(usize, usize)>>,
     /// The stage of the unit being read.
     pub(super) stage: Cell<Option<Stage>>,
@@ -60,8 +62,9 @@ pub(super) struct Context<'a> {
     /// A `cd` of it may follow links before it applies a `..`. The flag is
     /// the line's and not each `cd`'s, so a read is listed both ways.
     pub(super) physical: bool,
-    /// The folder the unit being read runs in, where a `cd` moved the line,
-    /// as written.
+    /// The folder the unit being read runs in, as written.
+    ///
+    /// It is where a `cd` moved the line.
     pub(super) dir: RefCell<Option<String>>,
     /// Whether the unit being read is a `cd`, whose target's `..` the shell
     /// applies itself.
@@ -80,8 +83,9 @@ pub(super) struct Context<'a> {
     pub(super) entered: RefCell<HashMap<PlaceKey, Place>>,
 }
 
-/// Where `target`, a folder a `cd` from `dir` goes into, lands, asked once
-/// for each (see [`Context::entered`]).
+/// Where `target` lands, a folder that a `cd` from `dir` goes into.
+///
+/// It is asked once for each (see [`Context::entered`]).
 pub(super) fn entered(
     context: &Context<'_>,
     shell: Shell,
@@ -111,12 +115,12 @@ pub(super) fn entered(
 /// whether hidden names match.
 pub(super) type PlaceKey = (Shell, Option<Arg>, Arg, bool);
 
-/// Whether reading from `arg`, written from `dir`, is a read of a place the
-/// guard can name and that is on this machine.
+/// Whether reading `arg`, written from `dir`, reads a nameable place on this
+/// machine.
 ///
 /// It is not one when the place is:
 ///
-/// - known only when it runs;
+/// - dynamic;
 /// - bash's `/dev/tcp/HOST/PORT` or `/dev/udp/HOST/PORT`;
 /// - on Windows, a UNC path (`\\server\share`, `//server/share`,
 ///   `\\?\UNC\server\share`).
@@ -154,8 +158,9 @@ fn placed(
     found
 }
 
-/// As [`place_effect`], without saying where the read lands: the answer, and
-/// the place when the argument was read that far.
+/// As [`place_effect`], without saying where the read lands.
+///
+/// It gives the answer, and the place when the argument was read that far.
 pub(super) fn place_kind(
     resolver: &ShellResolver,
     shell: Shell,
@@ -194,13 +199,12 @@ pub(super) fn names_network_device(text: &str) -> bool {
     lower.contains("/dev/tcp/") || lower.contains("/dev/udp/")
 }
 
-/// A reader reads the places its path arguments name, so each must be one
-/// the guard can name.
+/// Whether each place a reader's path arguments name is one the guard can name.
 ///
-/// A glob is a pattern over known folders and stays known. A path known
-/// only when it runs (`cat $f`) does not. A name of the
-/// network anywhere in the arguments is not reading. What a pipeline hands the
-/// unit counts when the stages before it list known places.
+/// A reader reads the places its path arguments name. A glob is a pattern over
+/// known folders and stays known. A dynamic path (`cat $f`) does not. A name of
+/// the network anywhere in the arguments is not reading. What a pipeline hands
+/// the unit counts when the stages before it list known places.
 pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionKind {
     let mut effect = OptionKind::Reads;
     // A value inside an argument (`--exclude-from=\\evil\s\x`, `-O//evil/s/x`,
@@ -270,8 +274,10 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
     effect
 }
 
-/// An argument, and the values inside it: what follows the first `=` or `:`,
-/// and what is attached to a short option (`-Ovalue`).
+/// An argument, and the values inside it.
+///
+/// The values are what follows the first `=` or `:`, and what is attached to a
+/// short option (`-Ovalue`).
 fn values(text: &str) -> impl Iterator<Item = &str> {
     let attached = text
         .strip_prefix('-')
@@ -500,9 +506,10 @@ pub(crate) fn extra_paths<'a>(unit: &'a Unit, key: &str) -> Option<Vec<Cow<'a, A
     Some(paths_of(args, spec).places)
 }
 
-/// The places `openssl` reads: the file after `-in`, `-inkey`, `-key`,
-/// `-keyfile`, `-cert`, `-certfile`, `-CAfile` and `-passin file:`; its
-/// options have one dash.
+/// The places `openssl` reads, by the options that name them.
+///
+/// They are the file after `-in`, `-inkey`, `-key`, `-keyfile`, `-cert`,
+/// `-certfile`, `-CAfile` and `-passin file:`. Its options have one dash.
 pub(crate) fn openssl_paths(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     let mut paths = Vec::new();
     let mut iter = args.iter();
@@ -526,8 +533,10 @@ pub(crate) fn openssl_paths(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     paths
 }
 
-/// What the operands of a `git` command name that it reads: the same as
-/// [`path_args`] gives, without the folder `-C` names, which git only looks in.
+/// What the operands of a `git` command name that it reads.
+///
+/// It is what [`path_args`] gives, without the folder `-C` names, which git
+/// only looks in.
 pub(crate) fn git_reads(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     let mut at = 0;
     while let Some(arg) = args.get(at) {
@@ -601,8 +610,10 @@ fn known_place<'a>(text: &str) -> Cow<'a, Arg> {
     Cow::Owned(Arg::Known(text.to_string()))
 }
 
-/// Add the places the long option `arg` (`head`, which starts `--`) names,
-/// taking its value from `iter` when it is not attached.
+/// Add the places the long option `arg` names.
+///
+/// `head` is the option's name, which starts `--`. Its value is taken from
+/// `iter` when it is not attached.
 ///
 /// Gives whether it is an option that gives the pattern, or `None` when
 /// its name is not known (`--name$x`), so it counts as an operand.
@@ -645,9 +656,10 @@ fn long_option_paths<'a>(
     Some(given)
 }
 
-/// Add the places a bundle of short options `arg` (`head`) names, taking a
-/// value from `iter` when it is not attached. Gives whether one of them
-/// gives the pattern.
+/// Add the places a bundle of short options `arg` names.
+///
+/// `head` is the bundle. A value is taken from `iter` when it is not attached.
+/// It gives whether one of them gives the pattern.
 fn bundle_paths<'a>(
     arg: &'a Arg,
     head: &str,
@@ -693,9 +705,10 @@ fn bundle_paths<'a>(
     given
 }
 
-/// A PowerShell bare word with its quotes taken off as PowerShell takes them:
-/// `--contents="\\evil\s"` reaches the program as `--contents=\\evil\s`. A
-/// doubled quote inside quotes of its kind is one; a backtick escapes the next
+/// A PowerShell bare word with its quotes taken off as PowerShell takes them.
+///
+/// So `--contents="\\evil\s"` reaches the program as `--contents=\\evil\s`. A
+/// doubled quote inside quotes of its kind is one. A backtick escapes the next
 /// character. A word whose quotes do not close is left as written.
 pub(super) fn unquoted(text: &str) -> String {
     let mut value = String::with_capacity(text.len());
@@ -745,8 +758,10 @@ enum OptionValue {
     Other,
 }
 
-/// Whether the value of `arg` is only data: known, or with every expansion
-/// inside double quotes, where it stays one word.
+/// Whether the value of `arg` is only data.
+///
+/// It is when it is known, or when every expansion is inside double quotes,
+/// where it stays one word.
 pub(super) fn inert(arg: &Arg) -> bool {
     match arg {
         Arg::Known(_) => true,

@@ -9,10 +9,12 @@ use crate::unit::{Arg, InputReader, Unit};
 use crate::{unit, Shell};
 use std::rc::Rc;
 
-/// `cmd /c …` or `cmd /k …` runs the rest of the line in cmd; without
-/// either, cmd reads commands from its input. A line that is not cmd's hands
-/// cmd its words as one command line (see [`command_line`]), which cmd reads
-/// by its own rules.
+/// What `cmd` runs.
+///
+/// `cmd /c …` or `cmd /k …` runs the rest of the line in cmd. Without either,
+/// cmd reads commands from its input. A line that is not cmd's hands cmd its
+/// words as one command line (see [`command_line`]). cmd reads it by its own
+/// rules.
 pub(crate) fn cmd(args: &[Arg], shell: Shell) -> Launch {
     // MSYS2 and Git Bash hand a word that starts with `//` to a Windows program
     // with one `/` off. So a POSIX line writes cmd's switches that way (`cmd
@@ -82,7 +84,7 @@ pub(crate) fn cmd(args: &[Arg], shell: Shell) -> Launch {
 ///   a quote. It puts `\` before each quote in it, as the C runtime reads
 ///   them.
 ///
-/// A word only known when it runs stays one, where it stands.
+/// A dynamic word stays one, where it stands.
 pub(super) fn command_line(args: &[Arg], shell: Shell) -> Vec<Arg> {
     let mut words = Vec::new();
     let mut line: Vec<String> = Vec::new();
@@ -182,8 +184,9 @@ pub(super) enum PowerShellEntry<'a> {
     Launch(Launch),
     /// `-File name`, with the name known now: it runs that script file.
     File(Arg),
-    /// A first word that is not a parameter, with the words after it: run as
-    /// a command.
+    /// A first word that is not a parameter, with the words after it.
+    ///
+    /// They are run as a command.
     Rest(&'a [Arg], bool),
 }
 
@@ -253,9 +256,10 @@ enum Parameter<'a> {
     Entry(PowerShellEntry<'a>),
 }
 
-/// Read the parameter `name` (lower case, its dashes off) at `at` in `args`.
-/// `moved` says whether `-WorkingDirectory` has moved the folder a file is
-/// read from.
+/// Read the parameter `name` at `at` in `args`.
+///
+/// `name` is in lower case, with its dashes off. `moved` says whether
+/// `-WorkingDirectory` has moved the folder a file is read from.
 fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> Parameter<'a> {
     if name.is_empty() {
         return Parameter::Entry(PowerShellEntry::Launch(Launch::Reads(InputReader::Shell)));
@@ -303,8 +307,9 @@ fn command_entry(rest: &[Arg]) -> PowerShellEntry<'_> {
     })
 }
 
-/// What PowerShell runs for `-File` and the word `next` after it; `moved`
-/// says `-WorkingDirectory` moved the folder the file is read from.
+/// What PowerShell runs for `-File` and the word `next` after it.
+///
+/// `moved` says `-WorkingDirectory` moved the folder the file is read from.
 fn file_entry<'a>(next: Option<&Arg>, moved: bool) -> PowerShellEntry<'a> {
     match next {
         Some(Arg::Known(stdin)) if is_stdin(stdin) => {
@@ -320,8 +325,9 @@ fn file_entry<'a>(next: Option<&Arg>, moved: bool) -> PowerShellEntry<'a> {
     }
 }
 
-/// Whether PowerShell's parameter `name` (in lower case) takes the word
-/// after it as its value, besides `-WorkingDirectory`.
+/// Whether PowerShell's parameter `name` (in lower case) takes the next word.
+///
+/// It takes it as its value. `-WorkingDirectory` is apart.
 fn takes_a_value(name: &str) -> bool {
     matches!(
         name,
@@ -339,16 +345,19 @@ fn takes_a_value(name: &str) -> bool {
     )
 }
 
-/// Whether `name`, a parameter of `pwsh` or `powershell` in lower case,
-/// is `-WorkingDirectory`: `-wd`, or any prefix of it from `-wo` on, as
-/// pwsh matches it.
+/// Whether `name`, a `pwsh` or `powershell` parameter, is `-WorkingDirectory`.
+///
+/// `name` is in lower case. It matches `-wd`, or any prefix of it from `-wo`
+/// on, as pwsh matches it.
 pub(super) fn working_directory(name: &str) -> bool {
     name == "wd"
         || (name.len() >= 2 && name.starts_with("wo") && "workingdirectory".starts_with(name))
 }
 
-/// The script `file` names. After `-WorkingDirectory` it is read from a
-/// folder the line gives, so it is only known when it runs.
+/// The script `file` names.
+///
+/// After `-WorkingDirectory` it is read from a folder the line gives, so it is
+/// dynamic.
 pub(super) fn file_arg(file: &str, moved: bool) -> Arg {
     if moved {
         Arg::Unknown(file.to_string())
@@ -435,9 +444,10 @@ fn program_args<'a>(program: &Arg, given: impl Iterator<Item = &'a Arg>) -> Vec<
     args
 }
 
-/// The file `Start-Process -RedirectStandardInput` (or `-RSI`, or a start
-/// of it no other parameter has) feeds the program it starts, as
-/// `program < file` does.
+/// The file `Start-Process -RedirectStandardInput` feeds the program it starts.
+///
+/// It does so as `program < file` does. The parameter may be `-RSI`, or a start
+/// of it no other parameter has.
 pub(crate) fn standard_input(unit: &Unit) -> Option<Arg> {
     Params::start_process(&unit.args)
         .values(&["redirectstandardinput"])
@@ -445,8 +455,10 @@ pub(crate) fn standard_input(unit: &Unit) -> Option<Arg> {
         .map(|file| (*file).clone())
 }
 
-/// cmd's `start`: a quoted title first, its `/` options, then the program,
-/// which `/d DIR` (also `/dDIR`) starts in `DIR`.
+/// cmd's `start`: what it runs.
+///
+/// A quoted title comes first, then its `/` options, then the program. `/d DIR`
+/// (also `/dDIR`) starts it in `DIR`.
 pub(crate) fn start(args: &[Arg]) -> Launch {
     let mut folder = None;
     let mut at = 0;

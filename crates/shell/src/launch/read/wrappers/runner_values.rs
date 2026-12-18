@@ -160,18 +160,22 @@ pub(super) const PNPM_COMMANDS: &[&str] = &[
     "whoami",
 ];
 
-/// The words that stand for pnpm's `-r` (`pnpm recursive exec`,
-/// pnpm.io/cli/recursive): they run the command in every project.
+/// The words that stand for pnpm's `-r`, which runs the command in every
+/// project.
+///
+/// An example is `pnpm recursive exec` (pnpm.io/cli/recursive).
 pub(super) const PNPM_RECURSIVE: [&str; 3] = ["recursive", "multi", "m"];
 
-/// The delete tools that come as packages: a package runner or a package
-/// manager's bin directory starts them.
+/// The delete tools that come as packages.
+///
+/// A package runner or a package manager's bin directory starts them.
 pub(crate) const DELETERS: [&str; 5] = ["rimraf", "del", "del-cli", "premove", "rmrf"];
 
-/// The options of `pnpm`, before and after `dlx` and `exec`, that take the
-/// next argument: its own string and number settings, `exec`'s
-/// `--resume-from` and `dlx`'s `--allow-build`. It also reads npm's settings
-/// as options (see [`Opts::Pnpm`]).
+/// The options of `pnpm`, before and after `dlx` and `exec`, that take a word.
+///
+/// They take the next argument. They are its own string and number settings,
+/// `exec`'s `--resume-from` and `dlx`'s `--allow-build`. It also reads npm's
+/// settings as options (see [`Opts::Pnpm`]).
 pub(super) const PNPM_VALUES: &[&str] = &[
     "-C",
     "--dir",
@@ -203,9 +207,12 @@ pub(super) const PNPM_VALUES: &[&str] = &[
     "--allow-build",
 ];
 
-/// The options of `yarn` (version 1), before and after `dlx` and `exec`, that
-/// take the next argument. They are `--cwd`, `-p`, `--package`, and the global
-/// options of `yarn --help` that name a folder, a host, a number or a type.
+/// The options of `yarn` 1, before and after `dlx` and `exec`, that take a
+/// word.
+///
+/// They take the next argument. They are `--cwd`, `-p`, `--package`, and the
+/// global options of `yarn --help` that name a folder, a host, a number or a
+/// type.
 pub(super) const YARN_VALUES: &[&str] = &[
     "--cwd",
     "-p",
@@ -231,8 +238,10 @@ pub(super) const BUN_X_VALUES: [&str; 2] = ["-p", "--package"];
 /// The options of `deno x` and `dx` that take the next argument.
 pub(super) const DENO_X_VALUES: [&str; 2] = ["-p", "--package"];
 
-/// The options of `uv`, `uvx`, `uv run` and `uv tool run` that take the next
-/// argument. `--from` names the package, the program follows it.
+/// The options of `uv`, `uvx`, `uv run` and `uv tool run` that take a word.
+///
+/// They take the next argument. `--from` names the package, and the program
+/// follows it.
 ///
 /// Besides the options `uv run --help` lists, the hidden ones that real uv
 /// still takes a value for: `--python-preference`, `--python-fetch`,
@@ -303,6 +312,7 @@ pub(super) const UV_VALUES: &[&str] = &[
 ];
 
 /// The options of `pipx` and `pipx run` that take the next argument.
+///
 /// `--fetch-missing-python` is a flag, not among them.
 pub(super) const PIPX_VALUES: &[&str] = &[
     "--spec",

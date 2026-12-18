@@ -25,8 +25,9 @@ use crate::Shell;
 /// same on every host, whatever the host's own `Path` rules are.
 #[derive(Debug, Clone)]
 pub struct ReadPath {
-    /// The place: one exact path, the fixed folder a pattern expands in, or
-    /// the root of a walk.
+    /// The place: one exact path, a pattern's fixed folder, or a walk's root.
+    ///
+    /// The fixed folder is the one a pattern expands in.
     pub path: PathBuf,
     /// How the program reads it.
     pub how: How,
@@ -93,8 +94,9 @@ impl Ord for PartsPath {
     }
 }
 
-/// Whether `text` is spelled as a Windows path: it starts with a drive or a
-/// backslash.
+/// Whether `text` is spelled as a Windows path.
+///
+/// It is when it starts with a drive or a backslash.
 fn windows_spelled(text: &str) -> bool {
     let bytes = text.as_bytes();
     matches!(bytes, [letter, b':', ..] if letter.is_ascii_alphabetic()) || text.starts_with('\\')
@@ -111,8 +113,10 @@ fn parts(text: &str) -> (bool, impl Iterator<Item = &str>) {
     (windows, parts)
 }
 
-/// The order of two paths by their parts (see [`PartsPath`]): a POSIX path
-/// before a Windows one, then part by part.
+/// The order of two paths by their parts (see [`PartsPath`]).
+///
+/// A POSIX path comes before a Windows one. Then they are compared part by
+/// part.
 fn compare(a: &Path, b: &Path) -> Ordering {
     let (a, b) = (a.to_string_lossy(), b.to_string_lossy());
     let ((a_windows, a_parts), (b_windows, b_parts)) = (parts(&a), parts(&b));
@@ -138,9 +142,10 @@ fn hash_parts<H: Hasher>(path: &Path, state: &mut H) {
 /// caller's `match` at compile time.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum How {
-    /// One exact path (a file operand, a `<` source, a folder listed, a
-    /// `cd`): canonicalize it, which follows each link before the `..` after
-    /// it.
+    /// One exact path, which the caller canonicalizes.
+    ///
+    /// The path is a file operand, a `<` source, a folder listed, or a `cd`.
+    /// Canonicalizing follows each link before the `..` after it.
     Exact,
     /// A pattern the shell expands.
     ///
@@ -157,8 +162,9 @@ pub enum How {
     /// then canonicalizes the folder and every match. A link the expansion
     /// crosses (`src/a -> ~`) shows in a match.
     Glob(String),
-    /// A folder the program walks, or hands the names of to a program that
-    /// opens them.
+    /// A folder the program walks, or hands the names in it to an opener.
+    ///
+    /// The opener is a program that opens the names.
     ///
     /// A walk is a recursive search, a listing, or the repository `git`
     /// reads. The caller canonicalizes the root.
@@ -187,10 +193,12 @@ pub enum How {
 pub(super) struct Landed {
     /// The path as written, or the fixed folder of a pattern.
     pub(super) text: String,
-    /// How many leading bytes of `text` the shell applied the `..` of itself
-    /// (a `cd`), so that part is made absolute by spelling and a `..` after it
-    /// is kept. A read is recorded once per way the shell can have gone, `0`
-    /// being the way where it kept every `..`.
+    /// How many leading bytes of `text` had their `..` applied by the shell
+    /// itself.
+    ///
+    /// That is done by a `cd`. So that part is made absolute by spelling, and a
+    /// `..` after it is kept. A read is recorded once per way the shell can
+    /// have gone. The way `0` is the one where the shell kept every `..`.
     pub(super) folded: usize,
     /// What follows the folder of a pattern.
     pub(super) glob: Option<String>,
@@ -201,9 +209,11 @@ pub(super) struct Landed {
     pub(super) stage: Option<Stage>,
 }
 
-/// Make what was recorded the answer: absolute paths, a walk whose names a
-/// later stage opens made a following one, sorted, each once. A path that is
-/// the root of a walk is not also listed as an exact path.
+/// Make what was recorded the answer.
+///
+/// The answer holds absolute paths, sorted, each once. A walk whose names a
+/// later stage opens is made a following one. A path that is the root of a walk
+/// is not also listed as an exact path.
 pub(super) fn resolve(
     landed: &[Landed],
     followed: &BTreeSet<(usize, usize)>,
@@ -255,9 +265,11 @@ pub(super) fn resolve(
     paths
 }
 
-/// The absolute path a read opens, every `..` kept where it was written
-/// except those the shell itself applied (`read.folded`): a program opens
-/// `link/../x` by following `link` first.
+/// The absolute path a read opens.
+///
+/// Every `..` is kept where it was written, except those the shell itself
+/// applied (`read.folded`). A program opens `link/../x` by following `link`
+/// first.
 fn opened(read: &Landed, resolver: &ShellResolver) -> Option<PathBuf> {
     // A folder a search hands on whole is read as the folder.
     let text = read.text.as_str();

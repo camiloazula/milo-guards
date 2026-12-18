@@ -92,8 +92,9 @@ pub(crate) struct ValuedOption {
     pub(crate) value: Option<Arg>,
 }
 
-/// How the program `spec` describes reads the word `text`, which starts with a
-/// dash, given the word `next` after it.
+/// How the program that `spec` describes reads a word that starts with a dash.
+///
+/// The word is `text`, and `next` is the word after it.
 ///
 /// A bundle of short options ends at the first that takes a value. The rest of
 /// the word is the value (`-iCDIR`), or the next word when there is none. A
@@ -144,8 +145,9 @@ pub(crate) fn in_folder(folder: Option<Arg>, launch: Launch) -> Launch {
 /// Where a command's options may stand among its operands.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OptionPlaces {
-    /// Among them, up to a `--`, as GNU `getopt` and a fish function's
-    /// `argparse` take them.
+    /// Among the operands, up to a `--`.
+    ///
+    /// GNU `getopt` and a fish function's `argparse` take them so.
     Anywhere,
     /// Before the first, as fish's builtin `set` reads them.
     BeforeOperands,

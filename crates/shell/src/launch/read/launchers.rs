@@ -23,18 +23,20 @@ mod windows;
 
 pub(super) use windows::{conhost, gsudo, mshta, nircmd, pcalua, psexec, rundll32, wt};
 
-/// A launcher's options: those that take the next word as their value (or
-/// their value after `=`), and those that take none. A short one may stand
-/// in a bundle (`-ab`), where one that takes a value takes the rest of the
-/// word, or the next word at its end.
+/// A launcher's options, by how many words each takes.
+///
+/// Some take the next word as their value (or their value after `=`), and some
+/// take none. A short one may stand in a bundle (`-ab`). There one that takes a
+/// value takes the rest of the word, or the next word at its end.
 struct LauncherTable {
     values: &'static [&'static str],
     flags: &'static [&'static str],
 }
 
 impl LauncherTable {
-    /// How many words the option `text` takes, itself among them; `None` for
-    /// one the table does not name.
+    /// How many words the option `text` takes, itself among them.
+    ///
+    /// It is `None` for one the table does not name.
     fn read(&self, text: &str) -> Option<usize> {
         if self.values.contains(&text) {
             return Some(2);
@@ -66,9 +68,10 @@ impl LauncherTable {
         Some(1)
     }
 
-    /// What a launcher runs that runs the program after these options, from the
-    /// word at `from`. It is the program, or a command that is not read past an
-    /// option the table does not name.
+    /// What a launcher runs, given the program after these options.
+    ///
+    /// The options start at the word at `from`. It is the program, or a command
+    /// that is not read past an option the table does not name.
     fn after(&self, args: &[Arg], from: usize) -> Launch {
         match after_known(args, from, |text| self.read(text)) {
             Ok(at) => runs(args, Some(at)),
@@ -89,8 +92,10 @@ pub(super) fn tsp(args: &[Arg]) -> Launch {
     queued(args, ACTS, &TABLE)
 }
 
-/// What a queue of commands runs: the command after its options (`table`),
-/// or none when one of them acts on the queue (a letter of `acts`).
+/// What a queue of commands runs.
+///
+/// It runs the command after its options (`table`). It runs none when one of
+/// them acts on the queue (a letter of `acts`).
 fn queued(args: &[Arg], acts: &str, table: &LauncherTable) -> Launch {
     let acting = |text: &str| {
         let mut letters = text.chars().skip(1);
@@ -144,8 +149,9 @@ pub(super) fn dbus_run_session(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// `xvfb-run [OPTIONS] COMMAND…` runs the command on a virtual display; its
-/// options are read as `getopt` reads them, up to the command.
+/// `xvfb-run [OPTIONS] COMMAND…` runs the command on a virtual display.
+///
+/// Its options are read as `getopt` reads them, up to the command.
 pub(super) fn xvfb_run(args: &[Arg]) -> Launch {
     runs(
         args,
@@ -269,8 +275,9 @@ pub(super) fn sg(args: &[Arg]) -> Launch {
     }
 }
 
-/// util-linux's `setpriv [OPTIONS] PROGRAM…`: it runs the program with the
-/// user, groups and privileges its options give.
+/// util-linux's `setpriv [OPTIONS] PROGRAM…`, which runs the program.
+///
+/// It runs it with the user, groups and privileges its options give.
 pub(super) fn setpriv(args: &[Arg]) -> Launch {
     LauncherTable {
         values: &[
@@ -485,8 +492,10 @@ pub(super) fn dumb_init(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// `flatpak-spawn [OPTIONS] PROGRAM…` runs the program in a sandbox, or with
-/// `--host` outside the one it is in, in the folder `--directory` names.
+/// `flatpak-spawn [OPTIONS] PROGRAM…` runs the program in a sandbox.
+///
+/// With `--host` it runs it outside the sandbox it is in. It runs in the folder
+/// `--directory` names.
 pub(super) fn flatpak_spawn(args: &[Arg]) -> Launch {
     const TABLE: LauncherTable = LauncherTable {
         values: &[
@@ -536,9 +545,12 @@ pub(super) fn flatpak_spawn(args: &[Arg]) -> Launch {
     in_folder(folder, program)
 }
 
-/// `distrobox enter [OPTIONS] [NAME] -- COMMAND…` (also `distrobox-enter`,
-/// and `-e`, `--exec`, for the `--`): it runs the command in a container
-/// that shares the home directory. Without one it opens a shell there.
+/// `distrobox enter [OPTIONS] [NAME] -- COMMAND…` runs a command in a
+/// container.
+///
+/// `distrobox-enter` is the same, and `-e` or `--exec` may stand for the `--`.
+/// The container shares the home directory. Without a command it opens a shell
+/// there.
 pub(super) fn distrobox(key: &str, args: &[Arg]) -> Launch {
     let from = usize::from(key == "distrobox");
     if key == "distrobox" && args.first().and_then(Arg::known) != Some("enter") {
@@ -550,8 +562,9 @@ pub(super) fn distrobox(key: &str, args: &[Arg]) -> Launch {
         .map_or(Launch::Itself, |at| runs(args, Some(from + at + 1)))
 }
 
-/// `toolbox [OPTIONS] run [OPTIONS] COMMAND…` runs the command in a
-/// container that shares the home directory.
+/// `toolbox [OPTIONS] run [OPTIONS] COMMAND…` runs the command in a container.
+///
+/// The container shares the home directory.
 pub(super) fn toolbox(args: &[Arg]) -> Launch {
     const GLOBAL: LauncherTable = LauncherTable {
         values: &["--log-level"],
@@ -578,8 +591,9 @@ pub(super) fn toolbox(args: &[Arg]) -> Launch {
     RUN.after(args, at + 1)
 }
 
-/// The terminal emulators, which run the command a few options name in a
-/// window of their own.
+/// The terminal emulators.
+///
+/// Each runs the command a few options name, in a window of its own.
 pub(super) const TERMINALS: [&str; 25] = [
     "xterm",
     "uxterm",

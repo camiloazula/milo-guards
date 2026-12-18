@@ -1,12 +1,15 @@
-//! Which arguments of a PowerShell cmdlet name its items: the values of
-//! the parameters that take a list of paths, and the arguments by position.
+//! Which arguments of a PowerShell cmdlet name its items.
+//!
+//! They are the values of the parameters that take a list of paths, and the
+//! arguments by position.
 
 use crate::arg::Arg;
 use crate::powershell::Params;
 use crate::unit::Unit;
 
-/// Each value of the parameters `names` (see [`Params::values`]), with the
-/// rest of the comma list it starts (`-Path a,b`).
+/// Each value of the parameters `names`, with the rest of its comma list.
+///
+/// See [`Params::values`]. An example list is `-Path a,b`.
 pub(crate) fn named_lists<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]) -> Vec<&'a Arg> {
     params
         .values(names)
@@ -15,16 +18,18 @@ pub(crate) fn named_lists<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str
         .collect()
 }
 
-/// The arguments no parameter takes, each with the rest of its list: the
-/// items of a list a parameter's value starts are that parameter's. Every
-/// positional when the unit does not know its lists.
+/// The arguments no parameter takes, each with the rest of its list.
+///
+/// The items of a list that a parameter's value starts are that parameter's.
+/// Every positional is taken when the unit does not know its lists.
 pub(crate) fn free<'a>(unit: &'a Unit, params: &Params<'a>) -> Vec<&'a Arg> {
     positionals(unit, params).into_iter().flatten().collect()
 }
 
-/// The arguments no parameter takes, by position: each a list, with the rest
-/// of it (see [`free`]), or each alone when the unit does not know its
-/// lists.
+/// The arguments no parameter takes, by position.
+///
+/// Each is a list, with the rest of it (see [`free`]). When the unit does not
+/// know its lists, each is alone.
 pub(crate) fn positionals<'a>(unit: &'a Unit, params: &Params<'a>) -> Vec<Vec<&'a Arg>> {
     params
         .positional

@@ -7,8 +7,9 @@ use crate::unit::{RunsIn, Split, Unit};
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::fish_words, Rule, Shell};
 
-/// An alias's name and value, and the argument of the `alias` the value is
-/// in, with where in it the value starts.
+/// An alias's name and value, and the `alias` argument the value is in.
+///
+/// The last part also says where in that argument the value starts.
 type Definition = (String, String, Option<(usize, usize)>);
 
 /// Read each `NAME=VALUE` of the `alias` at `shell_at` as a body of its own.
@@ -76,20 +77,23 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
 }
 
 /// The words in front of a command after which zsh and bash still expand
-/// an alias in its place: `time` (and `!`, which is no wrapper), and zsh's
-/// `nocorrect`. Behind any other (`sudo x`, `env x`, `command x`,
-/// `builtin x`, `noglob x`) the name is a program's.
+/// aliases.
+///
+/// The words are `time` (and `!`, which is no wrapper), and zsh's `nocorrect`.
+/// Behind any other (`sudo x`, `env x`, `command x`, `builtin x`, `noglob x`)
+/// the name is a program's.
 pub(super) fn expands_alias(wrappers: &[String]) -> bool {
     wrappers
         .iter()
         .all(|wrapper| matches!(wrapper.as_str(), "time" | "nocorrect"))
 }
 
-/// The most commands one use of an alias is read as, through the aliases
-/// its value's last command names in turn.
+/// The most commands one use of an alias is read as.
+///
+/// The count follows the aliases its value's last command names in turn.
 pub(super) const MAX_ALIAS_READINGS: usize = 16;
 
-/// What a use of an alias the line defines runs, when it has words of its own.
+/// What a use of a line-defined alias runs, when the use has its own words.
 ///
 /// It is read as the shell expands it: the last command of the alias's
 /// value, with the use's words after its own. So `alias x='rm -rf'; x /etc`
@@ -99,8 +103,8 @@ pub(super) const MAX_ALIAS_READINGS: usize = 16;
 /// an alias the expansion has already gone through (`alias rm='rm -i'; rm
 /// -rf build` runs `rm -i -rf build`).
 ///
-/// `None` when `unit` is no such use. A use without words runs the value as
-/// it is. That is read where the alias is defined, and placed from where the
+/// It is `None` when `unit` is no such use. A use without words runs the value
+/// as it is. That is read where the alias is defined, and placed from where the
 /// use is made (see `Split::note_alias_body`).
 #[inline(never)]
 pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>> {
@@ -177,8 +181,10 @@ fn alias_of(
     Some((name.to_string(), commands))
 }
 
-/// `last`, the last command of an alias's value, with the words of `used`, a
-/// use of the alias, after its own, run where the use is.
+/// The last command of an alias's value, with a use's words after its own.
+///
+/// `last` is that command, and `used` is a use of the alias. It runs where the
+/// use is.
 #[inline(never)]
 pub(super) fn joined(used: &Unit, last: &Unit) -> Unit {
     let mut unit = used.clone();

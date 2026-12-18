@@ -8,12 +8,15 @@ use crate::unit::{Arg, Unit};
 /// How a program runs the command a variable or an option names.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Through {
-    /// With a POSIX `sh`, on Windows too: git runs every command through
-    /// the `sh` Git for Windows ships, and the POSIX tools ported to
-    /// Windows (rsync, less, man) through theirs.
+    /// With a POSIX `sh`, on Windows too.
+    ///
+    /// git runs every command through the `sh` Git for Windows ships. The POSIX
+    /// tools ported to Windows (rsync, less, man) run them through theirs.
     Posix,
-    /// With the system's shell: `sh` on a POSIX line, `cmd` on a Windows
-    /// one (PowerShell's or cmd's).
+    /// With the system's shell.
+    ///
+    /// That is `sh` on a POSIX line, and `cmd` on a Windows one (PowerShell's
+    /// or cmd's).
     System,
 }
 
@@ -22,16 +25,21 @@ pub(super) enum Through {
 pub(super) enum CommandValueKind {
     /// A command line, handed to a shell (`GIT_SSH_COMMAND`, `PAGER`).
     Line,
-    /// A program, run by its name with no shell (`GIT_SSH`): read as a line
-    /// of that one word.
+    /// A program, run by its name with no shell (`GIT_SSH`).
+    ///
+    /// It is read as a line of that one word.
     Program,
-    /// `less`'s input preprocessor: a command line after the `|`, `||` or
-    /// `-` that say how less reads its output (`LESSOPEN='|lesspipe %s'`).
+    /// `less`'s input preprocessor: a command line after a mark.
+    ///
+    /// The mark is the `|`, `||` or `-` that says how less reads its output
+    /// (`LESSOPEN='|lesspipe %s'`).
     Preprocessor,
 }
 
-/// Programs that read the same variables: their names as the guard keys
-/// them, the variables with what each value is, and how they run it.
+/// Programs that read the same variables, and how they run each value.
+///
+/// It holds their names as the guard keys them, the variables with what each
+/// value is, and how they run it.
 pub(super) type Programs = (
     &'static [&'static str],
     &'static [(&'static str, CommandValueKind)],
@@ -260,31 +268,36 @@ pub(super) const VARIABLES: &[Programs] = &[
     ),
 ];
 
-/// The variables that make every program the line starts load a library
-/// first: the dynamic linker's `LD_PRELOAD` and `LD_AUDIT`, and macOS's
+/// The variables that make every program the line starts load a library first.
+///
+/// They are the dynamic linker's `LD_PRELOAD` and `LD_AUDIT`, and macOS's
 /// `DYLD_INSERT_LIBRARIES`. A search path (`LD_LIBRARY_PATH`) is not one.
 pub(super) const LIBRARIES: [&str; 3] = ["LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"];
 
-/// The library the line tells the program of `unit` to load first, in one of
-/// [`LIBRARIES`]. It is the value as written, or as the line spells it when
-/// only known when it runs. An empty value loads none.
+/// The library the line tells the program of `unit` to load first.
+///
+/// It is set in one of [`LIBRARIES`]. It is the value as written, or as the
+/// line spells it when it is dynamic. An empty value loads none.
 pub(crate) fn loaded_library(unit: &Unit) -> Option<String> {
     unit.argument_variables
         .loaded_library()
         .map(|value| value.text().to_string())
 }
 
-/// Whether the line giving the variable `name` the value `value` makes the
-/// programs it starts load a library first. That is when `name` is one of
-/// [`LIBRARIES`], and the value is not empty, or `Arg::Null`.
+/// Whether setting `name` to `value` makes the line's programs load a library.
+///
+/// They load it first. That is when `name` is one of [`LIBRARIES`], and the
+/// value is not empty, or `Arg::Null`.
 pub(crate) fn loads_library(name: &str, value: &Arg) -> bool {
     LIBRARIES.contains(&name)
         && !matches!(value, Arg::Null)
         && value.known().is_none_or(|text| !text.trim().is_empty())
 }
 
-/// The name of a variable of [`VARIABLES`] that `name` is, written in any
-/// case, as Windows reads the names of variables: the one a program reads.
+/// The variable of [`VARIABLES`] that `name` is, written in any case.
+///
+/// Windows reads the names of variables so. The answer is the one a program
+/// reads.
 pub(crate) fn command_variable(name: &str) -> Option<&'static str> {
     VARIABLES
         .iter()
@@ -294,16 +307,18 @@ pub(crate) fn command_variable(name: &str) -> Option<&'static str> {
         .find(|variable| variable.eq_ignore_ascii_case(name))
 }
 
-/// Whether `name`, as a POSIX shell writes it, is a variable of
-/// [`VARIABLES`], or one of cargo's whose name holds a target.
+/// Whether `name`, as a POSIX shell writes it, is a command variable.
+///
+/// It is one when it is in [`VARIABLES`], or one of cargo's whose name holds a
+/// target.
 pub(crate) fn is_command_variable(name: &str) -> bool {
     command_variable(name) == Some(name) || cargo_target_variable(name).is_some()
 }
 
-/// What the value of `name` is when it is a variable of cargo that names the
-/// program of a target by the target's triple. The variable
-/// `CARGO_TARGET_<TRIPLE>_RUNNER` runs what cargo built, and
-/// `CARGO_TARGET_<TRIPLE>_LINKER` links it.
+/// What the value of a cargo variable naming a target's program is.
+///
+/// The variable names the target by its triple. `CARGO_TARGET_<TRIPLE>_RUNNER`
+/// runs what cargo built, and `CARGO_TARGET_<TRIPLE>_LINKER` links it.
 pub(super) fn cargo_target_variable(name: &str) -> Option<CommandValueKind> {
     let triple = name.strip_prefix("CARGO_TARGET_")?;
     if triple

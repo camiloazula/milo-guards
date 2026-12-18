@@ -39,9 +39,11 @@ pub(crate) fn runs(args: &[Arg], start: Option<usize>) -> Launch {
         .map_or(Launch::Itself, Launch::Runs)
 }
 
-/// The index of the first argument at or after `start` that is not a
-/// `NAME=value` word. The `sudo` program sets those in the environment of the
-/// program after them (`sudo TF_CLI_ARGS=-destroy terraform apply`).
+/// The index of the first argument from `start` that is not a `NAME=value`
+/// word.
+///
+/// The `sudo` program sets those in the environment of the program after them
+/// (`sudo TF_CLI_ARGS=-destroy terraform apply`).
 pub(super) fn after_assignments(args: &[Arg], start: usize) -> usize {
     let mut at = start;
     while args.get(at).is_some_and(|arg| {
@@ -64,14 +66,16 @@ pub(crate) enum WrapperWord {
     Flag,
     /// An option that takes the next argument as its value.
     Value,
-    /// Not an option at all: the wrapper reads it as the program (or an
-    /// operand), whatever it looks like.
+    /// Not an option at all.
+    ///
+    /// The wrapper reads it as the program (or an operand), whatever it looks
+    /// like.
     Operand,
 }
 
-/// [`after_options`] for a wrapper that reads its options by a rule of its
-/// own: `read` is given each word that starts with a dash and the word after
-/// it.
+/// [`after_options`] for a wrapper that reads its options by its own rule.
+///
+/// `read` is given each word that starts with a dash, and the word after it.
 pub(crate) fn after_options_by(
     args: &[Arg],
     read: impl Fn(&str, Option<&Arg>) -> WrapperWord,
@@ -158,11 +162,12 @@ pub(crate) fn each_script(shell: Shell, values: Vec<Arg>) -> Option<Launch> {
         .reduce(|first, second| Launch::Either(Box::new(first), Box::new(second)))
 }
 
-/// The index after the subcommand `word`, when it is the first word after the
-/// options of the program. The options are read as [`after_getopt`] reads them.
-/// It is `None` when that word is another one, or there is none. See
-/// [`listed_subcommand`] for a subcommand among several, with the options a
-/// table lists.
+/// The index after the subcommand `word`, when it follows the options.
+///
+/// It must be the first word after the options of the program. The options are
+/// read as [`after_getopt`] reads them. It is `None` when that word is another
+/// one, or there is none. See [`listed_subcommand`] for a subcommand among
+/// several, with the options a table lists.
 pub(crate) fn getopt_subcommand(
     args: &[Arg],
     word: &str,
@@ -173,10 +178,11 @@ pub(crate) fn getopt_subcommand(
     (args.get(at)?.known()? == word).then_some(at + 1)
 }
 
-/// `text` as one word of a POSIX shell line: as it is when the shell would
-/// read it so, in single quotes otherwise. A quoted `~` names the home
-/// directory to the guard as much as a bare one, as every other path it
-/// reads, so quoting never hides one.
+/// `text` as one word of a POSIX shell line.
+///
+/// It is as it is when the shell would read it so, and in single quotes
+/// otherwise. A quoted `~` names the home directory to the guard as much as a
+/// bare one, as every other path it reads. So quoting never hides one.
 pub(crate) fn shell_word(text: &str) -> String {
     let plain = !text.is_empty()
         && text
@@ -189,8 +195,9 @@ pub(crate) fn shell_word(text: &str) -> String {
     }
 }
 
-/// Arguments made into a POSIX shell line that runs them as they are, each
-/// one word ([`shell_word`]). Unknown when any of them is.
+/// Arguments made into a POSIX shell line that runs them as they are.
+///
+/// Each is one word ([`shell_word`]). The line is unknown when any of them is.
 pub(crate) fn shell_words(args: &[Arg]) -> Arg {
     let line = args
         .iter()
@@ -207,9 +214,10 @@ pub(crate) fn shell_words(args: &[Arg]) -> Arg {
     }
 }
 
-/// Arguments joined back into a line, as `eval`, `cmd /c` and
-/// `powershell -Command` join them: with spaces, then read again. Unknown
-/// when any part is.
+/// Arguments joined back into a line, then read again.
+///
+/// This is how `eval`, `cmd /c` and `powershell -Command` join them: with
+/// spaces. The line is unknown when any part is.
 pub(crate) fn join(args: &[Arg]) -> Arg {
     let line = args.iter().map(Arg::text).collect::<Vec<_>>().join(" ");
     if args.iter().all(|arg| arg.known().is_some()) {
@@ -219,9 +227,10 @@ pub(crate) fn join(args: &[Arg]) -> Arg {
     }
 }
 
-/// Whether `key` runs its command through the user's own shell: `su -c`,
-/// `script -c` and GNU `parallel`. That shell may be fish, whatever shell's
-/// code names it (`bash -c 'script -c "set -U x 1"'`).
+/// Whether `key` runs its command through the user's own shell.
+///
+/// These are `su -c`, `script -c` and GNU `parallel`. That shell may be fish,
+/// whatever shell's code names it (`bash -c 'script -c "set -U x 1"'`).
 pub(in crate::launch) fn runs_users_shell(key: &str) -> bool {
     matches!(key, "su" | "script" | "parallel")
 }

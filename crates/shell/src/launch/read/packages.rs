@@ -14,9 +14,11 @@ use crate::located::Source;
 use crate::unit::{Arg, Unit, MAX_LEN};
 use crate::Shell;
 
-/// The runners of a project's or a tool's environment that run the command
-/// after `run` (`poetry run pytest`). Each comes with its options that take the
-/// next word, before `run` and after it.
+/// The environment runners that run the command after `run`.
+///
+/// They are the runners of a project's or a tool's environment (`poetry run
+/// pytest`). Each comes with its options that take the next word, before `run`
+/// and after it.
 pub(super) fn run_values(key: &str) -> Option<&'static [&'static str]> {
     Some(match key {
         // poetry's global options that name a folder.
@@ -93,8 +95,10 @@ pub(super) fn run_values(key: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-/// The options of `pixi exec` that take the next word: the packages it
-/// installs (`-s python`), their channels and platform, besides pixi's own.
+/// The options of `pixi exec` that take the next word.
+///
+/// They name the packages it installs (`-s python`), their channels and
+/// platform. pixi's own options are besides these.
 pub(super) const PIXI_EXEC_VALUES: &[&str] = &[
     "-s",
     "--spec",
@@ -151,9 +155,10 @@ pub(super) fn mise_command(args: &[Arg]) -> Option<Arg> {
     None
 }
 
-/// Where the command of `hatch run` starts, from `at`: past the matrix
-/// variables that pick its environments (`+py=3.12`, and `-py=3.10`, which
-/// leaves one out). `None` when only those follow.
+/// Where the command of `hatch run` starts, from `at`.
+///
+/// It starts past the matrix variables that pick its environments (`+py=3.12`,
+/// and `-py=3.10`, which leaves one out). It is `None` when only those follow.
 pub(super) fn past_selectors(args: &[Arg], at: usize) -> Option<usize> {
     let skip = args
         .get(at..)?
@@ -167,8 +172,10 @@ pub(super) fn past_selectors(args: &[Arg], at: usize) -> Option<usize> {
     (at + skip < args.len()).then_some(at + skip)
 }
 
-/// The command `hatch run` is given, at `program`: the environment it runs
-/// in may stand in front of it (`hatch run test:cov` runs `cov` in `test`).
+/// The command `hatch run` is given, at `program`.
+///
+/// The environment it runs in may stand in front of it: `hatch run test:cov`
+/// runs `cov` in `test`.
 pub(super) fn hatch_command(program: &Arg) -> Arg {
     match program {
         Arg::Known(text) if !text.contains(['/', '\\']) => text.split_once(':').map_or_else(
@@ -183,8 +190,9 @@ pub(super) fn hatch_command(program: &Arg) -> Arg {
 /// …`), with their own runners.
 const COREPACK_MANAGERS: [&str; 5] = ["npm", "npx", "pnpm", "pnpx", "yarn"];
 
-/// Whether `corepack` runs the package manager its first word names: a
-/// command of corepack's own (`enable`, `use`) is its own business.
+/// Whether `corepack` runs the package manager its first word names.
+///
+/// A command of corepack's own (`enable`, `use`) is its own business.
 pub(super) fn corepack_runs(args: &[Arg]) -> bool {
     args.first().and_then(Arg::known).is_some_and(|word| {
         let name = word.split_once('@').map_or(word, |(name, _)| name);
@@ -309,8 +317,10 @@ pub(super) fn yarn_workspace(args: &[Arg], values: &[&str]) -> Option<Vec<Arg>> 
     })
 }
 
-/// The programs a package installs under a name of their own: the package
-/// a runner is given (`npx aws-cdk destroy`) is the program it runs.
+/// The programs a package installs under a name of their own.
+///
+/// The package a runner is given (`npx aws-cdk destroy`) is the program it
+/// runs.
 const PACKAGE_PROGRAMS: [(&str, &str); 7] = [
     ("aws-cdk", "cdk"),
     ("cdktf-cli", "cdktf"),
@@ -431,11 +441,12 @@ fn concurrently(args: &[Arg], shell: Shell) -> Vec<Arg> {
         .collect()
 }
 
-/// `line` with its placeholders filled in from `passed`: `{N}` is the N-th
-/// word, `{@}` each word, `{*}` all of them as one, each quoted for
-/// `shell`. A placeholder for a word that is not there is empty. A word
-/// only known when the line runs makes the line only known then. Filling
-/// in stops past the longest line read, which the line then is.
+/// `line` with its placeholders filled in from `passed`.
+///
+/// `{N}` is the N-th word, `{@}` each word, and `{*}` all of them as one, each
+/// quoted for `shell`. A placeholder for a word that is not there is empty. A
+/// dynamic word makes the line dynamic. Filling in stops past the longest line
+/// read, which the line then is.
 fn fill_in(line: &Arg, passed: &[Arg], shell: Shell) -> Arg {
     let Arg::Known(text) = line else {
         return line.clone();
@@ -534,10 +545,12 @@ const CONCURRENTLY_VALUES: &[&str] = &[
     "--teardown",
 ];
 
-/// The words of `args` that are no option and no option's value, wherever
-/// they stand, and the values of the options in `lines`, which are lines
-/// too. An option that `values` does not list may take the word after it or
-/// not, so that word is read as a line.
+/// The words of `args` that are lines to run.
+///
+/// They are the words that are no option and no option's value, wherever they
+/// stand. The values of the options in `lines` are lines too. An option that
+/// `values` does not list may take the word after it or not. So that word is
+/// read as a line.
 fn strings(args: &[Arg], values: &[&str], lines: &[&str]) -> Vec<Arg> {
     let mut found = Vec::new();
     let mut at = 0;
@@ -571,9 +584,10 @@ fn strings(args: &[Arg], values: &[&str], lines: &[&str]) -> Vec<Arg> {
     found
 }
 
-/// The shortcuts `concurrently` reads in front of a command: `npm:NAME`
-/// runs `npm run NAME` (also `yarn:`, `pnpm:` and `bun:`), `node:NAME` runs
-/// `node --run NAME` and `deno:NAME` runs `deno task NAME`.
+/// The shortcuts `concurrently` reads in front of a command.
+///
+/// `npm:NAME` runs `npm run NAME`, and so do `yarn:`, `pnpm:` and `bun:`.
+/// `node:NAME` runs `node --run NAME`, and `deno:NAME` runs `deno task NAME`.
 const SHORTCUTS: [(&str, &str); 6] = [
     ("npm:", "npm run "),
     ("yarn:", "yarn run "),
@@ -583,8 +597,9 @@ const SHORTCUTS: [(&str, &str); 6] = [
     ("deno:", "deno task "),
 ];
 
-/// The line `concurrently` runs for `line`, with its shortcut spelt out
-/// (`npm:dev:*` is `npm run dev:*`, whose pattern names scripts).
+/// The line `concurrently` runs for `line`, with its shortcut spelt out.
+///
+/// So `npm:dev:*` is `npm run dev:*`, whose pattern names scripts.
 fn shortcut(line: Arg) -> Arg {
     let Arg::Known(text) = &line else {
         return line;

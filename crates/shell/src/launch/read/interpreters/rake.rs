@@ -11,8 +11,8 @@ use crate::unit::{Arg, InputReader};
 ///
 /// These start one:
 /// - `rails` and `rake` themselves;
-/// - `spring rails …` and `spring rake …`, where a word of `spring` only
-///   known when it runs may be either (`Err`);
+/// - `spring rails …` and `spring rake …`, where a dynamic word of `spring` may
+///   be either (`Err`);
 /// - a Ruby that runs their file (`ruby bin/rails …`).
 pub(crate) fn rails_or_rake<'a>(
     key: &str,
@@ -44,14 +44,18 @@ pub(crate) fn rails_or_rake<'a>(
     }
 }
 
-/// Whether the program `key` runs the template task of rails or rake
-/// (`app:template`, `rails:template`), whose template is `LOCATION`.
+/// Whether the program `key` runs the template task of rails or rake.
+///
+/// The tasks are `app:template` and `rails:template`, whose template is
+/// `LOCATION`.
 pub(crate) fn runs_template(key: &str, args: &[Arg]) -> bool {
     matches!(rails_or_rake(key, args), Some(Ok((_, rest))) if names_template(rest))
 }
 
-/// Whether the program `key` runs `rake` with `args`: `rake`, `spring rake`,
-/// `ruby bin/rake`, and `rails` for a command it hands to rake.
+/// Whether the program `key` runs `rake` with `args`.
+///
+/// That is `rake`, `spring rake`, `ruby bin/rake`, and `rails` for a command it
+/// hands to rake.
 pub(crate) fn runs_rake(key: &str, args: &[Arg]) -> bool {
     match rails_or_rake(key, args) {
         Some(Ok((false, _))) => true,
@@ -78,8 +82,10 @@ pub(crate) fn loads_rake_project(key: &str, args: &[Arg]) -> bool {
     }
 }
 
-/// rake's long options, by what they take: the code they run, a value that
-/// is not code, a value only given joined (`--jobs=4`), or nothing.
+/// rake's long options that run code.
+///
+/// rake's long options are listed by what they take: the code they run, a value
+/// that is not code, a value only given joined (`--jobs=4`), or nothing.
 pub(super) const RAKE_CODE: [&str; 3] = ["execute", "execute-print", "execute-continue"];
 
 pub(super) const RAKE_VALUE: [&str; 5] = [
@@ -150,8 +156,8 @@ pub(super) fn rake_long(name: &str) -> Option<&'static str> {
 /// - The code `-e` and its kin run.
 /// - The files, folders and libraries its options name (`-f`, `-C`, `-R`,
 ///   `-I`).
-/// - Whether the line has an option the guard cannot place, a word only
-///   known when it runs, or a library to load (`-r`).
+/// - Whether the line has an option the guard cannot place, a dynamic word, or
+///   a library to load (`-r`).
 #[derive(Default)]
 pub(crate) struct RakeOptions {
     pub(crate) pieces: Vec<Arg>,
@@ -159,8 +165,10 @@ pub(crate) struct RakeOptions {
     /// The values of `-R` and `--rakelibdir`, lists of folders.
     pub(crate) lists: Vec<Arg>,
     pub(crate) unplaced: bool,
-    /// Whether `-g` (`--system`) makes rake load the rakefiles of the
-    /// system's folder (`~/.rake`), not the last of `-G` (`--no-system`).
+    /// Whether `-g` (`--system`) makes rake load the system's rakefiles.
+    ///
+    /// Those are in `~/.rake`. A later `-G` (`--no-system`) turns it off: the
+    /// last of the two counts.
     pub(crate) system: bool,
     /// The `NAME=VALUE` words, which rake sets in its environment, in order.
     pub(crate) variables: Vec<(String, Arg)>,
@@ -221,8 +229,9 @@ struct RakeReading<'a> {
 }
 
 impl RakeReading<'_> {
-    /// The value an option that may have one takes: the next word, when it
-    /// does not start with a dash.
+    /// The value an option that may have one takes.
+    ///
+    /// It is the next word, when that does not start with a dash.
     fn placed(&mut self) -> Option<Arg> {
         match self.words.peek() {
             Some(next) if next.known().is_some_and(|word| !word.starts_with('-')) => {
@@ -233,8 +242,9 @@ impl RakeReading<'_> {
         }
     }
 
-    /// After a `--` there are no more options, but rake still sets each
-    /// `NAME=VALUE` that follows in its environment.
+    /// Note each `NAME=VALUE` after a `--` that rake sets in its environment.
+    ///
+    /// After a `--` there are no more options, but rake still sets these.
     fn set_variables_after_dashes(&mut self) {
         for arg in self.words.by_ref() {
             match arg.known() {
@@ -345,10 +355,9 @@ impl RakeReading<'_> {
 /// loads its own libraries first, and `-E` goes on to the Rakefile.
 ///
 /// Any other rake line runs the workspace's Rakefile, its own business. The
-/// files, folders and libraries its options name are judged by where they
-/// are (see [`rake_options`]). An option the guard cannot place, a word only
-/// known when it runs, and a library to load (`-r`) are code it does not
-/// read.
+/// files, folders and libraries its options name are judged by where they are
+/// (see [`rake_options`]). An option the guard cannot place, a dynamic word,
+/// and a library to load (`-r`) are code it does not read.
 pub(crate) fn rake(args: &[Arg]) -> Launch {
     let read = rake_options(args);
     if read.unplaced {
@@ -369,15 +378,17 @@ pub(crate) fn rake(args: &[Arg]) -> Launch {
     )
 }
 
-/// The value of a `LOCATION=…` argument, the name in any case (Windows reads
-/// the names of its variables so).
+/// The value of a `LOCATION=…` argument, the name in any case.
+///
+/// Windows reads the names of its variables so.
 pub(super) fn location_argument(text: &str) -> Option<&str> {
     let (name, value) = text.split_once('=')?;
     name.eq_ignore_ascii_case("LOCATION").then_some(value)
 }
 
-/// Whether a word of `args` is the rake task of a template, with the
-/// arguments a task may be given (`app:template[x]`).
+/// Whether a word of `args` is the rake task of a template.
+///
+/// The task may have the arguments a task may be given (`app:template[x]`).
 pub(super) fn names_template(args: &[Arg]) -> bool {
     args.iter().any(|arg| {
         arg.known().is_some_and(|text| {
@@ -390,8 +401,10 @@ pub(super) fn names_template(args: &[Arg]) -> bool {
     })
 }
 
-/// `rake rails:template LOCATION=URL` and `rails app:template LOCATION=URL`
-/// run the template at `LOCATION`: a download when it is a URL, code the
+/// What a template task of rake or rails runs from `LOCATION`.
+///
+/// `rake rails:template LOCATION=URL` and `rails app:template LOCATION=URL` run
+/// the template at `LOCATION`. It is a download when it is a URL, and code the
 /// guard does not read otherwise.
 pub(super) fn template(args: &[Arg]) -> Option<Launch> {
     if !names_template(args) {
@@ -403,10 +416,11 @@ pub(super) fn template(args: &[Arg]) -> Option<Launch> {
     })
 }
 
+/// What a template task runs when `LOCATION` comes from the environment.
+///
 /// `rake app:template` and `rails app:template` read `LOCATION` from the
 /// environment too, when no argument gives it. That is the launch of the
-/// template it names. One only known when it runs is code the guard does not
-/// read.
+/// template it names. A dynamic one is code the guard does not read.
 pub(crate) fn template_from(args: &[Arg], location: Option<&Arg>) -> Option<Launch> {
     let location = location?;
     let given = args.iter().any(|arg| {
@@ -431,8 +445,9 @@ pub(super) fn template_at(location: &str) -> Launch {
     }
 }
 
-/// Rails' own commands, which it runs itself; anything else it hands to
-/// rake, with its options.
+/// Rails' own commands, which it runs itself.
+///
+/// It hands anything else to rake, with its options.
 pub(super) const RAILS_COMMANDS: [&str; 24] = [
     "server",
     "s",
@@ -460,8 +475,10 @@ pub(super) const RAILS_COMMANDS: [&str; 24] = [
     "-h",
 ];
 
-/// The arguments rake reads in a line of `key`: its own, and those `rails`
-/// hands it for a command that is not Rails' own.
+/// The arguments rake reads in a line of `key`.
+///
+/// They are its own, and those `rails` hands it for a command that is not
+/// Rails' own.
 pub(crate) fn rake_arguments<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     match rails_or_rake(key, args) {
         Some(Ok((false, rest))) => Some(rest),
@@ -477,8 +494,10 @@ pub(super) fn rails_own(args: &[Arg]) -> bool {
     })
 }
 
-/// The commands of rails of its own that stand in a namespace (`rails
-/// credentials:edit`), where a namespace of rake's (`db:migrate`) is rake's.
+/// The commands of rails of its own that stand in a namespace.
+///
+/// An example is `rails credentials:edit`. A namespace of rake's (`db:migrate`)
+/// is rake's.
 pub(super) const RAILS_NAMESPACED: [&str; 8] = [
     "credentials:edit",
     "secrets:edit",
@@ -490,6 +509,8 @@ pub(super) const RAILS_NAMESPACED: [&str; 8] = [
     "db:system:change",
 ];
 
+/// What `rails` runs.
+///
 /// `rails runner CODE` (`r`) and `rails console` (`c`) run Ruby, with the
 /// application loaded first: code the guard does not read. The command `rails
 /// new` runs the template its `-m` names, a download when it is a URL. Rails
@@ -511,8 +532,10 @@ pub(crate) fn rails(args: &[Arg]) -> Launch {
     }
 }
 
-/// The file `rails new` (and `rails plugin new`) reads its options from, by
-/// `--rc FILE` or `--rc=FILE`: options that may name a template to run.
+/// The file `rails new` (and `rails plugin new`) reads its options from.
+///
+/// It is named by `--rc FILE` or `--rc=FILE`. Its options may name a template
+/// to run.
 pub(crate) fn rails_rc(key: &str, args: &[Arg]) -> Option<Arg> {
     let Some(Ok((true, rest))) = rails_or_rake(key, args) else {
         return None;

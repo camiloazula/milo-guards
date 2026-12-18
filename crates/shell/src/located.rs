@@ -62,8 +62,10 @@ enum From {
     Join(Vec<(String, Option<usize>)>),
 }
 
-/// [`From`], for the texts begun at `level` (the count of texts being read
-/// when it was set): a script the script reads is not from its words.
+/// The texts a unit comes from, counted from `level` on.
+///
+/// The level is the count of texts being read when it was set. A script that
+/// the script reads does not come from its words.
 #[derive(Debug)]
 struct Launcher {
     level: usize,
@@ -84,12 +86,17 @@ pub(crate) struct Placing {
     /// In step with [`Split::unread_findings`].
     pub(crate) unread: Vec<Rc<Here>>,
     launcher: Option<Launcher>,
-    /// Each run of units that holds a redirect, and the part of the line
-    /// the redirect is read in (see `Ranges::hold_redirect`).
+    /// Each run of units that holds a redirect, with where the redirect is
+    /// read.
+    ///
+    /// The second range is the part of the line the redirect is read in (see
+    /// `Ranges::hold_redirect`).
     holds: Vec<(Range<usize>, Range<usize>)>,
-    /// The work done to place the line, in steps: spots kept, pieces of
-    /// maps made, arguments read for where a script comes from. What
-    /// `tests/robust.rs` holds to a bound.
+    /// The work done to place the line, counted in steps.
+    ///
+    /// A step is a spot kept, a piece of a map made, or an argument read for
+    /// where a script comes from. The test `tests/robust.rs` holds this count
+    /// to a bound.
     pub(crate) work: usize,
 }
 
@@ -229,8 +236,10 @@ fn is_joined(words: &[(String, Option<usize>)], text: &str) -> bool {
 }
 
 impl Map {
-    /// A text that is `words` joined by a space, each placed as a whole at
-    /// its word of `spots`, and each space at what is between the two.
+    /// A text made of `words` joined by a space.
+    ///
+    /// Each word is placed as a whole at its word of `spots`. Each space is
+    /// placed at what is between the two words.
     fn joined(words: &[(String, Option<usize>)], spots: &[&Spot]) -> Self {
         let mut pieces = Vec::new();
         let mut from = 0;

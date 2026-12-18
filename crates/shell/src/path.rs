@@ -1,5 +1,4 @@
-//! Where a path argument resolves, by its spelling alone, for a line run by
-//! a given shell.
+//! Where a path argument resolves, by its spelling alone, for a given shell.
 //!
 //! The path model itself is [`milo_guards_core::Resolver`], which takes a
 //! path spelled out as text. What is left here is what only a shell's syntax
@@ -48,8 +47,10 @@ pub(crate) use self::shares::{
 use self::shares::{starts_with_admin_share, starts_with_device_prefix, starts_with_drive, Linked};
 pub(crate) use self::within::{listed, within, ListingShape};
 
-/// Where and how a unit's paths are read: the folder an earlier `cd` moved
-/// to, and whether its wildcards match hidden names.
+/// Where and how a unit's paths are read.
+///
+/// It holds the folder an earlier `cd` moved to, and whether the unit's
+/// wildcards match hidden names.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Scope<'a> {
     pub(crate) dir: Option<&'a Arg>,
@@ -75,15 +76,20 @@ enum Start<'a> {
     Plain,
     /// The part below `~`.
     Home(&'a str),
-    /// A PowerShell drive that is not a disk (`HKLM:`), lower case, and the
-    /// path on it.
+    /// A PowerShell drive that is not a disk, and the path on it.
+    ///
+    /// An example is `HKLM:`. The drive's name is lower case.
     Provider(String, &'a str),
-    /// PowerShell's `Temp:` drive, the user's temporary folder (a drive of
-    /// the file system since PowerShell 7.4), and the path on it.
+    /// PowerShell's `Temp:` drive, the user's temporary folder, and the path on
+    /// it.
+    ///
+    /// The drive is a drive of the file system since PowerShell 7.4.
     Temp(&'a str),
-    /// A path on a disk's drive with no separator after the colon (`C:x`,
-    /// `C:*`): from that drive's own working directory. The drive letter,
-    /// and the path after it.
+    /// A path on a disk's drive with no separator after the colon.
+    ///
+    /// Examples are `C:x` and `C:*`. The path starts from that drive's own
+    /// working directory. The variant holds the drive letter, and the path
+    /// after it.
     DriveRelative(char, &'a str),
     /// Another user's home (`~user`): the spelling does not say which folder
     /// it is (see [`user_homes`]).
@@ -107,11 +113,10 @@ enum Dots {
 /// `: / \ . ~` and a wildcard. So `x.txt:stream` is a file's stream, not a
 /// drive.
 ///
-/// It is read before anything else, since a wildcard after it (`HKCU:*`)
-/// does not change what it names. A name that starts with `$` is no drive
-/// the line has not made (see [`named`]). A variable, `$env:X`, is only
-/// known when it runs. What is left in single quotes is the text of a file
-/// name, not a variable.
+/// It is read before anything else, since a wildcard after it (`HKCU:*`) does
+/// not change what it names. A name that starts with `$` is no drive the line
+/// has not made (see [`named`]). A variable, `$env:X`, is dynamic. What is left
+/// in single quotes is the text of a file name, not a variable.
 fn qualifier(text: &str, shell: Shell) -> Option<(&str, &str)> {
     named(text, shell).filter(|(name, _)| !name.starts_with('$'))
 }
@@ -178,8 +183,9 @@ fn start(text: &str, shell: Shell) -> Start<'_> {
     Start::Plain
 }
 
-/// A name after a `~` that is no user's: a directory stack entry of bash's
-/// (`~-`, the previous folder, `~+2`, `~-2`).
+/// Whether a name after a `~` is a bash directory stack entry, not a user.
+///
+/// Examples are `~-`, the previous folder, `~+2` and `~-2`.
 fn stack_name(name: &str) -> bool {
     name == "-"
         || name
@@ -189,9 +195,8 @@ fn stack_name(name: &str) -> bool {
 
 /// A word that starts with a directory stack entry, with a `~` for the entry.
 ///
-/// The entry is a `~` and a sign or a number. It is a folder only known
-/// when it runs, and the home directory is one it may be. `None` for any
-/// other word.
+/// The entry is a `~` and a sign or a number. It is a dynamic folder, and the
+/// home directory is one it may be. It is `None` for any other word.
 pub(crate) fn stack_home(text: &str) -> Option<String> {
     let user = text.strip_prefix('~')?;
     let (name, _) = user.split_once('/').unwrap_or((user, ""));
@@ -201,19 +206,21 @@ pub(crate) fn stack_home(text: &str) -> Option<String> {
 
 /// The most names taken from the end of a path below an unknown folder.
 ///
-/// The folder is only known when it runs. Each tail is tried as a path in
+/// The folder is dynamic. Each tail is tried as a path in
 /// the home directory. A path of a key or a credential is never deeper than
 /// that below the home directory.
 const MOST_TAIL: usize = 8;
 
-/// A path on PowerShell's `Temp:` drive as the part of it below the home
-/// directory: the drive is the user's temporary folder, as `$env:TEMP` is.
+/// A path on PowerShell's `Temp:` drive, as the part of it below home.
+///
+/// The drive is the user's temporary folder, as `$env:TEMP` is.
 fn in_temp(rest: &str) -> String {
     format!("\\AppData\\Local\\Temp\\{rest}")
 }
 
-/// What a PowerShell provider holds when it is the session's own, and the
-/// words for it.
+/// What a PowerShell provider holds when it is the session's own.
+///
+/// The answer also gives the words for it.
 ///
 /// The provider is named by its own name (`Environment`,
 /// `Microsoft.PowerShell.Core\Variable`) or a drive of it (`env`,
@@ -227,11 +234,13 @@ fn session(name: &str) -> Option<Place> {
     }
 }
 
-/// A drive the line makes with `New-PSDrive`: its name, lower case, when it
-/// is written out, and whether its provider is the registry.
+/// A drive the line makes with `New-PSDrive`.
+///
+/// It holds the drive's name, lower case, when it is written out. It also holds
+/// whether its provider is the registry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MadeDrive {
-    /// The drive's name; `None` when it is only known when it runs.
+    /// The drive's name; `None` when it is dynamic.
     pub(crate) name: Option<String>,
     /// Whether the provider is the registry, written out.
     pub(crate) registry: bool,
@@ -243,7 +252,9 @@ pub(crate) struct MadeDrive {
 pub(crate) struct ShellResolver {
     core: milo_guards_core::Resolver,
     /// Whether a plain relative path (see [`plain_relative`]) is the agent's
-    /// own, since the working directory is in a workspace that holds no key.
+    /// own.
+    ///
+    /// It is when the working directory is in a workspace that holds no key.
     clear: Clear,
     /// Whether the caller names any secret (`Paths::secrets`) or protects any
     /// path.
@@ -252,21 +263,27 @@ pub(crate) struct ShellResolver {
     /// core's own under a protected path (see
     /// [`ShellResolver::named_secret`]).
     named: bool,
-    /// Whether the caller names a link (`Paths::links`), and one with a
-    /// wildcard or a brace in its name.
+    /// Whether the caller names a link (`Paths::links`).
+    ///
+    /// It also says whether the caller names one with a wildcard or a brace in
+    /// its name.
     linked: Linked,
-    /// The drive the working directory is on, upper case; `None` when it is
-    /// on no drive.
+    /// The drive the working directory is on, upper case.
+    ///
+    /// It is `None` when the working directory is on no drive.
     cwd_drive: Option<char>,
-    /// Whether the caller names the root of Git Bash or Cygwin as a mount of
-    /// the drives (see [`mounts_windows`]).
+    /// Whether the caller names the root of Git Bash or Cygwin as a drive
+    /// mount.
+    ///
+    /// See [`mounts_windows`].
     mounted: bool,
     /// The directories, kept for `effect` only (see [`ShellResolver::keep`]).
     paths: Option<Paths>,
-    /// The drives the line makes with `New-PSDrive`, by name (lower case),
-    /// each with whether every drive of that name is a registry one.
+    /// The drives the line makes with `New-PSDrive`, by lower-case name.
+    ///
+    /// Each holds whether every drive of that name is a registry one.
     made: HashMap<String, bool>,
-    /// Whether the line makes a drive whose name is only known when it runs.
+    /// Whether the line makes a drive whose name is dynamic.
     made_unknown: bool,
     /// The places already found for the line (see [`ShellResolver::place_spelled`]).
     placed: std::cell::RefCell<HashMap<PlacedKey, Place>>,
@@ -278,9 +295,10 @@ pub(crate) struct ShellResolver {
 enum Clear {
     /// No: the working directory is in a workspace that holds no key.
     Yes,
-    /// Only one the caller named: the workspace holds no key of core's own,
-    /// so such a path is only looked up among the named ones (see
-    /// [`ShellResolver::secret`]).
+    /// Only a path the caller named counts.
+    ///
+    /// The workspace holds no key of core's own. So such a path is only looked
+    /// up among the named ones (see [`ShellResolver::secret`]).
     ButNamed,
     /// It may be any.
     No,
@@ -299,13 +317,16 @@ enum LocateMode<'a> {
     Into,
     Holding,
     Picked(&'a dyn Fn(&str) -> bool),
-    /// As `Holding`, of the name itself: a path that ends at a link the
-    /// caller named is the link, not what it points to (`rm`, `mv`).
+    /// As `Holding`, but of the name itself.
+    ///
+    /// A path that ends at a link the caller named is the link, not what it
+    /// points to (`rm`, `mv`).
     Name,
 }
 
-/// A spelling asked for at a place, with how it was asked: the key of what
-/// [`ShellResolver::place_spelled`] keeps.
+/// A spelling asked for at a place, with how it was asked.
+///
+/// It is the key of what [`ShellResolver::place_spelled`] keeps.
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct PlacedKey {
     text: String,
@@ -314,8 +335,10 @@ struct PlacedKey {
     holding: Hold,
 }
 
-/// How a place is asked for (see [`LocateMode`]): the item and what it holds,
-/// what is written into it, or the name itself.
+/// How a place is asked for (see [`LocateMode`]).
+///
+/// It is asked for as the item and what it holds, as what is written into it,
+/// or as the name itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Hold {
     Whole,
@@ -323,9 +346,10 @@ enum Hold {
     Name,
 }
 
-/// The most places [`ShellResolver::place_spelled`] keeps for a line, and the
-/// longest spelling it keeps one for: past either a path is placed again
-/// each time, as before.
+/// The most places [`ShellResolver::place_spelled`] keeps for a line.
+///
+/// It is also the longest spelling it keeps one for. Past either, a path is
+/// placed again each time, as before.
 const MOST_PLACED: usize = 4_096;
 const LONGEST_PLACED: usize = 1_024;
 
@@ -348,14 +372,16 @@ pub(crate) enum Links {
 }
 
 impl ShellResolver {
-    /// Whether the machine the paths describe is a Windows one, where a
-    /// list of folders is split at `;` whatever the shell of the line.
+    /// Whether the paths describe a Windows machine.
+    ///
+    /// There a list of folders is split at `;`, whatever the shell of the line.
     pub(crate) fn windows_machine(&self) -> bool {
         self.core.flavour() == Flavour::Windows
     }
 
-    /// What follows `~name` in `text`, when `name` is the user whose home
-    /// directory the caller gave.
+    /// What follows `~name` in `text`, when `name` is the caller's own user.
+    ///
+    /// The caller gave that user's home directory.
     ///
     /// So `~me/work` is `~/work`, and the answer is `/work`. It is `None` for
     /// any other word, another user's home directory included.
@@ -372,10 +398,11 @@ impl ShellResolver {
     ///
     /// Examples are `~user` and `~user/x`; the caller's own, `~me`, is the
     /// home directory. The classifier reads it as each place it may be (see
+    /// home directory. The classifier reads it as each place it may be (see
     /// [`user_homes`]). But a place the line reads is not one that can be
-    /// spelled out as a path. So what only reads it is still only known when
-    /// it runs. What writes it may write a disk (`dd of=~user/x`), since a
-    /// system may keep a user's home in `/dev`.
+    /// spelled out as a path. So what only reads it is still dynamic. What
+    /// writes it may write a disk (`dd of=~user/x`), since a system may keep a
+    /// user's home in `/dev`.
     pub(crate) fn other_home(&self, text: &str, shell: Shell) -> bool {
         shell == Shell::Posix
             && matches!(start(text, shell), Start::Unknown)
@@ -411,14 +438,18 @@ impl ShellResolver {
         }
     }
 
-    /// Whether the caller names the root of Git Bash or Cygwin as a mount of
-    /// the drives: such a root only exists on Windows.
+    /// Whether the caller names the root of Git Bash or Cygwin as a drive
+    /// mount.
+    ///
+    /// Such a root only exists on Windows.
     pub(crate) fn mounted(&self) -> bool {
         self.mounted
     }
 
-    /// Read every path on a drive the line makes with `New-PSDrive` as
-    /// that drive's provider (see [`ShellResolver::made_drive`]).
+    /// Read every path on a drive made with `New-PSDrive` as that drive's
+    /// provider.
+    ///
+    /// See [`ShellResolver::made_drive`].
     pub(crate) fn made(&mut self, made: &[MadeDrive]) {
         self.placed.get_mut().clear();
         for drive in made {
@@ -434,11 +465,10 @@ impl ShellResolver {
 
     /// Where a PowerShell path on a drive the line makes lands.
     ///
-    /// It lands in the registry for a registry drive. For any other drive it
-    /// is only known when it runs: a file system drive's root is not followed.
-    /// Once the line makes a drive whose name is only known when it runs,
-    /// every path on a drive is only known then, a disk's included. It is
-    /// `None` for a path on no such drive.
+    /// It lands in the registry for a registry drive. For any other drive it is
+    /// dynamic, since a file system drive's root is not followed. Once the line
+    /// makes a drive whose name is dynamic, every path on a drive is dynamic, a
+    /// disk's included. It is `None` for a path on no such drive.
     fn made_drive(&self, text: &str, shell: Shell) -> Option<Place> {
         if shell != Shell::PowerShell || (self.made.is_empty() && !self.made_unknown) {
             return None;
@@ -456,9 +486,11 @@ impl ShellResolver {
         })
     }
 
-    /// Keep the directories, for what only `effect` asks: whether a path is
-    /// inside a workspace folder whatever else it is, and the workspace
-    /// folders themselves. `judge` does not keep them.
+    /// Keep the directories that only `effect` asks for.
+    ///
+    /// It asks whether a path is inside a workspace folder whatever else it is.
+    /// It also asks for the workspace folders themselves. `judge` does not keep
+    /// them.
     pub(crate) fn keep(&mut self, paths: &Paths) {
         self.paths = Some(paths.clone());
     }
@@ -608,9 +640,10 @@ impl ShellResolver {
         }
     }
 
-    /// The shell whose spelling `arg`, written from `dir`, is read in (see
-    /// [`reading`](Self::reading)): the path's own, or for a relative one
-    /// the folder's, which it is joined to.
+    /// The shell whose spelling `arg`, written from `dir`, is read in.
+    ///
+    /// See [`reading`](Self::reading). It is the path's own shell. For a
+    /// relative path it is the folder's, which the path is joined to.
     fn reading_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Shell {
         let Some(text) = arg.known() else {
             return shell;
@@ -623,8 +656,9 @@ impl ShellResolver {
             .map_or(shell, |dir| self.reading(dir, shell))
     }
 
-    /// The path `rest` names on `letter`'s drive, from the working directory
-    /// when that is the drive it is on.
+    /// The path `rest` names on `letter`'s drive, from the working directory.
+    ///
+    /// This works only when the working directory is on that drive.
     ///
     /// It is `None` on any other drive, whose own working directory is not
     /// known.
@@ -632,8 +666,10 @@ impl ShellResolver {
         (self.cwd_drive == Some(letter.to_ascii_uppercase())).then_some(rest)
     }
 
-    /// A key for the single file `arg` names from `dir`; `None` when it is
-    /// not one definite file (a device, a wildcard, a brace list, unknown).
+    /// A key for the single file `arg` names from `dir`.
+    ///
+    /// It is `None` when `arg` is not one definite file: a device, a wildcard,
+    /// a brace list, or unknown.
     pub(crate) fn file_key(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<String> {
         let shell = self.reading_of(dir, arg, shell);
         // A device is the same in any folder: read it before the join.
@@ -670,9 +706,10 @@ impl ShellResolver {
         }
     }
 
-    /// The words for a place that holds keys without being one: the home
-    /// directory, a folder holding it, the root of the disk. Reading a
-    /// folder all the way down reads what is in it.
+    /// The words for a place that holds keys without being one.
+    ///
+    /// Such a place is the home directory, a folder holding it, or the root of
+    /// the disk. Reading a folder all the way down reads what is in it.
     pub(crate) fn holder(
         &self,
         dir: Option<&Arg>,
@@ -722,8 +759,10 @@ impl ShellResolver {
             .find_map(holds)
     }
 
-    /// The words of what a link the caller named at or below `arg`, written
-    /// from `dir`, lands on, for a tool that follows the links it meets (see
+    /// The words for where a named link at or below `arg` lands.
+    ///
+    /// The link is one the caller named, and `arg` is written from `dir`. This
+    /// is for a tool that follows the links it meets (see
     /// [`milo_guards_core::Resolver::linked_holder`]).
     pub(crate) fn linked(
         &self,
@@ -770,15 +809,14 @@ impl ShellResolver {
     }
 }
 
-/// `arg`, written from an unknown folder `dir`, as the home directory names it may be.
+/// The home directory names that `arg`, written from an unknown `dir`, may be.
 ///
 /// `arg` is a plain relative name (see [`plain_relative`]), one that climbs
-/// with `..` included. `dir` is a folder only known when it runs, and may be
-/// in the home directory:
-/// - after a `cd` the guard cannot follow, a name may be in the home
-///   directory;
-/// - after a `cd` to a folder below a part only known when it runs, a name
-///   may be in the folder of that name below the home directory.
+/// with `..` included. `dir` is a dynamic folder, and may be in the home
+/// directory:
+/// - after a `cd` the guard cannot follow, a name may be in the home directory;
+/// - after a `cd` to a folder below a dynamic part, a name may be in the folder
+///   of that name below the home directory.
 ///
 /// The folder and `arg` are read as the one word that spells them, each
 /// tail of its names a path (see [`below_unknown_folder`]). The folder may
@@ -812,7 +850,7 @@ pub(crate) fn in_unknown_folders(
     };
     let sep = if shell == Shell::Posix { '/' } else { '\\' };
     let mut tails = below_unknown_folder_then(dir, Some(text), shell, windows);
-    // A folder that names no part only known when it runs is any folder.
+    // A folder that names no dynamic part is any folder.
     if tails.is_empty() {
         let any = Arg::Template {
             text: crate::arg::OPAQUE.to_string(),
@@ -827,9 +865,10 @@ pub(crate) fn in_unknown_folders(
         .collect()
 }
 
-/// Whether a path is a name or a few from the working directory and nothing
-/// else: plain characters, no `..`, no `~`, no drive, no variable, no root. In
-/// a workspace that holds no key it lands in the workspace.
+/// Whether a path is only a name or a few, from the working directory.
+///
+/// It holds plain characters: no `..`, no `~`, no drive, no variable, no root.
+/// In a workspace that holds no key it lands in the workspace.
 fn plain_relative(text: &str, shell: Shell) -> bool {
     !text.is_empty()
         && !text.starts_with(['/', '\\'])

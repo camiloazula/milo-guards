@@ -26,8 +26,9 @@ pub(super) const AWS_VAULT_LONG: &[&str] = &[
     "file-dir",
 ];
 
-/// `aws-vault exec PROFILE [--] cmd…` runs the command with the profile's
-/// credentials; with no command it starts a shell.
+/// `aws-vault exec PROFILE [--] cmd…` runs the command with the profile's keys.
+///
+/// The keys are the profile's credentials. With no command it starts a shell.
 pub(crate) fn aws_vault(args: &[Arg]) -> Launch {
     let Some(from) = getopt_subcommand(args, "exec", AWS_VAULT_SHORT, AWS_VAULT_LONG) else {
         return Launch::Itself;
@@ -187,9 +188,10 @@ pub(crate) fn direnv(args: &[Arg]) -> Launch {
     }
 }
 
-/// `dotenv` (dotenv-cli) runs the command after its options (`-e FILE`,
-/// `-v NAME=value`, `-p NAME`, `-c ENV`), or after `--`, with the variables
-/// of its files.
+/// `dotenv` (dotenv-cli) runs a command with the variables of its files.
+///
+/// The command comes after its options (`-e FILE`, `-v NAME=value`, `-p NAME`,
+/// `-c ENV`), or after `--`.
 pub(crate) fn dotenv(args: &[Arg]) -> Launch {
     runs(args, after_getopt(args, "evpc", &[]))
 }

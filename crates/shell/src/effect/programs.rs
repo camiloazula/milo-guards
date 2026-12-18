@@ -1,5 +1,6 @@
-//! The effect of a POSIX, PowerShell or cmd program by its name and
-//! options: its writers, `find` and `git`.
+//! The effect of a POSIX, PowerShell or cmd program by its name and options.
+//!
+//! It covers its writers, `find` and `git`.
 
 use super::operands::inert;
 use crate::arg::dashed;
@@ -134,9 +135,11 @@ pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
     }
 }
 
-/// `find`: the actions that write; what `-exec` and `-ok` run are units of
-/// their own. An argument known only when it runs could be `-delete`, unless
-/// it is the value of a test that takes one (`-name "$p"`) and is quoted.
+/// `find`: the actions that write.
+///
+/// What `-exec` and `-ok` run are units of their own. A dynamic argument could
+/// be `-delete`. It is not when it is the quoted value of a test that takes one
+/// (`-name "$p"`).
 pub(super) fn find(args: &[Arg]) -> OptionKind {
     const WRITES: [&str; 5] = ["-delete", "-fprint", "-fprint0", "-fprintf", "-fls"];
     if args
@@ -194,8 +197,9 @@ pub(super) const GIT_WRITERS: [&str; 22] = [
     "gc",
 ];
 
-/// The subcommand of a `git` command, after the options that only choose
-/// where to look and how to page.
+/// The subcommand of a `git` command.
+///
+/// It comes after the options that only choose where to look and how to page.
 pub(crate) fn git_subcommand(args: &[Arg]) -> Option<&str> {
     let mut at = 0;
     loop {
@@ -208,8 +212,10 @@ pub(crate) fn git_subcommand(args: &[Arg]) -> Option<&str> {
     }
 }
 
-/// `git`: the subcommand, after the options that only choose where to look
-/// and how to page.
+/// `git`: the effect of its subcommand.
+///
+/// The subcommand comes after the options that only choose where to look and
+/// how to page.
 ///
 /// The option `-c`, and every other option before the subcommand, can make
 /// git run a command. So they are not read.
@@ -263,9 +269,11 @@ pub(super) fn git(args: &[Arg]) -> OptionKind {
     }
 }
 
-/// The flags of a git subcommand that lists and can also write: what only
-/// lists, what takes a value, what writes. An operand names the thing to
-/// create unless the subcommand is listing (`--list` takes patterns).
+/// The flags of a git subcommand that lists and can also write.
+///
+/// They are split into what only lists, what takes a value, and what writes. An
+/// operand names the thing to create, unless the subcommand is listing
+/// (`--list` takes patterns).
 pub(super) struct Listing {
     pub(super) flags: &'static [&'static str],
     pub(super) valued: &'static [&'static str],
@@ -350,9 +358,11 @@ pub(super) const TAG: Listing = Listing {
     writing: "dasufmF",
 };
 
-/// `git branch` and `git tag`: reading only when every flag is one that
-/// lists and there is no operand to create (`git branch topic` makes one),
-/// except patterns after `--list`.
+/// `git branch` and `git tag`: reading only when they only list.
+///
+/// That is when every flag is one that lists and there is no operand to create
+/// (`git branch topic` makes one). Patterns after `--list` are not operands to
+/// create.
 pub(super) fn listing(args: &[Arg], spec: &Listing) -> OptionKind {
     let (mut changes, mut unknown, mut operand, mut list) = (false, false, false, false);
     let mut iter = args.iter();
@@ -404,8 +414,9 @@ pub(super) fn listing(args: &[Arg], spec: &Listing) -> OptionKind {
     }
 }
 
-/// The table for PowerShell, by the cmdlet's name (an alias the guard knows
-/// is already its cmdlet).
+/// The table for PowerShell, by the cmdlet's name.
+///
+/// An alias the guard knows is already its cmdlet.
 pub(super) fn powershell(key: &str, unit: &Unit) -> OptionKind {
     match key {
         "get-childitem" | "get-content" | "select-string" | "get-item" | "get-location"

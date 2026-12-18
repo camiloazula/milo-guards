@@ -1,5 +1,6 @@
-//! The words of a unit, where each is in the line, and the sources a
-//! launched script comes from.
+//! The words of a unit and where each is in the line.
+//!
+//! It also holds the sources that a launched script comes from.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -10,8 +11,10 @@ use crate::unit::Arg;
 /// A word the walk read for a program, an argument or a redirect's file.
 #[derive(Debug, Clone)]
 pub(crate) struct Spot {
-    /// Where the word is in the line: the word as written, or, when the text
-    /// it is in is placed only as a whole there, the part that holds it.
+    /// Where the word is in the line.
+    ///
+    /// It is the word as written. When the text holding the word is placed only
+    /// as a whole, it is the part that holds the word.
     pub(crate) range: Range<usize>,
     /// Whether `range` is the word as written.
     ///
@@ -29,8 +32,10 @@ pub(crate) struct Spot {
     /// quotes with no escape in it. A script read from it then lands byte
     /// for byte too.
     pub(crate) value: Option<usize>,
-    /// What the guard read the word as: its value, or its source text when
-    /// that is only known when it runs (see [`Arg::text`]).
+    /// What the guard read the word as.
+    ///
+    /// It is the word's value, or its source text when the value is dynamic
+    /// (see [`Arg::text`]).
     pub(crate) reading: String,
 }
 
@@ -64,14 +69,16 @@ impl<T> PartialEq for Uncompared<T> {
     }
 }
 
-/// [`Words`], on a unit. It takes no part in what the unit is (see
-/// [`LinePart`]).
+/// The [`Words`] of a unit, kept with it.
+///
+/// It takes no part in what the unit is (see [`LinePart`]).
 pub(crate) type Worded = Uncompared<Option<Rc<Words>>>;
 
 impl Worded {
-    /// The words of what is left of a unit when its first `start` arguments
-    /// come off and the one at `start` is the program: the unit a wrapper
-    /// runs.
+    /// The words of the unit a wrapper runs.
+    ///
+    /// That unit is what is left when the first `start` arguments come off. The
+    /// one at `start` is the program.
     pub(crate) fn after(&self, start: usize) -> Self {
         Self(self.0.as_deref().map(|words| {
             Rc::new(Words {
@@ -110,7 +117,7 @@ impl Words {
     }
 }
 
-/// What a part of the line a unit, a redirect or a finding was read in is.
+/// The kind of part of the line that a unit, redirect or finding is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WordKind {
     /// The line itself, no command of it.
@@ -132,8 +139,7 @@ pub(crate) struct Here {
     pub(crate) target_range: Option<(Range<usize>, bool)>,
 }
 
-/// Where a unit or a redirect was read, when the line is read for its
-/// ranges.
+/// Where a unit or a redirect was read, when the line is read for ranges.
 ///
 /// It takes no part in what the unit is. Two units the same but for where
 /// they are written are the same. So the walk, which compares units, reads
@@ -150,9 +156,10 @@ pub(super) struct Text {
     pub(super) at: usize,
     pub(super) len: usize,
     pub(super) map: Map,
-    /// Whether its grammar could not read it in full: where a word of it
-    /// ends is then the grammar's guess, so none is taken for the word as
-    /// written.
+    /// Whether its grammar could not read it in full.
+    ///
+    /// Where a word of it ends is then the grammar's guess. So no range is
+    /// taken for the word as written.
     pub(super) broken: bool,
 }
 
@@ -193,8 +200,10 @@ impl Source {
         }))
     }
 
-    /// The script is `part`, a part of the value of `arg` (what follows
-    /// `--eval=`), by where it is in memory; none when it is not one.
+    /// The script is `part`, a part of the value of `arg`.
+    ///
+    /// An example is what follows `--eval=`. The part is found by where it is
+    /// in memory. It is none when `part` is not part of the value.
     pub(crate) fn part(arg: &Arg, part: &str) -> Self {
         let Some(value) = arg.known() else {
             return Self::NONE;

@@ -10,8 +10,9 @@ use crate::arg::{may_split, unknown_start, Arg};
 use crate::unit::Unit;
 use std::ops::ControlFlow;
 
-/// The editors read here, by key: vim under each name it is installed as,
-/// and `ex`, `vi`, `nvim`.
+/// The editors read here, by key.
+///
+/// They are vim under each name it is installed as, and `ex`, `vi` and `nvim`.
 pub(crate) const EDITORS: [&str; 22] = [
     "ex",
     "vi",
@@ -47,34 +48,40 @@ pub(crate) struct Line<'a> {
     pub(crate) files: Vec<&'a Arg>,
     /// The files an option writes (`-w`, `--startuptime`, a viminfo file).
     pub(crate) written: Vec<Arg>,
-    /// The ex commands it runs (`-c`, `+cmd`, `--cmd`): the text, or the
-    /// argument when it is only known when it runs.
+    /// The ex commands it runs (`-c`, `+cmd`, `--cmd`).
+    ///
+    /// Each is the text, or the argument when it is dynamic.
     pub(crate) commands: Vec<Result<&'a str, &'a Arg>>,
     /// The first argument that runs what the guard does not read:
     ///
     /// - a script `-S` or `-s` reads
     /// - a vimrc `-u` names
     /// - keys `--remote-send` sends
-    /// - an argument only known when it runs that may be an option
+    /// - a dynamic argument that may be an option
     /// - nvim's `-l` Lua script
     pub(crate) unread: Option<&'a Arg>,
-    /// Whether it starts in ex mode (`ex`, `-e`, `-E`), where its input is
-    /// read as ex commands.
+    /// Whether it starts in ex mode (`ex`, `-e`, `-E`).
+    ///
+    /// In ex mode its input is read as ex commands.
     pub(crate) ex: bool,
-    /// Whether it opens its files read-only (`-R`, `-M`, `-m`, `view`),
-    /// so a file is written only by a command that says so.
+    /// Whether it opens its files read-only (`-R`, `-M`, `-m`, `view`).
+    ///
+    /// Then a file is written only by a command that says so.
     pub(crate) read_only: bool,
-    /// Whether its input is something other than commands: the text to edit
-    /// (`-` out of ex mode), or a script `-s` types the keys of.
+    /// Whether its input is something other than commands.
+    ///
+    /// That is the text to edit (`-` out of ex mode), or a script `-s` types
+    /// the keys of.
     pub(crate) input_not_commands: bool,
 }
 
-/// Whether an editor reads what it runs from the input it is handed (a pipe, a
-/// file, a here-document). That is ex commands in ex mode, and typed keys
-/// otherwise. Not when that input is the text it edits (`vim -`), or when `-s`
-/// gives the keys. Nor in ex mode from a here-document of plain text, whose
-/// commands are read as `-c`'s are (see `Checker::editor` in
-/// `detect/editors.rs`).
+/// Whether an editor reads what it runs from the input it is handed.
+///
+/// The input is a pipe, a file or a here-document. What it runs is ex commands
+/// in ex mode, and typed keys otherwise. It does not when that input is the
+/// text it edits (`vim -`), or when `-s` gives the keys. Nor does it in ex mode
+/// from a here-document of plain text. Those commands are read as `-c`'s are
+/// (see `Checker::editor` in `detect/editors.rs`).
 pub(crate) fn reads_input(unit: &Unit, key: &str) -> bool {
     let line = editor_line(unit, key);
     if line.ex {
@@ -108,8 +115,8 @@ pub(crate) fn editor_line<'a>(unit: &'a Unit, key: &str) -> Line<'a> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known().filter(|_| options) else {
-            // An argument only known when it runs may be an option, when it
-            // may split or starts with one.
+            // A dynamic argument may be an option, when it may split or starts
+            // with one.
             let option = options
                 && (may_split(arg, unit.shell)
                     || unknown_start(arg, unit.shell)
@@ -157,9 +164,10 @@ pub(crate) fn editor_line<'a>(unit: &'a Unit, key: &str) -> Line<'a> {
     line
 }
 
-/// Reads the letters of the bundle `bundle` (the `-` taken off) of the option word `arg`,
-/// up to the first that takes a value. Breaks off the whole line when `nvim -l`
-/// runs a script, which the guard does not read.
+/// Read the letters of a bundle, up to the first that takes a value.
+///
+/// `bundle` is the option word `arg` with its `-` taken off. It breaks off the
+/// whole line when `nvim -l` runs a script, which the guard does not read.
 fn short_options<'a>(
     line: &mut Line<'a>,
     arg: &'a Arg,
@@ -231,8 +239,9 @@ fn takes_value(line: &mut Line<'_>, letter: char, rest: &str) -> bool {
     }
 }
 
-/// An ex command given as an argument: its text, or the argument when it is
-/// only known when it runs.
+/// An ex command given as an argument.
+///
+/// It is the command's text, or the argument when it is dynamic.
 fn command(arg: &Arg) -> Result<&str, &Arg> {
     arg.known().ok_or(arg)
 }

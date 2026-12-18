@@ -6,8 +6,10 @@
 use super::{is_ipython, is_jruby, is_node, is_python, is_ruby, is_ts_node, loads_ruby_libraries};
 use crate::unit::Arg;
 
-/// The options of the interpreter `key` that carry code to run, by letter
-/// and by long name: `perl -e`, `python3 -c`, `node -p`, `php -r`.
+/// The options of the interpreter `key` that carry code to run.
+///
+/// They are given by letter and by long name: `perl -e`, `python3 -c`, `node
+/// -p`, `php -r`.
 pub(crate) fn code_options(key: &str) -> (&'static [char], &'static [&'static str]) {
     if is_python(key) {
         return (&['c'], &[]);
@@ -28,9 +30,10 @@ pub(crate) fn code_options(key: &str) -> (&'static [char], &'static [&'static st
     }
 }
 
-/// The short options of the interpreter `key` that take a value which is
-/// neither code nor a file it reads. Such an option ends a bundle: python's `-W
-/// ignore`, php's `-d foo=1`, perl's `-I lib`.
+/// The short options of the interpreter `key` that take a plain value.
+///
+/// The value is neither code nor a file it reads. Such an option ends a bundle:
+/// python's `-W ignore`, php's `-d foo=1`, perl's `-I lib`.
 pub(crate) fn valued_options(key: &str) -> &'static [char] {
     if is_python(key) {
         return &['W', 'X', 'm', 'Q'];
@@ -55,37 +58,52 @@ pub(crate) fn valued_options(key: &str) -> &'static [char] {
     }
 }
 
-/// How an interpreter reads its options, besides the ones that carry code
-/// ([`code_options`]) and the short ones that take a value
-/// ([`valued_options`]).
+/// How an interpreter reads the rest of its options.
+///
+/// The rest are those besides the ones that carry code ([`code_options`]) and
+/// the short ones that take a value ([`valued_options`]).
 pub(super) struct InterpreterTable {
-    /// Short options that take the rest of their word as a value, and never
-    /// the next word: perl's `-i.bak`, `-0777`, `-l`, ruby's `-W2`.
+    /// Short options that take the rest of their word as a value.
+    ///
+    /// They never take the next word: perl's `-i.bak`, `-0777`, `-l`, ruby's
+    /// `-W2`.
     attached: &'static [char],
     /// Long options, without their dashes, that take the next word as their
-    /// value when no `=` gives it one.
+    /// value.
+    ///
+    /// They do so when no `=` gives them one.
     long_values: &'static [&'static str],
-    /// Long options, without their dashes, that take every word after them
-    /// that is not an option when no `=` gives them one (`argparse`'s
-    /// `nargs="+"`: xonsh's `--rc a.xsh b.xsh`).
+    /// Long options, without their dashes, that take a list of words.
+    ///
+    /// They take every word after them that is not an option, when no `=` gives
+    /// them one. This is `argparse`'s `nargs="+"`, as in xonsh's `--rc a.xsh
+    /// b.xsh`.
     long_lists: &'static [&'static str],
-    /// Whether a long option may be written as a shorter start of its name,
-    /// as Python's `argparse` takes it (xonsh's `--r` is `--rc`).
+    /// Whether a long option may be written as a shorter start of its name.
+    ///
+    /// Python's `argparse` takes it so: xonsh's `--r` is `--rc`.
     abbreviated: bool,
-    /// Short options of more than one letter, as whole words, that take the
-    /// next word as their value when no `=` gives them one. Examples are
-    /// xonsh's `-st`, and `-s`, which `argparse` takes as a shorter start of
-    /// it.
+    /// Short options of more than one letter that take the next word as a
+    /// value.
+    ///
+    /// They are whole words, and take it when no `=` gives them one. Examples
+    /// are xonsh's `-st`, and `-s`, which `argparse` takes as a shorter start
+    /// of it.
     short_words: &'static [&'static str],
-    /// Whether every long option is in the table or an error: python, perl,
-    /// ruby, php and lua. Node also passes any option it does not know to V8,
-    /// whose options with a value take the next word too.
+    /// Whether every long option is in the table or an error.
+    ///
+    /// That holds for python, perl, ruby, php and lua. Node also passes any
+    /// option it does not know to V8, whose options with a value take the next
+    /// word too.
     strict: bool,
-    /// The short option that asks for code from the input once the script
-    /// has run (`python3 -i x.py`, `node -i`, `lua -i`).
+    /// The short option that asks for code from the input after the script.
+    ///
+    /// Examples are `python3 -i x.py`, `node -i` and `lua -i`.
     interactive: Option<char>,
-    /// The short option that names the module to run in place of a script
-    /// (`python3 -m pytest`), or the script itself (php's `-f x.php`).
+    /// The short option that names the module or script to run.
+    ///
+    /// A module runs in place of a script (`python3 -m pytest`). php's `-f
+    /// x.php` names the script itself.
     names_script: Option<char>,
     /// The long options known to run nothing, when every other may run code.
     /// Here `ipython` reads any `--Class.trait=value` as a setting. Some run
@@ -111,8 +129,9 @@ pub(super) const IPYTHON_VALUES: [&str; 13] = [
     "cache-size",
 ];
 
-/// `ipython`'s long options that run nothing: its flags, and the ones that
-/// take a value ([`IPYTHON_VALUES`]).
+/// `ipython`'s long options that run nothing.
+///
+/// They are its flags, and the ones that take a value ([`IPYTHON_VALUES`]).
 pub(super) const IPYTHON_HARMLESS: [&str; 46] = [
     "help",
     "help-all",
@@ -162,9 +181,10 @@ pub(super) const IPYTHON_HARMLESS: [&str; 46] = [
     "cache-size",
 ];
 
-/// Node's long options that take the next word as their value, from its
-/// documentation (`node --help`), with those of the TypeScript runners on
-/// top of it.
+/// Node's long options that take the next word as their value.
+///
+/// They come from its documentation (`node --help`), with those of the
+/// TypeScript runners on top of it.
 pub(super) const NODE_VALUES: [&str; 58] = [
     "require",
     "import",
@@ -355,31 +375,39 @@ pub(super) fn table(key: &str) -> InterpreterTable {
     }
 }
 
-/// What an interpreter's options say, read with its own table of the
-/// options that take a value: the word after one is its value, never the
-/// script.
+/// What an interpreter's options say, read with its own table.
+///
+/// The table lists the options that take a value. The word after one is its
+/// value, never the script.
 #[derive(Default)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "each flag says one thing the options show, and none follows from another"
 )]
 pub(crate) struct InterpreterOptions {
-    /// Where the script is: the first word that is not an option, or the
-    /// value of php's `-f`. A word only known when it runs there may be an
-    /// option too; it is where the script is all the same.
+    /// Where the script is.
+    ///
+    /// It is the first word that is not an option, or the value of php's `-f`.
+    /// A dynamic word there may be an option too. It is where the script is all
+    /// the same.
     pub(crate) script: Option<usize>,
-    /// The module python's `-m` runs in place of a script, and where its
-    /// own arguments start.
+    /// The module python's `-m` runs in place of a script.
+    ///
+    /// It also gives where the module's own arguments start.
     pub(crate) module: Option<(Arg, usize)>,
     /// Whether the interpreter reads code from its input once the script has
     /// run (`-i`).
     pub(crate) interactive: bool,
-    /// Whether a long option the table does not know stands right before the
-    /// script, with no `=` (`node --stack-size 100 x.js`): it may have taken
-    /// the script as its value.
+    /// Whether an unknown long option stands right before the script, with no
+    /// `=`.
+    ///
+    /// An example is `node --stack-size 100 x.js`. The table does not know the
+    /// option, and it may have taken the script as its value.
     pub(crate) unsure: bool,
-    /// Whether a long option the interpreter may run code by stands before
-    /// the script (`ipython`'s `--InteractiveShellApp.exec_lines=…`, `--ext`).
+    /// Whether a long option that may run code stands before the script.
+    ///
+    /// Examples are `ipython`'s `--InteractiveShellApp.exec_lines=…` and
+    /// `--ext`.
     pub(crate) runs_code: bool,
     /// The files loaded before the script, code that runs as the script does.
     /// They are the modules node and the runners built on it load (`-r`,
@@ -395,8 +423,10 @@ pub(crate) struct InterpreterOptions {
     /// The folders ruby's and perl's `-I` put first where a library is
     /// looked up.
     pub(crate) includes: Vec<Arg>,
-    /// Whether ruby's `-S` stands among the options: the script is then a
-    /// program looked up in `PATH`, which `script` is the name of.
+    /// Whether ruby's `-S` stands among the options.
+    ///
+    /// The script is then a program looked up in `PATH`, and `script` is its
+    /// name.
     pub(crate) searches: bool,
     /// Whether ruby's options load code or move it: `-r`, `-I`, `-C`, `-X`,
     /// `-x` and `-i`.
@@ -406,9 +436,10 @@ pub(crate) struct InterpreterOptions {
 }
 
 impl InterpreterOptions {
-    /// Note the value of the short option `letter` of `key` when it loads code
-    /// before the script or names where a library is looked up. The option is
-    /// one that takes a value ([`valued_options`]).
+    /// Note the value of the short option `letter` of `key`, when it matters.
+    ///
+    /// It matters when it loads code before the script or names where a library
+    /// is looked up. The option is one that takes a value ([`valued_options`]).
     fn short_value(&mut self, key: &str, letter: char, value: Arg) {
         match (key, letter) {
             (key, 'r') if is_node(key) => self.preloads.push(value),
@@ -422,8 +453,10 @@ impl InterpreterOptions {
         }
     }
 
-    /// php's `-d NAME=VALUE`: `auto_prepend_file` and `auto_append_file`
-    /// name a file php runs before and after the script.
+    /// Read php's `-d NAME=VALUE` for the files it runs around the script.
+    ///
+    /// `auto_prepend_file` and `auto_append_file` name a file php runs before
+    /// and after the script.
     fn php_setting(&mut self, value: &Arg) {
         let Some((name, file)) = value.known().and_then(|text| text.split_once('=')) else {
             return;
@@ -437,8 +470,10 @@ impl InterpreterOptions {
     }
 }
 
-/// Read the options of the interpreter `key`, its own arguments (see
-/// [`own_args`]), up to the script, the module, or the code it is given.
+/// Read the options of the interpreter `key`.
+///
+/// They are its own arguments (see [`own_args`]), up to the script, the module,
+/// or the code it is given.
 pub(crate) fn options(key: &str, args: &[Arg]) -> InterpreterOptions {
     let mut reading = InterpreterOptionReader::new(key, args);
     while let Some(arg) = args.get(reading.at) {
@@ -528,8 +563,9 @@ impl<'a> InterpreterOptionReader<'a> {
         (self.at + 1 < self.args.len()).then_some(self.at + 1)
     }
 
-    /// Whether the option `name`, written as it is or by a shorter start of
-    /// it, is one of `names`.
+    /// Whether the option `name` is one of `names`.
+    ///
+    /// It may be written as it is, or by a shorter start of it.
     fn named(&self, name: &str, names: &[&str]) -> bool {
         names.iter().any(|known| {
             *known == name
@@ -591,9 +627,10 @@ impl<'a> InterpreterOptionReader<'a> {
         loads_ruby_libraries(self.key) && name == "require"
     }
 
-    /// Skip the words a long option that takes a list owns: every word after
-    /// it that is not an option. A word only known when it runs may be an
-    /// option, and stands where the script is.
+    /// Skip the words that a long option taking a list owns.
+    ///
+    /// They are every word after it that is not an option. A dynamic word may
+    /// be an option, and stands where the script is.
     fn skip_list(&mut self) {
         while self
             .args
@@ -605,9 +642,10 @@ impl<'a> InterpreterOptionReader<'a> {
         }
     }
 
-    /// Read the long option `name`, which takes the next word as its value,
-    /// and skip that word. `Stop` for php's `--file`, whose value is the
-    /// script.
+    /// Read the long option `name`, which takes the next word, and skip that
+    /// word.
+    ///
+    /// It gives `Stop` for php's `--file`, whose value is the script.
     fn long_value(&mut self, name: &str) -> Step {
         let next = self.args.get(self.at + 1);
         if self.node && preloads(name) {
@@ -698,8 +736,9 @@ impl<'a> InterpreterOptionReader<'a> {
         }
     }
 
-    /// Read the short option `letter` that names the script (or, for python's
-    /// `-m`, the module), followed by `rest` in its word.
+    /// Read the short option `letter` that names the script.
+    ///
+    /// For python's `-m`, it names the module. `rest` follows it in its word.
     fn names_script(&mut self, letter: char, rest: &str) {
         let at = self.at;
         if rest.is_empty() {
@@ -716,8 +755,10 @@ impl<'a> InterpreterOptionReader<'a> {
         }
     }
 
-    /// Read the short option `letter` that takes a value, followed by `rest`
-    /// in its word, or else the next word. How many words it skipped.
+    /// Read the short option `letter` that takes a value.
+    ///
+    /// The value is `rest`, which follows it in its word, or else the next
+    /// word. It gives how many words it skipped.
     fn valued_letter(&mut self, letter: char, rest: &str) -> usize {
         let (value, skip) = if rest.is_empty() {
             (self.args.get(self.at + 1).cloned(), 1)
@@ -731,7 +772,9 @@ impl<'a> InterpreterOptionReader<'a> {
     }
 }
 
-/// What ruby's `-0`, `-T`, `-W` and `-K` take of the rest of their word, in bytes.
+/// What ruby's `-0`, `-T`, `-W` and `-K` take of the rest of their word.
+///
+/// The answer is in bytes.
 ///
 /// Examples are `-0777`, `-T3`, `-W2`, `-W:no-deprecated` and `-Ku`. It is
 /// `None` for any other letter. The `CRuby` interpreter reads the switches
@@ -748,8 +791,10 @@ pub(crate) fn ruby_tail(letter: char, rest: &str) -> Option<usize> {
     }
 }
 
-/// Whether the bundle of short options `bundle` of `key` holds one that
-/// carries code (`short`), up to the first that takes the rest of its word.
+/// Whether the bundle `bundle` of `key` holds an option that carries code.
+///
+/// `short` lists those options. The bundle is read up to the first option that
+/// takes the rest of its word.
 pub(super) fn bundle_has_code(key: &str, bundle: &str, short: &[char]) -> bool {
     let mut next = 0;
     for (index, letter) in bundle.char_indices() {

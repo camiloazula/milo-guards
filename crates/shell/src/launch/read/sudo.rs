@@ -6,9 +6,10 @@ use super::wrappers::{getopt, in_folder, Getopt, ValuedOption};
 use crate::launch::Launch;
 use crate::unit::Arg;
 
-/// `sudo`: its options, read as `getopt_long` reads them (`-nD DIR`,
-/// `--chd DIR`), then the command, which `-D DIR` (`--chdir`) starts in
-/// `DIR`.
+/// `sudo`: its options, then the command.
+///
+/// The options are read as `getopt_long` reads them (`-nD DIR`, `--chd DIR`).
+/// `-D DIR` (`--chdir`) starts the command in `DIR`.
 pub(super) fn sudo(args: &[Arg]) -> Launch {
     // `sudo -e FILE…` (`--edit`) edits its operands as `sudoedit` does: it
     // runs no command of them.
@@ -48,10 +49,11 @@ pub(super) fn sudo(args: &[Arg]) -> Launch {
     in_folder(folder, runs(args, Some(after_assignments(args, start))))
 }
 
-/// The files `sudo -e` (`--edit`, a bundle holding `e` too) edits, as
-/// `sudoedit` edits its operands: every word after its options. `None` when
-/// it is not told to edit. Its options are read as `getopt_long` reads them,
-/// up to the first operand.
+/// The files `sudo -e` edits, as `sudoedit` edits its operands.
+///
+/// The option may be `--edit`, or a bundle holding `e` too. The files are every
+/// word after its options. It is `None` when it is not told to edit. Its
+/// options are read as `getopt_long` reads them, up to the first operand.
 pub(crate) fn sudo_edits(args: &[Arg]) -> Option<&[Arg]> {
     let start = after_options_by(args, |text, next| getopt(text, next, &SUDO_OPTIONS).word)
         .unwrap_or(args.len());
