@@ -246,25 +246,28 @@ fn group_cuts(path: &str, open: usize) -> Option<Vec<usize>> {
 /// command. The count saturates. It is never less than the paths
 /// [`expand_braces`] makes of a word.
 pub(crate) fn pattern_places(text: &str) -> usize {
-    // Each open group, the text itself first. For each it holds the places of
-    // its alternatives before the one it is in, and of that one so far. It also
-    // holds whether that one has a group (for the text, a group or a comma).
-    let mut frames = vec![(0usize, 1usize, false)];
+    // Each open group, the text itself first.
+    let mut frames = vec![PatternGroup::new()];
     // The group that closes is one more factor of the alternative it is in.
-    let fold = |frames: &mut Vec<(usize, usize, bool)>| {
-        let (sum, product, _) = frames.pop().unwrap_or_default();
-        if let Some((_, outer, grouped)) = frames.last_mut() {
-            *outer = outer.saturating_mul(sum.saturating_add(product));
-            *grouped = true;
+    let fold = |frames: &mut Vec<PatternGroup>| {
+        let PatternGroup { sum, product, .. } = frames.pop().unwrap_or_default();
+        if let Some(outer) = frames.last_mut() {
+            outer.product = outer.product.saturating_mul(sum.saturating_add(product));
+            outer.grouped = true;
         }
     };
     for c in text.chars() {
         match c {
-            '{' => frames.push((0, 1, false)),
+            '{' => frames.push(PatternGroup::new()),
             '}' if frames.len() > 1 => fold(&mut frames),
             ',' | ' ' | '\t' | '\n' | '\r' => {
                 let inside = frames.len() > 1;
-                if let Some((sum, product, grouped)) = frames.last_mut() {
+                if let Some(PatternGroup {
+                    sum,
+                    product,
+                    grouped,
+                }) = frames.last_mut()
+                {
                     if c == ',' {
                         // An alternative ends, of a group or of the word, and
                         // a word with a comma is a list however it ends.
@@ -286,9 +289,33 @@ pub(crate) fn pattern_places(text: &str) -> usize {
     while frames.len() > 1 {
         fold(&mut frames);
     }
-    frames.first().map_or(0, |(sum, product, grouped)| {
-        sum.saturating_add(if *grouped { *product } else { 0 })
+    frames.first().map_or(0, |group| {
+        group
+            .sum
+            .saturating_add(if group.grouped { group.product } else { 0 })
     })
+}
+
+/// One open group of a pattern that [`pattern_places`] counts the places of.
+#[derive(Default)]
+struct PatternGroup {
+    /// The places of its alternatives before the one it is in.
+    sum: usize,
+    /// The places of the alternative it is in, so far.
+    product: usize,
+    /// Whether that alternative has a group (for the text, a group or a comma).
+    grouped: bool,
+}
+
+impl PatternGroup {
+    /// Returns a group with no alternative read yet.
+    const fn new() -> Self {
+        Self {
+            sum: 0,
+            product: 1,
+            grouped: false,
+        }
+    }
 }
 
 /// The options of rubocop that take the next word as their value.
@@ -443,7 +470,7 @@ impl<'a> ToolReading<'a> {
         }
     }
 
-    /// Read the long option `long`, the word `text` without its `--`.
+    /// Reads the long option `long`, the word `text` without its `--`.
     fn long_option(&mut self, text: &str, long: &str) {
         let (name, joined) = long
             .split_once('=')
@@ -484,7 +511,7 @@ impl<'a> ToolReading<'a> {
         }
     }
 
-    /// Read the bundle of flags `letters`: each letter is read until one takes
+    /// Reads the bundle of flags `letters`: each letter is read until one takes
     /// a value.
     fn bundle(&mut self, letters: &str) {
         for (at, letter) in letters.char_indices() {

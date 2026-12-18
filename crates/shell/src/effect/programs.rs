@@ -237,7 +237,8 @@ pub(super) fn git(args: &[Arg]) -> OptionKind {
         // Each knows the options that read; any other is `Unknown`, and
         // `--output` writes a file (see [`git`]).
         "status" | "log" | "diff" | "show" | "blame" | "rev-parse" | "ls-files" => {
-            super::git::read(subcommand, rest).map_or(OptionKind::Unknown, |reading| reading.effect)
+            super::git::read_only_args(subcommand, rest)
+                .map_or(OptionKind::Unknown, |reading| reading.effect)
         }
         "branch" => listing(rest, &BRANCH),
         "tag" => listing(rest, &TAG),

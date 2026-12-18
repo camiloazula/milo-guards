@@ -52,7 +52,7 @@ struct WordsScope {
 }
 
 impl CommandScope {
-    /// Open the scope of a command with `environed` assignments in front of it.
+    /// Opens the scope of a command with `environed` assignments in front of it.
     ///
     /// When `hides`, it hands its shell the option that shows hidden files. The
     /// assignments are in its environment until [`Self::close`].
@@ -69,7 +69,7 @@ impl CommandScope {
         }
     }
 
-    /// Enter the command's words, which have a `(D)` qualifier when
+    /// Enters the command's words, which have a `(D)` qualifier when
     /// `qualified`.
     pub(super) fn enter_words(&mut self, split: &mut Split, qualified: bool) {
         // What a script this command runs in this shell (`eval`) sets stays
@@ -81,7 +81,7 @@ impl CommandScope {
         });
     }
 
-    /// Put back what the command took of `split`.
+    /// Puts back what the command took of `split`.
     pub(super) fn close(self, split: &mut Split) {
         split.leave_own_environments(self.environed);
         if let Some(words) = &self.words {
@@ -95,7 +95,7 @@ impl CommandScope {
 }
 
 impl PosixWalker<'_> {
-    /// Run `body` with `count` more redirects that may fail open.
+    /// Runs `body` with `count` more redirects that may fail open.
     pub(super) fn with_failing<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
         self.split.enter_failing(count);
         let result = body(self);
@@ -103,7 +103,7 @@ impl PosixWalker<'_> {
         result
     }
 
-    /// Run `body` as the reading of a command `reading` names (see
+    /// Runs `body` as the reading of a command `reading` names (see
     /// [`Split::in_spelled_reading`]).
     pub(super) fn with_reading<R>(
         &mut self,
@@ -117,7 +117,7 @@ impl PosixWalker<'_> {
         result
     }
 
-    /// Run `body` with `count` more branches the line may not take.
+    /// Runs `body` with `count` more branches the line may not take.
     pub(super) fn with_branches<R>(
         &mut self,
         count: usize,
@@ -129,7 +129,7 @@ impl PosixWalker<'_> {
         result
     }
 
-    /// Run `body` reading from where the commands in `units` start.
+    /// Runs `body` reading from where the commands in `units` start.
     ///
     /// The line is put back after it (see [`Split::enter_start`]). The `read`
     /// flag says whether what `body` reads holds anything that runs.
@@ -147,7 +147,7 @@ impl PosixWalker<'_> {
 }
 
 impl PosixWalker<'_> {
-    /// Run `body` reading from the folders `from` names, or where `units`
+    /// Runs `body` reading from the folders `from` names, or where `units`
     /// start.
     ///
     /// It reads from the `from` folders when given (see [`Split::enter_from`]).

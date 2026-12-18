@@ -687,7 +687,7 @@ fn read_options(args: &[Arg]) -> Option<ParallelOptions> {
     Some(options)
 }
 
-/// Read the long option `long` at `at` into `options`.
+/// Reads the long option `long` at `at` into `options`.
 ///
 /// `long` is its text after `--`. It moves `at` past a value the option takes
 /// as the next word. It gives the option's full name, or `None` for one
@@ -729,7 +729,7 @@ fn read_long_option(
     Some(name)
 }
 
-/// Read the bundle of short letters `bundle` (its text after `-`) at `at` into
+/// Reads the bundle of short letters `bundle` (its text after `-`) at `at` into
 /// `options`.
 ///
 /// Move `at` past a value a letter takes as the next word. `None` for a letter

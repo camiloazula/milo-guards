@@ -272,7 +272,7 @@ enum ParameterAction<'a> {
     Entry(PowerShellEntry<'a>),
 }
 
-/// Read the parameter `name` at `at` in `args`.
+/// Reads the parameter `name` at `at` in `args`.
 ///
 /// `name` is in lower case, with its dashes off. `moved` says whether
 /// `-WorkingDirectory` has moved the folder a file is read from.

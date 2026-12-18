@@ -123,7 +123,7 @@ impl PathForm {
 }
 
 impl Context<'_> {
-    /// Record a read of `arg`, written from `dir`, that lands at `place`.
+    /// Records a read of `arg`, written from `dir`, that lands at `place`.
     pub(super) fn land(
         &self,
         shell: Shell,
@@ -139,7 +139,7 @@ impl Context<'_> {
         self.record(shell, &from, form, place, how);
     }
 
-    /// Record a read of `from` that lands at `place`.
+    /// Records a read of `from` that lands at `place`.
     ///
     /// The path `from` is already joined to where the line runs. Its `form`
     /// says whether `from` is the folder a `cd` moved to with a relative
@@ -320,7 +320,7 @@ impl Context<'_> {
         }
     }
 
-    /// Record a read of the text `text`, written from where `unit` runs.
+    /// Records a read of the text `text`, written from where `unit` runs.
     fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> OptionKind {
         let from = path::within(
             unit.dir.as_deref(),
@@ -331,7 +331,7 @@ impl Context<'_> {
         self.land_arg(unit.shell, &from, form, how)
     }
 
-    /// Record a read of `from`, a path already joined to where the line runs.
+    /// Records a read of `from`, a path already joined to where the line runs.
     ///
     /// The `form` is as in [`record`](Self::record). It records the place the
     /// path lands, or `Unknown` when that cannot be said.

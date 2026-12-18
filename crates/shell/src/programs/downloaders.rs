@@ -212,7 +212,7 @@ fn attached_value(key: &str, arg: &Arg) -> Option<(String, Arg)> {
     None
 }
 
-/// The options of `key`, with shortened long options of written files read whole.
+/// The options of `key`, with shortened long options of written files spelled out.
 ///
 /// This covers each long option of the files it writes that is written as the
 /// start of its name. The getopt parser reads such a name by any start of it

@@ -54,27 +54,27 @@ impl EffectOnly {
         self.changes
     }
 
-    /// Record that the line sets or unsets the variable `name`, for `effect`.
+    /// Records that the line sets or unsets the variable `name`, for `effect`.
     pub(in crate::unit) fn set(&mut self, name: &str) {
         if self.on {
             self.sets.push(name.to_string());
         }
     }
 
-    /// Record the variable of a `for` loop, for `effect`.
+    /// Records the variable of a `for` loop, for `effect`.
     pub(in crate::unit) fn kept_loop(&mut self, name: &str) {
         if self.on {
             self.loops.push(name.to_string());
         }
     }
 
-    /// Record that the line runs or changes something that is not a unit,
+    /// Records that the line runs or changes something that is not a unit,
     /// for `effect`.
     pub(in crate::unit) fn opaque(&mut self) {
         self.opaque |= self.on;
     }
 
-    /// Record what a wrapper's own options do, for `effect`.
+    /// Records what a wrapper's own options do, for `effect`.
     pub(in crate::unit) fn wrapped(&mut self, effect: OptionKind) {
         match effect {
             OptionKind::Reads => {}
@@ -106,22 +106,22 @@ impl Split {
         self.effect_only.is_on()
     }
 
-    /// Record the variable of a `for` loop, for `effect`.
+    /// Records the variable of a `for` loop, for `effect`.
     pub(crate) fn keep_loop_for_effect(&mut self, name: &str) {
         self.effect_only.kept_loop(name);
     }
 
-    /// Record, for `effect`, that the line runs or changes something not a unit.
+    /// Records, for `effect`, that the line runs or changes something not a unit.
     pub(crate) fn note_opaque(&mut self) {
         self.effect_only.opaque();
     }
 
-    /// Record that the line sets or unsets the variable `name`, for `effect`.
+    /// Records that the line sets or unsets the variable `name`, for `effect`.
     pub(crate) fn note_set_for_effect(&mut self, name: &str) {
         self.effect_only.set(name);
     }
 
-    /// Record what a wrapper's own options do, for `effect`.
+    /// Records what a wrapper's own options do, for `effect`.
     pub(crate) fn note_wrapper_effect(&mut self, effect: OptionKind) {
         self.effect_only.wrapped(effect);
     }

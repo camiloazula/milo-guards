@@ -256,7 +256,7 @@ fn option(text: &str, options: &NixOptions) -> Option<usize> {
 }
 
 /// Whether `text` is an option word: a dash and something after it.
-fn is_option(text: &str) -> bool {
+fn is_dash_option(text: &str) -> bool {
     text.len() > 1 && text.starts_with('-')
 }
 
@@ -300,7 +300,7 @@ pub(super) fn nix(unit: &Unit) -> Launch {
             // The words after it are installables to Nix; a `-c` among them
             // is still read as one.
             (Some(_), Some("--")) => at += 1,
-            (_, Some(text)) if is_option(text) => match option(text, &NIX) {
+            (_, Some(text)) if is_dash_option(text) => match option(text, &NIX) {
                 Some(taken) => at += taken,
                 None if matches!(sub, None | Some("env")) => {
                     return unknown_before(args, at + 1, NIX_RUNS);
@@ -423,7 +423,7 @@ fn nix_shell_options(args: &[Arg]) -> Launch {
                 script = args.get(at + 1).cloned();
                 at += 2;
             }
-            Some(text) if is_option(text) => match option(text, &NIX_SHELL) {
+            Some(text) if is_dash_option(text) => match option(text, &NIX_SHELL) {
                 Some(taken) => at += taken,
                 None => return Launch::Opaque(UNKNOWN_OPTION),
             },

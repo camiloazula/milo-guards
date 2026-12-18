@@ -66,8 +66,8 @@ pub(crate) use state::{
     Depth, EffectOnly, Exit, ExtendedGlob, FunctionRun, Importing, InlineCodeRuns, Later, Link,
     List, Lists, LocationStacks, Locations, Moved, Notice, Notices, Output, Platform,
     PowerShellState, ProgramEnv, Pwd, ReadingShell, Readings, RedirectRead, Redirections,
-    RepeatBody, Repeating, Repeats, Saved, SavedLocation, ShellOptions, Stack, Variables, Work,
-    ZshRepeat,
+    RepeatBody, Repeating, Repeats, Saved, SavedLocation, ShellOptions, Stack, StringTemplate,
+    Variables, Work, ZshRepeat,
 };
 pub(crate) use steps::{Appended, FileNaming, LoopStart, OpensBefore, StartRead};
 

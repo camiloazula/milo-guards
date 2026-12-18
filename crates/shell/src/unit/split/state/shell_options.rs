@@ -101,7 +101,7 @@ pub(crate) struct Autocd {
 }
 
 impl Autocd {
-    /// Turn `autocd` on for the rest of the shell, and note the line did.
+    /// Turns `autocd` on for the rest of the shell, and notes the line did.
     pub(in crate::unit) fn turn_on(&mut self) {
         self.on = true;
         self.ever = true;
@@ -131,7 +131,7 @@ impl ShellOptions {
         self.hidden.any() || self.dotglob.qualified
     }
 
-    /// Say the command being added has a word with a `(D)` glob qualifier.
+    /// Says the command being added has a word with a `(D)` glob qualifier.
     ///
     /// It says what it was, for the caller to put back after the command.
     ///
@@ -146,7 +146,7 @@ impl ShellOptions {
         before
     }
 
-    /// Put back what [`Self::qualify`] said, once the command is added.
+    /// Puts back what [`Self::qualify`] said, once the command is added.
     pub(in crate::unit) fn restore_qualified(&mut self, before: bool) {
         self.dotglob.qualified = before;
     }
@@ -169,7 +169,7 @@ impl ShellOptions {
         self.hidden = hidden;
     }
 
-    /// Turn the option of `flag` on for the rest of the shell.
+    /// Turns the option of `flag` on for the rest of the shell.
     pub(in crate::unit::split) fn turn_flag_on(&mut self, flag: DotglobOption) {
         match flag {
             DotglobOption::Bash => self.hidden.bash = true,
@@ -178,13 +178,13 @@ impl ShellOptions {
         self.dotglob.ever = true;
     }
 
-    /// Turn bash's option on for the rest of the shell: `GLOBIGNORE`,
+    /// Turns bash's option on for the rest of the shell: `GLOBIGNORE`,
     /// `BASHOPTS`.
     pub(in crate::unit) fn hide(&mut self) {
         self.turn_flag_on(DotglobOption::Bash);
     }
 
-    /// Turn the option on for a script started with it.
+    /// Turns the option on for a script started with it.
     ///
     /// That script is not this shell's own. The shell is not known, and a
     /// function body the line exports may run in it, so both flags go on.
@@ -193,7 +193,7 @@ impl ShellOptions {
         self.dotglob.ever = true;
     }
 
-    /// Turn zsh's `extendedglob` on for the rest of the shell, or for a script.
+    /// Turns zsh's `extendedglob` on for the rest of the shell, or for a script.
     ///
     /// The script is one started with it (`zsh -o extendedglob -c '…'`).
     pub(in crate::unit) fn extend_glob(&mut self) {
@@ -201,7 +201,7 @@ impl ShellOptions {
         self.extended.ever = true;
     }
 
-    /// Turn `autocd` on for the rest of the shell (see [`Autocd::on`]).
+    /// Turns `autocd` on for the rest of the shell (see [`Autocd::on`]).
     pub(in crate::unit) fn turn_autocd_on(&mut self) {
         self.autocd.turn_on();
     }
@@ -214,12 +214,12 @@ impl ShellOptions {
         self.autocd.on
     }
 
-    /// Put `autocd` back as [`Self::autocd_on`] said it was.
+    /// Puts `autocd` back as [`Self::autocd_on`] said it was.
     pub(in crate::unit) fn back_to_autocd(&mut self, on: bool) {
         self.autocd.on = on;
     }
 
-    /// Say a function the line defines runs with the option on.
+    /// Says a function the line defines runs with the option on.
     ///
     /// That is what a `GLOBIGNORE=x f` in front of its call does.
     pub(in crate::unit) fn hide_functions(&mut self) {
@@ -232,12 +232,12 @@ impl ShellOptions {
         self.dotglob.scoped
     }
 
-    /// Say the command being added hands the option on.
+    /// Says the command being added hands the option on.
     pub(in crate::unit) fn hand_on_hidden(&mut self) {
         self.dotglob.scoped = true;
     }
 
-    /// Say the command being added hands the option on when `on`.
+    /// Says the command being added hands the option on when `on`.
     ///
     /// It says what it was, for [`Self::unscope_hidden`] to put back.
     pub(in crate::unit) fn scope_hidden(&mut self, on: bool) -> bool {
@@ -258,7 +258,7 @@ impl Split {
         self.options.autocd_on()
     }
 
-    /// Put `autocd` back as [`Split::autocd_setting`] said it was.
+    /// Puts `autocd` back as [`Split::autocd_setting`] said it was.
     pub(crate) fn back_to_autocd(&mut self, on: bool) {
         self.options.back_to_autocd(on);
     }
@@ -273,7 +273,7 @@ impl Split {
         self.options.hidden_snapshot()
     }
 
-    /// Say the command being added hands dotglob on.
+    /// Says the command being added hands dotglob on.
     pub(crate) fn hand_dotglob_on(&mut self) {
         self.options.hand_on_hidden();
     }
@@ -283,54 +283,54 @@ impl Split {
         self.options.scoped_hidden()
     }
 
-    /// Say the command being added has a `(D)` glob qualifier.
+    /// Says the command being added has a `(D)` glob qualifier.
     ///
     /// It gives back the old value.
     pub(crate) fn qualify_dotglob(&mut self, on: bool) -> bool {
         self.options.qualify(on)
     }
 
-    /// Put back the dotglob options [`Split::dotglob_snapshot`] gave.
+    /// Puts back the dotglob options [`Split::dotglob_snapshot`] gave.
     pub(crate) fn restore_dotglob(&mut self, hidden: Hidden) {
         self.options.restore_hidden(hidden);
     }
 
-    /// Put back what [`Split::qualify_dotglob`] said, once the command is added.
+    /// Puts back what [`Split::qualify_dotglob`] said, once the command is added.
     pub(crate) fn restore_dotglob_qualified(&mut self, before: bool) {
         self.options.restore_qualified(before);
     }
 
-    /// Say the command being added hands dotglob on when `on`, giving back the old value.
+    /// Says the command being added hands dotglob on when `on`, giving back the old value.
     pub(crate) fn scope_dotglob(&mut self, on: bool) -> bool {
         self.options.scope_hidden(on)
     }
 
-    /// Turn `autocd` on for the rest of the shell (see [`Autocd::on`]).
+    /// Turns `autocd` on for the rest of the shell (see [`Autocd::on`]).
     pub(crate) fn turn_autocd_on(&mut self) {
         self.options.turn_autocd_on();
     }
 
-    /// Turn bash's option on for the rest of the shell: `GLOBIGNORE`, `BASHOPTS`.
+    /// Turns bash's option on for the rest of the shell: `GLOBIGNORE`, `BASHOPTS`.
     pub(crate) fn turn_dotglob_on(&mut self) {
         self.options.hide();
     }
 
-    /// Turn dotglob on for a script started with it, not for this shell.
+    /// Turns dotglob on for a script started with it, not for this shell.
     pub(crate) fn turn_dotglob_on_for_script(&mut self) {
         self.options.hide_for_script();
     }
 
-    /// Say a function the line defines runs with dotglob on.
+    /// Says a function the line defines runs with dotglob on.
     pub(crate) fn turn_dotglob_on_in_functions(&mut self) {
         self.options.hide_functions();
     }
 
-    /// Turn zsh's `extendedglob` on for the rest of the shell.
+    /// Turns zsh's `extendedglob` on for the rest of the shell.
     pub(crate) fn turn_extended_glob_on(&mut self) {
         self.options.extend_glob();
     }
 
-    /// Put back what [`Split::scope_dotglob`] gave back.
+    /// Puts back what [`Split::scope_dotglob`] gave back.
     pub(crate) fn unscope_dotglob(&mut self, outer: bool) {
         self.options.unscope_hidden(outer);
     }

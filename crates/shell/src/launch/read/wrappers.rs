@@ -23,7 +23,7 @@ mod windows;
 
 use env::npm_call_readings;
 pub(in crate::launch) use env::{
-    env, env_sets, env_unset, node_options, python_path, rsh, tf_cli_args, zip_env,
+    env, env_sets, env_unset, node_options, python_path, rsh, tf_cli_args_values, zip_env,
 };
 pub(crate) use gems::CasedValue;
 use gems::{

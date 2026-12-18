@@ -24,7 +24,7 @@ impl PosixWalker<'_> {
         matches!(rest, "@" | "*") || matches!(name.index, Some("@" | "*")) && rest.is_empty()
     }
 
-    /// Read a `${…}` that reads a value again.
+    /// Reads a `${…}` that reads a value again.
     ///
     /// These are:
     /// - `${!x}`, but not the listings of [`Self::listing`];
@@ -107,7 +107,7 @@ impl PosixWalker<'_> {
         false
     }
 
-    /// Read `text`, written in single quotes, as the inside of double quotes.
+    /// Reads `text`, written in single quotes, as the inside of double quotes.
     ///
     /// The shell takes it as text there, but its `$(…)`, backticks and `${…}`
     /// run.
@@ -139,7 +139,7 @@ impl PosixWalker<'_> {
         false
     }
 
-    /// Read a backtick substitution whose text holds an escape the shell takes off.
+    /// Reads a backtick substitution whose text holds an escape the shell takes off.
     ///
     /// The escape is a backslash before a backtick, a `$`, a backslash or a
     /// `"`. The shell takes the backslash off before it reads the code. So an

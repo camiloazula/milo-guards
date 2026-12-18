@@ -118,7 +118,7 @@ fn unscoped(name: &str) -> &str {
 }
 
 impl PowerShellWalker<'_> {
-    /// Read the aliases and functions the line sets, before its commands are
+    /// Reads the aliases and functions the line sets, before its commands are
     /// judged.
     ///
     /// See [`Aliases`].

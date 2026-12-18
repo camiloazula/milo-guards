@@ -16,7 +16,7 @@ use super::limits::{
 use super::split::Split;
 use crate::Rule;
 
-/// Parse `text` with `language`.
+/// Parses `text` with `language`.
 ///
 /// The answer is:
 /// - `None` and a finding when the parser gives nothing back or reads past
@@ -151,7 +151,7 @@ fn grammar_text<'a>(
     }
 }
 
-/// Add the `len` bytes about to be parsed to the line's count.
+/// Adds the `len` bytes about to be parsed to the line's count.
 ///
 /// It says what the budgets allow. Once one is spent it gives `None`, with the
 /// finding made.
@@ -182,7 +182,7 @@ fn budgets_left(split: &mut Split, len: usize) -> Option<Budgets> {
     Some(budgets)
 }
 
-/// Run the grammar on `text` without its log, for as many steps as
+/// Runs the grammar on `text` without its log, for as many steps as
 /// [`MAX_QUIET`] leaves.
 fn quiet_parse(
     split: &mut Split,
@@ -211,7 +211,7 @@ fn quiet_parse(
     QuietRun::Again
 }
 
-/// Run the grammar on `text` with the log `recovery` asks for.
+/// Runs the grammar on `text` with the log `recovery` asks for.
 ///
 /// It counts what the grammar spent.
 fn logged_parse(
@@ -324,7 +324,7 @@ struct GrammarRun {
     steps: usize,
 }
 
-/// Run `parser` over `text` once, handed at most `budget` bytes and watched
+/// Runs `parser` over `text` once, handed at most `budget` bytes and watched
 /// as `log` says.
 fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: Log) -> GrammarRun {
     use std::cell::Cell;
@@ -386,7 +386,7 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
     }
 }
 
-/// Have the grammar's log counted into `logged`.
+/// Has the grammar's log counted into `logged`.
 ///
 /// It counts the characters its lexer moves over, and the recoveries from an
 /// error it starts.

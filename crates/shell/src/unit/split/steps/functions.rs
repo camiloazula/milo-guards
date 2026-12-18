@@ -12,7 +12,7 @@ use crate::unit::Unit;
 use crate::Rule;
 
 impl Split {
-    /// Note that the definition of the function `name` begins.
+    /// Notes that the definition of the function `name` begins.
     ///
     /// `opens` says its redirect names a file by a folder (see
     /// [`Self::defined`]).
@@ -38,7 +38,7 @@ impl Split {
         }
     }
 
-    /// Note that `command` are the units of the last command of an alias's
+    /// Notes that `command` are the units of the last command of an alias's
     /// value.
     ///
     /// The alias is `alias name=…`. When `replaces`, the definition takes the
@@ -67,7 +67,7 @@ impl Split {
         }
     }
 
-    /// Note that the definition which began at `defining` has been read.
+    /// Notes that the definition which began at `defining` has been read.
     ///
     /// Some calls start in a folder the walk has to work out from where the
     /// function was defined. That is a call to a function whose body moves
@@ -148,7 +148,7 @@ impl Split {
             })
     }
 
-    /// Note a unit that may call a function whose definition is redirected.
+    /// Notes a unit that may call a function whose definition is redirected.
     ///
     /// The redirect is opened at each call, from the folder the call is made
     /// in. That is where the definition was read only when all of these
@@ -180,7 +180,7 @@ impl Split {
         );
     }
 
-    /// Say `reason` of each of `names`, once for each name.
+    /// Says `reason` of each of `names`, once for each name.
     ///
     /// It is said once however many calls or definitions found the name.
     pub(super) fn problems_once(&mut self, names: Vec<String>, reason: &str) {

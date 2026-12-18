@@ -77,7 +77,7 @@ pub(crate) struct ZshRepeat {
 }
 
 impl ZshRepeat {
-    /// Note `count` more groups a command's first word opened that the
+    /// Notes `count` more groups a command's first word opened that the
     /// grammar did not see.
     pub(in crate::unit) fn note_open_groups(&mut self, count: usize) {
         self.open_groups += count;
@@ -88,7 +88,7 @@ impl ZshRepeat {
         self.open_groups > 0
     }
 
-    /// Note that the walk took off a `}` that closes a group.
+    /// Notes that the walk took off a `}` that closes a group.
     ///
     /// The grammar did not see that group.
     pub(in crate::unit) fn close_group(&mut self) {
@@ -100,7 +100,7 @@ impl ZshRepeat {
         self.open_dos > 0
     }
 
-    /// Note, when `bare` is true, that a `repeat N` ends its command.
+    /// Notes, when `bare` is true, that a `repeat N` ends its command.
     ///
     /// Then the statement after it is its body.
     pub(in crate::unit) fn note_bare_count(&mut self, bare: bool) {
@@ -114,13 +114,13 @@ impl ZshRepeat {
         std::mem::take(&mut self.bare_count)
     }
 
-    /// Note that the next `do` statement is the list of the `repeat N` before
+    /// Notes that the next `do` statement is the list of the `repeat N` before
     /// it.
     pub(in crate::unit) fn expect_do(&mut self) {
         self.do_next = true;
     }
 
-    /// Note that no `do` is expected: a command was read.
+    /// Notes that no `do` is expected: a command was read.
     pub(in crate::unit) fn expect_no_do(&mut self) {
         self.do_next = false;
     }
@@ -130,7 +130,7 @@ impl ZshRepeat {
         std::mem::take(&mut self.do_next)
     }
 
-    /// Note where the `repeat` body at `at` ends (see `Split::begin_repeat`).
+    /// Notes where the `repeat` body at `at` ends (see `Split::begin_repeat`).
     ///
     /// It ends with the statement whose node id is `node`, when the walk
     /// leaves it (see `Split::left`). When `node` is `None`, it may close as
@@ -151,14 +151,14 @@ impl ZshRepeat {
         self.repeating.len()
     }
 
-    /// Note that the walk took off a `done` that closes a `repeat` list.
+    /// Notes that the walk took off a `done` that closes a `repeat` list.
     ///
     /// The body closes once its command is read.
     pub(in crate::unit) fn close_do(&mut self) {
         self.open_dos = self.open_dos.saturating_sub(1);
     }
 
-    /// Set aside the open `repeat` bodies and `do` lists, for a script.
+    /// Sets aside the open `repeat` bodies and `do` lists, for a script.
     ///
     /// The script is read in the middle of them. A body closes in the script it
     /// opens in.
@@ -191,22 +191,22 @@ pub(crate) enum RepeatBody {
 
 /// What the rest of the crate may read and change of the group `zsh_repeat`.
 impl Split {
-    /// Note that the walk took off a `done` that closes a `repeat` list.
+    /// Notes that the walk took off a `done` that closes a `repeat` list.
     pub(crate) fn close_do(&mut self) {
         self.zsh_repeat.close_do();
     }
 
-    /// Note that the walk took off a `}` the grammar did not see open.
+    /// Notes that the walk took off a `}` the grammar did not see open.
     pub(crate) fn close_group(&mut self) {
         self.zsh_repeat.close_group();
     }
 
-    /// Note that the next statement starting with `do` is a `repeat N` list.
+    /// Notes that the next statement starting with `do` is a `repeat N` list.
     pub(crate) fn expect_do(&mut self) {
         self.zsh_repeat.expect_do();
     }
 
-    /// Note that no `do` is expected: a command was read.
+    /// Notes that no `do` is expected: a command was read.
     pub(crate) fn expect_no_do(&mut self) {
         self.zsh_repeat.expect_no_do();
     }
@@ -221,17 +221,17 @@ impl Split {
         self.zsh_repeat.has_open_groups()
     }
 
-    /// Note, when `bare`, that a `repeat N` ends its command.
+    /// Notes, when `bare`, that a `repeat N` ends its command.
     pub(crate) fn note_bare_count(&mut self, bare: bool) {
         self.zsh_repeat.note_bare_count(bare);
     }
 
-    /// Note `count` more groups a first word opened that the grammar did not see.
+    /// Notes `count` more groups a first word opened that the grammar did not see.
     pub(crate) fn note_open_groups(&mut self, count: usize) {
         self.zsh_repeat.note_open_groups(count);
     }
 
-    /// Note where the `repeat` body at `at` ends (see `Split::begin_repeat`).
+    /// Notes where the `repeat` body at `at` ends (see `Split::begin_repeat`).
     pub(crate) fn repeat_until(&mut self, at: usize, node: Option<usize>) {
         self.zsh_repeat.repeat_until(at, node);
     }

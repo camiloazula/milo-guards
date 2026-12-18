@@ -42,7 +42,7 @@ pub(crate) use locations::Locations;
 pub(in crate::unit::split) use locations::LoopEnd;
 pub(crate) use output::{Binding, Importing, InlineCodeRuns, Output, RedirectRead};
 pub(crate) use platform::Platform;
-pub(crate) use powershell_state::PowerShellState;
+pub(crate) use powershell_state::{PowerShellState, StringTemplate};
 pub(crate) use program_env::ProgramEnv;
 pub(crate) use reading_shell::ReadingShell;
 pub(crate) use readings::Readings;

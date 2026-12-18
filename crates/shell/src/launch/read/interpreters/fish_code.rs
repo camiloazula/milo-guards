@@ -125,7 +125,7 @@ struct FishFound {
 }
 
 impl FishFound {
-    /// Read fish's long option `long`, the word `arg`.
+    /// Reads fish's long option `long`, the word `arg`.
     ///
     /// Its value is taken from `iter` when it is not joined to it.
     fn long(&mut self, arg: &Arg, long: &str, iter: &mut std::slice::Iter<'_, Arg>) {
@@ -153,7 +153,7 @@ impl FishFound {
         }
     }
 
-    /// Read a cluster of fish's short options, the word `arg` without its dash
+    /// Reads a cluster of fish's short options, the word `arg` without its dash
     /// (`letters`).
     ///
     /// The first that takes a value takes the rest of the word, or the next

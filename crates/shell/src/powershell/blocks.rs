@@ -93,7 +93,7 @@ fn names(name: &str, fulls: &[&str]) -> bool {
     fulls.iter().any(|full| full.starts_with(name))
 }
 
-/// Check a cmdlet's block that is not written out, and what a splat may hold.
+/// Checks a cmdlet's block that is not written out, and what a splat may hold.
 ///
 /// Each is code the guard does not read. The answer is true when it is a
 /// `ForEach-Object` that calls a method which stops a process on each item (`%
@@ -175,7 +175,7 @@ struct BlockArgs<'i, 'a> {
 }
 
 impl<'i, 'a> BlockArgs<'i, 'a> {
-    /// Sort the arguments of `cmdlet`, named by `key`, into what they bind.
+    /// Sorts the arguments of `cmdlet`, named by `key`, into what they bind.
     fn read(key: &str, cmdlet: &Cmdlet, items: &'i [BlockArg<'a>]) -> Self {
         let mut given = Self::default();
         let mut iter = items.iter().peekable();
@@ -322,7 +322,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         }
     }
 
-    /// Say what the arguments leave unknown.
+    /// Says what the arguments leave unknown.
     fn report(&self, split: &mut Split, cmdlet: &Cmdlet, splat: bool, command: &str) {
         if self.unread {
             split.problem(
@@ -439,7 +439,7 @@ where
     }
 }
 
-/// Read the script members `Add-Member` and `Update-TypeData` add to objects.
+/// Reads the script members `Add-Member` and `Update-TypeData` add to objects.
 ///
 /// A script member (`ScriptMethod`, `ScriptProperty`) runs its value as a
 /// block whenever it is used. These are unknown:
@@ -513,7 +513,7 @@ struct Members<'a> {
 }
 
 impl<'a> Members<'a> {
-    /// Sort the arguments into what they name and what they leave to their
+    /// Sorts the arguments into what they name and what they leave to their
     /// position.
     fn read(add: bool, args: &'a [Arg], shapes: &'a [Shape]) -> Self {
         let mut members = Self {
@@ -548,7 +548,7 @@ impl<'a> Members<'a> {
         members
     }
 
-    /// Take the parameter `name` and its value.
+    /// Takes the parameter `name` and its value.
     ///
     /// The answer says whether it is one the cmdlet knows.
     fn named(
@@ -602,7 +602,7 @@ impl<'a> Members<'a> {
         true
     }
 
-    /// Take the arguments that `Add-Member` gets by position.
+    /// Takes the arguments that `Add-Member` gets by position.
     ///
     /// It takes its type, name, value and second value by position, in that
     /// order. They come after the ones given by name.
@@ -642,7 +642,7 @@ const TYPE_FILE_SWITCHES: [&str; 9] = [
     "force", "whatif", "wi", "confirm", "cf", "verbose", "vb", "debug", "db",
 ];
 
-/// Read the type or format file `Update-TypeData` or `Update-FormatData` loads.
+/// Reads the type or format file `Update-TypeData` or `Update-FormatData` loads.
 ///
 /// The file is given by `-AppendPath`, its aliases `-Path` and `-PSPath`,
 /// `-PrependPath`, or first by position. A default parameter value counts
@@ -683,7 +683,7 @@ fn type_files(split: &mut Split, args: &[Arg], shapes: &[Shape], command: &str) 
     }
 }
 
-/// Judge the member names `ForEach-Object` is given.
+/// Judges the member names `ForEach-Object` is given.
 ///
 /// A member name (`% Invoke`, `-MemberName Delete`) is a property or a
 /// method it calls on each item, with `arguments`. A method that runs code
@@ -744,7 +744,7 @@ fn member_names(
     stops
 }
 
-/// Judge a member that builds or runs code from text, given `arguments`.
+/// Judges a member that builds or runs code from text, given `arguments`.
 ///
 /// The text, when written out, is read as the call path reads it.
 fn builds_code(split: &mut Split, arguments: &[&BlockArg<'_>], command: &str, depth: usize) {

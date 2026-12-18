@@ -29,7 +29,7 @@ impl MsysWords {
         }
     }
 
-    /// Note the words of `args` written with one `/`.
+    /// Notes the words of `args` written with one `/`.
     ///
     /// On Windows, change each `//name` to its switch and each `//C:/x` to its
     /// drive path.

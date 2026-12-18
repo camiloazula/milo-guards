@@ -753,7 +753,7 @@ impl PowerShellWalker<'_> {
 }
 
 impl Bound {
-    /// Add the argument written `source`, of `items`.
+    /// Adds the argument written `source`, of `items`.
     ///
     /// It `joins` the list before it when a `,` came between them.
     fn add(&mut self, items: Vec<Arg>, source: &str, joins: bool) {

@@ -69,7 +69,7 @@ impl Writer {
         self.chars.get(at).copied()
     }
 
-    /// Write `c` as it is and read on.
+    /// Writes `c` as it is and reads on.
     fn keep(&mut self, c: char) {
         self.out.push(c);
         self.at += 1;
@@ -190,13 +190,13 @@ impl Writer {
         }
     }
 
-    /// Write the text from here to `end` as it is, and read on from there.
+    /// Writes the text from here to `end` as it is, and reads on from there.
     fn copy_to(&mut self, end: usize) {
         self.out.extend(&self.chars[self.at..end]);
         self.at = end;
     }
 
-    /// Take the `--%` at the position as it is, with what follows it.
+    /// Takes the `--%` at the position as it is, with what follows it.
     ///
     /// What follows runs up to a pipe or the end of the line.
     fn verbatim_rest(&mut self) {
@@ -209,7 +209,7 @@ impl Writer {
         self.at = end;
     }
 
-    /// Take a here-string whose marker (`@'` or `@"`) is at the position.
+    /// Takes a here-string whose marker (`@'` or `@"`) is at the position.
     ///
     /// That is so if its line holds nothing else. Otherwise take the `@` alone.
     fn here_string(&mut self) {
@@ -255,7 +255,7 @@ impl Writer {
         }
     }
 
-    /// Take a single-quoted string.
+    /// Takes a single-quoted string.
     ///
     /// A quote of its kind twice is one quote, once it closes the string.
     fn single_string(&mut self) {

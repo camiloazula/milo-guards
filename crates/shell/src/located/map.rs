@@ -228,7 +228,7 @@ impl Map {
         }
     }
 
-    /// Add to `pieces` the run `new` of an edited text.
+    /// Adds to `pieces` the run `new` of an edited text.
     ///
     /// The run is kept as it was in this text, from `old` on.
     pub(super) fn kept(&self, pieces: &mut Vec<Piece>, new: Range<usize>, old: usize) {

@@ -296,7 +296,7 @@ enum CshStep {
     Launch(Launch),
 }
 
-/// Read a word of csh's that is not an option.
+/// Reads a word of csh's that is not an option.
 ///
 /// The word is `arg`, written `text`. It is an operand, a script, or the `-`
 /// that reads the input.
@@ -328,7 +328,7 @@ fn csh_operand(
     CshStep::Operand
 }
 
-/// Read an option of csh's, `text` (the word `arg`).
+/// Reads an option of csh's, `text` (the word `arg`).
 ///
 /// It is a long option or a cluster of short ones (see [`csh_cluster`]).
 fn csh_option(
@@ -351,7 +351,7 @@ fn csh_option(
     }
 }
 
-/// Read one cluster of csh's short options, `text` (the word `arg`).
+/// Reads one cluster of csh's short options, `text` (the word `arg`).
 ///
 /// A command after `-c` is taken from `iter`.
 fn csh_cluster(

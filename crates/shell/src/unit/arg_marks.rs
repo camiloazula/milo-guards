@@ -85,21 +85,21 @@ impl ArgMarks {
         marks
     }
 
-    /// Set the lookalike mark of each argument, in order.
+    /// Sets the lookalike mark of each argument, in order.
     pub(crate) fn set_lookalikes(&mut self, lookalikes: Vec<bool>) {
         self.set(&lookalikes, |mark| &mut mark.lookalike);
         self.lookalikes = lookalikes.len();
         self.trim();
     }
 
-    /// Set the listing mark of each argument, in order.
+    /// Sets the listing mark of each argument, in order.
     pub(crate) fn set_listed(&mut self, listed: Vec<bool>) {
         self.set(&listed, |mark| &mut mark.listed);
         self.listed = listed.len();
         self.trim();
     }
 
-    /// Set the comma-list mark of each argument, in order.
+    /// Sets the comma-list mark of each argument, in order.
     pub(crate) fn set_joined(&mut self, joined: Vec<bool>) {
         self.set(&joined, |mark| &mut mark.joined);
         self.joined = joined.len();
@@ -111,7 +111,7 @@ impl ArgMarks {
         self.each.iter().take(count).map(mark).collect()
     }
 
-    /// Put `values` in the marks of one kind, and clear that kind past them.
+    /// Puts `values` in the marks of one kind, and clears that kind past them.
     fn set(&mut self, values: &[bool], mark: fn(&mut ArgMark) -> &mut bool) {
         if self.each.len() < values.len() {
             self.each.resize(values.len(), ArgMark::default());
@@ -121,7 +121,7 @@ impl ArgMarks {
         }
     }
 
-    /// Drop the marks past the longest kind set.
+    /// Drops the marks past the longest kind set.
     ///
     /// So two units with the same marks compare equal.
     fn trim(&mut self) {

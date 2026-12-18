@@ -38,7 +38,7 @@ impl Brackets {
         self.open.push(bracket);
     }
 
-    /// Close the innermost bracket on `byte` (`)` or `]`), if it is one
+    /// Closes the innermost bracket on `byte` (`)` or `]`), if it is one
     /// that byte closes.
     fn close(&mut self, byte: u8) -> Option<Bracket> {
         let last = *self.open.last()?;
@@ -52,7 +52,7 @@ impl Brackets {
         Some(last)
     }
 
-    /// Open `$(` at `at` (just past the `$`), or `$((`; `string` says it is
+    /// Opens `$(` at `at` (just past the `$`), or `$((`; `string` says it is
     /// in a double-quoted string. Where the walk goes on.
     fn substitution(
         &mut self,
@@ -112,13 +112,13 @@ struct Walk<'b> {
 }
 
 impl Walk<'_> {
-    /// Count `byte`, at the position, as `kind` and move past it.
+    /// Counts `byte`, at the position, as `kind` and moves past it.
     fn take(&mut self, byte: u8, kind: Kind) {
         self.counted.push(byte, kind);
         self.at += 1;
     }
 
-    /// Count the two bytes at the position (an escape) as `kind`.
+    /// Counts the two bytes at the position (an escape) as `kind`.
     fn escape(&mut self, kind: Kind) {
         let at = self.at;
         self.counted.extend(

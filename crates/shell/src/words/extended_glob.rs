@@ -21,6 +21,7 @@
 
 use crate::arg::Arg;
 use crate::words::dotglob::Turn;
+use crate::words::QuotedChar;
 
 /// A zsh option, read wherever the line may turn it on or off.
 ///
@@ -331,12 +332,12 @@ pub(crate) enum ExtglobMeaning {
 /// anything else is one character. A quoted or escaped `[` opens nothing. It is
 /// linear in the word. A run of `[` that never closes does not scan to its end
 /// at each one.
-fn elements(chars: &[(char, bool)]) -> Vec<(usize, usize)> {
+fn elements(chars: &[QuotedChar]) -> Vec<(usize, usize)> {
     let closes = closes(chars);
     let mut out = Vec::new();
     let mut at = 0;
     while at < chars.len() {
-        let end = if chars[at] == ('[', true) {
+        let end = if chars[at] == QuotedChar::bare('[') {
             bracket_end(chars, &closes, at).unwrap_or(at)
         } else {
             at
@@ -353,12 +354,18 @@ fn elements(chars: &[(char, bool)]) -> Vec<(usize, usize)> {
 /// inside it. A `/` ends the part, so no bracket goes past one. `None` when
 /// nothing closes it, and the `[` is itself. `closes` is [`closes`] of
 /// `chars`.
-fn bracket_end(chars: &[(char, bool)], closes: &[Option<usize>], open: usize) -> Option<usize> {
+fn bracket_end(chars: &[QuotedChar], closes: &[Option<usize>], open: usize) -> Option<usize> {
     let mut at = open + 1;
-    if matches!(chars.get(at), Some(('!' | '^', _))) {
+    if matches!(
+        chars.get(at),
+        Some(QuotedChar {
+            character: '!' | '^',
+            ..
+        })
+    ) {
         at += 1;
     }
-    if matches!(chars.get(at), Some((']', _))) {
+    if matches!(chars.get(at), Some(QuotedChar { character: ']', .. })) {
         at += 1;
     }
     closes.get(at).copied().flatten()
@@ -370,12 +377,14 @@ fn bracket_end(chars: &[(char, bool)], closes: &[Option<usize>], open: usize) ->
 /// It closes at the first `]`, past whole `[:alpha:]`-style elements, before
 /// a `/` or the end. The entry is `None` when there is none. The text is read
 /// from the end, so each place is read once.
-fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
+fn closes(chars: &[QuotedChar]) -> Vec<Option<usize>> {
     let len = chars.len();
     // The first `:]` at or after each place.
     let mut class_end = vec![None; len + 1];
     for at in (0..len).rev() {
-        class_end[at] = if chars[at].0 == ':' && chars.get(at + 1).is_some_and(|c| c.0 == ']') {
+        class_end[at] = if chars[at].character == ':'
+            && chars.get(at + 1).is_some_and(|c| c.character == ']')
+        {
             Some(at)
         } else {
             class_end[at + 1]
@@ -383,10 +392,10 @@ fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
     }
     let mut closes = vec![None; len + 1];
     for at in (0..len).rev() {
-        closes[at] = match chars[at].0 {
+        closes[at] = match chars[at].character {
             ']' => Some(at),
             '/' => None,
-            '[' if chars.get(at + 1).is_some_and(|c| c.0 == ':') => class_end
+            '[' if chars.get(at + 1).is_some_and(|c| c.character == ':') => class_end
                 .get(at + 2)
                 .copied()
                 .flatten()
@@ -417,7 +426,7 @@ fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
 ///   `.git`). A second such place in the word is [`ExtglobMeaning::Unknown`].
 /// - `^x` is any name but `x`, to the end of its part: read as `*`.
 /// - A group (`(a|b)`) with any of them is [`ExtglobMeaning::Unknown`].
-pub(crate) fn meaning(chars: &[(char, bool)]) -> Option<ExtglobMeaning> {
+pub(crate) fn meaning(chars: &[QuotedChar]) -> Option<ExtglobMeaning> {
     meaning_while(chars, EitherReading::Allowed)
 }
 
@@ -436,12 +445,12 @@ enum EitherReading {
 ///
 /// `either` says whether the word may still be read as
 /// [`ExtglobMeaning::Either`].
-fn meaning_while(chars: &[(char, bool)], either: EitherReading) -> Option<ExtglobMeaning> {
+fn meaning_while(chars: &[QuotedChar], either: EitherReading) -> Option<ExtglobMeaning> {
     let elements = elements(chars);
     // What a `~` past the first character leaves out is not read.
-    let cut = elements
-        .iter()
-        .position(|&element| element.0 > 0 && single(chars, element) == Some(('~', true)));
+    let cut = elements.iter().position(|&element| {
+        element.0 > 0 && single(chars, element) == Some(QuotedChar::bare('~'))
+    });
     let kept = &elements[..cut.unwrap_or(elements.len())];
     let mut word = WordRead::new(chars, kept, either, cut.is_some());
     while word.at < kept.len() {
@@ -455,7 +464,7 @@ fn meaning_while(chars: &[(char, bool)], either: EitherReading) -> Option<Extglo
 }
 
 /// The character an element is, when it is one character.
-fn single(chars: &[(char, bool)], (start, end): (usize, usize)) -> Option<(char, bool)> {
+fn single(chars: &[QuotedChar], (start, end): (usize, usize)) -> Option<QuotedChar> {
     (end == start + 1).then(|| chars[start])
 }
 
@@ -498,7 +507,7 @@ struct Unreadable;
 /// A word being read element by element, by [`read`].
 struct WordRead<'a> {
     /// The word's characters, each with whether it is unquoted.
-    chars: &'a [(char, bool)],
+    chars: &'a [QuotedChar],
     /// The elements read, up to a `~` that cuts the rest.
     kept: &'a [(usize, usize)],
     /// The next element to read in `kept`.
@@ -530,7 +539,7 @@ struct WordRead<'a> {
 impl<'a> WordRead<'a> {
     /// A word about to be read, `changed` already when a `~` cut it.
     fn new(
-        chars: &'a [(char, bool)],
+        chars: &'a [QuotedChar],
         kept: &'a [(usize, usize)],
         either: EitherReading,
         changed: bool,
@@ -560,19 +569,28 @@ impl<'a> WordRead<'a> {
     fn element(&mut self, element: (usize, usize)) -> Result<(), Unreadable> {
         let text: String = self.chars[element.0..element.1]
             .iter()
-            .map(|(c, _)| c)
+            .map(|ch| ch.character)
             .collect();
         match single(self.chars, element) {
-            Some(('/', _)) => self.new_part(element),
+            Some(QuotedChar { character: '/', .. }) => self.new_part(element),
             _ if self.negated => {}
-            Some(('#', true)) => return self.repeat(),
-            Some(('^', true)) => {
+            Some(QuotedChar {
+                character: '#',
+                bare: true,
+            }) => return self.repeat(),
+            Some(QuotedChar {
+                character: '^',
+                bare: true,
+            }) => {
                 self.changed = true;
                 self.negated = true;
                 self.open.now = false;
                 end_part_with_star(&mut self.out, self.part);
             }
-            Some(('(' | ')' | '|', true)) => {
+            Some(QuotedChar {
+                character: '(' | ')' | '|',
+                bare: true,
+            }) => {
                 self.group = true;
                 self.last = Some(self.out.len());
                 self.out.push_str(&text);
@@ -581,7 +599,13 @@ impl<'a> WordRead<'a> {
             other => {
                 self.last = Some(self.out.len());
                 self.out.push_str(&text);
-                let wild = matches!(other, None | Some(('*' | '?', true)));
+                let wild = matches!(
+                    other,
+                    None | Some(QuotedChar {
+                        character: '*' | '?',
+                        bare: true
+                    })
+                );
                 self.open.next(if wild {
                     LastElement::Other
                 } else {
@@ -613,20 +637,20 @@ impl<'a> WordRead<'a> {
         end_part_with_star(&mut self.out, self.part);
         self.last = Some(self.out.len() - 1);
         // `##`
-        let twice = self.next_is(|c| c == ('#', true));
+        let twice = self.next_is(|ch| ch == QuotedChar::bare('#'));
         if twice {
             self.at += 1;
         }
         // `x#.git`: the `x` may be left out, and the dot then starts the name.
         self.open.now = !twice && self.open.before && self.open.plain;
-        if self.open.now && self.next_is(|(c, _)| c == '.') {
+        if self.open.now && self.next_is(|ch| ch.character == '.') {
             self.split_at_dot(self.kept[self.at].0)?;
         }
         Ok(())
     }
 
     /// Whether the next element is one character that `is` holds for.
-    fn next_is(&self, is: impl Fn((char, bool)) -> bool) -> bool {
+    fn next_is(&self, is: impl Fn(QuotedChar) -> bool) -> bool {
         self.kept
             .get(self.at)
             .and_then(|&next| single(self.chars, next))
@@ -665,7 +689,7 @@ impl WordRead<'_> {
     }
 }
 
-/// End the part of `out` that starts at `part` with a `*`.
+/// Ends the part of `out` that starts at `part` with a `*`.
 ///
 /// Nothing is added when it already ends with one.
 fn end_part_with_star(out: &mut String, part: usize) {
@@ -678,299 +702,15 @@ fn end_part_with_star(out: &mut String, part: usize) {
 ///
 /// It is the word with what can be left out left out, from `part_chars` to
 /// the dot at `dot`. It is `None` when no plain pattern stands for them.
-fn dotted_names(chars: &[(char, bool)], part_chars: usize, dot: usize) -> Option<String> {
+fn dotted_names(chars: &[QuotedChar], part_chars: usize, dot: usize) -> Option<String> {
     let mut rest = chars[..part_chars].to_vec();
     rest.extend_from_slice(&chars[dot..]);
     match meaning_while(&rest, EitherReading::Spent) {
-        None => Some(rest.iter().map(|(c, _)| c).collect()),
+        None => Some(rest.iter().map(|ch| ch.character).collect()),
         Some(ExtglobMeaning::Pattern(text)) => Some(text),
         Some(_) => None,
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn args(words: &[&str]) -> Vec<Arg> {
-        words
-            .iter()
-            .map(|word| {
-                if word.starts_with('$') {
-                    Arg::Unknown((*word).to_string())
-                } else {
-                    Arg::Known((*word).to_string())
-                }
-            })
-            .collect()
-    }
-
-    /// A word as typed.
-    ///
-    /// A `\` makes the next character itself, and so does anything inside
-    /// `'…'`.
-    fn word(text: &str) -> Vec<(char, bool)> {
-        let mut out = Vec::new();
-        let (mut quoted, mut escaped) = (false, false);
-        for c in text.chars() {
-            if escaped {
-                out.push((c, false));
-                escaped = false;
-            } else if c == '\\' && !quoted {
-                escaped = true;
-            } else if c == '\'' {
-                quoted = !quoted;
-            } else {
-                out.push((c, !quoted));
-            }
-        }
-        out
-    }
-
-    fn read(text: &str) -> Option<ExtglobMeaning> {
-        meaning(&word(text))
-    }
-
-    fn pattern(text: &str) -> ExtglobMeaning {
-        ExtglobMeaning::Pattern(text.to_string())
-    }
-
-    #[test]
-    fn options_name_the_flag_in_any_case_and_with_underscores() {
-        for (key, words, want) in [
-            ("setopt", &["extendedglob"][..], Some(true)),
-            ("setopt", &["EXTENDED_GLOB"], Some(true)),
-            ("setopt", &["extended_glob"], Some(true)),
-            ("setopt", &["noextendedglob"], Some(false)),
-            ("setopt", &["NO_EXTENDED_GLOB"], Some(false)),
-            ("setopt", &["globdots", "extendedglob"], Some(true)),
-            ("setopt", &["extendedglob", "noextendedglob"], Some(true)),
-            ("setopt", &["$option"], Some(true)),
-            ("setopt", &["-m", "*glob"], Some(true)),
-            ("setopt", &["globdots"], None),
-            ("setopt", &["-L"], None),
-            ("setopt", &[], None),
-            ("unsetopt", &["extendedglob"], Some(false)),
-            ("unsetopt", &["noextendedglob"], Some(true)),
-            ("unsetopt", &["$option"], Some(true)),
-            ("set", &["-o", "extendedglob"], Some(true)),
-            ("set", &["-eo", "EXTENDED_GLOB"], Some(true)),
-            ("set", &["+o", "extendedglob"], Some(false)),
-            ("set", &["-o", "noextendedglob"], Some(false)),
-            ("set", &["+o", "noextendedglob"], Some(true)),
-            ("set", &["-o", "$option"], Some(true)),
-            ("set", &["-o", "pipefail"], None),
-            ("set", &["-o"], None),
-            ("set", &["--", "-o", "extendedglob"], None),
-            ("set", &["-e"], None),
-            ("emulate", &["zsh", "-o", "extendedglob"], Some(true)),
-            ("emulate", &["-L", "zsh", "-o", "EXTENDED_GLOB"], Some(true)),
-            (
-                "emulate",
-                &["-LR", "zsh", "+o", "extendedglob"],
-                Some(false),
-            ),
-            ("emulate", &["zsh", "-o", "$option"], Some(true)),
-            ("emulate", &["zsh"], None),
-            ("emulate", &["zsh", "-c", "set -o extendedglob"], None),
-            ("emulate", &["zsh", "-Lc", "x", "-o", "extendedglob"], None),
-            ("source", &["./env.sh"], Some(true)),
-            (".", &["./env.sh"], Some(true)),
-            ("echo", &["extendedglob"], None),
-        ] {
-            assert_eq!(
-                change(EXTENDED_GLOB, key, &args(words)),
-                want,
-                "{key} {words:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn an_assignment_to_the_options_table_names_the_flag() {
-        for (name, words, want) in [
-            ("options[extendedglob]", &["on"][..], true),
-            ("options[EXTENDED_GLOB]", &["on"], true),
-            ("options[extendedglob]", &["$value"], true),
-            ("options[extendedglob]", &[], true),
-            ("options[$name]", &["on"], true),
-            ("options[noextendedglob]", &["off"], true),
-            ("options", &["extendedglob", "on"], true),
-            ("options", &["$x"], true),
-            ("options[extendedglob]", &["off"], false),
-            ("options[noextendedglob]", &["on"], false),
-            ("options[globdots]", &["on"], false),
-            ("options", &["globdots", "on"], false),
-            ("option[extendedglob]", &["on"], false),
-            ("extendedglob", &["on"], false),
-        ] {
-            assert_eq!(
-                assigns(EXTENDED_GLOB, name, &args(words)),
-                want,
-                "{name} {words:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_shell_starts_with_the_option_when_its_flags_say_so() {
-        for (words, want) in [
-            (&["-o", "extendedglob", "-c", "x"][..], true),
-            (&["-o", "EXTENDED_GLOB", "-c", "x"], true),
-            (&["--extendedglob", "-c", "x"], true),
-            (&["--extended-glob", "-c", "x"], true),
-            (&["-o", "$option", "-c", "x"], true),
-            (&["-O", "extglob", "-o", "extendedglob", "-c", "x"], true),
-            (&["-c", "x"], false),
-            (&["-o", "globdots", "-c", "x"], false),
-            (&["+o", "extendedglob", "-c", "x"], false),
-            (&["-o", "noextendedglob", "-c", "x"], false),
-            (&["-O", "extendedglob", "-c", "x"], false),
-            (&["-c", "x", "-o", "extendedglob"], false),
-            (&["--", "-o", "extendedglob"], false),
-            (&[], false),
-        ] {
-            assert_eq!(starts_with(EXTENDED_GLOB, &args(words)), want, "{words:?}");
-        }
-    }
-
-    #[test]
-    fn autocd_is_read_by_its_name_and_its_letter() {
-        for (key, words, want) in [
-            ("setopt", &["autocd"][..], Some(true)),
-            ("setopt", &["AUTO_CD"], Some(true)),
-            ("setopt", &["noautocd"], Some(false)),
-            ("setopt", &["-J"], Some(true)),
-            ("setopt", &["+J"], Some(false)),
-            ("unsetopt", &["-J"], Some(false)),
-            ("unsetopt", &["+J"], Some(true)),
-            ("unsetopt", &["NO_AUTO_CD"], Some(true)),
-            ("set", &["-J"], Some(true)),
-            ("set", &["-eJ"], Some(true)),
-            ("set", &["+J"], Some(false)),
-            ("set", &["-o", "auto_cd"], Some(true)),
-            ("set", &["-e"], None),
-            ("setopt", &["extendedglob"], None),
-            ("shopt", &["-s", "autocd"], Some(true)),
-            ("shopt", &["-s", "cdspell", "autocd"], Some(true)),
-            ("shopt", &["-s", "$o"], Some(true)),
-            ("shopt", &["$f", "autocd"], Some(true)),
-            ("shopt", &["-u", "autocd"], None),
-            ("shopt", &["-u", "$o"], None),
-            ("shopt", &["-s", "cdspell"], None),
-            ("shopt", &["autocd"], None),
-            ("shopt", &["-p"], None),
-        ] {
-            assert_eq!(change(AUTO_CD, key, &args(words)), want, "{key} {words:?}");
-        }
-        assert_eq!(change(EXTENDED_GLOB, "set", &args(&["-J"])), None);
-        assert_eq!(change(EXTENDED_GLOB, "shopt", &args(&["-s", "$o"])), None);
-        for (words, want) in [
-            (&["-J", "-c", "x"][..], true),
-            (&["-o", "autocd", "-c", "x"], true),
-            (&["--auto-cd", "-c", "x"], true),
-            (&["+J", "-c", "x"], false),
-            (&["-O", "autocd", "-c", "x"], true),
-            (&["+O", "autocd", "-c", "x"], false),
-            (&["-O", "cdspell", "-c", "x"], false),
-            (&["-c", "x"], false),
-        ] {
-            assert_eq!(starts_with(AUTO_CD, &args(words)), want, "{words:?}");
-        }
-        assert!(assigns(AUTO_CD, "options[autocd]", &args(&["on"])));
-        assert!(!assigns(AUTO_CD, "options[autocd]", &args(&["off"])));
-    }
-
-    #[test]
-    fn a_word_reads_as_a_pattern_that_takes_what_zsh_matches() {
-        for (text, want) in [
-            (".gi#t", pattern(".g*t")),
-            (".gi##t", pattern(".g*t")),
-            (".g^x", pattern(".g*")),
-            ("*.o~*.c", pattern("*.o")),
-            (".git~x", pattern(".git")),
-            ("~/.gi#t", pattern("~/.g*t")),
-            ("~/x~y", pattern("~/x")),
-            ("/~x", pattern("/")),
-            ("a~b/c", pattern("a")),
-            ("src/^x/.gi#t", pattern("src/*/.g*t")),
-            ("^x", pattern("*")),
-            ("^x/y", pattern("*/y")),
-            ("a#b", pattern("*b")),
-            ("#x", pattern("*x")),
-            ("x*#", pattern("x*")),
-            ("[.x]#git", pattern("*git")),
-            (".[a-z]#", pattern(".*")),
-            ("--grep=^fix", pattern("--grep=*")),
-            ("x^y^z", pattern("x*")),
-            // A leading `x#` before no dot, `x##`, and a wildcard or a
-            // bracket repeated, none of which starts a name with a dot.
-            ("x#git", pattern("*git")),
-            ("x##.git", pattern("*.git")),
-            ("[x]#.git", pattern("*.git")),
-            ("?#.git", pattern("*.git")),
-            ("ax#.git", pattern("a*.git")),
-            ("x#[.]git", pattern("*[.]git")),
-        ] {
-            assert_eq!(read(text), Some(want), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_word_whose_leading_part_may_be_left_out_before_a_dot_reads_two_ways() {
-        for (text, hidden, rest) in [
-            ("x#.git", ".git", "*.git"),
-            ("g#.git", ".git", "*.git"),
-            ("x#.gi#t", ".g*t", "*.g*t"),
-            ("src/g#.git", "src/.git", "src/*.git"),
-            ("~/x#.ssh/id_rsa", "~/.ssh/id_rsa", "~/*.ssh/id_rsa"),
-            ("x#y#.git", ".git", "*.git"),
-            ("\\x#.git", ".git", "*.git"),
-            ("x#'.'git", ".git", "*.git"),
-            ("x#.git~y", ".git", "*.git"),
-        ] {
-            assert_eq!(
-                read(text),
-                Some(ExtglobMeaning::Either(hidden.to_string(), rest.to_string())),
-                "{text}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_word_whose_reading_no_plain_pattern_takes_is_unknown() {
-        for text in [
-            ".#git",
-            ".##git",
-            "x/.#git",
-            "(a|b)#",
-            "(#i).git",
-            "x#.git/y#.ssh",
-            "x#.#git",
-            "x#.(a|b)",
-        ] {
-            assert_eq!(read(text), Some(ExtglobMeaning::Unknown), "{text}");
-        }
-    }
-
-    #[test]
-    fn a_word_without_an_active_operator_reads_as_written() {
-        for text in [
-            "plain",
-            "*.o",
-            "~",
-            "~/x",
-            "'.gi#t'",
-            ".gi\\#t",
-            "'*.o~*.c'",
-            "x\\^y",
-            "[#^~]",
-            "[^x]git",
-            "[]~]",
-            "[[:alpha:]~]",
-            "",
-        ] {
-            assert_eq!(read(text), None, "{text}");
-        }
-    }
-}
+mod tests;

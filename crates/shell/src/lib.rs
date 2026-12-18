@@ -305,8 +305,9 @@ enum Purpose {
 
 /// A line split into units once and judged by the rules.
 ///
-/// Each of [`judge`], [`effect`] and [`explain`] takes its answer from it. So
-/// they cannot disagree about what the units are or what they found.
+/// Each of [`judge`], [`locate`], [`effect`], [`effect_paths`] and [`explain`]
+/// takes its answer from it. So they cannot disagree about what the units are
+/// or what they found.
 struct JudgedLine {
     split: unit::Split,
     judged: detect::Judged,
@@ -338,18 +339,19 @@ impl JudgedLine {
     /// the most cautious of all of them, each alone and all together. So one
     /// never hides another's `Unknown`.
     fn effect(&self) -> Effect {
-        // A `start` read as cmd's because the caller names the mount is, to
-        // the line without it, a program the guard does not know.
+        // The line reads `start` as cmd's only because the caller named a
+        // drive mount. Without the mount, `start` is a program the guard does
+        // not know, so the effect is unknown.
         if self.split.has_mounted_start() {
             return Effect::Unknown;
         }
         let merged = effect::of(&self.split, &self.judged.found, &self.resolver);
-        let Some(spelled) = &self.other_paths else {
+        let Some(other_paths) = &self.other_paths else {
             return merged;
         };
-        std::iter::once(effect::of(&self.split, &spelled.own, &self.resolver))
+        std::iter::once(effect::of(&self.split, &other_paths.own, &self.resolver))
             .chain(
-                spelled
+                other_paths
                     .others
                     .iter()
                     .map(|(resolver, found)| effect::of(&self.split, found, resolver)),
@@ -417,7 +419,7 @@ fn resolver_for(paths: &Paths, split: &unit::Split, purpose: Purpose) -> path::S
     resolver
 }
 
-/// Judge `command`, run by `shell` with the directories in `paths`.
+/// Judges `command`, run by `shell` with the directories in `paths`.
 ///
 /// The arguments are in the order of the other functions of this crate
 /// (`locate`, `effect`, `explain`, `effect_paths`): the command, the shell,
@@ -432,9 +434,9 @@ pub fn judge(command: &str, shell: Shell, paths: &Paths) -> Assessment {
         .collect()
 }
 
-/// Judge `command`, run by `shell` with the directories in `paths`.
+/// Judges `command` as [`judge`] does, under a deprecated name.
 ///
-/// This is [`judge`] under its old name, kept for one release.
+/// It takes the same arguments as [`judge`] and gives the same answer.
 #[deprecated(
     since = "0.4.0",
     note = "renamed `judge`, which takes the same arguments: `judge(command, shell, paths)`"
@@ -465,7 +467,7 @@ pub struct Located {
     pub covers: Covers,
 }
 
-/// Judge `command` as [`judge`] does, and say where in it each finding is.
+/// Judges `command` as [`judge`] does, and says where in it each finding is.
 ///
 /// The place is the byte range of the line, as given, that the finding is
 /// about.
@@ -527,7 +529,7 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
     located::locate(command, &judged_line)
 }
 
-/// Say whether `command` only reads, changes something, or cannot be told.
+/// Says whether `command` only reads, changes something, or cannot be told.
 ///
 /// The `command` is run by `shell` with the directories in `paths`.
 ///
@@ -566,7 +568,7 @@ pub fn effect(command: &str, shell: Shell, paths: &Paths) -> Effect {
     JudgedLine::new(command, shell, paths, Purpose::Effect).effect()
 }
 
-/// Show how `command`, run by `shell` with the directories in `paths`, was
+/// Shows how `command`, run by `shell` with the directories in `paths`, was
 /// read.
 ///
 /// It gives every program the line runs as the rules saw it, and the

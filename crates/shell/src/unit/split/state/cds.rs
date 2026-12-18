@@ -67,7 +67,7 @@ pub(crate) struct Cds {
 }
 
 impl Cds {
-    /// Count one more `cd`, run by this shell and read by the walk.
+    /// Counts one more `cd`, run by this shell and read by the walk.
     pub(in crate::unit) fn count(&mut self) {
         self.in_shell += 1;
         self.all += 1;

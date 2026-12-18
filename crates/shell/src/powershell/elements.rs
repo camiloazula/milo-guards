@@ -110,7 +110,7 @@ impl<'k> ElementReader<'k> {
 }
 
 impl PowerShellWalker<'_> {
-    /// Read the elements of the command at `node` into `reader`.
+    /// Reads the elements of the command at `node` into `reader`.
     ///
     /// With `keep`, the word of each argument, in step with `reader.args`.
     pub(super) fn read_elements(
@@ -157,7 +157,7 @@ impl PowerShellWalker<'_> {
         words
     }
 
-    /// Read one element into `reader`.
+    /// Reads one element into `reader`.
     ///
     /// Returns whether the element holds more than the word it is read as (a
     /// redirect operator with its word).
@@ -299,7 +299,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Read an element that is a word, a string or an expression.
+    /// Reads an element that is a word, a string or an expression.
     ///
     /// It is one argument, or a list when it holds commas.
     fn word_element(&mut self, element: Node<'_>, source: &str, reader: &mut ElementReader<'_>) {
@@ -351,7 +351,7 @@ impl PowerShellWalker<'_> {
     }
 }
 
-/// Join the argument at `before`, which follows a colon, to the one before it.
+/// Joins the argument at `before`, which follows a colon, to the one before it.
 ///
 /// So `${HOME}:/app` is one word, with the colon in it.
 fn join_with_colon(reader: &mut ElementReader<'_>, before: usize) {

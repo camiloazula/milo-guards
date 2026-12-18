@@ -38,7 +38,7 @@ impl KeptRanges {
         self.0.as_deref_mut()
     }
 
-    /// Begin reading the text a grammar is handed.
+    /// Begins reading the text a grammar is handed.
     ///
     /// The guard made it from `text` in `steps`.
     ///
@@ -87,7 +87,7 @@ impl KeptRanges {
         });
     }
 
-    /// Say whether the grammar read the text being read in full (see
+    /// Says whether the grammar read the text being read in full (see
     /// [`Text::broken`]).
     #[inline(never)]
     pub(crate) fn text_read(&mut self, in_full: bool) {
@@ -108,7 +108,7 @@ impl KeptRanges {
         }
     }
 
-    /// Begin reading a command at `range` of the text being read.
+    /// Begins reading a command at `range` of the text being read.
     ///
     /// Each finding made before [`Self::leave_command`] is placed at this
     /// command.
@@ -153,7 +153,7 @@ impl KeptRanges {
         }
     }
 
-    /// Begin reading inline code that the unit being launched hands its
+    /// Begins reading inline code that the unit being launched hands its
     /// interpreter.
     ///
     /// What the code does is placed at the word that holds it (see
@@ -190,7 +190,7 @@ impl KeptRanges {
         self.end_text();
     }
 
-    /// Keep the word at `range` of `source`, the text being read.
+    /// Keeps the word at `range` of `source`, the text being read.
     ///
     /// It does what [`Self::spot`] does, when the line is read for its ranges.
     pub(crate) fn spot_in(
@@ -205,7 +205,7 @@ impl KeptRanges {
         self.spot(range, arg, written, whole)
     }
 
-    /// Keep the word at `range` of the text being read, and return its spot.
+    /// Keeps the word at `range` of the text being read, and returns its spot.
     ///
     /// The return value is its place in the spots. The word is written
     /// `written` there, and the guard read it as `arg`. The flag `whole` says

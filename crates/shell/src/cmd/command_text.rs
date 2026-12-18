@@ -143,9 +143,9 @@ pub(super) enum CommandTextScan {
 ///
 /// Inside double quotes a `^` is a character; outside, it escapes. The text
 /// is read as cmd reads it, which puts in the value of each `%…%` first (see
-/// [`percent_expansion::read`]).
+/// [`percent_expansion::read_pairs`]).
 pub(super) fn unquoted_any(text: &str, found: &[char]) -> CommandTextScan {
-    let phase = percent_expansion::read(text, found, CmdVariables::Defined);
+    let phase = percent_expansion::read_pairs(text, found, CmdVariables::Defined);
     if phase.uncertain {
         CommandTextScan::Opaque(phase.first)
     } else {
@@ -220,7 +220,7 @@ pub(super) fn uncaret(text: &str) -> String {
     value
 }
 
-/// Take a line break, `\r\n` or `\n`, off `chars`.
+/// Takes a line break, `\r\n` or `\n`, off `chars`.
 ///
 /// It is called after the `^` that joins the next line to this one.
 pub(super) fn skip_line_break(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
@@ -232,7 +232,7 @@ pub(super) fn skip_line_break(chars: &mut std::iter::Peekable<std::str::Chars<'_
     }
 }
 
-/// Take cmd's escapes off `text`.
+/// Takes cmd's escapes off `text`.
 ///
 /// Cmd's escape character is `^`: `^&` is `&`, and a `^` before a line break
 /// joins the next line.

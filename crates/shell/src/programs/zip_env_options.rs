@@ -74,7 +74,7 @@ pub(crate) struct ZipEnvRead {
     pub(crate) problems: Vec<(&'static str, Option<String>)>,
 }
 
-/// Note `value` among `slot`'s values.
+/// Notes `value` among `slot`'s values.
 ///
 /// Past the most a slot holds, it is noted as one dynamic value.
 fn note(slot: &mut Vec<ZipVariableValue>, value: ZipVariableValue) {
@@ -96,7 +96,7 @@ impl ZipEnv {
         self.zipopt.is_empty() && self.zip.is_empty()
     }
 
-    /// Note `value` as what the variable `name` holds now, when it is `ZIPOPT`
+    /// Notes `value` as what the variable `name` holds now, when it is `ZIPOPT`
     /// or `ZIP`.
     ///
     /// The name is compared in any case when `names` is `Folded`, as cmd and
@@ -160,7 +160,7 @@ impl ZipEnv {
         true
     }
 
-    /// Add every value `other` holds to the ones held.
+    /// Adds every value `other` holds to the ones held.
     pub(crate) fn merge(&mut self, other: &Self) {
         for value in &other.zipopt {
             note(&mut self.zipopt, value.clone());
@@ -170,7 +170,7 @@ impl ZipEnv {
         }
     }
 
-    /// Read `export ZIPOPT` (`declare -x`) of a value set another way.
+    /// Reads `export ZIPOPT` (`declare -x`) of a value set another way.
     ///
     /// The values the line gave stay. With none, the value is dynamic (`read`,
     /// `printf -v`). It returns whether `name` is one of the variables.

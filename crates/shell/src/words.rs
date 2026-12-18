@@ -21,3 +21,33 @@ pub(crate) mod fish_words;
 pub(crate) mod host_char_classes;
 pub(crate) mod parameter_trimming;
 pub(crate) mod source_text;
+
+/// One character of a word, with whether the shell reads it bare.
+///
+/// A bare character is neither quoted nor escaped, so the shell may read it
+/// as syntax: a `{` that opens a brace list, or a `*` that is a wildcard.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct QuotedChar {
+    /// The character itself.
+    pub(crate) character: char,
+    /// Whether it is neither quoted nor escaped.
+    pub(crate) bare: bool,
+}
+
+impl QuotedChar {
+    /// Returns `character` as a bare character: neither quoted nor escaped.
+    pub(crate) const fn bare(character: char) -> Self {
+        Self {
+            character,
+            bare: true,
+        }
+    }
+
+    /// Returns `character` as a quoted or escaped character, which is only text.
+    pub(crate) const fn quoted(character: char) -> Self {
+        Self {
+            character,
+            bare: false,
+        }
+    }
+}

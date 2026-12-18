@@ -140,7 +140,7 @@ pub(crate) struct Code {
 }
 
 impl Code {
-    /// Add `piece`, which `source` says where it is.
+    /// Adds `piece`, which `source` says where it is.
     fn add(&mut self, piece: Arg, source: Source) {
         self.pieces.push(piece);
         self.sources.push(source);
@@ -290,7 +290,7 @@ fn ruby_options(args: &[Arg]) -> Option<(Vec<InlinePiece>, Option<Arg>)> {
     Some((pieces, dir))
 }
 
-/// Read ruby's long option `long` (`--name` or `--name=value`).
+/// Reads ruby's long option `long` (`--name` or `--name=value`).
 ///
 /// Its value comes from `iter` when it takes the next word. The answer is
 /// `None` for an option the guard does not read.
@@ -311,7 +311,7 @@ fn ruby_long(long: &str, iter: &mut std::slice::Iter<'_, Arg>) -> Option<()> {
     Some(())
 }
 
-/// Read a `bundle` of ruby's switches, the word `arg` without its dash.
+/// Reads a `bundle` of ruby's switches, the word `arg` without its dash.
 ///
 /// The code of `-e` goes in `pieces`, and the folder of `-C` in `dir`. Each
 /// is the rest of the word, or else the next word of `iter`. The answer is
@@ -610,7 +610,7 @@ enum CodeAfter {
     Print,
 }
 
-/// Add to `found` the code that the next word of `iter` is.
+/// Adds to `found` the code that the next word of `iter` is.
 ///
 /// It is taken as `after` says. The answer is `None` when an `-e` has no word
 /// after it.

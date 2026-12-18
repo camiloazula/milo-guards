@@ -11,15 +11,15 @@ use crate::shell_startup::Startup;
 use crate::unit::split::{Notice, Split};
 use crate::unit::variables::{
     argument_variable, holds_command_line, literal_settings_tilde, matters_to_ruby, names_one_path,
-    read_as_arguments, unread, RubyOverflow, MOST_JOINED, MOST_OTHER_BYTES, OVERFLOW_MAIN,
-    OVERFLOW_OTHER, SCANNED_PER_VALUE,
+    read_as_arguments, unread, GivenValue, RubyOverflow, MOST_JOINED, MOST_OTHER_BYTES,
+    OVERFLOW_MAIN, OVERFLOW_OTHER, SCANNED_PER_VALUE,
 };
 use crate::unit::Arg;
 use crate::unit::Certainty;
 use crate::{shell_startup, Rule};
 
 impl Split {
-    /// Note the value `value` the line gives the variable `name`, one of
+    /// Notes the value `value` the line gives the variable `name`, one of
     /// [`read_as_arguments`]'s.
     ///
     /// The list is shared with every unit that holds it, and noting one more
@@ -63,7 +63,7 @@ impl Split {
             .argument_variables
             .newest_sure_first()
             .next()
-            .is_some_and(|(noted, last, was)| *noted == name && *last == value && (was || !sure))
+            .is_some_and(|last| *last.name == name && *last.value == value && (last.sure || !sure))
         {
             return;
         }
@@ -72,16 +72,18 @@ impl Split {
                 .program_env
                 .argument_variables
                 .newest_sure_first()
-                .find(|(noted, _, _)| **noted == name)
-                .is_some_and(|(_, last, was)| unread(last) && (was || !sure))
+                .find(|given| *given.name == name)
+                .is_some_and(|last| unread(last.value) && (last.sure || !sure))
         {
             return;
         }
-        self.program_env.argument_variables.push(name, value, sure);
+        self.program_env
+            .argument_variables
+            .push(name, value, certainty);
         self.work.scan_credit = self.work.scan_credit.saturating_add(SCANNED_PER_VALUE);
     }
 
-    /// Note the value `value` the line gives the variable `name`.
+    /// Notes the value `value` the line gives the variable `name`.
     ///
     /// It is noted wherever the guard keeps it for the programs after.
     ///
@@ -140,7 +142,7 @@ impl Split {
         self.depth.sure() && !self.variables.is_locked(name)
     }
 
-    /// Note again what a script that ran in this shell set.
+    /// Notes again what a script that ran in this shell set.
     ///
     /// This is done once the wrappers of the command that ran it have taken
     /// their own values off.
@@ -148,8 +150,8 @@ impl Split {
         let Some(carried) = self.program_env.carried.take() else {
             return;
         };
-        for (name, value, sure) in carried.variables {
-            self.note_argument_variable_as(name, value, Certainty::of(sure));
+        for (name, value, certainty) in carried.variables {
+            self.note_argument_variable_as(name, value, certainty);
         }
         let RubyOverflow {
             same_case: main,
@@ -167,7 +169,7 @@ impl Split {
         }
     }
 
-    /// Note `NAME+=appended`, written as `source`, for a [`read_as_arguments`] variable.
+    /// Notes `NAME+=appended`, written as `source`, for a [`read_as_arguments`] variable.
     ///
     /// The variable is `name`. The text joins the end of each value the line
     /// gave the variable. So what the two make is read, not the text alone. The
@@ -240,7 +242,12 @@ impl Split {
         // ones before it are not what the variable holds. Only its own
         // values count against the most joined; the credit is what is spent
         // looking through the other variables' (see [`SCANNED_PER_VALUE`]).
-        for (noted, value, sure) in self.program_env.argument_variables.newest_sure_first() {
+        for GivenValue {
+            name: noted,
+            value,
+            sure,
+        } in self.program_env.argument_variables.newest_sure_first()
+        {
             // The newest values may be the same few over and over, since a
             // joined value past the bytes is the same one each time. So the
             // ninth distinct value may be as far back as the line is long.
@@ -300,7 +307,7 @@ impl Split {
                 })
     }
 
-    /// Note a command with an assignment in front of it, of `words`.
+    /// Notes a command with an assignment in front of it, of `words`.
     ///
     /// The words are the program and the words after it. It sets a variable
     /// for a function the line has defined, or defines further on, when one
@@ -339,7 +346,7 @@ impl Split {
         }
     }
 
-    /// Note a `BASH_ENV` file the line sets, for each shell it starts after.
+    /// Notes a `BASH_ENV` file the line sets, for each shell it starts after.
     pub(crate) fn add_startup(&mut self, entry: Startup) {
         if !shell_startup::push(&mut self.program_env.startup, entry) {
             self.startup_overflow();

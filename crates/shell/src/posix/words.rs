@@ -15,6 +15,7 @@ use crate::posix::node_kinds;
 use crate::unit::{self, Arg, WordSpan};
 use crate::words::brace_expansion::{self, BraceSpelling, BraceWord};
 use crate::words::source_text;
+use crate::words::QuotedChar;
 
 /// A brace word spelled out into the arguments it is.
 ///
@@ -496,7 +497,7 @@ impl PosixWalker<'_> {
     pub(super) fn word_chars(
         &self,
         node: Node<'_>,
-        chars: &mut Vec<(char, bool)>,
+        chars: &mut Vec<QuotedChar>,
         unknown: &mut bool,
     ) -> Option<()> {
         let source = unit::text(&node, self.source);
@@ -505,12 +506,12 @@ impl PosixWalker<'_> {
                 let mut escaped = false;
                 for c in source.chars() {
                     if escaped {
-                        chars.push((c, false));
+                        chars.push(QuotedChar::quoted(c));
                         escaped = false;
                     } else if c == '\\' {
                         escaped = true;
                     } else {
-                        chars.push((c, true));
+                        chars.push(QuotedChar::bare(c));
                     }
                 }
             }
@@ -521,9 +522,9 @@ impl PosixWalker<'_> {
             | node_kinds::COMMAND_SUBSTITUTION
             | node_kinds::ARITHMETIC_EXPANSION => {
                 if let Arg::Known(text) = self.arg(node) {
-                    chars.extend(text.chars().map(|c| (c, false)));
+                    chars.extend(text.chars().map(QuotedChar::quoted));
                 } else {
-                    chars.push(('\0', false));
+                    chars.push(QuotedChar::quoted('\0'));
                     *unknown = true;
                 }
             }

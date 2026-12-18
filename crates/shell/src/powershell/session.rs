@@ -74,7 +74,7 @@ struct SessionChanges {
 }
 
 impl SessionChanges {
-    /// Note that the line may change any item of `drive`.
+    /// Notes that the line may change any item of `drive`.
     pub(super) fn all(&mut self, split: &mut Split, drive: Session) {
         if !self.all[drive as usize] {
             self.all[drive as usize] = true;
@@ -84,7 +84,7 @@ impl SessionChanges {
         }
     }
 
-    /// Note that the line changes the item `name` (lower case) of `drive`.
+    /// Notes that the line changes the item `name` (lower case) of `drive`.
     ///
     /// That is the place it names, or each a wildcard in it matches. A name
     /// that holds a separator (`Env:\\a\\..\\TEMP`), or none at all (the drive
@@ -109,7 +109,7 @@ impl SessionChanges {
     }
 }
 
-/// Note that the line changes the item `name` of `drive`.
+/// Notes that the line changes the item `name` of `drive`.
 ///
 /// It is noted by the name its reads ask for (`env:temp`, `home`).
 fn reassign(split: &mut Split, drive: Session, name: &str) {
@@ -135,6 +135,14 @@ enum ItemChange {
     ///
     /// Every position is an item.
     Other,
+}
+
+/// The words of one item cmdlet that may name an item.
+struct ChangedItems {
+    /// The words that may name an item.
+    words: Vec<Arg>,
+    /// Whether the cmdlet moves an item (`Rename-Item`, `Copy-Item`, `Move-Item`).
+    moves: bool,
 }
 
 impl ItemChange {
@@ -213,7 +221,7 @@ pub(super) fn place_variable(name: &str) -> Option<&'static str> {
 }
 
 impl PowerShellWalker<'_> {
-    /// Read which place variables the line may change through the session's drives.
+    /// Reads which place variables the line may change through the session's drives.
     ///
     /// This is read before any of the line's paths. For example, `Set-Item
     /// Env:TEMP ~`, `Remove-Item Env:TEMP` and `cd Env:; Set-Item TEMP ~`
@@ -249,8 +257,8 @@ impl PowerShellWalker<'_> {
         let (mut changes, changing) = self.item_changes(commands, &mut location);
         self.add_listed_changes(chains, &changing, &mut changes);
         let mut changed = SessionChanges::default();
-        for (words, moves) in &changes {
-            self.note_item_change(&mut changed, words, *moves, location);
+        for change in &changes {
+            self.note_item_change(&mut changed, &change.words, change.moves, location);
         }
         self.env_location = location[Session::Environment as usize];
         self.variable_location = location[Session::Variables as usize];
@@ -264,10 +272,10 @@ impl PowerShellWalker<'_> {
         &mut self,
         commands: Vec<Node<'_>>,
         location: &mut [bool; 2],
-    ) -> (Vec<(Vec<Arg>, bool)>, HashSet<usize>) {
+    ) -> (Vec<ChangedItems>, HashSet<usize>) {
         // Each item cmdlet's words that may name an item, and whether it
         // moves one.
-        let mut changes: Vec<(Vec<Arg>, bool)> = Vec::new();
+        let mut changes: Vec<ChangedItems> = Vec::new();
         // The item cmdlets, by node, for the stages before them.
         let mut changing = HashSet::new();
         for node in commands {
@@ -284,7 +292,10 @@ impl PowerShellWalker<'_> {
                     continue;
                 };
                 let args = self.plain_args(node, Some(&key));
-                changes.push((shape.words(&args), shape == ItemChange::Moves));
+                changes.push(ChangedItems {
+                    words: shape.words(&args),
+                    moves: shape == ItemChange::Moves,
+                });
                 changing.insert(node.id());
             }
         }
@@ -341,7 +352,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Add what each listing before an item cmdlet names, as the cmdlet's changes.
+    /// Adds what each listing before an item cmdlet names, as the cmdlet's changes.
     ///
     /// The listing is in the same pipeline, and what it names is written out.
     /// An example is `Get-ChildItem Env:TE* | Remove-Item`. The `changing` map
@@ -350,7 +361,7 @@ impl PowerShellWalker<'_> {
         &mut self,
         chains: Vec<Node<'_>>,
         changing: &HashSet<usize>,
-        changes: &mut Vec<(Vec<Arg>, bool)>,
+        changes: &mut Vec<ChangedItems>,
     ) {
         for chain in chains {
             let mut cursor = chain.walk();
@@ -373,7 +384,10 @@ impl PowerShellWalker<'_> {
                     .filter(|arg| arg.known().is_some())
                     .cloned()
                     .collect();
-                changes.push((words, false));
+                changes.push(ChangedItems {
+                    words,
+                    moves: false,
+                });
             }
         }
     }

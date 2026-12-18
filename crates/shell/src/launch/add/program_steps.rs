@@ -11,12 +11,14 @@ use crate::inline_code::{self, Language};
 use crate::launch::read::commands::assignment_at;
 use crate::launch::read::find::{find_targets, follows_starts};
 use crate::launch::read::interpreters::is_node;
-use crate::launch::read::named_commands::{besides, commands, NamedCommands, LEAST_READ, TOO_MANY};
+use crate::launch::read::named_commands::{
+    besides, commands, NamedCommand, NamedCommands, LEAST_READ, TOO_MANY,
+};
 use crate::launch::{add, Launch, MAX_WRAPPERS};
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Rule, Shell};
 
-/// Note the command after the assignments a command-starting word steps over.
+/// Notes the command after the assignments a command-starting word steps over.
 ///
 /// An example is `time -p PATH=/tmp/e f`. It is a command with an assignment in
 /// front of it.
@@ -60,8 +62,12 @@ pub(super) fn with_commands(split: &mut Split, key: &str, unit: &Unit, launched:
         );
     }
     let mut lines = Vec::new();
-    for (line, variable) in named {
-        if variable {
+    for NamedCommand {
+        line,
+        from_variable,
+    } in named
+    {
+        if from_variable {
             if let Some(text) = line.known() {
                 if !unit::read_variable_command(split, text.len().max(LEAST_READ) + 1) {
                     break;
@@ -76,7 +82,7 @@ pub(super) fn with_commands(split: &mut Split, key: &str, unit: &Unit, launched:
     besides(launched, shell, lines)
 }
 
-/// Put the options `ZIPOPT` (or `ZIP`) gives in front of `zip`'s own.
+/// Puts the options `ZIPOPT` (or `ZIP`) gives in front of `zip`'s own.
 ///
 /// That is how `zip` reads them. A dynamic value may hold any option, `-m`
 /// among them.
@@ -101,7 +107,7 @@ pub(super) fn zip_options(split: &mut Split, unit: &mut Unit) {
 /// none.
 const MAX_EXEC_WORK: usize = 1024 * 1024;
 
-/// Add the program that each `find` action runs as a unit.
+/// Adds the program that each `find` action runs as a unit.
 ///
 /// The actions `-exec`, `-execdir`, `-ok` and `-okdir` run a program for each
 /// file found. Each becomes a unit, with `{}` a file under each place it

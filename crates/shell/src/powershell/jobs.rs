@@ -27,7 +27,7 @@ impl PowerShellWalker<'_> {
             .map(|folder| (*folder).clone())
     }
 
-    /// Read the script blocks of a `Start-Job`.
+    /// Reads the script blocks of a `Start-Job`.
     ///
     /// They are the descendants of `node` with the ids in `blocks`. They run in
     /// a process of its own, which starts in `folder` when one is given. So a
@@ -88,7 +88,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Note that the loop or the function `node` has been read (see
+    /// Notes that the loop or the function `node` has been read (see
     /// [`Split::end_body`]).
     ///
     /// Kept off the frame of [`Self::walk`], which the deepest nesting recurses

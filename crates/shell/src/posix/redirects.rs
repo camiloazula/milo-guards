@@ -303,7 +303,7 @@ impl PosixWalker<'_> {
         Some(Arg::Known(text))
     }
 
-    /// Walk `redirect`, a redirect of a file on a command whose own units are
+    /// Walks `redirect`, a redirect of a file on a command whose own units are
     /// `own`.
     ///
     /// The shell opens the file before the command runs. So when the command
@@ -321,7 +321,7 @@ impl PosixWalker<'_> {
         self.walk_redirect_from(redirect, stage, level, from);
     }
 
-    /// Walk `redirect`, a redirect of a file the shell opens from a folder.
+    /// Walks `redirect`, a redirect of a file the shell opens from a folder.
     ///
     /// The folder is the one `from` says.
     pub(super) fn walk_redirect_from(
@@ -336,7 +336,7 @@ impl PosixWalker<'_> {
         self.split.open_redirects_from(outer);
     }
 
-    /// Read the backtick substitutions in the body of an unquoted here-document.
+    /// Reads the backtick substitutions in the body of an unquoted here-document.
     ///
     /// The shell runs them as it does a `$(…)`, and the grammar does not read
     /// them. Each is read as a script of its own. What cannot be read is
@@ -370,8 +370,11 @@ impl PosixWalker<'_> {
         if !escaped && !text.contains('`') {
             return;
         }
-        let (skip, inner) = self.read_parts(*body);
-        let inner = inner || escaped;
+        let ReadParts {
+            ranges: skip,
+            unread_backtick,
+        } = self.read_parts(*body);
+        let inner = unread_backtick || escaped;
         let codes = if inner {
             None
         } else {
@@ -408,11 +411,11 @@ impl PosixWalker<'_> {
         escaped
     }
 
-    /// The parts of a here-document's `body` the grammar read itself.
+    /// Returns the parts of a here-document's `body` the grammar read itself.
     ///
     /// They are ranges in the body. The answer also says whether any of them
     /// holds a backtick the grammar did not read as a substitution.
-    fn read_parts(&self, body: Node<'_>) -> (Vec<Range<usize>>, bool) {
+    fn read_parts(&self, body: Node<'_>) -> ReadParts {
         let from = body.start_byte();
         let mut cursor = body.walk();
         let mut skip = Vec::new();
@@ -432,7 +435,10 @@ impl PosixWalker<'_> {
                 && unit::text(&part, self.source).contains('`');
             skip.push(range);
         }
-        (skip, inner)
+        ReadParts {
+            ranges: skip,
+            unread_backtick: inner,
+        }
     }
 
     /// A here-document's redirect.
@@ -672,7 +678,7 @@ impl PosixWalker<'_> {
         heredoc_fed(raw, strips, delimiter)
     }
 
-    /// Read a redirect that writes.
+    /// Reads a redirect that writes.
     ///
     /// These are `>`, `>>`, `&>`, `>|`, `<>`, and `>&` to a file rather than a
     /// descriptor.
@@ -764,4 +770,13 @@ impl PosixWalker<'_> {
             }
         }
     }
+}
+
+/// The parts of a here-document's body the grammar read itself.
+struct ReadParts {
+    /// The parts, as ranges in the body.
+    ranges: Vec<Range<usize>>,
+    /// Whether one of them holds a backtick the grammar did not read as a
+    /// substitution.
+    unread_backtick: bool,
 }

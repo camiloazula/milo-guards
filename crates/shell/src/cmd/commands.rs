@@ -128,7 +128,7 @@ impl CmdWalker<'_> {
         readings.extend(called);
     }
 
-    /// Note a caret and a line break before white space after the first word.
+    /// Notes a caret and a line break before white space after the first word.
     ///
     /// cmd escapes the white space, and how it then reads the word is not
     /// known. So `r^<LF> d` may be `rd`, `r` or `r d`.
@@ -145,7 +145,7 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// Keep the word at `range`, read as `arg`, for the ranges of findings.
+    /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
     /// The ranges are those of the line's findings (see [`crate::located`]).
     pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
@@ -153,7 +153,7 @@ impl CmdWalker<'_> {
         self.split.keep_word_spot(self.source, range, arg, whole)
     }
 
-    /// Keep the words of a command.
+    /// Keeps the words of a command.
     ///
     /// They are:
     /// - its first word, `word`, as the program of its first reading. The

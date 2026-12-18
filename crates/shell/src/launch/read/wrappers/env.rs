@@ -210,13 +210,13 @@ struct EnvWords {
 }
 
 impl EnvWords {
-    /// Add `c` to the word, starting it if need be.
+    /// Adds `c` to the word, starting it if need be.
     fn push(&mut self, c: char) {
         self.word.push(c);
         self.started = true;
     }
 
-    /// End the word, if one has started.
+    /// Ends the word, if one has started.
     fn end(&mut self) {
         if !std::mem::take(&mut self.started) {
             return;
@@ -476,7 +476,7 @@ pub(crate) fn env_unset(args: &[Arg], start: usize) -> Vec<Option<String>> {
 /// The variables are `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>`, kept by name.
 /// They are read as [`node_options`] reads `NODE_OPTIONS` (`env
 /// TF_CLI_ARGS=-destroy terraform apply`). A dynamic one is kept as it is.
-pub(crate) fn tf_cli_args(args: &[Arg], start: usize) -> Vec<(String, Arg)> {
+pub(crate) fn tf_cli_args_values(args: &[Arg], start: usize) -> Vec<(String, Arg)> {
     args.iter()
         .take(start)
         .filter_map(|arg| {

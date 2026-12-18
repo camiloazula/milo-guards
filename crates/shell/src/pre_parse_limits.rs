@@ -293,7 +293,7 @@ impl Counted {
         self.kinds.get(at) == Some(&Kind::Body)
     }
 
-    /// Add the body of a here-document counted as code, as the grammar reads
+    /// Adds the body of a here-document counted as code, as the grammar reads
     /// it.
     ///
     /// The lines it reads as code are code, and the rest is [`Kind::Body`].
@@ -303,7 +303,7 @@ impl Counted {
         self.extend(&body[code..], Kind::Body);
     }
 
-    /// Count everything from `at` on, and end the walk.
+    /// Counts everything from `at` on, and ends the walk.
     ///
     /// What comes next cannot be followed for sure.
     fn rest(mut self, bytes: &[u8], at: usize) -> Self {

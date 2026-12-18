@@ -257,7 +257,7 @@ struct CommandReach {
 }
 
 impl PowerShellWalker<'_> {
-    /// Read the defaults the tree under `root` sets, and add them to the
+    /// Reads the defaults the tree under `root` sets, and adds them to the
     /// session's.
     ///
     /// See [`Defaults`].
@@ -648,7 +648,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Give the cmdlet `key` the defaults the session sets for it.
+    /// Gives the cmdlet `key` the defaults the session sets for it.
     ///
     /// They go after its own `args`. A default for a named parameter is given
     /// by name (`-Path:` and the value), unless the command names that

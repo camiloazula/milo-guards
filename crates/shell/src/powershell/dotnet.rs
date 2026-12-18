@@ -400,7 +400,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Judge a .NET call that unpacks an archive.
+    /// Judges a .NET call that unpacks an archive.
     ///
     /// - One that unpacks into a folder is judged as `Expand-Archive` into
     ///   that folder. Examples are
@@ -589,7 +589,7 @@ impl PowerShellWalker<'_> {
             .is_some_and(|text| text.trim().eq_ignore_ascii_case("read") || text.trim() == "0")
     }
 
-    /// Read a .NET method call that changes files or the system.
+    /// Reads a .NET method call that changes files or the system.
     ///
     /// Examples are `[IO.Directory]::Delete(…)` and `(Get-Item ~).Delete()`.
     /// Its arguments are expressions the guard does not resolve, so the call is
@@ -655,7 +655,7 @@ impl PowerShellWalker<'_> {
         sends
     }
 
-    /// Say what dynamic thing a call reaches.
+    /// Says what dynamic thing a call reaches.
     ///
     /// That is a member of the session, a hook named as text, or a block
     /// `.Where` or `.ForEach` is given.
@@ -710,7 +710,7 @@ impl PowerShellWalker<'_> {
                 .is_some_and(|object| blocks::unwrap(*object).kind() != node_kinds::TYPE_LITERAL)
     }
 
-    /// Read a call that builds code from text or runs it.
+    /// Reads a call that builds code from text or runs it.
     ///
     /// Its text is read when it is written out.
     fn built_code_call(&mut self, node: Node<'_>, children: &[Node<'_>]) {
@@ -736,7 +736,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Read `[Environment]::SetEnvironmentVariable('TF_CLI_ARGS', …)` and the
+    /// Reads `[Environment]::SetEnvironmentVariable('TF_CLI_ARGS', …)` and the
     /// like.
     ///
     /// The name is one terraform reads as arguments, or a dynamic one. It is

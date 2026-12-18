@@ -295,7 +295,7 @@ impl<'t> Cursor<'t> {
 }
 
 impl PosixWalker<'_> {
-    /// Read a list of commands joined by `&&` and `||`.
+    /// Reads a list of commands joined by `&&` and `||`.
     ///
     /// The right side of either may not run.
     ///
@@ -319,7 +319,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Begin reading the list `node`, on top of the lists `open` holds.
+    /// Begins reading the list `node`, on top of the lists `open` holds.
     #[inline(never)]
     fn list_open<'tree>(
         &mut self,
@@ -402,7 +402,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Take `child`, the next child of the list `reading` holds.
+    /// Takes `child`, the next child of the list `reading` holds.
     ///
     /// `None` when it is an operator. Otherwise it gives the stage and level
     /// to read the command at. It begins a link when the child is on the
@@ -469,7 +469,7 @@ impl PosixWalker<'_> {
         Some((stage, reading.level + 1))
     }
 
-    /// Finish the command that [`PosixWalker::list_next`] gave the walk.
+    /// Finishes the command that [`PosixWalker::list_next`] gave the walk.
     ///
     /// It is a command of the list on top of `open`, and the walk has read it.
     #[inline(never)]

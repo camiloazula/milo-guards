@@ -50,7 +50,7 @@ pub(in crate::launch) enum Hands {
 }
 
 impl Hands {
-    /// Hand the input to the `args` of the program a wrapper runs.
+    /// Hands the input to the `args` of the program a wrapper runs.
     ///
     /// Each argument it adds gets a mark in `lookalikes`.
     fn hand(&self, args: &mut Vec<Arg>, lookalikes: &mut Vec<bool>) {

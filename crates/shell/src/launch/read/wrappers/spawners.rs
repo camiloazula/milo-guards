@@ -113,7 +113,7 @@ pub(super) fn xargs_options(args: &[Arg]) -> XargsOptions {
 }
 
 impl XargsOptions {
-    /// Read the long option `long`, the word without its `--`: how many words
+    /// Reads the long option `long`, the word without its `--`: how many words
     /// it takes.
     fn long_option(&mut self, long: &str, args: &[Arg], names: &[&str]) -> usize {
         let (name, value) = long
@@ -142,7 +142,7 @@ impl XargsOptions {
         }
     }
 
-    /// Read a cluster of flags, the word without its `-`: how many words it takes.
+    /// Reads a cluster of flags, the word without its `-`: how many words it takes.
     ///
     /// One that ends in a flag that takes a value (`-0a FILE`, `-tn 1`) takes
     /// the next word as that value. One with it attached (`-0aFILE`) takes

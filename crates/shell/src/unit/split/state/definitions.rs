@@ -74,7 +74,7 @@ impl Definitions {
         &self.function_bodies
     }
 
-    /// Count `words` more that alias uses took from the aliases' commands.
+    /// Counts `words` more that alias uses took from the aliases' commands.
     ///
     /// It returns `false` once past `most`.
     pub(in crate::unit) fn count_alias_words(&mut self, words: usize, most: usize) -> bool {
@@ -82,19 +82,19 @@ impl Definitions {
         self.alias_words <= most
     }
 
-    /// Note `units`, those of the last command the POSIX script just read ran.
+    /// Notes `units`, those of the last command the POSIX script just read ran.
     pub(in crate::unit) fn note_last_read(&mut self, units: Range<usize>) {
         self.last_read = units;
     }
 
-    /// Take the units of the last command the last POSIX script read ran.
+    /// Takes the units of the last command the last POSIX script read ran.
     ///
     /// It also forgets them.
     pub(in crate::unit) fn take_last_read(&mut self) -> Range<usize> {
         std::mem::take(&mut self.last_read)
     }
 
-    /// Note that `units` are the body of the function or alias `name`.
+    /// Notes that `units` are the body of the function or alias `name`.
     ///
     /// A call may run any body of its name the line defines. Past
     /// [`MAX_BODIES`] for one name, the first two are kept as one range. It
@@ -114,7 +114,7 @@ impl Definitions {
         bodies.push(units);
     }
 
-    /// Note that `units` are the value of `alias name=…`.
+    /// Notes that `units` are the value of `alias name=…`.
     ///
     /// A call of `name` runs it, with the call's words after its last command.
     pub(in crate::unit) fn alias_body(&mut self, name: &str, units: Range<usize>) {
@@ -146,7 +146,7 @@ impl Definitions {
         self.called_bodies.get(name).map_or(&[], Vec::as_slice)
     }
 
-    /// Note that the line defines the function `name`.
+    /// Notes that the line defines the function `name`.
     pub(in crate::unit) fn define_function(&mut self, name: &str) {
         self.functions.push(name.to_string());
     }
@@ -186,12 +186,12 @@ impl Split {
         self.definitions.bodies_of(name)
     }
 
-    /// Count `words` more taken from aliases' commands; `false` once past `most`.
+    /// Counts `words` more taken from aliases' commands; `false` once past `most`.
     pub(crate) fn count_alias_words(&mut self, words: usize, most: usize) -> bool {
         self.definitions.count_alias_words(words, most)
     }
 
-    /// Note that the line defines the function `name`.
+    /// Notes that the line defines the function `name`.
     pub(crate) fn define_function(&mut self, name: &str) {
         self.definitions.define_function(name);
     }
@@ -211,12 +211,12 @@ impl Split {
         self.definitions.is_alias(name)
     }
 
-    /// Note that `units` are the value of `alias name=…`, which a call of `name` runs.
+    /// Notes that `units` are the value of `alias name=…`, which a call of `name` runs.
     pub(crate) fn note_alias_body(&mut self, name: &str, units: Range<usize>) {
         self.definitions.alias_body(name, units);
     }
 
-    /// Note `units`, those of the last command the POSIX script just read ran.
+    /// Notes `units`, those of the last command the POSIX script just read ran.
     pub(crate) fn note_last_read(&mut self, units: Range<usize>) {
         self.definitions.note_last_read(units);
     }
@@ -226,7 +226,7 @@ impl Split {
         self.definitions.renames_builtins()
     }
 
-    /// Take, and forget, the units of the last POSIX script's last command.
+    /// Takes, and forget, the units of the last POSIX script's last command.
     pub(crate) fn take_last_read(&mut self) -> Range<usize> {
         self.definitions.take_last_read()
     }

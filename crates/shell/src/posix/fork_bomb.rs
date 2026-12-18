@@ -110,7 +110,7 @@ enum ScannedCall<'t> {
 }
 
 impl PosixWalker<'_> {
-    /// Find the sets of functions that start copies of themselves without end.
+    /// Finds the sets of functions that start copies of themselves without end.
     ///
     /// This runs after the line is read. Each such set is `stop_system`,
     /// however the line calls them, even when it only defines them.
@@ -153,9 +153,11 @@ impl PosixWalker<'_> {
             let Some(&cycle) = component.get(function) else {
                 continue;
             };
-            let at = |list: &[bool]| list.get(cycle).copied().unwrap_or(false);
-            let bomb = at(&cyclic) && at(&forks) && (at(&branches) || !at(&guarded));
-            if bomb && !at(&reported) {
+            let of_cycle = |list: &[bool]| list.get(cycle).copied().unwrap_or(false);
+            let bomb = of_cycle(&cyclic)
+                && of_cycle(&forks)
+                && (of_cycle(&branches) || !of_cycle(&guarded));
+            if bomb && !of_cycle(&reported) {
                 if let Some(seen) = reported.get_mut(cycle) {
                     *seen = true;
                 }
@@ -308,13 +310,13 @@ impl PosixWalker<'_> {
         if scope.loops.is_some() {
             let read = variables(args, self.source);
             let mut each = true;
-            let mut at = scope.loops.as_deref();
-            while let Some(lp) = at {
+            let mut next = scope.loops.as_deref();
+            while let Some(lp) = next {
                 if !read.contains(lp.variable.as_str()) || (lp.over_arguments && args.len() >= 2) {
                     each = false;
                     break;
                 }
-                at = lp.outer.as_deref();
+                next = lp.outer.as_deref();
             }
             if each {
                 guarded = true;
@@ -419,9 +421,15 @@ struct Inner {
     /// Whether the rest may run more than once.
     many: bool,
     /// Its variable, for a loop over a dynamic word or over the arguments.
-    ///
-    /// It comes with whether the loop is over the arguments.
-    over: Option<(String, bool)>,
+    over: Option<LoopVariable>,
+}
+
+/// The variable of a loop over a dynamic word or over the arguments.
+struct LoopVariable {
+    /// The loop's variable.
+    variable: String,
+    /// Whether the loop is over the arguments.
+    over_arguments: bool,
 }
 
 impl Inner {
@@ -510,7 +518,10 @@ impl Inner {
                 .unwrap_or_default();
             let over_arguments =
                 values.is_empty() || values.iter().any(|value| arguments(*value, source));
-            inner.over = Some((variable, over_arguments));
+            inner.over = Some(LoopVariable {
+                variable,
+                over_arguments,
+            });
         }
         inner.condition = values.iter().map(Node::id).collect();
         inner
@@ -538,8 +549,8 @@ impl Inner {
             node_kinds::FOR_STATEMENT => {
                 if !self.condition.contains(&child.id()) {
                     scope.many |= self.many;
-                    if let Some((variable, over_arguments)) = &self.over {
-                        scope.loops = Some(enter(outer.loops.as_ref(), variable, *over_arguments));
+                    if let Some(over) = &self.over {
+                        scope.loops = Some(enter(outer.loops.as_ref(), over));
                     }
                 }
             }
@@ -552,24 +563,28 @@ impl Inner {
     }
 }
 
-/// The loops `outer` with one over `variable` inside them.
+/// The loops `outer` with one over the variable `over` names inside them.
 ///
 /// A loop whose variable an outer one already asks for, as strictly, asks
 /// nothing more. So a call is checked against each variable at most twice,
 /// however deep the loops nest.
-fn enter(outer: Option<&Rc<Loop>>, variable: &str, over_arguments: bool) -> Rc<Loop> {
-    let mut at = outer.map(Rc::as_ref);
-    while let Some(lp) = at {
-        if lp.variable == variable && (lp.over_arguments || !over_arguments) {
+fn enter(outer: Option<&Rc<Loop>>, over: &LoopVariable) -> Rc<Loop> {
+    let LoopVariable {
+        variable,
+        over_arguments,
+    } = over;
+    let mut next = outer.map(Rc::as_ref);
+    while let Some(lp) = next {
+        if lp.variable == *variable && (lp.over_arguments || !over_arguments) {
             if let Some(outer) = outer {
                 return Rc::clone(outer);
             }
         }
-        at = lp.outer.as_deref();
+        next = lp.outer.as_deref();
     }
     Rc::new(Loop {
-        variable: variable.to_string(),
-        over_arguments,
+        variable: variable.clone(),
+        over_arguments: *over_arguments,
         outer: outer.cloned(),
     })
 }

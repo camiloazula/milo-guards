@@ -79,7 +79,7 @@ fn function_options(unit: &Unit, key: &str) -> bool {
 }
 
 impl Split {
-    /// Note where an action that runs later begins.
+    /// Notes where an action that runs later begins.
     ///
     /// The walk is about to read it in place.
     pub(crate) fn begin_later(&self) -> Began {
@@ -95,7 +95,7 @@ impl Split {
         }
     }
 
-    /// Note where a loop or a function body begins.
+    /// Notes where a loop or a function body begins.
     ///
     /// The walk is about to read it in place (see [`Self::end_body`]). It is
     /// kept off the frame of the walk, which the deepest nesting recurses
@@ -121,7 +121,7 @@ impl Split {
         });
     }
 
-    /// Note that a zsh `repeat` starts here; its body runs again and again.
+    /// Notes that a zsh `repeat` starts here; its body runs again and again.
     ///
     /// The body is one of:
     /// - the command after the count;
@@ -158,7 +158,7 @@ impl Split {
         self.zsh_repeat.repeating.len() - 1
     }
 
-    /// Note that a command has been read, and end the `repeat`s it started.
+    /// Notes that a command has been read, and ends the `repeat`s it started.
     ///
     /// The walk of the command began with `open` `repeat` bodies open. The
     /// `chain` is the node id of the chain of `&&`, `||` and `|` the command
@@ -173,7 +173,7 @@ impl Split {
         self.close_repeats(chain);
     }
 
-    /// Note that the walk left the statement whose node id is `node`.
+    /// Notes that the walk left the statement whose node id is `node`.
     ///
     /// The statement is in the chain `chain`, if it is in one. Each `repeat`
     /// body that waited for it may close.
@@ -197,7 +197,7 @@ impl Split {
         }
     }
 
-    /// End each `repeat` body that closes now, the innermost first.
+    /// Ends each `repeat` body that closes now, the innermost first.
     ///
     /// Its command is read, and the groups and lists open are those that were
     /// open before it. A short body in the chain `chain` waits for the walk to
@@ -222,7 +222,7 @@ impl Split {
         }
     }
 
-    /// End the body of `repeating`.
+    /// Ends the body of `repeating`.
     ///
     /// It ends as a loop's when `end` says it closes where it began.
     ///
@@ -249,7 +249,7 @@ impl Split {
         self.depth.branches -= 1;
     }
 
-    /// Put back what `ZshRepeat::take_repeats` set aside, once the script is
+    /// Puts back what `ZshRepeat::take_repeats` set aside, once the script is
     /// read.
     ///
     /// A body or a `do` list it left open is a script the shell does not run as
@@ -277,7 +277,7 @@ impl Split {
         }
     }
 
-    /// Note that the redirects on the definition of the last function read come next.
+    /// Notes that the redirects on the definition of the last function read come next.
     ///
     /// Each is opened where a call is made, which [`Self::defined`] works
     /// out. So they are not the body's.
@@ -288,7 +288,7 @@ impl Split {
         }
     }
 
-    /// Note that the loop or function body begun last has been read in place.
+    /// Notes that the loop or function body begun last has been read in place.
     ///
     /// `function` is the function's name as a call names it, `None` for a
     /// loop.
@@ -359,7 +359,7 @@ impl Split {
         }
     }
 
-    /// Judge the bodies that may run again from a dynamic folder.
+    /// Judges the bodies that may run again from a dynamic folder.
     ///
     /// This runs after the whole line is read and the bodies' hidden names are
     /// settled. A loop or function body may run again from a dynamic folder
@@ -396,7 +396,7 @@ impl Split {
         self.rerun_reads(ranges(|body| body.reads.clone()));
     }
 
-    /// Make each redirect write in `spread` again from each of its folders.
+    /// Makes each redirect write in `spread` again from each of its folders.
     ///
     /// It writes once for each file (see [`Self::settle_bodies`]).
     fn rerun_writes(&mut self, spread: Vec<(Range<usize>, Folders)>) {
@@ -426,7 +426,7 @@ impl Split {
         self.output.writes.extend(writes);
     }
 
-    /// Make each redirect read in `spread` again from each of its folders.
+    /// Makes each redirect read in `spread` again from each of its folders.
     ///
     /// It reads once for each file (see [`Self::settle_bodies`]).
     fn rerun_reads(&mut self, spread: Vec<(Range<usize>, Folders)>) {
@@ -454,7 +454,7 @@ impl Split {
         self.output.reads.extend(reads);
     }
 
-    /// Add the function bodies a `cd` came after to [`Bodies::reruns`].
+    /// Adds the function bodies a `cd` came after to [`Bodies::reruns`].
     ///
     /// Such a body (see [`Self::end_body`]) may run again from where each
     /// call of its name is made. A zsh `TRAP…` function, which zsh calls
@@ -523,7 +523,7 @@ impl Split {
         }
     }
 
-    /// Note where the `cd` read now is among the units (see
+    /// Notes where the `cd` read now is among the units (see
     /// [`Cds::places`]).
     pub(super) fn note_moved(&mut self) {
         let at = if self.depth.repeats > 0 {
@@ -618,7 +618,7 @@ impl Split {
         })
     }
 
-    /// Note that the action which began at `began` has been read.
+    /// Notes that the action which began at `began` has been read.
     ///
     /// The action runs in this shell, after the rest of the line or between
     /// its commands. If the line moves with a `cd` after it, where its
@@ -651,7 +651,7 @@ impl Split {
         });
     }
 
-    /// Read each action that runs later from where the line ends up.
+    /// Reads each action that runs later from where the line ends up.
     ///
     /// This runs after the whole line is read. When a `cd` came after an
     /// action, its relative paths are dynamic.
@@ -680,7 +680,7 @@ impl Split {
         self.output.give_granted(&grants);
     }
 
-    /// Read everything added since `began` from somewhere dynamic.
+    /// Reads everything added since `began` from somewhere dynamic.
     pub(crate) fn unplace(&mut self, began: Began) {
         self.output.move_later(&Later {
             units: began.units..self.output.units.len(),

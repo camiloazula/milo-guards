@@ -55,26 +55,26 @@ impl Readings {
         self.valued
     }
 
-    /// Turn the reading with brace lists spelled out on or off.
+    /// Turns the reading with brace lists spelled out on or off.
     ///
     /// It gives back what it was, for [`Self::back_to_spelled`].
     pub(in crate::unit) fn enter_spelled(&mut self, on: bool) -> bool {
         std::mem::replace(&mut self.spelled, on)
     }
 
-    /// Put back what [`Self::enter_spelled`] gave back.
+    /// Puts back what [`Self::enter_spelled`] gave back.
     pub(in crate::unit) fn back_to_spelled(&mut self, before: bool) {
         self.spelled = before;
     }
 
-    /// Turn the reading with the values of variables on.
+    /// Turns the reading with the values of variables on.
     ///
     /// It gives back what it was, for [`Self::back_to_valued`].
     pub(in crate::unit) fn enter_valued(&mut self) -> bool {
         std::mem::replace(&mut self.valued, true)
     }
 
-    /// Put back what [`Self::enter_valued`] gave back.
+    /// Puts back what [`Self::enter_valued`] gave back.
     pub(in crate::unit) fn back_to_valued(&mut self, before: bool) {
         self.valued = before;
     }
@@ -90,24 +90,24 @@ impl Readings {
 
 /// What the rest of the crate may read and change of the group `readings`.
 impl Split {
-    /// Put back what [`Split::enter_spelled`] gave back.
+    /// Puts back what [`Split::enter_spelled`] gave back.
     pub(crate) fn back_to_spelled(&mut self, before: bool) {
         self.readings.back_to_spelled(before);
     }
 
-    /// Put back what [`Split::enter_valued`] gave back.
+    /// Puts back what [`Split::enter_valued`] gave back.
     pub(crate) fn back_to_valued(&mut self, before: bool) {
         self.readings.back_to_valued(before);
     }
 
-    /// Turn the reading with brace lists spelled out on or off.
+    /// Turns the reading with brace lists spelled out on or off.
     ///
     /// It gives back the old value.
     pub(crate) fn enter_spelled(&mut self, on: bool) -> bool {
         self.readings.enter_spelled(on)
     }
 
-    /// Turn the reading with variable values on; give back the old value.
+    /// Turns the reading with variable values on; give back the old value.
     pub(crate) fn enter_valued(&mut self) -> bool {
         self.readings.enter_valued()
     }

@@ -392,7 +392,7 @@ impl PosixWalker<'_> {
         self.cut_in(ranges)
     }
 
-    /// Apply [`Self::cut_in`] to the parts of `node`.
+    /// Applies [`Self::cut_in`] to the parts of `node`.
     ///
     /// The parts are the words of a `for` or a `case`, and the arguments of a
     /// declaration.

@@ -29,7 +29,7 @@ pub(super) struct Openers {
 }
 
 impl Openers {
-    /// Count the byte at `at`.
+    /// Counts the byte at `at`.
     ///
     /// Returns whether more brackets are now open than a parse tree is walked
     /// deep.
@@ -101,7 +101,7 @@ pub(super) enum Group {
 }
 
 impl Pipelines {
-    /// Count the byte of code at `at`.
+    /// Counts the byte of code at `at`.
     ///
     /// Returns whether the pipeline it is in now has too many pipes.
     ///
@@ -190,7 +190,7 @@ impl Pipelines {
         false
     }
 
-    /// Read a word, which may be a reserved one.
+    /// Reads a word, which may be a reserved one.
     fn word(&mut self, word: &[u8]) {
         let command = std::mem::replace(&mut self.command, false);
         if !command {
@@ -229,7 +229,7 @@ impl Pipelines {
         self.open.push((group, self.piped));
     }
 
-    /// Close `group` if it is the innermost one open.
+    /// Closes `group` if it is the innermost one open.
     ///
     /// A word or bracket that closes another kind is an error, and closes
     /// nothing.
