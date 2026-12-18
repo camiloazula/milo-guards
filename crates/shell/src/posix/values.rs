@@ -178,23 +178,7 @@ impl Walker<'_> {
         };
         let found: Vec<VariableValue> = match node.child_by_field_name("value") {
             None => vec![VariableValue::Text(String::new())],
-            Some(array) if array.kind() == node_kinds::ARRAY => {
-                let mut cursor = array.walk();
-                array
-                    .named_children(&mut cursor)
-                    .map(|element| match self.value(element) {
-                        // `[k]=v`: the value is `v`.
-                        VariableValue::Text(text) => match text
-                            .strip_prefix('[')
-                            .and_then(|keyed| keyed.split_once("]="))
-                        {
-                            Some((_, value)) => VariableValue::Text(value.to_string()),
-                            None => VariableValue::Text(text),
-                        },
-                        unknown @ VariableValue::Unknown(_) => unknown,
-                    })
-                    .collect()
-            }
+            Some(array) if array.kind() == node_kinds::ARRAY => self.array_values(array),
             // An assignment in `for (( ))` whose value is the next one
             // (`x=y=0`) holds what that one gives. It is read here as only
             // known when it runs, and written as the start of the next one
@@ -227,6 +211,25 @@ impl Walker<'_> {
             };
             self.record(node, &name, value);
         }
+    }
+
+    /// The values of the elements of `array`, an array's right side. A
+    /// `[k]=v` element gives `v`.
+    fn array_values(&self, array: Node<'_>) -> Vec<VariableValue> {
+        let mut cursor = array.walk();
+        array
+            .named_children(&mut cursor)
+            .map(|element| match self.value(element) {
+                VariableValue::Text(text) => match text
+                    .strip_prefix('[')
+                    .and_then(|keyed| keyed.split_once("]="))
+                {
+                    Some((_, value)) => VariableValue::Text(value.to_string()),
+                    None => VariableValue::Text(text),
+                },
+                unknown @ VariableValue::Unknown(_) => unknown,
+            })
+            .collect()
     }
 
     /// Note that `node`, a word that gives `name` its `value`, is made of other variables.
@@ -299,17 +302,7 @@ impl Walker<'_> {
         ) {
             return VariableValue::Unknown(written.to_string());
         }
-        let mut expands = false;
-        let mut stack = vec![node];
-        while let Some(at) = stack.pop() {
-            if at.kind() == node_kinds::ARITHMETIC_EXPANSION || self.is_number(at) {
-                continue;
-            }
-            expands |= EXPANDING.contains(&at.kind());
-            let mut cursor = at.walk();
-            stack.extend(at.named_children(&mut cursor));
-        }
-        if expands {
+        if self.expands(node) {
             // A value that expands the home directory and nothing else is the
             // path it spells.
             if self.expands_only_home(node) {
@@ -341,6 +334,21 @@ impl Walker<'_> {
             },
             _ => VariableValue::Unknown(written.to_string()),
         }
+    }
+
+    /// Whether `node` expands anything but a number (see [`Self::value`]).
+    fn expands(&self, node: Node<'_>) -> bool {
+        let mut expands = false;
+        let mut stack = vec![node];
+        while let Some(at) = stack.pop() {
+            if at.kind() == node_kinds::ARITHMETIC_EXPANSION || self.is_number(at) {
+                continue;
+            }
+            expands |= EXPANDING.contains(&at.kind());
+            let mut cursor = at.walk();
+            stack.extend(at.named_children(&mut cursor));
+        }
+        expands
     }
 
     /// Whether the only expansions in `node` are the home directory's
