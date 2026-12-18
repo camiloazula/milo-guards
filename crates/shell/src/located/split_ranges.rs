@@ -1,5 +1,6 @@
-//! The steps of [`Ranges`] that need a unit or a count from the walk's
-//! `output`: they place launched code and each finding in the line.
+//! The steps of [`Ranges`] that need a unit or a count from the walk's output.
+//!
+//! They place launched code and each finding in the line.
 //!
 //! The walk calls them through the steps of the same names on `Split`, in
 //! `unit/split/steps/placing.rs`, which hand them what `output` holds.

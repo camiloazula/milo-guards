@@ -61,10 +61,11 @@ pub(super) struct ShareParts<'a> {
     pub(super) path: &'a str,
 }
 
-/// The server, share and path of `text`, spelled from a share of a server
-/// (`//host/C$/x`, `\\host\ADMIN$\x`), as a Windows program is handed it. A
-/// long or device path to a share (`\\?\UNC\host\C$\x`) names the host after
-/// its prefix.
+/// The server, share and path of `text`, spelled from a share of a server.
+///
+/// Examples are `//host/C$/x` and `\\host\ADMIN$\x`, as a Windows program is
+/// handed them. A long or device path to a share (`\\?\UNC\host\C$\x`) names
+/// the host after its prefix.
 pub(super) fn share_parts(text: &str) -> Option<ShareParts<'_>> {
     let rest = text
         .strip_prefix("//")
@@ -112,8 +113,9 @@ pub(super) fn starts_with_admin_share(text: &str) -> bool {
         .is_some_and(|parts| !parts.host.is_empty() && admin_share(parts.share).is_some())
 }
 
-/// Whether `text` is spelled from an administrative share of a server, with
-/// the path after the share written out (see [`share_on_unknown_server`]).
+/// Whether `text` is spelled from a server's administrative share, with a path.
+///
+/// The path after the share is written out (see [`share_on_unknown_server`]).
 pub(crate) fn on_admin_share(text: &str) -> bool {
     share_parts(text).is_some_and(|ShareParts { host, share, path }| {
         !host.is_empty() && admin_share(share).is_some() && !path.contains(['$', '%', '`'])
@@ -123,13 +125,12 @@ pub(crate) fn on_admin_share(text: &str) -> bool {
 /// The path on the disk that `arg`, spelled from an administrative share,
 /// names.
 ///
-/// The share is of a server only known when it runs
-/// (`\\%COMPUTERNAME%\C$\x`, `\\$env:COMPUTERNAME\C$\x`, `//$HOSTNAME/C$/x`).
-/// The machine's own name is not known to the guard. So such a share may be
-/// this machine's disk, and the path after it is that drive's path. An
-/// `ADMIN$` share is the Windows folder on `C:`. The answer is `None` for any
-/// other word. It is `None` too when the path after the share is only known
-/// when it runs too.
+/// The share is of a dynamic server (`\\%COMPUTERNAME%\C$\x`,
+/// `\\$env:COMPUTERNAME\C$\x`, `//$HOSTNAME/C$/x`). The machine's own name is
+/// not known to the guard. So such a share may be this machine's disk, and the
+/// path after it is that drive's path. An `ADMIN$` share is the Windows folder
+/// on `C:`. The answer is `None` for any other word. It is `None` too when the
+/// path after the share is dynamic too.
 pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
     let (Arg::Unknown(text) | Arg::Template { text, .. }) = arg else {
         return None;
@@ -154,28 +155,29 @@ pub(crate) fn share_on_unknown_server(arg: &Arg, shell: Shell) -> Option<Arg> {
         Admin::Disk(letter) => format!("{letter}:\\{path}"),
         Admin::Windows => format!("C:\\Windows\\{path}"),
     };
-    // In a word of PowerShell or cmd, the path after the share may be only
-    // known when it runs too. Then it is that drive's path only known when
-    // it runs: `\\%X%\C$\%Y%\.ssh\id_rsa` is `C:\%Y%\.ssh\id_rsa`. It is read
-    // as a name below a folder only known when it runs is.
+    // In a word of PowerShell or cmd, the path after the share may be dynamic
+    // too. Then it is that drive's dynamic path: `\\%X%\C$\%Y%\.ssh\id_rsa` is
+    // `C:\%Y%\.ssh\id_rsa`. It is read as a name below a dynamic folder is.
     if path.contains(['$', '%', '`']) {
         return (shell != Shell::Posix).then_some(Arg::Unknown(drive));
     }
     Some(Arg::Known(drive))
 }
 
-/// The drive letter one of the caller's directories is on, read through a
-/// long path's prefix as core reads it (`C` for `\\?\C:\Users\me` and
-/// `//?/C:/Users/me`).
+/// The drive letter one of the caller's directories is on.
+///
+/// It is read through a long path's prefix as core reads it: `C` for
+/// `\\?\C:\Users\me` and `//?/C:/Users/me`.
 pub(crate) fn directory_drive(dir: &str) -> Option<char> {
     drive_of(milo_guards_core::spelling::verbatim(dir).unwrap_or(dir))
 }
 
-/// Whether the caller names the root of Git Bash or MSYS2 (`/`) or Cygwin's
-/// `/cygdrive` as a mount of the drives: such a root only exists on Windows.
-/// A mount is the folder core reads it as
-/// ([`Paths::drive_mount_folders`]: `/./` and `//` are `/`, `//cygdrive`
-/// and `/cygdrive/.` are `/cygdrive`).
+/// Whether the caller names a Windows-only root as a mount of the drives.
+///
+/// The roots are those of Git Bash or MSYS2 (`/`) and Cygwin's `/cygdrive`.
+/// Such a root only exists on Windows. A mount is the folder core reads it as
+/// ([`Paths::drive_mount_folders`]). So `/./` and `//` are `/`, and
+/// `//cygdrive` and `/cygdrive/.` are `/cygdrive`.
 pub(crate) fn mounts_windows(paths: &Paths) -> bool {
     paths
         .drive_mount_folders()

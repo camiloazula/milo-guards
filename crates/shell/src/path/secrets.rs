@@ -1,5 +1,6 @@
-//! Whether a path reaches a secret: a named file, a system file or one a
-//! pick may find.
+//! Whether a path reaches a secret.
+//!
+//! The secret is a named file, a system file or one a pick may find.
 
 use std::borrow::Cow;
 
@@ -27,8 +28,7 @@ impl ShellResolver {
     /// - in a POSIX shell, what the kernel serves (`/proc/self/environ`,
     ///   `/dev/mem`).
     ///
-    /// The answer is `None` for anything else, a path known only when it runs
-    /// included.
+    /// The answer is `None` for anything else, a dynamic path included.
     pub(crate) fn secret(
         &self,
         dir: Option<&Arg>,
@@ -36,9 +36,9 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        // A share of a server only known when it runs may be this machine's
-        // disk (see `share_on_unknown_server`): on a Windows machine, the
-        // path after it is read as that drive's.
+        // A share of a dynamic server may be this machine's disk (see
+        // `share_on_unknown_server`). On a Windows machine, the path after it
+        // is read as that drive's.
         if shell != Shell::Posix || self.cwd_drive.is_some() {
             if let Some(path) = share_on_unknown_server(arg, shell) {
                 return self.secret(None, &path, shell, hidden);
@@ -63,9 +63,9 @@ impl ShellResolver {
                 Clear::ButNamed | Clear::No => {}
             }
         }
-        // From a folder only known when it runs, a name may be one in the
-        // home directory, which that folder may be, or one the caller named,
-        // wherever it is.
+        // From a dynamic folder, a name may be one in the home directory, which
+        // that folder may be. It may also be one the caller named, wherever it
+        // is.
         let windows = shell != Shell::Posix || self.cwd_drive.is_some();
         for home in in_unknown_folders(dir, arg, shell, windows) {
             if let Some(words) = self.secret(None, &home, shell, hidden) {
@@ -154,9 +154,8 @@ impl ShellResolver {
     ///
     /// The path `arg` is written from `dir`, and its place may be any. It is
     /// read literally, a wildcard being a character of the name (see
-    /// [`milo_guards_core::Resolver::named_secret`]). The answer is `None`
-    /// for a path the caller named no secret at, and for what is only known
-    /// when it runs.
+    /// [`milo_guards_core::Resolver::named_secret`]). The answer is `None` for
+    /// a path the caller named no secret at, and for a dynamic one.
     pub(crate) fn named_secret(
         &self,
         dir: Option<&Arg>,
@@ -193,8 +192,8 @@ impl ShellResolver {
 
     /// The secret the caller named that `arg` can name from an unknown folder.
     ///
-    /// The path `arg` is relative, written from `dir`, a folder only known
-    /// when it runs. It may name the secret wherever that folder is (see
+    /// The path `arg` is relative, written from `dir`, a dynamic folder. It may
+    /// name the secret wherever that folder is (see
     /// [`milo_guards_core::Resolver::named_secret_in_unknown_folder`]). After
     /// `cd "$(git rev-parse --show-toplevel)"`, `.env` may be the
     /// workspace's `.env`. The answer is `None` when `dir` is known or where
@@ -218,8 +217,8 @@ impl ShellResolver {
     ///
     /// The path `home` is in the home directory
     /// (`~\Windows\System32\config\SAM`, from [`below_unknown_folder`]). It
-    /// may name the secret below the root of the disk, or below a folder on
-    /// the way to it, the folder being only known when it runs. The names of
+    /// may name the secret below the root of the disk. It may also name it
+    /// below a dynamic folder on the way to it. The names of
     /// `home` must start with the secret's own names from some such folder
     /// down. They may be all of them, or two or more of the last
     /// (`System32\config\SAM` for `C:\Windows`). One name, `config`, is every
@@ -243,9 +242,9 @@ impl ShellResolver {
     /// The secret is a key or credential the system keeps (see
     /// [`Self::system_secret_below_unknown_folder`]). For a POSIX word, the
     /// path is `/etc/shadow` for `~/etc/shadow` and for `~/src/etc/shadow`.
-    /// The word is read as that path. Otherwise, a name a line writes after
-    /// a folder only known when it runs is read as a name in the folder the
-    /// line is in. The answer is `None` in any other shell.
+    /// The word is read as that path. Otherwise, a name a line writes after a
+    /// dynamic folder is read as a name in the folder the line is in. The
+    /// answer is `None` in any other shell.
     pub(crate) fn system_secret_rooted(&self, home: &str, shell: Shell) -> Option<String> {
         if shell != Shell::Posix {
             return None;
@@ -253,8 +252,9 @@ impl ShellResolver {
         self.system_secret_named(home, shell).map(|(path, _)| path)
     }
 
-    /// The path from the root of the disk and the words of the system secret
-    /// `home` can name (see [`Self::system_secret_below_unknown_folder`]).
+    /// The disk-root path and the words of the system secret `home` can name.
+    ///
+    /// See [`Self::system_secret_below_unknown_folder`].
     pub(super) fn system_secret_named(
         &self,
         home: &str,
@@ -301,7 +301,7 @@ impl ShellResolver {
     /// The key or credential the system keeps that `home` can name.
     ///
     /// The path `home` is one of the paths [`in_unknown_folders`] reads a name
-    /// as, after a `cd` to a folder only known when it runs. It is read the
+    /// as, after a `cd` to a dynamic folder. It is read the
     /// way a word that spells the folder and then the name is read (see
     /// [`Self::system_secret_below_unknown_folder`]).
     pub(crate) fn system_secret_from_unknown_folder(
@@ -312,8 +312,9 @@ impl ShellResolver {
         self.system_secret_below_unknown_folder(home.known()?, shell)
     }
 
-    /// The words core has for the system secret at `parts` from the root of
-    /// the disk, on this machine.
+    /// The words core has for the system secret at `parts` on this machine.
+    ///
+    /// The path `parts` starts from the root of the disk.
     ///
     /// It is `None` when the machine keeps no such secret there, such as the
     /// Windows ones on a POSIX machine.
@@ -337,9 +338,10 @@ impl ShellResolver {
         })
     }
 
-    /// The key or credential a pattern `arg`, written from `dir`, can pick
-    /// (see [`milo_guards_core::Resolver::picks_secret`]), a secret the
-    /// caller named among them: for a sender handed a pattern.
+    /// The key or credential a pattern `arg`, written from `dir`, can pick.
+    ///
+    /// This is for a sender handed a pattern. A secret the caller named counts
+    /// among them (see [`milo_guards_core::Resolver::picks_secret`]).
     pub(crate) fn picks_secret(
         &self,
         dir: Option<&Arg>,

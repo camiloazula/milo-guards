@@ -27,9 +27,11 @@ impl ShellResolver {
         self.resolved(text, shell, Dots::Applied)
     }
 
-    /// The absolute path the system opens for `text`: as [`absolute`](Self::absolute),
-    /// but every `..` stays where it was written, since the system applies it
-    /// after the link before it (core's `ShellResolver::opened`).
+    /// The absolute path the system opens for `text`.
+    ///
+    /// It is as [`absolute`](Self::absolute), but every `..` stays where it was
+    /// written. The system applies it after the link before it (core's
+    /// `ShellResolver::opened`).
     pub(crate) fn opened(&self, text: &str, shell: Shell) -> Option<PathBuf> {
         self.resolved(text, shell, Dots::Kept)
     }
@@ -70,8 +72,10 @@ impl ShellResolver {
         }
     }
 
-    /// Whether `arg`, written from `dir`, is a file that cannot be placed:
-    /// not a device, and unknown by itself or by where `dir` moved to.
+    /// Whether `arg`, written from `dir`, is a file that cannot be placed.
+    ///
+    /// Such a file is not a device. It is unknown by itself, or by where `dir`
+    /// moved to.
     pub(crate) fn unplaced(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
         let shell = self.reading_of(dir, arg, shell);
         if is_device(arg, shell) {
@@ -80,8 +84,9 @@ impl ShellResolver {
         within(dir, arg, shell).is_unknown()
     }
 
-    /// Whether a link the caller names has a wildcard or a brace in its
-    /// name, so a word that spells one is that name.
+    /// Whether a link the caller names has a wildcard or a brace in its name.
+    ///
+    /// A word that spells one is then that name.
     pub(crate) fn wild_links(&self) -> bool {
         self.linked == Linked::Wild
     }
@@ -119,10 +124,11 @@ impl ShellResolver {
         }
     }
 
-    /// Whether `arg`, written from `dir`, names a place on another machine:
-    /// a UNC path (`\\server\share`, `//server/share`,
-    /// `\\?\UNC\server\share`) in PowerShell or cmd. Reading it contacts
-    /// the server, which is offered the user's credentials.
+    /// Whether `arg`, written from `dir`, names a place on another machine.
+    ///
+    /// That is a UNC path (`\\server\share`, `//server/share`,
+    /// `\\?\UNC\server\share`) in PowerShell or cmd. Reading it contacts the
+    /// server, which is offered the user's credentials.
     ///
     /// The spelling is read by core's `spelling::network`.
     pub(crate) fn network(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {

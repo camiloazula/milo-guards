@@ -1,5 +1,6 @@
-//! Where a path lands against a folder: below it, above it, on its drive or
-//! elsewhere.
+//! Where a path lands against a folder.
+//!
+//! It lands below it, above it, on its drive or elsewhere.
 
 use milo_guards_core::spelling::glob;
 
@@ -7,8 +8,9 @@ use super::{drive_of, found_below, found_in, is_letter, qualifier, start, whole_
 use crate::arg::Arg;
 use crate::Shell;
 
-/// `path` as seen from `dir`, where an earlier `cd` moved: a relative path
-/// is joined to it, and is unknown when where it moved is.
+/// `path` as seen from `dir`, where an earlier `cd` moved.
+///
+/// A relative path is joined to `dir`. It is unknown when `dir` is.
 pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
     let (Some(dir), Arg::Known(text)) = (dir, path) else {
         return path.clone();
@@ -24,9 +26,9 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
         };
     }
     // A relative path the file system provider names (`FileSystem::x`,
-    // `Microsoft.PowerShell.Core\FileSystem::x`) is from the folder the line
-    // is in, as a plain one is. After a `cd` to another provider, or to a
-    // place only known when it runs, where it lands is only known then.
+    // `Microsoft.PowerShell.Core\FileSystem::x`) is from the folder the line is
+    // in, as a plain one is. After a `cd` to another provider, or to a dynamic
+    // place, where it lands is dynamic.
     if shell == Shell::PowerShell {
         if let Some((qualifier, rest)) = text.split_once("::") {
             let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
@@ -44,8 +46,8 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
         }
     }
     // `~` is the home of the provider the folder is in, and only the file
-    // system has one. Elsewhere the `cd ~` fails and stays where it was. So
-    // the place is only known when it runs.
+    // system has one. Elsewhere the `cd ~` fails and stays where it was. So the
+    // place is dynamic.
     if shell == Shell::PowerShell && home(text) && !file_system_folder(dir) {
         return Arg::Unknown(text.clone());
     }
@@ -81,9 +83,10 @@ pub(super) fn home(text: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
 }
 
-/// Whether the PowerShell folder `dir` is on the file system: a disk, or no
-/// drive at all. A provider drive, a provider path, and a place only known
-/// when it runs are not.
+/// Whether the PowerShell folder `dir` is on the file system.
+///
+/// It is when it is on a disk, or on no drive at all. A provider drive, a
+/// provider path, and a dynamic place are not.
 pub(super) fn file_system_folder(dir: &Arg) -> bool {
     match root_of(dir) {
         Root::Plain | Root::Share(_) => true,
@@ -96,7 +99,9 @@ pub(super) fn file_system_folder(dir: &Arg) -> bool {
 }
 
 /// Whether `text` is a path rooted at the current drive, with no drive of its
-/// own: `\x` or `/x`, but not a UNC path (`\\server\share`).
+/// own.
+///
+/// Examples are `\x` and `/x`, but not a UNC path (`\\server\share`).
 pub(super) fn rooted(text: &str) -> bool {
     text.starts_with(['\\', '/']) && !text[1..].starts_with(['\\', '/'])
 }
@@ -111,7 +116,7 @@ pub(super) enum Root {
     /// A share of the file system, as its folder spells it:
     /// `\\server\share`, `\\?\UNC\server\share`.
     Share(String),
-    /// Only known when it runs, or a provider path with no drive.
+    /// Dynamic, or a provider path with no drive.
     Unknown,
 }
 
@@ -193,8 +198,10 @@ pub(crate) struct ListingShape {
     pub(crate) filtered: bool,
     /// The listing goes through every folder below the ones it is given.
     pub(crate) recurses: bool,
-    /// The listing hands on everything in a folder, the folder itself too:
-    /// not `Get-Item`, which hands on the item as itself.
+    /// Whether the listing hands on everything in a folder, the folder itself
+    /// too.
+    ///
+    /// `Get-Item` does not: it hands on the item as itself.
     pub(crate) whole: bool,
 }
 
