@@ -164,38 +164,40 @@ pub(super) fn xvfb_run(args: &[Arg]) -> Launch {
     )
 }
 
+/// The options of `runuser` that take a value, and those that take none.
+const RUNUSER: Table = Table {
+    values: &[
+        "-u",
+        "--user",
+        "-g",
+        "--group",
+        "-G",
+        "--supp-group",
+        "-s",
+        "--shell",
+        "-w",
+        "--whitelist-environment",
+    ],
+    flags: &[
+        "-",
+        "-l",
+        "--login",
+        "-m",
+        "-p",
+        "--preserve-environment",
+        "-P",
+        "--pty",
+        "-f",
+        "--fast",
+    ],
+};
+
 /// util-linux's `runuser`.
 ///
 /// `-c CMD` runs a shell line as the user. It may be written `--command`, and
 /// stands wherever getopt finds it. With `-u USER`, the command after the
 /// options runs as that user, with no shell.
 pub(super) fn runuser(args: &[Arg]) -> Launch {
-    const TABLE: Table = Table {
-        values: &[
-            "-u",
-            "--user",
-            "-g",
-            "--group",
-            "-G",
-            "--supp-group",
-            "-s",
-            "--shell",
-            "-w",
-            "--whitelist-environment",
-        ],
-        flags: &[
-            "-",
-            "-l",
-            "--login",
-            "-m",
-            "-p",
-            "--preserve-environment",
-            "-P",
-            "--pty",
-            "-f",
-            "--fast",
-        ],
-    };
     if let Some(launch) = getopt_script(
         args,
         Some('c'),
@@ -232,7 +234,7 @@ pub(super) fn runuser(args: &[Arg]) -> Launch {
         .take_while(|text| *text != "--")
         .any(|text| text == "-u" || text.starts_with("--user") || text.starts_with("-u"));
     if user {
-        TABLE.after(args, 0)
+        RUNUSER.after(args, 0)
     } else {
         Launch::Itself
     }
