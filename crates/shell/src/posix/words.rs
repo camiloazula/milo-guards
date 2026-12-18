@@ -632,16 +632,8 @@ impl Walker<'_> {
         let mut runs = false;
         let mut cursor = node.walk();
         for part in node.children(&mut cursor) {
-            // The grammar leaves a `$$` out of the named parts when dashes
-            // come before it (`-$$`, `kill -- -$$`). It is the shell's own
-            // process id, which `kill` reads as its own process group. After
-            // other text (`/tmp/x$$`) it only names a file, and is left as it
-            // was read.
             if !part.is_named() {
-                if unit::text(&part, self.source) == "$$"
-                    && !value.is_empty()
-                    && value.bytes().all(|b| b == b'-')
-                {
+                if self.dashed_pid(part, &value) {
                     partial = true;
                     template.push_str("$$");
                 }
@@ -685,6 +677,18 @@ impl Walker<'_> {
         } else {
             Arg::Known(value)
         }
+    }
+
+    /// Whether `part`, a part of a concatenation the grammar left unnamed, is
+    /// a `$$` after dashes alone (`-$$`, `kill -- -$$`), the text `before` it.
+    ///
+    /// It is the shell's own process id, which `kill` reads as its own
+    /// process group. After other text (`/tmp/x$$`) it only names a file,
+    /// and is left as it was read.
+    fn dashed_pid(&self, part: Node<'_>, before: &str) -> bool {
+        unit::text(&part, self.source) == "$$"
+            && !before.is_empty()
+            && before.bytes().all(|b| b == b'-')
     }
 
     /// A double-quoted string: its text with the variables the guard can name
