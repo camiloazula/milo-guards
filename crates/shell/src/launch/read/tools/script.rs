@@ -9,9 +9,11 @@ use crate::unit::Arg;
 use crate::Shell;
 use std::collections::HashSet;
 
-/// The options of `script` that take a value: util-linux's and the BSDs'
-/// (`-t time` on the BSDs and macOS). FreeBSD's `-F pipe` takes one too, and
-/// macOS's `-F` none: [`script`] reads it both ways.
+/// The options of `script` that take a value.
+///
+/// They are util-linux's and the BSDs' (`-t time` on the BSDs and macOS).
+/// FreeBSD's `-F pipe` takes one too, and macOS's `-F` none. The reader
+/// [`script`] reads it both ways.
 pub(super) const SCRIPT_SHORT: &str = "cEIOBTmot";
 
 pub(super) const SCRIPT_LONG: &[&str] = &[
@@ -95,7 +97,8 @@ pub(super) fn plays_back(options: &[Arg], short: &str) -> bool {
 /// They are util-linux's and the BSDs', with the long names util-linux gives
 /// them. A long one may be shortened, as `getopt_long` reads it. `-t` takes
 /// its file attached on util-linux, and a time on the BSDs. Its value is
-/// read as a file either way. [`SCRIPT_PIPE`] adds FreeBSD's `-F pipe`.
+/// read as a file either way. The table [`SCRIPT_PIPE`] adds FreeBSD's `-F
+/// pipe`.
 pub(super) const SCRIPT_OPTIONS: Getopt = Getopt {
     short: &[
         ('c', "command"),
@@ -160,13 +163,15 @@ pub(super) const SCRIPT_WRITES: [&str; 6] = [
     "pipe",
 ];
 
-/// What a tracer, a recorder or a timer writes its own output to, beside
-/// the command it runs.
+/// What a tracer, a recorder or a timer writes its own output to.
+///
+/// That output is beside the command it runs.
 pub(crate) enum ScriptOutput {
     /// A file, written as a redirect writes it.
     File(Arg),
-    /// A command a shell runs, given the output on its input: `strace -o
-    /// '|cmd'` (or `'!cmd'`).
+    /// A command a shell runs, given the output on its input.
+    ///
+    /// An example is `strace -o '|cmd'` (or `'!cmd'`).
     Command(Arg),
 }
 
@@ -245,8 +250,11 @@ pub(super) fn named(read: GetoptWord, writes: &[&str]) -> (WrapperWord, Option<A
     (read.word, file)
 }
 
-/// `strace`'s option `text`, read as [`strace`] reads it, and the file of
-/// `-o` (in a bundle or attached) or `--output` (or `--output=`).
+/// `strace`'s option `text`, read as [`strace`] reads it, and the file it
+/// names.
+///
+/// The file is that of `-o` (in a bundle or attached) or `--output` (or
+/// `--output=`).
 pub(super) fn strace_option(text: &str, next: Option<&Arg>) -> (WrapperWord, Option<Arg>) {
     let word = getopt_word(text, STRACE_SHORT, STRACE_LONG);
     let file = if let Some(long) = text.strip_prefix("--") {
@@ -269,8 +277,10 @@ pub(super) fn strace_option(text: &str, next: Option<&Arg>) -> (WrapperWord, Opt
     (word, file)
 }
 
-/// The output `file` of `strace -o`: a name that starts with `|` or `!` is
-/// a command strace pipes its output to, run by a shell.
+/// The output `file` of `strace -o`.
+///
+/// A name that starts with `|` or `!` is a command strace pipes its output to,
+/// run by a shell.
 pub(super) fn strace_output(file: Arg) -> ScriptOutput {
     match &file {
         Arg::Known(text) => match text.strip_prefix(['|', '!']) {
@@ -318,7 +328,8 @@ pub(super) fn script_outputs(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// `script`'s option `text` read by `spec`, and the file it names:
+/// `script`'s option `text` read by `spec`, and the file it names.
+///
 /// `--timing=FILE` (or a shorter start of it) names one too.
 pub(super) fn script_option(
     text: &str,
