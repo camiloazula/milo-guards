@@ -160,7 +160,7 @@ struct Walker<'a> {
     unstaged: Option<(usize, Option<Stage>)>,
     /// The values each node of the tree gives variables, by node id, for the
     /// walk to read where the node runs (see [`values`]).
-    sets: std::collections::HashMap<usize, Vec<(String, crate::variable_values::Value)>>,
+    sets: std::collections::HashMap<usize, Vec<(String, crate::variable_values::VariableValue)>>,
     /// The functions the line defines, as the tree is read before the walk.
     functions: std::collections::HashSet<String>,
     /// The assignments in `(( ))` of each chain read whole, by node id, with
@@ -683,7 +683,7 @@ impl Walker<'_> {
     /// Its body must not set the variable or define a function. The function
     /// `effect` and the rule about reading a key read each body unit and each
     /// `<` redirect in it, with every word in place of the variable.
-    fn bind_loop(&mut self, node: Node<'_>, start: (usize, usize)) {
+    fn bind_loop(&mut self, node: Node<'_>, start: unit::LoopStart) {
         let (Some(variable), Some(body)) = (
             node.child_by_field_name("variable"),
             node.child_by_field_name("body"),

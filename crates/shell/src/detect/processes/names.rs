@@ -175,11 +175,7 @@ pub(crate) fn unit_pattern_matches(pattern: &str, names: &[&str]) -> bool {
         .filter(|(base, _)| !base.contains('['))
         .map(|(base, _)| Matcher::new(wildcard_pieces(&base.to_ascii_lowercase())));
     names.iter().any(|name| {
-        if base.as_mut().is_some_and(|base| base.matches(name, "").0) {
-            return true;
-        }
-        let (as_named, with_suffix) = whole.matches(name, ".service");
-        as_named || with_suffix
+        base.as_mut().is_some_and(|base| base.matches(name, "")) || whole.matches(name, ".service")
     })
 }
 
@@ -249,16 +245,17 @@ impl Matcher {
         }
     }
 
-    /// Whether the wildcard matches `name`, and whether it matches `name`
-    /// followed by `suffix`, without case, in time proportional to the
-    /// number of pieces times their length.
-    pub(super) fn matches(&mut self, name: &str, suffix: &str) -> (bool, bool) {
+    /// Whether the wildcard matches `name`, or `name` followed by `suffix`.
+    ///
+    /// It matches without case, in time proportional to the number of pieces
+    /// times their length.
+    pub(super) fn matches(&mut self, name: &str, suffix: &str) -> bool {
         let pieces = &self.pieces;
         let end = pieces.len();
         let part = name.chars().count();
         // Every piece but a star takes one character.
         if self.needed > part + suffix.chars().count() {
-            return (false, false);
+            return false;
         }
         let spread = |at: &mut [bool]| {
             for index in 0..end {
@@ -289,7 +286,7 @@ impl Matcher {
                 alive = true;
             }
             if !alive {
-                return (first, false);
+                return first;
             }
             spread(&mut self.next);
             std::mem::swap(&mut self.marked, &mut self.next);
@@ -297,7 +294,7 @@ impl Matcher {
                 first = self.marked[end];
             }
         }
-        (first, self.marked[end])
+        first || self.marked[end]
     }
 }
 

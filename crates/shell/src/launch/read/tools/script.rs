@@ -1,8 +1,8 @@
 //! `script`, and the files it and `strace` write their output to.
 
 use super::{
-    after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, Launch, Word, LTRACE_OPTIONS,
-    STRACE_LONG, STRACE_SHORT, TIME_OPTIONS,
+    after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, GetoptWord, Launch, Word,
+    LTRACE_OPTIONS, STRACE_LONG, STRACE_SHORT, TIME_OPTIONS,
 };
 use crate::unit::Arg;
 use crate::Shell;
@@ -233,15 +233,12 @@ pub(super) fn written(
 }
 
 /// What [`getopt`] read, with the value of an option among `writes`.
-pub(super) fn named(
-    read: (Word, Option<(&str, Option<Arg>)>),
-    writes: &[&str],
-) -> (Word, Option<Arg>) {
-    let (word, option) = read;
-    let file = option
-        .filter(|(name, _)| writes.contains(name))
-        .and_then(|(_, value)| value);
-    (word, file)
+pub(super) fn named(read: GetoptWord, writes: &[&str]) -> (Word, Option<Arg>) {
+    let file = read
+        .valued
+        .filter(|option| writes.contains(&option.name))
+        .and_then(|option| option.value);
+    (read.word, file)
 }
 
 /// `strace`'s option `text`, read as [`strace`] reads it, and the file of

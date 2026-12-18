@@ -437,7 +437,7 @@ pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
 /// [`crate::programs::written_files::MAX_LANDING_BYTES`]. Each is placed
 /// whole, so thousands of names into a folder (or an archive) thousands of
 /// bytes long would place gigabytes. With `None`, the files the command writes are not named.
-pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool, bool)>> {
+pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<Copied>> {
     let args = unit.args.as_slice();
     let mut copies = Copies::default();
     match key {
@@ -464,9 +464,12 @@ pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool
                     .next_back()
             };
             if let (Some(from), Some(to)) = (value("if="), value("of=")) {
-                copies
-                    .found
-                    .push((Arg::Known(from.to_string()), to.to_string(), false, false));
+                copies.found.push(Copied {
+                    from: Arg::Known(from.to_string()),
+                    to: to.to_string(),
+                    whole: false,
+                    workspace: false,
+                });
             }
         }
         _ => {
@@ -478,13 +481,26 @@ pub(super) fn copied_by(unit: &Unit, key: &str) -> Option<Vec<(Arg, String, bool
     (!copies.over).then_some(copies.found)
 }
 
+/// One copy a command makes, with its paths as written.
+///
+/// [`Copy`](super::Copy) is the same copy with its paths placed.
+pub(super) struct Copied {
+    /// The file it reads.
+    pub(super) from: Arg,
+    /// The file it writes.
+    pub(super) to: String,
+    /// Whether it copies a whole folder.
+    pub(super) whole: bool,
+    /// Whether that folder may hold the workspace.
+    pub(super) workspace: bool,
+}
+
 /// The copies one command makes, gathered by [`copied_by`], and the bytes
 /// of the paths they land at.
 #[derive(Default)]
 struct Copies {
-    /// Each copy: the file it reads, the file it writes, whether it copies
-    /// a whole folder, and whether that folder may hold the workspace.
-    found: Vec<(Arg, String, bool, bool)>,
+    /// Each copy.
+    found: Vec<Copied>,
     /// The bytes of the paths found so far.
     landed: usize,
     /// Whether they went past the bound.
@@ -524,11 +540,19 @@ impl Copies {
             if !self.land(destination.len().saturating_add(bytes)) {
                 return;
             }
-            self.found
-                .push((source.clone(), destination.to_string(), whole, workspace));
+            self.found.push(Copied {
+                from: source.clone(),
+                to: destination.to_string(),
+                whole,
+                workspace,
+            });
             if let Some(name) = name {
-                self.found
-                    .push((source.clone(), format!("{folder}/{name}"), whole, workspace));
+                self.found.push(Copied {
+                    from: source.clone(),
+                    to: format!("{folder}/{name}"),
+                    whole,
+                    workspace,
+                });
             }
         }
     }
@@ -570,9 +594,12 @@ impl Copies {
                 if !self.land(name.len()) {
                     return None;
                 }
-                let workspace = archive.whole && !archive.leaves_out;
-                self.found
-                    .push((member.clone(), name.clone(), archive.whole, workspace));
+                self.found.push(Copied {
+                    from: member.clone(),
+                    to: name.clone(),
+                    whole: archive.whole,
+                    workspace: archive.whole && !archive.leaves_out,
+                });
             }
         }
         Some(())

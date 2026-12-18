@@ -2,7 +2,7 @@
 //!
 //! Their options and configuration settings may name commands and files.
 
-use super::{getopt_word, read_value, values_of, Value};
+use super::{getopt_word, read_value, values_of, CommandValueKind};
 use crate::unit;
 use crate::unit::Arg;
 
@@ -228,7 +228,7 @@ pub(super) fn ssh_options(key: &str, args: &[Arg]) -> Vec<Arg> {
         commands.extend(
             values_of(args, Some('S'), |_| false, valued, &[])
                 .iter()
-                .map(|program| read_value(program, Value::Program)),
+                .map(|program| read_value(program, CommandValueKind::Program)),
         );
     }
     if key == "sftp" {

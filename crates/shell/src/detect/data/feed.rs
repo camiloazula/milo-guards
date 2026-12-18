@@ -213,7 +213,7 @@ fn stage_kind(unit: &Unit) -> Producer {
     let powershell = unit.shell == Shell::PowerShell;
     match key.as_str() {
         "cat" if posix => {
-            let (input, files) = cat_reads(unit);
+            let CatReads { input, files } = cat_reads(unit);
             if input {
                 Producer::Passes {
                     changes: false,
@@ -266,18 +266,30 @@ fn hands_on_item(unit: &Unit) -> bool {
         .is_some_and(|body| body.trim() == "$_")
 }
 
-/// Whether a POSIX `cat` reads its input, and whether it reads a file. It reads
-/// its input when it has no file operand, or has `-` or `/dev/stdin` among its
-/// operands. Its options do not change that, and none of them takes a value. An
-/// operand only known when it runs may be either.
-fn cat_reads(unit: &Unit) -> (bool, bool) {
+/// What a POSIX `cat` reads, for [`cat_reads`].
+struct CatReads {
+    /// Whether it reads its input.
+    input: bool,
+    /// Whether it reads a file.
+    files: bool,
+}
+
+/// What a POSIX `cat` reads.
+///
+/// It reads its input when it has no file operand, or has `-` or
+/// `/dev/stdin` among its operands. Its options do not change that, and none
+/// of them takes a value. An operand only known when it runs may be either.
+fn cat_reads(unit: &Unit) -> CatReads {
     let mut options = true;
     let mut input = false;
     let mut operands = false;
     let mut files = false;
     for arg in &unit.args {
         let Some(text) = arg.known() else {
-            return (true, true);
+            return CatReads {
+                input: true,
+                files: true,
+            };
         };
         if options && text == "--" {
             options = false;
@@ -288,7 +300,10 @@ fn cat_reads(unit: &Unit) -> (bool, bool) {
             files |= !null_device(arg, unit.shell);
         }
     }
-    (input || !operands, files)
+    CatReads {
+        input: input || !operands,
+        files,
+    }
 }
 
 impl Checker<'_> {

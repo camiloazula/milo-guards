@@ -19,7 +19,7 @@ pub(super) enum Through {
 
 /// What the value of a variable or an option is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum Value {
+pub(super) enum CommandValueKind {
     /// A command line, handed to a shell (`GIT_SSH_COMMAND`, `PAGER`).
     Line,
     /// A program, run by its name with no shell (`GIT_SSH`): read as a line
@@ -34,7 +34,7 @@ pub(super) enum Value {
 /// them, the variables with what each value is, and how they run it.
 pub(super) type Programs = (
     &'static [&'static str],
-    &'static [(&'static str, Value)],
+    &'static [(&'static str, CommandValueKind)],
     Through,
 );
 
@@ -50,68 +50,71 @@ pub(super) const VARIABLES: &[Programs] = &[
     (
         &["git"],
         &[
-            ("GIT_SSH_COMMAND", Value::Line),
-            ("GIT_SSH", Value::Program),
-            ("GIT_PAGER", Value::Line),
-            ("PAGER", Value::Line),
-            ("GIT_EDITOR", Value::Line),
-            ("GIT_SEQUENCE_EDITOR", Value::Line),
-            ("VISUAL", Value::Line),
-            ("EDITOR", Value::Line),
-            ("GIT_EXTERNAL_DIFF", Value::Line),
-            ("GIT_ASKPASS", Value::Line),
-            ("SSH_ASKPASS", Value::Line),
-            ("GIT_PROXY_COMMAND", Value::Line),
+            ("GIT_SSH_COMMAND", CommandValueKind::Line),
+            ("GIT_SSH", CommandValueKind::Program),
+            ("GIT_PAGER", CommandValueKind::Line),
+            ("PAGER", CommandValueKind::Line),
+            ("GIT_EDITOR", CommandValueKind::Line),
+            ("GIT_SEQUENCE_EDITOR", CommandValueKind::Line),
+            ("VISUAL", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
+            ("GIT_EXTERNAL_DIFF", CommandValueKind::Line),
+            ("GIT_ASKPASS", CommandValueKind::Line),
+            ("SSH_ASKPASS", CommandValueKind::Line),
+            ("GIT_PROXY_COMMAND", CommandValueKind::Line),
         ],
         Through::Posix,
     ),
     (
         &["rsync"],
         &[
-            ("RSYNC_RSH", Value::Line),
-            ("RSYNC_CONNECT_PROG", Value::Line),
+            ("RSYNC_RSH", CommandValueKind::Line),
+            ("RSYNC_CONNECT_PROG", CommandValueKind::Line),
         ],
         Through::Posix,
     ),
     (
         &["less"],
         &[
-            ("LESSOPEN", Value::Preprocessor),
-            ("LESSCLOSE", Value::Preprocessor),
+            ("LESSOPEN", CommandValueKind::Preprocessor),
+            ("LESSCLOSE", CommandValueKind::Preprocessor),
         ],
         Through::Posix,
     ),
     (
         &["man"],
         &[
-            ("MANPAGER", Value::Line),
-            ("PAGER", Value::Line),
-            ("BROWSER", Value::Line),
+            ("MANPAGER", CommandValueKind::Line),
+            ("PAGER", CommandValueKind::Line),
+            ("BROWSER", CommandValueKind::Line),
         ],
         Through::Posix,
     ),
     (
         &["crontab", "vipw", "vigr"],
-        &[("VISUAL", Value::Line), ("EDITOR", Value::Line)],
+        &[
+            ("VISUAL", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
+        ],
         Through::Posix,
     ),
     (
         &["visudo", "sudoedit"],
         &[
-            ("SUDO_EDITOR", Value::Line),
-            ("VISUAL", Value::Line),
-            ("EDITOR", Value::Line),
+            ("SUDO_EDITOR", CommandValueKind::Line),
+            ("VISUAL", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
         ],
         Through::Posix,
     ),
     (
         &["systemctl"],
         &[
-            ("SYSTEMD_PAGER", Value::Line),
-            ("PAGER", Value::Line),
-            ("SYSTEMD_EDITOR", Value::Line),
-            ("EDITOR", Value::Line),
-            ("VISUAL", Value::Line),
+            ("SYSTEMD_PAGER", CommandValueKind::Line),
+            ("PAGER", CommandValueKind::Line),
+            ("SYSTEMD_EDITOR", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
+            ("VISUAL", CommandValueKind::Line),
         ],
         Through::Posix,
     ),
@@ -131,7 +134,10 @@ pub(super) const VARIABLES: &[Programs] = &[
             "userdbctl",
             "systemd-analyze",
         ],
-        &[("SYSTEMD_PAGER", Value::Line), ("PAGER", Value::Line)],
+        &[
+            ("SYSTEMD_PAGER", CommandValueKind::Line),
+            ("PAGER", CommandValueKind::Line),
+        ],
         Through::Posix,
     ),
     (
@@ -145,44 +151,53 @@ pub(super) const VARIABLES: &[Programs] = &[
             "ssh-copy-id",
             "sshfs",
         ],
-        &[("SSH_ASKPASS", Value::Line)],
+        &[("SSH_ASKPASS", CommandValueKind::Line)],
         Through::System,
     ),
     (
         &["gh"],
         &[
-            ("GH_PAGER", Value::Line),
-            ("PAGER", Value::Line),
-            ("GH_EDITOR", Value::Line),
-            ("VISUAL", Value::Line),
-            ("EDITOR", Value::Line),
-            ("GH_BROWSER", Value::Line),
-            ("BROWSER", Value::Line),
+            ("GH_PAGER", CommandValueKind::Line),
+            ("PAGER", CommandValueKind::Line),
+            ("GH_EDITOR", CommandValueKind::Line),
+            ("VISUAL", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
+            ("GH_BROWSER", CommandValueKind::Line),
+            ("BROWSER", CommandValueKind::Line),
         ],
         Through::System,
     ),
     (
         &["aws"],
-        &[("AWS_PAGER", Value::Line), ("PAGER", Value::Line)],
+        &[
+            ("AWS_PAGER", CommandValueKind::Line),
+            ("PAGER", CommandValueKind::Line),
+        ],
         Through::System,
     ),
     (
         &["kubectl"],
-        &[("KUBE_EDITOR", Value::Line), ("EDITOR", Value::Line)],
+        &[
+            ("KUBE_EDITOR", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
+        ],
         Through::System,
     ),
     (
         &["bat"],
-        &[("BAT_PAGER", Value::Line), ("PAGER", Value::Line)],
+        &[
+            ("BAT_PAGER", CommandValueKind::Line),
+            ("PAGER", CommandValueKind::Line),
+        ],
         Through::System,
     ),
     (
         &["svn"],
         &[
-            ("SVN_EDITOR", Value::Line),
-            ("VISUAL", Value::Line),
-            ("EDITOR", Value::Line),
-            ("SVN_SSH", Value::Line),
+            ("SVN_EDITOR", CommandValueKind::Line),
+            ("VISUAL", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
+            ("SVN_SSH", CommandValueKind::Line),
         ],
         Through::System,
     ),
@@ -195,16 +210,22 @@ pub(super) const VARIABLES: &[Programs] = &[
     (
         &["cargo"],
         &[
-            ("RUSTC", Value::Program),
-            ("RUSTC_WRAPPER", Value::Program),
-            ("RUSTC_WORKSPACE_WRAPPER", Value::Program),
-            ("RUSTDOC", Value::Program),
-            ("CARGO_BUILD_RUSTC", Value::Program),
-            ("CARGO_BUILD_RUSTC_WRAPPER", Value::Program),
-            ("CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", Value::Program),
-            ("CARGO_BUILD_RUSTDOC", Value::Program),
-            ("CARGO_REGISTRY_CREDENTIAL_PROVIDER", Value::Line),
-            ("CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS", Value::Line),
+            ("RUSTC", CommandValueKind::Program),
+            ("RUSTC_WRAPPER", CommandValueKind::Program),
+            ("RUSTC_WORKSPACE_WRAPPER", CommandValueKind::Program),
+            ("RUSTDOC", CommandValueKind::Program),
+            ("CARGO_BUILD_RUSTC", CommandValueKind::Program),
+            ("CARGO_BUILD_RUSTC_WRAPPER", CommandValueKind::Program),
+            (
+                "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
+                CommandValueKind::Program,
+            ),
+            ("CARGO_BUILD_RUSTDOC", CommandValueKind::Program),
+            ("CARGO_REGISTRY_CREDENTIAL_PROVIDER", CommandValueKind::Line),
+            (
+                "CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS",
+                CommandValueKind::Line,
+            ),
         ],
         Through::Posix,
     ),
@@ -214,26 +235,26 @@ pub(super) const VARIABLES: &[Programs] = &[
     (
         &[RUBY_EDITOR, GEM_EDITOR],
         &[
-            ("BUNDLER_EDITOR", Value::Line),
-            ("VISUAL", Value::Line),
-            ("EDITOR", Value::Line),
+            ("BUNDLER_EDITOR", CommandValueKind::Line),
+            ("VISUAL", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
         ],
         Through::Posix,
     ),
     // `gem open` looks at `GEM_EDITOR` before them (`bundle open` does not).
     (
         &[GEM_EDITOR],
-        &[("GEM_EDITOR", Value::Line)],
+        &[("GEM_EDITOR", CommandValueKind::Line)],
         Through::Posix,
     ),
     (
         &["hg"],
         &[
-            ("HGEDITOR", Value::Line),
-            ("VISUAL", Value::Line),
-            ("EDITOR", Value::Line),
-            ("HGMERGE", Value::Line),
-            ("PAGER", Value::Line),
+            ("HGEDITOR", CommandValueKind::Line),
+            ("VISUAL", CommandValueKind::Line),
+            ("EDITOR", CommandValueKind::Line),
+            ("HGMERGE", CommandValueKind::Line),
+            ("PAGER", CommandValueKind::Line),
         ],
         Through::System,
     ),
@@ -283,18 +304,18 @@ pub(crate) fn is_command_variable(name: &str) -> bool {
 /// program of a target by the target's triple. The variable
 /// `CARGO_TARGET_<TRIPLE>_RUNNER` runs what cargo built, and
 /// `CARGO_TARGET_<TRIPLE>_LINKER` links it.
-pub(super) fn cargo_target_variable(name: &str) -> Option<Value> {
+pub(super) fn cargo_target_variable(name: &str) -> Option<CommandValueKind> {
     let triple = name.strip_prefix("CARGO_TARGET_")?;
     if triple
         .strip_suffix("_RUNNER")
         .is_some_and(|rest| !rest.is_empty())
     {
-        Some(Value::Line)
+        Some(CommandValueKind::Line)
     } else if triple
         .strip_suffix("_LINKER")
         .is_some_and(|rest| !rest.is_empty())
     {
-        Some(Value::Program)
+        Some(CommandValueKind::Program)
     } else {
         None
     }

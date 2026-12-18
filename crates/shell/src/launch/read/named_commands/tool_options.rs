@@ -2,7 +2,7 @@
 //!
 //! The tools are `git`, `cargo`, `sort`, `less`, `fd` and `rg`.
 
-use super::{git_global, git_long, read_value, shell_word, values_of, Launch, Value};
+use super::{git_global, git_long, read_value, shell_word, values_of, CommandValueKind, Launch};
 use crate::unit;
 use crate::unit::{Arg, Unit};
 
@@ -74,7 +74,7 @@ pub(super) fn git_options(args: &[Arg]) -> Vec<Arg> {
                 values_of(rest, None, long(&["smtp-server"]), "", &[])
                     .into_iter()
                     .filter(|server| server.known().is_none_or(|text| text.starts_with('/')))
-                    .map(|server| read_value(&server, Value::Program)),
+                    .map(|server| read_value(&server, CommandValueKind::Program)),
             );
             commands
         }
@@ -212,7 +212,7 @@ pub(super) fn sort_options(args: &[Arg]) -> Vec<Arg> {
         ],
     )
     .iter()
-    .map(|program| read_value(program, Value::Line))
+    .map(|program| read_value(program, CommandValueKind::Line))
     .collect()
 }
 
@@ -227,12 +227,12 @@ pub(super) fn with_cargo_arguments(line: Arg) -> Arg {
 
 /// What a setting of cargo's `--config KEY=VALUE` runs, by its key.
 ///
-/// - One program ([`Value::Program`]): the compiler and the programs that
-///   wrap it, the documentation tool and the browser it opens, the linker of
-///   a target.
+/// - One program ([`CommandValueKind::Program`]): the compiler and the
+///   programs that wrap it, the documentation tool and the browser it opens,
+///   the linker of a target.
 /// - A command line or the words of one: the runner of a target and the
 ///   credential providers.
-pub(super) fn cargo_setting(key: &str) -> Option<Value> {
+pub(super) fn cargo_setting(key: &str) -> Option<CommandValueKind> {
     let key: String = key
         .chars()
         .filter(|c| !matches!(c, '"' | '\'' | ' '))
@@ -242,16 +242,20 @@ pub(super) fn cargo_setting(key: &str) -> Option<Value> {
         | "build.rustc-workspace-wrapper"
         | "build.rustc"
         | "build.rustdoc"
-        | "doc.browser" => Some(Value::Program),
+        | "doc.browser" => Some(CommandValueKind::Program),
         "registry.credential-provider" | "registry.global-credential-providers" => {
-            Some(Value::Line)
+            Some(CommandValueKind::Line)
         }
-        key if key.starts_with("target.") && key.ends_with(".runner") => Some(Value::Line),
-        key if key.starts_with("target.") && key.ends_with(".linker") => Some(Value::Program),
+        key if key.starts_with("target.") && key.ends_with(".runner") => {
+            Some(CommandValueKind::Line)
+        }
+        key if key.starts_with("target.") && key.ends_with(".linker") => {
+            Some(CommandValueKind::Program)
+        }
         key if key.starts_with("registries.") && key.ends_with(".credential-provider") => {
-            Some(Value::Line)
+            Some(CommandValueKind::Line)
         }
-        key if key.starts_with("credential-alias.") => Some(Value::Line),
+        key if key.starts_with("credential-alias.") => Some(CommandValueKind::Line),
         _ => None,
     }
 }
@@ -337,13 +341,15 @@ pub(super) fn cargo_options(args: &[Arg]) -> Vec<Arg> {
         let mut line: Vec<String> = match (kind, words.as_slice()) {
             (_, []) => continue,
             // A runner or a provider given as a string is a command line.
-            (Value::Line, [one]) if !value.trim_start().starts_with('[') => vec![one.clone()],
+            (CommandValueKind::Line, [one]) if !value.trim_start().starts_with('[') => {
+                vec![one.clone()]
+            }
             (_, words) => words.iter().map(|word| shell_word(word)).collect(),
         };
         if line.iter().all(|word| word.trim().is_empty()) {
             continue;
         }
-        if kind == Value::Program && words.len() == 1 {
+        if kind == CommandValueKind::Program && words.len() == 1 {
             line = vec![shell_word(&words[0])];
         }
         found.push(with_cargo_arguments(Arg::Known(line.join(" "))));
@@ -555,6 +561,6 @@ pub(super) fn rg_options(args: &[Arg]) -> Vec<Arg> {
         ],
     )
     .iter()
-    .map(|program| read_value(program, Value::Program))
+    .map(|program| read_value(program, CommandValueKind::Program))
     .collect()
 }

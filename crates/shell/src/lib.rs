@@ -355,11 +355,11 @@ impl Reading {
         let split = unit::split_on(
             command,
             shell,
-            (
-                path::directory_drive(&paths.cwd.to_string_lossy()),
-                path::directory_drive(&paths.home.to_string_lossy()),
-                path::mounts_windows(paths),
-            ),
+            unit::Host {
+                cwd_drive: path::directory_drive(&paths.cwd.to_string_lossy()),
+                home_drive: path::directory_drive(&paths.home.to_string_lossy()),
+                drives_mounted: path::mounts_windows(paths),
+            },
             purpose,
         );
         let mut resolver = path::ShellResolver::new(paths);

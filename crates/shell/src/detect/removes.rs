@@ -20,7 +20,7 @@ struct DeleteMatch<'a> {
 
 /// What a program deletes of a link it is given.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum OfLink {
+enum LinkDelete {
     /// The link itself, not what it points to.
     Itself,
     /// What the link points to, as every other delete is judged.
@@ -45,9 +45,9 @@ impl Checker<'_> {
         for target in targets {
             self.judging(target, |checker| {
                 let link = if unit.acts.followed {
-                    OfLink::Followed
+                    LinkDelete::Followed
                 } else {
-                    OfLink::Itself
+                    LinkDelete::Itself
                 };
                 checker.delete_one(unit, target, verb, &DeleteMatch::default(), link);
             });
@@ -103,7 +103,7 @@ impl Checker<'_> {
     ) {
         for target in targets {
             self.judging(target, |checker| {
-                checker.delete_one(unit, target, verb, matching, OfLink::Followed);
+                checker.delete_one(unit, target, verb, matching, LinkDelete::Followed);
             });
         }
     }
@@ -116,7 +116,7 @@ impl Checker<'_> {
         target: &Arg,
         verb: &str,
         matching: &DeleteMatch<'_>,
-        link: OfLink,
+        link: LinkDelete,
     ) {
         let DeleteMatch { hidden, picks } = *matching;
         {
@@ -136,7 +136,7 @@ impl Checker<'_> {
                         self.resolver
                             .place_picked(scope.dir, &arg, unit.shell, scope.hidden, picks)
                     }
-                    None if link == OfLink::Itself => self.resolver.place_name(
+                    None if link == LinkDelete::Itself => self.resolver.place_name(
                         scope.dir,
                         &arg,
                         unit.shell,

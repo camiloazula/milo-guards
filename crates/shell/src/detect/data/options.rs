@@ -9,7 +9,7 @@ use crate::unit::{Arg, Unit};
 use crate::{Purpose, Shell};
 
 /// What `statements` has read so far and the words it has yet to read.
-struct Walk<'a> {
+struct StatementReading<'a> {
     given: ClientStatements,
     iter: std::slice::Iter<'a, Arg>,
     /// Whether an option's value may be missing when the next word starts
@@ -227,7 +227,7 @@ impl Client {
     /// The statements the command line gives, from the options that carry
     /// one, and the files of statements it names.
     pub(super) fn statements(&self, args: &[Arg]) -> ClientStatements {
-        let mut walk = Walk {
+        let mut walk = StatementReading {
             given: ClientStatements::default(),
             iter: args.iter(),
             loose: matches!(self.loose, Loose::Every),
@@ -299,7 +299,7 @@ impl Client {
 
     /// Reads one long option (`name` is what follows its `--`) and the value
     /// it takes, from its own word or the next.
-    fn long_option_of(&self, walk: &mut Walk<'_>, name: &str, holes: bool, arg: &Arg) {
+    fn long_option_of(&self, walk: &mut StatementReading<'_>, name: &str, holes: bool, arg: &Arg) {
         let (name, value) = match name.split_once('=') {
             Some((name, value)) => (name, Some(value)),
             None => (name, None),
@@ -343,7 +343,13 @@ impl Client {
 
     /// Reads the letters of a bundle of short options (`rest` is what follows
     /// the `-`) up to the first one that takes a value.
-    fn short_options_of(&self, walk: &mut Walk<'_>, rest: &str, holes: bool, arg: &Arg) {
+    fn short_options_of(
+        &self,
+        walk: &mut StatementReading<'_>,
+        rest: &str,
+        holes: bool,
+        arg: &Arg,
+    ) {
         let loose = walk.loose;
         let given = &mut walk.given;
         for (at, letter) in rest.char_indices() {
@@ -447,7 +453,7 @@ pub(super) fn given_programs(
 /// command line split by the POSIX grammar, or a program and its words.
 pub(super) fn program_split(program: &Program) -> crate::unit::Split {
     match program {
-        Program::Line(line) => crate::unit::split(line, Shell::Posix, (None, None), Purpose::Judge),
+        Program::Line(line) => crate::unit::split(line, Shell::Posix, Purpose::Judge),
         Program::Words(words) => {
             let mut split = crate::unit::Split::default();
             if let Some((first, rest)) = words.split_first() {

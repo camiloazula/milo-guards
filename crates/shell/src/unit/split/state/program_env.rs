@@ -6,10 +6,10 @@ use std::rc::Rc;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup::Startup;
 use crate::unit::variables::{
-    is_ruby_name, matters_to_ruby, ruby_parts, writes_folder, Carried, NodeOptions, Noted,
-    RubyValue, VariablesMark, MOST_LOOKED_AT, MOST_OTHER_BYTES, MOST_OTHER_VALUES, MOST_RUBY_BYTES,
-    MOST_RUBY_PARTS, MOST_RUBY_PARTS_IN_ALL, MOST_RUBY_PROJECTS, MOST_RUBY_VALUES, OVERFLOW_MAIN,
-    OVERFLOW_OTHER,
+    is_ruby_name, matters_to_ruby, ruby_parts, writes_folder, ArgumentVariables, Carried,
+    NodeOptions, RubyValue, VariablesMark, MOST_LOOKED_AT, MOST_OTHER_BYTES, MOST_OTHER_VALUES,
+    MOST_RUBY_BYTES, MOST_RUBY_PARTS, MOST_RUBY_PARTS_IN_ALL, MOST_RUBY_PROJECTS, MOST_RUBY_VALUES,
+    OVERFLOW_MAIN, OVERFLOW_OTHER,
 };
 use crate::unit::Arg;
 
@@ -45,7 +45,7 @@ pub(crate) struct ProgramEnv {
     /// - `psql` runs `PAGER`, `EDITOR` and the like as command lines.
     ///
     /// Each unit shares the list (see [`Split::note_argument_variable`]).
-    pub(crate) argument_variables: Noted,
+    pub(crate) argument_variables: ArgumentVariables,
     /// How many assignments and wrappers hand the program being added an
     /// environment of its own.
     ///
@@ -125,10 +125,10 @@ impl ProgramEnv {
             .newest_marked_first()
             .take(count.min(MOST_LOOKED_AT))
             // An entry with no name marks a value the line set past what is
-            // noted ([`Noted::mark_ruby_overflow`]). The value is not held, so
-            // it is a value only known when it runs. It is named as the class
-            // of names that overflowed; the lower case is one a POSIX machine
-            // does not read.
+            // noted ([`ArgumentVariables::mark_ruby_overflow`]). The value is
+            // not held, so it is a value only known when it runs. It is named
+            // as the class of names that overflowed; the lower case is one a
+            // POSIX machine does not read.
             .filter(|(name, _, _)| name.is_empty() || matters_to_ruby(name))
             .map(|(name, value, overflow)| {
                 if name.is_empty() {

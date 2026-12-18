@@ -302,7 +302,7 @@ fn command_words(call: &Call<'_>) -> Option<Launch> {
         // }`, `time ! cmd`, `time X=1 cmd`).
         "time" if not_cmd => {
             let start = after_options_by(args, |text, next| {
-                getopt(text, next, &tools::TIME_OPTIONS).0
+                getopt(text, next, &tools::TIME_OPTIONS).word
             });
             match start {
                 Some(start) if call.posix() => command_after(call.operands(), start, false),
@@ -314,7 +314,7 @@ fn command_words(call: &Call<'_>) -> Option<Launch> {
         "gtime" if not_cmd => runs(
             args,
             after_options_by(args, |text, next| {
-                getopt(text, next, &tools::TIME_OPTIONS).0
+                getopt(text, next, &tools::TIME_OPTIONS).word
             }),
         ),
         "exec" if call.posix() => runs(args, after_getopt(args, "a", &[])),

@@ -29,6 +29,13 @@ step and the function to start reading at.
 `judge`, `effect`, `explain` and `locate` in `lib.rs` all start from the
 same `Reading`: one split and one set of findings.
 
+`split_on` reads the line in up to three passes:
+
+- `first_pass` always runs;
+- `again_for_psdrives` runs when the line makes a PowerShell drive;
+- `again_for_extended_options` runs when a body may run with `extendedglob`
+  or `autocd` on.
+
 The pre-parse limits run inside the split, not before it. The function `script_in` in
 `unit/driver.rs` calls `over_pre_parse_limit` on each script before it is
 parsed: the line itself, and every script nested in it.
@@ -251,7 +258,7 @@ missing here or named here and not there.
 | `detect/send.rs` | `call`, `say_flow_limits`, `secrets_sent`, `send_emptied`, `send_input`, `send_uploads`, `sent`, `trace` |
 | `detect/send/copies.rs` | `copy`, `found_secret`, `found_workspace`, `input_sources`, `listed_secret`, `lists_dotfiles`, `printed_before`, `send_copied_sources`, `sftp_batch` |
 | `detect/send/secrets.rs` | `archived`, `as_written`, `emptied`, `named_by_caller`, `named_names`, `named_send`, `secret`, `secret_of`, `secret_place`, `secret_read`, `words_by_links`, `words_of_pattern`, `words_of_place`, `words_written`, `workspace` |
-| `detect/send/trace.rs` | `calls`, `can_send`, `copied`, `copies`, `follow_calls`, `held`, `note_copy`, `read_here_texts`, `read_redirects`, `read_units`, `secret_writes`, `trace_with` |
+| `detect/send/trace.rs` | `calls`, `can_send`, `copied`, `copies`, `follow_calls`, `held`, `placed`, `read_here_texts`, `read_redirects`, `read_units`, `secret_writes`, `trace_with` |
 | `detect/settings.rs` | `macos_and_linux_settings` |
 | `detect/settings/daemons.rs` | `chkconfig`, `disable_service`, `init_script`, `launchctl`, `launchctl_defaults`, `launchctl_stops`, `rc_service`, `rc_update`, `service`, `service_action`, `service_folder`, `shell_runs_init_script`, `stop_service`, `sv`, `systemctl`, `update_rc` |
 | `detect/settings/filters.rs` | `accepts_by_default`, `firewall_cmd`, `iptables`, `nft`, `pfctl`, `socketfilterfw`, `ufw` |
@@ -343,9 +350,9 @@ names the rest of the crate reads; each is defined in `read/`.
 
 | File in `launch/add/` | What it does |
 | --- | --- |
-| `wrapper_loop.rs` | takes the wrappers off a unit, one at a time: `add_launched` |
+| `wrapper_loop.rs` | takes the wrappers off a unit, one at a time: `add_launched`, one arm for each kind of `Launch` |
 | `outcomes.rs` | adds what the last launch says: the program, a script, inline code, input |
-| `scripts.rs` | splits a script in its own grammar; reads `sh` scripts as bash and as dash |
+| `scripts.rs` | splits a script in its own grammar (`add_script`, between `enter_script` and `leave_script`); reads `sh` scripts as bash and as dash |
 | `alias.rs` | the aliases a line defines, and the uses of them |
 | `program_steps.rs` | steps for one program that need the split: `find -exec`, `ZIPOPT` |
 
@@ -365,7 +372,7 @@ beside it holds one file to a job.
 | `pre_parse_limits/posix_literals.rs` | the walk that finds a POSIX script's literal text, so the counts skip it |
 | `pre_parse_limits/cmd_literals.rs` | the same for cmd: a string quoted on one line |
 | `unit/variables.rs` | re-exports only, so the rest of the crate names each item here |
-| `unit/variables/noted.rs` | `Noted`: the values a line gives the variables programs read |
+| `unit/variables/argument_variables.rs` | `ArgumentVariables`: the values a line gives the variables programs read |
 | `unit/variables/known_names.rs` | the names programs read as arguments, settings, a path or a command line |
 | `unit/variables/pwd.rs` | values written from the folder the line is in: `from_pwd` |
 | `unit/variables/ruby.rs` | the variables Ruby, Perl, the JVM and version managers load code through, and their limits |

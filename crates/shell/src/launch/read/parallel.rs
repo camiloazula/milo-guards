@@ -236,7 +236,7 @@ const LONG_GROUPING: [&str; 7] = [
 
 /// One value a job is run with.
 #[derive(Clone, PartialEq)]
-enum Value {
+enum JobValue {
     /// Known on the line.
     Known(String),
     /// Only known when it runs: its source text.
@@ -314,7 +314,7 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
         .map_or(args.len(), |at| options.start + at);
     let command = &args[options.start..separator];
     let mut grouping = options.grouping;
-    let mut sources: Vec<Vec<Value>> = vec![vec![Value::Input]; options.files];
+    let mut sources: Vec<Vec<JobValue>> = vec![vec![JobValue::Input]; options.files];
     let mut at = separator;
     while let Some(arg) = args.get(at) {
         let separator = arg.known().unwrap_or_default();
@@ -324,15 +324,15 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
             .position(|arg| arg.known().is_some_and(is_separator))
             .map_or(args.len(), |end| at + 1 + end);
         if separator.starts_with("::::") {
-            sources.push(vec![Value::Input]);
+            sources.push(vec![JobValue::Input]);
         } else {
             sources.push(
                 args[at + 1..end]
                     .iter()
                     .map(|word| {
                         word.known().map_or_else(
-                            || Value::Later(word.text().to_string()),
-                            |text| Value::Known(trimmed(text, &options.trim).to_string()),
+                            || JobValue::Later(word.text().to_string()),
+                            |text| JobValue::Known(trimmed(text, &options.trim).to_string()),
                         )
                     })
                     .collect(),
@@ -348,7 +348,7 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
                 return Launch::Itself;
             }
         } else {
-            sources.push(vec![Value::Input]);
+            sources.push(vec![JobValue::Input]);
         }
     }
     let launch = run(command, &options, &sources, grouping);
@@ -373,7 +373,7 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
 /// known value is read as the program. One only known when it runs, or read
 /// from a file, is read as any. A word after it that holds a replacement
 /// string, or that is only known when it runs, may be any ([`reads_input`]).
-fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<Value>]) -> Option<Reads> {
+fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> Option<Reads> {
     // A program only known when it runs may be any.
     if command.first()?.known().is_none() {
         return Some(Reads::Shell);
@@ -398,8 +398,8 @@ fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<Value>]) -> Opti
         let mut found = None;
         for value in sources.iter().flatten() {
             let reads = match value {
-                Value::Known(name) => reads_input(name, &rest),
-                Value::Later(_) | Value::Input => Some(Reads::Shell),
+                JobValue::Known(name) => reads_input(name, &rest),
+                JobValue::Later(_) | JobValue::Input => Some(Reads::Shell),
             };
             if reads == Some(Reads::Shell) {
                 return reads;
@@ -466,7 +466,7 @@ fn reads(launch: &Launch) -> bool {
 
 /// The launch of `command` run with the values of `sources`, as [`read`]
 /// reads it.
-fn run(command: &[Arg], options: &Options, sources: &[Vec<Value>], grouping: bool) -> Launch {
+fn run(command: &[Arg], options: &Options, sources: &[Vec<JobValue>], grouping: bool) -> Launch {
     if command.is_empty() {
         return values_as_lines(sources);
     }
@@ -478,7 +478,7 @@ fn run(command: &[Arg], options: &Options, sources: &[Vec<Value>], grouping: boo
     let joined = [joined[0].as_str()];
     // A command of plain words fed its input is `xargs`: what the input
     // holds is judged where it lands.
-    if sources == [vec![Value::Input]] && plain(command, options) {
+    if sources == [vec![JobValue::Input]] && plain(command, options) {
         let replace = command
             .iter()
             .filter_map(Arg::known)
@@ -542,7 +542,7 @@ fn run(command: &[Arg], options: &Options, sources: &[Vec<Value>], grouping: boo
 
 /// With no command, each job's values are its line, run as they are; lines
 /// read from the input are run as a shell runs its input.
-fn values_as_lines(sources: &[Vec<Value>]) -> Launch {
+fn values_as_lines(sources: &[Vec<JobValue>]) -> Launch {
     let Some(jobs) = jobs(sources) else {
         return Launch::Opaque(TOO_MANY);
     };
@@ -552,11 +552,11 @@ fn values_as_lines(sources: &[Vec<Value>]) -> Launch {
         let mut words = Vec::new();
         for value in job.iter().flatten() {
             match value {
-                Value::Known(text) => words.push(text.as_str()),
-                Value::Later(text) => {
+                JobValue::Known(text) => words.push(text.as_str()),
+                JobValue::Later(text) => {
                     return Launch::Script(Shell::Posix, Arg::Unknown(text.clone()), Source::NONE);
                 }
-                Value::Input => return Launch::Reads(Reads::Shell),
+                JobValue::Input => return Launch::Reads(Reads::Shell),
             }
         }
         let line = words.join(" ");
@@ -594,11 +594,11 @@ fn plain(command: &[Arg], options: &Options) -> bool {
 
 /// A job: for each source, the values it is given (one, or all of them for
 /// the job that stands for every job at once).
-type Job<'a> = Vec<Vec<&'a Value>>;
+type Job<'a> = Vec<Vec<&'a JobValue>>;
 
 /// Every job: one value from each source, each source in turn. `None` past
 /// [`MAX_JOBS`] or [`MAX_SOURCES`].
-fn jobs(sources: &[Vec<Value>]) -> Option<Vec<Job<'_>>> {
+fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<Job<'_>>> {
     if sources.len() > MAX_SOURCES {
         return None;
     }
@@ -644,23 +644,23 @@ fn jobs(sources: &[Vec<Value>]) -> Option<Vec<Job<'_>>> {
 fn fill(
     words: &[&str],
     quote: usize,
-    job: &[Vec<&Value>],
+    job: &[Vec<&JobValue>],
     replace: &str,
     grouping: bool,
     budget: usize,
 ) -> Result<String, &'static str> {
-    let values = |values: &[&Value], transform: &str| {
+    let values = |values: &[&JobValue], transform: &str| {
         values
             .iter()
             .map(|value| match value {
-                Value::Known(text) => shell_word(&transformed(text, transform)),
-                Value::Later(_) | Value::Input => "\"$1\"".to_string(),
+                JobValue::Known(text) => shell_word(&transformed(text, transform)),
+                JobValue::Later(_) | JobValue::Input => "\"$1\"".to_string(),
             })
             .collect::<Vec<_>>()
             .join(" ")
     };
     let all = |transform: &str| {
-        let every: Vec<&Value> = job.iter().flatten().copied().collect();
+        let every: Vec<&JobValue> = job.iter().flatten().copied().collect();
         values(&every, transform)
     };
     let mut line = String::with_capacity(budget.min(words.iter().map(|word| word.len() + 1).sum()));

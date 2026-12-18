@@ -16,7 +16,7 @@ use crate::arg::OPAQUE;
 use crate::posix::node_kinds;
 use crate::shell_startup;
 use crate::unit::{self, Arg};
-use crate::variable_values::{self, Value};
+use crate::variable_values::{self, VariableValue};
 
 mod arithmetic;
 mod expansions;
@@ -131,7 +131,7 @@ impl Walker<'_> {
     /// It is kept for every read of `name`. When `name` has the integer
     /// attribute or is a reference, it is also kept for the walk to read
     /// again where `node` runs.
-    fn record(&mut self, node: Node<'_>, name: &str, value: Value) {
+    fn record(&mut self, node: Node<'_>, name: &str, value: VariableValue) {
         // `IFS=: cmd` sets it for `cmd` only, and the shell still splits the
         // words of the line at what it was.
         if name == "IFS" && !Self::is_prefix(node) {
@@ -171,22 +171,22 @@ impl Walker<'_> {
         let appends = node
             .children(&mut cursor)
             .any(|child| !child.is_named() && unit::text(&child, self.source) == "+=");
-        let found: Vec<Value> = match node.child_by_field_name("value") {
-            None => vec![Value::Text(String::new())],
+        let found: Vec<VariableValue> = match node.child_by_field_name("value") {
+            None => vec![VariableValue::Text(String::new())],
             Some(array) if array.kind() == node_kinds::ARRAY => {
                 let mut cursor = array.walk();
                 array
                     .named_children(&mut cursor)
                     .map(|element| match self.value(element) {
                         // `[k]=v`: the value is `v`.
-                        Value::Text(text) => match text
+                        VariableValue::Text(text) => match text
                             .strip_prefix('[')
                             .and_then(|keyed| keyed.split_once("]="))
                         {
-                            Some((_, value)) => Value::Text(value.to_string()),
-                            None => Value::Text(text),
+                            Some((_, value)) => VariableValue::Text(value.to_string()),
+                            None => VariableValue::Text(text),
                         },
-                        unknown @ Value::Unknown(_) => unknown,
+                        unknown @ VariableValue::Unknown(_) => unknown,
                     })
                     .collect()
             }
@@ -199,12 +199,14 @@ impl Walker<'_> {
                 let next = inner
                     .child_by_field_name("name")
                     .map_or("", |name| unit::text(&name, self.source));
-                vec![Value::Unknown(format!("{next}=…"))]
+                vec![VariableValue::Unknown(format!("{next}=…"))]
             }
             // The grammar may end a word early, before a backslash it reads
             // apart (`x=a[\$\(rm\ x\)]`): what the shell reads is more.
             Some(value) if !self.ends_word(value) => {
-                vec![Value::Unknown(unit::text(&value, self.source).to_string())]
+                vec![VariableValue::Unknown(
+                    unit::text(&value, self.source).to_string(),
+                )]
             }
             Some(value) => {
                 let found = self.value(value);
@@ -214,7 +216,7 @@ impl Walker<'_> {
         };
         for value in found {
             let value = if appends {
-                Self::appended(&self.split.variables.values.texts(&name), value)
+                self.split.variables.values.appended(&name, value)
             } else {
                 value
             };
@@ -229,8 +231,8 @@ impl Walker<'_> {
     /// with the values the line gives those variables. With `append`, for
     /// `name+=…`, it notes what each text it held, or none, comes to with
     /// this added.
-    fn note_made(&mut self, name: &str, node: Node<'_>, value: &Value, append: bool) {
-        if !matches!(value, Value::Unknown(_))
+    fn note_made(&mut self, name: &str, node: Node<'_>, value: &VariableValue, append: bool) {
+        if !matches!(value, VariableValue::Unknown(_))
             || !matches!(
                 node.kind(),
                 node_kinds::SIMPLE_EXPANSION
@@ -258,25 +260,6 @@ impl Walker<'_> {
             })
     }
 
-    /// `name+=value`: the value is what it held, then this. Pieces may join
-    /// into a `$(` none of them holds (`x='$'; x+='(cmd)'`), so a `$` or a
-    /// backtick in any piece makes it only known when it runs.
-    fn appended((texts, unknown): &(Vec<String>, bool), value: Value) -> Value {
-        let Value::Text(added) = value else {
-            return value;
-        };
-        let joined: String = texts
-            .iter()
-            .map(String::as_str)
-            .chain([added.as_str()])
-            .collect();
-        if *unknown || joined.contains(['$', '`']) {
-            Value::Unknown(joined)
-        } else {
-            Value::Text(joined)
-        }
-    }
-
     /// The value `node`, the right side of an assignment, gives.
     ///
     /// It is its text. An arithmetic expansion, and a parameter that is
@@ -284,15 +267,17 @@ impl Walker<'_> {
     /// number. The value is only known when it runs when anything else in it
     /// expands. So is one with an unquoted backslash before a `$` or a
     /// backtick.
-    fn value(&self, node: Node<'_>) -> Value {
+    fn value(&self, node: Node<'_>) -> VariableValue {
         let written = unit::text(&node, self.source);
         if self.is_number(node) {
-            return Value::Text("0".to_string());
+            return VariableValue::Text("0".to_string());
         }
         // `$'…'` is the text its escapes make, a newline or a tab among them.
         if node.kind() == node_kinds::ANSI_C_STRING {
-            return crate::words::brace_expansion::ansi_text(written)
-                .map_or_else(|| Value::Unknown(written.to_string()), Value::Text);
+            return crate::words::brace_expansion::ansi_text(written).map_or_else(
+                || VariableValue::Unknown(written.to_string()),
+                VariableValue::Text,
+            );
         }
         // Any other node is a value only known when it runs, whatever it
         // holds, so it is not walked. An assignment in `for (( ))` gives the
@@ -307,7 +292,7 @@ impl Walker<'_> {
                 | node_kinds::WORD
                 | node_kinds::NUMBER
         ) {
-            return Value::Unknown(written.to_string());
+            return VariableValue::Unknown(written.to_string());
         }
         let mut expands = false;
         let mut stack = vec![node];
@@ -324,30 +309,32 @@ impl Walker<'_> {
             // path it spells.
             if self.expands_only_home(node) {
                 if let Arg::Known(text) = self.arg(node) {
-                    return Value::Text(text);
+                    return VariableValue::Text(text);
                 }
             }
-            return Value::Unknown(written.to_string());
+            return VariableValue::Unknown(written.to_string());
         }
         // The grammar may read a word with such a backslash apart
         // (`a[\$\(rm\ x\)]`), so its text is not what the shell reads.
         let escaped = matches!(node.kind(), node_kinds::WORD | node_kinds::CONCATENATION)
             && (written.contains("\\$") || written.contains("\\`"));
         if escaped {
-            return Value::Unknown(written.to_string());
+            return VariableValue::Unknown(written.to_string());
         }
         match node.kind() {
-            node_kinds::ARITHMETIC_EXPANSION => Value::Text("0".to_string()),
+            node_kinds::ARITHMETIC_EXPANSION => VariableValue::Text("0".to_string()),
             node_kinds::RAW_STRING
             | node_kinds::STRING
             | node_kinds::CONCATENATION
             | node_kinds::WORD
             | node_kinds::NUMBER => match self.arg(node) {
-                Arg::Known(text) => Value::Text(text),
-                Arg::Template { text, .. } => Value::Text(text.replace(OPAQUE, "0")),
-                Arg::Unknown(_) | Arg::Input | Arg::Null => Value::Unknown(written.to_string()),
+                Arg::Known(text) => VariableValue::Text(text),
+                Arg::Template { text, .. } => VariableValue::Text(text.replace(OPAQUE, "0")),
+                Arg::Unknown(_) | Arg::Input | Arg::Null => {
+                    VariableValue::Unknown(written.to_string())
+                }
             },
-            _ => Value::Unknown(written.to_string()),
+            _ => VariableValue::Unknown(written.to_string()),
         }
     }
 
@@ -443,7 +430,7 @@ impl Walker<'_> {
         let words: Vec<Node<'_>> = node.children_by_field_name("value", &mut cursor).collect();
         if words.is_empty() {
             let written = unit::text(&node, self.source).to_string();
-            self.record(node, &name, Value::Unknown(written));
+            self.record(node, &name, VariableValue::Unknown(written));
         }
         for word in words {
             let value = if word.kind() == node_kinds::BRACE_EXPRESSION {
@@ -452,17 +439,17 @@ impl Walker<'_> {
                     .named_children(&mut cursor)
                     .all(|part| part.kind() == node_kinds::NUMBER);
                 if numbers {
-                    Value::Text("0".to_string())
+                    VariableValue::Text("0".to_string())
                 } else {
-                    Value::Unknown(unit::text(&word, self.source).to_string())
+                    VariableValue::Unknown(unit::text(&word, self.source).to_string())
                 }
             } else {
                 match self.value(word) {
-                    Value::Text(text)
+                    VariableValue::Text(text)
                         if word.kind() != node_kinds::RAW_STRING
                             && text.contains(['*', '?', '[']) =>
                     {
-                        Value::Unknown(text)
+                        VariableValue::Unknown(text)
                     }
                     value => value,
                 }
@@ -527,10 +514,10 @@ impl Walker<'_> {
         };
         let name = name.split('[').next().unwrap_or_default().to_string();
         let value = match value {
-            Arg::Known(text) => Value::Text(text),
+            Arg::Known(text) => VariableValue::Text(text),
             other => {
                 self.split.variables.values.add_made(&name, &other, false);
-                Value::Unknown(other.text().to_string())
+                VariableValue::Unknown(other.text().to_string())
             }
         };
         self.attribute(&name, attributes);
@@ -627,13 +614,13 @@ impl Walker<'_> {
                         super::printf_value(words.get(from..).unwrap_or_default()),
                     ) {
                         let name = name.split('[').next().unwrap_or_default().to_string();
-                        self.record(node, &name, Value::Text(text));
+                        self.record(node, &name, VariableValue::Text(text));
                     }
                 }
             }
             for name in self.set_names(&program, &args) {
                 let name = name.split('[').next().unwrap_or_default().to_string();
-                self.record(node, &name, Value::Unknown(written.clone()));
+                self.record(node, &name, VariableValue::Unknown(written.clone()));
             }
         } else if DECLARERS.contains(&program.as_str()) {
             let words: Vec<Arg> = args.iter().map(|arg| self.arg(*arg)).collect();
@@ -705,7 +692,7 @@ impl Walker<'_> {
             let value = if written.contains(['\'', '"', '\\', '$', '`']) {
                 self.value(word)
             } else {
-                Value::Text(written.to_string())
+                VariableValue::Text(written.to_string())
             };
             let key = unit::text(&node, self.source).to_string();
             self.note_made(&key, word, &value, false);
@@ -727,9 +714,9 @@ impl Walker<'_> {
             return;
         };
         let value = if word.contains(['\'', '"', '\\', '$', '`']) {
-            Value::Unknown(word.to_string())
+            VariableValue::Unknown(word.to_string())
         } else {
-            Value::Text(word.to_string())
+            VariableValue::Text(word.to_string())
         };
         self.record(node, name.name, value);
     }

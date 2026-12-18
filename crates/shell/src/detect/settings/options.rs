@@ -2,7 +2,7 @@
 //! the short options in a bundle, and which take a value.
 
 use super::literal_start;
-use crate::unit::Value;
+use crate::unit::OptionValue;
 use crate::unit::{Arg, OptionArgs, OptionSpec};
 
 /// The first operand of a command.
@@ -80,8 +80,8 @@ pub(super) fn short_options<'a>(
         .map(|(letter, value)| {
             let given = match value {
                 None => ShortOptionValue::Nothing,
-                Some(Value::Attached(rest)) => ShortOptionValue::Attached(rest),
-                Some(Value::Next(next)) => ShortOptionValue::Next(next),
+                Some(OptionValue::Attached(rest)) => ShortOptionValue::Attached(rest),
+                Some(OptionValue::Next(next)) => ShortOptionValue::Next(next),
             };
             (letter, given)
         })
@@ -93,7 +93,7 @@ pub(super) fn short_options<'a>(
 /// `shorts` are the short options that take a value, and `longs` the long
 /// ones. A long one may be abbreviated. An abbreviation that fits two
 /// options is an error to the program, so it changes nothing.
-pub(super) struct Walk<'a> {
+pub(super) struct GetoptArgs<'a> {
     /// The arguments that are not options.
     pub(super) operands: Vec<&'a Arg>,
     /// The long options given as options, as written and without their
@@ -105,14 +105,14 @@ pub(super) struct Walk<'a> {
 }
 
 /// Walks `args` the way `getopt_long` does.
-pub(super) fn getopt_walk<'a>(args: &'a [Arg], shorts: &str, longs: &[&str]) -> Walk<'a> {
+pub(super) fn getopt_walk<'a>(args: &'a [Arg], shorts: &str, longs: &[&str]) -> GetoptArgs<'a> {
     let spec = OptionSpec::new()
         .shorts(shorts)
         .longs(longs)
         .abbreviable(longs);
     let parsed = OptionArgs::read(args, spec);
     let unknown = parsed.unknown_words().any(may_be_option);
-    Walk {
+    GetoptArgs {
         operands: parsed.operands().collect(),
         longs: parsed.long_names().collect(),
         unknown,

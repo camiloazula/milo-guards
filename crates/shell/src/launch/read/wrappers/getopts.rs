@@ -45,19 +45,61 @@ pub(super) const ENV_OPTIONS: Getopt = Getopt {
     ],
 };
 
+/// What [`getopt`] reads in one word that starts with a dash.
+pub(crate) struct GetoptWord {
+    /// Whether the word takes the word after it too.
+    pub(crate) word: Word,
+    /// The option in the word that takes a value, when there is one.
+    pub(crate) valued: Option<ValuedOption>,
+}
+
+impl GetoptWord {
+    /// A word of options that take no value.
+    const FLAGS: Self = Self {
+        word: Word::Flag,
+        valued: None,
+    };
+
+    /// A word that ends with the option `name` and its `value` attached.
+    fn attached(name: &'static str, value: &str) -> Self {
+        Self {
+            word: Word::Flag,
+            valued: Some(ValuedOption {
+                name,
+                value: Some(Arg::Known(value.to_string())),
+            }),
+        }
+    }
+
+    /// A word that ends with the option `name`, whose value is `next`.
+    fn takes_next(name: &'static str, next: Option<&Arg>) -> Self {
+        Self {
+            word: Word::Value,
+            valued: Some(ValuedOption {
+                name,
+                value: next.cloned(),
+            }),
+        }
+    }
+}
+
+/// An option that takes a value, by its long name, with that value.
+pub(crate) struct ValuedOption {
+    /// The option's long name.
+    pub(crate) name: &'static str,
+    /// Its value, or `None` when the value is the next word and there is
+    /// none.
+    pub(crate) value: Option<Arg>,
+}
+
 /// How the program `spec` describes reads the word `text`, which starts with a
-/// dash, given the word `next` after it. It gives whether it takes `next`, and
-/// the option that takes a value in it, by its long name, with that value.
+/// dash, given the word `next` after it.
 ///
 /// A bundle of short options ends at the first that takes a value. The rest of
 /// the word is the value (`-iCDIR`), or the next word when there is none. A
 /// long option is named by any prefix of it that no other starts with. Its
 /// value comes after `=` or in the next word.
-pub(crate) fn getopt(
-    text: &str,
-    next: Option<&Arg>,
-    spec: &Getopt,
-) -> (Word, Option<(&'static str, Option<Arg>)>) {
+pub(crate) fn getopt(text: &str, next: Option<&Arg>, spec: &Getopt) -> GetoptWord {
     if let Some(long) = text.strip_prefix("--") {
         let (name, joined) = match long.split_once('=') {
             Some((name, value)) => (name, Some(value)),
@@ -70,14 +112,11 @@ pub(crate) fn getopt(
             .find(|(full, _)| *full == name)
             .or_else(|| prefixed.next().filter(|_| prefixed.next().is_none()));
         return match (found, joined) {
-            (Some(&(full, true)), Some(value)) if !name.is_empty() => (
-                Word::Flag,
-                Some((full, Some(Arg::Known(value.to_string())))),
-            ),
-            (Some(&(full, true)), None) if !name.is_empty() => {
-                (Word::Value, Some((full, next.cloned())))
+            (Some(&(full, true)), Some(value)) if !name.is_empty() => {
+                GetoptWord::attached(full, value)
             }
-            _ => (Word::Flag, None),
+            (Some(&(full, true)), None) if !name.is_empty() => GetoptWord::takes_next(full, next),
+            _ => GetoptWord::FLAGS,
         };
     }
     let bundle = text.strip_prefix('-').unwrap_or(text);
@@ -85,13 +124,13 @@ pub(crate) fn getopt(
         if let Some(&(_, name)) = spec.short.iter().find(|(short, _)| *short == c) {
             let rest = &bundle[at + c.len_utf8()..];
             return if rest.is_empty() {
-                (Word::Value, Some((name, next.cloned())))
+                GetoptWord::takes_next(name, next)
             } else {
-                (Word::Flag, Some((name, Some(Arg::Known(rest.to_string())))))
+                GetoptWord::attached(name, rest)
             };
         }
     }
-    (Word::Flag, None)
+    GetoptWord::FLAGS
 }
 
 /// `launch`, started in `folder` when there is one (see [`Launch::In`]).

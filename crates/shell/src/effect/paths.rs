@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use super::reach::Walk;
+use super::reach::FolderWalk;
 use crate::path::ShellResolver;
 use crate::unit::Stage;
 use crate::Shell;
@@ -195,7 +195,7 @@ pub(super) struct Landed {
     /// What follows the folder of a pattern.
     pub(super) glob: Option<String>,
     /// How the reader walks it.
-    pub(super) walk: Walk,
+    pub(super) walk: FolderWalk,
     pub(super) shell: Shell,
     /// The pipeline stage that read it.
     pub(super) stage: Option<Stage>,
@@ -220,7 +220,7 @@ pub(super) fn resolve(
         let handed = read
             .stage
             .is_some_and(|stage| followed.contains(&(stage.pipeline, stage.index)));
-        if handed || read.walk == Walk::Follows {
+        if handed || read.walk == FolderWalk::Follows {
             // A walk that opens what it finds through links, or a listing
             // whose names a later stage opens.
             trees.insert(path, true);
@@ -229,7 +229,7 @@ pub(super) fn resolve(
                 path: path.0,
                 how: How::Glob(rest.clone()),
             });
-        } else if read.walk == Walk::Stays {
+        } else if read.walk == FolderWalk::Stays {
             trees.entry(path).or_insert(false);
         } else {
             exact.insert(path);

@@ -265,7 +265,7 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
                     return unknown_after(codes, arg.clone());
                 }
             }
-            text => match csh_cluster(key, (arg, text), &mut iter, &mut codes, &mut flags) {
+            text => match csh_cluster(key, arg, text, &mut iter, &mut codes, &mut flags) {
                 CshStep::Next => {}
                 CshStep::Stop => break,
                 CshStep::Unknown(word) => return unknown_after(codes, word),
@@ -300,7 +300,8 @@ enum CshStep {
 /// a command after `-c` from `iter`.
 fn csh_cluster(
     key: &str,
-    (arg, text): (&Arg, &str),
+    arg: &Arg,
+    text: &str,
     iter: &mut std::slice::Iter<'_, Arg>,
     codes: &mut Vec<Arg>,
     flags: &mut CshFlags,

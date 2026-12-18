@@ -2,6 +2,7 @@
 //! parameters that name their paths.
 
 use super::copy_tools::leaves;
+use crate::detect::writes::CopiedFiles;
 use crate::detect::{hidden_matches, or_here, Checker, Pattern};
 use crate::path::Access;
 use crate::powershell::{
@@ -357,7 +358,10 @@ impl Checker<'_> {
             self.copy_into(
                 shell,
                 unit.scope(),
-                (&leaves, several),
+                CopiedFiles {
+                    leaves: &leaves,
+                    several,
+                },
                 &destination,
                 recursive,
             );

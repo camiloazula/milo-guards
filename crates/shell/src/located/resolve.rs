@@ -94,16 +94,35 @@ pub enum Covers {
     Line,
 }
 
-/// The range of `finding`, whose rule judged `ident` when it judged a word
-/// of the line, and which was found at `here`, and what it covers.
+/// What each finding of one line is placed with.
+#[derive(Clone, Copy)]
+pub(super) struct Locating<'a> {
+    /// The line as the caller gave it.
+    pub(super) line: &'a str,
+    /// The reading of the line.
+    pub(super) reading: &'a Reading,
+    /// Where each word and part of the line is.
+    pub(super) placing: &'a Placing,
+    /// For each unit, the part that holds its redirects (see [`held`]).
+    pub(super) held: &'a [Option<Range<usize>>],
+}
+
+/// The range of `finding`, and what it covers.
+///
+/// Its rule judged `ident` when it judged a word of the line. It was found at
+/// `here`.
 pub(super) fn resolve(
-    line: &str,
-    reading: &Reading,
-    placing: &Placing,
+    locating: Locating<'_>,
     finding: &Finding,
     ident: Option<Ident>,
-    (here, held): (Option<&Here>, &[Option<Range<usize>>]),
+    here: Option<&Here>,
 ) -> (Range<usize>, Covers) {
+    let Locating {
+        line,
+        reading,
+        placing,
+        held,
+    } = locating;
     let split = &reading.split;
     let spots = &placing.spots;
     let target = finding.target.as_deref();
@@ -193,6 +212,12 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
     let origins = &reading.judged.origins;
     let idents = &reading.judged.idents;
     let (held, swept) = held(split.output.units.len(), &placing.holds);
+    let locating = Locating {
+        line,
+        reading,
+        placing,
+        held: &held,
+    };
     let located = found
         .iter()
         .enumerate()
@@ -223,7 +248,7 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
                 Some(Origin::Whole) | None => None,
             };
             let ident = idents.get(finding).copied().flatten();
-            let (range, covers) = resolve(line, reading, placing, finding, ident, (here, &held));
+            let (range, covers) = resolve(locating, finding, ident, here);
             crate::Located {
                 finding: finding.clone(),
                 range: within_line(line, range),

@@ -112,7 +112,7 @@ impl Walker<'_> {
         self.split.depth.always_taken += usize::from(taken);
         self.split.depth.bodies += usize::from(body);
         self.split.depth.repeats += usize::from(body);
-        let start = (self.split.output.units.len(), self.split.output.reads.len());
+        let start = self.split.loop_start();
         if body {
             self.split.begin_body();
         }

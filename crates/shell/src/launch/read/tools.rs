@@ -11,7 +11,7 @@ use super::option_readers::{
     after_assignments, after_getopt, after_options, after_options_by, getopt_script,
     getopt_subcommand, getopt_word, join, runs, shell_word, shell_words, Word,
 };
-use super::wrappers::{folder_option, getopt, running, Getopt};
+use super::wrappers::{folder_option, getopt, running, Getopt, GetoptWord, ValuedOption};
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{Arg, Unit};
@@ -79,7 +79,7 @@ pub(super) fn flock(args: &[Arg]) -> Launch {
 /// The readings of `args` from `from`, as options and then the lock file.
 fn flock_from(args: &[Arg], from: usize, unknowns: usize, readings: &mut Vec<Launch>) {
     let rest = args.get(from..).unwrap_or_default();
-    let file = after_options_by(rest, |text, next| getopt(text, next, &FLOCK_OPTIONS).0)
+    let file = after_options_by(rest, |text, next| getopt(text, next, &FLOCK_OPTIONS).word)
         .map(|at| at + from);
     let reading = file.map_or(Launch::Itself, |file| flock_reading(args, from, file));
     if !readings.contains(&reading) {
@@ -109,13 +109,21 @@ fn flock_reading(args: &[Arg], from: usize, file: usize) -> Launch {
             at += 1;
             continue;
         }
-        let (word, found) = getopt(text, args.get(at + 1), &FLOCK_OPTIONS);
-        if let Some(("command", line)) = found {
+        let read = getopt(text, args.get(at + 1), &FLOCK_OPTIONS);
+        if let Some(ValuedOption {
+            name: "command",
+            value: line,
+        }) = read.valued
+        {
             return line.map_or(Launch::Itself, |line| {
                 Launch::Script(Shell::Posix, line, Source::NONE)
             });
         }
-        at += if matches!(word, Word::Value) { 2 } else { 1 };
+        at += if matches!(read.word, Word::Value) {
+            2
+        } else {
+            1
+        };
     }
     if matches!(
         args.get(file + 1).and_then(Arg::known),

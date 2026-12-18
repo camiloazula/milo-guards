@@ -95,30 +95,75 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) ->
         return Launch::Itself;
     }
     let args = own_args(key, args);
-    let (short, long) = code_options(key);
     let read = options(key, args);
-    // `ruby -S NAME …` runs the program NAME of `PATH` with the rest.
-    if read.searches {
-        if let Some(at) = read.script.filter(|_| is_ruby(key)) {
-            // A name that is a path (`-S ~/x.rb`, `-S /dev/stdin`) is run as
-            // the file it names, as `ruby PATH` runs it: it is judged as a
-            // script below. Only a plain name is a program of `PATH`.
-            // A name that starts with a dash is no program of `PATH`.
-            if args[at].known().is_some_and(|name| name.starts_with('-')) {
-                return Launch::Reads(Reads::Interpreter);
-            }
-            let plain = args[at].known().is_some_and(|name| {
-                name != "-" && !name.contains(['/', '\\']) && crate::path::drive_of(name).is_none()
-            });
-            if plain {
-                // Options that load code or move it are not read.
-                if read.loads {
-                    return Launch::Reads(Reads::Interpreter);
-                }
-                return Launch::Runs(at);
-            }
-        }
+    if let Some(launch) = ruby_searched(key, args, &read) {
+        return launch;
     }
+    let code = takes_code(key, args, &read);
+    let file = read.script.is_some() || read.module.is_some();
+    let stdin = args.iter().any(|arg| arg.known().is_some_and(is_stdin));
+    // Inline Python, JavaScript, Ruby and Perl are read, not left to the caller.
+    if let (Some(language), Some(source)) =
+        (inline_code::language(key), inline_code::code(key, args))
+    {
+        return Launch::Inline(language, source);
+    }
+    // `perl -pi -e 's/a/b/' FILE` is an in-place edit like `sed -i`: its
+    // files are judged as writes instead.
+    if key == "perl" && perl_edits(args).is_some() {
+        return Launch::Itself;
+    }
+    // `python3 --version` prints and exits: it reads no input.
+    if !code && !stdin && !file && inline_code::prints(key, args) {
+        return Launch::Itself;
+    }
+    if code || stdin {
+        return Launch::Reads(Reads::Interpreter);
+    }
+    if let Some(launch) = module_or_script_unread(args, &read, input) {
+        return launch;
+    }
+    // Nothing to run reads the input (the REPL) where there is one to read,
+    // and so does `-i` once the script has run.
+    if (!file || read.interactive) && console {
+        Launch::Reads(Reads::Interpreter)
+    } else {
+        Launch::Itself
+    }
+}
+
+/// What `ruby -S NAME …` runs, when `read`, the options of `args`, has `-S`.
+///
+/// It runs the program NAME of `PATH` with the rest. A name that is a path
+/// (`-S ~/x.rb`, `-S /dev/stdin`) is run as the file it names, as `ruby PATH`
+/// runs it. That is judged as a script, and the answer is `None`.
+fn ruby_searched(key: &str, args: &[Arg], read: &Options) -> Option<Launch> {
+    if !read.searches {
+        return None;
+    }
+    let at = read.script.filter(|_| is_ruby(key))?;
+    // A name that starts with a dash is no program of `PATH`.
+    if args[at].known().is_some_and(|name| name.starts_with('-')) {
+        return Some(Launch::Reads(Reads::Interpreter));
+    }
+    let plain = args[at].known().is_some_and(|name| {
+        name != "-" && !name.contains(['/', '\\']) && crate::path::drive_of(name).is_none()
+    });
+    if !plain {
+        return None;
+    }
+    // Options that load code or move it are not read.
+    if read.loads {
+        Some(Launch::Reads(Reads::Interpreter))
+    } else {
+        Some(Launch::Runs(at))
+    }
+}
+
+/// Whether the interpreter `key` is given code to run by its options in
+/// `args`, which `read` read.
+fn takes_code(key: &str, args: &[Arg], read: &Options) -> bool {
+    let (short, long) = code_options(key);
     // CPython's words after the script or the module are its own arguments,
     // not the interpreter's: `python3 -m zipfile -c a.zip src` makes an
     // archive. Its table names every option that takes a value, and it
@@ -144,56 +189,33 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) ->
             })
     });
     // Code in a `data:` URL that node loads first runs, and is not read.
-    let code = code || (is_node(key) && inline_code::loads_foreign_code(args));
     // `ipython --InteractiveShellApp.exec_lines=… x.py` runs code first.
-    let code = code || read.runs_code;
-    let file = read.script.is_some() || read.module.is_some();
-    let stdin = args.iter().any(|arg| arg.known().is_some_and(is_stdin));
-    // Inline Python, JavaScript, Ruby and Perl are read, not left to the caller.
-    if let (Some(language), Some(source)) =
-        (inline_code::language(key), inline_code::code(key, args))
-    {
-        return Launch::Inline(language, source);
-    }
-    // `perl -pi -e 's/a/b/' FILE` is an in-place edit like `sed -i`: its
-    // files are judged as writes instead.
-    if key == "perl" && perl_edits(args).is_some() {
-        return Launch::Itself;
-    }
-    // `python3 --version` prints and exits: it reads no input.
-    if !code && !stdin && !file && inline_code::prints(key, args) {
-        return Launch::Itself;
-    }
-    if code || stdin {
-        return Launch::Reads(Reads::Interpreter);
-    }
+    code || (is_node(key) && inline_code::loads_foreign_code(args)) || read.runs_code
+}
+
+/// What the module or the script `read` names in `args` makes the
+/// interpreter read, when that is not its file alone. `input` is whether it
+/// is handed an input.
+fn module_or_script_unread(args: &[Arg], read: &Options, input: bool) -> Option<Launch> {
     // `python3 -m timeit CODE` runs the code it is given, `-m pdb` what it
     // reads; a module only known when it runs may be any.
     if let Some((module, _)) = &read.module {
         match module.known() {
-            Some(name) if RUNS_GIVEN.contains(&name) => return Launch::Reads(Reads::Interpreter),
+            Some(name) if RUNS_GIVEN.contains(&name) => {
+                return Some(Launch::Reads(Reads::Interpreter))
+            }
             Some(_) => {}
-            None => return Launch::Unread(module.clone()),
+            None => return Some(Launch::Unread(module.clone())),
         }
     }
-    if let Some(script) = read.script.map(|at| &args[at]) {
-        // `python3 "$F"`, `python3 <(curl …)`: a script only known when it
-        // runs, or a download. What `xargs` hands on is the files a listing
-        // names.
-        if script.known().is_none() && *script != Arg::Input {
-            return Launch::Unread(script.clone());
-        }
-        // `node --stack-size 100 <<'JS'`: an option node passes to V8 may
-        // take the word, and node its code from the input.
-        if read.unsure && input {
-            return Launch::Reads(Reads::Interpreter);
-        }
+    let script = &args[read.script?];
+    // `python3 "$F"`, `python3 <(curl …)`: a script only known when it
+    // runs, or a download. What `xargs` hands on is the files a listing
+    // names.
+    if script.known().is_none() && *script != Arg::Input {
+        return Some(Launch::Unread(script.clone()));
     }
-    // Nothing to run reads the input (the REPL) where there is one to read,
-    // and so does `-i` once the script has run.
-    if (!file || read.interactive) && console {
-        Launch::Reads(Reads::Interpreter)
-    } else {
-        Launch::Itself
-    }
+    // `node --stack-size 100 <<'JS'`: an option node passes to V8 may take
+    // the word, and node its code from the input.
+    (read.unsure && input).then_some(Launch::Reads(Reads::Interpreter))
 }

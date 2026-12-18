@@ -12,7 +12,7 @@ mod option_spec;
 mod readers;
 
 pub(crate) use option_spec::{
-    after_options, has_flag, option_values, OptionArgs, OptionSpec, Value,
+    after_options, has_flag, option_values, OptionArgs, OptionSpec, OptionValue,
 };
 pub(crate) use readers::{
     could_be, dashed, flagged, has_switch, is_switch, long_named, may_be_option, may_split,

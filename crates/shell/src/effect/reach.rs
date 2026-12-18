@@ -48,7 +48,7 @@ use self::flags::{only_listed, DU, FD, FIND, GREP, LS, RG};
 pub(super) struct Manner {
     pub(super) hidden: bool,
     pub(super) deep: bool,
-    pub(super) walk: Walk,
+    pub(super) walk: FolderWalk,
     /// Whether a deep read opens what it finds through the links it meets,
     /// so a folder holds what the links the caller names below it land on.
     pub(super) follows: bool,
@@ -59,7 +59,7 @@ impl Manner {
     pub(super) fn shallow(self) -> Self {
         Self {
             deep: false,
-            walk: Walk::No,
+            walk: FolderWalk::No,
             follows: false,
             ..self
         }
@@ -68,7 +68,7 @@ impl Manner {
 
 /// How a unit walks the folders it names, for the paths a line reads.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Walk {
+pub(super) enum FolderWalk {
     /// It does not walk them: it opens only what it names, or goes into a
     /// folder (`cd`) and reads nothing below it.
     #[default]
@@ -83,11 +83,11 @@ pub(super) enum Walk {
 pub(super) fn how(unit: &Unit, key: &str, paths: bool) -> Manner {
     let deep = deep(unit, key);
     let walk = match () {
-        () if !deep || moves_to(unit).is_some() => Walk::No,
+        () if !deep || moves_to(unit).is_some() => FolderWalk::No,
         // How a walk treats links is only asked for by the paths.
-        () if !paths => Walk::No,
-        () if follows_links(unit, key) => Walk::Follows,
-        () => Walk::Stays,
+        () if !paths => FolderWalk::No,
+        () if follows_links(unit, key) => FolderWalk::Follows,
+        () => FolderWalk::Stays,
     };
     Manner {
         hidden: unit.standing.hidden,

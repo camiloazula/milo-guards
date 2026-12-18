@@ -40,14 +40,14 @@ pub(crate) enum Names {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ZipEnv {
     /// Each value `ZIPOPT` may hold, when the line sets it.
-    zipopt: Vec<Value>,
+    zipopt: Vec<ZipVariableValue>,
     /// Each value `ZIP` may hold, when the line sets it.
-    zip: Vec<Value>,
+    zip: Vec<ZipVariableValue>,
 }
 
 /// One variable's value.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Value {
+enum ZipVariableValue {
     /// Its words, split as `zip` splits them, once, and the text they were
     /// split from.
     Words(Rc<[String]>, Rc<str>),
@@ -72,12 +72,14 @@ pub(crate) struct Read {
 
 /// Note `value` among `slot`'s, past the most it holds as one only known
 /// when it runs.
-fn note(slot: &mut Vec<Value>, value: Value) {
-    if slot.contains(&value) || (slot.contains(&Value::TooLong) && value != Value::TooLong) {
+fn note(slot: &mut Vec<ZipVariableValue>, value: ZipVariableValue) {
+    if slot.contains(&value)
+        || (slot.contains(&ZipVariableValue::TooLong) && value != ZipVariableValue::TooLong)
+    {
         return;
     }
     if slot.len() >= MAX_VALUES {
-        slot.push(Value::TooLong);
+        slot.push(ZipVariableValue::TooLong);
     } else {
         slot.push(value);
     }
@@ -100,12 +102,12 @@ impl ZipEnv {
         };
         let value = match value {
             Arg::Known(text) => split(text),
-            other => Value::Unknown(other.text().to_string()),
+            other => ZipVariableValue::Unknown(other.text().to_string()),
         };
         if sure {
             slot.clear();
         } else if slot.is_empty() {
-            note(slot, Value::Environment);
+            note(slot, ZipVariableValue::Environment);
         }
         note(slot, value);
         true
@@ -123,24 +125,24 @@ impl ZipEnv {
         let mut held = std::mem::take(slot);
         // The line gave it no value: it holds what the environment gave it.
         if held.is_empty() {
-            held.push(Value::Environment);
+            held.push(ZipVariableValue::Environment);
         }
         let mut joined = Vec::new();
         for before in &held {
             joined.push(match (before, value) {
-                (Value::Words(_, before), Arg::Known(text)) => {
+                (ZipVariableValue::Words(_, before), Arg::Known(text)) => {
                     if before.len() + text.len() > MAX_LEN {
-                        Value::TooLong
+                        ZipVariableValue::TooLong
                     } else {
                         split(&format!("{before}{text}"))
                     }
                 }
                 // The append to what the environment gave it, which is
                 // read as nothing: the text alone.
-                (Value::Environment, Arg::Known(text)) => split(text),
-                (Value::TooLong, Arg::Known(_)) => Value::TooLong,
-                (unknown @ Value::Unknown(_), Arg::Known(_)) => unknown.clone(),
-                (_, other) => Value::Unknown(other.text().to_string()),
+                (ZipVariableValue::Environment, Arg::Known(text)) => split(text),
+                (ZipVariableValue::TooLong, Arg::Known(_)) => ZipVariableValue::TooLong,
+                (unknown @ ZipVariableValue::Unknown(_), Arg::Known(_)) => unknown.clone(),
+                (_, other) => ZipVariableValue::Unknown(other.text().to_string()),
             });
         }
         let kept = if sure { Vec::new() } else { held };
@@ -168,12 +170,12 @@ impl ZipEnv {
             return false;
         };
         if slot.is_empty() {
-            slot.push(Value::Unknown(source.to_string()));
+            slot.push(ZipVariableValue::Unknown(source.to_string()));
         }
         true
     }
 
-    fn slot(&mut self, name: &str, names: Names) -> Option<&mut Vec<Value>> {
+    fn slot(&mut self, name: &str, names: Names) -> Option<&mut Vec<ZipVariableValue>> {
         let is = |full: &str| {
             if names == Names::Folded {
                 name.eq_ignore_ascii_case(full)
@@ -200,24 +202,23 @@ impl ZipEnv {
             words: Vec::new(),
             problems: Vec::new(),
         };
-        let mut add = |value: &Value| match value {
-            Value::Words(words, _) => read
+        let mut add = |value: &ZipVariableValue| match value {
+            ZipVariableValue::Words(words, _) => read
                 .words
                 .extend(words.iter().map(|word| Arg::Known(word.clone()))),
-            Value::Unknown(text) => read.problems.push((
+            ZipVariableValue::Unknown(text) => read.problems.push((
                 "gives zip options only known when it runs",
                 Some(text.clone()),
             )),
-            Value::TooLong => read
+            ZipVariableValue::TooLong => read
                 .problems
                 .push(("gives zip options too long to read", None)),
-            Value::Environment => {}
+            ZipVariableValue::Environment => {}
         };
         let known = !self.zipopt.is_empty()
-            && self
-                .zipopt
-                .iter()
-                .all(|value| matches!(value, Value::Words(words, _) if !words.is_empty()));
+            && self.zipopt.iter().all(
+                |value| matches!(value, ZipVariableValue::Words(words, _) if !words.is_empty()),
+            );
         for value in &self.zipopt {
             add(value);
         }
@@ -232,15 +233,15 @@ impl ZipEnv {
 
 /// `text` split as `zip` splits it (`envargs`): at white space, where a word
 /// that starts with `"` runs to the next `"` and is read without the quotes.
-fn split(text: &str) -> Value {
+fn split(text: &str) -> ZipVariableValue {
     if text.len() > MAX_LEN {
-        return Value::TooLong;
+        return ZipVariableValue::TooLong;
     }
     let mut words = Vec::new();
     let mut rest = text.trim_start_matches(|c: char| c.is_ascii_whitespace());
     while !rest.is_empty() {
         if words.len() == MAX_WORDS {
-            return Value::TooLong;
+            return ZipVariableValue::TooLong;
         }
         let (word, after) = match rest.strip_prefix('"') {
             Some(quoted) => quoted.split_once('"').unwrap_or((quoted, "")),
@@ -251,16 +252,16 @@ fn split(text: &str) -> Value {
         words.push(word.to_string());
         rest = after.trim_start_matches(|c: char| c.is_ascii_whitespace());
     }
-    Value::Words(words.into(), text.into())
+    ZipVariableValue::Words(words.into(), text.into())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{split, Value};
+    use super::{split, ZipVariableValue};
 
     fn words(text: &str) -> Vec<String> {
         match split(text) {
-            Value::Words(words, _) => words.to_vec(),
+            ZipVariableValue::Words(words, _) => words.to_vec(),
             other => panic!("{other:?}"),
         }
     }
@@ -272,7 +273,13 @@ mod tests {
         assert_eq!(words("-q \"-x a b\" -m"), ["-q", "-x a b", "-m"]);
         assert_eq!(words("\"-m"), ["-m"]);
         assert!(words("  ").is_empty());
-        assert!(matches!(split(&"-q ".repeat(65)), Value::TooLong));
-        assert!(matches!(split(&"q".repeat(1025)), Value::TooLong));
+        assert!(matches!(
+            split(&"-q ".repeat(65)),
+            ZipVariableValue::TooLong
+        ));
+        assert!(matches!(
+            split(&"q".repeat(1025)),
+            ZipVariableValue::TooLong
+        ));
     }
 }

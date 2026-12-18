@@ -1,7 +1,7 @@
 //! Following a secret through a line: the copies that carry it, the variables that hold it, the
 //! functions that pass it on and the pipeline stages that feed it.
 
-use super::copies::{candidates, copied_by, network_device};
+use super::copies::{candidates, copied_by, network_device, Copied};
 use super::secrets::{mentions, text_mentions, Lookup};
 use super::tables::{COPIERS, NAMES_ONLY, NETWORK, SINKS};
 use super::{Call, Copy, Flow, Hit};
@@ -25,9 +25,11 @@ impl Checker<'_> {
                 unlisted = true;
                 continue;
             };
-            for (from, to, whole, workspace) in copies {
-                self.note_copy(&mut found, at, from, &to, (whole, workspace));
-            }
+            found.extend(
+                copies
+                    .into_iter()
+                    .filter_map(|copied| self.placed(at, copied)),
+            );
         }
         // `cat a > b`, `sort < a > b`: what a command reads, its output holds.
         for redirect in self
@@ -60,25 +62,29 @@ impl Checker<'_> {
             });
             let all: Vec<(usize, Arg)> = read.chain(inputs).collect();
             for (at, from) in all {
-                self.note_copy(&mut found, at, from, to, (false, false));
+                let copied = Copied {
+                    from,
+                    to: to.to_string(),
+                    whole: false,
+                    workspace: false,
+                };
+                found.extend(self.placed(at, copied));
             }
         }
         (found, unlisted)
     }
 
-    /// Note that the unit at `at` puts what `from` holds into `to`, a whole
-    /// folder or not, and with the workspace counted or not (see [`Copy`]).
-    fn note_copy(
-        &self,
-        found: &mut Vec<Copy>,
-        at: usize,
-        from: Arg,
-        to: &str,
-        (whole, workspace): (bool, bool),
-    ) {
-        let Some(unit) = self.split.output.units.get(at) else {
-            return;
-        };
+    /// The copy that the unit at `at` makes, with its paths placed.
+    ///
+    /// `None` when there is no such unit, or the file it writes has no place.
+    fn placed(&self, at: usize, copied: Copied) -> Option<Copy> {
+        let Copied {
+            from,
+            to,
+            whole,
+            workspace,
+        } = copied;
+        let unit = self.split.output.units.get(at)?;
         let file = |text: &str| {
             self.resolver.file_key(
                 unit.dir.as_deref(),
@@ -86,19 +92,19 @@ impl Checker<'_> {
                 unit.shell,
             )
         };
-        let Some(to_key) = file(to) else { return };
+        let to_key = file(&to)?;
         let from_key = self
             .resolver
             .file_key(unit.dir.as_deref(), &from, unit.shell);
-        found.push(Copy {
+        Some(Copy {
             at,
             from,
             from_key,
             to: to_key,
-            target: to.to_string(),
+            target: to,
             whole,
             workspace,
-        });
+        })
     }
 
     /// `written` with every file the copies put a secret into.

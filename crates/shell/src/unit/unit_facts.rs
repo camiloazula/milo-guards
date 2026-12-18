@@ -2,7 +2,7 @@
 
 /// What the line was like where the unit stands.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct Standing {
+pub(crate) struct LineStateAtUnit {
     /// Whether an earlier unit turned on a shell option that lets a wildcard
     /// match a leading dot.
     ///

@@ -19,8 +19,9 @@ use crate::{shell_startup, Rule};
 impl Split {
     /// Note the value `value` the line gives the variable `name`, one of
     /// [`read_as_arguments`]'s. The list is shared with every unit that
-    /// holds it, and noting one more shares the rest (see [`Noted`]). The
-    /// same value given again right after (`export PAGER=cat` repeated) adds
+    /// holds it, and noting one more shares the rest (see
+    /// [`ArgumentVariables`](crate::unit::ArgumentVariables)). The same
+    /// value given again right after (`export PAGER=cat` repeated) adds
     /// nothing. Nor does a value only known when it runs, after the last one
     /// of the name was too (`Set-Item Env:$n x` repeated). The readers count
     /// every value, so another adds nothing.

@@ -30,7 +30,7 @@ use tool_options::{
     cargo_options, git_options, less_options, rg_options, sort_options, with_cargo_arguments,
 };
 pub(in crate::launch) use variables::loaded_library;
-use variables::{cargo_target_variable, Through, Value, VARIABLES};
+use variables::{cargo_target_variable, CommandValueKind, Through, VARIABLES};
 pub(crate) use variables::{command_variable, is_command_variable, loads_library};
 
 /// `launched` with `lines` run through `shell` besides.
@@ -235,9 +235,9 @@ fn editing_key<'a>(key: &'a str, unit: &Unit) -> &'a str {
 fn given_values<'u>(
     key: &str,
     unit: &'u Unit,
-    variables: &[(&str, Value)],
+    variables: &[(&str, CommandValueKind)],
     too_many: &mut bool,
-) -> Vec<(Value, &'u Arg)> {
+) -> Vec<(CommandValueKind, &'u Arg)> {
     let mut given = Vec::new();
     for (walked, (name, value)) in unit.argument_variables.commands_newest_first().enumerate() {
         if walked == MOST_WALKED {
@@ -271,14 +271,14 @@ fn given_values<'u>(
 /// - A preprocessor's line comes after the marks that say how less reads it.
 ///
 /// A value only known when it runs stays one.
-fn read_value(value: &Arg, kind: Value) -> Arg {
+fn read_value(value: &Arg, kind: CommandValueKind) -> Arg {
     let Some(text) = value.known() else {
         return value.clone();
     };
     match kind {
-        Value::Line => Arg::Known(text.to_string()),
-        Value::Program => Arg::Known(shell_word(text)),
-        Value::Preprocessor => {
+        CommandValueKind::Line => Arg::Known(text.to_string()),
+        CommandValueKind::Program => Arg::Known(shell_word(text)),
+        CommandValueKind::Preprocessor => {
             Arg::Known(text.trim_start().trim_start_matches(['|', '-']).to_string())
         }
     }
@@ -406,7 +406,12 @@ mod tests {
 
     #[test]
     fn a_preprocessor_is_read_after_its_marks() {
-        let line = |text: &str| read_value(&Arg::Known(text.to_string()), Value::Preprocessor);
+        let line = |text: &str| {
+            read_value(
+                &Arg::Known(text.to_string()),
+                CommandValueKind::Preprocessor,
+            )
+        };
         assert_eq!(line("|lesspipe %s"), Arg::Known("lesspipe %s".to_string()));
         assert_eq!(line("||-x %s"), Arg::Known("x %s".to_string()));
         assert_eq!(line("lesspipe %s"), Arg::Known("lesspipe %s".to_string()));
