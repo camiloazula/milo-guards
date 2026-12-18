@@ -290,7 +290,7 @@ struct ParallelOptions {
 /// what it reads there ([`job_reads`]): a shell or an interpreter that is
 /// not given its code (`sh`, `python3 x.py`, not `sh -c '…'`). That reading
 /// is judged beside the jobs.
-pub(super) fn parallel(args: &[Arg], input: bool) -> Launch {
+pub(super) fn parallel(args: &[Arg], input: InterpreterInput) -> Launch {
     read(args, ParallelMode::Parallel { input })
 }
 
@@ -308,7 +308,7 @@ pub(super) fn sem(args: &[Arg]) -> Launch {
 enum ParallelMode {
     /// Marks `parallel`, which hands its own input to the job when it is
     /// `input`.
-    Parallel { input: bool },
+    Parallel { input: InterpreterInput },
     /// Marks `sem`, which runs its command once, reading no input.
     Semaphore,
 }
@@ -316,7 +316,7 @@ enum ParallelMode {
 /// Reads `args` as [`parallel`] does, or as [`sem`] does when `mode` says so.
 fn read(args: &[Arg], mode: ParallelMode) -> Launch {
     let (semaphore, input) = match mode {
-        ParallelMode::Parallel { input } => (false, input),
+        ParallelMode::Parallel { input } => (false, input == InterpreterInput::Handed),
         ParallelMode::Semaphore => (true, false),
     };
     let Some(options) = read_options(args) else {

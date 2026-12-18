@@ -515,13 +515,11 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
         // Going into a folder is a read of it: `cd ~` leaves the workspace
         // for whatever follows, a line of its own or the caller's next one.
         let at = path::within(unit.dir.as_deref(), &target, unit.shell);
-        let place = operands::entered(
-            context,
-            unit.shell,
-            unit.dir.as_deref(),
-            &target,
-            unit.standing.hidden,
-        );
+        let scope = Scope {
+            dir: unit.dir.as_deref(),
+            hidden: unit.standing.hidden,
+        };
+        let place = operands::entered(context, unit.shell, scope, &target);
         context.land(unit.shell, None, &at, place.clone(), Manner::default());
         if matches!(place, Place::Unknown) {
             OptionKind::Unknown

@@ -367,7 +367,10 @@ fn spawners(call: &ProgramCall<'_>) -> Option<Launch> {
     }
     match call.key {
         "xargs" => Some(xargs(call.args)),
-        "parallel" => Some(parallel::parallel(call.args, call.input)),
+        "parallel" => Some(parallel::parallel(
+            call.args,
+            InterpreterInput::of(call.input),
+        )),
         _ => None,
     }
 }
@@ -656,8 +659,8 @@ fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
         key, unit, args, ..
     } = *call;
     Some(match key {
-        "bun" => bun(unit, call.input),
-        "deno" => deno(unit, call.input),
+        "bun" => bun(unit, InterpreterInput::of(call.input)),
+        "deno" => deno(unit, InterpreterInput::of(call.input)),
         // In every shell: a cmd line starts bash and its kin as the others
         // do (`bash -c "rm -rf /"`).
         key if is_shell(key) => shell(key, args, unit.shell),

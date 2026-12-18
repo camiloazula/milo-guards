@@ -83,21 +83,20 @@ pub(super) struct Context<'a> {
     pub(super) entered: RefCell<HashMap<PlaceKey, Place>>,
 }
 
-/// Where `target` lands, a folder that a `cd` from `dir` goes into.
+/// Where `target` lands, a folder that a `cd` from `scope`'s folder goes into.
 ///
 /// It is asked once for each (see [`Context::entered`]).
 pub(super) fn entered(
     context: &Context<'_>,
     shell: Shell,
-    dir: Option<&Arg>,
+    scope: Scope<'_>,
     target: &Arg,
-    hidden: bool,
 ) -> Place {
     let key = PlaceKey {
         shell,
-        dir: dir.cloned(),
+        dir: scope.dir.cloned(),
         arg: target.clone(),
-        hidden,
+        hidden: scope.hidden,
     };
     if let Some(place) = context.entered.borrow().get(&key) {
         return place.clone();
@@ -108,9 +107,7 @@ pub(super) fn entered(
     {
         Place::Unknown
     } else {
-        context
-            .resolver
-            .place(Scope { dir, hidden }, target, shell, Access::Item)
+        context.resolver.place(scope, target, shell, Access::Item)
     };
     context.entered.borrow_mut().insert(key, place.clone());
     place
@@ -148,7 +145,11 @@ pub(super) fn place_effect(
     arg: &Arg,
     how: Manner,
 ) -> OptionKind {
-    let (kind, place) = placed(context, shell, dir, arg, how.hidden);
+    let scope = Scope {
+        dir,
+        hidden: how.hidden,
+    };
+    let (kind, place) = placed(context, shell, scope, arg);
     if let Some(place) = place {
         context.land(shell, dir, arg, place, how);
     }
@@ -160,20 +161,19 @@ pub(super) fn place_effect(
 fn placed(
     context: &Context<'_>,
     shell: Shell,
-    dir: Option<&Arg>,
+    scope: Scope<'_>,
     arg: &Arg,
-    hidden: bool,
 ) -> (OptionKind, Option<Place>) {
     let key = PlaceKey {
         shell,
-        dir: dir.cloned(),
+        dir: scope.dir.cloned(),
         arg: arg.clone(),
-        hidden,
+        hidden: scope.hidden,
     };
     if let Some(found) = context.placed.borrow().get(&key) {
         return found.clone();
     }
-    let found = place_kind(context.resolver, shell, dir, arg, hidden);
+    let found = place_kind(context.resolver, shell, scope, arg);
     context.placed.borrow_mut().insert(key, found.clone());
     found
 }
@@ -184,9 +184,8 @@ fn placed(
 pub(super) fn place_kind(
     resolver: &ShellResolver,
     shell: Shell,
-    dir: Option<&Arg>,
+    scope: Scope<'_>,
     arg: &Arg,
-    hidden: bool,
 ) -> (OptionKind, Option<Place>) {
     // PowerShell's `$null` is the null device, which holds nothing.
     if matches!(arg, Arg::Null) {
@@ -201,11 +200,11 @@ pub(super) fn place_kind(
         && text.contains('$')
         && !text.to_ascii_lowercase().ends_with("$null"))
         || (shell == Shell::Posix && names_network_device(text))
-        || resolver.network(dir, arg, shell)
+        || resolver.network(scope.dir, arg, shell)
     {
         return (OptionKind::Unknown, None);
     }
-    let place = resolver.place(Scope { dir, hidden }, arg, shell, Access::Item);
+    let place = resolver.place(scope, arg, shell, Access::Item);
     if matches!(place, Place::Unknown) || resolver.other_home(text, shell) {
         (OptionKind::Unknown, Some(Place::Unknown))
     } else {
@@ -248,15 +247,11 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
     // A folder `-C` names is judged like a place; where it lands is the
     // repository's, which the folders chained together make.
     for dir in &opened.dirs {
-        if placed(
-            context,
-            unit.shell,
-            unit.dir.as_deref(),
-            dir,
-            unit.standing.hidden,
-        )
-        .0 == OptionKind::Unknown
-        {
+        let scope = Scope {
+            dir: unit.dir.as_deref(),
+            hidden: unit.standing.hidden,
+        };
+        if placed(context, unit.shell, scope, dir).0 == OptionKind::Unknown {
             effect = OptionKind::Unknown;
         }
     }
