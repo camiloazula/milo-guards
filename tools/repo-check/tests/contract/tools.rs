@@ -9,17 +9,19 @@ use std::path::{Path, PathBuf};
 // ---- the tools ----
 
 /// The tools of the repository, by folder: programs that start processes or
-/// read the disk, which no crate under `crates/` may, so they live outside
-/// it. Each is a package of its own, which the workspace excludes, never
-/// published (`tools/grammar-check` starts the real shells, `tools/fuzz`
-/// starts cargo-fuzz).
+/// read the disk, which no crate under `crates/` may, so they live outside it.
+///
+/// Each is a package of its own, which the workspace excludes, never published
+/// (`tools/grammar-check` starts the real shells, `tools/fuzz` starts
+/// cargo-fuzz).
 pub(crate) const TOOLS: [&str; 2] = ["tools/fuzz", "tools/grammar-check"];
 
 /// The support packages of the repository, by folder: unpublished members of
 /// the workspace that read files and start no process, so the gates build and
-/// test them with the crates. No crate depends on one in `[dependencies]` or
-/// `[build-dependencies]`; a crate's tests may name one in
-/// `[dev-dependencies]`.
+/// test them with the crates.
+///
+/// No crate depends on one in `[dependencies]` or `[build-dependencies]`; a
+/// crate's tests may name one in `[dev-dependencies]`.
 pub(crate) const SUPPORT: [&str; 2] = ["tools/repo-check", "tools/testkit"];
 
 /// Whether `dep` is a support package named in a `dev-dependencies` table,

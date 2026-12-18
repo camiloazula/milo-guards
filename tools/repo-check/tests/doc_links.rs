@@ -43,7 +43,9 @@ fn root() -> PathBuf {
 }
 
 /// Every `.md` file under `dir`, but those in a folder named `target` or
-/// `.git`. A link to a folder is not followed, so a loop cannot walk forever.
+/// `.git`.
+///
+/// A link to a folder is not followed, so a loop cannot walk forever.
 fn markdown_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
     for entry in entries {
@@ -86,7 +88,9 @@ fn prose_lines(text: &str) -> Vec<(usize, &str)> {
 }
 
 /// `text` with each code span blanked, so a link written as an example in
-/// backticks is not read. A span may run over several lines.
+/// backticks is not read.
+///
+/// A span may run over several lines.
 fn without_code_spans(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
@@ -129,8 +133,9 @@ fn without_code_spans(text: &str) -> String {
 }
 
 /// The prose of `text` as paragraphs: the number of each paragraph's first
-/// line, and its lines joined by line breaks. A code span may cross lines,
-/// but never a paragraph.
+/// line, and its lines joined by line breaks.
+///
+/// A code span may cross lines, but never a paragraph.
 fn paragraphs(text: &str) -> Vec<(usize, String)> {
     let mut paragraphs: Vec<(usize, Vec<&str>)> = Vec::new();
     let mut last = 0;
@@ -166,8 +171,10 @@ fn link_lines(text: &str) -> Vec<(usize, String)> {
     found
 }
 
-/// The text of each code span in the prose of `text`, with the number of
-/// the line it starts on. A line break inside a span reads as a space.
+/// The text of each code span in the prose of `text`, with the number of the
+/// line it starts on.
+///
+/// A line break inside a span reads as a space.
 fn code_spans(text: &str) -> Vec<(usize, String)> {
     let mut found = Vec::new();
     for (first, paragraph) in paragraphs(text) {
@@ -205,8 +212,10 @@ fn code_spans(text: &str) -> Vec<(usize, String)> {
     found
 }
 
-/// Code spans that look like a path of this repository but name a path in
-/// a caller's project, or a placeholder. Each is an example in the prose.
+/// Code spans that look like a path of this repository but name a path in a
+/// caller's project, or a placeholder.
+///
+/// Each is an example in the prose.
 const NOT_THIS_REPOSITORY: [&str; 4] = [
     // A placeholder for a release's version.
     "docs/releases/X.Y.Z.md",

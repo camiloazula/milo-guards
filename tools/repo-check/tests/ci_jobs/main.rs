@@ -53,7 +53,7 @@
 //! - a `uses:` step added beside the run;
 //! - a `container:` a job runs in.
 //!
-//! The Rust each job installs is held by `toolchain.rs`, not here.
+//! The Rust each job installs is held by the `toolchain` test, not here.
 
 #![allow(
     clippy::disallowed_methods,
