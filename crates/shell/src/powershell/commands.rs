@@ -85,35 +85,12 @@ impl Walker<'_> {
         let Some(elements) = node.child_by_field_name("command_elements") else {
             return false;
         };
-        let slots: &[&[&str]] = match key {
-            "register-engineevent" => &[&["sourceidentifier"], &["action"]],
-            "register-objectevent" => &[
-                &["inputobject"],
-                &["eventname"],
-                &["sourceidentifier"],
-                &["action"],
-            ],
-            "register-wmievent" => &[&["class", "query"], &["sourceidentifier"], &["action"]],
-            _ => &[&["classname", "query"], &["sourceidentifier"], &["action"]],
-        };
+        let slots = event_slots(key);
         let mut bound = vec![false; slots.len()];
-        // Parameters that take a value but are not given by position.
-        let named = [
-            "messagedata",
-            "maxtriggercount",
-            "namespace",
-            "computername",
-            "credential",
-            "timeout",
-            "operationtimeoutsec",
-            "cimsession",
-            "querydialect",
-        ];
         let mut named_action = None;
         let mut positional = Vec::new();
-        // What the next value belongs to: `Some(true)` the action,
-        // `Some(false)` another parameter.
-        let mut takes: Option<bool> = None;
+        // What the next value belongs to, if a parameter takes it.
+        let mut takes: Option<Takes> = None;
         let mut cursor = elements.walk();
         for element in elements.named_children(&mut cursor) {
             match element.kind() {
@@ -124,19 +101,7 @@ impl Walker<'_> {
                     let name = unit::text(&element, self.source)
                         .trim_start_matches('-')
                         .to_ascii_lowercase();
-                    let slot = slots
-                        .iter()
-                        .position(|names| names.iter().any(|full| full.starts_with(&name)));
-                    takes = match slot {
-                        _ if name.is_empty() => None,
-                        Some(slot) if slot + 1 == slots.len() => Some(true),
-                        Some(slot) => {
-                            bound[slot] = true;
-                            Some(false)
-                        }
-                        None if named.iter().any(|full| full.starts_with(&name)) => Some(false),
-                        None => None,
-                    };
+                    takes = parameter_takes(&name, slots, &mut bound);
                     continue;
                 }
                 _ => {}
@@ -145,8 +110,8 @@ impl Walker<'_> {
                 return true;
             }
             match takes.take() {
-                Some(true) => named_action = Some(self.block(element)),
-                Some(false) => {}
+                Some(Takes::Action) => named_action = Some(self.block(element)),
+                Some(Takes::Other) => {}
                 None => positional.push(self.block(element)),
             }
         }
@@ -276,5 +241,62 @@ impl Walker<'_> {
             self.depth + 1,
             RunsIn::ThisShell,
         );
+    }
+}
+
+/// The parameters of the `Register-*Event` cmdlet `key` that may be given by
+/// position, in order: each by its names. The action is the last.
+fn event_slots(key: &str) -> &'static [&'static [&'static str]] {
+    match key {
+        "register-engineevent" => &[&["sourceidentifier"], &["action"]],
+        "register-objectevent" => &[
+            &["inputobject"],
+            &["eventname"],
+            &["sourceidentifier"],
+            &["action"],
+        ],
+        "register-wmievent" => &[&["class", "query"], &["sourceidentifier"], &["action"]],
+        _ => &[&["classname", "query"], &["sourceidentifier"], &["action"]],
+    }
+}
+
+/// What a parameter of a `Register-*Event` command takes the next value as.
+#[derive(Clone, Copy)]
+enum Takes {
+    /// The action.
+    Action,
+    /// The value of another parameter.
+    Other,
+}
+
+/// What the parameter `name` of a `Register-*Event` command, with the
+/// positional parameters `slots`, takes the next value as. A positional one
+/// it names is marked in `bound`. `None` when it takes no value the guard
+/// knows of.
+fn parameter_takes(name: &str, slots: &[&[&str]], bound: &mut [bool]) -> Option<Takes> {
+    // Parameters that take a value but are not given by position.
+    const NAMED: [&str; 9] = [
+        "messagedata",
+        "maxtriggercount",
+        "namespace",
+        "computername",
+        "credential",
+        "timeout",
+        "operationtimeoutsec",
+        "cimsession",
+        "querydialect",
+    ];
+    let slot = slots
+        .iter()
+        .position(|names| names.iter().any(|full| full.starts_with(name)));
+    match slot {
+        _ if name.is_empty() => None,
+        Some(slot) if slot + 1 == slots.len() => Some(Takes::Action),
+        Some(slot) => {
+            bound[slot] = true;
+            Some(Takes::Other)
+        }
+        None if NAMED.iter().any(|full| full.starts_with(name)) => Some(Takes::Other),
+        None => None,
     }
 }

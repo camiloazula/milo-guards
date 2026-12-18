@@ -155,10 +155,15 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     if !matches!(key, "uv" | "bundle" | "bundler") {
         return ruby_gemfile_folders(key, unit);
     }
-    let args = unit.args.as_slice();
     if key == "uv" {
         return uv_project_folder(key, unit);
     }
+    bundle_project_folder(key, unit)
+}
+
+/// [`project_folder`] for `bundle` and `bundler`, the program `key`.
+fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
+    let args = unit.args.as_slice();
     // `bundle exec CMD` and every other subcommand but `version`, `help`,
     // `config` and `init` set up the bundle the `Gemfile` names. So does no
     // subcommand (`install`). This holds past the version RubyGems lets a
