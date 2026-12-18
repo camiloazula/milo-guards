@@ -287,8 +287,8 @@ A path is one of these, or a name the code sets to one:
 - `os.path.join`, `path.join`, `Path(…) / …`, string `+`, and f-strings and
   template literals, made only of those.
 
-Every string a name is set to anywhere is read. Anything else is a path only
-known when it runs, as `rm -rf "$DIR"` is. A delete or a write to it is
+Every string a name is set to anywhere is read. Anything else is a dynamic
+path, as `rm -rf "$DIR"` is. A delete or a write to it is
 judged as a place unknown, and a read of it is `unknown`.
 
 A read of a path the code gives whole is judged as `cat PATH` is. So it is a
@@ -299,7 +299,7 @@ key](secrets.md#reading-a-key)). A folder read all the way down
 A `chdir` moves the code's own paths, not the line's. It is read where the
 code runs it. In code that changes directory, each relative path is judged
 from every directory the code may be in. When they cannot be told, the path
-is only known when it runs.
+is dynamic.
 
 The code is judged from at most twelve places: the start, each `chdir`'s
 target, and each run of targets from the first. It is judged from no known
@@ -308,7 +308,7 @@ place in these cases:
 - past twelve places;
 - when the targets mix absolute folders and folders below;
 - when the targets go up;
-- when the targets are only known when it runs.
+- when the targets are dynamic.
 
 The places are counted before any is built. So thousands of `chdir`s cost no
 more than their number: 13 MB at the reader's length limit, against 200 MB
@@ -362,7 +362,7 @@ Code written as an ANSI-C word is the text its escapes make: `python3 -c
 $'import os\nprint(1)'`, `node -e $'…'`, `ruby -e $'…'`. The escapes are
 `\n`, `\t`, `\'`, `\xHH`, `\uHHHH` and the rest, as bash decodes them. The
 text is read as the same code in single quotes is, with or without a coding
-line. In two cases such code is only known when it runs, and `unknown`:
+line. In two cases such code is dynamic, and `unknown`:
 
 - where `$'` is no ANSI-C word: dash, ash, csh, tcsh, fish;
 - for a word only partly ANSI-C.
@@ -394,7 +394,7 @@ So a relative name is judged as the path it is there:
 - `cd sub && sh ../../x.sh` is `unknown` too.
 - `cd sub && ruby x.rb` and `cd /tmp && bash x.sh` are safe.
 
-After a `cd` to a place only known when it runs, the script is not placed.
+After a `cd` to a dynamic place, the script is not placed.
 It is safe unless the line writes a file (`cd "$DIR" && bash x.sh`).
 
 ### PowerShell and cmd scripts
@@ -411,7 +411,7 @@ These PowerShell scripts are judged the same way:
 `-Name`, or a word that is no parameter's: `Import-Module C:\x.psm1`, `ipmo
 ~\x.psm1`. That is `unknown`, "loads a module from outside the workspace".
 A module by its name (`Import-Module Az`), a path in the workspace, and a
-word only known when it runs get the usual answer.
+dynamic word get the usual answer.
 
 A script PowerShell runs by its path is judged as `powershell -File` judges
 it, however it is run:
@@ -436,7 +436,7 @@ judged, as `/opt/x` is not in a POSIX shell. Some stay `unknown`, "runs a
 program only known when it runs":
 
 - a block: `& { Get-Date }`;
-- a name only known when it runs: `& $cmd`, `. $profile`;
+- a dynamic name: `& $cmd`, `. $profile`;
 - `. $HOME\x.ps1`, which PowerShell makes an expandable string the guard
   does not read as a path.
 
@@ -508,7 +508,7 @@ script only known when it runs":
 - one a later redirect copies or closes: `3<&4`, `3<&-`;
 - a number past what a descriptor can be;
 - one opened on another descriptor: `3< /dev/fd/4`;
-- a file only known when it runs.
+- a dynamic file.
 
 A copy onto the input (`0<&3`) from a descriptor the line opened on a file
 is the shell's input. The shell runs it as commands, whatever the file is.
@@ -620,7 +620,7 @@ option or a cluster of flags, so the line is unknown.
 csh and tcsh take the word after `-c` as the command, whatever it is. One
 that starts like an option is unknown. Each later `-c` has one more command.
 
-A word only known when it runs after a `-c` is one of its arguments. It is
+A dynamic word after a `-c` is one of its arguments. It is
 unknown in these cases, and the commands read before it are judged still:
 
 - a word follows it, which it may have made an option;
@@ -634,8 +634,8 @@ In what csh and tcsh are given, `setenv NAME VALUE` exports a variable as
 environment: `home`, `path`, `term` and `user`. Such a `set` is read as the
 `setenv` of its twin: `HOME`, `PATH`, `TERM`, `USER`. That holds for `set
 home=/tmp/evil`, `set home = /tmp/evil`, and several assignments in one
-`set`. A value only known when it runs is read as the `setenv` reads it. A
-name only known when it runs (`set $n=x`) is unknown.
+`set`. A dynamic value is read as the `setenv` reads it. A
+dynamic name (`set $n=x`) is unknown.
 
 So `tcsh -c 'set home=/tmp/evil; wget https://x.example'` is unknown, as
 `setenv HOME /tmp/evil` is, since `wget` reads `~/.wgetrc`.
@@ -744,7 +744,7 @@ it. A script named by a relative path is unknown. One from `/` or `~` is
 judged as it is.
 
 Its long options are read by any prefix of their name that no other starts
-with (`--co`). A word only known when it runs among its options makes the
+with (`--co`). A dynamic word among its options makes the
 line unknown.
 
 The program a `-c` string starts is its first word with the quotes off. That
@@ -849,7 +849,7 @@ OptionParser reads them:
   T W`.
 - A long one is read by any start of its name that only it has.
   `--execute-p` is `--execute-print`.
-- An option the guard cannot place, a word only known when it runs, and a
+- An option the guard cannot place, a dynamic word, and a
   library to load (`-r`) are code it does not read, `unknown`.
 
 ### Functions in variables
@@ -911,7 +911,7 @@ temporary folder is outside.
 
 `RUBYOPT` is judged by the libraries and load paths of its `-r`, `-I` and
 `--require`. A library by name is an installed one. `-W0`, `--yjit` and the
-like change nothing loaded. A value only known when it runs, or an option of
+like change nothing loaded. A dynamic value, or an option of
 `RUBYOPT` the guard cannot place, is `unknown`. `RAKEOPT` is rake's options,
 `unknown` for rake.
 
@@ -974,7 +974,7 @@ alternatives. Each brace group is expanded, nested ones too, and each path
 it makes is judged. So `spec/{..,y}/../x/*.rb` names `spec/../../x/*.rb`,
 which is outside.
 
-These make a pattern a value only known when it runs, `unknown`:
+These make a pattern a dynamic value, `unknown`:
 
 - braces that do not pair;
 - a backslash, which a glob drops: `spec/.\./x` is `spec/../x`;
@@ -1079,7 +1079,7 @@ runs before it. The variable `LOCATION` counts too, in a command that runs
 
 A variable read by the commands a loop or a trap runs is given them for each
 distinct value, up to a count. Past the count, or for a value of more parts
-than are read, they are given a value only known when it runs. It is named
+than are read, they are given a dynamic value. It is named
 after the class of names that overflowed. So the work is that of the
 commands. A lower case `rubyopt` is read only where Windows reads names in
 any case. So `for i in 1 2; do ruby a.rb; export rubyopt='-W0 …'; done` is
@@ -1131,15 +1131,15 @@ More of Ruby's options:
   for a Windows machine, a POSIX shell's too, a list of folders is split at
   `;`.
 - `ruby -C`, `-X` and `-x` move to a folder, judged by where it is.
-- A file, folder or library given as a word only known when it runs is
+- A file, folder or library given as a dynamic word is
   `unknown`.
 
 `bundle exec WORD`, with one word that holds white space or a shell's
 characters, is no program bundler finds. Bundler hands the word to the
 system's shell, so it is judged as a line of that shell.
 
-A subcommand of `bundle`, `rbenv`, `gem`, `asdf` or `rvm` only known when it
-runs is `unknown`. A command of `bundle` or `gem` written by the start of its
+A subcommand of `bundle`, `rbenv`, `gem`, `asdf` or `rvm` that is dynamic is
+`unknown`. A command of `bundle` or `gem` written by the start of its
 name that only it has is that command: `bundle conf set`, `gem inst -g`. A
 start that is no command's, or more than one's, is `unknown`.
 
@@ -1232,7 +1232,7 @@ its code from there, and the line is `unknown`.
 A word after `--` is the script, whatever it starts with. So `python3 --
 --version` runs a file of that name.
 
-A script only known when it runs is `unknown`, `runs a script only known
+A dynamic script is `unknown`, `runs a script only known
 when it runs`, in every shell. Examples are `python3 $F`, `python3 "$F"`,
 `node $(…)`, `python3 <(cat x.py)`, `deno run $F`, `bun $F`, `python %F%`.
 
@@ -1288,7 +1288,7 @@ and the extensions `--ext` loads. So a long option it has that the guard
 does not know as harmless makes `ipython x.py` `unknown` too. The harmless
 ones are `--no-banner`, `--profile NAME` and the rest.
 
-A module only known when it runs is `unknown`. `-m zipfile -e` and `-m
+A dynamic module is `unknown`. `-m zipfile -e` and `-m
 tarfile -e` unpack (see [Unpacking archives](archives.md#unpacking-archives)).
 
 **Modules loaded before the program.** `NODE_OPTIONS` may load a module:
@@ -1317,7 +1317,7 @@ The value is split as node's `ParseNodeOptionsEnvVar` splits it:
   `"--requ\ire"` is `--require`.
 
 A value node cannot split may hold anything. That is a backslash at its end
-inside quotes, or a quote left open. A value only known when it runs may
+inside quotes, or a quote left open. A dynamic value may
 load a module. An `unset NODE_OPTIONS` is not read: it may not run, and the
 line stays `unknown`. `NODE_OPTIONS=--max-old-space-size=4096 npm test`
 loads nothing, and stays safe.
@@ -1354,7 +1354,7 @@ An interpreter given only a flag that prints and exits (`--version`, `-V`,
   files)`;
 - a module handed on as a value;
 - a read of a path not fully known: `open(sys.argv[1])`;
-- a command line or an argument only known when the code runs;
+- a dynamic command line or argument;
 - a `chdir` it cannot place;
 - a call it has no row for that is given a path. The reason is `gives a path
   to a call the guard does not read`, or the finding is `read_secret` when

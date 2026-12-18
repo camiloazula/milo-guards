@@ -23,7 +23,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | [Cloud](#cloud) | The cloud CLIs, hosted repositories and sites, and object stores | Reference |
 | [The clouds' PowerShell modules](#the-clouds-powershell-modules) | The cmdlets of the clouds that remove, clear, reset or disable | Reference |
 | [Verbs that destroy under another name](#verbs-that-destroy-under-another-name) | Scaling to nothing, complete deployments and rehearsal flags | Reference |
-| [Words only known when they run, and what is not read](#words-only-known-when-they-run-and-what-is-not-read) | Command words only known when they run, and what the rule does not read | Reference |
+| [Words only known when they run, and what is not read](#words-only-known-when-they-run-and-what-is-not-read) | Dynamic command words, and what the rule does not read | Reference |
 
 ## What the rule covers
 
@@ -156,7 +156,7 @@ Such a container runs a command on the files there that the line does not show.
 These sources are `unreadable`, "runs a command in a container that mounts" the place, as bubblewrap's binds are:
 
 - a source beyond the workspace;
-- a source only known when it runs;
+- a dynamic source;
 - a source that the folder the line is in does not hold.
 
 The folder the line is in is the workspace, alone or with a path written out after it.
@@ -191,16 +191,16 @@ The options are read as pflag reads them, up to the image:
 - a value attached with an equals sign is read as one given in the next word;
 - a word after the image is the own word of the container's command.
 
-A word before the image that is only known when it runs, and may be options, is a path only known when it runs.
+A word before the image that is dynamic, and may be options, is a dynamic path.
 
 A word may be one option with an expansion in quotes in it.
 It is not several words.
-It is read by the option's name and the value written with it, which is only known when the line runs.
+It is read by the option's name and the value written with it, which is dynamic.
 A `--mount` value attached to its option goes through the same reading as one after a space.
 The words after it are read on, so a volume option after it is still a mount.
 
 A word may start as an option and not be read as one.
-If a letter of a cluster only known when it runs may be a volume option, the word is a path only known when it runs.
+If a letter of a dynamic cluster may be a volume option, the word is a dynamic path.
 
 `--mount` is read as docker reads it: as CSV, with its names and type in any case.
 A volume told to bind a device mounts it.
@@ -209,10 +209,10 @@ So is a variable, a colon and more with no space between them.
 
 ### A `--mount` value only known when it runs
 
-A `--mount` value only known when it runs is the workspace only in one case.
+A dynamic `--mount` value is the workspace only in one case.
 Its one source must be the folder the line is in, and no other field may hold an expansion.
 Any field may add a source of its own, and docker takes the last.
-So an expansion in the target, or in a flag's value, leaves the mount a path only known when it runs.
+So an expansion in the target, or in a flag's value, leaves the mount a dynamic path.
 So does a second source.
 
 The shell's own quote around the whole value is not a CSV quote.
@@ -225,8 +225,8 @@ Only two forms are left:
 - one pair of double quotes around all of the source's own value;
 - in PowerShell and cmd, the backslash of its path, not at its end.
 
-Any other leaves the mount a path only known when it runs.
-A source of a bind that holds a quote is a path only known when it runs too.
+Any other leaves the mount a dynamic path.
+A source of a bind that holds a quote is a dynamic path too.
 A Windows backslash and a quote is one.
 
 ### Options that take no value
@@ -295,7 +295,7 @@ These are `unreadable`:
 - a folder holding the workspace;
 - the root of the disk;
 - any other path beyond the workspace;
-- a path only known when it runs.
+- a dynamic path.
 
 The folder the line is in is the workspace, as a mount's source is.
 That holds when it is written as a variable or a command substitution (`"$(pwd)"`, `$(pwd)`, `$PWD`), with a path written out after it or not.
@@ -320,9 +320,9 @@ Any other option is a flag.
 So an option the guard does not know can only make a value a context it judges, never hide the context.
 
 A value that may be several words when it runs (`-t $T`) may be options or the context.
-So it is a path only known when it runs.
+So it is a dynamic path.
 A cluster that holds `v` has the mounts' reading: its value is a volume's, not the context.
-A word that starts as an option and is only known when it runs is read as any option by the mounts.
+A word that starts as an option and is dynamic is read as any option by the mounts.
 The exceptions are `--ssh` and `--file` written so.
 
 ### Secrets
@@ -347,9 +347,9 @@ These are not a folder of the machine and stay safe:
 - `docker-image://…` and `oci-layout://…`;
 - a value with no `=`.
 
-A path only known when it runs is judged as a context is.
-A value only known when it runs with no `=` in it may be the whole of `NAME=PATH`.
-So it is a path only known when it runs.
+A dynamic path is judged as a context is.
+A dynamic value with no `=` in it may be the whole of `NAME=PATH`.
+So it is a dynamic path.
 
 ### Host access
 
@@ -360,11 +360,11 @@ It is `unreadable` for what it is given:
 | Option | When it is `unreadable` | Reason |
 | --- | --- | --- |
 | `--privileged` | always | "has every privilege of this machine" |
-| `--pid`, `--ipc`, `--uts`, `--userns`, `--cgroupns`, `--network` (`--net`) | given `host`, or a value only known when it runs | "shares the processes, the memory, the names, the users, the control groups, the network of this machine" |
-| `--device` | a disk, `/dev/mem`, `/dev/kmem` or `/dev/port`, or one only known when it runs | |
+| `--pid`, `--ipc`, `--uts`, `--userns`, `--cgroupns`, `--network` (`--net`) | given `host`, or a dynamic value | "shares the processes, the memory, the names, the users, the control groups, the network of this machine" |
+| `--device` | a disk, `/dev/mem`, `/dev/kmem` or `/dev/port`, or a dynamic one | |
 | `--device-cgroup-rule` | always | |
-| `--cap-add` | `ALL`, `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE`, `SYS_RAWIO`, `SYS_BOOT`, `DAC_READ_SEARCH`, `DAC_OVERRIDE`, `MKNOD`, `MAC_ADMIN`, `MAC_OVERRIDE`, `BPF`, `PERFMON` or `SYSLOG`, or one only known when it runs | |
-| `--security-opt` | one that turns the confinement off (`unconfined`, `label=disable`, `label=type:spc_t`, `unmask`), or one only known when it runs | |
+| `--cap-add` | `ALL`, `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE`, `SYS_RAWIO`, `SYS_BOOT`, `DAC_READ_SEARCH`, `DAC_OVERRIDE`, `MKNOD`, `MAC_ADMIN`, `MAC_OVERRIDE`, `BPF`, `PERFMON` or `SYSLOG`, or a dynamic one | |
+| `--security-opt` | one that turns the confinement off (`unconfined`, `label=disable`, `label=type:spc_t`, `unmask`), or a dynamic one | |
 
 A capability counts with or without `CAP_`, in any case, and in a comma list.
 These are not risky: a device that only discards (`/dev/null`), and the other capabilities (`NET_ADMIN`, `NET_BIND_SERVICE`).
@@ -378,7 +378,7 @@ An operand with a colon after a name that is no path (`web:/etc/passwd`) is the 
 - What it copies out lands on this machine, and is judged as any write is.
 - What it copies in is read, so a key there is `read_secret`.
 - `-` is the input or the output of a tar.
-- An operand only known when it runs may be either.
+- A dynamic operand may be either.
 
 ## Clusters
 
@@ -403,7 +403,7 @@ kubectl reads its command's flags on either side, and one it does not take there
 A replica count is read as Go reads an integer.
 So `0`, `00`, `0x0`, `0b0`, `0o0` and `0_0`, with a sign, are all zero.
 A count that is not a plain decimal and not a zero is `unknown`.
-So is one only known when it runs.
+So is a dynamic one.
 
 `kubectl` is also read under other names:
 
@@ -418,7 +418,7 @@ Without it the command only lists them.
 ### helm and the cluster tools
 
 `helm uninstall` destroys unless `--dry-run` is given.
-That `--dry-run` must not be `--dry-run=false`, nor a value only known when it runs (`--dry-run=$DRY`).
+That `--dry-run` must not be `--dry-run=false`, nor a dynamic value (`--dry-run=$DRY`).
 `helm uninstall` has other forms:
 
 - `delete`, `del` and `un`;
@@ -481,10 +481,10 @@ So what the two make is read.
 The cost is bounded:
 
 - The values of other variables in between are looked through at sixty-four for each value the line noted. So a line of appends is read in linear time.
-- Past that there are more values, and the append is also only known when it runs.
-- A value an append makes past 256 bytes is only known when it runs. So a line of appends does not make values as long as the line.
+- Past that there are more values, and the append is also dynamic.
+- A value an append makes past 256 bytes is dynamic. So a line of appends does not make values as long as the line.
 
-Two appends are only known when they run:
+Two appends are dynamic:
 
 - the append to one path a variable holds;
 - the append to a command line the line did not give in full (`unknown`). What is appended is still read as a command line.
@@ -513,7 +513,7 @@ These may fail:
 
 - `local` outside a function. bash and dash refuse it. In a function body the line is not sure of anything;
 - `export`, `declare`, `typeset` and `readonly` given an option the guard does not know;
-- a word only known when it runs that is no assignment, which may be an option. It is read up to the first name.
+- a dynamic word that is no assignment, which may be an option. It is read up to the first name.
 
 The guard knows these options:
 
@@ -542,7 +542,7 @@ Each must be on a descriptor 0 to 9, or none.
 Every other redirect may fail:
 
 - a file. It may not exist, or not be one the line may open, `/dev/stdout` and `/dev/stderr` included;
-- a word only known when it runs;
+- a dynamic word;
 - a descriptor above 9, or a `{name}` the shell picks;
 - every copy of a descriptor (`>&2`, `2>&1`, `<&3`, `9>&8`).
 
@@ -556,7 +556,7 @@ A variable the line made read-only keeps what it held when an assignment after i
 That covers `readonly`, `declare -r`, `typeset -r` and `local`.
 So the value that assignment gives is one more the variable may hold.
 And the value it held stays one it may hold.
-A name only known when it runs may be any of them.
+A dynamic name may be any of them.
 
 An attribute may change the value a variable is given:
 
@@ -567,10 +567,10 @@ An attribute may change the value a variable is given:
 
 From the declaration on, such a variable holds the value it is assigned and one more.
 For `-l` and `-u`, the one more is its letters in the other case.
-For the others it is a value only known when it runs.
+For the others it is a dynamic value.
 So the value as written is never lost.
 
-A word of the declaration only known when it runs may be any variable.
+A dynamic word of the declaration may be any variable.
 One before the names may be the options of them.
 It takes no value away either.
 
@@ -578,10 +578,10 @@ It takes no value away either.
 
 `unset`, `export -n`, `declare +x` and `env -u` can take `ZIPOPT` and `ZIP` out of what `zip` is given.
 That leaves `zip` to read the other.
-So what either holds is only known when it runs.
+So what either holds is dynamic.
 
 The target of a `declare -n` is a variable that may be assigned through its name.
-So what it holds is one more value only known when it runs.
+So what it holds is one more dynamic value.
 So is the variable a plain name is assigned to a nameref (`declare -n R; R=ZIPOPT`).
 
 ### Special builtins
@@ -594,20 +594,20 @@ So the value is also one more the variable may hold after it.
 
 `mapfile` and `readarray` run the callback `-C` names as a command.
 The name may come in a bundle, joined, or as the next word.
-The callback gets arguments only known when it runs, as the hooks of `aria2c` are run.
+The callback gets dynamic arguments, as the hooks of `aria2c` are run.
 
-An `export TF_CLI_ARGS` of a name the line gave no value it reads is a value only known when it runs.
+An `export TF_CLI_ARGS` of a name the line gave no value it reads is a dynamic value.
 The same holds for `declare -x` and `typeset -x`.
 That is since `read`, `mapfile` or `printf -v` may have set it.
 
 Those three set such a variable themselves, also behind `builtin` and `command`:
 
-- What `read` and `mapfile` put in it is only known when it runs.
+- What `read` and `mapfile` put in it is dynamic.
 - What `printf -v` puts in it is what it prints, when its format is plain text, `%s` and `%%`, and every word it is given is known.
-- Otherwise what `printf -v` puts in it is only known when it runs.
+- Otherwise what `printf -v` puts in it is dynamic.
 - It is always only known when the format, repeated for the words it has no place for, would be longer than the longest line.
 
-A name only known when it runs may be any variable.
+A dynamic name may be any variable.
 
 ### Other ways the running shell sets a variable
 
@@ -621,7 +621,7 @@ Other ways to set a variable to what only the running shell knows are read as `r
 - zsh's `print -v NAME`;
 - zsh's `zparseopts`: the array `-a` and `-A` name, and each `=NAME` of a spec.
 
-A word of `wait`, `print`'s options or `zparseopts` that is only known when it runs may name any variable.
+A word of `wait`, `print`'s options or `zparseopts` that is dynamic may name any variable.
 
 Every `NAME` is the variable `read NAME` would set.
 So `wait -p LD_PRELOAD; ls` is `unknown`, "loads a library into the program".
@@ -645,10 +645,10 @@ That counts an operand that is no arithmetic expansion; an expansion is read whe
 - `-v NAME` and `-vNAME` set the variable, the last of them;
 - any other word that starts with `-` before the format is an invalid option, so `printf` sets nothing.
 
-A word before the format that is only known when it runs may be `-v`.
+A word before the format that is dynamic may be `-v`.
 An example is `printf "$o" NAME %s x` with `o=-v`.
 So the line is `unknown`, "sets a variable only known when it runs", in one case.
-That is when a name and a format follow it, and the name is only known when it runs or is one the guard keeps the value of.
+That is when a name and a format follow it, and the name is dynamic or is one the guard keeps the value of.
 
 For `printf -v`, `read` and `mapfile`, the element of an array (`NAME[1]`) is not surely the variable.
 The variable may hold what it did.
@@ -665,7 +665,7 @@ They are read as the own variables of the started program, `NODE_OPTIONS` among 
 - a runner that starts it: `npm`, `npx`, `pnpm`, `yarn`, `corepack`;
 - a shell: `cmd`, `powershell`, `pwsh`, `bash`, `sh` and the other shells, by name or by path, with or without `.exe`;
 - a wrapper that runs the program after it: `env`, `wsl`, `timeout`, `xargs` and the others the guard reads;
-- a program only known when it runs.
+- a dynamic program.
 
 Any other program starts nothing the guard reads.
 So `Start-Process notepad -Environment @{ NODE_OPTIONS = … }` is read as `notepad` alone.
@@ -674,7 +674,7 @@ PowerShell's `$env:TF_CLI_ARGS = '…'` is read the same.
 So are cmd's `set TF_CLI_ARGS=…` and `set "TF_CLI_ARGS=…"`.
 Their names are matched in any case, as Windows reads them.
 
-These give a value only known when it runs:
+These give a dynamic value:
 
 - `Set-Item` or `New-Item` of `env:`, a wildcard name too;
 - `[Environment]::SetEnvironmentVariable`;
@@ -683,7 +683,7 @@ These give a value only known when it runs:
 
 ### What such a value does to `apply`
 
-A value only known when it runs makes `apply` `unknown`.
+A dynamic value makes `apply` `unknown`.
 The exception is a known value beside it that destroys.
 That one destroys whatever the other holds.
 `TF_CLI_ARGS_plan` does not reach `apply`.
@@ -701,7 +701,7 @@ The options that take a value are skipped (`--queue-include-dir`, `--parallelism
 
 ### Other stacks
 
-- `pulumi destroy` (also `down` and `dn`), unless `--preview-only`. That is a Go-style flag that `--preview-only=false` or a value only known when it runs turns off.
+- `pulumi destroy` (also `down` and `dn`), unless `--preview-only`. That is a Go-style flag that `--preview-only=false` or a dynamic value turns off.
 - `pulumi stack rm` and `pulumi state delete`.
 - `cdk destroy` and `cdktf destroy`.
 - `sst remove`.
@@ -758,7 +758,7 @@ So `argocd app create delete`, `consul kv put delete x` and `ibmcloud resource s
 ### Repositories and sites
 
 - `gh` and `glab`: `delete` and `delete-*` after a group (`repo delete`, `release delete`, `release delete-asset`). Not `alias delete`, which removes the own shortcut of the CLI.
-- `gh` and `glab` `api` with a DELETE method: `-X DELETE` or `--method DELETE`, in any case. Also `--method=DELETE` and `-XDELETE`. The last one given counts. A method only known when it runs is `unknown`.
+- `gh` and `glab` `api` with a DELETE method: `-X DELETE` or `--method DELETE`, in any case. Also `--method=DELETE` and `-XDELETE`. The last one given counts. A dynamic method is `unknown`.
 - `netlify`: `…:delete` and `…:unset`.
 - `supabase`: `delete`.
 
@@ -892,7 +892,7 @@ Examples are `Disable-KMSKey`, `Disable-AzRecoveryServicesBackupProtection` and 
 
 AWS also destroys under other verbs, each cmdlet read by its name:
 
-- `Stop-EC2Instance` with `-Terminate`. The switch is read by any prefix of its name, in any case. `-Terminate:$false` or `:0` is off. A value only known when it runs, and a splat, may turn it on, and the finding then says it may.
+- `Stop-EC2Instance` with `-Terminate`. The switch is read by any prefix of its name, in any case. `-Terminate:$false` or `:0` is off. A dynamic value, and a splat, may turn it on, and the finding then says it may.
 - Every `Stop-` cmdlet named for one of AWS's terminate operations. Examples are `Stop-EBEnvironment`, `Stop-EMRJobFlow`, `Stop-ASInstanceInAutoScalingGroup`, `Stop-SWFWorkflowExecution`, `Stop-BATServiceJob`, `Stop-EDRSRecoveryInstance` and `Stop-SSMSession`, and the rest.
 - `Close-ORGAccount`, which closes an account.
 - The deletes AWS names with another verb, listed below.
@@ -923,8 +923,8 @@ A key written out that names the switch is given to the cmdlet as written (see [
 So `'*:Terminate' = $true` terminates, and `= $false` does not.
 
 A line may set the table in another way.
-That is a key with a wildcard in its parameter (`'Stop-EC2Instance:T*'`), or a key only known when it runs.
-It is also `Set-Variable` by the variable's name, or by a name only known when it runs.
+That is a key with a wildcard in its parameter (`'Stop-EC2Instance:T*'`), or a dynamic key.
+It is also `Set-Variable` by the variable's name, or by a dynamic name.
 Then a key may reach `Stop-EC2Instance:Terminate`.
 So a `Stop-EC2Instance` that does not name the switch may terminate, and the finding says so.
 A default set before the line, in a profile, is not the line's.
@@ -1001,13 +1001,13 @@ What they scale is named by an option of each command's own (`--service`, `-n`).
 The command `fly scale count` reads its counts from its operands, not from the values of its options (`--max-per-region 0`).
 
 A count is read as kubectl's is.
-These are `unknown`: a count only known when it runs (`web=$N`), and a heroku decrease (`web-1`), which may leave none.
+These are `unknown`: a dynamic count (`web=$N`), and a heroku decrease (`web-1`), which may leave none.
 
 ### Complete deployments
 
 `az deployment group create --mode Complete` deletes every resource of the group its template does not list.
 So does the older `az group deployment create`, in any case.
-A mode only known when it runs is `unknown`.
+A dynamic mode is `unknown`.
 `what-if` only shows it.
 
 ### Rehearsal flags
@@ -1018,14 +1018,14 @@ The pflag package and Go's flag package hand that option the next word, even whe
 So `kubectl delete ns prod --cache-dir --dry-run=server` still deletes.
 
 The flag counts only with a value known to say yes.
-A value only known when it runs may be `false`.
+A dynamic value may be `false`.
 So `helm uninstall api --dry-run=$DRY` is risky, and so is PowerShell's `--dry-run=$false`.
 
 ## Words only known when they run, and what is not read
 
 ### Command words only known when they run
 
-A command word only known when it runs is `unknown`, since the line may be any of the above.
+A dynamic command word is `unknown`, since the line may be any of the above.
 Examples are `docker $cmd`, `kubectl "$@"`, `aws s3 $verb`, `gcloud projects $verb prod`, `kind delete $what` and `terragrunt run-all $cmd`.
 
 Some cloud CLIs read a verb at any depth.

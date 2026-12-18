@@ -48,7 +48,7 @@ A `cat` reads its input, and passes the text fed to it on, in two cases:
 Examples are `cat - <<< 'DROP TABLE t' | psql`, `cat schema.sql - <<EOF | psql` and `cat -s <<EOF | psql`.
 A `cat` of files only ignores its input.
 The files are statements the line does not show (see below).
-An operand only known when it runs may be `-`, or a file.
+A dynamic operand may be `-`, or a file.
 
 The grammar leaves a lone `-` that is the last word before a here-document out of its tree.
 So the guard puts it back.
@@ -130,7 +130,7 @@ Given a command (`redis-cli -x set k < value.txt`), its input is a value.
 On PowerShell, a value that is piped on says its text as `Write-Output` would:
 
 - a string or a here-string is read (`'DROP TABLE t' | psql`, `@'` … `'@ | psql`);
-- anything else says what is only known when it runs, so it is `unknown`. That is a variable, `(Get-Content q.sql)`, `$x.y`, or `"a" + "b"`.
+- anything else says what is dynamic, so it is `unknown`. That is a variable, `(Get-Content q.sql)`, `$x.y`, or `"a" + "b"`.
 
 In a double-quoted string or a double-quoted here-string, a backtick makes the character PowerShell gives it:
 
@@ -352,7 +352,7 @@ The grammar ends `--execute=$(…)` and `--execute=${q}` at the `$`, and the two
 Every argument of a client is read so before its options are.
 So an option and its value in one double-quoted word is read as the option it is.
 Examples are `mysql "--execute=DROP TABLE $t"` and `psql "-c$q"`.
-A quoted option word the guard cannot read is a statement only known when it runs, never left out.
+A quoted option word the guard cannot read is a dynamic statement, never left out.
 That is one that holds a `$` or backtick as text.
 
 ## What destroys
@@ -412,7 +412,7 @@ So `ALTER TABLE users DROP identity` drops a column called `identity`.
 #### Text that runs as SQL
 
 `DO $$ … $$` and `DO '…'` (any string) are read as the statements they hold.
-PL/pgSQL's `EXECUTE` in the body (not `EXECUTE FUNCTION`) runs text only known when it runs.
+PL/pgSQL's `EXECUTE` in the body (not `EXECUTE FUNCTION`) runs dynamic text.
 So it is `unknown`.
 
 Text given to something that runs it is read as SQL where it is a literal:
@@ -497,7 +497,7 @@ Such a filter is one of these:
 
 - none, or `{}`;
 - one with a spread from a value (`{...f}`, `{a: 1, ...f}`), since `f` may hold any field;
-- one only known when it runs (`deleteMany(f)`).
+- a dynamic one (`deleteMany(f)`).
 
 An object written out with a field in it (`{a: 1}`) picks.
 
@@ -606,7 +606,7 @@ That is a string, a comment or a `$$` string that is never closed.
 
 ### Client variables
 
-A variable the client fills in is only known when it runs.
+A variable the client fills in is dynamic.
 Where it starts a statement, the statement is `unknown`.
 These are such variables:
 
@@ -618,7 +618,7 @@ A `:name` or `$(name)` further in is read as a word (`WHERE a = :x`), as a shell
 
 ### Statements only known when they run
 
-A statement that is only known when it runs is `unknown`.
+A statement that is dynamic is `unknown`.
 The reason is `runs a database statement only known when it runs`.
 Examples are `psql -c "$Q"`, `-c $(cat q.sql)`, and a here-document that is just `$Q`.
 
@@ -673,7 +673,7 @@ So `psql -c "DROP TABLE t; %x%"` is `unknown`, not `drop_data`.
 A single-quoted PowerShell word has none.
 
 A client command that runs a program the text does not show is `unknown` too (see "Files a client writes and programs it runs" below).
-A script a Redis client runs (`EVAL`, `EVALSHA`, `FCALL`) that is only known when it runs is `unknown` too.
+A script a Redis client runs (`EVAL`, `EVALSHA`, `FCALL`) that is dynamic is `unknown` too.
 
 ## Files a client writes and programs it runs
 
@@ -720,9 +720,9 @@ So they are read as writes here too.
 So it is `unknown`.
 
 After a `\cd` or a `.cd`, the client is in a folder the line does not say.
-A relative file is placed from there, as after a `cd` to a folder only known when it runs.
+A relative file is placed from there, as after a `cd` to a dynamic folder.
 
-Some names are only known when they run, so they are `unknown`:
+Some names are dynamic, so they are `unknown`:
 
 - a name with a shell expansion in it;
 - a statement's file that is not a plain string: `VACUUM INTO printf(…)`, `COPY t TO E'…'` or `U&'…'` (whose escapes the server decodes), and `lo_export(1, '/a' || 'b')`;
@@ -795,7 +795,7 @@ That is one of these:
 In `mongosh` and `mongo` these are such programs too:
 
 - a `require(…)` or `import(…)` of any module but the few that cannot write a file or run a program. Those are `assert`, `buffer`, `crypto`, `events`, `path`, `punycode`, `querystring`, `string_decoder`, `url` and `util`, with `node:` before them or not;
-- a `require(…)` or `import(…)` of a module only known when it runs;
+- a `require(…)` or `import(…)` of a dynamic module;
 - `require`, `import`, `load`, `runProgram` and its kin, named as a value but not called (`const r = require`);
 - `runProgram(…)` given anything but strings;
 - however they are used: `process`, `eval`, `Function`, `constructor`, `globalThis`, `global`;
@@ -841,7 +841,7 @@ A `DROP` is safe in these cases:
 - the database is in memory (`:memory:`, no file);
 - the file is opened `-readonly`.
 
-Anywhere else, or for a file only known when it runs, it is `drop_data`.
+Anywhere else, or for a dynamic file, it is `drop_data`.
 
 `ATTACH`, `.open` and `.attach` reach another file.
 So they make the file given not the only one.
@@ -880,8 +880,8 @@ Nothing else of it is judged, since its files are not this machine's.
 These are `unknown` there, as they are here:
 
 - what the grammar cannot read there;
-- a program only known when it runs (`ssh db 'ps${x}ql …'`, `docker exec db $CLIENT …`);
-- an `ssh` command with a word only known when it runs, which the remote shell reads as code (`ssh db "psql -c \"$Q\""`).
+- a dynamic program (`ssh db 'ps${x}ql …'`, `docker exec db $CLIENT …`);
+- an `ssh` command with a dynamic word, which the remote shell reads as code (`ssh db "psql -c \"$Q\""`).
 
 The client keeps the input of the command that runs it.
 So `cat dump.sql | docker exec -i db psql` runs statements the line does not show.

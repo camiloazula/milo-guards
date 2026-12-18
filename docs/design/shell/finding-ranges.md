@@ -134,7 +134,7 @@ An example is `>out rm -rf ~` after a group.
 That holds when each of its bytes is the line's.
 One the guard spelled again is the command (`Invoke-Command<U+00A0>$b`, a curly quote).
 
-A word only known when it runs reads as its source text.
+A dynamic word reads as its source text.
 So it is the target only when each byte of it is the line's.
 So ``kill `pgrep\<newline> node` `` is the command.
 
