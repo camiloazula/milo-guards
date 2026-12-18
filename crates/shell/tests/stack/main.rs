@@ -14,7 +14,7 @@
 //! The levels of both count against one budget.
 //!
 //! The most measured is 0.64 MiB (657 KiB) in an optimized build, and 1.73 MiB
-//! (1,770 KiB) in a debug one. That is over:
+//! (1,770 KiB) in a debug one. It was measured over:
 //! - every nesting construct at the edge of what reads, each held at its edge,
 //!   with the ones that read at every count listed in `FLAT`;
 //! - scripts in scripts to eight levels, each inside 397 levels;
@@ -51,9 +51,9 @@ const MAX_LINE: usize = 64 * 1024;
 
 /// The most stack a reading may take.
 ///
-/// That is a thread of 1 MiB in an optimized build, as a caller runs it. A
-/// debug build, whose frames are larger, gets 2 MiB: the most measured there is
-/// 1.73 MiB. The instrumented build of `just coverage` gets 4 MiB.
+/// A reading gets a thread of 1 MiB in an optimized build, as a caller runs it.
+/// A debug build, whose frames are larger, gets 2 MiB: the most measured there
+/// is 1.73 MiB. The instrumented build of `just coverage` gets 4 MiB.
 const STACK: usize = if cfg!(coverage) {
     4 << 20
 } else if cfg!(debug_assertions) {

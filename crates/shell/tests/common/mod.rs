@@ -1,6 +1,6 @@
 //! What the tables share.
 //!
-//! That is:
+//! They share:
 //! - the directories commands run with;
 //! - a check that names every wrong row at once, and one that a row breaks one
 //!   rule and not another;
@@ -117,10 +117,10 @@ pub fn check(shell: Shell, paths: &Paths, safe: &[&str], risky: &[(&str, Rule)])
 /// Those are the lines `judge` finds risky yet `effect` calls reads-only, and
 /// the lines `explain` gets wrong.
 ///
-/// Risky here means for anything but running as root or reading a key. That is
-/// a delete, an overwrite, a disk wipe, a discard of git work, a script the
-/// guard does not read, and so on. There must be none: a line the guard flags
-/// is not one that only reads.
+/// Risky here means for anything but running as root or reading a key. Such
+/// risks are a delete, an overwrite, a disk wipe, a discard of git work, a
+/// script the guard does not read, and so on. There must be none: a line the
+/// guard flags is not one that only reads.
 ///
 /// The command `sudo cat` is `Elevated` and reads only. The command
 /// `cat ~/.ssh/id_rsa` is `ReadSecret` and reads only. So neither alone counts.

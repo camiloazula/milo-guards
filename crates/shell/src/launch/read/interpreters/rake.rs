@@ -63,8 +63,8 @@ pub(crate) fn runs_template(key: &str, args: &[Arg]) -> bool {
 
 /// Whether the program `key` runs `rake` with `args`.
 ///
-/// That is `rake`, `spring rake`, `ruby bin/rake`, and `rails` for a command it
-/// hands to rake.
+/// Such programs are `rake`, `spring rake`, `ruby bin/rake`, and `rails` for a
+/// command it hands to rake.
 pub(crate) fn runs_rake(key: &str, args: &[Arg]) -> bool {
     match rails_or_rake(key, args) {
         Some(Ok((RubyTask::Rake, _))) => true,
@@ -428,8 +428,8 @@ pub(super) fn template(args: &[Arg]) -> Option<Launch> {
 /// Returns what a template task runs when `LOCATION` comes from the environment.
 ///
 /// `rake app:template` and `rails app:template` read `LOCATION` from the
-/// environment too, when no argument gives it. That is the launch of the
-/// template it names. A dynamic one is code the guard does not read.
+/// environment too, when no argument gives it. They then launch the template it
+/// names. A dynamic one is code the guard does not read.
 pub(crate) fn template_from(args: &[Arg], location: Option<&Arg>) -> Option<Launch> {
     let location = location?;
     let given = args.iter().any(|arg| {

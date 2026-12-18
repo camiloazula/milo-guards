@@ -189,9 +189,9 @@ impl FishFound {
 ///
 /// A dynamic command is one more. A dynamic word among the options makes the
 /// line unknown. With no `-c`, fish runs what it is handed besides, or reads
-/// its input. That is unknown for a script named by a relative path, since the
-/// `-C` commands may have changed the folder. It is `None` when it is given no
-/// command.
+/// its input. Either is unknown for a script named by a relative path, since
+/// the `-C` commands may have changed the folder. It is `None` when it is given
+/// no command.
 pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     let FishCodes {
         codes,

@@ -567,8 +567,8 @@ pub(super) fn deno_target(unit: &Unit, at: usize) -> Launch {
 
 /// Whether deno fetches the module `spec` from the network.
 ///
-/// That is a URL of `http:` or `https:`, its scheme in any case as a URL parser
-/// reads it, or a package of the `jsr:` registry.
+/// It does for a URL of `http:` or `https:`, its scheme in any case as a URL
+/// parser reads it, or a package of the `jsr:` registry.
 pub(super) fn fetched(spec: &str) -> bool {
     let scheme = spec
         .split_once(':')

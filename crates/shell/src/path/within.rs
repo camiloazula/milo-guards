@@ -85,8 +85,8 @@ pub(super) fn home(text: &str) -> bool {
 
 /// Whether the PowerShell folder `dir` is on the file system.
 ///
-/// It is when it is on a disk, or on no drive at all. A provider drive, a
-/// provider path, and a dynamic place are not.
+/// It is on the file system when it is on a disk, or on no drive at all. A
+/// provider drive, a provider path, and a dynamic place are not.
 pub(super) fn file_system_folder(dir: &Arg) -> bool {
     match root_of(dir) {
         Root::Plain | Root::Share(_) => true,

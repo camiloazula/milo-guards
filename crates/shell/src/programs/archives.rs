@@ -1,7 +1,7 @@
 //! How the archivers read their command line.
 //!
-//! That is what `tar` and `zip` are asked to do, the commands they run through
-//! a shell, and the `.git` folders a pattern of members reaches.
+//! This covers what `tar` and `zip` are asked to do, the commands they run
+//! through a shell, and the `.git` folders a pattern of members reaches.
 //!
 //! What an archiver writes, unpacks or removes is judged in
 //! `detect/archives.rs`, which reads the other archivers too.
@@ -153,7 +153,7 @@ pub(crate) fn git_reached(
 
 /// Whether an argument can be nothing but a switch, however it expands.
 ///
-/// That is when it is dynamic, and no letter of its start is plain text that
+/// It is one when it is dynamic, and no letter of its start is plain text that
 /// rules a switch out.
 pub(crate) fn may_be_switch(arg: &Arg) -> bool {
     arg.known().is_none()

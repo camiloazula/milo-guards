@@ -2,8 +2,9 @@
 //!
 //! The stoppers are `Stop-Process`, `taskkill`, `tskill`, `wmic`, a method such
 //! as `.Kill()`, and WMI's `Terminate`. Each stops a process safely only when
-//! the guard reads which one for sure. That is a name that is not the system's,
-//! a `Get-Process` listing of those, or an id in digits other than 0 and 1.
+//! the guard reads which one for sure. It must be a name that is not the
+//! system's, a `Get-Process` listing of those, or an id in digits other than 0
+//! and 1.
 //!
 //! A name, a filter or a listing that picks every process is `stop_system`. So
 //! is one that picks a process the system needs: `explorer`, `svchost`, the

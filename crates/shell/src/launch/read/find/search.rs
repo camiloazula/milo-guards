@@ -106,7 +106,7 @@ enum SearchTarget {
     GitFolder,
     /// The same `.git` as a file or a link, with nothing below it.
     ///
-    /// That is how it is in a linked worktree or a submodule.
+    /// A linked worktree or a submodule has it so.
     GitFile,
     /// An entry `.git` holds, at any depth below it.
     Entry,
@@ -212,8 +212,8 @@ pub(super) struct Search {
     root: Option<usize>,
     /// Whether every folder searched is taken whole.
     ///
-    /// It is when the expression could not be read, or holds no test of a name
-    /// or a path.
+    /// Every folder is taken whole when the expression could not be read, or
+    /// holds no test of a name or a path.
     whole: bool,
     /// It goes depth first, so a `-prune` keeps nothing out.
     depth_first: bool,
@@ -313,11 +313,11 @@ impl Search {
 
     /// Whether the search may act on a file named `name` below a folder it searches.
     ///
-    /// That is at any depth, whatever its path and kind. Only its name tests
-    /// can say it does not. The file may be stored with its name in any case,
-    /// as a file system that ignores case finds it (see [`named_answer`]). A
-    /// name that is not ASCII may be stored in another form, so only an ASCII
-    /// one is read.
+    /// The file may be at any depth, whatever its path and kind. Only its name
+    /// tests can say it does not. The file may be stored with its name in any
+    /// case, as a file system that ignores case finds it (see
+    /// [`named_answer`]). A name that is not ASCII may be stored in another
+    /// form, so only an ASCII one is read.
     pub(super) fn may_act_on_named(&self, name: &str) -> bool {
         if self.whole || !name.is_ascii() {
             return true;
@@ -554,8 +554,9 @@ fn matches_every(raw: &str) -> bool {
 
 /// Whether a pattern is read exactly.
 ///
-/// It is when it holds no bracket and no backslash. Those are read only as
-/// widely as needed for the answer never to be wrongly `false`.
+/// A pattern is read exactly when it holds no bracket and no backslash. Those
+/// are read only as widely as needed for the answer never to be wrongly
+/// `false`.
 fn exact(raw: &str) -> bool {
     !raw.contains(['[', '\\'])
 }

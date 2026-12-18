@@ -51,8 +51,8 @@ impl Split {
         let sure = certainty.is_sure();
         // The variables Ruby loads code through, and the project's file, are
         // read for every unit that follows. Past a count of them set on one
-        // line, the next ones are a dynamic value. That is `unknown` for
-        // them, and adds nothing after itself.
+        // line, the next ones are a dynamic value. Such a value is `unknown`
+        // for them, and adds nothing after itself.
         if matters_to_ruby(&name) && self.program_env.note_ruby_value(&name, &value) {
             return;
         }

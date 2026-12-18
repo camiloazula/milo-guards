@@ -194,7 +194,7 @@ pub const OPERATOR_HOLDERS: [(&str, &str); 19] = [
 /// Returns `unit` repeated between the head and the tail of `holder`, filling
 /// `size` bytes.
 ///
-/// That is a shape of [`OPERATOR_RUNS`] in one of [`OPERATOR_HOLDERS`].
+/// The unit is a shape of [`OPERATOR_RUNS`] in one of [`OPERATOR_HOLDERS`].
 /// Uncounted, the memory the grammar takes for such a line grows with the
 /// square of its length: 4 GB at 64 KiB. The program that reads the body does
 /// not matter.

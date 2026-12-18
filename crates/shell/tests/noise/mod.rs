@@ -12,7 +12,7 @@ pub use milo_guards_testkit::lcg::Lcg;
 
 /// More syntax than `PIECES`.
 ///
-/// That is quotes and substitutions left open, here-documents with no end, and
+/// It adds quotes and substitutions left open, here-documents with no end, and
 /// here-strings. It is also control and Unicode edge characters, PowerShell and
 /// cmd metacharacters, the keywords that open a block, and a few plain words.
 pub const WIDE_PIECES: [&str; 76] = [

@@ -14,11 +14,11 @@
 //! way, for the grammar to read what fish reads. Or it says that it cannot
 //! do so exactly, which the caller makes `unknown`.
 //!
-//! An escape is spelled out only when it is one character that no shell
-//! reads as more than itself. That is a letter, a digit, or one of
-//! `/ . - _ : @ + ,`, spelled as itself. A backslash goes before it when it
-//! stands in the name of a word that has an `=`. Fish takes no such word for
-//! an assignment, and the grammar would, as plain text.
+//! An escape is spelled out only when it is one character that no shell reads
+//! as more than itself. Such a character is a letter, a digit, or one of `/ . -
+//! _ : @ + ,`, spelled as itself. A backslash goes before it when it stands in
+//! the name of a word that has an `=`. Fish takes no such word for an
+//! assignment, and the grammar would, as plain text.
 //!
 //! These are not read:
 //! - every other escape: `\n`, `\e`, `\cA`, `\x7e`, a `\u` or `\U` of
@@ -35,12 +35,12 @@
 //! (arguments, a redirect), it is not read.
 //!
 //! `begin;` (or `begin` and a newline) among commands, and the `end` that
-//! closes it, are the group `{ …; }`. So a pipe into or out of the block is
-//! a pipe into or out of the group, as it is in fish. That is done only when
-//! every such block:
+//! closes it, are the group `{ …; }`. So a pipe into or out of the block is a
+//! pipe into or out of the group, as it is in fish. The guard does this only
+//! when every such block:
 //! - is closed in the code or substitution it opens in, and is not empty;
-//! - holds no other block: `if`, `for`, `while`, `switch`, `function`,
-//!   `begin` given a command, or `begin` after `and`, `or` or `not`.
+//! - holds no other block: `if`, `for`, `while`, `switch`, `function`, `begin`
+//!   given a command, or `begin` after `and`, `or` or `not`.
 //!
 //! Otherwise nothing of the kind is spelled, and the grammar reads `begin`
 //! and `end` as the commands they look like.

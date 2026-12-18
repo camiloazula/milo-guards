@@ -329,9 +329,9 @@ impl PowerShellWalker<'_> {
 
     /// Returns the arguments an element stands for.
     ///
-    /// That is one argument, or three for the block of a `Where-Object` that
-    /// only compares a process's name. So `{ $_.ProcessName -eq 'node' }` is
-    /// read as `ProcessName -eq node`.
+    /// An element stands for one argument, or three for the block of a
+    /// `Where-Object` that only compares a process's name. So `{ $_.ProcessName
+    /// -eq 'node' }` is read as `ProcessName -eq node`.
     fn element_args(&self, element: Node<'_>, program: Option<&str>) -> Vec<Arg> {
         // A value a `Stop-Process` in a block builds on `$_`. It is the item
         // when it unwraps to the item or one of the process's own members.
@@ -406,9 +406,9 @@ impl PowerShellWalker<'_> {
     ///
     /// - Not at all.
     /// - As the item, or one of the process's own members (`.Id`, `.Name`,
-    ///   `.ProcessName`). Any parentheses, `$( )`, `@( )`, cast or string
-    ///   that holds nothing else may wrap it.
-    /// - As anything else (`$_.Parent`, `$_ + 1`, a call). That is not the
+    ///   `.ProcessName`). Any parentheses, `$( )`, `@( )`, cast or string that
+    ///   holds nothing else may wrap it.
+    /// - As anything else (`$_.Parent`, `$_ + 1`, a call), which is not the
     ///   processes the pipeline hands on.
     fn item_use(&self, node: Node<'_>) -> ItemUse {
         let mut holds = false;

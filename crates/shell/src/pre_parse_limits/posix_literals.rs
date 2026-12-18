@@ -275,10 +275,10 @@ impl Walk<'_> {
 
 /// Returns how many bytes of the start of `body` the grammar reads as code.
 ///
-/// The `body` is a here-document's body that is counted as code. The code
-/// is the lines it starts with while they start with a backslash, after any
-/// blank ones. That is all of `body` when it cannot be told that the code
-/// stops there. The whole body is code when a line may do one of these:
+/// The `body` is a here-document's body that is counted as code. The code is
+/// the lines it starts with while they start with a backslash, after any blank
+/// ones. The code is all of `body` when it cannot be told that the code stops
+/// there. The whole body is code when a line may do one of these:
 ///
 /// - go on onto the next (an odd run of backslashes, or a `|`, `&&` or
 ///   `||`, at its end);
@@ -364,11 +364,11 @@ impl Heredoc {
     /// it.
     ///
     /// The grammar's scanner skips the whitespace at the start of every line
-    /// (`while (iswspace(lexer->lookahead))`). That is a space, a tab, a
-    /// vertical tab, a form feed or a `\r`. It does so for every
-    /// here-document, and not only for `<<-`. It ends the body at the first
-    /// line that then starts with the delimiter, whatever follows it on the
-    /// line. It reads what follows as code.
+    /// (`while (iswspace(lexer->lookahead))`): a space, a tab, a vertical tab,
+    /// a form feed or a `\r`. It does so for every here-document, and not only
+    /// for `<<-`. It ends the body at the first line that then starts with the
+    /// delimiter, whatever follows it on the line. It reads what follows as
+    /// code.
     ///
     /// The shell ends a body only at a line that is the delimiter, after the
     /// tabs `<<-` takes off. So the first line that starts with it, after

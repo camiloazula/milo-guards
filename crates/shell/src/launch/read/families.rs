@@ -669,7 +669,7 @@ fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
         // This holds under cmd and PowerShell too. There the code they are
         // given is not read, and that comes back as `unknown`. A line with
         // nothing to run (`python --version`, a bare `python`) reads its input
-        // only where it did before. That is under any shell but cmd, and
+        // only where it did before. It reads it under any shell but cmd, and
         // anywhere when something is piped into it or a file is redirected onto
         // it.
         key if is_interpreter(key) => {

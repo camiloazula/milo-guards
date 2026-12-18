@@ -430,8 +430,8 @@ impl SedPass<'_> {
 
     /// Reads what ends a command.
     ///
-    /// That is a blank, then the end of the script or of the line, a `;`, a `}`
-    /// or a comment.
+    /// A command ends with a blank, then the end of the script or of the line,
+    /// a `;`, a `}` or a comment.
     fn end(&mut self) -> Option<()> {
         self.blanks();
         match self.peek() {

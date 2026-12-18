@@ -47,7 +47,7 @@ pub(super) struct Piece {
 
 /// The most bytes an edit may make, and replace, to count as a respelling.
 ///
-/// That is one character. A respelling spells again what it replaces (see
+/// The most is one character. A respelling spells again what it replaces (see
 /// [`Piece::respelled`]).
 pub(super) const RESPELLED: usize = 4;
 

@@ -97,7 +97,7 @@ impl Ord for PartsPath {
 
 /// Whether `text` is spelled as a Windows path.
 ///
-/// It is when it starts with a drive or a backslash.
+/// Such a path starts with a drive or a backslash.
 fn windows_spelled(text: &str) -> bool {
     let bytes = text.as_bytes();
     matches!(bytes, [letter, b':', ..] if letter.is_ascii_alphabetic()) || text.starts_with('\\')
@@ -207,7 +207,7 @@ pub(super) struct Landed {
     /// How many leading bytes of `text` had their `..` applied by the shell
     /// itself.
     ///
-    /// That is done by a `cd`. So that part is made absolute by spelling, and a
+    /// A `cd` applies them. So that part is made absolute by spelling, and a
     /// `..` after it is kept. A read is recorded once per way the shell can
     /// have gone. The way `0` is the one where the shell kept every `..`.
     pub(super) folded: usize,

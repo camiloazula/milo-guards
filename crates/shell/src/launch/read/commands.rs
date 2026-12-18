@@ -18,8 +18,8 @@ pub(super) fn piped(unit: &Unit) -> bool {
 
 /// Whether the unit is handed an input of its own.
 ///
-/// That is another program's output piped into it, or a file, a here-document
-/// or a here-string redirected onto it (`python < x.py`).
+/// The input is another program's output piped into it, or a file, a
+/// here-document or a here-string redirected onto it (`python < x.py`).
 pub(in crate::launch) fn fed(unit: &Unit) -> bool {
     piped(unit) || unit.stdin.is_some()
 }
@@ -303,9 +303,9 @@ pub(in crate::launch) fn assigned_before(
 
 /// Returns the files `source` and `.` run, from their `args`.
 ///
-/// That is the first operand after a `--`. With `-p PATH` (bash 5.3), it is the
-/// file of that name in each folder of the list `PATH` names. When the `PATH`
-/// word is dynamic, it is that word.
+/// The file is the first operand after a `--`. With `-p PATH` (bash 5.3), it is
+/// the file of that name in each folder of the list `PATH` names. When the
+/// `PATH` word is dynamic, it is that word.
 pub(crate) fn sourced(args: &[Arg]) -> Vec<Cow<'_, Arg>> {
     fn skip(args: &[Arg]) -> &[Arg] {
         match args.first().and_then(Arg::known) {
@@ -372,8 +372,9 @@ impl<'a> CommandPrefixArgs<'a> {
 
     /// Whether the word at `at` is one that is stepped over.
     ///
-    /// That is an assignment as written, when the word is the shell's and every
-    /// wrapper in front of it is a word of the shell too, never a program's.
+    /// Such a word is an assignment as written. The word must be the shell's,
+    /// and every wrapper in front of it a word of the shell too, never a
+    /// program's.
     fn steps_over(&self, at: usize) -> bool {
         match self.unit {
             Some(unit) => {

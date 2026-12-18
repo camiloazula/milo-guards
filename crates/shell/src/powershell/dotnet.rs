@@ -267,7 +267,7 @@ impl PowerShellWalker<'_> {
 
     /// Whether the object of a method call is a network stream.
     ///
-    /// That is a stream opened in it, or a variable set from one.
+    /// The object is a stream opened in it, or a variable set from one.
     fn is_stream(&self, object: Node<'_>) -> bool {
         if object.kind() == node_kinds::VARIABLE {
             return variable_name(unit::text(&object, self.source))
@@ -411,12 +411,12 @@ impl PowerShellWalker<'_> {
     ///   that file. Examples are `$entry.ExtractToFile(path)` and
     ///   `[IO.Compression.ZipFileExtensions]::ExtractToFile($e, path)`.
     ///
-    /// The target is the second argument of a static call (`::`), which
-    /// takes the archive or the entry first. It is the first argument of a
-    /// call on the object (`.`). The operator, not the object, tells them
-    /// apart. That is because a type may be held in a variable
-    /// (`$t::ExtractToDirectory(…)`) or in parentheses. When the operator
-    /// cannot be read, both of the first two arguments are judged.
+    /// The target is the second argument of a static call (`::`), which takes
+    /// the archive or the entry first. It is the first argument of a call on
+    /// the object (`.`). The operator, not the object, tells them apart,
+    /// because a type may be held in a variable (`$t::ExtractToDirectory(…)`)
+    /// or in parentheses. When the operator cannot be read, both of the first
+    /// two arguments are judged.
     fn unpack_call(
         &mut self,
         node: Node<'_>,
@@ -657,7 +657,7 @@ impl PowerShellWalker<'_> {
 
     /// Says what dynamic thing a call reaches.
     ///
-    /// That is a member of the session, a hook named as text, or a block
+    /// The thing is a member of the session, a hook named as text, or a block
     /// `.Where` or `.ForEach` is given.
     fn unread_members(&mut self, node: Node<'_>, method: &str, children: &[Node<'_>]) {
         // A member of the session reached by a way the guard cannot name

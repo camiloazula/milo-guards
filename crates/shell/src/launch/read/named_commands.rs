@@ -119,8 +119,8 @@ pub(in crate::launch) const LEAST_READ: usize = 64;
 
 /// Why a line is unreadable when variables set too many commands.
 ///
-/// That is past [`MOST_VALUES`], or past the bound on what the commands
-/// variables set are read for.
+/// They set too many when past [`MOST_VALUES`], or past the bound on what the
+/// commands variables set are read for.
 pub(in crate::launch) const TOO_MANY: &str =
     "runs the command a variable sets too many times to read";
 

@@ -196,8 +196,8 @@ struct PosixWalker<'a> {
     /// The chain of `&&`, `||` and `|` being walked.
     ///
     /// It is kept by the node id of its outermost list, pipeline, negation or
-    /// redirected statement. That is where a short zsh `repeat` in it ends
-    /// (see [`unit::Split::end_repeats`]).
+    /// redirected statement, where a short zsh `repeat` in it ends (see
+    /// [`unit::Split::end_repeats`]).
     chain: Option<usize>,
     /// The chains set aside while the walk reads a node with statements of
     /// its own.

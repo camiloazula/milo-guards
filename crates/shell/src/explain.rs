@@ -81,9 +81,9 @@ pub struct UnitExplanation {
     /// It is the number the depth limit counts:
     /// - `0` for the line itself;
     /// - one more for each `bash -c`, `eval` or `cmd /c`;
-    /// - one more for a part of the line that the grammar reads again. That is
-    ///   what follows the `&&` in cmd's `set X=1 && del y`, or the stage after
-    ///   `--%` in PowerShell.
+    /// - one more for a part of the line that the grammar reads again. Examples
+    ///   are what follows the `&&` in cmd's `set X=1 && del y`, and the stage
+    ///   after `--%` in PowerShell.
     pub depth: usize,
     /// The program as written, after its wrappers came off.
     pub program: String,

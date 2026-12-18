@@ -394,8 +394,8 @@ fn missed_placement(
 /// Returns what is wrong with what `finding` says.
 ///
 /// Its reason and its `instead` must each be one plain sentence, as a
-/// permission prompt shows it. That is not empty, on one line, with no space at
-/// either end, no trailing period and no second sentence.
+/// permission prompt shows it. Each must be not empty, on one line, with no
+/// space at either end, no trailing period and no second sentence.
 pub fn unsaid(finding: &milo_guards_shell::Finding) -> Vec<String> {
     [
         ("reason", Some(&finding.reason)),

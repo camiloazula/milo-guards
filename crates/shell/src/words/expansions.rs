@@ -116,11 +116,10 @@ fn dollar(chars: &[char], at: usize, quoted: bool) -> (Option<Expansion>, usize)
 /// - those that take a pattern off it or put a word in place of one (`%`,
 ///   `#`, `/`, doubled or not, read by [`crate::words::parameter_trimming`]).
 ///
-/// The answer is `None` for any other `${…}`. It is `None` too for a word
-/// the guard does not take apart by its text. That is a word with a command
-/// substitution or a backtick in it. It is also a word with a quote inside
-/// double quotes, where what a quote means depends on how the shell reads
-/// the word.
+/// The answer is `None` for any other `${…}`. It is `None` too for a word the
+/// guard does not take apart by its text: a word with a command substitution or
+/// a backtick in it. It is also a word with a quote inside double quotes, where
+/// what a quote means depends on how the shell reads the word.
 pub(super) fn defaulted_end(chars: &[char], start: usize, double: bool) -> Option<usize> {
     word_end(chars, operator_end(chars, start)?, double)
 }

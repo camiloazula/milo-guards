@@ -204,9 +204,9 @@ pub(crate) fn scripts_under(
 /// Lines at the worst case of the shared budget.
 ///
 /// They are `scripts` shells in shells, each inside as many levels as the whole
-/// still reads. That is about 400 over `scripts + 1`, the most the sum of the
-/// levels allows each. In `scripts_in_scripts`, each is inside 397, and the
-/// inner scripts are refused at once.
+/// still reads. Each is inside about 400 over `scripts + 1` levels, the most
+/// the sum of the levels allows each. In `scripts_in_scripts`, each is inside
+/// 397, and the inner scripts are refused at once.
 ///
 /// The levels are subshells, `if`s and `$(…)`s around `echo x`. They also wrap
 /// Python as `-c` and as a here-document, whose code is read only under 100

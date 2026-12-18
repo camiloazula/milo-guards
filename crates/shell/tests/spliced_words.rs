@@ -63,7 +63,7 @@ fn no_target_shows_the_placeholder_of_a_variable() {
 
 /// Checks that the word a finding names is the one written.
 ///
-/// That is the file as the line spells it. Where a value of the line was put
+/// It names the file as the line spells it. Where a value of the line was put
 /// into the word, it is the word itself.
 #[test]
 fn a_target_is_the_word_as_written() {

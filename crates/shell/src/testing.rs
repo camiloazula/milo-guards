@@ -94,9 +94,9 @@ impl Grammar {
 
 /// Reads `line` as [`crate::judge`] does, and says how the grammar read the line itself.
 ///
-/// That is the first parse of the text at depth 0 in the line's first read,
-/// never a script nested in it. It comes after the guard's own preparation
-/// of the line: continuations joined, PowerShell's spellings made ASCII.
+/// It shows the first parse of the text at depth 0 in the line's first read,
+/// never a script nested in it. It comes after the guard's own preparation of
+/// the line: continuations joined, PowerShell's spellings made ASCII.
 ///
 /// The guard reads some lines again, such as one that makes a PowerShell
 /// drive, or turns `extendedglob` on before a body. That parses the same

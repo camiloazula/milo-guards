@@ -440,10 +440,10 @@ pub(super) fn direct(args: &[Arg], opts: RunnerOptions) -> Option<(usize, Option
 
 /// Whether the word at `at`, after `yarn` or `yarn run`, is read as a program.
 ///
-/// It is when it is no command of yarn, and words follow it (`yarn cdk
-/// destroy`) or it is a delete tool (`yarn rimraf`). A name alone (`yarn
-/// format`, `yarn shutdown`) runs the project's script by that name first. That
-/// is the project's own business.
+/// It is read as one when it is no command of yarn, and words follow it (`yarn
+/// cdk destroy`) or it is a delete tool (`yarn rimraf`). A name alone (`yarn
+/// format`, `yarn shutdown`) runs the project's script by that name first,
+/// which is the project's own business.
 pub(super) fn yarn_program(args: &[Arg], at: usize) -> bool {
     args.get(at).and_then(Arg::known).is_some_and(|name| {
         !packages::yarn_command(name) && (at + 1 < args.len() || DELETERS.contains(&name))

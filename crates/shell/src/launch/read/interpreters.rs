@@ -54,7 +54,7 @@ pub(in crate::launch) use shells::{shell, trap, trap_inherited};
 
 /// Whether an interpreter is handed an input.
 ///
-/// That is something piped into it, or a file redirected onto it.
+/// The input is something piped into it, or a file redirected onto it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::launch) enum InterpreterInput {
     /// It is handed one.
@@ -139,9 +139,9 @@ pub(super) fn interpreter(
 
 /// Returns what `ruby -S NAME …` runs, when `read`, the options of `args`, has `-S`.
 ///
-/// It runs the program NAME of `PATH` with the rest. A name that is a path
-/// (`-S ~/x.rb`, `-S /dev/stdin`) is run as the file it names, as `ruby PATH`
-/// runs it. That is judged as a script, and the answer is `None`.
+/// It runs the program NAME of `PATH` with the rest. A name that is a path (`-S
+/// ~/x.rb`, `-S /dev/stdin`) is run as the file it names, as `ruby PATH` runs
+/// it. Such a file is judged as a script, and the answer is `None`.
 fn ruby_searched(key: &str, args: &[Arg], read: &InterpreterOptions) -> Option<Launch> {
     if !read.searches {
         return None;

@@ -323,10 +323,10 @@ pub(super) fn expansion(
 /// other character after it is itself (`` `$ ``, `` `" ``).
 ///
 /// The second value holds each character a `` `u{…} `` made that PowerShell
-/// reads as more than a character once the text is run as code. That is a
-/// space that is not an ASCII one, or a dash or a quote that looks like
-/// another. As an argument the string is the text it holds. But read again
-/// as a script, it is not the words it runs as.
+/// reads as more than a character once the text is run as code. Such a
+/// character is a space that is not an ASCII one, or a dash or a quote that
+/// looks like another. As an argument the string is the text it holds. But read
+/// again as a script, it is not the words it runs as.
 fn unescape_expandable(text: &str) -> (String, Vec<char>) {
     let mut splits = Vec::new();
     let mut value = String::with_capacity(text.len());
@@ -425,9 +425,9 @@ pub(crate) fn bare_path(source: &str, split: &Split) -> Option<String> {
 ///
 /// When [`bare_path`] spells the place out, the word is known:
 /// `--post-file=~\.ssh\id_rsa`. When it does not, the value is a path under a
-/// dynamic folder. That is a variable that names no place, or one the line
-/// sets. The rules that follow a secret read such a path by the name it ends
-/// in, as they read `$d/.env` in a POSIX shell.
+/// dynamic folder. The folder is a variable that names no place, or one the
+/// line sets. The rules that follow a secret read such a path by the name it
+/// ends in, as they read `$d/.env` in a POSIX shell.
 ///
 /// An option is a `-` or `--` and a plain name (see [`unit::attached`]).
 /// Anything else in the word stays as it was read.

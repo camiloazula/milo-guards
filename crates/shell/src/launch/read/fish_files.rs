@@ -14,7 +14,7 @@
 //! then decide what it is: a startup file, a path in the workspace, or
 //! somewhere else. The folder is `~/.config/fish`, because the guard reads no
 //! environment. A line that moves it with `XDG_CONFIG_HOME` is judged as if it
-//! had not. That is as risky as where it writes, or riskier.
+//! had not. The real write is as risky as that, or riskier.
 //!
 //! These files are fish's. Code known to be another shell's is not read for
 //! them: `zsh -c`, `bash -c`, csh and tcsh ([`LineShell::Other`]). Where the shell

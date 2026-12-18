@@ -287,7 +287,7 @@ pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
 
 /// Returns the files `Set-Content`, `Add-Content`, `Out-File` and `Tee-Object` write.
 ///
-/// That is the one `-Path`, `-LiteralPath` or `-FilePath` names. With none
+/// The file is the one `-Path`, `-LiteralPath` or `-FilePath` names. With none
 /// given, it is the first operand (`Set-Content i.ps1 x`). The parser hands a
 /// list of paths (`a.ps1,b.ps1`) over as separate words. These cannot be told
 /// from a file and its value (`a.txt x.ps1`), so any other operand is a file

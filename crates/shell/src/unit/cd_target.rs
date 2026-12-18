@@ -15,11 +15,11 @@ use crate::Shell;
 
 /// Whether a name may hold code or stand for other names as the working directory.
 ///
-/// That is once the shell has it as the working directory. It holds:
+/// The name may do so once the shell has it as the working folder. It holds:
 /// - `$(…)` or a backtick;
 /// - a backslash (`\044(…)`);
-/// - a wildcard, which matches a name the line made but did not write out
-///   (`*`, `?`, `[`, and an extglob's `+(`, `@(`, `!(`).
+/// - a wildcard, which matches a name the line made but did not write out (`*`,
+///   `?`, `[`, and an extglob's `+(`, `@(`, `!(`).
 pub(super) fn holds_code(name: &str) -> bool {
     name.contains(['$', '`', '\\', '*', '?', '['])
         || ["+(", "@(", "!("].iter().any(|glob| name.contains(glob))
@@ -28,8 +28,8 @@ pub(super) fn holds_code(name: &str) -> bool {
 /// Whether `unit` makes the shell keep the physical path as its working
 /// directory.
 ///
-/// That is `cd -P` and `pushd -P`, `set -P`, `set -o physical`, `shopt -so
-/// physical`, and a bash that starts with the same option. It is read
+/// Such units are `cd -P` and `pushd -P`, `set -P`, `set -o physical`, `shopt
+/// -so physical`, and a bash that starts with the same option. It is read
 /// loosely: an option turned off again still counts.
 pub(super) fn makes_physical(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {

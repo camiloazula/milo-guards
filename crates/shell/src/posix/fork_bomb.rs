@@ -54,7 +54,7 @@ struct Edge<'a> {
 struct BodyPosition {
     /// It starts a process of its own.
     ///
-    /// That is in the background, as a stage of a pipeline, in a subshell or a
+    /// It runs in the background, as a stage of a pipeline, in a subshell or a
     /// substitution, or through `coproc`.
     forks: bool,
     /// It runs only when a condition that reads a dynamic value holds.
@@ -63,7 +63,7 @@ struct BodyPosition {
     conditional: bool,
     /// It may run more than once each time the function runs.
     ///
-    /// That is in a `while` or `until` loop, a `select`, a `for ((…))`, or a
+    /// It stands in a `while` or `until` loop, a `select`, a `for ((…))`, or a
     /// loop over two or more words or a brace list.
     many: bool,
     /// The loops it is in, innermost first.
@@ -742,8 +742,8 @@ fn definitions(root: Node<'_>) -> Vec<(Node<'_>, Node<'_>)> {
 
 /// Returns the ids of the nodes under `root` that hold a dynamic value.
 ///
-/// That is an expansion, a substitution, or a word with a wildcard. Each node
-/// is read once, its children before it.
+/// Such a node is an expansion, a substitution, or a word with a wildcard. Each
+/// node is read once, its children before it.
 fn varying(root: Node<'_>, source: &str) -> HashSet<usize> {
     let mut varies = HashSet::new();
     let mut cursor = root.walk();

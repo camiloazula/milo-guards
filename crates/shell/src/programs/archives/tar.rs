@@ -1,7 +1,7 @@
 //! What `tar` is asked to do.
 //!
-//! That is its mode, the folders it unpacks into, the files it packs and the
-//! commands it runs.
+//! This covers its mode, the folders it unpacks into, the files it packs and
+//! the commands it runs.
 
 use super::zip::readable;
 use super::{long_option, Removed};
@@ -40,9 +40,9 @@ pub(crate) struct Tar {
     /// The archives it writes: the files `-f` (`--file`) names, when the mode
     /// writes an archive.
     ///
-    /// That is a mode that makes, adds to or rewrites one (`-c`, `-r`, `-u`,
-    /// `-A`, `--delete`). It is also a dynamic mode, when no mode letter rules
-    /// that out.
+    /// Such a mode makes, adds to or rewrites one (`-c`, `-r`, `-u`, `-A`,
+    /// `--delete`). It is also a dynamic mode, when no mode letter rules that
+    /// out.
     pub(crate) written: Vec<Arg>,
     /// Whether it writes them only with a dynamic mode.
     pub(crate) may_write: bool,
@@ -51,8 +51,8 @@ pub(crate) struct Tar {
 impl Tar {
     /// Returns the folders `tar` unpacks into.
     ///
-    /// That is `-C dir` (`-Cdir`, `--directory dir`, `--directory=dir`),
-    /// wherever it stands, or the working directory.
+    /// They are the folders `-C dir` names (`-Cdir`, `--directory dir`,
+    /// `--directory=dir`), wherever it stands, or the working directory.
     pub(crate) fn unpacks_into(mut self) -> Option<Vec<Arg>> {
         if !self.unpacks {
             return None;
@@ -595,8 +595,8 @@ impl<'a> TarRead<'a> {
 
 /// Whether `value`, given to `tar -I`, is a command that runs a compressor.
 ///
-/// Examples are `zstd`, `xz -9` and `/usr/bin/pigz`. That is GNU tar's reading.
-/// It is not a file of members, as bsdtar would read it.
+/// Examples are `zstd`, `xz -9` and `/usr/bin/pigz`, as GNU tar reads it. It is
+/// not a file of members, as bsdtar would read it.
 fn names_compressor(value: &Arg) -> bool {
     const COMPRESSORS: [&str; 18] = [
         "brotli", "bzip2", "bzip3", "compress", "gzip", "lbzip2", "lrzip", "lz4", "lzip", "lzma",

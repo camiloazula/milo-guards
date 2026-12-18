@@ -48,8 +48,7 @@ pub(super) fn device_in_any_folder(dir: Option<&Arg>, shell: Shell, access: Acce
 
 /// Whether a PowerShell location is on the file system.
 ///
-/// It is when it is a path with no provider, or one the file system provider
-/// names.
+/// A path with no provider is, and so is one the file system provider names.
 pub(super) fn on_file_system(dir: &str) -> bool {
     if let Some((qualifier, _)) = dir.split_once("::") {
         let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
@@ -84,8 +83,8 @@ pub(crate) fn null_device(text: &str, shell: Shell) -> bool {
 /// Whether `text` names a device that holds nothing, whatever the line opens
 /// on it.
 ///
-/// That is the null device. It is not a descriptor, which holds what the line
-/// opened on it (`/dev/fd/3`, `/dev/stderr`, `/dev/tty`).
+/// The only such device is the null device. It is not a descriptor, which holds
+/// what the line opened on it (`/dev/fd/3`, `/dev/stderr`, `/dev/tty`).
 pub(crate) fn empty_device(text: &str, shell: Shell) -> bool {
     if !null_device(text, shell) {
         return false;
@@ -154,7 +153,8 @@ pub(crate) fn brace_expansion(text: &str) -> bool {
 /// Whether `inner`, the text between a `{` and its `}`, is a sequence
 /// expression.
 ///
-/// That is two integers or two single characters, and an integer step.
+/// A sequence expression is two integers or two single characters, and an
+/// integer step.
 pub(crate) fn sequence(inner: &str) -> bool {
     let number = |part: &str| {
         let digits = part.strip_prefix(['-', '+']).unwrap_or(part);

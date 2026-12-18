@@ -226,12 +226,12 @@ pub fn long_code() -> (Vec<String>, String) {
 /// Code that is only `chdir`s, with the head, the unit and the tail of each.
 ///
 /// A short name stands for the call, so each is a few bytes. The code at the
-/// reader's length limit (64 KiB) holds some 10,000 of them. Each act is
-/// judged from every place the `chdir`s lead to. The code must not
-/// build every place the `chdir`s lead to before it counts them. Those are the
-/// start, each target, and each run of targets from the first. Built first,
-/// they take memory with the square of the `chdir`s. That is 200 MB at 16 KiB
-/// for Python and Node, and 64 MB for Ruby, whose unit is longer.
+/// reader's length limit (64 KiB) holds some 10,000 of them. Each act is judged
+/// from every place the `chdir`s lead to. The code must not build every place
+/// the `chdir`s lead to before it counts them. Those are the start, each
+/// target, and each run of targets from the first. Built first, they take
+/// memory with the square of the `chdir`s: 200 MB at 16 KiB for Python and
+/// Node, and 64 MB for Ruby, whose unit is longer.
 pub const CHDIR_SHAPES: [(&str, &str, &str, &str); 4] = [
     (
         "python3 -c, one name for chdir",

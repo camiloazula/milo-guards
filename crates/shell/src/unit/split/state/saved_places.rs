@@ -24,7 +24,7 @@ pub(crate) struct Pwd {
     pub(in crate::unit::split) physical: bool,
     /// Whether a POSIX `cd` of the line went to a name after a `..`.
     ///
-    /// That is a target with a name after a `..`.
+    /// An example is `cd a/../b`.
     ///
     /// Examples are `link/../etc` and `../x`. Bash and zsh follow such a
     /// target physically when the folded folder does not exist. So the `..`

@@ -9,8 +9,8 @@
 //! also when what is put in front holds the very word a finding covers.
 //!
 //! Every case of every case file is also held to `locate`'s agreement with
-//! `judge`, and to ranges that read as their targets. That is in `tests/common`
-//! (`misplaced`).
+//! `judge`, and to ranges that read as their targets. The check is in
+//! `tests/common` (`misplaced`).
 
 use crate::common;
 
@@ -25,8 +25,8 @@ fn every_case_holds() {
 /// Returns what may go in front of a line of `shell` without changing its
 /// findings.
 ///
-/// That is white space, and a command that does nothing with a word of
-/// characters of two, three and four bytes.
+/// What may go there is white space, and a command that does nothing with a
+/// word of characters of two, three and four bytes.
 fn fronts(shell: Shell) -> [&'static str; 2] {
     match shell {
         Shell::Posix => ["  \t ", ": 'é€𝄞' ; "],

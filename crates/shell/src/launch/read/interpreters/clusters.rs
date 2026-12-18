@@ -9,11 +9,11 @@ use super::{fish_option, fish_valued, ShellFamily};
 pub(super) enum Rest {
     /// It takes the next word wherever the letter stands (`-oe NAME`).
     ///
-    /// That is what bash does. The letters after it are flags.
+    /// bash does this. The letters after it are flags.
     NextWord,
     /// It takes the rest of the word when there is any (`-ofoo`).
     ///
-    /// That is what `getopt` does. Otherwise it takes the next word.
+    /// `getopt` does this. Otherwise it takes the next word.
     IsValue,
     /// It is either, in the shells that go by the name: the line is unknown.
     Either,
@@ -124,7 +124,7 @@ pub(crate) struct Cluster {
     pub taken: usize,
     /// Whether any letter was one the guard cannot be sure of.
     ///
-    /// That is a letter the table does not have, or an ambiguous one. It is
+    /// Such a letter is one the table does not have, or an ambiguous one. It is
     /// also a valued one that has letters after it, in a shell where it may
     /// take either.
     pub unknown: bool,

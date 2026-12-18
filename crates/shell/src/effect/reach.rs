@@ -194,8 +194,9 @@ impl Context<'_> {
 
     /// Whether what `from` reaches past its own place may be a secret.
     ///
-    /// That is a link it follows, what a pattern can pick, or what a deep read
-    /// goes below. The flag `pattern` says whether `from` holds a wildcard.
+    /// What it reaches is a link it follows, what a pattern can pick, or what a
+    /// deep read goes below. The flag `pattern` says whether `from` holds a
+    /// wildcard.
     fn reaches_secret_within(&self, shell: Shell, from: &Arg, pattern: bool, how: Manner) -> bool {
         // What a pattern can pick, and what a deep read goes below, may be a
         // secret that the place of the folder does not say.

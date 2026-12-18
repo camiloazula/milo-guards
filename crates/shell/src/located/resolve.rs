@@ -94,7 +94,8 @@ pub enum Covers {
     Part,
     /// The whole line, when the finding is about no one part of it.
     ///
-    /// That is when the line cannot be read, is too long, or is empty.
+    /// This is the range when the line cannot be read, is too long, or is
+    /// empty.
     Line,
 }
 

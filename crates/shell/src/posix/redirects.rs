@@ -539,9 +539,10 @@ impl PosixWalker<'_> {
 
     /// Whether `node` is a redirect that opens a descriptor on no file the line names.
     ///
-    /// That is a here-string or a here-document. It is also a copy or a close
-    /// of another descriptor (`3<&4`, `3<&-`). The shell applies these to the
-    /// descriptor as it does a file, in the order the redirects are written.
+    /// Such a redirect is a here-string or a here-document. It is also a copy
+    /// or a close of another descriptor (`3<&4`, `3<&-`). The shell applies
+    /// these to the descriptor as it does a file, in the order the redirects
+    /// are written.
     pub(super) fn opens_no_file(&self, node: Node<'_>) -> bool {
         match node.kind() {
             node_kinds::HERESTRING_REDIRECT | node_kinds::HEREDOC_REDIRECT => true,

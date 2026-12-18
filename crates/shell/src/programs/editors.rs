@@ -1,8 +1,8 @@
 //! How `ex`, `vim` and the other editors of [`EDITORS`] read their command
 //! line.
 //!
-//! That is the files they edit, the ex commands they are given, and the options
-//! that write a file or run what the guard does not read.
+//! This covers the files they edit, the ex commands they are given, and the
+//! options that write a file or run what the guard does not read.
 //!
 //! What those commands write is judged in `detect/editors.rs`.
 
@@ -70,8 +70,8 @@ pub(crate) struct Line<'a> {
     pub(crate) read_only: bool,
     /// Whether its input is something other than commands.
     ///
-    /// That is the text to edit (`-` out of ex mode), or a script `-s` types
-    /// the keys of.
+    /// The input may be the text to edit (`-` out of ex mode), or a script `-s`
+    /// types the keys of.
     pub(crate) input_not_commands: bool,
 }
 

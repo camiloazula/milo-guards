@@ -90,7 +90,7 @@ impl PosixWalker<'_> {
     /// Notes what a declaration does to the variables it names, before it is
     /// read.
     ///
-    /// That is the attributes that change the values it gives.
+    /// It notes the attributes that change the values it gives.
     pub(super) fn declares_before(&mut self, effects: &Declared) {
         if effects.attributes.is_some() {
             for name in &effects.names {

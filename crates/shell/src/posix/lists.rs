@@ -73,12 +73,12 @@ pub(super) fn plain(node: Node<'_>) -> bool {
 
 /// Whether `node`, the left side of a list, is part of the same list.
 ///
-/// That is so when it is:
+/// It is part of it when it is:
 /// - a list of its own (`a && b && c` is `(a && b) && c`);
-/// - a list a redirect on its last command wraps (`a && b > log && c` is
-///   `(a && b > log) && c`, the redirect on `b`);
-/// - a pipeline whose first stage is such a list (`a && b 2>&1 | c && d`,
-///   see [`PosixWalker::unstaged`]).
+/// - a list a redirect on its last command wraps (`a && b > log && c` is `(a &&
+///   b > log) && c`, the redirect on `b`);
+/// - a pipeline whose first stage is such a list (`a && b 2>&1 | c && d`, see
+///   [`PosixWalker::unstaged`]).
 ///
 /// Its commands are then part of the same list, whose body is walked first.
 fn heads_list(node: Node<'_>) -> bool {

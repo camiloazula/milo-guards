@@ -80,7 +80,8 @@ fn close_block(out: &mut String, start: usize, groups: &mut usize) -> Result<(),
 
 /// Fails when the command word `word`, ended at `by`, is an unsure keyword.
 ///
-/// That is a `begin` or an `end` the grammar may not read as fish does.
+/// An unsure keyword is a `begin` or an `end` the grammar may not read as fish
+/// does.
 fn unsure_keyword(
     word: &FishWord,
     out: &str,

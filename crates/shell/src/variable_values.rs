@@ -1,9 +1,9 @@
 //! What a POSIX line sets its variables to, where bash runs what a value holds.
 //!
 //! Bash reads a value again in these places:
-//! - arithmetic reads a value as an expression and expands a subscript in
-//!   it (`a[$(cmd)]`). That is `$((x))`, `((x))`, `let`, the arithmetic
-//!   tests of `[[ … ]]`, an array subscript, and a variable with the integer
+//! - arithmetic reads a value as an expression and expands a subscript in it
+//!   (`a[$(cmd)]`). It does in `$((x))`, `((x))`, `let`, the arithmetic tests
+//!   of `[[ … ]]`, an array subscript, and a variable with the integer
 //!   attribute.
 //! - `${!x}` names a variable by the value, subscript and all;
 //! - `${x@P}` expands the value as a prompt, command substitution included.
@@ -354,7 +354,7 @@ impl Values {
 
     /// Returns the value `name+=value` gives `name`.
     ///
-    /// That is the texts the line set it to so far, then `value`.
+    /// The value is the texts the line set it to so far, then `value`.
     ///
     /// Pieces may join into a `$(` none of them holds (`x='$'; x+='(cmd)'`). So
     /// a `$` or a backtick in any piece makes it dynamic, as does a dynamic

@@ -221,7 +221,7 @@ pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option
 
 /// Returns the word `value` at `node`, as a name in the working directory.
 ///
-/// That is its reading when its `~` is quoted.
+/// The word reads this way when its `~` is quoted.
 ///
 /// This holds when its `~` is quoted or escaped and a user's name follows it
 /// (`\~user`, `~"user"`, `~'user'`). The shell leaves it. So the program is
@@ -342,9 +342,9 @@ impl PosixWalker<'_> {
     /// A word that zsh reads another way with `extendedglob` on
     /// ([`BraceReading::ZshElements`]) is read as each element of its lists
     /// alone. A word the guard cannot read at all is dynamic, and a finding of
-    /// its own. That is a list too long to read, or a form the guard does not
-    /// model. The answer is `None` for a word with no list, which is read as it
-    /// is written.
+    /// its own: a list too long to read, or a form the guard does not model.
+    /// The answer is `None` for a word with no list, which is read as it is
+    /// written.
     pub(super) fn spelled_words(
         &mut self,
         range: Range<usize>,
@@ -723,11 +723,11 @@ impl PosixWalker<'_> {
     /// Returns a double-quoted string: its text with the variables the guard can name
     /// put in.
     ///
-    /// Anything else expanded inside makes it a template. That is the text
-    /// with each such expansion replaced by an opaque variable. It is not a
-    /// value, but it can be read as a script. The expansion's own source is
-    /// not kept. A `$(…)` in it is read where it stands. Reading it again in
-    /// the script would double the work at each level of nesting.
+    /// Anything else expanded inside makes it a template: the text with each
+    /// such expansion replaced by an opaque variable. It is not a value, but it
+    /// can be read as a script. The expansion's own source is not kept. A
+    /// `$(…)` in it is read where it stands. Reading it again in the script
+    /// would double the work at each level of nesting.
     pub(super) fn string(&self, node: Node<'_>) -> Arg {
         let source = unit::text(&node, self.source);
         let start = node.start_byte() + 1;
@@ -787,7 +787,7 @@ impl PosixWalker<'_> {
     /// Returns `$HOME`, `${HOME}`, `$PWD` or `$TMPDIR` as a path the resolver
     /// reads.
     ///
-    /// That is so unless the line sets them, or, for `$PWD`, moves to a name
+    /// It does so unless the line sets them, or, for `$PWD`, moves to a name
     /// that may hold code. Any other variable is dynamic.
     pub(super) fn variable(&self, source: &str) -> Arg {
         let name = source

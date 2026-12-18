@@ -47,8 +47,8 @@ pub(super) struct Shape {
     pub listing: bool,
     /// Cannot be a dynamic script block.
     ///
-    /// That is text, a number, a word, a block written out, or a table of
-    /// them. It is also a variable the line sets to one (see
+    /// Such a value is text, a number, a word, a block written out, or a table
+    /// of them. It is also a variable the line sets to one (see
     /// [`super::variables::Variables::inert`]).
     pub plain: bool,
 }
@@ -261,7 +261,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
 
     /// Whether the arguments by position may hold a dynamic block.
     ///
-    /// That is as the cmdlet takes them.
+    /// The cmdlet decides which arguments those are.
     fn positional_unread(
         &self,
         cmdlet: &Cmdlet,

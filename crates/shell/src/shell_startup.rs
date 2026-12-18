@@ -55,9 +55,9 @@ pub(crate) const SPECIAL: [&str; 15] = [
 
 /// The variable that names a file an interactive POSIX `sh` runs first.
 ///
-/// The `sh` runs it before it reads its commands. That is dash, ksh and the
-/// like, and bash only when it is `sh`. Every other program leaves it be.
-/// It is a name many programs give their own setting (`ENV=production`).
+/// The `sh` runs it before it reads its commands. Such an `sh` is dash, ksh and
+/// others like them, and bash only when it is `sh`. Every other program leaves
+/// it be. It is a name many programs give their own setting (`ENV=production`).
 pub(crate) const SH_ENV: &str = "ENV";
 
 /// The shells that run the file [`SH_ENV`] names.
@@ -75,8 +75,8 @@ pub(crate) struct Startup {
     /// Whether the name went through an expansion (`$PWD/e.sh`).
     ///
     /// Then the shell that assigned it resolved it where the assignment ran.
-    /// That is not where the shell that runs the file is. A name written out is
-    /// the child's to resolve.
+    /// That place is not where the shell that runs the file is. A name written
+    /// out is the child's to resolve.
     pub(crate) expanded: bool,
     /// The folder the line had moved to when it was assigned.
     pub(crate) assigned: Dir,
@@ -333,7 +333,7 @@ pub(crate) fn named_file(name: &str) -> bool {
 
 /// Notes `value`, given to the variable `name`, when it names a startup file.
 ///
-/// That is a file that a shell the line starts runs (see [`entry`]).
+/// A startup file is one that a shell the line starts runs (see [`entry`]).
 ///
 /// The value is given by PowerShell (`$env:BASH_ENV = …`, `Set-Item
 /// Env:BASH_ENV …`, .NET) or by cmd (`set BASH_ENV=…`).

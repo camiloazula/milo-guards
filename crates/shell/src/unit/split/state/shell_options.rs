@@ -65,9 +65,9 @@ pub(crate) struct ExtendedGlob {
     pub(in crate::unit) ever: bool,
     /// Whether the line is read a second time for `extendedglob`.
     ///
-    /// It is when the line turns `extendedglob` on and has a function body or
-    /// a loop, which may run after that. What they hold is read with it on
-    /// (see [`split`]).
+    /// It is read again when the line turns `extendedglob` on and has a
+    /// function body or a loop, which may run after that. What they hold is
+    /// read with it on (see [`split`]).
     pub(in crate::unit) bodies: bool,
 }
 
@@ -76,11 +76,10 @@ pub(crate) struct ExtendedGlob {
 pub(crate) struct Autocd {
     /// Whether the line may have turned on zsh's `autocd`.
     ///
-    /// Then a command of one word may run as a `cd` (`/etc`, `..`, `src`).
-    /// That is a word that is no builtin, and no function or alias the line
-    /// defines. It runs as a `cd` to it when it names a folder, and as
-    /// itself when it does not. So it is read as a plain `cd` that may fail
-    /// (see [`Unit::autocd`]).
+    /// Then a command of one word may run as a `cd` (`/etc`, `..`, `src`). The
+    /// word is no builtin, and no function or alias the line defines. It runs
+    /// as a `cd` to it when it names a folder, and as itself when it does not.
+    /// So it is read as a plain `cd` that may fail (see [`Unit::autocd`]).
     ///
     /// zsh reads the option only from commands it reads on its input. Bash
     /// (`shopt -s autocd`) reads it only in an interactive shell, which may
@@ -94,9 +93,9 @@ pub(crate) struct Autocd {
     pub(in crate::unit) ever: bool,
     /// Whether the line is read a second time for `autocd`.
     ///
-    /// It is when the line turns `autocd` on and has a function body, a loop,
-    /// an alias or a trap, which may run after that. What they hold is read
-    /// with it on (see [`split`]).
+    /// It is read again when the line turns `autocd` on and has a function
+    /// body, a loop, an alias or a trap, which may run after that. What they
+    /// hold is read with it on (see [`split`]).
     pub(in crate::unit) bodies: bool,
 }
 
@@ -221,7 +220,7 @@ impl ShellOptions {
 
     /// Says a function the line defines runs with the option on.
     ///
-    /// That is what a `GLOBIGNORE=x f` in front of its call does.
+    /// A `GLOBIGNORE=x f` in front of its call does this.
     pub(in crate::unit) fn hide_functions(&mut self) {
         self.dotglob.ever = true;
     }

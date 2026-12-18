@@ -27,9 +27,9 @@ pub(crate) struct Held {
     pub(crate) groups: Vec<Vec<unit::Binding>>,
     /// Whether a word is read with fewer values than the line gives.
     ///
-    /// That is when a variable has more than are kept, or the words expand
-    /// more variables than are read together. It is also when the values
-    /// make more readings than are read together.
+    /// It is when a variable has more than are kept, or the words expand more
+    /// variables than are read together. It is also when the values make more
+    /// readings than are read together.
     pub(crate) lost: bool,
     /// Whether a word expands, outside quotes, a value split by the line's
     /// `IFS`.

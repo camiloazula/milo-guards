@@ -484,14 +484,14 @@ fn leave_script(
 struct StartOptions {
     /// Says whether names that start with a dot match.
     ///
-    /// That is `bash -O dotglob -c` or `zsh -o globdots -c`.
+    /// An example is `bash -O dotglob -c` or `zsh -o globdots -c`.
     hidden: bool,
     /// Says whether zsh's extended patterns are on, as with
     /// `zsh -o extendedglob -c`.
     extended: bool,
     /// Says whether a command of one word runs as a `cd` to it.
     ///
-    /// That is `zsh -o autocd -c`.
+    /// An example is `zsh -o autocd -c`.
     autocd: bool,
 }
 

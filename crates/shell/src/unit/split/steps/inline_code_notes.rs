@@ -1,7 +1,7 @@
 //! What the walk notes of the inline code a line runs.
 //!
-//! That is code it cannot read, imports, the files it reads and the working
-//! directory it sets.
+//! It notes code it cannot read, imports, the files it reads and the working
+//! folder it sets.
 
 use std::rc::Rc;
 
@@ -91,8 +91,8 @@ impl Split {
     /// The runner runs the project's code.
     ///
     /// The `folder` is from where the line is. The line is `unknown` when that
-    /// folder is not the workspace's. That is judged with the directories, as
-    /// an import is (see [`Output::importing`]).
+    /// folder is not the workspace's. The directories decide that, as an import
+    /// is (see [`Output::importing`]).
     pub(crate) fn project_file(
         &mut self,
         folder: &Arg,

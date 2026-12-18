@@ -127,7 +127,7 @@ impl ShellResolver {
 
     /// Whether `arg`, written from `dir`, names a place on another machine.
     ///
-    /// That is a UNC path (`\\server\share`, `//server/share`,
+    /// Such a place is a UNC path (`\\server\share`, `//server/share`,
     /// `\\?\UNC\server\share`) in PowerShell or cmd. Reading it contacts the
     /// server, which is offered the user's credentials.
     ///

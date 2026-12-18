@@ -270,9 +270,9 @@ fn unquoted_expansion(text: &str) -> bool {
 /// with `/` (a switch) in cmd: `"-$F"`, `-"$F"`, `"--remove-$X"`.
 ///
 /// In a POSIX shell the start also takes in:
-/// - the start of the value a default or an alternate writes out. That is
-///   what the word is when the variable is unset or empty
-///   (`"${X:---force}"`, `"${X:+--force}"`).
+/// - the start of the value a default or an alternate writes out, which is what
+///   the word is when the variable is unset or empty (`"${X:---force}"`,
+///   `"${X:+--force}"`).
 /// - the text of an ANSI-C or locale quote, which the reader keeps as dynamic
 ///   (`$'--force'`, `$"-f"`).
 ///

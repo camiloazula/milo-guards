@@ -86,7 +86,7 @@ impl SessionChanges {
 
     /// Notes that the line changes the item `name` (lower case) of `drive`.
     ///
-    /// That is the place it names, or each a wildcard in it matches. A name
+    /// The item is the place it names, or each a wildcard in it matches. A name
     /// that holds a separator (`Env:\\a\\..\\TEMP`), or none at all (the drive
     /// itself), may be any.
     pub(super) fn name(&mut self, split: &mut Split, drive: Session, name: &str) {
@@ -231,9 +231,9 @@ impl PowerShellWalker<'_> {
     ///
     /// Each word is read as the walk reads it, with its escapes and quotes
     /// taken off (`` Env`:TEMP ``, a here-string). It is read only where a
-    /// cmdlet changes an item. That is the paths and names of an item or
-    /// content cmdlet, and what the stages before it in its pipeline hand it.
-    /// A read (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
+    /// cmdlet changes an item. Those words are the paths and names of an item
+    /// or content cmdlet, and what the stages before it in its pipeline hand
+    /// it. A read (`Test-Path Env:CI`, `Get-ChildItem Env:`) changes nothing.
     ///
     /// What each word changes:
     /// - a name written out changes that variable;
@@ -425,11 +425,11 @@ impl PowerShellWalker<'_> {
     /// The object it is reached from may be the session's `InvokeCommand`,
     /// whatever it is written as.
     ///
-    /// What each link of the chain gives is kept for the line. Every call in
-    /// a chain asks it of the chain before it. Read again at each,
+    /// What each link of the chain gives is kept for the line. Every call in a
+    /// chain asks it of the chain before it. Read again at each,
     /// `$PSDefaultParameterValues.Add(1, $b)` followed by `.Add(1, $b)`
-    /// repeated took time that grows with the square of the chain. That is
-    /// up to the depth a tree may have.
+    /// repeated took time that grows with the square of the chain, up to the
+    /// depth a tree may have.
     pub(super) fn names_hook(&mut self, node: Node<'_>) -> bool {
         let mut passed = Vec::new();
         let mut at = blocks::unwrap(node);

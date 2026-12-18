@@ -113,9 +113,9 @@ pub(crate) struct Code {
     pub(crate) dir: Option<Arg>,
     /// Whether the interpreter then reads code from its input.
     ///
-    /// That is once the code it is given has run (`python3 -i -c`,
-    /// `node -i -e`). The guard does not read that code, so the line is
-    /// unknown, as a bare interpreter is.
+    /// It reads it once the code it is given has run (`python3 -i -c`, `node -i
+    /// -e`). The guard does not read that code, so the line is unknown, as a
+    /// bare interpreter is.
     pub(crate) input: bool,
     /// Whether the code is all the interpreter is given.
     ///
@@ -125,10 +125,10 @@ pub(crate) struct Code {
     pub(crate) plain: bool,
     /// Whether the interpreter may be Python 2.
     ///
-    /// That is `python2`, and `python`, which is Python 2 on some systems.
-    /// Python 2 has only `sys` and `errno` built in. Every other module,
-    /// `time` and `itertools` too, is a file the working folder is searched
-    /// for first.
+    /// Such interpreters are `python2`, and `python`, which is Python 2 on some
+    /// systems. Python 2 has only `sys` and `errno` built in. Every other
+    /// module, `time` and `itertools` too, is a file the working folder is
+    /// searched for first.
     pub(crate) python2: bool,
     /// Whether the interpreter reads settings that run code from its folder.
     ///
@@ -461,8 +461,9 @@ fn perl_code(args: &[Arg]) -> Option<Code> {
 
 /// Whether the `perl` that `args` start runs only the Perl the guard reads.
 ///
-/// That is the code `-e` gives, or its input, as it is. None of its options
-/// loads other code first or finds the code elsewhere (see [`perl_options`]).
+/// It runs only the code `-e` gives, or its input, as it is. None of its
+/// options loads other code first or finds the code elsewhere (see
+/// [`perl_options`]).
 pub(crate) fn perl_reads_input(args: &[Arg]) -> bool {
     perl_options(args).is_some()
 }
@@ -493,11 +494,10 @@ fn ruby_code(args: &[Arg]) -> Option<Code> {
 
 /// Whether `key` (`ruby`, `irb`) runs only the Ruby the guard reads.
 ///
-/// That is the code `-e` gives, or its input, as it is. None of its options
-/// may load other code first or read the code otherwise (see
-/// [`ruby_options`]; for irb, `-r` and `-I`). The option `-C DIR` runs the
-/// code elsewhere. It must come with code on the line, which is read from
-/// there.
+/// It runs only the code `-e` gives, or its input, as it is. None of its
+/// options may load other code first or read the code otherwise (see
+/// [`ruby_options`]; for irb, `-r` and `-I`). The option `-C DIR` runs the code
+/// elsewhere. It must come with code on the line, which is read from there.
 pub(crate) fn ruby_reads_input(key: &str, args: &[Arg]) -> bool {
     if launch::is_irb(key) {
         return !args.iter().any(|arg| {
@@ -540,11 +540,11 @@ const NODE_VALUES: [&str; 7] = [
 /// its own, and the last one runs. So all are collected: reading only the
 /// first would let a second one do anything.
 ///
-/// A `-p` takes the next word as code unless that is an option. So
-/// `node -p -e CODE` is `-p` alone, then the code of `-e`. Node's `-i` and
-/// `--interactive`, anywhere among the options, read code from its input
-/// once the code has run. That is for `node` only: bun's `-i` installs.
-/// Node reads an underscore in the name of an option as a hyphen.
+/// A `-p` takes the next word as code unless that is an option. So `node -p -e
+/// CODE` is `-p` alone, then the code of `-e`. Node's `-i` and `--interactive`,
+/// anywhere among the options, read code from its input once the code has run.
+/// Only `node` does this: bun's `-i` installs. Node reads an underscore in the
+/// name of an option as a hyphen.
 fn script_code(args: &[Arg], node: bool) -> Option<Code> {
     if loads_foreign_code(args) {
         return None;
@@ -633,8 +633,8 @@ fn take_code(
 
 /// Whether a module specifier is code node runs where the reader cannot see it.
 ///
-/// That is a `data:` URL, whose code runs where it is written. It is also a
-/// module from the network, or one outside the workspace.
+/// Such a specifier is a `data:` URL, whose code runs where it is written. It
+/// is also a module from the network, or one outside the workspace.
 fn foreign(specifier: &str) -> bool {
     is_data_url(specifier) || is_foreign_module(specifier)
 }
@@ -643,8 +643,8 @@ fn foreign(specifier: &str) -> bool {
 ///
 /// The options are `--import`, `--loader`, `--experimental-loader`, `--require`
 /// and `-r`. The module is foreign when it comes from a `data:` URL, the
-/// network, or a file outside the workspace. That is code that runs where it is
-/// written, or that the guard does not read. So the line is unknown. A dynamic
+/// network, or a file outside the workspace. Such code runs where it is
+/// written, or the guard does not read it. So the line is unknown. A dynamic
 /// value may be one too.
 pub(crate) fn loads_foreign_code(args: &[Arg]) -> bool {
     let mut iter = args.iter().peekable();

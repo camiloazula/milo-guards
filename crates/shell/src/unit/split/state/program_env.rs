@@ -61,8 +61,8 @@ pub(crate) struct ProgramEnv {
     pub(in crate::unit) own_environments: usize,
     /// Whether an earlier part of the line set or unset a variable on its own.
     ///
-    /// That is an assignment, a read into, or an unset on a line of its own
-    /// (`NODE_OPTIONS=x; node -e …`). If the variable is already exported,
+    /// It did so by an assignment, a read into, or an unset on a line of its
+    /// own (`NODE_OPTIONS=x; node -e …`). If the variable is already exported,
     /// as `PATH` and `HOME` always are, the assignment changes what the
     /// interpreter is given.
     pub(in crate::unit) assigned_earlier: bool,
@@ -335,12 +335,11 @@ impl ProgramEnv {
 
     /// Notes a value of a variable Ruby's tools read for every program.
     ///
-    /// The answer is `false` when the list can still hold it for them to
-    /// judge one by one. A value the list holds already adds nothing. Past
-    /// what it holds, the list is marked, and no more is noted. That is more
-    /// values, more bytes, a value of more parts or words than are judged, or
-    /// more values of a project's file. Then every reader of them answers
-    /// `unknown`.
+    /// The answer is `false` when the list can still hold it for them to judge
+    /// one by one. A value the list holds already adds nothing. Past what it
+    /// holds, the list is marked, and no more is noted. Past means more values,
+    /// more bytes, a value of more parts or words than are judged, or more
+    /// values of a project's file. Then every reader of them answers `unknown`.
     ///
     /// Some names are in another case than they are read in on every
     /// machine. An example is `location`: a shell variable of that name is

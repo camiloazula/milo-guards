@@ -211,7 +211,8 @@ impl Writer {
 
     /// Takes a here-string whose marker (`@'` or `@"`) is at the position.
     ///
-    /// That is so if its line holds nothing else. Otherwise take the `@` alone.
+    /// It takes it only if its line holds nothing else. Otherwise it takes the
+    /// `@` alone.
     fn here_string(&mut self) {
         let at = self.at;
         let Some(body) = header(&self.chars, at + 2) else {

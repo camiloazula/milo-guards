@@ -71,8 +71,8 @@ enum Time {
     ///
     /// A fixed bound of 250 ms measures the machine. One row goes past it on
     /// GitHub's runner: `${` nested in PowerShell, 263 ms at 2 KB. The slowest
-    /// take 30 to 60 ms here. That is within half of the bound on a runner two
-    /// to four times slower.
+    /// take 30 to 60 ms here, within half of the bound on a runner two to four
+    /// times slower.
     Stops,
 }
 

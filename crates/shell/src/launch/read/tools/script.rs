@@ -117,7 +117,7 @@ pub(super) const SCRIPT_OPTIONS: Getopt = Getopt {
 
 /// Lists the options of [`SCRIPT_OPTIONS`] with FreeBSD's `-F pipe`.
 ///
-/// That is the named pipe it also writes the session to.
+/// `-F pipe` names a pipe it also writes the session to.
 pub(super) const SCRIPT_PIPE: Getopt = Getopt {
     short: &[
         ('c', "command"),

@@ -330,7 +330,7 @@ pub(crate) fn bundle_opens(key: &str, args: &[Arg]) -> bool {
 /// Returns the `.gem` files `gem install` is given, by their paths.
 ///
 /// The package is unpacked and its extensions built (`extconf.rb`) from where
-/// it is. That is code the guard does not read.
+/// it is. The guard does not read that code.
 pub(crate) fn gem_local_files(args: &[Arg]) -> Vec<Arg> {
     let (rest, word) = bundle_word(args, GEM_EXEC_VALUES);
     let Some(at) = word.and_then(|word| rest.iter().position(|arg| std::ptr::eq(arg, word))) else {

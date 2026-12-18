@@ -153,9 +153,9 @@ impl Split {
     /// The body is `units`, and the files are opened before any of it runs.
     /// They open from:
     /// - `start` (see [`Self::opens_here`]) when the body moves the line;
-    /// - `stays` when it does not. That is where the line is when the
-    ///   redirect is read. For the last command of a list, it is
-    ///   `Locations::opens_now` before it.
+    /// - `stays` when it does not: where the line is when the redirect is read.
+    ///   For the last command of a list, it is `Locations::opens_now` before
+    ///   it.
     /// - the folder a function the body calls was defined in, when that
     ///   function moves the line.
     ///
@@ -277,11 +277,11 @@ impl Split {
 
     /// Reads what comes next from where the line was before `units` moved it.
     ///
-    /// That is before the first of `units` that moves the line, until
-    /// [`Self::leave_start`]. The shell expands a command's words,
-    /// redirects, here-documents and here-strings before the command runs.
-    /// So what a substitution in them runs starts where the `cd` does, not
-    /// where it goes (`cd sub <<< "$(cat ../x)"`).
+    /// It reads from there before the first of `units` that moves the line,
+    /// until [`Self::leave_start`]. The shell expands a command's words,
+    /// redirects, here-documents and here-strings before the command runs. So
+    /// what a substitution in them runs starts where the `cd` does, not where
+    /// it goes (`cd sub <<< "$(cat ../x)"`).
     ///
     /// The `cd` may start from a folder that is not certain. A loop or a
     /// function body runs again from where its last pass went (see
@@ -435,7 +435,7 @@ impl Split {
 
     /// Returns where a redirect read before [`Self::move_on`] opens its file from.
     ///
-    /// That is where the line is, and where `mover` will move it on to from
+    /// It returns where the line is, and where `mover` will move it on to from
     /// there.
     pub(crate) fn opens_moved_on(&self, mover: usize) -> OpensFrom {
         let Some((target, shell)) = self.output.moved_on_to(mover) else {

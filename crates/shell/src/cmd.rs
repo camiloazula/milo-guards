@@ -722,8 +722,8 @@ impl CmdWalker<'_> {
 
     /// Whether the label or `::` comment `node` may be a line cmd runs.
     ///
-    /// That is so when it is in a `( … )` block and holds more than a label
-    /// (see [`Self::label`]).
+    /// It may be when it is in a `( … )` block and holds more than a label (see
+    /// [`Self::label`]).
     fn may_run(&self, node: Node<'_>) -> bool {
         let first = self.blocks == 1 && self.block_head == Some(node.id());
         self.blocks > 0 && !first && holds_more(unit::text(&node, self.source))
@@ -741,14 +741,14 @@ impl CmdWalker<'_> {
     /// cmd takes `rem` before other delimiters too; the guard judges those as
     /// text cmd runs.
     ///
-    /// The grammar reads more as a comment running to the end of the line.
-    /// All of it is text cmd runs:
+    /// The grammar reads more as a comment running to the end of the line. All
+    /// of it is text cmd runs:
     /// - `<#` and `%#…#%`, a redirect and a variable to cmd;
     /// - a `:` that `::` does not start;
-    /// - a `::` after a label in a `( … )` block, since cmd runs the line
-    ///   after a label there as a command;
-    /// - any line with `'VBS` after a space or a tab. That is a marker for
-    ///   files that are also Visual Basic scripts; to cmd, one more argument.
+    /// - a `::` after a label in a `( … )` block, since cmd runs the line after
+    ///   a label there as a command;
+    /// - any line with `'VBS` after a space or a tab. This marks files that are
+    ///   also Visual Basic scripts. To cmd it is one more argument.
     ///
     /// A line with `'VBS` is read again with a caret before each `'VBS`
     /// outside quotes, which cmd takes off. So the grammar reads the command

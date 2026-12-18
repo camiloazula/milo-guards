@@ -15,8 +15,8 @@ pub(super) enum Through {
     Posix,
     /// With the system's shell.
     ///
-    /// That is `sh` on a POSIX line, and `cmd` on a Windows one (PowerShell's
-    /// or cmd's).
+    /// The system's shell is `sh` on a POSIX line, and `cmd` on a Windows one
+    /// (PowerShell's or cmd's).
     System,
 }
 
@@ -286,7 +286,7 @@ pub(crate) fn loaded_library(unit: &Unit) -> Option<String> {
 
 /// Whether setting `name` to `value` makes the line's programs load a library.
 ///
-/// They load it first. That is when `name` is one of [`LIBRARIES`], and the
+/// They load it first. It does when `name` is one of [`LIBRARIES`], and the
 /// value is not empty, or `Arg::Null`.
 pub(crate) fn loads_library(name: &str, value: &Arg) -> bool {
     LIBRARIES.contains(&name)

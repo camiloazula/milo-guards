@@ -72,8 +72,8 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
         return;
     };
     // The first reading is the one that decides. A line read again with its
-    // variable paths quoted stays unreadable. That is not so when that
-    // reading is whole and every word it quoted is a command's argument.
+    // variable paths quoted stays unreadable, unless that reading is whole and
+    // every word it quoted is a command's argument.
     let first_kept = split.note_grammar(depth, &first);
     // Where the quotes put around a variable that is a path are.
     let mut quoted = Vec::new();

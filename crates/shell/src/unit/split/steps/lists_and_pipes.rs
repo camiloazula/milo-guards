@@ -27,7 +27,7 @@ impl Split {
     /// Ends `list`.
     ///
     /// The line may now be in any folder the list may have stopped in (see
-    /// [`Chain::stops`]). That is not so when the list is the left side of
+    /// [`Chain::stops`]). This does not hold when the list is the left side of
     /// another, which says so when it ends.
     pub(crate) fn list_end(&mut self, list: List) {
         if let Some(outer) = list.outer {

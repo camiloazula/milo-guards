@@ -41,7 +41,7 @@ pub(super) fn variable_assignments(command: Node<'_>) -> Vec<Node<'_>> {
 
 /// Whether `program` with `args` sets `GLOBIGNORE` through a command.
 ///
-/// That is a command, not an assignment the walk reads.
+/// It sets it through a command, not an assignment the walk reads.
 ///
 /// Examples: `read GLOBIGNORE`, `printf -v GLOBIGNORE`, `printf -vGLOBIGNORE`,
 /// `let GLOBIGNORE=1`.

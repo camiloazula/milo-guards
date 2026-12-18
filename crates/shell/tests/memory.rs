@@ -23,9 +23,8 @@
 //!
 //! A long folder kept after a `cd` must be held once, shared by the commands
 //! after it. With a `cd` to 32 KB and 8,100 commands, a copy in each command
-//! takes 286 MB. That is 100 times the line without the folder. Shared, the
-//! line takes about 17 MB. `src/unit/tests.rs` counts the copies in every
-//! build.
+//! takes 286 MB, 100 times the line without the folder. Shared, the line takes
+//! about 17 MB. `src/unit/tests.rs` counts the copies in every build.
 //!
 //! `explain` must also write the folder once, and so must the tree it prints. A
 //! copy for each command takes 420 MB, and 687 MB with the tree's 269 MB of

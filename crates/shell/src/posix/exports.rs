@@ -26,7 +26,7 @@ use crate::{Rule, Shell};
 impl PosixWalker<'_> {
     /// Whether `assignment` gives a variable a value that turns the option on.
     ///
-    /// That is `GLOBIGNORE` not empty, or `BASHOPTS` with `dotglob`.
+    /// Such values are `GLOBIGNORE` not empty, and `BASHOPTS` with `dotglob`.
     pub(super) fn sets_hiding(&self, assignment: Node<'_>) -> bool {
         assignment.child_by_field_name("name").is_some_and(|name| {
             dotglob::hides(
@@ -271,12 +271,12 @@ impl PosixWalker<'_> {
     /// exported as `export NAME=VALUE` exports it, with the same rules and
     /// notes.
     ///
-    /// A fish `set` that gives a variable a value is one whether or not it
-    /// says `--export` (`-x`). It keeps the export status of a variable the
-    /// shell inherited, which the guard cannot see. That is what
-    /// `NAME=value; cmd` does in bash. Only `-u` (`--unexport`) and the forms
-    /// that erase, query, name, show or list set nothing. An append or a
-    /// prepend (`-a`, `-p`) is the append of `NAME+=VALUE`.
+    /// A fish `set` that gives a variable a value is one whether or not it says
+    /// `--export` (`-x`). It keeps the export status of a variable the shell
+    /// inherited, which the guard cannot see, as `NAME=value; cmd` does in
+    /// bash. Only `-u` (`--unexport`) and the forms that erase, query, name,
+    /// show or list set nothing. An append or a prepend (`-a`, `-p`) is the
+    /// append of `NAME+=VALUE`.
     ///
     /// A dynamic name may be any variable. A value of more than one word is
     /// dynamic. In csh and tcsh a `set` of one of the four variables they tie

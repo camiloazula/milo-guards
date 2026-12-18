@@ -1,6 +1,6 @@
 //! What `zip` and `unzip` are asked to do.
 //!
-//! That is the archive, the members and the files `-m` removes.
+//! This covers the archive, the members and the files `-m` removes.
 
 use super::{git_reached, long_option, may_be_switch, NameCase, Recursion, Removed};
 use crate::arg::{could_be, may_be_option, may_split, Arg};

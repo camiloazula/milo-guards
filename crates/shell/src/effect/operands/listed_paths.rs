@@ -344,8 +344,8 @@ pub(super) fn listing_parameter(arg: &Arg) -> bool {
 /// Whether `arg` can be the value of `-Depth` or `-Attributes` and nothing
 /// else.
 ///
-/// That is a number, or attribute names (`Hidden`, `!System`, `Hidden+System`)
-/// with no separator, drive or dot in them.
+/// Such a value is a number, or attribute names (`Hidden`, `!System`,
+/// `Hidden+System`) with no separator, drive or dot in them.
 pub(super) fn listing_value(arg: &Arg) -> bool {
     arg.known().is_some_and(|text| {
         !text.is_empty()

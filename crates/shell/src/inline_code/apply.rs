@@ -73,9 +73,9 @@ pub(crate) fn apply_all(
     match read {
         WholeReading::No => split.unread_code(pieces.first().map_or("", Arg::text)),
         // JRuby reads the settings of the folder it runs in the same way.
-        // Python code looks in the folder it runs in first, for an import,
-        // a traceback or a codec. So it is only read whole there when that
-        // folder is the workspace's. That is judged with the directories.
+        // Python code looks in the folder it runs in first, for an import, a
+        // traceback or a codec. So it is only read whole there when that folder
+        // is the workspace's. The directories decide that.
         WholeReading::LoadsFromFolder => split.imports(pieces.first().map_or("", Arg::text)),
         WholeReading::Yes => split.reads_later(pieces.first().map_or("", Arg::text)),
     }
@@ -84,7 +84,7 @@ pub(crate) fn apply_all(
 
 /// Notes what the interpreter is told before its code.
 ///
-/// That is the directory it runs in, which the split moves to, and code it
+/// It is told the folder it runs in, which the split moves to, and code it
 /// reads from its input.
 fn start_code(split: &mut Split, code: &Code, depth: usize) {
     match &code.dir {

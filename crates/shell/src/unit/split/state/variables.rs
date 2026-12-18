@@ -1,6 +1,6 @@
 //! What the line does to shell variables.
 //!
-//! That is which it sets, reads into, makes read-only or gives attributes.
+//! It holds which it sets, reads into, makes read-only or gives attributes.
 
 use std::collections::{HashMap, HashSet};
 
@@ -10,7 +10,7 @@ use crate::unit::Split;
 
 /// What the line does to shell variables.
 ///
-/// That is which it sets, reads into, makes read-only or gives attributes.
+/// It holds which it sets, reads into, makes read-only or gives attributes.
 #[derive(Debug, Default)]
 pub(crate) struct Variables {
     /// Variables the line sets, unsets or reads into, in lower case.

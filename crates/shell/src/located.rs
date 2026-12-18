@@ -19,11 +19,11 @@
 //! its arguments ([`Words`]).
 //!
 //! A rule that makes a finding about an argument it was handed tells
-//! [`crate::detect`] which argument by where it is in memory ([`Ident`]).
-//! The finding's range is that argument's word. A finding with no such word
-//! is placed at the part of the line it was found in ([`Here`]). That is its
-//! command, or the word that holds the script or code it was found in. No
-//! word is ever found by what it reads as.
+//! [`crate::detect`] which argument by where it is in memory ([`Ident`]). The
+//! finding's range is that argument's word. A finding with no such word is
+//! placed at the part of the line it was found in ([`Here`]). That part is its
+//! command, or the word that holds the script or code it was found in. No word
+//! is ever found by what it reads as.
 //!
 //! None of it is kept when no range is asked for. Then the split's
 //! `placing`, a [`KeptRanges`], holds `None`. The functions `judge`, `effect`

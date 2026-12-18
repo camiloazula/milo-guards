@@ -67,7 +67,7 @@ fn the_commands_variables_name_share_a_budget_of_readings() {
 ///
 /// The value is attached with `=`.
 ///
-/// That is without the quote that opened the word.
+/// It is shown without the quote that opened the word.
 #[test]
 fn a_command_only_known_when_it_runs_keeps_its_value_as_the_target() {
     let target = |line: &str| {

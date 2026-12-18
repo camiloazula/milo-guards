@@ -20,10 +20,10 @@ pub(super) enum UnitReading {
 
 /// What a command takes of the split while it is added.
 ///
-/// That is the environment its assignments give it, the values its wrappers
-/// note, the `(D)` qualifier of its words, and the glob option it hands on.
-/// The method [`Self::close`] puts all of it back, at one place, so that none
-/// is missed.
+/// It takes the environment its assignments give it, the values its wrappers
+/// note, the `(D)` qualifier of its words, and the glob option it hands on. The
+/// method [`Self::close`] puts all of it back, at one place, so that none is
+/// missed.
 pub(super) struct CommandScope {
     /// Whether an earlier command handed its shell the option that shows hidden
     /// files.

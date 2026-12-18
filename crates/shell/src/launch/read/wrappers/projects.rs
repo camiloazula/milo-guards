@@ -150,8 +150,8 @@ pub(super) fn joined(moved: Option<&Arg>, path: Arg, shell: Shell) -> Arg {
 /// Returns the folders of the projects a runner sets up (see [`project_folder`]'s reading).
 ///
 /// Each says whether it is only so when the machine reads the names of
-/// variables in any case, as a Windows one does (see [`CasedValue`]). That is a
-/// variable named in another case than the one Ruby's tools read on a POSIX
+/// variables in any case, as a Windows one does (see [`CasedValue`]). Such a
+/// variable is named in another case than the one Ruby's tools read on a POSIX
 /// machine.
 pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<CasedValue> {
     // `gem install -g FILE` and `gem build FILE.gemspec` evaluate the file.

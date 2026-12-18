@@ -374,11 +374,11 @@ fn attribute(installable: &str) -> Option<&str> {
 /// A dynamic word, with a word after it, may be `--run` or an option, so the
 /// line is not read.
 ///
-/// Given a script whose first lines are `#!` and `#! nix-shell` as its
-/// first word, nix-shell runs that script (shebang mode). The words after it
-/// are the script's. A first word that may be a file other than a Nix
-/// expression ([`may_be_script`]) runs code the guard does not read. That is
-/// beside the reading of its words as nix-shell's own.
+/// Given a script whose first lines are `#!` and `#! nix-shell` as its first
+/// word, nix-shell runs that script (shebang mode). The words after it are the
+/// script's. A first word that may be a file other than a Nix expression
+/// ([`may_be_script`]) runs code the guard does not read. Its words are also
+/// read as nix-shell's own.
 pub(super) fn nix_shell(args: &[Arg]) -> Launch {
     let options = nix_shell_options(args);
     match args.first() {

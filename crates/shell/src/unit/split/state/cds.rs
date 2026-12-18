@@ -22,10 +22,10 @@ pub(crate) struct Cds {
     pub(in crate::unit) all: usize,
     /// For each of those `cd`s, in order, where it is among the units.
     ///
-    /// That is one of:
+    /// The place is one of:
     /// - the `cd`'s own unit, or the first unit read after it;
-    /// - in a loop, where the outermost loop or body around it begins. What
-    ///   the loop runs before the `cd` runs again after it (see
+    /// - in a loop, where the outermost loop or body around it begins. What the
+    ///   loop runs before the `cd` runs again after it (see
     ///   [`Self::uncalled_since`]).
     pub(in crate::unit) unit_places: Vec<usize>,
     /// How many of them go to a folder the line does not write out whole.

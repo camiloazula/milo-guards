@@ -115,7 +115,7 @@ struct ArgumentVariable {
     settings_before: Option<Rc<ArgumentVariable>>,
     /// The nearest value before this one of a command variable.
     ///
-    /// That is a variable that names a command a program runs (see
+    /// A command variable names a command a program runs (see
     /// [`crate::launch::is_command_variable`]). Asking for those follows these
     /// links only.
     command_before: Option<Rc<ArgumentVariable>>,

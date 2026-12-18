@@ -55,8 +55,8 @@ pub(crate) const DOWNLOADERS: [&str; 10] = [
 /// holds one is dynamic. A form with `=` is split into the option and its
 /// value.
 ///
-/// For wget, each long option written as the start of its name is the option
-/// it names, as getopt reads it. That is any start of its name that no other
+/// For wget, each long option written as the start of its name is the option it
+/// names, as getopt reads it. It may be any start of its name that no other
 /// long option of wget is, and its own name before any longer one it starts.
 /// Options end at `--`.
 ///

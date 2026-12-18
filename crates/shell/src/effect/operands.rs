@@ -268,8 +268,8 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
         }
     }
     // A cmdlet that takes a path from the pipeline, by value or by property
-    // name, reads whatever an earlier stage hands it. That is a path only
-    // when that stage lists known places.
+    // name, reads whatever an earlier stage hands it. What it reads is a path
+    // only when that stage lists known places.
     if unit.shell == Shell::PowerShell && binds_pipeline(key) {
         let takes = if matches!(key, "select-string" | "sls") {
             Handed::NamesOrText
@@ -431,8 +431,8 @@ enum Handed {
 /// Whether what the stage before `unit` hands it is names from a listing.
 ///
 /// The names may pass through any stage that only passes them on. With
-/// [`Handed::NamesOrText`], strings and search results count as well. That is
-/// for a cmdlet that searches them rather than opens them.
+/// [`Handed::NamesOrText`], strings and search results count as well, for a
+/// cmdlet that searches them rather than opens them.
 ///
 /// It also notes the stage that lists, in `context.followed`, for the paths.
 fn fed_by_listing(unit: &Unit, context: &Context<'_>, handed: Handed) -> bool {
@@ -779,8 +779,8 @@ enum NextWordValue {
 
 /// Whether the value of `arg` is only data.
 ///
-/// It is when it is known, or when every expansion is inside double quotes,
-/// where it stays one word.
+/// The value must be known, or have every expansion inside double quotes, where
+/// it stays one word.
 pub(super) fn inert(arg: &Arg) -> bool {
     match arg {
         Arg::Known(_) => true,

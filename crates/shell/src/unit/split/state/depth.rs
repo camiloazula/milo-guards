@@ -17,8 +17,7 @@ pub(crate) struct Depth {
     ///
     /// Running apart is running in a process of its own.
     ///
-    /// That is the right side of `&&` and `||`, a branch, a loop, a function
-    /// body, or a background command.
+    /// |`,|Such a part is the right side of `&&` and `||`,||`, a branch, a loop, a function body, or a background command.
     pub(in crate::unit) branches: usize,
     /// How many of [`Depth::branches`] are an `if true; then …; fi`.
     ///

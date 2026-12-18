@@ -6,8 +6,8 @@ use super::{shell_word, JobValue, MAX_JOBS, MAX_SOURCES, TOO_LONG, UNREAD};
 
 /// A job: for each source, the values it is given.
 ///
-/// That is one value, or all of them for the job that stands for every job at
-/// once.
+/// Each source gives one value, or all of them for the job that stands for
+/// every job at once.
 pub(super) type ParallelJob<'a> = Vec<Vec<&'a JobValue>>;
 
 /// Returns every job: one value from each source, each source in turn.

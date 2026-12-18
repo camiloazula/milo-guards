@@ -45,7 +45,7 @@ const CALLS_RUNS: [&str; 11] = [
 
 /// Whether `name` runs what the walk does not see.
 ///
-/// That is a file it sources, or zsh's `repeat`.
+/// It runs a file it sources, or zsh's `repeat` runs its body.
 fn unseen(name: &str) -> bool {
     ["source", ".", "repeat"].contains(&key(name, Shell::Posix).as_str())
 }

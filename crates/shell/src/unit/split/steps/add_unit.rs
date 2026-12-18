@@ -42,8 +42,8 @@ impl Split {
 
     /// Gives `unit` what the line is like where it stands.
     ///
-    /// That is the folders it may be run from, the options it is read with, and
-    /// the variables it is given.
+    /// It gives the folders it may be run from, the options it is read with,
+    /// and the variables it is given.
     fn stamp(&mut self, unit: &mut Unit) {
         if unit.line_part.0.is_none() && self.placing.is_some() {
             unit.line_part = self.placing.placed_here();
@@ -136,11 +136,11 @@ impl Split {
         if self.depth.repeats > 0 || self.locations.maybe_moved {
             self.cds.unsure_starts.insert(self.output.units.len());
         }
-        // Whether this one moved the line is not certain when it may not
-        // have run, or runs in a process of its own. That is a pipeline
-        // stage, or a command behind a wrapper that runs it as a program or
-        // in another shell. Examples are `env cd`, `nohup cd`,
-        // `coproc { cd; }` and `start cd`.
+        // Whether this one moved the line is not certain when it may not have
+        // run, or runs in a process of its own. Such a unit is a pipeline
+        // stage, or a command behind a wrapper that runs it as a program or in
+        // another shell. Examples are `env cd`, `nohup cd`, `coproc { cd; }`
+        // and `start cd`.
         if self.depth.branches > 0
             || self.depth.repeats > 0
             || unit.stage.is_some()

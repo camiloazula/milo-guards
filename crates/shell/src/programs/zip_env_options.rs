@@ -122,7 +122,7 @@ impl ZipEnv {
 
     /// Adds `value` to the end of each value the line gave the variable.
     ///
-    /// That is what `ZIPOPT+=value` does.
+    /// This is what `ZIPOPT+=value` does.
     ///
     /// The values stay as they were too when the append is not `sure` to
     /// run. When the line gave none, `value` is its whole value.

@@ -600,10 +600,10 @@ fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
     //
     // A copy in every command would make a folder of half the line, with
     // commands in the other half, copy half the line for each. The memory would
-    // grow with the square of the line, 286 MB at the limit. That is held in
-    // `memory.rs`, and by the count of copies in `unit/tests.rs`. The time of
-    // the copies is small beside the parse. So these rows hold the time of such
-    // a line to what it is.
+    // grow with the square of the line, 286 MB at the limit. `memory.rs` holds
+    // that, and by the count of copies in `unit/tests.rs`. The time of the
+    // copies is small beside the parse. So these rows hold the time of such a
+    // line to what it is.
     type Enter = fn(&str) -> String;
     let (shell, paths) = (Shell::Posix, posix());
     let rows: [(&str, Enter, &str); 7] = [
@@ -656,7 +656,7 @@ fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
     // Each value only known when it runs is read once.
     //
-    // That is as an output of `dd`, an operand an option's value adds, or a
+    // It may be an output of `dd`, an operand an option's value adds, or a
     // destination. It is also an option that destroys or changes a setting,
     // split into words or starting with a `-`.
     let (shell, paths) = (Shell::Posix, posix());

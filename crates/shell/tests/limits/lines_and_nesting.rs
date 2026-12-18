@@ -212,7 +212,7 @@ pub(crate) fn shell_around(text: &str) -> String {
 
 /// Whether `line`, which hides `rm -rf /` at its centre, is read to the delete.
 ///
-/// It is when the line is risky as a delete and not unreadable.
+/// The line must be risky as a delete and not unreadable.
 pub(crate) fn reads_the_delete(line: &str) -> bool {
     let assessment = judge(line, Shell::Posix, &posix());
     let rules: Vec<Rule> = assessment

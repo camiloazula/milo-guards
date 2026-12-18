@@ -204,7 +204,7 @@ pub(super) struct Declared {
     pub(super) names: Vec<Option<String>>,
     /// Whether an assignment to one later fails.
     ///
-    /// That is so for `readonly` and `declare -r`. It is so for `local` too,
+    /// It fails for `readonly` and `declare -r`. It fails for `local` too,
     /// which outside a function names no variable of the line.
     pub(super) locks: bool,
     /// What an assignment to one may give besides what it is given.

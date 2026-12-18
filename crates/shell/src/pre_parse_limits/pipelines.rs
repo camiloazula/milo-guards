@@ -83,7 +83,7 @@ pub(super) struct Pipelines {
     pub(super) last: u8,
     /// Whether the next byte is escaped.
     ///
-    /// It is when a backslash that is not itself escaped comes right before it.
+    /// A backslash that is not itself escaped comes right before it.
     pub(super) escaping: bool,
     /// Whether the byte just before this one was escaped.
     pub(super) after_escaped: bool,

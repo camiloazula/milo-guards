@@ -16,11 +16,11 @@
 //!    its own grammar.
 //!
 //!    Python, JavaScript, Ruby and Perl given inline are read with their own
-//!    grammars: `python3 -c`, `node -e`, `ruby -e`, `perl -e`, a
-//!    here-document fed to `python3 -`. That is the `milo-guards-code`
-//!    crate, behind the `inline` feature. Ruby and Perl are also behind
-//!    `ruby` and `perl`; all are on by default. What the code deletes,
-//!    writes and runs is judged like the same shell command.
+//! grammars: `python3 -c`, `node -e`, `ruby -e`, `perl -e`, a here-document fed
+//! to `python3 -`. The `milo-guards-code` crate reads them, behind the `inline`
+//! feature. Ruby and Perl are also behind `ruby` and `perl`; all are on by
+//! default. What the code deletes, writes and runs is judged like the same
+//! shell command.
 //!
 //!    A line is safe for such code only when the code is read whole:
 //!    written on the line, plain statements, calls on a short list. Any
@@ -44,16 +44,16 @@
 //! wrappers and arguments, where each argument lands, and the folder it runs
 //! from. Its `Display` draws this as a short tree for a person to read.
 //!
-//! [`locate`] gives [`judge`]'s findings with where in the line each is.
-//! That is the byte range of the line, as given, that the finding is about.
-//! It covers the word as written, or the part of the line that holds it
+//! [`locate`] gives [`judge`]'s findings with where in the line each is. Each
+//! place is the byte range of the line, as given, that the finding is about. It
+//! covers the word as written, or the part of the line that holds it
 //! ([`Located`], [`Covers`]).
 //!
 //! What cannot be read is risky: a dynamic program or script, a line the
 //! grammar cannot parse, shells nested past a limit. Nothing here touches the
 //! file system or the environment. Paths are resolved by their spelling,
-//! against the directories the caller passes. That is the same on every host,
-//! so a Windows line is judged on macOS as it would be on Windows.
+//! against the directories the caller passes. The answer is the same on every
+//! host, so a Windows line is judged on macOS as it would be on Windows.
 
 // What each module below holds, and the order a line passes through them:
 // docs/design/shell/code-map.md.
@@ -205,9 +205,9 @@ pub enum Rule {
     StopSystem,
     /// Stops a process the guard cannot name for sure.
     ///
-    /// That is a dynamic id or name, a listing, or a substitution or object it
-    /// does not follow. It may be any process, the ones `stop_system` names
-    /// included.
+    /// The process has a dynamic id or name, or comes from a listing, or a
+    /// substitution or object it does not follow. It may be any process, the
+    /// ones `stop_system` names included.
     StopUnknown,
     /// Sends a secret or the environment off the machine.
     ///
@@ -316,7 +316,7 @@ struct JudgedLine {
     ///
     /// It is set when the caller names one.
     ///
-    /// That is with a link, a drive mount or a Windows home named
+    /// The caller names one with a link, a drive mount or a Windows home
     /// (`Paths::also_judged_on`). `judged` keeps every finding of each. So
     /// naming what only the disk can say never makes an answer less serious.
     other_paths: Option<OtherPathsJudged>,

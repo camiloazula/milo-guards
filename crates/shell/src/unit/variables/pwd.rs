@@ -20,10 +20,10 @@ use crate::unit::Arg;
 /// `written` text is the assignment as written, `NAME=value`.
 ///
 /// The shell that starts git expands `$PWD` to the folder the command runs in.
-/// That is an absolute path, wherever git moves to. A relative `.` is not that.
-/// So the value is kept as a template: its text is the path, and its source is
-/// the `$PWD` it was written from. The function [`written_from_pwd`] tells such
-/// a template.
+/// The folder is an absolute path, wherever git moves to. A relative `.` is not
+/// that. So the value is kept as a template: its text is the path, and its
+/// source is the `$PWD` it was written from. The function [`written_from_pwd`]
+/// tells such a template.
 ///
 /// Only [`SETTINGS_VARIABLES`] are kept so. Any other way a value reaches git
 /// is relative, and dynamic, as any relative path is. Examples: `export`,
@@ -33,9 +33,9 @@ pub(crate) fn from_pwd(name: &str, value: Arg, written: &str) -> Arg {
     let unquoted = source.trim_matches('"');
     let text = match &value {
         Arg::Known(text) => text.as_str(),
-        // The folder as `$(pwd)` prints it. A function or an alias of the
-        // name may print any folder. So may one the line defines after this
-        // (a function called later, a loop, a trap). That is told where the
+        // The folder as `$(pwd)` prints it. A function or an alias of the name
+        // may print any folder. So may one the line defines after this (a
+        // function called later, a loop, a trap). The walk tells this where the
         // value is judged, after the whole line ([`pwd_prints_the_folder`]).
         other if matches!(other.text().trim_matches('"'), "$(pwd)" | "`pwd`") => ".",
         _ => return value,

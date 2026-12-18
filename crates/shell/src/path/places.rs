@@ -55,8 +55,8 @@ impl ShellResolver {
     /// Places what acts on the name itself (`rm`, `unlink`, `mv`), as
     /// [`place`](Self::place) does.
     ///
-    /// A path that ends at a link the caller named is the link. That is not so
-    /// when a trailing separator says to go through it.
+    /// A path that ends at a link the caller named is the link, unless a
+    /// trailing separator says to go through it.
     pub(crate) fn place_name(
         &self,
         scope: Scope<'_>,

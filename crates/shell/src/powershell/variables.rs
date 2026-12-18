@@ -870,7 +870,8 @@ fn inert(node: Node<'_>, source: &str, variables: Option<&LineVariables>, depth:
 
 /// Whether an argument is written out.
 ///
-/// That is a word, a parameter, text with no dynamic part, or a list of them.
+/// An argument written out is a word, a parameter, text with no dynamic part,
+/// or a list of them.
 fn written_out(node: Node<'_>, source: &str, depth: usize) -> bool {
     if depth > MAX_DEPTH {
         return false;

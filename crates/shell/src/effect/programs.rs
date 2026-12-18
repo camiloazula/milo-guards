@@ -363,9 +363,9 @@ pub(super) const TAG: GitListing = GitListing {
 ///
 /// They only read when they only list.
 ///
-/// That is when every flag is one that lists and there is no operand to create
-/// (`git branch topic` makes one). Patterns after `--list` are not operands to
-/// create.
+/// They list when every flag is one that lists and there is no operand to
+/// create (`git branch topic` makes one). Patterns after `--list` are not
+/// operands to create.
 pub(super) fn listing(args: &[Arg], spec: &GitListing) -> OptionKind {
     let (mut changes, mut unknown, mut operand, mut list) = (false, false, false, false);
     let mut iter = args.iter();

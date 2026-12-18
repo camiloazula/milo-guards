@@ -1,6 +1,6 @@
 //! What the walk collects of a line besides its units.
 //!
-//! That is loops' bindings, redirects' reads and inline Python that imports.
+//! It holds loops' bindings, redirects' reads and inline Python that imports.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -61,7 +61,7 @@ pub(crate) struct Importing {
     ///
     /// A Windows machine reads the names of variables in any case.
     ///
-    /// That is when the project is named by a variable written in another
+    /// It matters when the project is named by a variable written in another
     /// case.
     pub(crate) windows_only: bool,
     /// Whether the folder the code runs in matters.
@@ -91,7 +91,7 @@ pub(crate) struct InlineCodeRuns {
 
 /// What the walk collects of the line.
 ///
-/// That is its units, the files they write and read, and what it found.
+/// It holds its units, the files they write and read, and what it found.
 #[derive(Debug, Default)]
 pub(crate) struct Output {
     /// The programs the line runs, in the order the walk read them.
@@ -100,11 +100,10 @@ pub(crate) struct Output {
     pub(in crate::unit) writes: Vec<Write>,
     /// The redirects' writes made where the line may be in more than one folder.
     ///
-    /// That is because a `cd` before them may not have run (see
-    /// [`Locations::elsewhere`]). When it did not, the file is in a folder
-    /// the walk may no longer have once a later `cd` moves the line on. So a
-    /// later run of a script of its name, from any folder, may be it. Only
-    /// that judgement reads these.
+    /// A `cd` before them may not have run (see [`Locations::elsewhere`]). When
+    /// it did not, the file is in a folder the walk may no longer have once a
+    /// later `cd` moves the line on. So a later run of a script of its name,
+    /// from any folder, may be it. Only that judgement reads these.
     pub(in crate::unit) unsure_writes: Vec<Write>,
     /// The files redirected from (`< file`), where the line was.
     pub(in crate::unit) reads: Vec<RedirectRead>,

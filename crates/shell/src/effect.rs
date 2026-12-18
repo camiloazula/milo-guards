@@ -77,9 +77,9 @@ pub enum Effect {
 /// `Reach` is about reading what is not the project's.
 ///
 /// [`Workspace`](Self::Workspace) says every place the line reads is the
-/// project's own. That is inside a workspace folder, a temporary file, or
-/// the null device. The repository's history, a startup file and a path the
-/// caller protects are inside the workspace too.
+/// project's own: inside a workspace folder, a temporary file, or the null
+/// device. The repository's history, a startup file and a path the caller
+/// protects are inside the workspace too.
 ///
 /// [`Beyond`](Self::Beyond) says at least one read lands elsewhere: the home
 /// folder, a system folder, anything else outside the workspace, or a secret
@@ -246,7 +246,7 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
 
 /// Adds what the line does that is read but not a unit.
 ///
-/// That is the variables it sets, its loops and its redirects.
+/// These are the variables it sets, its loops and its redirects.
 fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
     seen.unknown |= split.holds_opaque();
     seen.changes |= split.wrapper_changes();
@@ -305,12 +305,12 @@ fn add_unit_effects(seen: &mut Seen, split: &Split, context: &Context<'_>) {
             context
                 .dir
                 .replace(unit.dir.as_deref().and_then(Arg::known).map(str::to_string));
-            // The shell applies the `..` of a `cd` target itself:
-            // `cd link/..` is the folder `link` is in. That is not so when
-            // the `cd` keeps the physical path. `cd` is not told, so a line
-            // with a `-P` lists both. Bash and zsh fall back to the physical
-            // path when a folder is missing before a `..`. So a part after a
-            // `..` is listed both ways.
+            // The shell applies the `..` of a `cd` target itself: `cd link/..`
+            // is the folder `link` is in. A `cd` that keeps the physical path
+            // does not do this. `cd` is not told, so a line with a `-P` lists
+            // both. Bash and zsh fall back to the physical path when a folder
+            // is missing before a `..`. So a part after a `..` is listed both
+            // ways.
             context.cd_target.set(moves_to(unit).is_some());
             match substituted(unit, &enclosing) {
                 Some(copies) => {
@@ -429,7 +429,8 @@ const TIED: [&str; 4] = ["path", "cdpath", "fpath", "manpath"];
 
 /// Whether a `for` loop's variable is only a name for each of its words.
 ///
-/// It is when it is a lower-case name that zsh does not tie to a search path.
+/// The variable must have a lower-case name that zsh does not tie to a search
+/// path.
 fn plain_loop(name: &str) -> bool {
     !name.is_empty()
         && name

@@ -85,28 +85,28 @@ pub(crate) struct Split {
     pub(super) platform: Platform,
     /// What the walk collects of the line.
     ///
-    /// That is its units, the files they write and read, and what it found.
+    /// It holds its units, the files they write and read, and what it found.
     pub(super) output: Output,
     /// What the walk keeps of the line's redirects, here-strings and the
     /// descriptors they open.
     pub(super) redirections: Redirections,
     /// Where the line is.
     ///
-    /// That is the folder the `cd`s read so far moved it to, and the others it
+    /// It holds the folder the `cd`s read so far moved it to, and the others it
     /// may be in.
     pub(super) locations: Locations,
     /// What the walk knows of a PowerShell line.
     ///
-    /// That is its location stacks, aliases, default parameter values and
+    /// It holds its location stacks, aliases, default parameter values and
     /// drives.
     pub(super) powershell: PowerShellState,
     /// What the walk knows of cmd.
     ///
-    /// That is the drive it is on, and whether command extensions are on.
+    /// It holds the drive cmd is on, and whether command extensions are on.
     pub(super) cmd: CmdState,
     /// What the line does to shell variables.
     ///
-    /// That is which it sets, reads into, makes read-only or gives attributes.
+    /// It holds which it sets, reads into, makes read-only or gives attributes.
     pub(super) variables: Variables,
     /// The options of the shell reading the line that change what a word
     /// reaches.

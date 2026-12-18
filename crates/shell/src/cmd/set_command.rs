@@ -79,8 +79,8 @@ impl CmdWalker<'_> {
     /// Reads `set TF_CLI_ARGS=-destroy` and `set "TF_CLI_ARGS_apply=-destroy"`.
     ///
     /// Terraform reads the value as arguments of its command, in any later
-    /// command that runs it. That is as `zip` reads `ZIPOPT` (and `ZIP`) as
-    /// options. cmd reads the names of variables in any case.
+    /// command that runs it. So `zip` reads `ZIPOPT` (and `ZIP`) as options.
+    /// cmd reads the names of variables in any case.
     ///
     /// The value ends at an unquoted `&` or `|`. It is dynamic when it has a
     /// switch: `set /p` reads it from the input. So is a variable cmd expands

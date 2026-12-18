@@ -52,10 +52,10 @@ pub(super) fn find_unquoted(text: &str, stop: impl Fn(char) -> bool) -> Option<u
 /// Returns the text cmd runs for `text`, a comment the grammar reads, with `'VBS` escaped.
 ///
 /// A caret goes before each `'VBS` outside double quotes, so the grammar no
-/// longer reads a comment for it. Then cmd takes the caret off:
-/// `rd /s /q C:\ ^'VBS` runs as `rd /s /q C:\ 'VBS` does. In quotes a caret
-/// stays. So a `'VBS` there that the grammar may read a comment for cannot be
-/// read: the answer is `None`. That is one after a space or a tab, or at the
+/// longer reads a comment for it. Then cmd takes the caret off: `rd /s /q C:\
+/// ^'VBS` runs as `rd /s /q C:\ 'VBS` does. In quotes a caret stays. So a
+/// `'VBS` there that the grammar may read a comment for cannot be read: the
+/// answer is `None`. Such a `'VBS` comes after a space or a tab, or at the
 /// start. A comment with no `'VBS` outside quotes to put a caret before is
 /// `None` too.
 pub(super) fn vbs_read(text: &str) -> Option<String> {
@@ -91,9 +91,9 @@ pub(super) type ArgInSource = (Arg, Range<usize>);
 
 /// Returns one way cmd may read a command's first word (see [`CmdWalker::word`]).
 ///
-/// It is `written`, a word as written, without the double quotes around it.
-/// That is when it is one plain word or one in a pair of quotes. `None` for
-/// a quote left open.
+/// It is `written`, a word as written, without the double quotes around it. The
+/// text must be one plain word or one in a pair of quotes. `None` for a quote
+/// left open.
 pub(super) fn unquoted(written: &str) -> Option<&str> {
     match written.strip_prefix('"') {
         Some(rest) => rest.strip_suffix('"'),
@@ -160,8 +160,9 @@ pub(super) fn unquoted_any(text: &str, found: &[char]) -> CommandTextScan {
 /// It puts in the variables that name a known place.
 ///
 /// An escape is like `^&`, which is `&`. The answer is `None` when another
-/// variable makes the text dynamic. That is any other variable (`%X%`, `%%f`,
-/// `!X!`), or one the line sets, or the PowerShell line that starts this cmd.
+/// variable makes the text dynamic. Another variable is any other one (`%X%`,
+/// `%%f`, `!X!`), or one the line sets, or the PowerShell line that starts this
+/// cmd.
 pub(super) fn expand(text: &str, split: &Split) -> Option<String> {
     expand_variables(&unescape(text), split)
 }

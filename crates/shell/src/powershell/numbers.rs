@@ -164,9 +164,9 @@ fn starts(bytes: &[u8], at: usize) -> bool {
 
 /// Whether a number can begin after `byte`.
 ///
-/// That is after white space, a bracket, a separator or an operator. After a
-/// `-` or `+` it may also be the end of a word (`a-1MB`), which the grammar
-/// reads either way.
+/// A number can begin after white space, a bracket, a separator or an operator.
+/// After a `-` or `+` it may also be the end of a word (`a-1MB`), which the
+/// grammar reads either way.
 fn opens(byte: u8) -> bool {
     byte.is_ascii_whitespace()
         || matches!(

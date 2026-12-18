@@ -88,7 +88,7 @@ fn the_longest_chains_are_read_on_a_small_stack() {
     // The POSIX grammar makes the left side of each `&&` and `||` a list of its
     // own: `a && b && c` is `(a && b) && c`. So a chain at the length limit is
     // thousands of levels deep. A walk that recursed into them would overflow
-    // the stack of a debug build. That is an abort, which no caller can catch.
+    // the stack of a debug build, an abort no caller can catch.
     //
     // The walk of each grammar nests as deep as the tree, to the depth limit,
     // so its frame is kept small. What reads a chain apart from the walk reads

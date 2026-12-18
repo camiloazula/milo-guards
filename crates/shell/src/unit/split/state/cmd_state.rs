@@ -1,6 +1,6 @@
 //! What the walk knows of cmd.
 //!
-//! That is the drive it is on and whether command extensions are on.
+//! It holds the drive cmd is on and whether command extensions are on.
 
 use crate::arg::is_switch;
 use crate::unit::cd_target::cmd_drive_switch;
@@ -9,7 +9,7 @@ use crate::unit::{Arg, Unit};
 
 /// What the walk knows of cmd.
 ///
-/// That is the drive it is on and whether command extensions are on.
+/// It holds the drive cmd is on and whether command extensions are on.
 #[derive(Debug, Default)]
 pub(crate) struct CmdState {
     /// In cmd, the drive the line is on, in upper case.

@@ -18,8 +18,8 @@ pub(crate) struct EffectOnly {
     pub(in crate::unit) loops: Vec<String>,
     /// Whether the line holds something opaque.
     ///
-    /// That is something that runs or changes without being a unit (a method
-    /// call in PowerShell), or that cannot be told.
+    /// Something opaque runs or changes without being a unit (a method call in
+    /// PowerShell), or that cannot be told.
     pub(in crate::unit) opaque: bool,
     /// Whether a wrapper the line uses writes (`time -o FILE`).
     pub(in crate::unit) changes: bool,
@@ -43,8 +43,8 @@ impl EffectOnly {
 
     /// Whether the line holds something opaque.
     ///
-    /// That is something that runs or changes without being a unit, or that
-    /// cannot be told.
+    /// Something opaque runs or changes without being a unit, or that cannot be
+    /// told.
     pub(in crate::unit) fn holds_opaque(&self) -> bool {
         self.opaque
     }

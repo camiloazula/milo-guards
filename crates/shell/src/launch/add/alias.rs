@@ -104,8 +104,8 @@ pub(super) const MAX_ALIAS_READINGS: usize = 16;
 /// -rf build` runs `rm -i -rf build`).
 ///
 /// It is `None` when `unit` is no such use. A use without words runs the value
-/// as it is. That is read where the alias is defined, and placed from where the
-/// use is made (see `Split::note_alias_body`).
+/// as it is. The value is read where the alias is defined, and placed from
+/// where the use is made (see `Split::note_alias_body`).
 #[inline(never)]
 pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>> {
     if unit.shell != Shell::Posix || unit.args.is_empty() || !expands_alias(&unit.wrappers) {

@@ -1,6 +1,6 @@
 //! What the walk knows of a PowerShell line.
 //!
-//! That is its location stacks, aliases, default parameter values and drives.
+//! It holds its location stacks, aliases, default parameter values and drives.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,14 +11,15 @@ use crate::unit::Split;
 
 /// What the walk knows of a PowerShell line.
 ///
-/// That is its location stacks, aliases, default parameter values and drives.
+/// It holds its location stacks, aliases, default parameter values and drives.
 #[derive(Debug, Default)]
 pub(crate) struct PowerShellState {
     /// The folders PowerShell's `Push-Location` saved (see [`LocationStacks`]).
     pub(in crate::unit) stacks: LocationStacks,
     /// How many times the line has used a location stack.
     ///
-    /// That is each time it saved or took a folder of one, or picked the stack.
+    /// A use is each time it saved or took a folder of one, or picked the
+    /// stack.
     ///
     /// An action that runs later and does either leaves every stack unknown.
     pub(in crate::unit) stack_steps: usize,

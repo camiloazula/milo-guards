@@ -147,12 +147,10 @@ pub(super) fn joined_split(text: &str) -> Option<(&str, &str)> {
 /// The `text` is a label or a `::` comment.
 ///
 /// It is more when it holds:
-/// - an `&`, `|`, `<` or `>` outside double quotes and not escaped with a
-///   `^`;
+/// - an `&`, `|`, `<` or `>` outside double quotes and not escaped with a `^`;
 /// - a `%` anywhere, since a variable may hold any of them;
-/// - a `^` that joins the next line to it. That is a `^` at the end, or
-///   before a line break inside; the grammar reads the break as a space
-///   after it.
+/// - a `^` that joins the next line to it: a `^` at the end, or before a line
+///   break inside. The grammar reads that break as a space after it.
 pub(super) fn holds_more(text: &str) -> bool {
     let text = text.trim_end_matches(['\r', '\n']);
     let carets = text.len() - text.trim_end_matches('^').len();
@@ -165,9 +163,9 @@ pub(super) fn holds_more(text: &str) -> bool {
 
 /// Whether `text`, a comment the grammar reads, is the `rem` command the guard trusts.
 ///
-/// That is `rem`, with or without an `@`, in any case. Then comes a space, a
-/// tab or the end of the line, as the grammar reads one. cmd takes more
-/// spellings, which the guard judges as text cmd runs.
+/// The command is `rem`, with or without an `@`, in any case. Then comes a
+/// space, a tab or the end of the line, as the grammar reads one. cmd takes
+/// more spellings, which the guard judges as text cmd runs.
 pub(super) fn is_rem(text: &str) -> bool {
     let rest = text.strip_prefix('@').unwrap_or(text);
     rest.get(..3)

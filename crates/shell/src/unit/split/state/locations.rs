@@ -1,6 +1,6 @@
 //! Where the line is.
 //!
-//! That is the folder the `cd`s read so far moved it to, and the others it may
+//! It holds the folder the `cd`s read so far moved it to, and the others it may
 //! be in.
 
 use std::rc::Rc;
@@ -15,7 +15,7 @@ use crate::Shell;
 
 /// Where the line is.
 ///
-/// That is the folder the `cd`s read so far moved it to, and the others it may
+/// It holds the folder the `cd`s read so far moved it to, and the others it may
 /// be in.
 #[derive(Debug, Default)]
 pub(crate) struct Locations {
@@ -29,9 +29,9 @@ pub(crate) struct Locations {
     pub(in crate::unit) dir_holds_code: bool,
     /// Whether a `cd` read so far may not have moved the line.
     ///
-    /// That is when it sits in a branch, a loop, a function body, a pipeline
-    /// stage or the background, or is the left side of `||`. Where the next
-    /// `cd` starts is then not certain.
+    /// It may not have when it sits in a branch, a loop, a function body, a
+    /// pipeline stage or the background, or is the left side of `||`. Where the
+    /// next `cd` starts is then not certain.
     pub(in crate::unit) maybe_moved: bool,
     /// Whether a failed plain `cd` once left more than [`MAX_ELSEWHERE`] folders.
     ///
@@ -199,8 +199,8 @@ impl Locations {
     /// Returns each of `folders` once, and not where the walk has the line.
     ///
     /// Two spellings of a folder whose `..` fold to the same one are one
-    /// folder, as a `cd` folds them (`a/..` is where `a` is). That is not so
-    /// when a `cd` may have followed a link physically (see
+    /// folder, as a `cd` folds them (`a/..` is where `a` is). This does not
+    /// hold when a `cd` may have followed a link physically (see
     /// `Split::moved_to`).
     pub(in crate::unit::split) fn distinct(&self, folders: Vec<Dir>) -> Vec<Dir> {
         let folds = self.folds();
@@ -268,7 +268,7 @@ impl Locations {
 
     /// Returns every folder the line may be in now.
     ///
-    /// That is where the walk has it, then the others (see
+    /// They are where the walk has it, then the others (see
     /// [`Locations::elsewhere`]).
     pub(in crate::unit::split) fn places(&self) -> Vec<Dir> {
         std::iter::once(self.dir.clone())

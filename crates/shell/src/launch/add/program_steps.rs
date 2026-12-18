@@ -84,7 +84,7 @@ pub(super) fn with_commands(split: &mut Split, key: &str, unit: &Unit, launched:
 
 /// Puts the options `ZIPOPT` (or `ZIP`) gives in front of `zip`'s own.
 ///
-/// That is how `zip` reads them. A dynamic value may hold any option, `-m`
+/// `zip` reads them in that order. A dynamic value may hold any option, `-m`
 /// among them.
 #[inline(never)]
 pub(super) fn zip_options(split: &mut Split, unit: &mut Unit) {

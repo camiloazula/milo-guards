@@ -70,9 +70,8 @@ impl Split {
     /// Notes that the definition which began at `defining` has been read.
     ///
     /// Some calls start in a folder the walk has to work out from where the
-    /// function was defined. That is a call to a function whose body moves
-    /// the line, or that calls one that does, or whose definition is
-    /// redirected.
+    /// function was defined. Such a call is to a function whose body moves the
+    /// line, or that calls one that does, or whose definition is redirected.
     pub(crate) fn defined(&mut self, defining: Defining) {
         self.definitions.function_bodies.push((
             defining.name.clone(),
@@ -151,7 +150,7 @@ impl Split {
     /// Notes a unit that may call a function whose definition is redirected.
     ///
     /// The redirect is opened at each call, from the folder the call is made
-    /// in. That is where the definition was read only when all of these
+    /// in. That folder is where the definition was read only when all of these
     /// hold:
     /// - nothing has moved the line since;
     /// - no earlier call moved it;
@@ -195,9 +194,8 @@ impl Split {
 
     /// Calls some functions again after later `cd`s, once the whole line is read.
     ///
-    /// That is a function whose redirected definition is called in a loop or
-    /// a function body. It is called again after any `cd` that comes later in
-    /// it.
+    /// Such a function's redirected definition is called in a loop or a
+    /// function body. It is called again after any `cd` that comes later in it.
     pub(crate) fn settle_functions(&mut self) {
         let moved = self.cds.all;
         let mut unsure = Vec::new();

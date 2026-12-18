@@ -228,10 +228,10 @@ impl CmdWalker<'_> {
     /// These are the readings cmd may run for the word.
     ///
     /// An example is `call.bat x`. It runs the program the rest of the word
-    /// names. That is read with the character that ends the built-in's name:
-    /// `.bat`, or `\..\Windows\System32\shutdown.exe`, a path. It is also read
-    /// without it, as `echo.` drops it. Then it is `bat`, or a built-in, so
-    /// `call.rd /s /q C:\x` runs `rd`. The answer is `None` when the rest is
+    /// names. The rest is read with the character that ends the built-in's
+    /// name: `.bat`, or `\..\Windows\System32\shutdown.exe`, a path. It is also
+    /// read without it, as `echo.` drops it. Then it is `bat`, or a built-in,
+    /// so `call.rd /s /q C:\x` runs `rd`. The answer is `None` when the rest is
     /// not known, or is that character alone.
     pub(super) fn called(&self, reading: &CmdProgram) -> Option<Vec<CmdProgram>> {
         let (first, span) = reading.first.first()?;
@@ -279,8 +279,9 @@ impl CmdWalker<'_> {
     /// Splits the arguments of a program that splits its own command line, as it does.
     ///
     /// cmd hands every program it starts the text after its name as written.
-    /// That is all but its own built-in commands. The carets outside quotes
-    /// and the variables are put apart (`raw`). The program splits the text.
+    /// This holds for all but its own built-in commands. The carets outside
+    /// quotes and the variables are put apart (`raw`). The program splits the
+    /// text.
     ///
     /// A program splits it by the C runtime's rules, where `\"` is a quote
     /// and a quote does not end a word. So `bash -c "echo \"hi\"; rm -rf ~"`

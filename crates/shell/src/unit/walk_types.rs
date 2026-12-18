@@ -16,7 +16,7 @@ pub(crate) enum Certainty {
     Sure,
     /// It may not.
     ///
-    /// That is a branch that may not run, or a value a command is handed for
+    /// It may be a branch that may not run, or a value a command is handed for
     /// itself only.
     Unsure,
 }
@@ -120,9 +120,9 @@ pub(crate) enum OpensFrom {
     Both(Box<Start>),
     /// Any of these folders, and also where the line is when the redirect is read.
     ///
-    /// A call to a function whose body moves the line starts in the folder
-    /// the line is in when it is called. That is not known. The folders it
-    /// was defined in are the ones the walk can name.
+    /// A call to a function whose body moves the line starts in the folder the
+    /// line is in when it is called, which is not known. The folders it was
+    /// defined in are the ones the walk can name.
     Among(Vec<Dir>),
 }
 
@@ -240,8 +240,8 @@ pub(crate) struct Opening {
     pub(crate) redirect: Option<usize>,
     /// The folders the shell opens its file from (see [`OpensFrom`]).
     ///
-    /// That is where a group's starts, not where its commands go. It is empty
-    /// when it names no file.
+    /// For a group they are where it starts, not where its commands go. It is
+    /// empty when it names no file.
     pub(crate) from: Vec<Dir>,
 }
 
@@ -268,7 +268,7 @@ pub(crate) struct RedirectForm {
     pub(crate) from: Vec<Dir>,
     /// The units the shell opens it on, when fewer than the redirect is held on.
     ///
-    /// That is the last command of a list or a pipeline that ends in it. So
+    /// Those are the last command of a list or a pipeline that ends in it. So
     /// `a | b 3< f` opens `f` for `b` only, though the redirect is held on
     /// both. It is `None` when they are the same.
     pub(crate) placed: Option<Range<usize>>,
@@ -276,8 +276,8 @@ pub(crate) struct RedirectForm {
 
 /// Units a command is handed the result of.
 ///
-/// That is what runs in its `$(…)` and `<(…)`, in its here-document, and in the
-/// value of an argument.
+/// These are what runs in its `$(…)` and `<(…)`, in its here-document, and in
+/// the value of an argument.
 #[derive(Debug, Clone)]
 pub(crate) struct NestedUnits {
     /// The command's own units, by index in [`Output::units`].

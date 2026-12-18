@@ -16,7 +16,7 @@ pub(in crate::unit::split) const MOST_VALUED_WORK: usize = 1 << 15;
 
 /// The most bytes those readings copy between them.
 ///
-/// That is the text of each word and each value in it. Past it the line is
+/// They copy the text of each word and each value in it. Past it the line is
 /// `unknown`. The words are counted as well ([`MOST_VALUED_WORK`]). But a long
 /// value used many times is copied in full each time.
 pub(in crate::unit::split) const MOST_VALUED_BYTES: usize = 1 << 18;

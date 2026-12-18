@@ -208,7 +208,7 @@ fn step(chars: &[char], from: usize, side: Side) -> bool {
 
 /// Whether the `=` at `at` in `chars` gives `name` a value.
 ///
-/// That is an assignment, alone or after an operator, not a comparison. A
+/// It does for an assignment, alone or after an operator, not a comparison. A
 /// subscript after the name (`GLOBIGNORE[0]`, its first element) is skipped.
 fn assigns(chars: &[char], name: &[char], at: usize) -> bool {
     let previous = at.checked_sub(1).map(|before| chars[before]);
@@ -673,7 +673,7 @@ mod tests {
 
     /// Checks that `nocorrect` counts only in front.
     ///
-    /// That is alone, or after a leading `time` or `nocorrect`.
+    /// In front means alone, or after a leading `time` or `nocorrect`.
     ///
     /// After `noglob`, `-` or `builtin` zsh fails to find it.
     #[test]

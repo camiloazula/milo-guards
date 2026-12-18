@@ -69,7 +69,7 @@ pub fn long_program_calls(size: usize) -> Vec<String> {
 /// found.
 ///
 /// Each runs many calls with eight names of two short strings among their
-/// words. That is 256 lists for each call, which spend the budget in some 16
+/// words. These make 256 lists for each call, which spend the budget in some 16
 /// calls. Then comes a delete of the home directory, a read of a key, or the
 /// send of one. Each is in Node's code and Python's. Each stands alone, and as
 /// the second command of a line whose first command spent the budget. The

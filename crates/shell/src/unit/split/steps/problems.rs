@@ -10,7 +10,7 @@ use crate::{Finding, Rule, Shell};
 impl Split {
     /// Notes a word the guard reads as two.
     ///
-    /// That is one the grammar cut apart at an escaped blank. It is said once
+    /// The grammar cut such a word apart at an escaped blank. It is noted once
     /// for the line.
     pub(crate) fn read_as_two(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::TwoWords) {
@@ -137,8 +137,8 @@ impl Split {
 
     /// Notes that the line gives its commands too many valued readings.
     ///
-    /// That is more readings with the values of their variables than the guard
-    /// makes. It is noted once for the line.
+    /// Too many means more readings with the values of their variables than the
+    /// guard makes. It is noted once for the line.
     pub(crate) fn too_many_values(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::ValuedReadings) {
             self.problem(
@@ -151,8 +151,8 @@ impl Split {
 
     /// Notes a word the guard does not spell out.
     ///
-    /// That is a brace list it cannot read, or one in a command it reads as
-    /// written only. It is said once for the line.
+    /// Such a word is a brace list it cannot read, or one in a command it reads
+    /// as written only. It is noted once for the line.
     pub(crate) fn unspelled(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::UnspelledBraces) {
             self.problem(

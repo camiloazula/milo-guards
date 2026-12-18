@@ -81,7 +81,7 @@ impl Readings {
 
     /// Whether only the command as written may put the unit at `at` elsewhere.
     ///
-    /// That is, the unit may be in another folder only because the command as
+    /// The unit may then be in another folder only because the command as
     /// written leads there.
     pub(in crate::unit) fn in_valued_other(&self, at: usize) -> bool {
         self.valued_others.contains(&at)

@@ -103,7 +103,8 @@ pub(crate) struct ShellResolver {
     /// Whether a plain relative path (see [`plain_relative`]) is the agent's
     /// own.
     ///
-    /// It is when the working directory is in a workspace that holds no key.
+    /// It is the agent's own when the working folder is in a workspace that
+    /// holds no key.
     clear: Clear,
     /// Whether the caller names any secret (`Paths::secrets`) or protects any
     /// path.
@@ -753,9 +754,10 @@ fn plain_relative(text: &str, shell: Shell) -> bool {
 
 /// Returns a Windows path with what makes its name unreadable taken off each part.
 ///
-/// That is a stream (`id_rsa::$DATA`, `id_rsa:x`, `.ssh::$INDEX_ALLOCATION`),
-/// and the dots and spaces Windows drops from the end of a name. A drive's
-/// own colon stays. It is `None` when nothing is taken off.
+/// What is taken off is a stream (`id_rsa::$DATA`, `id_rsa:x`,
+/// `.ssh::$INDEX_ALLOCATION`), and the dots and spaces Windows drops from the
+/// end of a name. A drive's own colon stays. It is `None` when nothing is taken
+/// off.
 fn without_streams(text: &str) -> Option<String> {
     let mut changed = false;
     let parts: Vec<&str> = text

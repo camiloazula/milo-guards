@@ -145,11 +145,10 @@ impl Aliases {
 
     /// Returns what a command named `name` may run, past the name itself.
     ///
-    /// That is every target the line sets the name to. When a target is a
-    /// name the line sets too, it is also what that one may run, as
-    /// PowerShell looks an alias up again when it runs. Each name is read
-    /// once. The answer is worked out once for each name, until the line
-    /// sets one more.
+    /// It may run every target the line sets the name to. When a target is a
+    /// name the line sets too, it is also what that one may run, as PowerShell
+    /// looks an alias up again when it runs. Each name is read once. The answer
+    /// is worked out once for each name, until the line sets one more.
     pub(super) fn resolve(&mut self, name: &str) -> Rc<Resolved> {
         let name = name.to_ascii_lowercase();
         if let Some(resolved) = self.resolved.get(&name) {

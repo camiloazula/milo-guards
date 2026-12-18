@@ -40,8 +40,8 @@ pub(in crate::launch) fn unread_alias(args: &[Arg]) -> Option<&Arg> {
 ///
 /// It reads `alias NAME=BODY` and `alias NAME BODY`, after the options `-s` and
 /// `--save` and the `--` that ends them. A first word with an `=`, or any
-/// number of words but two, is read as the POSIX `alias` reads it. That is more
-/// than fish does.
+/// number of words but two, is read as the POSIX `alias` reads it, which reads
+/// more than fish does.
 pub(in crate::launch) fn fish_aliases(args: &[Arg]) -> Vec<(&str, &str)> {
     let mut words = args;
     while let Some((first, rest)) = words.split_first() {

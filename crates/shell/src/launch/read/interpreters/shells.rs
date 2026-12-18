@@ -231,8 +231,8 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
     let mut operand = false;
     // `--` has been read: the next word is the script, `-` its input.
     let mut ended = false;
-    // A dynamic word after the command is an argument of it. That is unless a
-    // word follows it, which it may have made an option.
+    // A dynamic word after the command is an argument of it, unless a word
+    // follows it, which it may have made an option.
     let mut pending: Option<Arg> = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {

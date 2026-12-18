@@ -76,8 +76,8 @@ struct RedirectedRun<'t> {
 impl RedirectedRun<'_> {
     /// Returns the command the redirect is on, when it is one.
     ///
-    /// That is a plain command's own units, or the last command of a list,
-    /// pipeline or negation.
+    /// The command is a plain command's own units, or the last command of a
+    /// list, pipeline or negation.
     fn mover(&self) -> Range<usize> {
         match self.body {
             RedirectedBody::Command => self.own.clone(),

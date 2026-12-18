@@ -112,7 +112,7 @@ impl ShellResolver {
 
     /// Returns the workspace folder that holds `arg`, run from `dir`, or is it.
     ///
-    /// That is the top of the work tree git works at from there (see
+    /// The folder is the top of the work tree git works at from there (see
     /// `ShellResolver::workspace_of`). The answer is `None` when it is in none,
     /// or is dynamic.
     pub(crate) fn workspace_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<Arg> {

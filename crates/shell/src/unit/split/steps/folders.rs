@@ -25,13 +25,13 @@ pub(super) enum CdRan {
 impl Split {
     /// Whether `$PWD` is plain text here.
     ///
-    /// It is when the line has not moved, or moved to a name it wrote out
+    /// It is plain when the line has not moved, or moved to a name it wrote out
     /// that holds no code (`sub`). After a `cd` to a name that may hold code,
     /// `$PWD` is that name. Such names are `d$(rm -rf ~)`, `d\044(…)`, `"$x"`,
     /// and a wildcard that matches a name the line made (`d*`). The same holds
     /// when the line makes `PWD` the physical path (`cd -P`, `set -P`). Then a
-    /// link's target is the name. It also holds when the line sets `CDPATH`
-    /// and moves. Then the folder it finds is the name.
+    /// link's target is the name. It also holds when the line sets `CDPATH` and
+    /// moves. Then the folder it finds is the name.
     pub(crate) fn pwd_is_plain(&self) -> bool {
         !(self.locations.pwd.physical || self.moves_by_cdpath() || self.locations.dir_holds_code)
     }
@@ -188,7 +188,7 @@ impl Split {
 
     /// Whether a location step surely runs once, here, with its own words.
     ///
-    /// That is on a path always taken, outside loops and bodies, and not
+    /// It runs on a path always taken, outside loops and bodies, and not
     /// wrapped or piped.
     fn location_step_is_certain(&self, unit: &Unit, key: &str, piped: bool) -> bool {
         self.depth.branches == self.depth.always_taken
@@ -281,12 +281,12 @@ impl Split {
             {
                 Arg::Unknown(text)
             }
-            // A folder spelt longer, or deeper, than any a system opens:
-            // every path read from it would cost its length. A `cd` folds
-            // the `..` it applies, so such a spelling is folded. Going down
-            // and back up is no longer than staying. That is not done when a
-            // `cd` may have followed a link physically. When it is still too
-            // long, the folder is not followed.
+            // A folder spelt longer, or deeper, than any a system opens: every
+            // path read from it would cost its length. A `cd` folds the `..` it
+            // applies, so such a spelling is folded. Going down and back up is
+            // no longer than staying. The folding is skipped when a `cd` may
+            // have followed a link physically. When it is still too long, the
+            // folder is not followed.
             Arg::Known(text) if too_long(&text) => {
                 let folded = (shell != Shell::Posix
                     || !(self.locations.pwd.physical || self.locations.pwd.climbed))

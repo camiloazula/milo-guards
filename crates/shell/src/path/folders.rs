@@ -41,8 +41,8 @@ pub(super) const SYSTEM_SECRETS: [&[&str]; 23] = [
 /// Returns the paths in the home directory that `arg` may be, below an unknown folder.
 ///
 /// The paths are spelled `~/…`, or `~\…` in a shell of Windows. The word `arg`
-/// is a name below a dynamic folder. That is a word with a variable for a whole
-/// part of its path, or a directory stack entry for its first.
+/// is a name below a dynamic folder: a word with a variable for a whole part of
+/// its path, or a directory stack entry for its first.
 ///
 /// The folder may be any: the home directory, or one that holds it or sits
 /// below it. So the names after the first dynamic part are taken in each tail
@@ -182,12 +182,12 @@ fn home_tails(names: &[&str], separator: &str) -> Vec<String> {
 
 /// Returns `arg` as it reads when the dynamic values inside it are empty.
 ///
-/// That is how a variable an agent's shell has not set reads. So
-/// `~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`. Each value after the start of the word
-/// is taken out. One that starts it stays: it is a dynamic folder, which
-/// [`below_unknown_folder`] reads. This is for a POSIX word only. An unset
-/// variable of cmd stays as it is written. It is `None` for a word that starts
-/// as an option, and when no value is past the start.
+/// A variable an agent's shell has not set reads this way. So `~/.ssh$Y/id_rsa`
+/// is `~/.ssh/id_rsa`. Each value after the start of the word is taken out. One
+/// that starts it stays: it is a dynamic folder, which [`below_unknown_folder`]
+/// reads. This is for a POSIX word only. An unset variable of cmd stays as it
+/// is written. It is `None` for a word that starts as an option, and when no
+/// value is past the start.
 pub(crate) fn emptied(arg: &Arg, shell: Shell) -> Option<Arg> {
     use OPAQUE;
     let Arg::Template { text, source, runs } = arg else {

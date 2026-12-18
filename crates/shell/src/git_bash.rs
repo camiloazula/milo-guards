@@ -28,16 +28,15 @@
 //!   Windows. Cygwin hands it on as written, an option to the program. Which
 //!   shell runs the line is not known.
 //!
-//! This holds only where the line runs on Windows. That is when the working
-//! directory or the home is on a drive. It is so too when the caller names
-//! the root of Git Bash (`/`) or Cygwin (`/cygdrive`) as a mount of the
-//! drives. Anywhere else these are names the guard knows nothing of, as they
-//! were.
+//! This holds only where the line runs on Windows: when the working folder or
+//! the home is on a drive. It is so too when the caller names the root of Git
+//! Bash (`/`) or Cygwin (`/cygdrive`) as a mount of the drives. Anywhere else
+//! these are names the guard knows nothing of, as they were.
 //!
-//! It does not hold for a `format` that a package runner starts
-//! (`pnpm format`, `uv run format`). That is a script of the project, unless
-//! it is given a drive (`pnpm format D:`). Any other program a runner starts
-//! is the Windows one.
+//! It does not hold for a `format` that a package runner starts (`pnpm format`,
+//! `uv run format`). Such a `format` is a script of the project, unless it is
+//! given a drive (`pnpm format D:`). Any other program a runner starts is the
+//! Windows one.
 
 use crate::path::ShellResolver;
 use crate::unit::{Arg, Unit};
@@ -194,7 +193,8 @@ fn runs_windows_program(unit: &Unit) -> bool {
 
 /// Whether `text` names a drive as `format` takes it.
 ///
-/// That is a letter and a colon (`D:`), with a separator or nothing after it.
+/// Such a drive is a letter and a colon (`D:`), with a separator or nothing
+/// after it.
 fn names_drive(text: &str) -> bool {
     let mut chars = text.chars();
     matches!(
@@ -336,9 +336,9 @@ fn switch_value(text: &str, sign: OptionSign) -> Option<String> {
 ///
 /// The word is written with one `/`.
 ///
-/// That is the drive's root for `/d`, and below Git for Windows's folder for
-/// any other name (`/etc`). It is `None` for a word that is an option with a
-/// value (`/R:1`, `/LOG=x`) or help (`/?`). The shell does not take those for
+/// The path is the drive's root for `/d`, and below Git for Windows's folder
+/// for any other name (`/etc`). It is `None` for a word that is an option with
+/// a value (`/R:1`, `/LOG=x`) or help (`/?`). The shell does not take those for
 /// a path.
 fn handed_on(text: &str) -> Option<String> {
     let name = text.strip_prefix('/')?;

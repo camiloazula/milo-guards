@@ -240,10 +240,10 @@ impl PosixWalker<'_> {
 
     /// Notes that `node`, a word that gives `name` its `value`, is made of other variables.
     ///
-    /// That is when `value` is dynamic because it expands them (`y=$x`,
-    /// `z="$y/id_rsa"`). A command that expands `name` is read with the values
-    /// the line gives those variables. For an [`AssignOp::Append`] (`name+=…`),
-    /// it notes what each text it held, or none, comes to with this added.
+    /// The value is dynamic because it expands them (`y=$x`, `z="$y/id_rsa"`).
+    /// A command that expands `name` is read with the values the line gives
+    /// those variables. For an [`AssignOp::Append`] (`name+=…`), it notes what
+    /// each text it held, or none, comes to with this added.
     fn note_made(&mut self, name: &str, node: Node<'_>, value: &VariableValue, op: AssignOp) {
         if !matches!(value, VariableValue::Unknown(_))
             || !matches!(
@@ -360,8 +360,8 @@ impl PosixWalker<'_> {
     /// Whether the only expansions in `node` are of the home directory's
     /// variable.
     ///
-    /// That is `$HOME` or `${HOME}`. The guard reads it as `~` while the line
-    /// does not set it.
+    /// The expansions are `$HOME` or `${HOME}`. The guard reads it as `~` while
+    /// the line does not set it.
     fn expands_only_home(&self, node: Node<'_>) -> bool {
         let mut stack = vec![node];
         while let Some(at) = stack.pop() {
@@ -527,7 +527,7 @@ impl PosixWalker<'_> {
     /// Reads a word that `declare` reads but the grammar does not see as an
     /// assignment.
     ///
-    /// That is `"x=…"`, or every word of a `declare` behind `builtin` or
+    /// Such a word is `"x=…"`, or every word of a `declare` behind `builtin` or
     /// `command`.
     fn declared_word(&mut self, node: Node<'_>, arg: &Arg, attributes: DeclaredAttributes) {
         if let Some(name) = arg.known().filter(|word| !word.starts_with(['-', '+'])) {

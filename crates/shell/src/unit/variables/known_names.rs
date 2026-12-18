@@ -10,7 +10,7 @@ use crate::unit::Arg;
 
 /// Whether terraform reads the variable `name` as arguments to its command.
 ///
-/// That is `TF_CLI_ARGS`, and `TF_CLI_ARGS_<command>` for one command.
+/// It does for `TF_CLI_ARGS`, and for `TF_CLI_ARGS_<command>` for one command.
 pub(crate) fn is_tf_cli_args(name: &str) -> bool {
     name == "TF_CLI_ARGS" || name.starts_with("TF_CLI_ARGS_")
 }
@@ -103,7 +103,7 @@ pub(crate) fn read_as_arguments(name: &str) -> bool {
 
 /// Whether the variable `name` holds one path a program reads.
 ///
-/// That is a file or a folder, not a list of options or a command.
+/// The path is a file or a folder, not a list of options or a command.
 ///
 /// An append (`NAME+=x`) the line did not set before joins what the variable
 /// already holds. The guard cannot see that, so the path is dynamic.
