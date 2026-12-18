@@ -700,19 +700,7 @@ fn member_names(
             name.as_str(),
             "newscriptblock" | "invokescript" | "expandstring"
         ) {
-            split.problem(
-                Rule::Unknown,
-                "builds or runs code the guard does not read",
-                Some(command),
-            );
-            // The text, when written out, is read as the call path reads it.
-            for argument in arguments {
-                let text = match argument.arg {
-                    Arg::Known(text) | Arg::Template { text, .. } => text,
-                    Arg::Unknown(_) | Arg::Input | Arg::Null => continue,
-                };
-                unit::script(split, text, Shell::PowerShell, depth + 1);
-            }
+            builds_code(split, arguments, command, depth);
             continue;
         }
         // A hook is set by its `set_` method, or by its property given one
@@ -731,11 +719,28 @@ fn member_names(
             }
             continue;
         }
-        if let Some((rule, reason)) = super::dotnet_rule(&name, "", false) {
+        if let Some((rule, reason)) = super::dotnet_rule(&name, "") {
             split.problem(rule, reason, Some(command));
         }
     }
     stops
+}
+
+/// Judge a member that builds or runs code from text, given `arguments`.
+/// The text, when written out, is read as the call path reads it.
+fn builds_code(split: &mut Split, arguments: &[&Item<'_>], command: &str, depth: usize) {
+    split.problem(
+        Rule::Unknown,
+        "builds or runs code the guard does not read",
+        Some(command),
+    );
+    for argument in arguments {
+        let text = match argument.arg {
+            Arg::Known(text) | Arg::Template { text, .. } => text,
+            Arg::Unknown(_) | Arg::Input | Arg::Null => continue,
+        };
+        unit::script(split, text, Shell::PowerShell, depth + 1);
+    }
 }
 
 /// Whether a method (lower case) stops the process it is called on:

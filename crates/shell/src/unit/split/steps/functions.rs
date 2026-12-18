@@ -90,25 +90,7 @@ impl Split {
         // background or behind a wrapper may or may not reach the line. The
         // walk reads it as moving. The call is placed from the folder of the
         // definition, and from where the walk's line is.
-        let moves = self.cds.in_shell != moves_before
-            || self
-                .output
-                .units
-                .get(first..)
-                .into_iter()
-                .flatten()
-                .any(|unit| {
-                    self.definitions
-                        .names
-                        .calling(unit)
-                        .into_iter()
-                        .any(|index| {
-                            self.definitions
-                                .reaching
-                                .get(index)
-                                .is_some_and(|function| function.moves)
-                        })
-                });
+        let moves = self.cds.in_shell != moves_before || self.calls_moving_function(first);
         if (moves || opens) && self.definitions.reaching.len() >= MAX_MOVING_FUNCTIONS {
             // However the names are kept, a line that defines this many is
             // not worked out call by call. A name defined again counts again.
@@ -137,6 +119,28 @@ impl Split {
                 flagged: false,
             });
         }
+    }
+
+    /// Whether a unit from `first` on calls a function the walk knows moves
+    /// the line.
+    fn calls_moving_function(&self, first: usize) -> bool {
+        self.output
+            .units
+            .get(first..)
+            .into_iter()
+            .flatten()
+            .any(|unit| {
+                self.definitions
+                    .names
+                    .calling(unit)
+                    .into_iter()
+                    .any(|index| {
+                        self.definitions
+                            .reaching
+                            .get(index)
+                            .is_some_and(|function| function.moves)
+                    })
+            })
     }
 
     /// Note a unit that may call a function whose definition is redirected.

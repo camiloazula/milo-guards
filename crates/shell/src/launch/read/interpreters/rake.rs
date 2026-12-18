@@ -5,7 +5,7 @@
 
 use super::{fetched, is_ruby, ruby_script, Launch};
 use crate::inline_code;
-use crate::unit::{Arg, Reads};
+use crate::unit::{Arg, InputReader};
 
 /// The `rails` or `rake` that `key` and `args` start, with its arguments.
 ///
@@ -352,7 +352,7 @@ impl RakeReading<'_> {
 pub(crate) fn rake(args: &[Arg]) -> Launch {
     let read = rake_options(args);
     if read.unplaced {
-        return Launch::Reads(Reads::Interpreter);
+        return Launch::Reads(InputReader::Interpreter);
     }
     if let Some(launch) = template(args) {
         return launch;
@@ -427,7 +427,7 @@ pub(super) fn template_at(location: &str) -> Launch {
     if fetched(location) && !location.starts_with("jsr:") {
         Launch::Downloaded
     } else {
-        Launch::Reads(Reads::Interpreter)
+        Launch::Reads(InputReader::Interpreter)
     }
 }
 
@@ -499,7 +499,7 @@ pub(crate) fn rails(args: &[Arg]) -> Launch {
     let first = args.first().and_then(Arg::known);
     match first {
         Some("runner" | "r" | "console" | "c" | "dbconsole" | "db") => {
-            Launch::Reads(Reads::Interpreter)
+            Launch::Reads(InputReader::Interpreter)
         }
         Some("new") => rails_template(args).unwrap_or(Launch::Itself),
         // `rails plugin new NAME -m TEMPLATE` runs the template too.

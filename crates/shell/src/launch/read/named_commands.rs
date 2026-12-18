@@ -182,9 +182,28 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
             ));
         }
     }
-    let options = match key {
+    let options = option_commands(key, unit, &mut through, &mut libraries);
+    found.extend(options.into_iter().map(|line| (line, false)));
+    NamedCommands {
+        shell: shell_of(through, unit),
+        commands: found,
+        too_many,
+        libraries,
+    }
+}
+
+/// The commands the options of the program `key` of `unit` name. A program
+/// that hands them to a shell of its own says so in `through`. The libraries
+/// its options load go in `libraries`.
+fn option_commands(
+    key: &str,
+    unit: &Unit,
+    through: &mut Through,
+    libraries: &mut Vec<Arg>,
+) -> Vec<Arg> {
+    match key {
         "git" => {
-            through = Through::Posix;
+            *through = Through::Posix;
             git_options(&unit.args)
         }
         "ssh" | "slogin" | "scp" | "sftp" | "autossh" | "ssh-copy-id" => {
@@ -195,7 +214,7 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
         "mosh" => values_of(&unit.args, None, |text| text == "--ssh", "", &[]),
         "sort" if unit.shell == Shell::Posix => sort_options(&unit.args),
         "less" if unit.shell != Shell::Cmd => {
-            through = Through::Posix;
+            *through = Through::Posix;
             less_options(&unit.args)
         }
         "rg" => rg_options(&unit.args),
@@ -203,13 +222,6 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
         // `gem open -e COMMAND` (`--editor`) opens the gem in COMMAND.
         GEM_EDITOR => values_of(&unit.args, Some('e'), |text| text == "--editor", "", &[]),
         _ => Vec::new(),
-    };
-    found.extend(options.into_iter().map(|line| (line, false)));
-    NamedCommands {
-        shell: shell_of(through, unit),
-        commands: found,
-        too_many,
-        libraries,
     }
 }
 

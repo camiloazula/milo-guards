@@ -15,7 +15,7 @@ use crate::launch;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Arg, Split, Unit, Variables};
+use crate::unit::{self, Arg, Certainty, Split, Unit, Variables};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
@@ -220,53 +220,12 @@ impl Walker<'_> {
         let startup = shell_startup::named_file(name);
         // `${env:BASH_FUNC_f%%} = '() { … }'`: a function a bash the line
         // starts defines.
-        let function = shell_startup::function_variable(name, true);
+        let function = shell_startup::function_variable(name, Names::Folded);
         if !zip && !node_options && terraform.is_none() && !startup && !function {
             return;
         }
         let name = name.to_string();
-        let right = node.child_by_field_name("value");
-        let plain = right.is_some_and(|right| {
-            self.source
-                .get(left.end_byte()..right.start_byte())
-                .is_some_and(|between| between.trim() == "=")
-        });
-        let value = match right {
-            Some(right) if plain => {
-                let right = string_or_innermost(right);
-                match self.expr(right) {
-                    // A `~` a string starts with is a folder of that name,
-                    // not the home directory, which PowerShell does not
-                    // expand in a string (`$env:GIT_CONFIG_GLOBAL =
-                    // '~\.gitconfig'`).
-                    Arg::Known(text)
-                        if right.kind() == node_kinds::STRING_LITERAL
-                            && terraform
-                                .as_deref()
-                                .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
-                            && unit::text(&right, self.source)
-                                .trim_start_matches(['\'', '"', '@'])
-                                .starts_with('~') =>
-                    {
-                        Arg::Known(format!(".\\{text}"))
-                    }
-                    known @ Arg::Known(_) if right.kind() == node_kinds::STRING_LITERAL => known,
-                    // `$env:BASH_ENV = $null` removes the variable, and so
-                    // does `$env:PAGER = $null` (a command a program runs).
-                    Arg::Null
-                        if startup
-                            || function
-                            || terraform
-                                .as_deref()
-                                .is_some_and(|name| launch::command_variable(name).is_some()) =>
-                    {
-                        Arg::Null
-                    }
-                    _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
-                }
-            }
-            _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
-        };
+        let value = self.env_value(node, left, terraform.as_deref(), startup || function);
         if let Some(name) = &terraform {
             self.split
                 .program_env
@@ -285,10 +244,67 @@ impl Walker<'_> {
             None if node_options => self.split.program_env.add_node_option(value),
             None => {
                 let sure = self.split.depth.sure();
-                self.split
-                    .program_env
-                    .set_zip_variable(&name, &value, Names::Folded, sure);
+                self.split.program_env.set_zip_variable(
+                    &name,
+                    &value,
+                    Names::Folded,
+                    Certainty::of(sure),
+                );
             }
+        }
+    }
+
+    /// The value `$env:NAME = …` (the `node`, `left` its name) gives the
+    /// variable, known only for a plain `=` of a string written out.
+    ///
+    /// `terraform` is the name the variable has for the programs that read
+    /// it as arguments. A `$null` is kept when it `removes` the variable
+    /// from a shell's startup, or from a program that runs it as a command.
+    fn env_value(
+        &self,
+        node: Node<'_>,
+        left: Node<'_>,
+        terraform: Option<&str>,
+        removes: bool,
+    ) -> Arg {
+        let right = node.child_by_field_name("value");
+        let plain = right.is_some_and(|right| {
+            self.source
+                .get(left.end_byte()..right.start_byte())
+                .is_some_and(|between| between.trim() == "=")
+        });
+        match right {
+            Some(right) if plain => {
+                let right = string_or_innermost(right);
+                match self.expr(right) {
+                    // A `~` a string starts with is a folder of that name,
+                    // not the home directory, which PowerShell does not
+                    // expand in a string (`$env:GIT_CONFIG_GLOBAL =
+                    // '~\.gitconfig'`).
+                    Arg::Known(text)
+                        if right.kind() == node_kinds::STRING_LITERAL
+                            && terraform
+                                .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
+                            && unit::text(&right, self.source)
+                                .trim_start_matches(['\'', '"', '@'])
+                                .starts_with('~') =>
+                    {
+                        Arg::Known(format!(".\\{text}"))
+                    }
+                    known @ Arg::Known(_) if right.kind() == node_kinds::STRING_LITERAL => known,
+                    // `$env:BASH_ENV = $null` removes the variable, and so
+                    // does `$env:PAGER = $null` (a command a program runs).
+                    Arg::Null
+                        if removes
+                            || terraform
+                                .is_some_and(|name| launch::command_variable(name).is_some()) =>
+                    {
+                        Arg::Null
+                    }
+                    _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
+                }
+            }
+            _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
         }
     }
 
@@ -407,7 +423,8 @@ impl Walker<'_> {
         // defines, of a body the guard does not read (a wildcard may match
         // the name of one).
         if startup
-            && (shell_startup::function_variable(name, true) || (pattern && is("BASH_FUNC_f%%")))
+            && (shell_startup::function_variable(name, Names::Folded)
+                || (pattern && is("BASH_FUNC_f%%")))
         {
             let name = if pattern { "BASH_FUNC_f%%" } else { name };
             shell_startup::environment(self.split, Some(name), value.clone(), self.depth);
@@ -415,9 +432,12 @@ impl Walker<'_> {
         for zip in ["ZIPOPT", "ZIP"] {
             if is(zip) {
                 let sure = self.split.depth.sure();
-                self.split
-                    .program_env
-                    .set_zip_variable(zip, value, Names::Folded, sure);
+                self.split.program_env.set_zip_variable(
+                    zip,
+                    value,
+                    Names::Folded,
+                    Certainty::of(sure),
+                );
             }
         }
     }
@@ -430,8 +450,37 @@ impl Walker<'_> {
     /// not written out, and a key only known when it runs, may set
     /// `BASH_ENV`.
     pub(super) fn start_environment(&mut self, node: Node<'_>, unit: &mut Unit) {
+        let set = self.environment_given(node);
+        // `NODE_OPTIONS` is node's. The program it starts is judged by it when
+        // it is node, a runner that starts it, or a shell or a wrapper that
+        // starts programs. So is a program only known when it runs.
+        let starts_node = launch::starts_node(unit);
+        for (name, value) in set {
+            // The program it starts reads the others from its environment
+            // too (`TF_CLI_ARGS`, `ZIPOPT`, a command a variable names): a
+            // name only known when it runs may be any of them.
+            match &name {
+                Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
+                Some(name) if !shell_startup::named_file(name) => {
+                    self.split
+                        .note_variable(name, value.clone(), Names::Folded, self.depth);
+                }
+                Some(_) => {}
+                None => self.env_name_unread("", NameKnown::OnlyWhenRun, &value, Shells::Left),
+            }
+            if let Some(entry) = shell_startup::entry(self.split, name.as_deref(), value) {
+                if !shell_startup::push(&mut unit.startup, entry.clone()) {
+                    self.split.add_startup(entry);
+                }
+            }
+        }
+    }
+
+    /// The variables the `-Environment` of `Start-Process` gives, each a name
+    /// (`None` when only known when it runs) and a value.
+    fn environment_given(&self, node: Node<'_>) -> Vec<(Option<String>, Arg)> {
         let Some(elements) = node.child_by_field_name("command_elements") else {
-            return;
+            return Vec::new();
         };
         let mut cursor = elements.walk();
         let words: Vec<Node<'_>> = elements
@@ -473,48 +522,31 @@ impl Walker<'_> {
                 }
                 continue;
             };
-            let mut cursor = body.walk();
-            for entry in body.named_children(&mut cursor) {
-                let mut cursor = entry.walk();
-                let parts: Vec<Node<'_>> = entry.named_children(&mut cursor).collect();
-                let key = parts.first().and_then(|key| key.named_child(0));
-                let name = key.and_then(|key| match key.kind() {
-                    node_kinds::SIMPLE_NAME => Some(unit::text(&key, self.source).to_string()),
-                    _ => blocks::plain_text(blocks::unwrap(key), self.source),
-                });
-                let value = parts.last().filter(|value| {
-                    entry.kind() == node_kinds::HASH_ENTRY
-                        && value.kind() != node_kinds::KEY_EXPRESSION
-                });
-                let value = match value {
-                    Some(value) => self.environment_value(*value),
-                    None => Arg::Unknown(unit::text(&entry, self.source).to_string()),
-                };
-                set.push((name, value));
-            }
+            self.table_entries(body, &mut set);
         }
-        // `NODE_OPTIONS` is node's. The program it starts is judged by it when
-        // it is node, a runner that starts it, or a shell or a wrapper that
-        // starts programs. So is a program only known when it runs.
-        let starts_node = launch::starts_node(unit);
-        for (name, value) in set {
-            // The program it starts reads the others from its environment
-            // too (`TF_CLI_ARGS`, `ZIPOPT`, a command a variable names): a
-            // name only known when it runs may be any of them.
-            match &name {
-                Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
-                Some(name) if !shell_startup::named_file(name) => {
-                    self.split
-                        .note_variable(name, value.clone(), true, self.depth);
-                }
-                Some(_) => {}
-                None => self.env_name_unread("", NameKnown::OnlyWhenRun, &value, Shells::Left),
-            }
-            if let Some(entry) = shell_startup::entry(self.split, name.as_deref(), value) {
-                if !shell_startup::push(&mut unit.startup, entry.clone()) {
-                    self.split.add_startup(entry);
-                }
-            }
+        set
+    }
+
+    /// Add each entry of the hash table whose entries are `body` to `set`, as
+    /// [`Self::environment_given`] gives them.
+    fn table_entries(&self, body: Node<'_>, set: &mut Vec<(Option<String>, Arg)>) {
+        let mut cursor = body.walk();
+        for entry in body.named_children(&mut cursor) {
+            let mut cursor = entry.walk();
+            let parts: Vec<Node<'_>> = entry.named_children(&mut cursor).collect();
+            let key = parts.first().and_then(|key| key.named_child(0));
+            let name = key.and_then(|key| match key.kind() {
+                node_kinds::SIMPLE_NAME => Some(unit::text(&key, self.source).to_string()),
+                _ => blocks::plain_text(blocks::unwrap(key), self.source),
+            });
+            let value = parts.last().filter(|value| {
+                entry.kind() == node_kinds::HASH_ENTRY && value.kind() != node_kinds::KEY_EXPRESSION
+            });
+            let value = match value {
+                Some(value) => self.environment_value(*value),
+                None => Arg::Unknown(unit::text(&entry, self.source).to_string()),
+            };
+            set.push((name, value));
         }
     }
 
@@ -553,6 +585,26 @@ impl Walker<'_> {
             _ => {}
         });
         let mut location = [false; 2];
+        let (mut changes, changing) = self.item_changes(commands, &mut location);
+        self.add_listed_changes(chains, &changing, &mut changes);
+        let mut changed = SessionChanges::default();
+        for (words, moves) in &changes {
+            self.note_item_change(&mut changed, words, *moves, location);
+        }
+        self.env_location = location[Session::Environment as usize];
+        self.variable_location = location[Session::Variables as usize];
+    }
+
+    /// Each item cmdlet's words that may name an item, with whether it moves
+    /// one, and the item cmdlets by node, for the stages before them.
+    ///
+    /// A location cmdlet's folder on a session drive marks the drive in
+    /// `location`.
+    fn item_changes(
+        &mut self,
+        commands: Vec<Node<'_>>,
+        location: &mut [bool; 2],
+    ) -> (Vec<(Vec<Arg>, bool)>, HashSet<usize>) {
         // Each item cmdlet's words that may name an item, and whether it
         // moves one.
         let mut changes: Vec<(Vec<Arg>, bool)> = Vec::new();
@@ -576,49 +628,56 @@ impl Walker<'_> {
                 changing.insert(node.id());
             }
         }
-        self.add_listed_changes(chains, &changing, &mut changes);
-        let mut changed = SessionChanges::default();
-        for (words, moves) in &changes {
-            let on = |drive: Session| {
-                words.iter().any(|word| {
-                    word.known()
-                        .and_then(session_drive)
-                        .is_some_and(|(on, _)| on == drive)
-                })
+        (changes, changing)
+    }
+
+    /// Notes in `changed` what an item cmdlet's `words` change. A plain name
+    /// is an item of each drive the line may be on (`location`), or of one
+    /// the cmdlet `moves` an item of.
+    fn note_item_change(
+        &mut self,
+        changed: &mut SessionChanges,
+        words: &[Arg],
+        moves: bool,
+        location: [bool; 2],
+    ) {
+        let on = |drive: Session| {
+            words.iter().any(|word| {
+                word.known()
+                    .and_then(session_drive)
+                    .is_some_and(|(on, _)| on == drive)
+            })
+        };
+        let plain: Vec<Session> = Session::BOTH
+            .into_iter()
+            .filter(|&drive| location[drive as usize] || (moves && on(drive)))
+            .collect();
+        for word in words {
+            let Some(text) = word.known() else {
+                for drive in Session::BOTH {
+                    changed.all(self.split, drive);
+                }
+                continue;
             };
-            let plain: Vec<Session> = Session::BOTH
-                .into_iter()
-                .filter(|&drive| location[drive as usize] || (*moves && on(drive)))
-                .collect();
-            for word in words {
-                let Some(text) = word.known() else {
-                    for drive in Session::BOTH {
-                        changed.all(self.split, drive);
-                    }
-                    continue;
-                };
-                match session_drive(text) {
-                    Some((drive, name)) => changed.name(self.split, drive, &name),
-                    // A plain name, not a path that goes elsewhere (`~\\x`,
-                    // `..\\x`): the drives hold no folders.
-                    None if !plain.is_empty() => {
-                        let name = text.to_ascii_lowercase();
-                        let name = name
-                            .strip_prefix(".\\")
-                            .or_else(|| name.strip_prefix("./"))
-                            .unwrap_or(&name);
-                        if !name.contains([':', '\\', '/']) && !name.starts_with('~') {
-                            for &drive in &plain {
-                                changed.name(self.split, drive, name);
-                            }
+            match session_drive(text) {
+                Some((drive, name)) => changed.name(self.split, drive, &name),
+                // A plain name, not a path that goes elsewhere (`~\\x`,
+                // `..\\x`): the drives hold no folders.
+                None if !plain.is_empty() => {
+                    let name = text.to_ascii_lowercase();
+                    let name = name
+                        .strip_prefix(".\\")
+                        .or_else(|| name.strip_prefix("./"))
+                        .unwrap_or(&name);
+                    if !name.contains([':', '\\', '/']) && !name.starts_with('~') {
+                        for &drive in &plain {
+                            changed.name(self.split, drive, name);
                         }
                     }
-                    None => {}
                 }
+                None => {}
             }
         }
-        self.env_location = location[Session::Environment as usize];
-        self.variable_location = location[Session::Variables as usize];
     }
 
     /// Add what each listing before an item cmdlet in a pipeline names,

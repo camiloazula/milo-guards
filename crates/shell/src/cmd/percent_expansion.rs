@@ -36,9 +36,19 @@ pub(super) struct Phase {
     /// No line shows that; the registry sets them. It reads another way with
     /// a `^` before a part of a variable cmd defines itself that is nothing,
     /// then a quote, a caret, an operator or a line break. The text is then
-    /// also read with those variables not defined (`read` with `dynamic`
-    /// false).
+    /// also read with those variables not defined (`read` with
+    /// [`CmdVariables::Undefined`]).
     pub(super) extensions: bool,
+}
+
+/// Whether the variables cmd defines itself (see [`DYNAMIC`]) are defined.
+/// They are with command extensions on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CmdVariables {
+    /// Defined, as with command extensions on.
+    Defined,
+    /// Not defined, as with command extensions off.
+    Undefined,
 }
 
 /// What stands where a `%…%` was, or a character that was not in one.
@@ -179,9 +189,10 @@ fn zero_length(part: &str) -> bool {
 /// starts the next where the `%` that closed it is. The text is read with
 /// each pair taken for a variable. The flag `uncertain` is true when another
 /// way would read a quote, a caret or an operator that this one does not.
-/// The flag `dynamic` is whether the variables cmd defines itself are
-/// defined (see [`DYNAMIC`]).
-pub(super) fn read(text: &str, found: &[char], dynamic: bool) -> Phase {
+/// The value `variables` says whether the variables cmd defines itself are
+/// defined.
+pub(super) fn read(text: &str, found: &[char], variables: CmdVariables) -> Phase {
+    let dynamic = variables == CmdVariables::Defined;
     let marks: Vec<usize> = text.match_indices('%').map(|(at, _)| at).collect();
     // Whichever `%` starts a pair, a name that brings a quote or an
     // operator in may be the one.
@@ -253,10 +264,6 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
     };
     let mut quoted = false;
     let mut at = 0;
-    let special = |item: Option<&Item>| match item {
-        Some(Item::Char(c, ..)) => SPECIAL.contains(c) || matches!(c, '\r' | '\n'),
-        _ => false,
-    };
     while let Some(item) = items.get(at) {
         at += 1;
         let Item::Char(c, offset, _) = *item else {
@@ -268,54 +275,7 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
         match c {
             '"' => quoted = !quoted,
             _ if quoted => {}
-            '^' => {
-                // A caret before a line break, `\r\n` or `\n`, joins the next
-                // line, and escapes the first character of it.
-                let first = at;
-                let before = phase.joined.len();
-                for line_break in ['\r', '\n'] {
-                    if let Some(Item::Char(c, offset, _)) = items.get(at) {
-                        if *c == line_break {
-                            phase.joined.push(*offset);
-                            at += 1;
-                        }
-                    }
-                }
-                phase.escaped_break |= phase.joined.len() > before
-                    && matches!(items.get(at), Some(Item::Char('\r' | '\n', ..)));
-                // A part that is nothing right after the caret, or after the
-                // line break it joins, and then a quote, a caret, an operator
-                // or a line break. Such text is read as written only where the
-                // variable is defined. Command extensions off make that not
-                // so. The registry sets them, and no line shows it.
-                for place in [first, at] {
-                    if matches!(items.get(place), Some(Item::Char(_, _, true)))
-                        && special(items.get(place))
-                    {
-                        phase.uncertain = true;
-                        phase.extensions = true;
-                    }
-                }
-                match items.get(at) {
-                    Some(Item::Char('"', quote, _)) => phase.escaped.push(*quote),
-                    Some(Item::Char(escaped, offset, _)) if found.contains(escaped) => {
-                        phase.first.get_or_insert(*offset);
-                    }
-                    // The caret escapes a value that may be nothing, or, if
-                    // that is, the next one, and so on to the character
-                    // after them.
-                    Some(Item::Maybe) => {
-                        let rest = &items[at..];
-                        let run = rest
-                            .iter()
-                            .take_while(|item| matches!(item, Item::Maybe))
-                            .count();
-                        phase.uncertain |= special(rest.get(run));
-                    }
-                    _ => {}
-                }
-                at += 1;
-            }
+            '^' => at = caret(&mut phase, items, at, found),
             _ if found.contains(&c) => {
                 phase.unquoted.get_or_insert(offset);
             }
@@ -323,6 +283,66 @@ fn scan(items: &[Item], found: &[char]) -> Phase {
         }
     }
     phase
+}
+
+/// Read the caret just before `at` in `items` into `phase`: the line break
+/// it joins and the character it escapes. The answer is where reading goes
+/// on.
+fn caret(phase: &mut Phase, items: &[Item], at: usize, found: &[char]) -> usize {
+    let mut at = at;
+    // A caret before a line break, `\r\n` or `\n`, joins the next
+    // line, and escapes the first character of it.
+    let first = at;
+    let before = phase.joined.len();
+    for line_break in ['\r', '\n'] {
+        if let Some(Item::Char(c, offset, _)) = items.get(at) {
+            if *c == line_break {
+                phase.joined.push(*offset);
+                at += 1;
+            }
+        }
+    }
+    phase.escaped_break |=
+        phase.joined.len() > before && matches!(items.get(at), Some(Item::Char('\r' | '\n', ..)));
+    // A part that is nothing right after the caret, or after the
+    // line break it joins, and then a quote, a caret, an operator
+    // or a line break. Such text is read as written only where the
+    // variable is defined. Command extensions off make that not
+    // so. The registry sets them, and no line shows it.
+    for place in [first, at] {
+        if matches!(items.get(place), Some(Item::Char(_, _, true))) && special(items.get(place)) {
+            phase.uncertain = true;
+            phase.extensions = true;
+        }
+    }
+    match items.get(at) {
+        Some(Item::Char('"', quote, _)) => phase.escaped.push(*quote),
+        Some(Item::Char(escaped, offset, _)) if found.contains(escaped) => {
+            phase.first.get_or_insert(*offset);
+        }
+        // The caret escapes a value that may be nothing, or, if
+        // that is, the next one, and so on to the character
+        // after them.
+        Some(Item::Maybe) => {
+            let rest = &items[at..];
+            let run = rest
+                .iter()
+                .take_while(|item| matches!(item, Item::Maybe))
+                .count();
+            phase.uncertain |= special(rest.get(run));
+        }
+        _ => {}
+    }
+    at + 1
+}
+
+/// Whether `item` is a character cmd reads as special: an operator, a quote,
+/// a caret or a line break.
+fn special(item: Option<&Item>) -> bool {
+    match item {
+        Some(Item::Char(c, ..)) => SPECIAL.contains(c) || matches!(c, '\r' | '\n'),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -392,19 +412,19 @@ mod tests {
 
     #[test]
     fn a_percent_that_closes_no_variable_starts_the_next_pair() {
-        let phase = read("%%CD%&", &['&'], true);
+        let phase = read("%%CD%&", &['&'], CmdVariables::Defined);
         assert_eq!(phase.unquoted, Some(5));
         assert!(!phase.uncertain);
     }
 
     #[test]
     fn a_caret_escapes_the_character_after_a_value_that_is_nothing() {
-        let phase = read("^%CD:~0,0%\"", &[], true);
+        let phase = read("^%CD:~0,0%\"", &[], CmdVariables::Defined);
         assert_eq!(phase.escaped, vec![10]);
         // Where extensions are off the caret escapes the `%`, which no line
         // shows: the text is read that way too.
         assert!(phase.uncertain && phase.extensions);
-        let phase = read("^%CD:~0,0%x", &[], true);
+        let phase = read("^%CD:~0,0%x", &[], CmdVariables::Defined);
         assert_eq!(phase.escaped, Vec::<usize>::new());
         assert!(!phase.uncertain && !phase.extensions);
     }
@@ -419,10 +439,10 @@ mod tests {
             "^%CD:~+0,0%\"",
             "^%CD:~999,1%%CD:~0,0%\"",
         ] {
-            assert!(read(text, &[], true).uncertain, "{text}");
+            assert!(read(text, &[], CmdVariables::Defined).uncertain, "{text}");
         }
         for text in ["^%CD:~999,1%x", "^%CD:~999,1%%CD:~999,1%x", "^%CD:~999,1%"] {
-            assert!(!read(text, &[], true).uncertain, "{text}");
+            assert!(!read(text, &[], CmdVariables::Defined).uncertain, "{text}");
         }
     }
 
@@ -430,9 +450,9 @@ mod tests {
     fn the_variables_cmd_defines_are_nothing_only_with_extensions_on() {
         // Defined, the part is nothing, and the text is read the other way
         // too; not defined, it may be, and the text is read both ways.
-        let on = read("^%CD:~0,0%\"", &[], true);
+        let on = read("^%CD:~0,0%\"", &[], CmdVariables::Defined);
         assert!(on.uncertain && on.extensions);
-        let off = read("^%CD:~0,0%\"", &[], false);
+        let off = read("^%CD:~0,0%\"", &[], CmdVariables::Undefined);
         assert!(off.uncertain && !off.extensions);
     }
 
@@ -463,11 +483,11 @@ mod tests {
 
     #[test]
     fn a_caret_and_a_line_break_before_another_line_break_escape_it() {
-        assert!(read("r^\n\nd", &[], true).escaped_break);
-        assert!(read("r^\r\n\r\nd", &[], true).escaped_break);
-        assert!(!read("r^\nd", &[], true).escaped_break);
-        assert!(!read("r^\r\nd", &[], true).escaped_break);
-        assert!(!read("r^^\n\nd", &[], true).escaped_break);
-        assert!(!read("r^\n", &[], true).escaped_break);
+        assert!(read("r^\n\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(read("r^\r\n\r\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(!read("r^\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(!read("r^\r\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(!read("r^^\n\nd", &[], CmdVariables::Defined).escaped_break);
+        assert!(!read("r^\n", &[], CmdVariables::Defined).escaped_break);
     }
 }

@@ -35,5 +35,6 @@ pub(in crate::unit) use ruby::{
     MOST_RUBY_PROJECTS, MOST_RUBY_VALUES, SCANNED_PER_VALUE,
 };
 pub(crate) use ruby::{
-    manager_home, manager_reads, manager_sources, matters_to_ruby, ruby_loader, VERSION_MANAGER,
+    manager_home, manager_reads, manager_sources, matters_to_ruby, names_on, ruby_loader,
+    VERSION_MANAGER,
 };

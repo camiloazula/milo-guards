@@ -3,14 +3,25 @@
 //! These are read for every program, so a line notes only so many of their
 //! values. The limits on that are here too.
 
+use crate::programs::zip_env_options::Names;
 use crate::unit::Arg;
 
 /// Whether the variable `name` is one Ruby's tools read for every program,
 /// whatever it is: a loader, `BUNDLE_GEMFILE` or `LOCATION`.
 pub(crate) fn matters_to_ruby(name: &str) -> bool {
-    ruby_loader(name, true).is_some()
+    ruby_loader(name, Names::Folded).is_some()
         || name.eq_ignore_ascii_case("BUNDLE_GEMFILE")
         || name.eq_ignore_ascii_case("LOCATION")
+}
+
+/// How a machine compares the names of variables: in any case on Windows
+/// (`windows`), as written elsewhere.
+pub(crate) fn names_on(windows: bool) -> Names {
+    if windows {
+        Names::Folded
+    } else {
+        Names::Exact
+    }
 }
 
 /// The loader that `name` is, if it is a variable Ruby, its tools or Perl load
@@ -23,20 +34,20 @@ pub(crate) fn matters_to_ruby(name: &str) -> bool {
 /// - `PERL5DB` is the code Perl's debugger runs.
 /// - `PERL5LIB` and `PERLLIB` are the folders Perl looks for modules in.
 ///
-/// A version manager's variable gives [`VERSION_MANAGER`]. With `any_case`, the
-/// name matches in any case, as a Windows shell or machine reads it. Otherwise
-/// it matches as written.
-pub(crate) fn ruby_loader(name: &str, any_case: bool) -> Option<&'static str> {
+/// A version manager's variable gives [`VERSION_MANAGER`]. The name matches as
+/// `names` says: in any case, as a Windows shell or machine reads it, or as
+/// written.
+pub(crate) fn ruby_loader(name: &str, names: Names) -> Option<&'static str> {
     RUBY_LOADERS
         .into_iter()
         .find(|loader| {
-            if any_case {
+            if names == Names::Folded {
                 loader.eq_ignore_ascii_case(name)
             } else {
                 *loader == name
             }
         })
-        .or_else(|| version_manager(name, any_case).then_some(VERSION_MANAGER))
+        .or_else(|| version_manager(name, names).then_some(VERSION_MANAGER))
 }
 
 /// What [`ruby_loader`] says of a variable a version manager reads.
@@ -51,12 +62,12 @@ pub(crate) const VERSION_MANAGER: &str = "VERSION_MANAGER";
 ///
 /// A program on the `PATH` may be a shim that runs what the variables name. So
 /// they are read for every program, as Ruby's loaders are.
-fn version_manager(name: &str, any_case: bool) -> bool {
+fn version_manager(name: &str, names: Names) -> bool {
     const PREFIXES: [&str; 6] = ["RBENV_", "PYENV_", "NODENV_", "GOENV_", "ASDF_", "MISE_"];
     const NAMES: [&str; 3] = ["SDKMAN_DIR", "SDKMAN_CANDIDATES_DIR", "NVM_DIR"];
     let starts = |prefix: &str| {
         name.get(..prefix.len()).is_some_and(|head| {
-            if any_case {
+            if names == Names::Folded {
                 head.eq_ignore_ascii_case(prefix)
             } else {
                 head == prefix
@@ -65,7 +76,7 @@ fn version_manager(name: &str, any_case: bool) -> bool {
     };
     PREFIXES.iter().any(|prefix| starts(prefix))
         || NAMES.iter().any(|full| {
-            if any_case {
+            if names == Names::Folded {
                 full.eq_ignore_ascii_case(name)
             } else {
                 *full == name
@@ -204,7 +215,7 @@ pub(in crate::unit) const SCANNED_PER_VALUE: usize = 64;
 /// makes one part too many, which only errs to count.
 pub(in crate::unit) fn ruby_parts(name: &str, text: &str) -> usize {
     let lists = text.matches(';').count().max(text.matches(':').count());
-    match ruby_loader(name, true) {
+    match ruby_loader(name, Names::Folded) {
         Some(loader) if is_option_loader(loader) => {
             // The places a pattern of rspec's expands to (`-P 'a{b,c}'`) are
             // each judged for every command, as the words are.
@@ -248,7 +259,7 @@ pub(in crate::unit) fn writes_folder(source: &str) -> bool {
 
 /// Whether `name` is one Ruby's tools read, as it is spelled on every machine.
 pub(in crate::unit) fn is_ruby_name(name: &str) -> bool {
-    ruby_loader(name, false).is_some() || name == "BUNDLE_GEMFILE" || name == "LOCATION"
+    ruby_loader(name, Names::Exact).is_some() || name == "BUNDLE_GEMFILE" || name == "LOCATION"
 }
 
 /// Whether `loader`, an answer of [`ruby_loader`], holds a list of options, not

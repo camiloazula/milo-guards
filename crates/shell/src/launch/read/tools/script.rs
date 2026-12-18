@@ -4,6 +4,7 @@ use super::{
     after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, GetoptWord, Launch, Word,
     LTRACE_OPTIONS, STRACE_LONG, STRACE_SHORT, TIME_OPTIONS,
 };
+use crate::launch::read::wrappers::OptionPlaces;
 use crate::unit::Arg;
 use crate::Shell;
 use std::collections::HashSet;
@@ -161,7 +162,7 @@ pub(super) const SCRIPT_WRITES: [&str; 6] = [
 
 /// What a tracer, a recorder or a timer writes its own output to, beside
 /// the command it runs.
-pub(crate) enum Output {
+pub(crate) enum ScriptOutput {
     /// A file, written as a redirect writes it.
     File(Arg),
     /// A command a shell runs, given the output on its input: `strace -o
@@ -175,25 +176,28 @@ pub(crate) enum Output {
 /// - `time -o` and `gtime -o` (`--output`, with or without `-a`);
 /// - `script`'s file (`typescript` when it names none), and the files of its
 ///   `-B`, `-I`, `-O`, `-T` and `-t` (see [`script_outputs`]).
-pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<Output> {
+pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<ScriptOutput> {
     match key {
-        "strace" => written(args, false, strace_option)
+        "strace" => written(args, OptionPlaces::BeforeOperands, strace_option)
             .into_iter()
             .map(strace_output)
             .collect(),
-        "ltrace" => written(args, false, |text, next| {
+        "ltrace" => written(args, OptionPlaces::BeforeOperands, |text, next| {
             named(getopt(text, next, &LTRACE_OPTIONS), &["output"])
         })
         .into_iter()
-        .map(Output::File)
+        .map(ScriptOutput::File)
         .collect(),
-        "time" | "gtime" => written(args, false, |text, next| {
+        "time" | "gtime" => written(args, OptionPlaces::BeforeOperands, |text, next| {
             named(getopt(text, next, &TIME_OPTIONS), &["output"])
         })
         .into_iter()
-        .map(Output::File)
+        .map(ScriptOutput::File)
         .collect(),
-        "script" => script_outputs(args).into_iter().map(Output::File).collect(),
+        "script" => script_outputs(args)
+            .into_iter()
+            .map(ScriptOutput::File)
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -202,12 +206,12 @@ pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<Output> {
 ///
 /// The options come before what the program runs. `read` is given each word
 /// that starts with a dash and the word after it. It says what the word is
-/// (see [`Word`]) and the file it names. When the program `permutes` its
-/// arguments, as GNU `getopt` does, its options are read among its operands
-/// too, up to a `--`.
+/// (see [`Word`]) and the file it names. The value `places` says whether its
+/// options are read among its operands too. Then they are read up to a `--`,
+/// as GNU `getopt` reads them.
 pub(super) fn written(
     args: &[Arg],
-    permutes: bool,
+    places: OptionPlaces,
     read: impl Fn(&str, Option<&Arg>) -> (Word, Option<Arg>),
 ) -> Vec<Arg> {
     let mut files = Vec::new();
@@ -221,11 +225,11 @@ pub(super) fn written(
                 at += match word {
                     Word::Flag => 1,
                     Word::Value => 2,
-                    Word::Operand if permutes => 1,
+                    Word::Operand if places == OptionPlaces::Anywhere => 1,
                     Word::Operand => break,
                 };
             }
-            _ if permutes => at += 1,
+            _ if places == OptionPlaces::Anywhere => at += 1,
             _ => break,
         }
     }
@@ -267,14 +271,14 @@ pub(super) fn strace_option(text: &str, next: Option<&Arg>) -> (Word, Option<Arg
 
 /// The output `file` of `strace -o`: a name that starts with `|` or `!` is
 /// a command strace pipes its output to, run by a shell.
-pub(super) fn strace_output(file: Arg) -> Output {
+pub(super) fn strace_output(file: Arg) -> ScriptOutput {
     match &file {
         Arg::Known(text) => match text.strip_prefix(['|', '!']) {
-            Some(command) => Output::Command(Arg::Known(command.to_string())),
-            None => Output::File(file),
+            Some(command) => ScriptOutput::Command(Arg::Known(command.to_string())),
+            None => ScriptOutput::File(file),
         },
-        Arg::Template { text, .. } if text.starts_with(['|', '!']) => Output::Command(file),
-        _ => Output::File(file),
+        Arg::Template { text, .. } if text.starts_with(['|', '!']) => ScriptOutput::Command(file),
+        _ => ScriptOutput::File(file),
     }
 }
 
@@ -302,7 +306,9 @@ pub(super) fn script_outputs(args: &[Arg]) -> Vec<Arg> {
             Some(at) => args.get(at).cloned(),
             None => Some(Arg::Known("typescript".to_string())),
         };
-        let options = written(args, true, |text, next| script_option(text, next, spec));
+        let options = written(args, OptionPlaces::Anywhere, |text, next| {
+            script_option(text, next, spec)
+        });
         for file in recorded.into_iter().chain(options) {
             if seen.insert(file.clone()) {
                 files.push(file);

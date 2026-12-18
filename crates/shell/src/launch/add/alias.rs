@@ -3,7 +3,7 @@
 use super::wrapper_loop::add_launched;
 use crate::launch::read::alias_words::{aliases, fish_aliases};
 use crate::launch::MAX_FORKS;
-use crate::unit::{Split, Unit};
+use crate::unit::{RunsIn, Split, Unit};
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::fish_words, Rule, Shell};
 
@@ -64,7 +64,7 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
         if let Some((at, offset)) = within {
             split.launch_at(shell_at, at, offset);
         }
-        unit::script_in(split, &value, shell, depth + 1, true);
+        unit::script_in(split, &value, shell, depth + 1, RunsIn::ThisShell);
         split.placing.launch_done();
         let command = split.definitions.take_last_read();
         split.alias_command(&name, command, replaces);
@@ -114,21 +114,7 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
     let mut readings = Vec::new();
     let mut todo = vec![(unit.clone(), Vec::<String>::new())];
     while let Some((mut current, mut seen)) = todo.pop() {
-        let name = current
-            .program
-            .known()
-            .filter(|name| {
-                expands_alias(&current.wrappers) && !seen.iter().any(|seen| seen == name)
-            })
-            .map(str::to_string);
-        let commands = name
-            .as_deref()
-            .and_then(|name| split.definitions.alias_commands(name))
-            .map(|commands| match commands {
-                unit::AliasCommands::Known(known) => Some(known.to_vec()),
-                unit::AliasCommands::Unread => None,
-            });
-        let (Some(name), Some(commands)) = (name, commands) else {
+        let Some((name, commands)) = alias_of(split, &current, &seen) else {
             current.read_as.aliased = true;
             readings.push(current);
             continue;
@@ -171,6 +157,27 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
         }
     }
     Some(readings)
+}
+
+/// The alias `current` uses, by name, with the commands of its value.
+///
+/// The commands are `None` for a value the guard does not read. The answer
+/// is `None` when it uses no alias, or one the expansion has already gone
+/// through (`seen`).
+fn alias_of(
+    split: &Split,
+    current: &Unit,
+    seen: &[String],
+) -> Option<(String, Option<Vec<usize>>)> {
+    let name = current
+        .program
+        .known()
+        .filter(|name| expands_alias(&current.wrappers) && !seen.iter().any(|seen| seen == name))?;
+    let commands = match split.definitions.alias_commands(name)? {
+        unit::AliasCommands::Known(known) => Some(known.to_vec()),
+        unit::AliasCommands::Unread => None,
+    };
+    Some((name.to_string(), commands))
 }
 
 /// `last`, the last command of an alias's value, with the words of `used`, a

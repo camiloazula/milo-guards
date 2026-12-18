@@ -23,7 +23,7 @@ use crate::launch::read::wrappers;
 use crate::launch::{Launch, MAX_FORKS};
 use crate::programs::builtins::STARTS_NOTHING;
 use crate::programs::zip_env_options::Names;
-use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
+use crate::unit::{Arg, Certainty, InputReader, RepeatBody, RunsIn, Split, Unit};
 use crate::{inline_code, shell_startup, unit, Rule, Shell};
 
 /// Add `unit`, which reads two ways (`first` and `second`), once for each
@@ -120,7 +120,7 @@ pub(super) fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: U
     if key == "start-process" {
         if let Some(file) = wrappers::standard_input(unit) {
             let at = split.output.next_unit();
-            split.redirect(at..at + 1, file, true);
+            split.redirect_input(at..at + 1, file);
         }
     }
     replacement
@@ -158,7 +158,7 @@ pub(super) fn add_commands(
     if let Some(file) = input {
         let end = split.output.next_unit();
         if start < end {
-            split.redirect(start..end, file, true);
+            split.redirect_input(start..end, file);
         }
     }
 }
@@ -177,7 +177,7 @@ pub(super) fn add_inline(
     // a POSIX shell line: on Windows they are neither. Code node is told to
     // run from a `data:` URL first is not read either.
     if unit.shell != Shell::Posix || loads_foreign(key, &unit, split) {
-        unit.reads = Reads::Interpreter;
+        unit.reads = InputReader::Interpreter;
         split.push(unit);
         return;
     }
@@ -192,7 +192,7 @@ pub(super) fn add_reading(
     split: &mut Split,
     mut unit: Unit,
     key: &str,
-    reads: Reads,
+    reads: InputReader,
     depth: usize,
 ) {
     // `python3 < <(curl -s https://x)`: the code it reads is a download, as
@@ -211,7 +211,7 @@ pub(super) fn add_reading(
     // the line stays unknown whatever its input holds.
     let data = loads_foreign(key, &unit, split);
     let source = match (reads, inline_code::language(key), &unit.stdin) {
-        (Reads::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
+        (InputReader::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
             Some((language, code.clone()))
         }
         _ => None,
@@ -244,6 +244,68 @@ pub(super) fn unknown_assignment(split: &mut Split, own: &[Arg]) {
     }
 }
 
+/// Note the groups and the `repeat` body that the wrapper `key` of `unit`
+/// opens, with its own words `own`.
+fn open_groups(split: &mut Split, unit: &Unit, key: &str, own: &[Arg]) {
+    // To the grammar, the `}` that closes a group is a command of its own, and
+    // it runs nothing. Examples are `coproc { … }`, `time { … }`, `! { … }` and
+    // `repeat 3 { … }`.
+    // So is the `done` that closes the list of a `do` the walk read as a
+    // `repeat`'s (`repeat 3; do { …; }; done`).
+    if unit.shell == Shell::Posix
+        && (key == "coproc" || key == "do" || starts_command(key, split.reading_shell.family()))
+    {
+        // zsh's `repeat N` runs what comes after its count again and again:
+        // a loop whose body the grammar does not see. Its body is a group
+        // or a list after `do` when one follows the count, or else the
+        // chain of `&&`, `||` and `|` the command after it starts.
+        if key == "repeat" {
+            let after = own.get(1).and_then(Arg::known);
+            split.begin_repeat(if after == Some("do") {
+                RepeatBody::Do
+            } else if after.is_some_and(opens_group) {
+                RepeatBody::Group
+            } else {
+                RepeatBody::Short
+            });
+        }
+        let program = if opens_group(key) {
+            key.matches('{').count()
+        } else {
+            0
+        };
+        split
+            .zsh_repeat
+            .note_open_groups(program + coproc_groups(own));
+        unknown_assignment(split, own);
+    }
+}
+
+/// Note the environment the wrapper `key` of `unit` hands the program at
+/// `start`: whether it sets one, and the values of `NODE_OPTIONS`,
+/// `PYTHONPATH`, `ZIPOPT` and `ZIP` it gives.
+fn hand_environment(split: &mut Split, key: &str, unit: &Unit, start: usize) {
+    split
+        .program_env
+        .enter_own_environments(usize::from(sets_environment(
+            key,
+            unit,
+            start,
+            split.reading_shell.family(),
+        )));
+    split
+        .program_env
+        .add_node_options(wrappers::node_options(&unit.args, start));
+    split
+        .program_env
+        .add_python_paths(wrappers::python_path(&unit.args, start));
+    for (name, value) in wrappers::zip_env(&unit.args, start) {
+        split
+            .program_env
+            .set_zip_variable(name, &value, Names::Exact, Certainty::Sure);
+    }
+}
+
 /// What `unit` runs, after noting what it hands that program. The unit is a
 /// wrapper `key` that runs the program at `start` with the arguments after it
 /// (`sudo rm -rf x`, `env X=1 cmd`).
@@ -260,70 +322,21 @@ pub(super) fn runs_after(
 ) -> Unit {
     note_wrapper(split, &key, &unit, start);
     let own = unit.args.get(..start).unwrap_or_default();
-    // To the grammar, the `}` that closes a group is a command of its own, and
-    // it runs nothing. Examples are `coproc { … }`, `time { … }`, `! { … }` and
-    // `repeat 3 { … }`.
-    // So is the `done` that closes the list of a `do` the walk read as a
-    // `repeat`'s (`repeat 3; do { …; }; done`).
-    if unit.shell == Shell::Posix
-        && (key == "coproc" || key == "do" || starts_command(&key, split.reading_shell.family()))
-    {
-        // zsh's `repeat N` runs what comes after its count again and again:
-        // a loop whose body the grammar does not see. Its body is a group
-        // or a list after `do` when one follows the count, or else the
-        // chain of `&&`, `||` and `|` the command after it starts.
-        if key == "repeat" {
-            let after = own.get(1).and_then(Arg::known);
-            split.begin_repeat(if after == Some("do") {
-                RepeatBody::Do
-            } else if after.is_some_and(opens_group) {
-                RepeatBody::Group
-            } else {
-                RepeatBody::Short
-            });
-        }
-        let program = if opens_group(&key) {
-            key.matches('{').count()
-        } else {
-            0
-        };
-        split
-            .zsh_repeat
-            .note_open_groups(program + coproc_groups(own));
-        unknown_assignment(split, own);
-    }
+    open_groups(split, &unit, &key, own);
     // `env X=$(f) cmd`, `env PATH=$PATH:/x make`: as `time` does.
     if key == "env" && unit.shell == Shell::Posix {
         unknown_assignment(split, own);
     }
-    split
-        .program_env
-        .enter_own_environments(usize::from(sets_environment(
-            &key,
-            &unit,
-            start,
-            split.reading_shell.family(),
-        )));
-    split
-        .program_env
-        .add_node_options(wrappers::node_options(&unit.args, start));
-    split
-        .program_env
-        .add_python_paths(wrappers::python_path(&unit.args, start));
-    for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split
-            .program_env
-            .set_zip_variable(name, &value, Names::Exact, true);
-    }
+    hand_environment(split, &key, &unit, start);
     // `env -u ZIPOPT zip`: the variable is out of the program's environment.
     if key == "env" {
         for name in wrappers::env_unset(&unit.args, start) {
-            split.program_env.forget(name.as_deref(), true);
+            split.program_env.forget(name.as_deref(), Certainty::Sure);
         }
     }
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
-        split.note_argument_variable_as(name, value, false);
+        split.note_argument_variable_as(name, value, Certainty::Unsure);
     }
     // `env BASH_ENV=f bash`: the shell it starts runs `f`.
     let files = if key == "env" && unit.shell == Shell::Posix {
@@ -363,31 +376,13 @@ pub(super) fn runs_from_input(
         if let Some(file) = wrappers::arg_file(unit.args.get(..start).unwrap_or_default()) {
             let at = split.output.next_unit();
             split.read(unit.shell, file.clone());
-            split.redirect(at..at + 1, file, true);
+            split.redirect_input(at..at + 1, file);
         }
     }
-    split
-        .program_env
-        .enter_own_environments(usize::from(sets_environment(
-            &key,
-            &unit,
-            start,
-            split.reading_shell.family(),
-        )));
-    split
-        .program_env
-        .add_node_options(wrappers::node_options(&unit.args, start));
-    split
-        .program_env
-        .add_python_paths(wrappers::python_path(&unit.args, start));
-    for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split
-            .program_env
-            .set_zip_variable(name, &value, Names::Exact, true);
-    }
+    hand_environment(split, &key, &unit, start);
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
-        split.note_argument_variable_as(name, value, false);
+        split.note_argument_variable_as(name, value, Certainty::Unsure);
     }
     let hands = replace.map_or(Hands::After, Hands::Where);
     unit = inner(unit, key, start, &hands);
@@ -398,17 +393,17 @@ pub(super) fn runs_from_input(
 ///
 /// A file is written as a redirect writes it, from where the wrapper runs. A
 /// command it pipes the output to is a script of its own for a POSIX shell.
-pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::Output, depth: usize) {
+pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::ScriptOutput, depth: usize) {
     let shell = unit.shell;
     match output {
-        tools::Output::File(file) => split.write(shell, file),
-        tools::Output::Command(Arg::Known(command)) => {
+        tools::ScriptOutput::File(file) => split.write(shell, file),
+        tools::ScriptOutput::Command(Arg::Known(command)) => {
             // Placed at the command: what it pipes to is no argument of
             // its own.
             split.placing.launch_done();
-            unit::script_in(split, &command, Shell::Posix, depth + 1, false);
+            unit::script_in(split, &command, Shell::Posix, depth + 1, RunsIn::OwnProcess);
         }
-        tools::Output::Command(command) => split.problem(
+        tools::ScriptOutput::Command(command) => split.problem(
             Rule::Unknown,
             "pipes its output to a command only known when it runs",
             Some(command.text()),
@@ -465,7 +460,7 @@ pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, 
         // Placed at the command: the archiver's arguments say what it
         // runs, not where in them it is.
         split.placing.launch_done();
-        unit::script_in(split, &text, shell, depth + 1, false);
+        unit::script_in(split, &text, shell, depth + 1, RunsIn::OwnProcess);
         if let Some(place) = outer_dir {
             split.restore_dir(place);
         }

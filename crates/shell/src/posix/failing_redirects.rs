@@ -7,7 +7,7 @@ use tree_sitter::Node;
 use super::grammar_cuts::{is_descriptor, lost_in};
 use super::Walker;
 use crate::posix::node_kinds;
-use crate::unit::Arg;
+use crate::unit::{Arg, FileNaming};
 use crate::{unit, Rule};
 
 impl Walker<'_> {
@@ -241,6 +241,15 @@ impl Walker<'_> {
                 || !is_descriptor(unit::text(arg, self.source))
                 || starts.binary_search(&arg.end_byte()).is_err()
         });
+    }
+
+    /// How `redirect` names its file, as [`Self::opens_by_folder`] says.
+    pub(super) fn file_naming(&self, redirect: Node<'_>) -> FileNaming {
+        if self.opens_by_folder(redirect) {
+            FileNaming::ByFolder
+        } else {
+            FileNaming::Fixed
+        }
     }
 
     /// Whether `redirect` opens a file that a relative name picks by the

@@ -54,10 +54,20 @@ pub(super) fn hole_end(chars: &[char], at: usize) -> Option<usize> {
     }
 }
 
+/// What a backslash inside a quoted string or name is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum QuotedBackslash {
+    /// It quotes the next character.
+    Escapes,
+    /// It is a backslash, as any other character is itself.
+    Literal,
+}
+
 /// The index after the quote that closes the one at `at`, or `None` when it
-/// is never closed. A doubled quote stays inside; with `escapes` a backslash
-/// quotes the next character.
-pub(super) fn quoted(chars: &[char], at: usize, escapes: bool) -> Option<usize> {
+/// is never closed. A doubled quote stays inside; `backslash` says whether a
+/// backslash quotes the next character.
+pub(super) fn quoted(chars: &[char], at: usize, backslash: QuotedBackslash) -> Option<usize> {
+    let escapes = backslash == QuotedBackslash::Escapes;
     let quote = *chars.get(at)?;
     let mut i = at + 1;
     while let Some(&c) = chars.get(i) {
@@ -141,7 +151,7 @@ pub(super) fn block_comment(chars: &[char], at: usize, nesting: Nesting) -> Opti
 
 /// The quoted text that runs from `at` (its opening quote) to `end`, the
 /// index after its closing one.
-pub(super) fn quote_of(chars: &[char], at: usize, end: usize, escapes: bool) -> Quote {
+pub(super) fn quote_of(chars: &[char], at: usize, end: usize, backslash: QuotedBackslash) -> Quote {
     let open = chars.get(at).copied().unwrap_or('\'');
     let close = if open == '[' { ']' } else { open };
     let inner: String = chars
@@ -152,7 +162,7 @@ pub(super) fn quote_of(chars: &[char], at: usize, end: usize, escapes: bool) -> 
     Quote {
         body: inner.replace(&format!("{close}{close}"), &close.to_string()),
         string: open == '\'',
-        escapes,
+        escapes: backslash == QuotedBackslash::Escapes,
     }
 }
 

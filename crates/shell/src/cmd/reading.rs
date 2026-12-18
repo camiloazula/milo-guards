@@ -73,28 +73,7 @@ impl Walker<'_> {
         if raw.contains('"') {
             return self.path(raw, start);
         }
-        // Each character as cmd reads it, carets taken off, and where it is
-        // in `raw`.
-        let mut chars = Vec::new();
-        let mut iter = raw.char_indices();
-        while let Some((at, c)) = iter.next() {
-            if c == '^' {
-                // A caret before a line break joins the next line, and
-                // escapes the first character of it.
-                let mut next = iter.next();
-                if matches!(next, Some((_, '\r'))) {
-                    next = iter.next();
-                }
-                if matches!(next, Some((_, '\n'))) {
-                    next = iter.next();
-                }
-                if let Some(next) = next {
-                    chars.push(next);
-                }
-            } else {
-                chars.push((at, c));
-            }
-        }
+        let chars = uncareted(raw);
         let text: String = chars.iter().map(|(_, c)| *c).collect();
         let prefix = |end: usize| -> String { chars[..end].iter().map(|(_, c)| *c).collect() };
         let find = |set: &[char]| chars.iter().position(|(_, c)| set.contains(c));
@@ -305,4 +284,30 @@ impl Walker<'_> {
             None => Arg::Unknown(source.to_string()),
         }
     }
+}
+
+/// Each character of `raw` as cmd reads it, carets taken off, and where it is
+/// in `raw`.
+fn uncareted(raw: &str) -> Vec<(usize, char)> {
+    let mut chars = Vec::new();
+    let mut iter = raw.char_indices();
+    while let Some((at, c)) = iter.next() {
+        if c == '^' {
+            // A caret before a line break joins the next line, and
+            // escapes the first character of it.
+            let mut next = iter.next();
+            if matches!(next, Some((_, '\r'))) {
+                next = iter.next();
+            }
+            if matches!(next, Some((_, '\n'))) {
+                next = iter.next();
+            }
+            if let Some(next) = next {
+                chars.push(next);
+            }
+        } else {
+            chars.push((at, c));
+        }
+    }
+    chars
 }

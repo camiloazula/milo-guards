@@ -14,6 +14,7 @@ use crate::unit::variables::{
     SCANNED_PER_VALUE,
 };
 use crate::unit::Arg;
+use crate::unit::Certainty;
 use crate::{shell_startup, Rule};
 
 impl Split {
@@ -26,16 +27,22 @@ impl Split {
     /// of the name was too (`Set-Item Env:$n x` repeated). The readers count
     /// every value, so another adds nothing.
     pub(crate) fn note_argument_variable(&mut self, name: String, value: Arg) {
-        let sure = self.depth.sure();
-        self.note_argument_variable_as(name, value, sure);
+        let certainty = Certainty::of(self.depth.sure());
+        self.note_argument_variable_as(name, value, certainty);
     }
 
-    /// [`Self::note_argument_variable`], with whether the line `sure`ly gives
-    /// the value (see `Depth::sure`).
+    /// [`Self::note_argument_variable`], with `certainty` saying whether the
+    /// line surely gives the value (see `Depth::sure`).
     ///
     /// A value a command is handed for itself is not sure. It is not what the
     /// variable holds after the command.
-    pub(crate) fn note_argument_variable_as(&mut self, name: String, value: Arg, sure: bool) {
+    pub(crate) fn note_argument_variable_as(
+        &mut self,
+        name: String,
+        value: Arg,
+        certainty: Certainty,
+    ) {
+        let sure = certainty.is_sure();
         // The variables Ruby loads code through, and the project's file, are
         // read for every unit that follows. Past a count of them set on one
         // line, the next ones are a value only known when it runs. That is
@@ -73,11 +80,11 @@ impl Split {
     ///
     /// The guard keeps it for the file a shell runs first, `NODE_OPTIONS`,
     /// `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the variables of
-    /// [`read_as_arguments`]. With `fold` the name is read in any case, as a
-    /// Windows shell reads the names of variables.
-    pub(crate) fn note_variable(&mut self, name: &str, value: Arg, fold: bool, depth: usize) {
+    /// [`read_as_arguments`]. The name is compared as `names` says: a Windows
+    /// shell reads the names of variables in any case.
+    pub(crate) fn note_variable(&mut self, name: &str, value: Arg, names: Names, depth: usize) {
         let is = |full: &str| {
-            if fold {
+            if names == Names::Folded {
                 name.eq_ignore_ascii_case(full)
             } else {
                 name == full
@@ -85,15 +92,15 @@ impl Split {
         };
         if is("BASH_ENV") || is(shell_startup::SH_ENV) {
             shell_startup::environment(self, Some(name), value, depth);
-        } else if shell_startup::function_variable(name, fold) {
-            shell_startup::function(self, name, &value, depth, fold);
+        } else if shell_startup::function_variable(name, names) {
+            shell_startup::function(self, name, &value, depth, names);
         } else if is("NODE_OPTIONS") {
             self.program_env.node_options.push(value);
         } else if is("PYTHONPATH") {
             self.program_env.python_path.push(value);
         } else {
             let sure = self.sure_named(name);
-            let argument = if fold {
+            let argument = if names == Names::Folded {
                 argument_variable(name)
             } else {
                 read_as_arguments(name).then(|| name.to_string())
@@ -106,17 +113,12 @@ impl Split {
                 _ => value,
             };
             for value in self.variables.attributed(name, value, &source) {
-                if self.program_env.zip_env.set(
-                    name,
-                    &value,
-                    if fold { Names::Folded } else { Names::Exact },
-                    sure,
-                ) {
+                if self.program_env.zip_env.set(name, &value, names, sure) {
                     continue;
                 }
                 if let Some(name) = &argument {
                     self.program_env.note_ruby_pwd(name, value.text());
-                    self.note_argument_variable_as(name.clone(), value, sure);
+                    self.note_argument_variable_as(name.clone(), value, Certainty::of(sure));
                 }
             }
         }
@@ -138,7 +140,7 @@ impl Split {
             return;
         };
         for (name, value, sure) in carried.variables {
-            self.note_argument_variable_as(name, value, sure);
+            self.note_argument_variable_as(name, value, Certainty::of(sure));
         }
         let (main, other) = carried.overflow;
         if main || other {
@@ -179,15 +181,45 @@ impl Split {
         added: Added,
         sure: bool,
     ) {
-        let list = added == Added::Word;
         if names_one_path(name) {
             self.note_argument_variable_as(
                 name.to_string(),
                 Arg::Unknown(source.to_string()),
-                sure,
+                Certainty::of(sure),
             );
             return;
         }
+        let Held { held, more, given } = self.held_values(name);
+        let mut values: Vec<Arg> = Vec::new();
+        // What the variable holds when none of the values the line gave it
+        // is the one it has. The append is to what the environment gave it,
+        // which the guard cannot read for a command line.
+        if !given && holds_command_line(name) {
+            values.push(Arg::Unknown(source.to_string()));
+        }
+        values.extend(
+            held.iter()
+                .map(|before| joined(before, &appended, added, source)),
+        );
+        if more {
+            values.push(Arg::Unknown(source.to_string()));
+        }
+        if !given {
+            values.push(appended);
+        }
+        // What an append that surely runs makes replaces the values before
+        // it. So the first of them is the one the line surely gives. The
+        // others are one more the variable may hold. The next append looks
+        // back to the first and no further.
+        for (at, value) in values.into_iter().enumerate() {
+            let certainty = Certainty::of(sure && at == 0);
+            self.note_argument_variable_as(name.to_string(), value, certainty);
+        }
+    }
+
+    /// The values the line gave `name` that an append joins, newest first,
+    /// back to the newest it surely gave (see [`Self::note_append`]).
+    fn held_values(&mut self, name: &str) -> Held {
         let mut held: Vec<&Arg> = Vec::new();
         let mut more = false;
         let mut given = false;
@@ -221,41 +253,10 @@ impl Split {
             }
         }
         self.work.scan_credit = credit;
-        let mut values: Vec<Arg> = Vec::new();
-        // What the variable holds when none of the values the line gave it
-        // is the one it has. The append is to what the environment gave it,
-        // which the guard cannot read for a command line.
-        if !given && holds_command_line(name) {
-            values.push(Arg::Unknown(source.to_string()));
-        }
-        values.extend(held.into_iter().map(|before| {
-            match (before.known(), appended.known()) {
-                // A fish list is joined by a space when it is exported.
-                (Some(before), Some(after))
-                    if before.len() + after.len() + usize::from(list) <= MOST_OTHER_BYTES =>
-                {
-                    let space = if list { " " } else { "" };
-                    Arg::Known(format!("{before}{space}{after}"))
-                }
-                // A value joined past the bytes a line may hold in one is
-                // only known when it runs, as the values the line gave. Each
-                // append of a line of them joins the ones before it. So the
-                // work would grow with the square of the line.
-                _ => Arg::Unknown(source.to_string()),
-            }
-        }));
-        if more {
-            values.push(Arg::Unknown(source.to_string()));
-        }
-        if !given {
-            values.push(appended);
-        }
-        // What an append that surely runs makes replaces the values before
-        // it. So the first of them is the one the line surely gives. The
-        // others are one more the variable may hold. The next append looks
-        // back to the first and no further.
-        for (at, value) in values.into_iter().enumerate() {
-            self.note_argument_variable_as(name.to_string(), value, sure && at == 0);
+        Held {
+            held: held.into_iter().cloned().collect(),
+            more,
+            given,
         }
     }
 
@@ -318,7 +319,7 @@ impl Split {
             if self.definitions.defines_function(word)
                 || (*word == "eval" && !self.definitions.functions.is_empty())
             {
-                self.program_env.note_assigned(true);
+                self.program_env.note_assignment();
             }
             self.definitions.prefix_words.push((*word).to_string());
         }
@@ -351,4 +352,34 @@ pub(crate) enum Added {
     Text,
     /// A word of a fish list (`set -a`), joined by a space when exported.
     Word,
+}
+
+/// What [`Split::held_values`] finds of a variable an append joins.
+struct Held {
+    /// The values it may hold, newest first.
+    held: Vec<Arg>,
+    /// Whether it may hold more than these.
+    more: bool,
+    /// Whether the line surely gave it one of them.
+    given: bool,
+}
+
+/// What an append of `appended`, written `source`, makes of the value
+/// `before`: the two joined, by a space when `added` is a word.
+fn joined(before: &Arg, appended: &Arg, added: Added, source: &str) -> Arg {
+    let list = added == Added::Word;
+    match (before.known(), appended.known()) {
+        // A fish list is joined by a space when it is exported.
+        (Some(before), Some(after))
+            if before.len() + after.len() + usize::from(list) <= MOST_OTHER_BYTES =>
+        {
+            let space = if list { " " } else { "" };
+            Arg::Known(format!("{before}{space}{after}"))
+        }
+        // A value joined past the bytes a line may hold in one is
+        // only known when it runs, as the values the line gave. Each
+        // append of a line of them joins the ones before it. So the
+        // work would grow with the square of the line.
+        _ => Arg::Unknown(source.to_string()),
+    }
 }

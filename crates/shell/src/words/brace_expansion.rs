@@ -110,7 +110,7 @@ impl Room {
 /// What the shell makes of `source`, a word as the line writes it, quotes and
 /// all, in the words of a command.
 pub(crate) fn spell(source: &str, split: &mut Split) -> BraceSpelling {
-    spell_as(source, split, false)
+    spell_as(source, split, SpellAs::Words)
 }
 
 /// What the shell makes of `source`, each element of each list alone.
@@ -118,17 +118,27 @@ pub(crate) fn spell(source: &str, split: &mut Split) -> BraceSpelling {
 /// The other lists may be any. This is read when the words themselves are
 /// not, as for a word zsh reads another way. It spends no room.
 pub(crate) fn elements(source: &str, split: &mut Split) -> BraceSpelling {
-    spell_as(source, split, true)
+    spell_as(source, split, SpellAs::Elements)
 }
 
-fn spell_as(source: &str, split: &mut Split, alone: bool) -> BraceSpelling {
+/// What [`spell_as`] makes of a word's brace lists.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpellAs {
+    /// The words the shell makes of them.
+    Words,
+    /// Each element of each list alone.
+    Elements,
+}
+
+fn spell_as(source: &str, split: &mut Split, spelled: SpellAs) -> BraceSpelling {
+    let alone = spelled == SpellAs::Elements;
     if !may_list(source) {
         return BraceSpelling::Plain;
     }
     if source.contains([EMPTY, HOLE, HOLE_RUNS]) {
         return BraceSpelling::Unknown;
     }
-    let Some(scanned) = scan(source, split, true) else {
+    let Some(scanned) = scan(source, split, ScanFor::Words) else {
         return BraceSpelling::Unknown;
     };
     let chars = &scanned.chars;
@@ -161,41 +171,50 @@ fn spell_as(source: &str, split: &mut Split, alone: bool) -> BraceSpelling {
         && full.words > 0
         && full.bytes > 0
         && expand(chars, &mut found, &mut listed, &mut room).is_some();
-    let words = if exact {
-        split
-            .work
-            .count_spelled(full.bytes - room.bytes, full.words - room.words);
-        found
-    } else {
-        // Each element alone, within what the line may spend on it: the
-        // bytes it spells out, and as many words as a line of its length
-        // holds.
-        if chars.len() > MAX_APPROXIMATED || full.bytes == 0 {
-            return BraceSpelling::Unknown;
-        }
-        let most = (split.work.line_len())
-            .max(MAX_BRACES)
-            .saturating_sub(split.work.alone_words());
-        let Some(words) = approximate(chars, MAX_BRACES.min(most)) else {
-            return BraceSpelling::Unknown;
-        };
-        let bytes: usize = words.iter().map(String::len).sum();
-        split.work.count_alone(words.len(), bytes.min(full.bytes));
-        if bytes > full.bytes {
-            split.work.use_up_spelled(MAX_SPELLED);
-            return BraceSpelling::Unknown;
-        }
-        // Their order is lost and so is what goes with what, unless the word
-        // is one list, whose elements alone are the words it makes.
-        let lone = lists == 1 && first_group(chars).is_some();
-        let made = made_of(words);
-        return if lone {
-            BraceSpelling::Words(made)
-        } else {
-            BraceSpelling::Alone(made)
-        };
+    if !exact {
+        return alone_spelling(chars, lists, full, split);
+    }
+    split
+        .work
+        .count_spelled(full.bytes - room.bytes, full.words - room.words);
+    BraceSpelling::Words(made_of(found))
+}
+
+/// The spelling of a word whose brace lists are read each element alone:
+/// its `chars`, with `lists` lists, spending at most `full` room.
+fn alone_spelling(
+    chars: &[(char, bool)],
+    lists: usize,
+    full: Room,
+    split: &mut Split,
+) -> BraceSpelling {
+    // Each element alone, within what the line may spend on it: the
+    // bytes it spells out, and as many words as a line of its length
+    // holds.
+    if chars.len() > MAX_APPROXIMATED || full.bytes == 0 {
+        return BraceSpelling::Unknown;
+    }
+    let most = (split.work.line_len())
+        .max(MAX_BRACES)
+        .saturating_sub(split.work.alone_words());
+    let Some(words) = approximate(chars, MAX_BRACES.min(most)) else {
+        return BraceSpelling::Unknown;
     };
-    BraceSpelling::Words(made_of(words))
+    let bytes: usize = words.iter().map(String::len).sum();
+    split.work.count_alone(words.len(), bytes.min(full.bytes));
+    if bytes > full.bytes {
+        split.work.use_up_spelled(MAX_SPELLED);
+        return BraceSpelling::Unknown;
+    }
+    // Their order is lost and so is what goes with what, unless the word
+    // is one list, whose elements alone are the words it makes.
+    let lone = lists == 1 && first_group(chars).is_some();
+    let made = made_of(words);
+    if lone {
+        BraceSpelling::Words(made)
+    } else {
+        BraceSpelling::Alone(made)
+    }
 }
 
 /// The words `words` are, as the walk reads a word: the empty ones a bare
@@ -289,17 +308,26 @@ fn known_variable(name: &str, split: &Split) -> Option<&'static str> {
     (!split.variables.reassigned(name)).then_some(value)
 }
 
+/// What [`scan`] reads a word for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScanFor {
+    /// For the words it makes: an expansion is one [`HOLE`], and an empty
+    /// quoted word is an [`EMPTY`].
+    Words,
+    /// As a path operand reads it.
+    Path,
+}
+
 /// Read `source` as the shell reads a word.
 ///
 /// Quotes and escapes are taken off as the shell takes them. An ANSI-C
 /// string, and the places a few variables name, are read as their values.
 /// Any other expansion is left as written, not bare, with the word marked.
 ///
-/// With `spelling`, an expansion is one [`HOLE`] and an empty quoted word is
-/// an [`EMPTY`], for a word that is read as its words. Without it, the word
-/// is read as a path operand reads it. `None` for a string that does not
-/// close.
-fn scan(source: &str, split: &Split, spelling: bool) -> Option<Scanned> {
+/// `scan_for` says what the word is read for. `None` for a string that does
+/// not close.
+fn scan(source: &str, split: &Split, scan_for: ScanFor) -> Option<Scanned> {
+    let spelling = scan_for == ScanFor::Words;
     // Each character, and whether it is bare.
     let mut chars: Vec<(char, bool)> = Vec::with_capacity(source.len());
     let mut quote: Option<char> = None;
@@ -313,30 +341,11 @@ fn scan(source: &str, split: &Split, spelling: bool) -> Option<Scanned> {
                 iter.next();
                 ansi = true;
                 quoted_prefix |= !chars.iter().any(|(c, bare)| *c == '/' && *bare);
-                let decoded = ansi_c(&mut iter)?;
-                if chars.is_empty() && decoded.first() == Some(&'~') {
-                    chars.extend([('.', false), ('/', false)]);
-                }
-                if spelling && decoded.is_empty() {
-                    chars.push((EMPTY, false));
-                }
-                chars.extend(decoded.into_iter().map(|c| (c, false)));
+                ansi_c_chars(&mut iter, &mut chars, spelling)?;
             }
             // `$HOME`, `$PWD` and `$TMPDIR` are the places the guard names,
             // as in a plain word, unless the line sets them.
-            (None | Some('"'), '$') => {
-                let mut probe = iter.clone();
-                let value = variable_name(&mut probe).and_then(|name| known_variable(&name, split));
-                if let Some(value) = value {
-                    iter = probe;
-                    chars.extend(value.chars().map(|c| (c, false)));
-                } else {
-                    opaque = true;
-                    let mut region = vec![('$', false)];
-                    skip_expansion(&mut iter, &mut region);
-                    hole(&mut chars, region, spelling);
-                }
-            }
+            (None | Some('"'), '$') => opaque |= !expansion(&mut iter, &mut chars, split, spelling),
             (None, '\'' | '"') => {
                 quoted_prefix |= !chars.iter().any(|(c, bare)| *c == '/' && *bare);
                 quote = Some(c);
@@ -361,13 +370,7 @@ fn scan(source: &str, split: &Split, spelling: bool) -> Option<Scanned> {
                 hole(&mut chars, region, spelling);
             }
             (None, '\\') => chars.push((iter.next()?, false)),
-            (Some(_), '\\') => {
-                let next = iter.next()?;
-                if !matches!(next, '"' | '\\' | '$' | '`') {
-                    chars.push(('\\', false));
-                }
-                chars.push((next, false));
-            }
+            (Some(_), '\\') => chars.extend(double_quoted_escape(iter.next()?)),
             (Some(_), c) => chars.push((c, false)),
             (None, c) => chars.push((c, true)),
         }
@@ -378,6 +381,56 @@ fn scan(source: &str, split: &Split, spelling: bool) -> Option<Scanned> {
         opaque,
         quoted_prefix,
     })
+}
+
+/// Put the ANSI-C string after `$'` in `iter` in `chars`, decoded. A `~` it
+/// starts a word with is no home, so it is read as `./~`. `None` when the
+/// string does not close.
+fn ansi_c_chars(
+    iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    chars: &mut Vec<(char, bool)>,
+    spelling: bool,
+) -> Option<()> {
+    let decoded = ansi_c(iter)?;
+    if chars.is_empty() && decoded.first() == Some(&'~') {
+        chars.extend([('.', false), ('/', false)]);
+    }
+    if spelling && decoded.is_empty() {
+        chars.push((EMPTY, false));
+    }
+    chars.extend(decoded.into_iter().map(|c| (c, false)));
+    Some(())
+}
+
+/// Put the expansion after a `$` in `iter` in `chars`: the value of a place
+/// the guard names, or else a [`hole`]. Whether it was such a place.
+fn expansion(
+    iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    chars: &mut Vec<(char, bool)>,
+    split: &Split,
+    spelling: bool,
+) -> bool {
+    let mut probe = iter.clone();
+    let value = variable_name(&mut probe).and_then(|name| known_variable(&name, split));
+    if let Some(value) = value {
+        *iter = probe;
+        chars.extend(value.chars().map(|c| (c, false)));
+        return true;
+    }
+    let mut region = vec![('$', false)];
+    skip_expansion(iter, &mut region);
+    hole(chars, region, spelling);
+    false
+}
+
+/// The characters a backslash and `next` stand for in double quotes: the
+/// backslash escapes only `"`, `\`, `$` and a backquote, and is kept
+/// before any other.
+fn double_quoted_escape(next: char) -> impl Iterator<Item = (char, bool)> {
+    let kept = !matches!(next, '"' | '\\' | '$' | '`');
+    kept.then_some(('\\', false))
+        .into_iter()
+        .chain([(next, false)])
 }
 
 /// The characters of a `` `…` `` substitution, after its opening backquote,
@@ -479,7 +532,7 @@ fn skip_balanced(
 /// An ANSI-C string is a value known when the line is read, so it is read; a
 /// `~` it makes is a plain character, not the home directory.
 pub(crate) fn braces(source: &str, split: &Split) -> Option<Vec<Arg>> {
-    let mut scanned = scan(source, split, false)?;
+    let mut scanned = scan(source, split, ScanFor::Path)?;
     if scanned.opaque {
         return None;
     }

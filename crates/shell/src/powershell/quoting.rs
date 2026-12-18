@@ -33,46 +33,21 @@ pub(super) fn variable_paths<'t>(
     let mut escaped = usize::MAX;
     while let Some(&c) = chars.get(at) {
         let previous = at.checked_sub(1).and_then(|before| chars.get(before));
+        match skip_end(&chars, at, previous) {
+            Skip::Unreadable => return Cow::Borrowed(text),
+            Skip::To(end) => {
+                out.extend(&chars[at..end]);
+                at = end;
+                continue;
+            }
+            Skip::No => {}
+        }
         match c {
-            // A here-string: its end is not one this scan reads.
-            '@' if matches!(chars.get(at + 1), Some('\'' | '"')) => {
-                return Cow::Borrowed(text);
-            }
-            '\'' => {
-                let Some(end) = single_quoted(&chars, at) else {
-                    return Cow::Borrowed(text);
-                };
-                out.extend(&chars[at..end]);
-                at = end;
-            }
-            '"' => {
-                let Some(end) = double_quoted(&chars, at) else {
-                    return Cow::Borrowed(text);
-                };
-                out.extend(&chars[at..end]);
-                at = end;
-            }
             '`' => {
                 out.push(c);
                 out.extend(chars.get(at + 1));
                 at += 2;
                 escaped = at;
-            }
-            '<' if chars.get(at + 1) == Some(&'#') => {
-                // A block comment runs to `#>`.
-                let Some(end) = block_comment_end(&chars, at) else {
-                    return Cow::Borrowed(text);
-                };
-                out.extend(&chars[at..end + 2]);
-                at = end + 2;
-            }
-            '#' if previous.is_none_or(|p| p.is_whitespace() || matches!(p, ';' | '(' | '{')) => {
-                // A line comment runs to the end of the line.
-                let end = (at..chars.len())
-                    .find(|&i| chars[i] == '\n')
-                    .unwrap_or(chars.len());
-                out.extend(&chars[at..end]);
-                at = end;
             }
             // What a backtick escapes is part of the word it is in: after an
             // escaped space (``echo` $HOME\x``) a `$` is no word of its own.
@@ -98,6 +73,40 @@ pub(super) fn variable_paths<'t>(
         Cow::Owned(out)
     } else {
         Cow::Borrowed(text)
+    }
+}
+
+/// What [`variable_paths`] keeps as written at a place in a line.
+enum Skip {
+    /// Text up to this index: a quote or a comment.
+    To(usize),
+    /// Text whose end the scan cannot find.
+    Unreadable,
+    /// Nothing: the scan reads on.
+    No,
+}
+
+/// What starts at `at` in `chars` that [`variable_paths`] keeps as written,
+/// after the character `previous`.
+fn skip_end(chars: &[char], at: usize, previous: Option<&char>) -> Skip {
+    let to = |end: Option<usize>| end.map_or(Skip::Unreadable, Skip::To);
+    match chars[at] {
+        // A here-string: its end is not one this scan reads.
+        '@' if matches!(chars.get(at + 1), Some('\'' | '"')) => Skip::Unreadable,
+        '\'' => to(single_quoted(chars, at)),
+        '"' => to(double_quoted(chars, at)),
+        // A block comment runs to `#>`.
+        '<' if chars.get(at + 1) == Some(&'#') => {
+            to(block_comment_end(chars, at).map(|end| end + 2))
+        }
+        '#' if previous.is_none_or(|p| p.is_whitespace() || matches!(p, ';' | '(' | '{')) => {
+            // A line comment runs to the end of the line.
+            let end = (at..chars.len())
+                .find(|&i| chars[i] == '\n')
+                .unwrap_or(chars.len());
+            Skip::To(end)
+        }
+        _ => Skip::No,
     }
 }
 

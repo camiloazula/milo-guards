@@ -26,7 +26,7 @@ use super::words::quoted_time;
 use super::Walker;
 use crate::posix::node_kinds;
 use crate::shell_startup::{self, Startup};
-use crate::unit::{self, Arg, Stage, Unit};
+use crate::unit::{self, Arg, Stage, StartRead, Unit, WordSpan};
 use crate::Shell;
 
 /// How many words of a command a prefix assignment looks at, from the program
@@ -82,7 +82,7 @@ impl Walker<'_> {
         let assignments = variable_assignments(node);
         let mut nodes = argument_nodes(node);
         let called = self.called_program(node, name, &mut nodes);
-        let program_word = self.spot(called.range.clone(), &called.program, true);
+        let program_word = self.spot(called.range.clone(), &called.program, WordSpan::Whole);
         self.drop_redirect_words(node, &mut nodes);
         if self.ends_group(called.name, &nodes) {
             return;
@@ -104,15 +104,7 @@ impl Walker<'_> {
         self.declared(program, &arguments.args);
         self.set_by_builtin(program, &arguments.args);
         self.foreign_export(program, &arguments.args);
-        // `GLOBIGNORE=x bash -c '…'`: the shell it starts has the option.
-        let prefixed = assignments
-            .iter()
-            .any(|assignment| self.sets_hiding(*assignment));
-        // In front of a call to a function the line defines, it is set while
-        // the body runs.
-        if prefixed && program.is_some_and(|name| self.split.definitions.defines_function(name)) {
-            self.split.options.hide_functions();
-        }
+        let prefixed = self.prefixed_hiding(&assignments, program);
         let mut scope = CommandScope::open(self.split, prefixed, assignments.len());
         self.enter_assignments(&assignments, &called.program, &arguments.args);
         scope.enter_words(self.split, arguments.qualified);
@@ -131,6 +123,20 @@ impl Walker<'_> {
         if outlives {
             self.add_outliving_values(&assignments);
         }
+    }
+
+    /// Whether the `assignments` in front of `program` set an option that
+    /// hides files (`GLOBIGNORE=x bash -c '…'`): the shell it starts has the
+    /// option. In front of a call to a function the line defines, it is set
+    /// while the body runs.
+    fn prefixed_hiding(&mut self, assignments: &[Node<'_>], program: Option<&str>) -> bool {
+        let prefixed = assignments
+            .iter()
+            .any(|assignment| self.sets_hiding(*assignment));
+        if prefixed && program.is_some_and(|name| self.split.definitions.defines_function(name)) {
+            self.split.options.hide_functions();
+        }
+        prefixed
     }
 
     /// Read a command node, and walk what it holds.
@@ -160,7 +166,7 @@ impl Walker<'_> {
         let alone = self.split.zsh_repeat.take_bare_count();
         self.split.zsh_repeat.expect_no_do();
         let own = first..self.split.output.next_unit();
-        self.with_start(&own, plain(node), |walker| {
+        self.with_start(&own, StartRead::plain_if(plain(node)), |walker| {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
                 if child.kind() == node_kinds::VARIABLE_ASSIGNMENT {
@@ -268,7 +274,9 @@ impl Walker<'_> {
                 let cat = Arg::Known("cat".to_string());
                 let file = child
                     .child_by_field_name("destination")
-                    .and_then(|destination| self.spot(destination.byte_range(), &target, true));
+                    .and_then(|destination| {
+                        self.spot(destination.byte_range(), &target, WordSpan::Whole)
+                    });
                 // Placed at the substitution, with the word of its file.
                 self.split.placing.enter_command(node.byte_range());
                 let mut unit = Unit::new(Shell::Posix, cat, vec![target], None);

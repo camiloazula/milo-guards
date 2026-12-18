@@ -219,6 +219,26 @@ pub(super) fn config_executes(config: &str) -> bool {
     EXEC_CONFIG_KEYS.contains(&key.as_str())
 }
 
+/// Whether `text` is an option of `git config` that reads, or unsets, and
+/// so sets no key.
+fn is_config_reader(text: &str) -> bool {
+    matches!(
+        text,
+        "--get"
+            | "--get-all"
+            | "--get-regexp"
+            | "--get-urlmatch"
+            | "--list"
+            | "-l"
+            | "--unset"
+            | "--unset-all"
+            | "--remove-section"
+            | "--rename-section"
+            | "--edit"
+            | "-e"
+    )
+}
+
 /// What a `git config KEY VALUE` is when it sets a key whose value git runs.
 ///
 /// `git config set KEY VALUE` (git 2.46) counts too. Such a key is an alias
@@ -229,24 +249,7 @@ pub(super) fn config_executes(config: &str) -> bool {
 /// `-c` is for any other (see [`harmless_key`]). An option only known when it runs
 /// may be one that reads, and is read as none.
 pub(super) fn config_set(rest: &[Arg], shell: Shell) -> Option<(Rule, &'static str)> {
-    let reads = rest.iter().filter_map(Arg::known).any(|text| {
-        matches!(
-            text,
-            "--get"
-                | "--get-all"
-                | "--get-regexp"
-                | "--get-urlmatch"
-                | "--list"
-                | "-l"
-                | "--unset"
-                | "--unset-all"
-                | "--remove-section"
-                | "--rename-section"
-                | "--edit"
-                | "-e"
-        )
-    });
-    if reads {
+    if rest.iter().filter_map(Arg::known).any(is_config_reader) {
         return None;
     }
     let operands = operands(rest, &["--file", "-f", "--blob", "--type", "--default"]);

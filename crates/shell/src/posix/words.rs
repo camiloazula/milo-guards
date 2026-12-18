@@ -10,7 +10,7 @@ use super::{bare_balance, Walker};
 use crate::arg::OPAQUE;
 use crate::launch;
 use crate::posix::node_kinds;
-use crate::unit::{self, Arg};
+use crate::unit::{self, Arg, WordSpan};
 use crate::words::brace_expansion::{self, BraceSpelling, BraceWord};
 use crate::words::source_text;
 
@@ -217,7 +217,9 @@ pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option
 /// may expand. Any other word is itself.
 pub(super) fn literal_user_tilde(value: Arg, node: Node<'_>, source: &str) -> Arg {
     let named = match &value {
-        Arg::Known(text) => crate::path::user_homes(text, false).is_some(),
+        Arg::Known(text) => {
+            crate::path::user_homes(text, milo_guards_core::Flavour::Posix).is_some()
+        }
         _ => false,
     };
     if !named || !quotes_tilde(node, source) {
@@ -304,6 +306,16 @@ pub(super) fn quoted_time(value: &Arg, written: &str) -> bool {
     matches!(value, Arg::Known(text) if text == "time") && written != "time"
 }
 
+/// How the walk reads the brace lists of a word (see [`Walker::spelled_words`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum BraceReading {
+    /// Spelled out into words, as bash and zsh do.
+    Spelled,
+    /// As each element of its lists alone, as for a word zsh reads another
+    /// way with `extendedglob` on.
+    ZshElements,
+}
+
 impl Walker<'_> {
     /// The words the shell makes of the word at `range` with a brace list.
     ///
@@ -312,15 +324,20 @@ impl Walker<'_> {
     /// word: a tilde, a quoted empty word, a part only known when it runs as
     /// a template.
     ///
-    /// A word that zsh reads another way with `extendedglob` on (`zsh`) is
-    /// read as each element of its lists alone. A word the guard cannot read
+    /// A word that zsh reads another way with `extendedglob` on
+    /// ([`BraceReading::ZshElements`]) is read as each element of its lists
+    /// alone. A word the guard cannot read
     /// at all is one only known when it runs, and a finding of its own. That
     /// is a list too long to read, or a form the guard does not model. `None`
     /// for a word with no list, which is read as it is written.
-    pub(super) fn spelled_words(&mut self, range: Range<usize>, zsh: bool) -> Option<Vec<Arg>> {
+    pub(super) fn spelled_words(
+        &mut self,
+        range: Range<usize>,
+        reading: BraceReading,
+    ) -> Option<Vec<Arg>> {
         let text: &str = self.source;
         let source = text.get(range)?;
-        let spelled = if zsh {
+        let spelled = if reading == BraceReading::ZshElements {
             brace_expansion::elements(source, self.split)
         } else {
             brace_expansion::spell(source, self.split)
@@ -426,14 +443,18 @@ impl Walker<'_> {
             after.get(chain.joined..).unwrap_or_default(),
         );
         let count = 1 + joined;
-        let zsh = self.zsh_reading(node).is_some();
+        let reading = if self.zsh_reading(node).is_some() {
+            BraceReading::ZshElements
+        } else {
+            BraceReading::Spelled
+        };
         let range = node.start_byte()..end;
-        let Some(args) = self.spelled_words(range.clone(), zsh) else {
+        let Some(args) = self.spelled_words(range.clone(), reading) else {
             return (end, None);
         };
         let spots = args
             .iter()
-            .map(|word| self.spot(range.clone(), word, false))
+            .map(|word| self.spot(range.clone(), word, WordSpan::Part))
             .collect();
         (
             end,
@@ -613,16 +634,8 @@ impl Walker<'_> {
         let mut runs = false;
         let mut cursor = node.walk();
         for part in node.children(&mut cursor) {
-            // The grammar leaves a `$$` out of the named parts when dashes
-            // come before it (`-$$`, `kill -- -$$`). It is the shell's own
-            // process id, which `kill` reads as its own process group. After
-            // other text (`/tmp/x$$`) it only names a file, and is left as it
-            // was read.
             if !part.is_named() {
-                if unit::text(&part, self.source) == "$$"
-                    && !value.is_empty()
-                    && value.bytes().all(|b| b == b'-')
-                {
+                if self.dashed_pid(part, &value) {
                     partial = true;
                     template.push_str("$$");
                 }
@@ -666,6 +679,18 @@ impl Walker<'_> {
         } else {
             Arg::Known(value)
         }
+    }
+
+    /// Whether `part`, a part of a concatenation the grammar left unnamed, is
+    /// a `$$` after dashes alone (`-$$`, `kill -- -$$`), the text `before` it.
+    ///
+    /// It is the shell's own process id, which `kill` reads as its own
+    /// process group. After other text (`/tmp/x$$`) it only names a file,
+    /// and is left as it was read.
+    fn dashed_pid(&self, part: Node<'_>, before: &str) -> bool {
+        unit::text(&part, self.source) == "$$"
+            && !before.is_empty()
+            && before.bytes().all(|b| b == b'-')
     }
 
     /// A double-quoted string: its text with the variables the guard can name

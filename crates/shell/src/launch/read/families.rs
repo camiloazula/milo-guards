@@ -6,7 +6,7 @@
 
 use super::alias_words::{aliases, unread_alias};
 use super::commands::{
-    command_after, coproc, is_stdin, opens_group, sourced, Operands, BODY, COMPOUND,
+    command_after, coproc, is_stdin, opens_group, sourced, Operands, StartedBy, BODY, COMPOUND,
 };
 use super::git;
 use super::interpreters;
@@ -30,11 +30,11 @@ use super::tools;
 use super::wrappers;
 use super::wrappers::{
     cmd, env, folder_option, getopt, in_folder, powershell, rsh, runner, start, start_process,
-    tmux, xargs,
+    tmux, xargs, ShortValue,
 };
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, ArgMarks, Form, OptionArgs, OptionSpec, Reads, Unit};
+use crate::unit::{has_flag, Arg, ArgMarks, Form, InputReader, OptionArgs, OptionSpec, Unit};
 use crate::{unit, Shell};
 
 /// What a wrapper hands the program it runs, besides its arguments.
@@ -44,6 +44,32 @@ pub(in crate::launch) enum Hands {
     After,
     /// Its input, in each argument holding this text (`xargs -I{} rm {}`).
     Where(String),
+}
+
+impl Hands {
+    /// Hand the input to the `args` of the program a wrapper runs, with a
+    /// mark in `lookalikes` for an argument it adds.
+    fn hand(&self, args: &mut Vec<Arg>, lookalikes: &mut Vec<bool>) {
+        match self {
+            Hands::Where(replace) => {
+                for arg in args.iter_mut() {
+                    if arg
+                        .known()
+                        .is_some_and(|text| text.contains(replace.as_str()))
+                    {
+                        *arg = Arg::Input;
+                    }
+                }
+            }
+            Hands::After => {
+                args.push(Arg::Input);
+                if !lookalikes.is_empty() {
+                    lookalikes.push(false);
+                }
+            }
+            Hands::Nothing => {}
+        }
+    }
 }
 
 /// The unit a wrapper named `key` runs: the program at `start`, handed what
@@ -75,25 +101,7 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
     let mut rest = args.into_iter().skip(start);
     let program = rest.next().unwrap_or(Arg::Unknown(String::new()));
     let mut args: Vec<Arg> = rest.collect();
-    match hands {
-        Hands::Where(replace) => {
-            for arg in &mut args {
-                if arg
-                    .known()
-                    .is_some_and(|text| text.contains(replace.as_str()))
-                {
-                    *arg = Arg::Input;
-                }
-            }
-        }
-        Hands::After => {
-            args.push(Arg::Input);
-            if !lookalikes.is_empty() {
-                lookalikes.push(false);
-            }
-        }
-        Hands::Nothing => {}
-    }
+    hands.hand(&mut args, &mut lookalikes);
     wrappers.push(key);
     Unit {
         arg_marks: ArgMarks::of_lookalikes(lookalikes),
@@ -305,7 +313,9 @@ fn command_words(call: &Call<'_>) -> Option<Launch> {
                 getopt(text, next, &tools::TIME_OPTIONS).word
             });
             match start {
-                Some(start) if call.posix() => command_after(call.operands(), start, false),
+                Some(start) if call.posix() => {
+                    command_after(call.operands(), start, StartedBy::Other)
+                }
                 start => runs(args, start),
             }
         }
@@ -430,7 +440,7 @@ fn command_starts(call: &Call<'_>) -> Option<Launch> {
         // named `--`). A POSIX program of one of these names is rare enough to
         // read the same way. In zsh, `nocorrect` is part of the command, which
         // takes its assignments after it too (`nocorrect NAME=v cmd`).
-        "nocorrect" => command_after(call.operands(), 0, false),
+        "nocorrect" => command_after(call.operands(), 0, StartedBy::Other),
         "noglob" | "-" => runs(args, Some(0)),
         // `coproc` starts a command in the background. A simple command
         // takes no name (`coproc NAME cmd` runs a program called `NAME`),
@@ -442,11 +452,13 @@ fn command_starts(call: &Call<'_>) -> Option<Launch> {
         // starts a command of its own (`time`, `!`, `coproc`, zsh's
         // `repeat`). There `{` and `!` are programs, and the command after
         // them is what runs (`! { cmd; }`).
-        key if key == "!" || opens_group(key) => command_after(call.operands(), 0, false),
+        key if key == "!" || opens_group(key) => {
+            command_after(call.operands(), 0, StartedBy::Other)
+        }
         // zsh's `repeat N` runs the command or group after the count N
         // times, or the list between `do` and `done`.
         "repeat" => match args.first() {
-            Some(_) => command_after(call.operands(), 1, true),
+            Some(_) => command_after(call.operands(), 1, StartedBy::Repeat),
             None => Launch::Itself,
         },
         // A loop, a conditional or a function the grammar cut into pieces
@@ -516,7 +528,7 @@ fn given_commands(call: &Call<'_>) -> Option<Launch> {
         "fzf" => fzf(args),
         "tmux" => tmux(args),
         // `at`/`batch` run the commands piped into them through a shell.
-        "at" | "batch" => Launch::Reads(Reads::Shell),
+        "at" | "batch" => Launch::Reads(InputReader::Shell),
         "watch" => {
             let start = after_options(args, &["-n", "--interval"]);
             match start {
@@ -545,7 +557,7 @@ fn shell_builtins(call: &Call<'_>) -> Option<Launch> {
         "trap" => trap(args),
         "source" | "." => match sourced(args).first() {
             Some(script) => match script.as_ref() {
-                Arg::Known(script) if is_stdin(script) => Launch::Reads(Reads::Shell),
+                Arg::Known(script) if is_stdin(script) => Launch::Reads(InputReader::Shell),
                 Arg::Known(_) => Launch::Itself,
                 script => Launch::Script(Shell::Posix, script.clone(), Source::arg(script)),
             },
@@ -626,7 +638,9 @@ fn scripting_programs(call: &Call<'_>) -> Option<Launch> {
         // only where it did before. That is under any shell but cmd, and
         // anywhere when something is piped into it or a file is redirected onto
         // it.
-        key if is_interpreter(key) => interpreter(key, args, call.not_cmd(), Input::of(call.input)),
+        key if is_interpreter(key) => {
+            interpreter(key, args, call.unit.shell, Input::of(call.input))
+        }
         _ => return None,
     })
 }
@@ -642,7 +656,7 @@ fn windows_shells(call: &Call<'_>) -> Option<Launch> {
         "invoke-expression" if powershell_line && unit.acts.downloaded => Launch::Downloaded,
         "invoke-expression" if powershell_line => match expression_script(args) {
             Some(script) => Launch::Script(Shell::PowerShell, script.clone(), Source::arg(script)),
-            None => Launch::Reads(Reads::Shell),
+            None => Launch::Reads(InputReader::Shell),
         },
         _ => return None,
     })
@@ -656,7 +670,7 @@ fn editor(call: &Call<'_>) -> Option<Launch> {
     }
     Some(
         if crate::programs::editors::reads_input(call.unit, call.key) {
-            Launch::Reads(Reads::Interpreter)
+            Launch::Reads(InputReader::Interpreter)
         } else {
             Launch::Itself
         },
@@ -753,7 +767,7 @@ pub(super) fn started_in(
         return launch;
     };
     let own = args.get(..start).unwrap_or_default();
-    let folder = folder_option(own, names, true, |text, _| {
+    let folder = folder_option(own, names, ShortValue::JoinedToo, |text, _| {
         if values.contains(&text) {
             Word::Value
         } else {

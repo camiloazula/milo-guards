@@ -74,30 +74,7 @@ impl Walker<'_> {
             node.kind(),
             node_kinds::IF_STATEMENT | node_kinds::CASE_STATEMENT
         );
-        if matches!(
-            node.kind(),
-            node_kinds::FOR_STATEMENT | node_kinds::CASE_STATEMENT
-        ) && self.cut_children(node)
-        {
-            self.split.read_as_two(Some(node.kind()));
-        }
-        if node.kind() == node_kinds::FOR_STATEMENT
-            && node
-                .child_by_field_name("variable")
-                .is_some_and(|name| unit::text(&name, self.source) == dotglob::GLOBIGNORE)
-        {
-            self.split.options.hide();
-        }
-        // `for f in *git(D); do rm -rf "$f"; done`: the body works
-        // on names the qualifier let a wildcard match.
-        let mut cursor = node.walk();
-        if node.kind() == node_kinds::FOR_STATEMENT
-            && node
-                .children_by_field_name("value", &mut cursor)
-                .any(|word| self.qualified(word))
-        {
-            self.split.options.hide_functions();
-        }
+        self.note_loop_words(node);
         let function = self.function_start(node);
         // `if true; then …; fi` runs its body: a `cd` in it is no
         // `cd` that may not have run. It is still a branch for all
@@ -142,6 +119,37 @@ impl Walker<'_> {
         self.split.depth.leave_bodies(usize::from(body));
         self.split.depth.leave_always_taken(usize::from(taken));
         self.split.depth.leave_branches(1);
+    }
+
+    /// Note what the words of a `for` or a `case` at `node` change for what
+    /// follows. Words the grammar cut make the line read two ways. A loop
+    /// variable may hide files, and a qualifier may let a wildcard match
+    /// hidden names.
+    fn note_loop_words(&mut self, node: Node<'_>) {
+        if matches!(
+            node.kind(),
+            node_kinds::FOR_STATEMENT | node_kinds::CASE_STATEMENT
+        ) && self.cut_children(node)
+        {
+            self.split.read_as_two(Some(node.kind()));
+        }
+        if node.kind() == node_kinds::FOR_STATEMENT
+            && node
+                .child_by_field_name("variable")
+                .is_some_and(|name| unit::text(&name, self.source) == dotglob::GLOBIGNORE)
+        {
+            self.split.options.hide();
+        }
+        // `for f in *git(D); do rm -rf "$f"; done`: the body works
+        // on names the qualifier let a wildcard match.
+        let mut cursor = node.walk();
+        if node.kind() == node_kinds::FOR_STATEMENT
+            && node
+                .children_by_field_name("value", &mut cursor)
+                .any(|word| self.qualified(word))
+        {
+            self.split.options.hide_functions();
+        }
     }
 
     /// A test, kept out of `node`, which the walk recurses through.

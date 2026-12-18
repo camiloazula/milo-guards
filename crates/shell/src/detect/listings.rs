@@ -84,6 +84,24 @@ pub(super) struct Pattern {
     pub(super) filter: bool,
 }
 
+impl Pattern {
+    /// A `-Filter` value, matched against the short name too.
+    pub(super) fn filter(arg: &Arg) -> Self {
+        Self {
+            arg: arg.clone(),
+            filter: true,
+        }
+    }
+
+    /// An `-Include` value, matched against the long name only.
+    pub(super) fn include(arg: &Arg) -> Self {
+        Self {
+            arg: arg.clone(),
+            filter: false,
+        }
+    }
+}
+
 /// The hidden files a `-Force` or `-Hidden` listing with a filter hands on.
 ///
 /// It hands on each pattern as written, and `.git` itself when the pattern
@@ -176,6 +194,66 @@ fn long_names_only(text: &str) -> String {
 /// read, as every pair is a path to resolve.
 const MAX_HIDDEN_MATCHES: usize = 256;
 
+/// What a `Get-ChildItem` or `Get-Item` lists, as [`listed`] reads it.
+struct ItemListing {
+    places: Vec<Arg>,
+    /// A filter or `-Exclude` narrows it to files inside each place.
+    filtered: bool,
+    /// What a hidden listing's filter may name.
+    patterns: Vec<Pattern>,
+    /// `-Recurse` or `-Depth`.
+    recurses: bool,
+}
+
+/// [`listed`] of `Get-ChildItem` and `Get-Item`.
+fn item_listing(unit: &Unit) -> ItemListing {
+    let params = read_listing(unit);
+    let mut places: Vec<Arg> = params
+        .values(&["path", "literalpath"])
+        .into_iter()
+        .cloned()
+        .collect();
+    let has_path = !places.is_empty();
+    places.extend(params.positional.iter().map(|arg| (*arg).clone()));
+    let include = params.values(&["include"]);
+    let mut patterns: Vec<Pattern> = Vec::new();
+    patterns.extend(params.values(&["filter"]).into_iter().map(Pattern::filter));
+    patterns.extend(include.iter().copied().map(Pattern::include));
+    let mut filtered = !patterns.is_empty();
+    if lists_hidden(unit) {
+        // `-Include a,b` and `-Attributes Directory,Hidden` leave `b`
+        // among the positionals. It is not known to be a place, so the
+        // folder listed is a place too. What is left of an `-Include`
+        // list is a pattern as well.
+        let list = !include.is_empty()
+            || params
+                .named
+                .iter()
+                .any(|(name, _)| "attributes".starts_with(name.as_str()));
+        if list && !has_path && !params.positional.is_empty() {
+            places.push(Arg::Known(".".to_string()));
+        }
+        if !include.is_empty() {
+            patterns.extend(params.positional.iter().copied().map(Pattern::include));
+        }
+    } else {
+        // A listing that hands on no hidden file keeps its reading:
+        // a filter or `-Exclude` narrows it to files inside the
+        // folder, which `found_by` reads.
+        patterns.clear();
+        filtered |= !params.values(&["exclude"]).is_empty();
+    }
+    let recurses = params.named.iter().any(|(name, _)| {
+        "recurse".starts_with(name.as_str()) || "depth".starts_with(name.as_str()) || name == "s"
+    });
+    ItemListing {
+        places,
+        filtered,
+        patterns,
+        recurses,
+    }
+}
+
 /// The paths a listing stage hands on.
 pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     if unit.key()?.as_str() == "find" && unit.shell == Shell::Posix {
@@ -193,53 +271,10 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
             (plain(&unit.args).into_iter().cloned().collect(), false)
         }
         "get-childitem" | "get-item" => {
-            let params = read_listing(unit);
-            let mut places: Vec<Arg> = params
-                .values(&["path", "literalpath"])
-                .into_iter()
-                .cloned()
-                .collect();
-            let has_path = !places.is_empty();
-            places.extend(params.positional.iter().map(|arg| (*arg).clone()));
-            let include = params.values(&["include"]);
-            let pattern = |filter: bool| {
-                move |arg: &Arg| Pattern {
-                    arg: arg.clone(),
-                    filter,
-                }
-            };
-            patterns.extend(params.values(&["filter"]).into_iter().map(pattern(true)));
-            patterns.extend(include.iter().copied().map(pattern(false)));
-            let mut filtered = !patterns.is_empty();
-            if lists_hidden(unit) {
-                // `-Include a,b` and `-Attributes Directory,Hidden` leave `b`
-                // among the positionals. It is not known to be a place, so the
-                // folder listed is a place too. What is left of an `-Include`
-                // list is a pattern as well.
-                let list = !include.is_empty()
-                    || params
-                        .named
-                        .iter()
-                        .any(|(name, _)| "attributes".starts_with(name.as_str()));
-                if list && !has_path && !params.positional.is_empty() {
-                    places.push(Arg::Known(".".to_string()));
-                }
-                if !include.is_empty() {
-                    patterns.extend(params.positional.iter().copied().map(pattern(false)));
-                }
-            } else {
-                // A listing that hands on no hidden file keeps its reading:
-                // a filter or `-Exclude` narrows it to files inside the
-                // folder, which `found_by` reads.
-                patterns.clear();
-                filtered |= !params.values(&["exclude"]).is_empty();
-            }
-            recurses = params.named.iter().any(|(name, _)| {
-                "recurse".starts_with(name.as_str())
-                    || "depth".starts_with(name.as_str())
-                    || name == "s"
-            });
-            (places, filtered)
+            let listing = item_listing(unit);
+            patterns = listing.patterns;
+            recurses = listing.recurses;
+            (listing.places, listing.filtered)
         }
         _ => return None,
     };

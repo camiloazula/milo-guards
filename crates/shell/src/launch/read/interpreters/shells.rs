@@ -3,9 +3,11 @@
 //! Each runs a `-c` script, a script file or its input. The options in front of
 //! the script are read too.
 
+use std::borrow::Cow;
+
 use super::{bash_long, cluster, fish, is_stdin, long_option, Launch, ShellFamily};
 use crate::located::Source;
-use crate::unit::{Arg, Reads};
+use crate::unit::{Arg, InputReader};
 use crate::Shell;
 
 /// A POSIX shell.
@@ -92,20 +94,10 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
         let Some(text) = arg.known() else {
             return Launch::Script(Shell::Posix, arg.clone(), Source::arg(arg));
         };
-        let spelled;
-        let dashed = if leading {
-            single_dash(key, text)
-        } else {
-            Dashed::No
+        let Some(spelled) = spelled(key, text, leading) else {
+            return Launch::Unread(arg.clone());
         };
-        let text = match dashed {
-            Dashed::No => text,
-            Dashed::Long(long) => {
-                spelled = long;
-                &spelled
-            }
-            Dashed::Either => return Launch::Unread(arg.clone()),
-        };
+        let text = spelled.as_ref();
         leading &= text.starts_with("--");
         match text {
             "--" => break,
@@ -139,31 +131,47 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
                     iter.next();
                 }
             }
-            _ => {
-                return if command {
-                    Launch::Script(Shell::Posix, arg.clone(), Source::arg(arg))
-                } else if stdin || is_stdin(text) {
-                    Launch::Reads(Reads::Shell)
-                } else {
-                    *script = Some(arg.clone());
-                    Launch::Itself
-                };
-            }
+            _ => return script_launch(arg, command, stdin, script),
         }
     }
     match (command, iter.next()) {
-        (true, Some(operand)) => {
-            Launch::Script(Shell::Posix, operand.clone(), Source::arg(operand))
-        }
         (true, None) => Launch::Itself,
-        (false, Some(operand @ Arg::Known(text))) if !stdin && !is_stdin(text) => {
+        (_, Some(operand)) => script_launch(operand, command, stdin, script),
+        (false, None) => Launch::Reads(InputReader::Shell),
+    }
+}
+
+/// A word of a shell's command line, spelled with two dashes when it is a
+/// long option with one (`-norc`), when it is in the `leading` run of them.
+///
+/// It is `None` when it may be either that or a cluster of flags.
+fn spelled<'t>(key: &str, text: &'t str, leading: bool) -> Option<Cow<'t, str>> {
+    if !leading {
+        return Some(Cow::Borrowed(text));
+    }
+    match single_dash(key, text) {
+        Dashed::No => Some(Cow::Borrowed(text)),
+        Dashed::Long(long) => Some(Cow::Owned(long)),
+        Dashed::Either => None,
+    }
+}
+
+/// What a shell does with the first word after its options, `operand`.
+///
+/// After a `-c` it is the command. Otherwise it is the script, which goes
+/// in `script`, unless the shell reads its input (`-s`, `-`, `/dev/stdin`).
+/// A script only known when it runs is judged as a command.
+fn script_launch(operand: &Arg, command: bool, stdin: bool, script: &mut Option<Arg>) -> Launch {
+    match operand {
+        _ if command => Launch::Script(Shell::Posix, operand.clone(), Source::arg(operand)),
+        Arg::Known(text) if !stdin && !is_stdin(text) => {
             *script = Some(operand.clone());
             Launch::Itself
         }
-        (false, Some(operand)) if !stdin && operand.known().is_none() => {
+        operand if !stdin && operand.known().is_none() => {
             Launch::Script(Shell::Posix, operand.clone(), Source::arg(operand))
         }
-        _ => Launch::Reads(Reads::Shell),
+        _ => Launch::Reads(InputReader::Shell),
     }
 }
 
@@ -233,43 +241,17 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
             ended = true;
             continue;
         }
-        if !flags.options || !text.starts_with('-') || text == "-" {
-            if text == "-" && (flags.options || ended) {
-                flags.stdin = true;
-                break;
-            }
-            if codes.is_empty() && !flags.command {
-                return if flags.stdin || is_stdin(text) {
-                    Launch::Reads(Reads::Shell)
-                } else {
-                    Launch::Itself
-                };
-            }
-            // The names a wildcard matches may be options.
-            if flags.options
-                && line == Shell::Posix
-                && !codes.is_empty()
-                && crate::unit::pattern(text)
-            {
-                return unknown_after(codes, arg.clone());
-            }
-            operand = true;
-            continue;
-        }
-        match text {
-            "--version" | "--help" if codes.is_empty() && !flags.command && !flags.stdin => {
-                return Launch::Itself;
-            }
-            text if text.starts_with("--") => {
-                if !long_option(key, text).known {
-                    return unknown_after(codes, arg.clone());
-                }
-            }
-            text => match csh_cluster(key, arg, text, &mut iter, &mut codes, &mut flags) {
-                CshStep::Next => {}
-                CshStep::Stop => break,
-                CshStep::Unknown(word) => return unknown_after(codes, word),
-            },
+        let step = if !flags.options || !text.starts_with('-') || text == "-" {
+            csh_operand(arg, text, line, &codes, &mut flags, ended)
+        } else {
+            csh_option(key, arg, text, &mut iter, &mut codes, &mut flags)
+        };
+        match step {
+            CshStep::Next => {}
+            CshStep::Operand => operand = true,
+            CshStep::Stop => break,
+            CshStep::Unknown(word) => return unknown_after(codes, word),
+            CshStep::Launch(launch) => return launch,
         }
     }
     let reads_input = flags.stdin || !operand;
@@ -286,14 +268,70 @@ struct CshFlags {
     options: bool,
 }
 
-/// What [`csh`] does after reading one cluster of options.
+/// What [`csh`] does after reading a word or a cluster of options.
 enum CshStep {
     /// Go on to the next word.
     Next,
+    /// Go on to the next word: this one was an operand.
+    Operand,
     /// Stop reading: no command follows.
     Stop,
     /// A word that is not guessed at: what follows is not known.
     Unknown(Arg),
+    /// What the shell runs is known before the rest of its words.
+    Launch(Launch),
+}
+
+/// Read a word of csh's that is not an option, `text` (the word `arg`): an
+/// operand, a script, or the `-` that reads the input.
+///
+/// The flag `ended` says that a `--` came just before it.
+fn csh_operand(
+    arg: &Arg,
+    text: &str,
+    line: Shell,
+    codes: &[Arg],
+    flags: &mut CshFlags,
+    ended: bool,
+) -> CshStep {
+    if text == "-" && (flags.options || ended) {
+        flags.stdin = true;
+        return CshStep::Stop;
+    }
+    if codes.is_empty() && !flags.command {
+        return CshStep::Launch(if flags.stdin || is_stdin(text) {
+            Launch::Reads(InputReader::Shell)
+        } else {
+            Launch::Itself
+        });
+    }
+    // The names a wildcard matches may be options.
+    if flags.options && line == Shell::Posix && !codes.is_empty() && crate::unit::pattern(text) {
+        return CshStep::Unknown(arg.clone());
+    }
+    CshStep::Operand
+}
+
+/// Read an option of csh's, `text` (the word `arg`): a long option or a
+/// cluster of short ones (see [`csh_cluster`]).
+fn csh_option(
+    key: &str,
+    arg: &Arg,
+    text: &str,
+    iter: &mut std::slice::Iter<'_, Arg>,
+    codes: &mut Vec<Arg>,
+    flags: &mut CshFlags,
+) -> CshStep {
+    match text {
+        "--version" | "--help" if codes.is_empty() && !flags.command && !flags.stdin => {
+            CshStep::Launch(Launch::Itself)
+        }
+        text if text.starts_with("--") && !long_option(key, text).known => {
+            CshStep::Unknown(arg.clone())
+        }
+        text if text.starts_with("--") => CshStep::Next,
+        text => csh_cluster(key, arg, text, iter, codes, flags),
+    }
 }
 
 /// Read one cluster of csh's short options, `text` (the word `arg`), taking
@@ -339,7 +377,7 @@ fn csh_cluster(
 fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
     match codes.len() {
         0 if command => Launch::Itself,
-        0 if reads_input => Launch::Reads(Reads::Shell),
+        0 if reads_input => Launch::Reads(InputReader::Shell),
         0 => Launch::Itself,
         1 => {
             let code = codes.remove(0);

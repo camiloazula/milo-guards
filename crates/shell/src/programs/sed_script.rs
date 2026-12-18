@@ -36,7 +36,7 @@ const DELIMITERS: &str = "/|,#:;@%!_-+=~^.?*<>&'\"";
 
 /// What the script of a `sed` line does besides editing its text.
 #[derive(Debug, Default)]
-pub(crate) struct Acts<'a> {
+pub(crate) struct SedActs<'a> {
     /// The script that runs a command (`e`), when one does.
     pub(crate) runs: Option<&'a Arg>,
     /// The script that is not read: one the guard cannot split, one only
@@ -67,8 +67,8 @@ struct SedEffects {
 }
 
 /// The script of the `sed` that is given `args`, and what it does.
-pub(crate) fn read(args: &[Arg]) -> Acts<'_> {
-    let mut acts = Acts::default();
+pub(crate) fn read(args: &[Arg]) -> SedActs<'_> {
+    let mut acts = SedActs::default();
     // Each script with how many bytes of its word are the option it is
     // joined to.
     let mut scripts: Vec<(&Arg, usize)> = Vec::new();
@@ -92,45 +92,7 @@ pub(crate) fn read(args: &[Arg]) -> Acts<'_> {
             operands.push(arg);
             continue;
         }
-        for (at, letter) in text[1..].char_indices() {
-            let rest = &text[1 + at + letter.len_utf8()..];
-            match letter {
-                'e' | 'f' | 'l' => {
-                    if letter != 'l' {
-                        given = true;
-                    }
-                    // The rest of the word is its value, or the next word.
-                    let joined = text.len() - rest.len();
-                    let value = if rest.is_empty() {
-                        iter.next().map(|next| (next, 0))
-                    } else {
-                        Some((arg, joined))
-                    };
-                    match (letter, value) {
-                        ('e', Some(value)) => scripts.push(value),
-                        ('f', Some((file, _))) => {
-                            acts.script_file = acts.script_file.or(Some(file));
-                        }
-                        _ => {}
-                    }
-                    break;
-                }
-                // The suffix of an edit in place, attached; BSD's, the next
-                // word, when it is empty or starts with a dot.
-                'i' => {
-                    if rest.is_empty()
-                        && iter
-                            .peek()
-                            .and_then(|next| next.known())
-                            .is_some_and(|next| next.is_empty() || next.starts_with('.'))
-                    {
-                        iter.next();
-                    }
-                    break;
-                }
-                _ => {}
-            }
-        }
+        given |= read_short(arg, text, &mut iter, &mut scripts, &mut acts);
     }
     if !given {
         if let Some(first) = operands.first().copied() {
@@ -149,7 +111,7 @@ fn read_long<'a>(
     long: &str,
     iter: &mut std::iter::Peekable<std::slice::Iter<'a, Arg>>,
     scripts: &mut Vec<(&'a Arg, usize)>,
-    acts: &mut Acts<'a>,
+    acts: &mut SedActs<'a>,
 ) -> bool {
     let mut given = false;
     let (name, value) = long
@@ -178,8 +140,61 @@ fn read_long<'a>(
     given
 }
 
+/// Read the bundle of one-letter options `arg` of `sed`, whose text is
+/// `text`, taking a value from `iter` when it is not attached. Gives whether
+/// it gives a script.
+fn read_short<'a>(
+    arg: &'a Arg,
+    text: &str,
+    iter: &mut std::iter::Peekable<std::slice::Iter<'a, Arg>>,
+    scripts: &mut Vec<(&'a Arg, usize)>,
+    acts: &mut SedActs<'a>,
+) -> bool {
+    let mut given = false;
+    for (at, letter) in text[1..].char_indices() {
+        let rest = &text[1 + at + letter.len_utf8()..];
+        match letter {
+            'e' | 'f' | 'l' => {
+                if letter != 'l' {
+                    given = true;
+                }
+                // The rest of the word is its value, or the next word.
+                let joined = text.len() - rest.len();
+                let value = if rest.is_empty() {
+                    iter.next().map(|next| (next, 0))
+                } else {
+                    Some((arg, joined))
+                };
+                match (letter, value) {
+                    ('e', Some(value)) => scripts.push(value),
+                    ('f', Some((file, _))) => {
+                        acts.script_file = acts.script_file.or(Some(file));
+                    }
+                    _ => {}
+                }
+                break;
+            }
+            // The suffix of an edit in place, attached; BSD's, the next
+            // word, when it is empty or starts with a dot.
+            'i' => {
+                if rest.is_empty()
+                    && iter
+                        .peek()
+                        .and_then(|next| next.known())
+                        .is_some_and(|next| next.is_empty() || next.starts_with('.'))
+                {
+                    iter.next();
+                }
+                break;
+            }
+            _ => {}
+        }
+    }
+    given
+}
+
 /// Read the scripts, joined in the order they were given, one to a line.
-fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut Acts<'a>) {
+fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
     let mut pieces = Vec::with_capacity(scripts.len());
     for &(arg, skip) in scripts {
         let Some(piece) = piece(arg, skip) else {
@@ -188,27 +203,45 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut Acts<'a>) {
         };
         pieces.push(piece);
     }
+    let first = scripts.first().map(|(arg, _)| *arg);
+    let Some(found) = effects(&pieces) else {
+        acts.unread = acts.unread.or(first);
+        return;
+    };
+    if found.runs {
+        acts.runs = scripts
+            .iter()
+            .zip(&pieces)
+            .find(|(_, piece)| piece.chars.contains(&'e'))
+            .map(|((arg, _), _)| *arg)
+            .or(first);
+    }
+    for (files, found) in [
+        (&mut acts.writes, found.writes),
+        (&mut acts.reads, found.reads),
+    ] {
+        let mut seen = HashSet::new();
+        for file in found {
+            if seen.insert(file.clone()) {
+                files.push(file);
+            }
+        }
+    }
+}
+
+/// What the script `pieces` make, joined one to a line, does. `None` when
+/// no reading of it parses.
+fn effects(pieces: &[Piece]) -> Option<SedEffects> {
     let mut chars = Vec::new();
     let mut holes = Vec::new();
-    for piece in &pieces {
+    for piece in pieces {
         if !chars.is_empty() {
             chars.push('\n');
         }
         chars.extend_from_slice(&piece.chars);
         holes.extend(piece.holes.iter().cloned());
     }
-    let first = scripts.first().map(|(arg, _)| *arg);
-    // For each position, how many holes come before it.
-    let mut before = Vec::new();
-    if !holes.is_empty() {
-        let mut count = 0;
-        before.reserve(chars.len() + 1);
-        for c in &chars {
-            before.push(count);
-            count += usize::from(*c == HOLE);
-        }
-        before.push(count);
-    }
+    let before = holes_before(&chars, &holes);
     let mut found: Option<SedEffects> = None;
     for brackets in [false, true] {
         let mut reading = SedPass {
@@ -232,29 +265,23 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut Acts<'a>) {
             });
         }
     }
-    let Some(found) = found else {
-        acts.unread = acts.unread.or(first);
-        return;
-    };
-    if found.runs {
-        acts.runs = scripts
-            .iter()
-            .zip(&pieces)
-            .find(|(_, piece)| piece.chars.contains(&'e'))
-            .map(|((arg, _), _)| *arg)
-            .or(first);
-    }
-    for (files, found) in [
-        (&mut acts.writes, found.writes),
-        (&mut acts.reads, found.reads),
-    ] {
-        let mut seen = HashSet::new();
-        for file in found {
-            if seen.insert(file.clone()) {
-                files.push(file);
-            }
+    found
+}
+
+/// For each position in `chars`, how many holes come before it; empty when
+/// there are no `holes`.
+fn holes_before(chars: &[char], holes: &[String]) -> Vec<usize> {
+    let mut before = Vec::new();
+    if !holes.is_empty() {
+        let mut count = 0;
+        before.reserve(chars.len() + 1);
+        for c in chars {
+            before.push(count);
+            count += usize::from(*c == HOLE);
         }
+        before.push(count);
     }
+    before
 }
 
 /// The characters of `arg`, with a hole for each expansion; `None` for a
@@ -280,6 +307,17 @@ fn piece(arg: &Arg, skip: usize) -> Option<Piece> {
         }
         _ => None,
     }
+}
+
+/// What one part of a command between its delimiters is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// A regular expression, whose bracket expressions may hold the
+    /// delimiter (an address, the first part of `s`).
+    Regex,
+    /// Plain text, where `[` is a character (the second part of `s`, both
+    /// parts of `y`).
+    Text,
 }
 
 /// One reading of the joined script.
@@ -461,7 +499,7 @@ impl SedPass<'_> {
             }
             Some('/') => {
                 self.at += 1;
-                self.pattern('/', true)?;
+                self.pattern('/', Part::Regex)?;
                 self.pattern_flags();
                 Some(true)
             }
@@ -471,7 +509,7 @@ impl SedPass<'_> {
                 if !DELIMITERS.contains(delimiter) {
                     return None;
                 }
-                self.pattern(delimiter, true)?;
+                self.pattern(delimiter, Part::Regex)?;
                 self.pattern_flags();
                 Some(true)
             }
@@ -486,9 +524,9 @@ impl SedPass<'_> {
     }
 
     /// Past one part that a `delimiter` ends: a backslash escapes the next
-    /// character, and a bracket expression of a `regex` holds the
+    /// character, and a bracket expression of a [`Part::Regex`] holds the
     /// delimiter, if this reading says so. An escaped new line is not read.
-    fn pattern(&mut self, delimiter: char, regex: bool) -> Option<()> {
+    fn pattern(&mut self, delimiter: char, part: Part) -> Option<()> {
         while let Some(c) = self.take() {
             match c {
                 '\\' => {
@@ -498,7 +536,7 @@ impl SedPass<'_> {
                     }
                 }
                 '\n' => return None,
-                '[' if regex && self.brackets => self.bracket()?,
+                '[' if part == Part::Regex && self.brackets => self.bracket()?,
                 c if c == delimiter => return Some(()),
                 _ => {}
             }
@@ -550,8 +588,8 @@ impl SedPass<'_> {
 
     fn substitute(&mut self) -> Option<()> {
         let delimiter = self.delimiter()?;
-        self.pattern(delimiter, true)?;
-        self.pattern(delimiter, false)?;
+        self.pattern(delimiter, Part::Regex)?;
+        self.pattern(delimiter, Part::Text)?;
         loop {
             match self.peek() {
                 Some('g' | 'p' | 'i' | 'I' | 'm' | 'M' | '0'..='9') => self.at += 1,
@@ -573,8 +611,8 @@ impl SedPass<'_> {
 
     fn transliterate(&mut self) -> Option<()> {
         let delimiter = self.delimiter()?;
-        self.pattern(delimiter, false)?;
-        self.pattern(delimiter, false)?;
+        self.pattern(delimiter, Part::Text)?;
+        self.pattern(delimiter, Part::Text)?;
         self.end()
     }
 

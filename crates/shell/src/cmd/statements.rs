@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     assigned, ended_at, escaped_quotes_as_letters, find_unquoted, parts, percent_expansion,
-    phase_problems, span, unescape, Itself, Walker, DELIMITERS,
+    phase_problems, span, unescape, CmdVariables, Itself, LineBreaks, Walker, DELIMITERS,
 };
 use crate::cmd::node_kinds;
 use crate::unit;
@@ -58,15 +58,7 @@ impl Walker<'_> {
         let Some(range) = span(&word) else {
             return false;
         };
-        // cmd skips the `,`, `;` and `=` before the name and ends it at the
-        // first one after, as at a space (see `Self::word`): `ca^ll,,rd` is
-        // `call rd`.
-        let whole = source_text::slice(self.source, range.clone());
-        let raw = whole.trim_start_matches(DELIMITERS);
-        let (raw, rest) = match find_unquoted(raw, |c| DELIMITERS.contains(&c)) {
-            Some(end) => (&raw[..end], raw[end..].trim_start_matches(DELIMITERS)),
-            None => (raw, ""),
-        };
+        let (raw, rest) = name_and_rest(source_text::slice(self.source, range.clone()));
         let bare = unescape(raw);
         let is =
             |text: &str, names: &[&str]| names.iter().any(|name| name.eq_ignore_ascii_case(text));
@@ -176,7 +168,7 @@ impl Walker<'_> {
         level: usize,
     ) {
         if error && !phase.joined.is_empty() {
-            let apart = escaped_quotes_as_letters(text, phase, false);
+            let apart = escaped_quotes_as_letters(text, phase, LineBreaks::Kept);
             let reread = Reread {
                 text: &apart,
                 written: None,
@@ -192,7 +184,7 @@ impl Walker<'_> {
         // nothing another way, as it has no part of a variable that is
         // nothing.
         if phase.extensions && (level == 0 || self.itself != Itself::BothWays) {
-            let off = percent_expansion::read(text, &[], false);
+            let off = percent_expansion::read(text, &[], CmdVariables::Undefined);
             let on = std::mem::replace(&mut self.itself, Itself::Undefined);
             let reread = Reread {
                 text,
@@ -216,7 +208,7 @@ impl Walker<'_> {
     ) {
         let Reread { text, phase, .. } = *reread;
         let language = tree_sitter_batch::LANGUAGE.into();
-        let parsed = phase.map(|phase| escaped_quotes_as_letters(text, phase, true));
+        let parsed = phase.map(|phase| escaped_quotes_as_letters(text, phase, LineBreaks::Joined));
         let parsed = parsed.as_deref().unwrap_or(text);
         if let Some(tree) = unit::parse(self.split, parsed, &language, unit::Recovery::Cheap) {
             self.split.placing.text_read(!tree.root_node().has_error());
@@ -249,5 +241,18 @@ impl Walker<'_> {
                 self.open_loop(node);
             }
         }
+    }
+}
+
+/// The name a command's word `whole` starts with, and the rest of it.
+///
+/// The shell skips the `,`, `;` and `=` before the name. It ends the name at
+/// the first one after, as at a space (see `Walker::word`). So `ca^ll,,rd`
+/// is `call rd`.
+fn name_and_rest(whole: &str) -> (&str, &str) {
+    let raw = whole.trim_start_matches(DELIMITERS);
+    match find_unquoted(raw, |c| DELIMITERS.contains(&c)) {
+        Some(end) => (&raw[..end], raw[end..].trim_start_matches(DELIMITERS)),
+        None => (raw, ""),
     }
 }

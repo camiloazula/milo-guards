@@ -6,6 +6,16 @@ use std::ops::Range;
 use crate::unit::cd_target::Dir;
 use crate::unit::variables::RubyValue;
 
+/// Whether a subshell copies an action that runs later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActionCopied {
+    /// A subshell copies it (an `ERR`, `DEBUG` or `RETURN` trap). It then
+    /// also runs from where a subshell moved to.
+    BySubshells,
+    /// Only this shell runs it.
+    NotCopied,
+}
+
 /// Where the walk was when an action that runs later began.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Began {

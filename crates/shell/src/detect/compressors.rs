@@ -382,14 +382,34 @@ pub(super) fn spec(key: &str, shell: Shell) -> Option<Spec> {
 
 /// Whether `name`, a long option as written, is `full`, or a prefix of it.
 ///
-/// A prefix counts only when `prefix` is set, and only of three letters or
-/// more. The programs that read long options with `getopt_long` take a
-/// unique prefix. So one that may raise what the line does is read from a
-/// prefix, and one that may lower it only from the whole name.
-fn long_is(name: &str, fulls: &[&str], prefix: bool) -> bool {
+/// A prefix counts only when `spelled` is [`Spelled::PrefixToo`], and only of
+/// three letters or more. The programs that read long options with
+/// `getopt_long` take a unique prefix. So one that may raise what the line
+/// does is read from a prefix, and one that may lower it only from the whole
+/// name.
+fn long_is(name: &str, fulls: &[&str], spelled: Spelled) -> bool {
+    let prefix = spelled == Spelled::PrefixToo;
     fulls
         .iter()
         .any(|full| name == *full || (prefix && name.len() >= 3 && full.starts_with(name)))
+}
+
+/// Which spellings of a long option [`long_is`] takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Spelled {
+    /// The whole name, or a prefix of three letters or more.
+    PrefixToo,
+    /// The whole name only.
+    Whole,
+}
+
+/// The mode `-d` or `-z` sets.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Compress (`-z`).
+    Compress,
+    /// Decompress (`-d`).
+    Decompress,
 }
 
 /// What a compressor's arguments ask for.
@@ -440,10 +460,10 @@ struct Run {
 }
 
 impl Run {
-    /// `-d` (`decompress`) or `-z`: the last mode given wins, so a `-t` or
-    /// `-l` before it is undone.
-    fn mode(&mut self, decompress: bool) {
-        self.decompress = decompress;
+    /// `-d` or `-z`: the last mode given wins, so a `-t` or `-l` before it
+    /// is undone.
+    fn mode(&mut self, mode: Mode) {
+        self.decompress = mode == Mode::Decompress;
         self.nothing = false;
         self.maybe_mode = false;
     }
@@ -471,23 +491,23 @@ impl Run {
         if spec.whole {
             return;
         }
-        if long_is(name, spec.decompress.1, true) {
-            self.mode(true);
-        } else if long_is(name, spec.compress.1, false) {
-            self.mode(false);
-        } else if spec.screen && long_is(name, &["stdout", "to-stdout"], false) {
+        if long_is(name, spec.decompress.1, Spelled::PrefixToo) {
+            self.mode(Mode::Decompress);
+        } else if long_is(name, spec.compress.1, Spelled::Whole) {
+            self.mode(Mode::Compress);
+        } else if spec.screen && long_is(name, &["stdout", "to-stdout"], Spelled::Whole) {
             self.screen = true;
-        } else if spec.keeps && long_is(name, &["keep"], false) {
+        } else if spec.keeps && long_is(name, &["keep"], Spelled::Whole) {
             self.keep = true;
-        } else if long_is(name, spec.remove.1, true) {
+        } else if long_is(name, spec.remove.1, Spelled::PrefixToo) {
             self.remove = true;
-        } else if long_is(name, spec.nothing.1, false) {
+        } else if long_is(name, spec.nothing.1, Spelled::Whole) {
             self.test();
-        } else if long_is(name, spec.recursive.1, true) {
+        } else if long_is(name, spec.recursive.1, Spelled::PrefixToo) {
             self.recursive = true;
-        } else if long_is(name, spec.multiple.1, true) {
+        } else if long_is(name, spec.multiple.1, Spelled::PrefixToo) {
             self.multiple = true;
-        } else if long_is(name, spec.lists, true) {
+        } else if long_is(name, spec.lists, Spelled::PrefixToo) {
             // `--files=list` and `--filelist list`: the files are in a
             // list the line does not show. `xz --files` takes its list
             // only attached, and reads its input without one.
@@ -496,13 +516,13 @@ impl Run {
             }
             self.operands
                 .push(Arg::Unknown("<files from a list>".to_string()));
-        } else if long_is(name, spec.output.1, true) {
+        } else if long_is(name, spec.output.1, Spelled::PrefixToo) {
             self.outputs.extend(value(attached));
-        } else if long_is(name, spec.folder.1, true) {
+        } else if long_is(name, spec.folder.1, Spelled::PrefixToo) {
             self.folder = value(attached);
-        } else if long_is(name, spec.suffix_option.1, true) {
+        } else if long_is(name, spec.suffix_option.1, Spelled::PrefixToo) {
             self.suffix = value(attached);
-        } else if attached.is_none() && long_is(name, spec.valued.1, false) {
+        } else if attached.is_none() && long_is(name, spec.valued.1, Spelled::Whole) {
             value(None);
         }
     }
@@ -537,8 +557,8 @@ impl Run {
                 return;
             }
             match letter {
-                _ if spec.decompress.0.contains(letter) => self.mode(true),
-                _ if spec.compress.0.contains(letter) => self.mode(false),
+                _ if spec.decompress.0.contains(letter) => self.mode(Mode::Decompress),
+                _ if spec.compress.0.contains(letter) => self.mode(Mode::Compress),
                 'c' if spec.screen => self.screen = true,
                 'k' if spec.keeps => self.keep = true,
                 _ if spec.recursive.0 == Some(letter) => self.recursive = true,
@@ -713,6 +733,60 @@ impl Checker<'_> {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
+        let kept = self.outputs_written(unit, spec, run);
+        if run.screen && run.outputs.is_empty() {
+            return;
+        }
+        if run.maybe_output {
+            let before = self.found.len();
+            self.write(
+                shell,
+                scope,
+                &Arg::Unknown("<a file named by an option>".to_string()),
+                "writes to",
+            );
+            self.hedge(before);
+        }
+        let inputs: Vec<Arg> = run
+            .operands
+            .iter()
+            .filter(|arg| !stdin(arg))
+            .cloned()
+            .collect();
+        // What it reads from its input it writes to `-o`, or the screen.
+        if inputs.is_empty() {
+            return;
+        }
+        let removes = if kept {
+            Flagged::Absent
+        } else if spec.removes {
+            Flagged::written(!run.keep)
+        } else {
+            Flagged::written(run.remove).or_unread(run.maybe_remove)
+        };
+        self.flagged(removes, |checker| {
+            checker.delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");
+        });
+        if run.recursive {
+            // The files it writes are in the folders it is given.
+            for folder in &inputs {
+                self.write_folder(shell, scope, folder, "writes into");
+            }
+        } else if run.outputs.is_empty() {
+            let written = self.written_beside(unit, spec, run, &inputs);
+            for name in &written {
+                self.write(shell, scope, name, "writes to");
+            }
+        }
+    }
+
+    /// Writes the files a compressor's `-o` and its operands name, as `run`
+    /// says. Gives whether its operands name an output, which keeps the input
+    /// for a compressor that does so (`lz4 in out`).
+    fn outputs_written(&mut self, unit: &Unit, spec: &Spec, run: &mut Run) -> bool {
+        let shell = unit.shell;
+        let scope = unit.scope();
+        let stdin = |arg: &Arg| arg.known() == Some("-");
         // A file `-o` names is written whatever else the line says. So `zstd
         // -c -o x` and `brotli -o x -c` write `x`, and so does one that reads
         // its input (`zstd -o x < y`). Then `-c` deletes nothing only when no
@@ -741,50 +815,7 @@ impl Checker<'_> {
             run.outputs.extend(outputs);
             kept = spec.positional_keeps;
         }
-        if run.screen && run.outputs.is_empty() {
-            return;
-        }
-        if run.maybe_output {
-            let before = self.found.len();
-            self.write(
-                shell,
-                scope,
-                &Arg::Unknown("<a file named by an option>".to_string()),
-                "writes to",
-            );
-            self.hedge(before);
-        }
-        let inputs: Vec<Arg> = run
-            .operands
-            .iter()
-            .filter(|arg| !stdin(arg))
-            .cloned()
-            .collect();
-        // What it reads from its input it writes to `-o`, or the screen.
-        if inputs.is_empty() {
-            return;
-        }
-        let removes = if kept {
-            Flagged::written(false).or_unread(false)
-        } else if spec.removes {
-            Flagged::written(!run.keep).or_unread(false)
-        } else {
-            Flagged::written(run.remove).or_unread(run.maybe_remove)
-        };
-        self.flagged(removes, |checker| {
-            checker.delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");
-        });
-        if run.recursive {
-            // The files it writes are in the folders it is given.
-            for folder in &inputs {
-                self.write_folder(shell, scope, folder, "writes into");
-            }
-        } else if run.outputs.is_empty() {
-            let written = self.written_beside(unit, spec, run, &inputs);
-            for name in &written {
-                self.write(shell, scope, name, "writes to");
-            }
-        }
+        kept
     }
 
     /// The files a compressor writes beside each of its `inputs`: each name

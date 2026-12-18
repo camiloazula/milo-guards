@@ -65,7 +65,7 @@ enum ZipVariableValue {
 
 /// What reading the options found: the words, and a reason for each value
 /// that holds options only known when it runs, with the text as written.
-pub(crate) struct Read {
+pub(crate) struct ZipEnvRead {
     pub(crate) words: Vec<Arg>,
     pub(crate) problems: Vec<(&'static str, Option<String>)>,
 }
@@ -197,8 +197,8 @@ impl ZipEnv {
     /// `ZIP` counts unless every `ZIPOPT` the line may give is a value of
     /// words it knows. With no such value, or with a value only known when it
     /// runs, which may be empty, `zip` may read `ZIP` instead.
-    pub(crate) fn read(&self) -> Read {
-        let mut read = Read {
+    pub(crate) fn read(&self) -> ZipEnvRead {
+        let mut read = ZipEnvRead {
             words: Vec::new(),
             problems: Vec::new(),
         };

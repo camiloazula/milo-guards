@@ -77,56 +77,62 @@ impl Checker<'_> {
                 )
             });
         for filter in filters {
-            let Some(text) = filter.known() else {
-                if !named {
-                    self.add(
-                        Rule::StopUnknown,
-                        "stops processes picked by a filter only known when it runs",
-                        Some(filter),
-                    );
-                }
-                continue;
-            };
-            let words: Vec<&str> = text.split_whitespace().collect();
-            let field = words.first().map(|word| word.to_ascii_lowercase());
-            let operator = words.get(1).map(|word| word.to_ascii_lowercase());
-            let value = words
-                .get(2..)
-                .map(|rest| rest.join(" "))
-                .unwrap_or_default();
-            match (field.as_deref(), operator.as_deref()) {
-                (Some("imagename"), Some("eq")) => {
-                    self.stop_named(&Arg::Known(value), Names::Wildcard);
-                }
-                // `PID eq 1234` names one process, judged as `/PID 1234` is.
-                (Some("pid"), Some("eq")) => self.stop_id(&Arg::Known(value)),
-                (Some("imagename"), Some(_)) => {
-                    self.add(
-                        Rule::StopSystem,
-                        "stops every process but the ones it names",
-                        Some(filter),
-                    );
-                }
-                (Some("username"), Some(_)) if !named => {
-                    self.add(
-                        Rule::StopSystem,
-                        "stops every process of a user",
-                        Some(filter),
-                    );
-                }
-                // The programs that hang: what `taskkill` is everyday for.
-                (Some("status"), Some("eq")) if value.eq_ignore_ascii_case("not responding") => {}
-                // Without a name or an id, whatever the filter picks is
-                // stopped; with one, a filter only narrows what is named.
-                _ if !named => {
-                    self.add(
-                        Rule::StopSystem,
-                        "stops every process a filter picks",
-                        Some(filter),
-                    );
-                }
-                _ => {}
+            self.taskkill_filter(filter, named);
+        }
+    }
+
+    /// One `/FI` filter of `taskkill`. `named` says the line names the
+    /// processes, which the filter then only narrows.
+    fn taskkill_filter(&mut self, filter: &Arg, named: bool) {
+        let Some(text) = filter.known() else {
+            if !named {
+                self.add(
+                    Rule::StopUnknown,
+                    "stops processes picked by a filter only known when it runs",
+                    Some(filter),
+                );
             }
+            return;
+        };
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let field = words.first().map(|word| word.to_ascii_lowercase());
+        let operator = words.get(1).map(|word| word.to_ascii_lowercase());
+        let value = words
+            .get(2..)
+            .map(|rest| rest.join(" "))
+            .unwrap_or_default();
+        match (field.as_deref(), operator.as_deref()) {
+            (Some("imagename"), Some("eq")) => {
+                self.stop_named(&Arg::Known(value), Names::Wildcard);
+            }
+            // `PID eq 1234` names one process, judged as `/PID 1234` is.
+            (Some("pid"), Some("eq")) => self.stop_id(&Arg::Known(value)),
+            (Some("imagename"), Some(_)) => {
+                self.add(
+                    Rule::StopSystem,
+                    "stops every process but the ones it names",
+                    Some(filter),
+                );
+            }
+            (Some("username"), Some(_)) if !named => {
+                self.add(
+                    Rule::StopSystem,
+                    "stops every process of a user",
+                    Some(filter),
+                );
+            }
+            // The programs that hang: what `taskkill` is everyday for.
+            (Some("status"), Some("eq")) if value.eq_ignore_ascii_case("not responding") => {}
+            // Without a name or an id, whatever the filter picks is
+            // stopped; with one, a filter only narrows what is named.
+            _ if !named => {
+                self.add(
+                    Rule::StopSystem,
+                    "stops every process a filter picks",
+                    Some(filter),
+                );
+            }
+            _ => {}
         }
     }
 
@@ -167,54 +173,7 @@ impl Checker<'_> {
             return;
         }
         if params.has(&["id", "inputobject"]) || !params.positional.is_empty() {
-            // Picked by id or by object: judged by what they hold. That is a
-            // listing written in the argument, or `$_` in a block that is a
-            // stage after one. After a `Get-Process`, some values built on
-            // `$_` are another process, only known when it runs. They are the
-            // ones that are not the item or one of the process's own members
-            // (`$_.Parent`, `($_.Parent)`, `$_ + 1`). After anything else,
-            // `$_` is not a process.
-            let listed = unit
-                .stage
-                .is_some_and(|stage| stage.index > 0 && self.pipeline(stage.pipeline).is_some());
-            if unit.unread_item && listed {
-                self.add(
-                    Rule::StopUnknown,
-                    "stops processes only known when it runs",
-                    None,
-                );
-            }
-            for listing in &unit.listings {
-                self.judge_listing(&listing.args, &listing.between);
-            }
-            // What is left is a process picked by an id, and it is judged as
-            // `taskkill /PID` is. An id written out is a process the agent
-            // picked, and any other value may be any process.
-            let values: Vec<&Arg> = params
-                .values(&["id", "inputobject"])
-                .into_iter()
-                .chain(params.positional.iter().copied())
-                .collect();
-            for value in &values {
-                if **value != Arg::Input && !is_listed(unit, value) {
-                    self.stop_id(value);
-                }
-            }
-            if values.iter().any(|arg| **arg == Arg::Input) {
-                let judged = unit
-                    .stage
-                    .filter(|stage| stage.index > 0)
-                    .is_some_and(|stage| self.judge_before(stage));
-                // The item of a block that does not follow a `Get-Process`
-                // is not a process the guard can name.
-                if !judged {
-                    self.add(
-                        Rule::StopUnknown,
-                        "stops processes only known when it runs",
-                        None,
-                    );
-                }
-            }
+            self.stop_picked(unit, &params);
             return;
         }
         let Some(stage) = unit.stage.filter(|stage| stage.index > 0) else {
@@ -226,6 +185,59 @@ impl Checker<'_> {
                 "stops processes only known when it runs",
                 None,
             );
+        }
+    }
+
+    /// `Stop-Process` given processes by id or by object (see
+    /// [`Self::stop_process`]).
+    fn stop_picked(&mut self, unit: &Unit, params: &Params<'_>) {
+        // Picked by id or by object: judged by what they hold. That is a
+        // listing written in the argument, or `$_` in a block that is a
+        // stage after one. After a `Get-Process`, some values built on
+        // `$_` are another process, only known when it runs. They are the
+        // ones that are not the item or one of the process's own members
+        // (`$_.Parent`, `($_.Parent)`, `$_ + 1`). After anything else,
+        // `$_` is not a process.
+        let listed = unit
+            .stage
+            .is_some_and(|stage| stage.index > 0 && self.pipeline(stage.pipeline).is_some());
+        if unit.unread_item && listed {
+            self.add(
+                Rule::StopUnknown,
+                "stops processes only known when it runs",
+                None,
+            );
+        }
+        for listing in &unit.listings {
+            self.judge_listing(&listing.args, &listing.between);
+        }
+        // What is left is a process picked by an id, and it is judged as
+        // `taskkill /PID` is. An id written out is a process the agent
+        // picked, and any other value may be any process.
+        let values: Vec<&Arg> = params
+            .values(&["id", "inputobject"])
+            .into_iter()
+            .chain(params.positional.iter().copied())
+            .collect();
+        for value in &values {
+            if **value != Arg::Input && !is_listed(unit, value) {
+                self.stop_id(value);
+            }
+        }
+        if values.iter().any(|arg| **arg == Arg::Input) {
+            let judged = unit
+                .stage
+                .filter(|stage| stage.index > 0)
+                .is_some_and(|stage| self.judge_before(stage));
+            // The item of a block that does not follow a `Get-Process`
+            // is not a process the guard can name.
+            if !judged {
+                self.add(
+                    Rule::StopUnknown,
+                    "stops processes only known when it runs",
+                    None,
+                );
+            }
         }
     }
 

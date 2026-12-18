@@ -49,13 +49,7 @@ impl Walker<'_> {
                 node_kinds::ARITHMETIC_EXPANSION if at.id() != node.id() => continue,
                 node_kinds::EXPANSION if text.starts_with("${#") => continue,
                 node_kinds::EXPANSION if text.starts_with("${!") => {
-                    if let Some((name, rest)) = Self::parts(text) {
-                        if !Self::listing(&name, rest) {
-                            let (named, _) = self.split.variables.values().named_by(name.name);
-                            found.push(name.name.to_string());
-                            found.extend(named);
-                        }
-                    }
+                    found.extend(self.indirect_names(text));
                     continue;
                 }
                 node_kinds::SPECIAL_VARIABLE_NAME => {
@@ -86,15 +80,9 @@ impl Walker<'_> {
                     stack.extend(at.child_by_field_name("value"));
                     continue;
                 }
-                node_kinds::BINARY_EXPRESSION => {
-                    let mut cursor = at.walk();
-                    let plain = at
-                        .children(&mut cursor)
-                        .any(|child| !child.is_named() && unit::text(&child, self.source) == "=");
-                    if plain {
-                        stack.extend(at.child_by_field_name("right"));
-                        continue;
-                    }
+                node_kinds::BINARY_EXPRESSION if self.assigns(at) => {
+                    stack.extend(at.child_by_field_name("right"));
+                    continue;
                 }
                 _ => {}
             }
@@ -102,6 +90,31 @@ impl Walker<'_> {
             stack.extend(at.named_children(&mut cursor));
         }
         (found, output)
+    }
+
+    /// The variables `${!x}`, written `text`, reads: `x`, and those the
+    /// values of `x` name. A listing of names (`${!x*}`) reads none.
+    fn indirect_names(&self, text: &str) -> Vec<String> {
+        let Some((name, rest)) = Self::parts(text) else {
+            return Vec::new();
+        };
+        if Self::listing(&name, rest) {
+            return Vec::new();
+        }
+        let (named, _) = self.split.variables.values().named_by(name.name);
+        let mut found = vec![name.name.to_string()];
+        found.extend(named);
+        found
+    }
+
+    /// Whether the binary expression `node` is a plain `=`, which sets its
+    /// left side.
+    fn assigns(&self, node: Node<'_>) -> bool {
+        let mut cursor = node.walk();
+        let plain = node
+            .children(&mut cursor)
+            .any(|child| !child.is_named() && unit::text(&child, self.source) == "=");
+        plain
     }
 
     /// Read the variables arithmetic at `node` names: the code their values

@@ -19,7 +19,7 @@ mod variables;
 mod walk_types;
 
 pub(crate) use arg_marks::ArgMarks;
-pub(crate) use unit_facts::{Acts, Form, LineStateAtUnit, ReadAs};
+pub(crate) use unit_facts::{Form, LineStateAtUnit, ReadAs, UnitActs};
 
 // The word type and its readers live in `arg`, the crate's bottom layer.
 // They are named here too, so the stages above `unit` can import them with
@@ -40,6 +40,7 @@ pub(crate) use driver::Parsed;
 pub(crate) use driver::{
     for_each_node, for_each_node_until, not_read_in_full, parse, parse_unreported, read_again,
     read_from_variable, read_variable_command, script, script_in, split, split_on, text, Host,
+    RunsIn,
 };
 #[cfg(feature = "inline")]
 pub(crate) use limits::MAX_LEVELS_ABOVE_CODE;
@@ -47,19 +48,20 @@ pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
 pub(crate) use split::{
-    Added, Began, Binding, Exit, Importing, Link, List, LoopStart, OpensBefore, Platform,
-    ReadingShell, RepeatBody, SavedLocation, Split, Variables,
+    ActionCopied, Added, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
+    OpensBefore, Platform, ReadingShell, RepeatBody, SavedLocation, Split, StartRead, Variables,
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,
-    manager_sources, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,
+    manager_sources, names_on, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,
     ruby_loader, written_from_pwd, ArgumentVariables, Attributes, VariablesMark, GIT_CONFIG_COUNT,
     GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR, MOST_SETTINGS_VALUES, PSQL_PROGRAMS,
     SETTINGS_VARIABLES, VERSION_MANAGER,
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Defining, Hidden, Nested, OpensFrom, RedirectForm,
+    referenced, AliasCommands, Certainty, Defining, Hidden, Nested, OpensFrom, RedirectForm,
+    WordSpan,
 };
 
 /// Where a unit sits in a pipeline.
@@ -74,7 +76,7 @@ pub(crate) struct Stage {
 /// What a unit reads its commands from, when it is a shell or an
 /// interpreter that reads them from its input rather than an argument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Reads {
+pub(crate) enum InputReader {
     /// It reads no commands from its input.
     Nothing,
     /// A shell reading commands from its input.
@@ -104,7 +106,7 @@ pub(crate) struct Unit {
     pub(crate) stage: Option<Stage>,
     /// What it reads commands from on its input, when it is a shell or an
     /// interpreter given none in its arguments (`curl … | sh`).
-    pub(crate) reads: Reads,
+    pub(crate) reads: InputReader,
     /// What a here-document or here-string hands the program as its input.
     ///
     /// It is the text when that is plain text. It is an unknown when the
@@ -144,7 +146,7 @@ pub(crate) struct Unit {
     /// [`ProgramEnv::startup`] (see [`crate::shell_startup`]).
     pub(crate) startup: Rc<Vec<Startup>>,
     /// What running the unit does beyond what its words say.
-    pub(crate) acts: Acts,
+    pub(crate) acts: UnitActs,
     /// The `Get-Process` listings written inside the arguments of a
     /// `Stop-Process` (`-InputObject (Get-Process)`), which it stops.
     pub(crate) listings: Vec<Listing>,
@@ -258,13 +260,13 @@ impl Unit {
             standing: LineStateAtUnit::default(),
             read_as: ReadAs::default(),
             form: Form::default(),
-            acts: Acts::default(),
+            acts: UnitActs::default(),
             program,
             args,
             arg_marks: ArgMarks::default(),
             wrappers: Vec::new(),
             stage,
-            reads: Reads::Nothing,
+            reads: InputReader::Nothing,
             stdin: None,
             dir: None,
             elsewhere: Vec::new(),

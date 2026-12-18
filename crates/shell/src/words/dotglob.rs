@@ -159,78 +159,95 @@ pub(crate) fn arithmetic_hides(arg: &Arg) -> bool {
     };
     let chars: Vec<char> = text.chars().collect();
     let name: Vec<char> = GLOBIGNORE.chars().collect();
-    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    // Whether `GLOBIGNORE` stands at `at` as a name of its own.
-    let named = |at: usize| {
-        chars.get(at..at + name.len()) == Some(&name)
-            && !at
-                .checked_sub(1)
-                .and_then(|before| chars.get(before))
-                .is_some_and(|c| word(*c))
-            && !chars.get(at + name.len()).is_some_and(|c| word(*c))
-    };
-    // Whether the text right of `from` (to the right) or left of it (to
-    // the left) is `++` or `--`, spaces aside.
-    let step = |from: usize, right: bool| {
-        let near: Vec<char> = if right {
-            chars[from..]
-                .iter()
-                .copied()
-                .filter(|c| *c != ' ')
-                .take(2)
-                .collect()
-        } else {
-            let mut near: Vec<char> = chars[..from]
-                .iter()
-                .rev()
-                .copied()
-                .filter(|c| *c != ' ')
-                .take(2)
-                .collect();
-            near.reverse();
-            near
-        };
-        near == ['+', '+'] || near == ['-', '-']
-    };
     let steps = (0..chars.len())
-        .filter(|at| named(*at))
-        .any(|at| step(at + name.len(), true) || step(at, false));
-    // `GLOBIGNORE[0]` is the first element; skip a subscript.
-    let assigned = (0..chars.len()).filter(|at| chars[*at] == '=').any(|at| {
-        let previous = at.checked_sub(1).map(|before| chars[before]);
-        let doubled = chars.get(at + 1) == Some(&'=');
-        if doubled || matches!(previous, Some('=' | '!')) {
-            return false;
-        }
-        let mut end = at;
-        match previous {
-            Some('<' | '>') => {
-                // `<<=` and `>>=` assign; a single `<=` or `>=` compares.
-                if at < 2 || chars[at - 2] != previous.unwrap_or(' ') {
-                    return false;
-                }
-                end = at - 2;
-            }
-            Some('+' | '-' | '*' | '/' | '%' | '&' | '|' | '^') => end = at - 1,
-            _ => {}
-        }
-        let mut start = end;
-        while start > 0 && chars[start - 1] == ' ' {
-            start -= 1;
-        }
-        if start > 0 && chars[start - 1] == ']' {
-            let Some(open) = chars[..start].iter().rposition(|c| *c == '[') else {
-                return false;
-            };
-            start = open;
-        }
-        start >= name.len()
-            && named(start - name.len())
-            && chars[at + 1..]
-                .iter()
-                .any(|c| !c.is_whitespace() && !"\"'".contains(*c))
-    });
+        .filter(|at| named(&chars, &name, *at))
+        .any(|at| step(&chars, at + name.len(), Side::Right) || step(&chars, at, Side::Left));
+    let assigned = (0..chars.len())
+        .filter(|at| chars[*at] == '=')
+        .any(|at| assigns(&chars, &name, at));
     steps || assigned
+}
+
+/// Whether `name` stands at `at` in `chars` as a name of its own.
+fn named(chars: &[char], name: &[char], at: usize) -> bool {
+    let word = |c: &char| c.is_ascii_alphanumeric() || *c == '_';
+    chars.get(at..at + name.len()) == Some(name)
+        && !at
+            .checked_sub(1)
+            .and_then(|before| chars.get(before))
+            .is_some_and(word)
+        && !chars.get(at + name.len()).is_some_and(word)
+}
+
+/// Whether the text of `chars` on `side` of `from` is `++` or `--`, spaces
+/// aside.
+fn step(chars: &[char], from: usize, side: Side) -> bool {
+    let near: Vec<char> = if side == Side::Right {
+        chars[from..]
+            .iter()
+            .copied()
+            .filter(|c| *c != ' ')
+            .take(2)
+            .collect()
+    } else {
+        let mut near: Vec<char> = chars[..from]
+            .iter()
+            .rev()
+            .copied()
+            .filter(|c| *c != ' ')
+            .take(2)
+            .collect();
+        near.reverse();
+        near
+    };
+    near == ['+', '+'] || near == ['-', '-']
+}
+
+/// Whether the `=` at `at` in `chars` gives `name` a value: an assignment,
+/// alone or after an operator, not a comparison. A subscript after the name
+/// (`GLOBIGNORE[0]`, its first element) is skipped.
+fn assigns(chars: &[char], name: &[char], at: usize) -> bool {
+    let previous = at.checked_sub(1).map(|before| chars[before]);
+    let doubled = chars.get(at + 1) == Some(&'=');
+    if doubled || matches!(previous, Some('=' | '!')) {
+        return false;
+    }
+    let mut end = at;
+    match previous {
+        Some('<' | '>') => {
+            // `<<=` and `>>=` assign; a single `<=` or `>=` compares.
+            if at < 2 || chars[at - 2] != previous.unwrap_or(' ') {
+                return false;
+            }
+            end = at - 2;
+        }
+        Some('+' | '-' | '*' | '/' | '%' | '&' | '|' | '^') => end = at - 1,
+        _ => {}
+    }
+    let mut start = end;
+    while start > 0 && chars[start - 1] == ' ' {
+        start -= 1;
+    }
+    if start > 0 && chars[start - 1] == ']' {
+        let Some(open) = chars[..start].iter().rposition(|c| *c == '[') else {
+            return false;
+        };
+        start = open;
+    }
+    start >= name.len()
+        && named(chars, name, start - name.len())
+        && chars[at + 1..]
+            .iter()
+            .any(|c| !c.is_whitespace() && !"\"'".contains(*c))
+}
+
+/// A side of a place in a text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    /// What comes after it.
+    Right,
+    /// What comes before it.
+    Left,
 }
 
 /// What the builtin `key` does to the option when run with `args`: `shopt`
@@ -240,8 +257,8 @@ pub(crate) fn arithmetic_hides(arg: &Arg) -> bool {
 pub(crate) fn change(key: &str, args: &[Arg]) -> Option<Change> {
     match key {
         "shopt" => shopt(args),
-        "setopt" => options(args, true),
-        "unsetopt" => options(args, false),
+        "setopt" => options(args, Turn::On),
+        "unsetopt" => options(args, Turn::Off),
         "set" => set(args),
         "source" | "." => Some(Change::BOTH_ON),
         _ => None,
@@ -343,7 +360,17 @@ fn shopt(args: &[Arg]) -> Option<Change> {
 /// `globdots`. On wins when a line names it both ways. `-4` is the flag for
 /// it (`+4` undoes it) and a `-m` pattern may name it, so both count as on. A
 /// name only known when it runs counts as both flags on.
-fn options(args: &[Arg], setting: bool) -> Option<Change> {
+/// Which way zsh's `setopt` or `unsetopt` turns the options it names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Turn {
+    /// On, as `setopt` does.
+    On,
+    /// Off, as `unsetopt` does.
+    Off,
+}
+
+fn options(args: &[Arg], turn: Turn) -> Option<Change> {
+    let setting = turn == Turn::On;
     let mut change = None;
     for arg in args {
         let one = match arg.known() {
@@ -505,11 +532,11 @@ mod tests {
     #[test]
     fn changes_to_both_flags_combine_with_on_winning() {
         assert_eq!(
-            options(&args(&["globdots", "-4"]), false),
+            options(&args(&["globdots", "-4"]), Turn::Off),
             Some(Change::ZSH_OFF)
         );
         assert_eq!(
-            options(&args(&["globdots", "noglobdots"]), true),
+            options(&args(&["globdots", "noglobdots"]), Turn::On),
             Some(Change::ZSH_ON)
         );
         assert_eq!(

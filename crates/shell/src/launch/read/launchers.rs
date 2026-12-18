@@ -13,7 +13,7 @@
 use super::option_readers::{after_getopt, getopt_script, getopt_word, join, runs, Word};
 use super::programs::mapped;
 use super::tools::{after_known, UNKNOWN_OPTION, UNKNOWN_WORD};
-use super::wrappers::{folder_option, in_folder, running};
+use super::wrappers::{folder_option, in_folder, running, ShortValue};
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{Arg, Unit};
@@ -164,38 +164,40 @@ pub(super) fn xvfb_run(args: &[Arg]) -> Launch {
     )
 }
 
+/// The options of `runuser` that take a value, and those that take none.
+const RUNUSER: Table = Table {
+    values: &[
+        "-u",
+        "--user",
+        "-g",
+        "--group",
+        "-G",
+        "--supp-group",
+        "-s",
+        "--shell",
+        "-w",
+        "--whitelist-environment",
+    ],
+    flags: &[
+        "-",
+        "-l",
+        "--login",
+        "-m",
+        "-p",
+        "--preserve-environment",
+        "-P",
+        "--pty",
+        "-f",
+        "--fast",
+    ],
+};
+
 /// util-linux's `runuser`.
 ///
 /// `-c CMD` runs a shell line as the user. It may be written `--command`, and
 /// stands wherever getopt finds it. With `-u USER`, the command after the
 /// options runs as that user, with no shell.
 pub(super) fn runuser(args: &[Arg]) -> Launch {
-    const TABLE: Table = Table {
-        values: &[
-            "-u",
-            "--user",
-            "-g",
-            "--group",
-            "-G",
-            "--supp-group",
-            "-s",
-            "--shell",
-            "-w",
-            "--whitelist-environment",
-        ],
-        flags: &[
-            "-",
-            "-l",
-            "--login",
-            "-m",
-            "-p",
-            "--preserve-environment",
-            "-P",
-            "--pty",
-            "-f",
-            "--fast",
-        ],
-    };
     if let Some(launch) = getopt_script(
         args,
         Some('c'),
@@ -232,7 +234,7 @@ pub(super) fn runuser(args: &[Arg]) -> Launch {
         .take_while(|text| *text != "--")
         .any(|text| text == "-u" || text.starts_with("--user") || text.starts_with("-u"));
     if user {
-        TABLE.after(args, 0)
+        RUNUSER.after(args, 0)
     } else {
         Launch::Itself
     }
@@ -426,7 +428,9 @@ pub(super) fn chpst(args: &[Arg]) -> Launch {
     let start = after_getopt(args, VALUED, &[]);
     let program = runs(args, start);
     let own = args.get(..start.unwrap_or(args.len())).unwrap_or_default();
-    let folder = folder_option(own, &["-C"], true, |text, _| getopt_word(text, VALUED, &[]));
+    let folder = folder_option(own, &["-C"], ShortValue::JoinedToo, |text, _| {
+        getopt_word(text, VALUED, &[])
+    });
     let rooted = own
         .iter()
         .filter_map(Arg::known)
@@ -517,13 +521,18 @@ pub(super) fn flatpak_spawn(args: &[Arg]) -> Launch {
     let Launch::Runs(start) = program else {
         return program;
     };
-    let folder = folder_option(&args[..start], &["--directory"], false, |text, _| {
-        if TABLE.read(text) == Some(2) {
-            Word::Value
-        } else {
-            Word::Flag
-        }
-    });
+    let folder = folder_option(
+        &args[..start],
+        &["--directory"],
+        ShortValue::NextWord,
+        |text, _| {
+            if TABLE.read(text) == Some(2) {
+                Word::Value
+            } else {
+                Word::Flag
+            }
+        },
+    );
     in_folder(folder, program)
 }
 

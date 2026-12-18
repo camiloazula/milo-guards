@@ -5,6 +5,7 @@
 //! line gives one of them is judged for the program that reads it.
 
 use super::ruby::{is_option_loader, ruby_loader, VERSION_MANAGER};
+use crate::programs::zip_env_options::Names;
 use crate::unit::Arg;
 
 /// Whether terraform reads the variable `name` as arguments to its command.
@@ -85,7 +86,7 @@ pub(crate) fn read_as_arguments(name: &str) -> bool {
     SETTINGS_VARIABLES.contains(&name)
         || name.eq_ignore_ascii_case("BUNDLE_GEMFILE")
         || name.eq_ignore_ascii_case("LOCATION")
-        || ruby_loader(name, true).is_some()
+        || ruby_loader(name, Names::Folded).is_some()
         || tf_cli_args(name)
         || npm_call(name)
         || PSQL_PROGRAMS.contains(&name)
@@ -110,7 +111,7 @@ pub(crate) fn names_one_path(name: &str) -> bool {
         || matches!(name, "BASH_ENV" | "ENV" | GIT_TEMPLATE_DIR)
         || name.eq_ignore_ascii_case("BUNDLE_GEMFILE")
         || name.eq_ignore_ascii_case("LOCATION")
-        || ruby_loader(name, true).is_some_and(|loader| !is_option_loader(loader))
+        || ruby_loader(name, Names::Folded).is_some_and(|loader| !is_option_loader(loader))
 }
 
 /// Whether the variable `name` holds a command line, or its program, that a
@@ -198,7 +199,7 @@ pub(crate) fn argument_variable(name: &str) -> Option<String> {
     if name.eq_ignore_ascii_case("LOCATION") {
         return Some("LOCATION".to_string());
     }
-    if let Some(loader) = ruby_loader(name, true) {
+    if let Some(loader) = ruby_loader(name, Names::Folded) {
         // A version manager's variables are many: the name is the one read.
         return Some(if loader == VERSION_MANAGER {
             name.to_ascii_uppercase()

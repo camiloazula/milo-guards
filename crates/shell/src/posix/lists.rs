@@ -364,8 +364,8 @@ impl Walker<'_> {
                 self.split.list_end(done.list);
                 if let Some(outer) = open.last_mut() {
                     // The list read was the left side of `outer`.
-                    self.leave(done.node, false);
-                    self.split.lists.list_head(false);
+                    self.leave(done.node, super::Job::Foreground);
+                    self.split.lists.no_list_head();
                     outer.at += 1;
                 }
                 continue;
@@ -375,10 +375,10 @@ impl Walker<'_> {
                 continue;
             };
             if reading.link.is_none() && child.kind() == node_kinds::LIST {
-                if self.enter(child, level, false) {
+                if self.enter(child, level, super::Job::Foreground) {
                     self.list_open(open, child, stage, level);
                 } else {
-                    self.split.lists.list_head(false);
+                    self.split.lists.no_list_head();
                     reading.at += 1;
                 }
                 continue;
@@ -471,7 +471,7 @@ impl Walker<'_> {
                 self.split.exited(exit);
             }
         } else {
-            self.split.lists.list_head(false);
+            self.split.lists.no_list_head();
         }
         reading.at += 1;
     }

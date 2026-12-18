@@ -2,7 +2,7 @@
 //! parameters that name their paths.
 
 use super::copy_tools::leaves;
-use crate::detect::writes::CopiedFiles;
+use crate::detect::writes::{CopiedFiles, CopyDepth};
 use crate::detect::{hidden_matches, or_here, Checker, Pattern};
 use crate::path::Access;
 use crate::powershell::{
@@ -84,23 +84,17 @@ pub(super) fn narrowed<'a>(
     params: &Params<'_>,
     targets: Vec<&'a Arg>,
 ) -> Vec<Cow<'a, Arg>> {
-    let pattern = |filter: bool| {
-        move |arg: &Arg| Pattern {
-            arg: arg.clone(),
-            filter,
-        }
-    };
     let mut patterns: Vec<Pattern> = params
         .values(&["filter"])
         .into_iter()
-        .map(pattern(true))
+        .map(Pattern::filter)
         .collect();
     patterns.extend(
         params
             .values(&["include"])
             .into_iter()
             .flat_map(|value| unit.list(value).unwrap_or_else(|| vec![value]))
-            .map(pattern(false)),
+            .map(Pattern::include),
     );
     if patterns.is_empty() {
         return targets.into_iter().map(Cow::Borrowed).collect();
@@ -259,19 +253,12 @@ impl Checker<'_> {
             if operands.is_empty() && from_pipe(unit) {
                 operands.push(&Arg::Input);
             }
-            if key == "move-item" {
-                let moved: Vec<&Arg> = operands
-                    .iter()
-                    .copied()
-                    .filter(|source| **source != Arg::Input)
-                    .collect();
-                self.moved_items(unit, &params, &moved);
-            }
-            let leaves = leaves(unit, &operands);
-            // A `$null` destination is no destination: the item goes to the
-            // folder the line is in.
-            let destination = or_here(destination);
-            self.copy_to(shell, unit.scope(), &leaves, &destination, recursive);
+            let copy = ItemCopy {
+                key,
+                params: &params,
+                recursive,
+            };
+            self.copy_item_to(unit, &copy, &operands, destination);
             return;
         }
         let readings = ItemArgs {
@@ -280,6 +267,35 @@ impl Checker<'_> {
             positions: &positions,
         };
         self.copy_item_unsure(unit, key, &params, &readings, recursive);
+    }
+
+    /// A copy of `operands` to `destination`, which the line names.
+    fn copy_item_to(
+        &mut self,
+        unit: &Unit,
+        copy: &ItemCopy<'_>,
+        operands: &[&Arg],
+        destination: &Arg,
+    ) {
+        if copy.key == "move-item" {
+            let moved: Vec<&Arg> = operands
+                .iter()
+                .copied()
+                .filter(|source| **source != Arg::Input)
+                .collect();
+            self.moved_items(unit, copy.params, &moved);
+        }
+        let leaves = leaves(unit, operands);
+        // A `$null` destination is no destination: the item goes to the
+        // folder the line is in.
+        let destination = or_here(destination);
+        self.copy_to(
+            unit.shell,
+            unit.scope(),
+            &leaves,
+            &destination,
+            CopyDepth::recursive_if(copy.recursive),
+        );
     }
 
     /// A copy with no destination to tell apart from its sources: each operand
@@ -306,33 +322,14 @@ impl Checker<'_> {
             paths.len()
         };
         if key == "move-item" {
-            // Each operand is a source of some reading when there are two
-            // readings or more, and with one, all but its destination are.
-            let moved: Vec<&Arg> = match operands.len().saturating_sub(first) {
-                0 => Vec::new(),
-                1 => operands[..operands.len() - 1].to_vec(),
-                _ => operands.to_vec(),
-            };
-            let moved: Vec<&Arg> = moved
-                .into_iter()
-                .filter(|source| **source != Arg::Input)
-                .collect();
-            self.moved_items(unit, params, &moved);
+            self.moved_items(unit, params, &unsure_moved(operands, first));
         }
         // The names each operand lands at, and how many operands give each.
         let own: Vec<Vec<String>> = operands
             .iter()
             .map(|operand| leaves(unit, &[operand]))
             .collect();
-        let mut given: HashMap<&str, usize> = HashMap::new();
-        let mut order: Vec<&str> = Vec::new();
-        for leaf in own.iter().flatten() {
-            let count = given.entry(leaf.as_str()).or_insert(0);
-            if *count == 0 {
-                order.push(leaf.as_str());
-            }
-            *count += 1;
-        }
+        let (given, order) = leaf_counts(&own);
         let total: usize = own.iter().map(Vec::len).sum();
         let mut read: HashSet<&Arg> = HashSet::new();
         let destinations = (first..operands.len()).filter(|at| read.insert(operands[*at]));
@@ -363,7 +360,7 @@ impl Checker<'_> {
                     several,
                 },
                 &destination,
-                recursive,
+                CopyDepth::recursive_if(recursive),
             );
         }
     }
@@ -427,3 +424,44 @@ impl Checker<'_> {
 /// may have taken the next word). Such a copy is read for the same pairs:
 /// the different words that may be one, with the names of its files.
 pub(crate) const MAX_ITEM_PAIRS: usize = 64 * 64;
+
+/// What `Copy-Item` or `Move-Item` is, as [`Checker::copy_item_to`] reads it.
+struct ItemCopy<'a> {
+    key: &'a str,
+    params: &'a Params<'a>,
+    /// `-Recurse`.
+    recursive: bool,
+}
+
+/// The operands a `Move-Item` with no destination to tell apart moves, of
+/// `operands`, whose first `first` are sources in every reading.
+///
+/// Each operand is a source of some reading when there are two readings or
+/// more, and with one, all but its destination are.
+fn unsure_moved<'a>(operands: &[&'a Arg], first: usize) -> Vec<&'a Arg> {
+    let moved: &[&Arg] = match operands.len().saturating_sub(first) {
+        0 => &[],
+        1 => &operands[..operands.len() - 1],
+        _ => operands,
+    };
+    moved
+        .iter()
+        .copied()
+        .filter(|source| **source != Arg::Input)
+        .collect()
+}
+
+/// How many of `own`, the names each operand lands at, give each name, and
+/// the names in the order first given.
+fn leaf_counts(own: &[Vec<String>]) -> (HashMap<&str, usize>, Vec<&str>) {
+    let mut given: HashMap<&str, usize> = HashMap::new();
+    let mut order: Vec<&str> = Vec::new();
+    for leaf in own.iter().flatten() {
+        let count = given.entry(leaf.as_str()).or_insert(0);
+        if *count == 0 {
+            order.push(leaf.as_str());
+        }
+        *count += 1;
+    }
+    (given, order)
+}

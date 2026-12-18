@@ -32,32 +32,9 @@ impl Checker<'_> {
         };
         let rest = &args[at + 1..];
         let flag = |short: Option<char>, long: Option<&str>| git_flag(rest, short, long);
-        // `--work-tree` moves the work tree where the line may not show.
-        let moved = args[..at]
-            .iter()
-            .any(|arg| arg.text().starts_with("--work-tree"));
         let scope = unit.scope();
-        let unknown = || Arg::Unknown("the work tree git is given".to_string());
-        let (folder, top) = if moved {
-            (unknown(), unknown())
-        } else {
-            let folder = repository
-                .cloned()
-                .unwrap_or_else(|| Arg::Known(".".to_string()));
-            let top = self
-                .resolver
-                .workspace_of(scope.dir, &folder, shell)
-                .unwrap_or_else(unknown);
-            (folder, top)
-        };
-        let anywhere = match sub {
-            "am" => !flag(None, Some("quit")) && !flag(None, Some("show-current-patch")),
-            "cherry-pick" | "revert" => !flag(None, Some("quit")),
-            "stash" => matches!(rest.first().and_then(Arg::known), Some("apply" | "pop")),
-            "read-tree" => flag(Some('u'), None),
-            "checkout-index" => !flag(None, Some("temp")),
-            _ => false,
-        };
+        let (folder, top) = self.work_tree_folders(unit, &args[..at], repository);
+        let anywhere = patches_anywhere(sub, rest);
         // A branch move writes what the commit it moves to holds, anywhere
         // in the work tree; it is not a write to the folder git runs in.
         let before = self.found.len();
@@ -113,6 +90,51 @@ impl Checker<'_> {
     }
 }
 
+impl Checker<'_> {
+    /// The folder git runs in and the top of its work tree, given its own
+    /// options `global` and the folder `-C` names, if any.
+    ///
+    /// `--work-tree` moves the work tree where the line may not show: both are
+    /// only known when it runs.
+    fn work_tree_folders(
+        &self,
+        unit: &Unit,
+        global: &[Arg],
+        repository: Option<&Arg>,
+    ) -> (Arg, Arg) {
+        let unknown = || Arg::Unknown("the work tree git is given".to_string());
+        if global
+            .iter()
+            .any(|arg| arg.text().starts_with("--work-tree"))
+        {
+            return (unknown(), unknown());
+        }
+        let folder = repository
+            .cloned()
+            .unwrap_or_else(|| Arg::Known(".".to_string()));
+        let top = self
+            .resolver
+            .workspace_of(unit.scope().dir, &folder, unit.shell)
+            .unwrap_or_else(unknown);
+        (folder, top)
+    }
+}
+
+/// Whether the git subcommand `sub`, given `rest`, writes files anywhere in
+/// the work tree: `am`, `cherry-pick`, `revert`, `stash apply` and `pop`,
+/// `read-tree -u` and `checkout-index`.
+fn patches_anywhere(sub: &str, rest: &[Arg]) -> bool {
+    let flag = |short: Option<char>, long: Option<&str>| git_flag(rest, short, long);
+    match sub {
+        "am" => !flag(None, Some("quit")) && !flag(None, Some("show-current-patch")),
+        "cherry-pick" | "revert" => !flag(None, Some("quit")),
+        "stash" => matches!(rest.first().and_then(Arg::known), Some("apply" | "pop")),
+        "read-tree" => flag(Some('u'), None),
+        "checkout-index" => !flag(None, Some("temp")),
+        _ => false,
+    }
+}
+
 /// Whether a git subcommand moves the work tree to another commit or branch.
 ///
 /// That rewrites what it holds from history the line does not show. These
@@ -148,22 +170,7 @@ fn moves_branch(sub: &str, rest: &[Arg]) -> bool {
         "merge" => !(flag("quit") || flag("continue")),
         "rebase" => !(flag("quit") || flag("edit-todo") || flag("show-current-patch")),
         "reset" => flag("merge") || (flag("keep") && !operands(rest, &[]).is_empty()),
-        "bisect" => {
-            const TERMS: [&str; 4] = ["--term-old", "--term-new", "--term-bad", "--term-good"];
-            let dashes = rest
-                .iter()
-                .position(|arg| arg.known() == Some("--"))
-                .unwrap_or(rest.len());
-            let words = operands(&rest[..dashes], &TERMS);
-            match words.split_first() {
-                None => false,
-                Some((first, revisions)) => match first.known() {
-                    Some("log" | "view" | "visualize" | "terms" | "help") => false,
-                    Some("start") => !flag("no-checkout") && !revisions.is_empty(),
-                    _ => true,
-                },
-            }
-        }
+        "bisect" => bisect_moves(rest),
         "switch" => {
             flag("orphan")
                 || !operands(
@@ -179,24 +186,49 @@ fn moves_branch(sub: &str, rest: &[Arg]) -> bool {
                 )
                 .is_empty()
         }
-        "checkout" => {
-            let dashes = rest.iter().position(|arg| arg.known() == Some("--"));
-            let (before, after) = match dashes {
-                Some(at) => (&rest[..at], &rest[at + 1..]),
-                None => (rest, &[][..]),
-            };
-            if !after.is_empty() || flag("pathspec-from-file") {
-                return false;
-            }
-            let named = operands(
-                before,
-                &["-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"],
-            );
-            named.iter().any(|arg| arg.known().is_none())
-                || matches!(named.as_slice(), [only] if only.known().is_some_and(may_be_revision))
-        }
+        "checkout" => checkout_moves(rest),
         _ => false,
     }
+}
+
+/// Whether `git bisect`, given `rest`, checks out a revision: not the
+/// subcommands that only show, nor a `start` that checks nothing out.
+fn bisect_moves(rest: &[Arg]) -> bool {
+    const TERMS: [&str; 4] = ["--term-old", "--term-new", "--term-bad", "--term-good"];
+    let flag = |long: &str| git_flag(rest, None, Some(long));
+    let dashes = rest
+        .iter()
+        .position(|arg| arg.known() == Some("--"))
+        .unwrap_or(rest.len());
+    let words = operands(&rest[..dashes], &TERMS);
+    match words.split_first() {
+        None => false,
+        Some((first, revisions)) => match first.known() {
+            Some("log" | "view" | "visualize" | "terms" | "help") => false,
+            Some("start") => !flag("no-checkout") && !revisions.is_empty(),
+            _ => true,
+        },
+    }
+}
+
+/// Whether `git checkout`, given `rest`, moves to a revision: one operand
+/// that may name one, and no paths after `--`.
+fn checkout_moves(rest: &[Arg]) -> bool {
+    let flag = |long: &str| git_flag(rest, None, Some(long));
+    let dashes = rest.iter().position(|arg| arg.known() == Some("--"));
+    let (before, after) = match dashes {
+        Some(at) => (&rest[..at], &rest[at + 1..]),
+        None => (rest, &[][..]),
+    };
+    if !after.is_empty() || flag("pathspec-from-file") {
+        return false;
+    }
+    let named = operands(
+        before,
+        &["-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"],
+    );
+    named.iter().any(|arg| arg.known().is_none())
+        || matches!(named.as_slice(), [only] if only.known().is_some_and(may_be_revision))
 }
 
 /// Whether `git checkout` may read an operand as a revision.

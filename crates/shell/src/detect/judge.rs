@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::writes::writes_by_cmdlet;
-use super::{data, Checker};
+use super::{data, Checker, Runs};
 use crate::located::{Ident, Origin};
 use crate::path::ShellResolver;
 use crate::programs::written_files::written_with;
@@ -194,7 +194,7 @@ impl<'a> Judging<'a> {
         let mut said: HashSet<Finding> = self.checker.found.iter().cloned().collect();
         for (at, unit) in split.output.units().iter().enumerate() {
             let before = self.checker.found.len();
-            self.checker.judge_unit_with_views(at, unit, true);
+            self.checker.judge_unit_with_views(at, unit, Runs::Judged);
             self.judge_other_folders(at, unit, before);
             self.checker.loose(at, before);
             // What a reading with the words a brace list makes finds that the
@@ -233,7 +233,7 @@ impl<'a> Judging<'a> {
             .partition(|dir| valued && unit.elsewhere.contains(dir));
         for dir in moved {
             self.checker
-                .judge_unit_with_views(at, &unit.in_folder(dir), false);
+                .judge_unit_with_views(at, &unit.in_folder(dir), Runs::LeftToUnit);
         }
         self.checker.moved_off(before, own);
         // A loop or a function body may run it again from another folder, one
@@ -242,7 +242,7 @@ impl<'a> Judging<'a> {
         for dir in quiet.into_iter().chain(unit.again()) {
             let mine = self.checker.found.len();
             self.checker
-                .judge_unit_with_views(at, &unit.in_folder(dir), false);
+                .judge_unit_with_views(at, &unit.in_folder(dir), Runs::LeftToUnit);
             self.checker.once(before, mine);
         }
     }

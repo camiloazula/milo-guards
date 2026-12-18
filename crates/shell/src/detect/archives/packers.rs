@@ -4,7 +4,7 @@
 use crate::powershell::Params;
 use crate::programs::archives::tar::from_list;
 use crate::programs::archives::zip::readable;
-use crate::programs::archives::{git_reached, may_be_switch, Recursion};
+use crate::programs::archives::{git_reached, may_be_switch, NameCase, Recursion};
 use crate::unit::{may_be_option, Arg};
 use crate::Shell;
 
@@ -126,76 +126,28 @@ pub(super) fn seven_zip_written(args: &[Arg]) -> (Vec<Arg>, bool) {
 /// leave none. One that may be `-sdel` (see [`may_be_option`]) may delete
 /// them. With the members comes whether only such an argument does.
 pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) {
-    let unread = may_be_option(args, shell, |start| {
-        let start = start.to_ascii_lowercase();
-        "-sdel".starts_with(&start) || start.starts_with("-sdel")
-    });
-    let mut recurses = if may_be_option(args, shell, |start| {
-        let start = start.to_ascii_lowercase();
-        "-r".starts_with(&start) || start.starts_with("-r")
-    }) {
+    let unread = may_be_switch_from(args, shell, "-sdel");
+    let recurses = if may_be_switch_from(args, shell, "-r") {
         Recursion::Every
     } else {
         Recursion::None
     };
-    let mut deletes = false;
-    let mut adds = false;
-    let mut included = false;
-    let mut input = false;
-    let mut positional = 0;
-    // The operands that cannot be a switch: the command, the archive and
-    // the names after it.
-    let mut definite = 0;
-    let mut members = Vec::new();
-    // The `-i!` patterns, and how each is looked for in the folders below.
-    let mut recursive_members = Vec::new();
-    let mut options_done = false;
+    let mut read = SevenZipAdd::new(recurses);
     for arg in args {
-        let start = readable(arg);
-        let is_switch = !options_done && start.starts_with('-') && start.len() > 1;
-        let text = match arg.known() {
-            Some(text) if is_switch => text,
-            None if is_switch => {
-                // Only known when it runs: a switch, which may be `-i`.
-                let letter = start[1..].chars().next();
-                if letter.is_none_or(|c| c.eq_ignore_ascii_case(&'i') || !c.is_ascii_alphabetic()) {
-                    included = true;
-                    members.push(Arg::Unknown(arg.text().to_string()));
-                }
-                continue;
-            }
-            _ => {
-                positional += 1;
-                definite += usize::from(!may_be_switch(arg));
-                seven_zip_operand(positional, arg, &mut adds, &mut members);
-                continue;
-            }
-        };
-        if text == "--" {
-            options_done = true;
-        } else if text.eq_ignore_ascii_case("-sdel") {
-            deletes = true;
-        } else if text.eq_ignore_ascii_case("-r") {
-            recurses = Recursion::Every;
-        } else if text.eq_ignore_ascii_case("-r0") {
-            recurses = Recursion::Patterns;
-        } else if text.eq_ignore_ascii_case("-r-") {
-            recurses = Recursion::None;
-        } else if text
-            .get(..3)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("-si"))
-        {
-            // `-si` and `-si{name}`: what it packs is its input.
-            input = true;
-        } else if text
-            .get(..2)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("-i"))
-        {
-            // `-i!pattern`, `-ir!pattern`, `-ir0!pattern`, `-i@list`.
-            included = true;
-            add_included(text, &mut members, &mut recursive_members);
-        }
+        read.arg(arg);
     }
+    let SevenZipAdd {
+        recurses,
+        deletes,
+        adds,
+        included,
+        input,
+        positional,
+        definite,
+        mut members,
+        recursive_members,
+        ..
+    } = read;
     // Given no names and no `-i`, `a` and `u` pack everything under the
     // working directory (the default wildcard `*`). An argument that may be
     // a switch leaves it as one reading, so it stays when the operands that
@@ -209,6 +161,109 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) 
         (members, !deletes)
     } else {
         (Vec::new(), false)
+    }
+}
+
+/// Whether an argument only known when it runs may be the `7z` switch
+/// `switch`, in any case (see [`may_be_option`]).
+fn may_be_switch_from(args: &[Arg], shell: Shell, switch: &str) -> bool {
+    may_be_option(args, shell, |start| {
+        let start = start.to_ascii_lowercase();
+        switch.starts_with(&start) || start.starts_with(switch)
+    })
+}
+
+/// What the arguments of `7z a` or `7z u` say, read one by one for
+/// [`seven_zip_removes`].
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is one thing a switch of 7z may say, read in any order"
+)]
+struct SevenZipAdd {
+    recurses: Recursion,
+    /// `-sdel`: delete the files once added.
+    deletes: bool,
+    /// The command adds files (`a`, `u`), or may.
+    adds: bool,
+    /// An `-i` names members, or may.
+    included: bool,
+    /// `-si`: it packs its input.
+    input: bool,
+    positional: usize,
+    /// The operands that cannot be a switch: the command, the archive and
+    /// the names after it.
+    definite: usize,
+    members: Vec<Arg>,
+    /// The `-i!` patterns, and how each is looked for in the folders below.
+    recursive_members: Vec<(Arg, Recursion)>,
+    /// A `--` ended the switches.
+    options_done: bool,
+}
+
+impl SevenZipAdd {
+    fn new(recurses: Recursion) -> Self {
+        Self {
+            recurses,
+            deletes: false,
+            adds: false,
+            included: false,
+            input: false,
+            positional: 0,
+            definite: 0,
+            members: Vec::new(),
+            recursive_members: Vec::new(),
+            options_done: false,
+        }
+    }
+
+    /// Reads the next argument, `arg`.
+    fn arg(&mut self, arg: &Arg) {
+        let start = readable(arg);
+        let is_switch = !self.options_done && start.starts_with('-') && start.len() > 1;
+        match arg.known() {
+            Some(text) if is_switch => self.switch(text),
+            None if is_switch => {
+                // Only known when it runs: a switch, which may be `-i`.
+                let letter = start[1..].chars().next();
+                if letter.is_none_or(|c| c.eq_ignore_ascii_case(&'i') || !c.is_ascii_alphabetic()) {
+                    self.included = true;
+                    self.members.push(Arg::Unknown(arg.text().to_string()));
+                }
+            }
+            _ => {
+                self.positional += 1;
+                self.definite += usize::from(!may_be_switch(arg));
+                seven_zip_operand(self.positional, arg, &mut self.adds, &mut self.members);
+            }
+        }
+    }
+
+    /// Reads the switch `text`.
+    fn switch(&mut self, text: &str) {
+        if text == "--" {
+            self.options_done = true;
+        } else if text.eq_ignore_ascii_case("-sdel") {
+            self.deletes = true;
+        } else if text.eq_ignore_ascii_case("-r") {
+            self.recurses = Recursion::Every;
+        } else if text.eq_ignore_ascii_case("-r0") {
+            self.recurses = Recursion::Patterns;
+        } else if text.eq_ignore_ascii_case("-r-") {
+            self.recurses = Recursion::None;
+        } else if text
+            .get(..3)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("-si"))
+        {
+            // `-si` and `-si{name}`: what it packs is its input.
+            self.input = true;
+        } else if text
+            .get(..2)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("-i"))
+        {
+            // `-i!pattern`, `-ir!pattern`, `-ir0!pattern`, `-i@list`.
+            self.included = true;
+            add_included(text, &mut self.members, &mut self.recursive_members);
+        }
     }
 }
 
@@ -289,13 +344,13 @@ fn git_members(
     recurses: Recursion,
     shell: Shell,
 ) -> Vec<Arg> {
-    let mut git = git_reached(members, recurses, shell, true);
+    let mut git = git_reached(members, recurses, shell, NameCase::Folded);
     for (pattern, recursion) in recursive_members {
         for found in git_reached(
             std::slice::from_ref(pattern),
             (*recursion).max(recurses),
             shell,
-            true,
+            NameCase::Folded,
         ) {
             if !git.contains(&found) {
                 git.push(found);

@@ -10,14 +10,24 @@ use crate::detect::Checker;
 use crate::unit::Arg;
 use crate::Rule;
 
+/// What a word with one dash is to [`Options::read`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OneDash {
+    /// Letters, each a short option (`pkill`, BSD's `killall`).
+    Letters,
+    /// A long option when it fits one, and letters otherwise (psmisc's
+    /// `killall`, as `getopt_long_only` reads it).
+    LongFirst,
+}
+
 impl Checker<'_> {
     /// `killall`: names as written, or regular expressions with `-r`.
     pub(crate) fn killall(&mut self, args: &[Arg]) {
         // psmisc's `killall` also takes its long options with one dash (`-user
         // me`, `-ignore-case`, `-context x`). The BSD one reads those as
         // letters, so a line is read both ways and the riskier counts.
-        let letters = Options::read(args, "suyoZctn", &KILLALL_LONGS, false);
-        let words = Options::read(args, "suyoZctn", &KILLALL_LONGS, true);
+        let letters = Options::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::Letters);
+        let words = Options::read(args, "suyoZctn", &KILLALL_LONGS, OneDash::LongFirst);
         self.killall_options(&letters);
         if words != letters {
             self.killall_options(&words);
@@ -54,7 +64,7 @@ impl Checker<'_> {
 
     /// `pkill`: regular expressions, searched for in each name.
     pub(crate) fn pkill(&mut self, args: &[Arg]) {
-        let options = Options::read(args, "uUGgPstFjMNqrO", &PKILL_LONGS, false);
+        let options = Options::read(args, "uUGgPstFjMNqrO", &PKILL_LONGS, OneDash::Letters);
         if options.has("v") || options.has("inverse") {
             // Everything but what matches. What a pattern or a selection names
             // (`-P 1234`, `-F pids.txt`, `-t tty`) is the only thing left
@@ -237,13 +247,13 @@ struct Options<'a> {
 }
 
 impl<'a> Options<'a> {
-    /// With `long_only`, a word with one dash that fits a long option is
-    /// that option (`killall -user me`), and letters otherwise.
+    /// With [`OneDash::LongFirst`], a word with one dash that fits a long
+    /// option is that option (`killall -user me`), and letters otherwise.
     pub(super) fn read(
         args: &'a [Arg],
         short_values: &str,
         longs: &[Long],
-        long_only: bool,
+        one_dash: OneDash,
     ) -> Self {
         let mut options = Self {
             operands: Vec::new(),
@@ -269,7 +279,7 @@ impl<'a> Options<'a> {
                     && !is_signal(word)
                     && !matching(word.split_once('=').map_or(word, |(name, _)| name), longs)
                         .is_empty();
-                if long_only && fits {
+                if one_dash == OneDash::LongFirst && fits {
                     options.long(word, longs, &mut iter);
                 } else {
                     options.bundle(word, short_values, &mut iter);
@@ -391,6 +401,16 @@ fn is_signal(letters: &str) -> bool {
     SIGNALS.contains(&name)
 }
 
+/// What `$$`, the number of the shell that runs the line, picks for a
+/// selection of `pkill`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OwnNumber {
+    /// This shell's children only (`-P $$`), read by its source text.
+    Children,
+    /// A number only known when it runs, as any other variable is.
+    Unknown,
+}
+
 /// Whether a `pkill` given `options` and no pattern stops every process they pick.
 ///
 /// The selections that pick so are:
@@ -404,7 +424,7 @@ fn picks_without_pattern(options: &Options<'_>) -> bool {
     // `pkill -s 0` is the terminal's processes and the shell that runs this.
     // The form `pkill -P $$`, the children of this shell, is read by its
     // source text.
-    let picks = |names: [&str; 2], own_shell_is_known: bool| {
+    let picks = |names: [&str; 2], own: OwnNumber| {
         names.iter().any(|name| {
             options
                 .values(name)
@@ -413,13 +433,15 @@ fn picks_without_pattern(options: &Options<'_>) -> bool {
                     Some(text) => text
                         .split(',')
                         .any(|id| matches!(id.trim().parse::<u64>(), Ok(0 | 1))),
-                    None => !(own_shell_is_known && matches!(value.text(), "$$" | "\"$$\"")),
+                    None => {
+                        !(own == OwnNumber::Children && matches!(value.text(), "$$" | "\"$$\""))
+                    }
                 })
         })
     };
-    picks(["P", "parent"], true)
-        || picks(["s", "session"], false)
-        || picks(["g", "pgroup"], false)
+    picks(["P", "parent"], OwnNumber::Children)
+        || picks(["s", "session"], OwnNumber::Unknown)
+        || picks(["g", "pgroup"], OwnNumber::Unknown)
         || [
             "older",
             "O",

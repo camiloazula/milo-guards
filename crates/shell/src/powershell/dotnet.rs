@@ -9,7 +9,7 @@ use crate::finding_message::Message;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Arg, Stage, Unit};
+use crate::unit::{self, Arg, Certainty, Stage, Unit};
 use crate::{Rule, Shell};
 
 /// The .NET methods that read a file they are given by name: `[IO.File]`'s
@@ -150,15 +150,12 @@ fn names_type(literal: Node<'_>, source: &str, full: &str) -> bool {
 
 /// What a .NET method does to files or the system, by its lower-case name.
 ///
-/// The `object` is the lower-case text it is called on. The flag
-/// `file_like` says whether that is a type that touches the file system,
-/// registry or network. This is also what `ForEach-Object` calls when it is
-/// given the method's name.
-pub(super) fn dotnet_rule(
-    method: &str,
-    object: &str,
-    file_like: bool,
-) -> Option<(Rule, &'static str)> {
+/// The `object` is the lower-case text it is called on, empty when it is not
+/// known. Some methods count only on a type that touches the file system,
+/// registry or network (see [`file_like`]). This is also what
+/// `ForEach-Object` calls when it is given the method's name.
+pub(super) fn dotnet_rule(method: &str, object: &str) -> Option<(Rule, &'static str)> {
+    let file_like = file_like(object);
     Some(match method {
         "invoke" | "invokereturnasis" | "invokewithcontext" | "begininvoke" | "invokeasync" => {
             (Rule::Unknown, "invokes code the guard does not read")
@@ -201,6 +198,36 @@ fn file_like(object: &str) -> bool {
     ]
     .iter()
     .any(|kind| object.contains(kind))
+}
+
+/// Whether the .NET method `method`, called on the type `type_name` (empty
+/// when it is no type), makes a request.
+fn requests(method: &str, type_name: &str) -> bool {
+    REQUESTS.contains(&method)
+        || (matches!(method, "create" | "createhttp" | "createdefault")
+            && type_name.ends_with("webrequest"))
+}
+
+/// The units a .NET call stands for, as [`Walker::secret_call`] reads it.
+struct CallUnits {
+    /// The variables the call's arguments name.
+    names: Vec<String>,
+    /// Where the call sits in a pipeline.
+    stage: Option<Stage>,
+}
+
+impl CallUnits {
+    /// A PowerShell unit that runs `program` with `args`.
+    fn unit(&self, program: &str, args: Vec<Arg>) -> Unit {
+        let mut unit = Unit::new(
+            Shell::PowerShell,
+            Arg::Known(program.to_string()),
+            args,
+            self.stage,
+        );
+        unit.names = Some(self.names.clone());
+        unit
+    }
 }
 
 impl Walker<'_> {
@@ -265,60 +292,32 @@ impl Walker<'_> {
     /// Whether it sends is returned. What its object and arguments run is
     /// then handed to it.
     fn secret_call(&mut self, method: &str, children: &[Node<'_>], stage: Option<Stage>) -> bool {
-        let names = children
-            .iter()
-            .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
-            .map(|list| variables(*list, self.source))
-            .unwrap_or_default();
-        let unit = |program: &str, args: Vec<Arg>| {
-            let mut unit = Unit::new(
-                Shell::PowerShell,
-                Arg::Known(program.to_string()),
-                args,
-                stage,
-            );
-            unit.names = Some(names.clone());
-            unit
+        let units = CallUnits {
+            names: children
+                .iter()
+                .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
+                .map(|list| variables(*list, self.source))
+                .unwrap_or_default(),
+            stage,
         };
-        let known = |text: &str| Arg::Known(text.to_string());
-        // The type a static method is called on (`[IO.File]`), as written.
-        let type_name = children
-            .first()
-            .filter(|object| object.kind() == node_kinds::TYPE_LITERAL)
-            .map(|object| {
-                unit::text(object, self.source)
-                    .trim_matches(['[', ']'])
-                    .to_ascii_lowercase()
-            })
-            .unwrap_or_default();
+        let type_name = self.static_type(children);
         let opens_file = method == "new"
             && ["streamreader", "filestream", "fileinfo"]
                 .iter()
                 .any(|kind| type_name.ends_with(kind));
         let mut arguments = self.call_arguments(children);
-        let mut sends = false;
         if READS_FILE.contains(&method) || opens_file {
             if let Some(path) = arguments.first() {
-                self.split.push(unit("Get-Content", vec![path.clone()]));
+                self.split
+                    .push(units.unit("Get-Content", vec![path.clone()]));
             }
             // `$wc.OpenRead(url)` is also a request.
             if !method.starts_with("openread") || type_name.ends_with("file") {
                 return false;
             }
         }
-        let requests = !arguments.is_empty()
-            && (REQUESTS.contains(&method)
-                || (matches!(method, "create" | "createhttp" | "createdefault")
-                    && type_name.ends_with("webrequest")));
-        let parameter = if UPLOADS_FILE.contains(&method) {
-            Some("-InFile")
-        } else if UPLOADS_DATA.contains(&method)
-            || (WRITES.contains(&method) && children.first().is_some_and(|o| self.is_stream(*o)))
-        {
-            Some("-Body")
-        } else {
-            None
-        };
+        let requests = !arguments.is_empty() && requests(method, &type_name);
+        let parameter = self.upload_parameter(method, children);
         match method {
             // One variable is what `Get-ChildItem env:NAME` lists; a name
             // only known when it runs may be any of them.
@@ -329,26 +328,56 @@ impl Walker<'_> {
                     .filter(|_| method == "getenvironmentvariable");
                 let drive = format!("env:{}", name.unwrap_or_default());
                 self.split
-                    .push(unit("Get-ChildItem", vec![Arg::Known(drive)]));
+                    .push(units.unit("Get-ChildItem", vec![Arg::Known(drive)]));
+                false
             }
             _ if requests => {
                 self.split
-                    .push(unit("Invoke-WebRequest", std::mem::take(&mut arguments)));
-                sends = true;
+                    .push(units.unit("Invoke-WebRequest", std::mem::take(&mut arguments)));
+                true
             }
             _ => {
-                if let Some(parameter) = parameter {
-                    let mut args = vec![known("-Method"), known("Post")];
-                    for argument in arguments {
-                        args.push(known(parameter));
-                        args.push(argument);
-                    }
-                    self.split.push(unit("Invoke-RestMethod", args));
-                    sends = true;
+                let Some(parameter) = parameter else {
+                    return false;
+                };
+                let known = |text: &str| Arg::Known(text.to_string());
+                let mut args = vec![known("-Method"), known("Post")];
+                for argument in arguments {
+                    args.push(known(parameter));
+                    args.push(argument);
                 }
+                self.split.push(units.unit("Invoke-RestMethod", args));
+                true
             }
         }
-        sends
+    }
+
+    /// The type a static method is called on, as the first of `children`
+    /// writes it (`[IO.File]` is `io.file`); empty when it is no type.
+    fn static_type(&self, children: &[Node<'_>]) -> String {
+        children
+            .first()
+            .filter(|object| object.kind() == node_kinds::TYPE_LITERAL)
+            .map(|object| {
+                unit::text(object, self.source)
+                    .trim_matches(['[', ']'])
+                    .to_ascii_lowercase()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The parameter of `Invoke-RestMethod` the arguments of `method` are
+    /// sent as, when it uploads: a file or a body.
+    fn upload_parameter(&self, method: &str, children: &[Node<'_>]) -> Option<&'static str> {
+        if UPLOADS_FILE.contains(&method) {
+            Some("-InFile")
+        } else if UPLOADS_DATA.contains(&method)
+            || (WRITES.contains(&method) && children.first().is_some_and(|o| self.is_stream(*o)))
+        {
+            Some("-Body")
+        } else {
+            None
+        }
     }
 
     /// Judge a .NET call that unpacks an archive.
@@ -431,44 +460,8 @@ impl Walker<'_> {
         children: &[Node<'_>],
         stage: Option<Stage>,
     ) -> bool {
-        let mut cursor = node.walk();
-        let operator = node
-            .children(&mut cursor)
-            .find(|child| matches!(child.kind(), node_kinds::DOUBLE_COLON | node_kinds::DOT))
-            .map(|child| child.kind());
-        let arguments = argument_nodes(children);
-        // `[IO.Compression.ZipFile]::Open(…)` is no other open of a file; a
-        // type only known when it runs may be it, or another.
-        let mut judged = false;
-        // The folder it reads, if the line shows which argument it is.
-        let mut source = None;
-        // The archive `Open` reads, in every mode.
-        let mut read = None;
-        let targets: Vec<Node<'_>> = match method {
-            "createfromdirectory" | "createfromdirectoryasync" => match operator {
-                Some(_) => {
-                    source = arguments.first().copied();
-                    arguments.into_iter().skip(1).take(1).collect()
-                }
-                None => arguments.into_iter().take(2).collect(),
-            },
-            "open" | "openasync" if operator == Some("::") && !arguments.is_empty() => {
-                let Some(object) = children.first().map(|object| blocks::unwrap(*object)) else {
-                    return false;
-                };
-                let literal = object.kind() == node_kinds::TYPE_LITERAL;
-                if literal && !names_type(object, self.source, "system.io.compression.zipfile") {
-                    return false;
-                }
-                judged = literal;
-                read = arguments.first().copied();
-                if arguments.get(1).is_some_and(|mode| self.reads_only(*mode)) {
-                    Vec::new()
-                } else {
-                    arguments.into_iter().take(1).collect()
-                }
-            }
-            _ => return false,
+        let Some(call) = self.archive_parts(node, method, children) else {
+            return false;
         };
         let names = children
             .iter()
@@ -485,13 +478,13 @@ impl Walker<'_> {
             unit.names = Some(names.clone());
             walker.split.push(unit);
         };
-        if let Some(archive) = read {
+        if let Some(archive) = call.read {
             let archive = self.expr(archive);
             push(self, "Get-Content", vec![archive]);
         }
-        for target in &targets {
+        for target in &call.targets {
             let mut args = Vec::new();
-            if let Some(folder) = source {
+            if let Some(folder) = call.source {
                 args.push(Arg::Known("-Path".to_string()));
                 args.push(self.expr(folder));
             }
@@ -499,7 +492,54 @@ impl Walker<'_> {
             args.push(self.expr(*target));
             push(self, "Compress-Archive", args);
         }
-        judged
+        call.judged
+    }
+
+    /// The parts of a .NET call that writes an archive (see
+    /// [`Self::archive_call`]); `None` when it is no such call.
+    fn archive_parts<'n>(
+        &self,
+        node: Node<'n>,
+        method: &str,
+        children: &[Node<'n>],
+    ) -> Option<ArchiveCall<'n>> {
+        let mut cursor = node.walk();
+        let operator = node
+            .children(&mut cursor)
+            .find(|child| matches!(child.kind(), node_kinds::DOUBLE_COLON | node_kinds::DOT))
+            .map(|child| child.kind());
+        let arguments = argument_nodes(children);
+        let mut call = ArchiveCall {
+            judged: false,
+            source: None,
+            read: None,
+            targets: Vec::new(),
+        };
+        call.targets = match method {
+            "createfromdirectory" | "createfromdirectoryasync" => match operator {
+                Some(_) => {
+                    call.source = arguments.first().copied();
+                    arguments.into_iter().skip(1).take(1).collect()
+                }
+                None => arguments.into_iter().take(2).collect(),
+            },
+            "open" | "openasync" if operator == Some("::") && !arguments.is_empty() => {
+                let object = blocks::unwrap(*children.first()?);
+                let literal = object.kind() == node_kinds::TYPE_LITERAL;
+                if literal && !names_type(object, self.source, "system.io.compression.zipfile") {
+                    return None;
+                }
+                call.judged = literal;
+                call.read = arguments.first().copied();
+                if arguments.get(1).is_some_and(|mode| self.reads_only(*mode)) {
+                    Vec::new()
+                } else {
+                    arguments.into_iter().take(1).collect()
+                }
+            }
+            _ => return None,
+        };
+        Some(call)
     }
 
     /// Whether `mode`, the mode given to `ZipFile.Open`, is written out as
@@ -583,9 +623,7 @@ impl Walker<'_> {
         if method == "setenvironmentvariable" {
             self.set_environment_call(node, &children);
         }
-        if let Some((rule, reason)) =
-            dotnet_rule(&method, &object, file_like(&object)).filter(|_| !archived)
-        {
+        if let Some((rule, reason)) = dotnet_rule(&method, &object).filter(|_| !archived) {
             self.split
                 .problem(rule, reason, Some(unit::text(&node, self.source)));
         }
@@ -683,9 +721,12 @@ impl Walker<'_> {
             }
             shell_startup::environment(self.split, Some(name), value.clone(), self.depth);
             let sure = self.split.depth.sure();
-            self.split
-                .program_env
-                .set_zip_variable(name, &value, Names::Folded, sure);
+            self.split.program_env.set_zip_variable(
+                name,
+                &value,
+                Names::Folded,
+                Certainty::of(sure),
+            );
         } else {
             // A name only known when it runs may be `BASH_ENV`.
             shell_startup::environment(
@@ -706,4 +747,18 @@ impl Walker<'_> {
             );
         }
     }
+}
+
+/// A .NET call that writes an archive, by [`Walker::archive_parts`].
+struct ArchiveCall<'n> {
+    /// Whether it is an `Open` of `ZipFile` written out
+    /// (`[IO.Compression.ZipFile]::Open(…)`), which is no other open of a
+    /// file. A type only known when it runs may be it, or another.
+    judged: bool,
+    /// The folder it reads, if the line shows which argument it is.
+    source: Option<Node<'n>>,
+    /// The archive `Open` reads, in every mode.
+    read: Option<Node<'n>>,
+    /// The archives it writes.
+    targets: Vec<Node<'n>>,
 }

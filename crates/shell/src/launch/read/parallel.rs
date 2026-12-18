@@ -9,8 +9,12 @@ use super::interpreters::{interpreter, is_interpreter, is_shell, shell, Input};
 use super::option_readers::{join, shell_word};
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{self, Arg, Reads, MAX_LEN};
+use crate::unit::{self, Arg, InputReader, MAX_LEN};
 use crate::Shell;
+
+mod fill;
+
+use fill::{fill, jobs, trimmed, Job};
 
 /// How many jobs the values of a line may make before it runs too many to
 /// read one by one.
@@ -326,17 +330,7 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
         if separator.starts_with("::::") {
             sources.push(vec![JobValue::Input]);
         } else {
-            sources.push(
-                args[at + 1..end]
-                    .iter()
-                    .map(|word| {
-                        word.known().map_or_else(
-                            || JobValue::Later(word.text().to_string()),
-                            |text| JobValue::Known(trimmed(text, &options.trim).to_string()),
-                        )
-                    })
-                    .collect(),
-            );
+            sources.push(source_values(&args[at + 1..end], &options.trim));
         }
         at = end;
     }
@@ -361,6 +355,20 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
     }
 }
 
+/// The values the `words` after a separator (`:::`) give the jobs, each
+/// trimmed as `trim` says.
+fn source_values(words: &[Arg], trim: &str) -> Vec<JobValue> {
+    words
+        .iter()
+        .map(|word| {
+            word.known().map_or_else(
+                || JobValue::Later(word.text().to_string()),
+                |text| JobValue::Known(trimmed(text, trim).to_string()),
+            )
+        })
+        .collect()
+}
+
 /// What a job of `command` reads from the input it is handed.
 ///
 /// This is when its program, read with its own words, reads what to run
@@ -373,10 +381,10 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
 /// known value is read as the program. One only known when it runs, or read
 /// from a file, is read as any. A word after it that holds a replacement
 /// string, or that is only known when it runs, may be any ([`reads_input`]).
-fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> Option<Reads> {
+fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> Option<InputReader> {
     // A program only known when it runs may be any.
     if command.first()?.known().is_none() {
-        return Some(Reads::Shell);
+        return Some(InputReader::Shell);
     }
     let holds = |text: &str| text.contains(options.replace.as_str()) || text.contains(['{', '}']);
     // Each word's text, or `None` for one that may be any.
@@ -399,9 +407,9 @@ fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> O
         for value in sources.iter().flatten() {
             let reads = match value {
                 JobValue::Known(name) => reads_input(name, &rest),
-                JobValue::Later(_) | JobValue::Input => Some(Reads::Shell),
+                JobValue::Later(_) | JobValue::Input => Some(InputReader::Shell),
             };
-            if reads == Some(Reads::Shell) {
+            if reads == Some(InputReader::Shell) {
                 return reads;
             }
             found = found.or(reads);
@@ -419,11 +427,11 @@ fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> O
 /// that may be any (`None`) is read two ways. One is `-`, the word that has a
 /// shell or an interpreter read its input where it stands. The other is a word
 /// only known when it runs.
-fn reads_input(name: &str, args: &[Option<&str>]) -> Option<Reads> {
+fn reads_input(name: &str, args: &[Option<&str>]) -> Option<InputReader> {
     let key = unit::key(name, Shell::Posix);
     let shell_reads = is_shell(&key);
     if !shell_reads && matches!(key.as_str(), "pwsh" | "powershell") {
-        return Some(Reads::Shell);
+        return Some(InputReader::Shell);
     }
     if !shell_reads && !is_interpreter(&key) {
         return None;
@@ -441,14 +449,14 @@ fn reads_input(name: &str, args: &[Option<&str>]) -> Option<Reads> {
         let launch = if shell_reads {
             shell(&key, &args, Shell::Posix)
         } else {
-            interpreter(&key, &args, true, Input::Handed)
+            interpreter(&key, &args, Shell::Posix, Input::Handed)
         };
         reads(&launch)
     });
     let kind = if shell_reads {
-        Reads::Shell
+        InputReader::Shell
     } else {
-        Reads::Interpreter
+        InputReader::Interpreter
     };
     reads.then_some(kind)
 }
@@ -502,23 +510,8 @@ fn run(command: &[Arg], options: &Options, sources: &[Vec<JobValue>], grouping: 
                 .collect(),
         );
     }
-    // The jobs' lines are one script, which is not read past the longest
-    // line: building them stops there.
     let script = |template: &[&str], quote: usize| {
-        let mut lines: Vec<String> = Vec::new();
-        let mut budget = MAX_LEN;
-        for job in &jobs {
-            let line = fill(template, quote, job, &options.replace, grouping, budget)?;
-            if !lines.contains(&line) {
-                budget = budget.checked_sub(line.len() + 1).ok_or(TOO_LONG)?;
-                lines.push(line);
-            }
-        }
-        Ok(Launch::Script(
-            Shell::Posix,
-            Arg::Known(lines.join("\n")),
-            Source::NONE,
-        ))
+        jobs_script(&jobs, template, quote, &options.replace, grouping)
     };
     // The command's words as its shell gets them. With `-q` each word is kept
     // whole, its values put in before it is quoted. Otherwise the words are
@@ -540,6 +533,34 @@ fn run(command: &[Arg], options: &Options, sources: &[Vec<JobValue>], grouping: 
     }
 }
 
+/// The script of the `jobs`' lines, each the command `template` filled with
+/// its values (see [`fill`]).
+///
+/// The lines are one script, which is not read past the longest line:
+/// building them stops there.
+fn jobs_script(
+    jobs: &[Job<'_>],
+    template: &[&str],
+    quote: usize,
+    replace: &str,
+    grouping: bool,
+) -> Result<Launch, &'static str> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut budget = MAX_LEN;
+    for job in jobs {
+        let line = fill(template, quote, job, replace, grouping, budget)?;
+        if !lines.contains(&line) {
+            budget = budget.checked_sub(line.len() + 1).ok_or(TOO_LONG)?;
+            lines.push(line);
+        }
+    }
+    Ok(Launch::Script(
+        Shell::Posix,
+        Arg::Known(lines.join("\n")),
+        Source::NONE,
+    ))
+}
+
 /// With no command, each job's values are its line, run as they are; lines
 /// read from the input are run as a shell runs its input.
 fn values_as_lines(sources: &[Vec<JobValue>]) -> Launch {
@@ -556,7 +577,7 @@ fn values_as_lines(sources: &[Vec<JobValue>]) -> Launch {
                 JobValue::Later(text) => {
                     return Launch::Script(Shell::Posix, Arg::Unknown(text.clone()), Source::NONE);
                 }
-                JobValue::Input => return Launch::Reads(Reads::Shell),
+                JobValue::Input => return Launch::Reads(InputReader::Shell),
             }
         }
         let line = words.join(" ");
@@ -590,224 +611,6 @@ fn plain(command: &[Arg], options: &Options) -> bool {
                         && (at > 0 || !rest.contains('='))))
         })
     })
-}
-
-/// A job: for each source, the values it is given (one, or all of them for
-/// the job that stands for every job at once).
-type Job<'a> = Vec<Vec<&'a JobValue>>;
-
-/// Every job: one value from each source, each source in turn. `None` past
-/// [`MAX_JOBS`] or [`MAX_SOURCES`].
-fn jobs(sources: &[Vec<JobValue>]) -> Option<Vec<Job<'_>>> {
-    if sources.len() > MAX_SOURCES {
-        return None;
-    }
-    let mut jobs: Vec<Job<'_>> = vec![Vec::new()];
-    for source in sources {
-        if jobs.len().checked_mul(source.len().max(1))? > MAX_JOBS {
-            return None;
-        }
-        if source.len() <= 1 {
-            for job in &mut jobs {
-                job.push(source.iter().collect());
-            }
-            continue;
-        }
-        jobs = jobs
-            .iter()
-            .flat_map(|job| {
-                source.iter().map(move |value| {
-                    let mut next = job.clone();
-                    next.push(vec![value]);
-                    next
-                })
-            })
-            .collect();
-    }
-    Some(jobs)
-}
-
-/// The line one job runs.
-///
-/// It is the command's `words` with each replacement string replaced by its
-/// values, quoted. When there is none, the values come after the words. Each
-/// word from the one at `quote` on (every word with `-q`) is one word of the
-/// line, its text quoted around the values. A word before it is text the shell
-/// reads as it is. A value only known when it runs stands as `"$1"`, which the
-/// shell's grammar reads as one.
-///
-/// Why not, in these cases:
-///
-/// - a `{= … =}` expression, which is Perl
-/// - a numbered string when `grouping` pairs values the guard does not
-/// - a line longer than `budget`
-fn fill(
-    words: &[&str],
-    quote: usize,
-    job: &[Vec<&JobValue>],
-    replace: &str,
-    grouping: bool,
-    budget: usize,
-) -> Result<String, &'static str> {
-    let values = |values: &[&JobValue], transform: &str| {
-        values
-            .iter()
-            .map(|value| match value {
-                JobValue::Known(text) => shell_word(&transformed(text, transform)),
-                JobValue::Later(_) | JobValue::Input => "\"$1\"".to_string(),
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    let all = |transform: &str| {
-        let every: Vec<&JobValue> = job.iter().flatten().copied().collect();
-        values(&every, transform)
-    };
-    let mut line = String::with_capacity(budget.min(words.iter().map(|word| word.len() + 1).sum()));
-    let mut replaced = false;
-    for (index, word) in words.iter().enumerate() {
-        if index > 0 {
-            line.push(' ');
-        }
-        // The text of a word between its values, quoted when the word is.
-        let quote = index >= quote;
-        let mut text = String::new();
-        let flush = |line: &mut String, text: &mut String| {
-            if quote && !text.is_empty() {
-                line.push_str(&shell_word(text));
-            } else {
-                line.push_str(text);
-            }
-            text.clear();
-        };
-        let mut rest = *word;
-        if quote && rest.is_empty() {
-            line.push_str("''");
-        }
-        while !rest.is_empty() {
-            if line.len() + text.len() > budget {
-                return Err(TOO_LONG);
-            }
-            if rest.starts_with("{=") {
-                return Err(UNREAD);
-            }
-            if let Some(after) = rest.strip_prefix(replace) {
-                flush(&mut line, &mut text);
-                line.push_str(&all(""));
-                replaced = true;
-                rest = after;
-                continue;
-            }
-            if let Some((number, transform, after)) = token(rest) {
-                flush(&mut line, &mut text);
-                match number {
-                    Some(_) if grouping => return Err(UNREAD),
-                    Some(number) => match job.get(number - 1) {
-                        Some(given) if !given.is_empty() => {
-                            line.push_str(&values(given, transform));
-                        }
-                        _ => line.push_str("''"),
-                    },
-                    None if matches!(transform, "#" | "%") => line.push('1'),
-                    None => line.push_str(&all(transform)),
-                }
-                replaced = true;
-                rest = after;
-                continue;
-            }
-            let mut chars = rest.chars();
-            text.extend(chars.next());
-            rest = chars.as_str();
-        }
-        flush(&mut line, &mut text);
-    }
-    if !replaced {
-        line.push(' ');
-        line.push_str(&all(""));
-    }
-    if line.len() > budget {
-        return Err(TOO_LONG);
-    }
-    Ok(line)
-}
-
-/// A replacement string at the start of `text` other than the whole value:
-/// `{.}`, `{/}`, `{//}`, `{/.}`, `{#}`, `{%}`, and each with a source's
-/// number in front (`{1}`, `{2.}`). Its number, its transform and the text
-/// after it. Only the few bytes a transform takes are looked at past the
-/// number, so a `{` that never closes costs no more than itself.
-fn token(text: &str) -> Option<(Option<usize>, &str, &str)> {
-    let inner = text.strip_prefix('{')?;
-    let digits = inner.len() - inner.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    let (number, rest) = inner.split_at(digits);
-    let close = rest.bytes().take(3).position(|byte| byte == b'}')?;
-    let (transform, after) = (&rest[..close], &rest[close + 1..]);
-    let number = if number.is_empty() {
-        None
-    } else {
-        Some(number.parse().ok().filter(|number| *number > 0)?)
-    };
-    match transform {
-        "" if number.is_some() => Some((number, transform, after)),
-        "." | "/" | "//" | "/." => Some((number, transform, after)),
-        "#" | "%" if number.is_none() => Some((None, transform, after)),
-        _ => None,
-    }
-}
-
-/// A value with the spaces on the sides `--trim` names taken off.
-fn trimmed<'a>(value: &'a str, sides: &str) -> &'a str {
-    let value = if sides.contains('l') {
-        value.trim_start_matches([' ', '\t'])
-    } else {
-        value
-    };
-    if sides.contains('r') {
-        value.trim_end_matches([' ', '\t'])
-    } else {
-        value
-    }
-}
-
-/// A value as a replacement string gives it: `{.}` without its extension,
-/// `{/}` its last part, `{//}` its folder, `{/.}` its last part without the
-/// extension.
-fn transformed(value: &str, transform: &str) -> String {
-    match transform {
-        "." => without_extension(value).to_string(),
-        "/" => basename(value).to_string(),
-        "//" => dirname(value),
-        "/." => without_extension(basename(value)).to_string(),
-        _ => value.to_string(),
-    }
-}
-
-/// `value` without the last `.` and what follows it in its last part.
-fn without_extension(value: &str) -> &str {
-    match value.rfind('.') {
-        Some(dot) if !value[dot..].contains('/') => &value[..dot],
-        _ => value,
-    }
-}
-
-/// What follows the last `/` of `value`.
-fn basename(value: &str) -> &str {
-    value.rsplit('/').next().unwrap_or(value)
-}
-
-/// The folder `value` is in, as Perl's `dirname` gives it.
-fn dirname(value: &str) -> String {
-    let trimmed = value.trim_end_matches('/');
-    if trimmed.is_empty() {
-        return if value.is_empty() { "." } else { "/" }.to_string();
-    }
-    match trimmed.rfind('/') {
-        None => ".".to_string(),
-        Some(at) => {
-            let folder = trimmed[..at].trim_end_matches('/');
-            if folder.is_empty() { "/" } else { folder }.to_string()
-        }
-    }
 }
 
 /// The options before the command, read as `parallel` reads them. Short letters

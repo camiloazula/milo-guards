@@ -3,11 +3,12 @@
 use super::{
     after_options, bundle_console, bundle_word, call_script, folder_option, gemfile_folder,
     in_folder, join, list_values, located, npm_call_readings, npm_explore, packages, prefix_folder,
-    programs, reads_input, running_package, uv_run, uv_script, Launch, Opts, Word, BUN_VALUES,
-    GEM_EXEC_VALUES, MAX_FORKS, NPM_VALUES, PNPM_RECURSIVE, PNPM_VALUES, UV_VALUES, YARN_VALUES,
+    programs, reads_input, running_package, uv_run, uv_script, Launch, Opts, ShortValue, Word,
+    BUN_VALUES, GEM_EXEC_VALUES, MAX_FORKS, NPM_VALUES, PNPM_RECURSIVE, PNPM_VALUES, UV_VALUES,
+    YARN_VALUES,
 };
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, Reads, Unit};
+use crate::unit::{has_flag, Arg, InputReader, Unit};
 use crate::Shell;
 
 /// How `pnpm` reads one word that starts with a dash: the options it lists,
@@ -41,7 +42,7 @@ pub(super) fn pnpm_word(text: &str) -> Word {
 pub(crate) fn runner_in(key: &str, args: &[Arg], end: usize, launch: Launch) -> Launch {
     let own = args.get(..end).unwrap_or_default();
     let listed = |names: &[&str], values: &[&str]| {
-        folder_option(own, names, false, |text, _| {
+        folder_option(own, names, ShortValue::NextWord, |text, _| {
             if values.contains(&text) {
                 Word::Value
             } else {
@@ -69,7 +70,9 @@ pub(crate) fn runner_in(key: &str, args: &[Arg], end: usize, launch: Launch) -> 
     };
     let folder = match key {
         "pnpm" | "pnpx" | "pnx" => {
-            folder_option(own, &["-C", "--dir"], false, |text, _| pnpm_word(text))
+            folder_option(own, &["-C", "--dir"], ShortValue::NextWord, |text, _| {
+                pnpm_word(text)
+            })
         }
         "yarn" => listed(&["--cwd"], YARN_VALUES),
         // `rvm in DIR do CMD` runs CMD in DIR, and reads the `.rvmrc` of DIR
@@ -183,7 +186,7 @@ pub(super) fn package_runner(key: &str, unit: &Unit) -> Launch {
         "rvm" => unread_before_do(args).or_else(|| unread_subcommand(key, args)),
         "bundle" | "bundler" => unread_subcommand(key, args).or_else(|| {
             // `bundle console` reads its input as irb does.
-            bundle_console(args).then_some(Launch::Reads(Reads::Interpreter))
+            bundle_console(args).then_some(Launch::Reads(InputReader::Interpreter))
         }),
         "rbenv" | "gem" | "asdf" => unread_subcommand(key, args),
         "rvm-exec" => return rvm_exec(key, unit),
@@ -469,7 +472,7 @@ impl RunnerProgram<'_> {
             return Some(Launch::Itself);
         }
         (reads_input(&args[program]) && uv_run(args).is_some())
-            .then(|| self.in_project(Launch::Reads(Reads::Interpreter)))
+            .then(|| self.in_project(Launch::Reads(InputReader::Interpreter)))
     }
 
     /// The program the runner names, run in its place. Also each of the words

@@ -2,7 +2,7 @@
 
 use super::{after_options, packages, Launch, GEM_EXEC_VALUES};
 use crate::located::Source;
-use crate::unit::{Arg, Reads, Unit};
+use crate::unit::{Arg, InputReader, Unit};
 use crate::Shell;
 
 /// `rvm-shell VERSION -c TEXT` runs TEXT in a shell, with the Ruby the version
@@ -19,7 +19,7 @@ pub(crate) fn rvm_shell(args: &[Arg]) -> Launch {
     match command.and_then(|at| args.get(at + 1)) {
         Some(text) => Launch::Script(Shell::Posix, text.clone(), Source::arg(text)),
         None if command.is_some() => Launch::Itself,
-        None => Launch::Reads(Reads::Shell),
+        None => Launch::Reads(InputReader::Shell),
     }
 }
 
@@ -552,49 +552,63 @@ pub(super) fn bundle_word<'a>(args: &'a [Arg], values: &[&str]) -> (&'a [Arg], O
 /// old `config KEY VALUE`.
 pub(crate) fn bundle_note(key: &str, unit: &Unit) -> Option<&'static str> {
     if key == "asdf" {
-        let (rest, word) = bundle_word(&unit.args, &[]);
-        let word = word?;
-        let at = rest.iter().position(|arg| std::ptr::eq(arg, word))?;
-        // `asdf plugin add` downloads a plugin, `plugin update` (`plugin-update`,
-        // `update`) pulls a newer one and runs its hooks: code either way.
-        let (adds, updates) = match word.known()? {
-            "plugin-add" => (true, false),
-            "plugin-update" => (false, true),
-            "plugin" => {
-                let verb = rest[at + 1..]
-                    .iter()
-                    .find(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
-                    .map(Arg::known);
-                (
-                    verb.is_some_and(|verb| verb.is_none_or(|text| text == "add")),
-                    verb.is_some_and(|verb| verb == Some("update")),
-                )
-            }
-            _ => (false, false),
-        };
-        return if adds {
-            Some("installs a plugin, code that is downloaded and run")
-        } else {
-            updates.then_some("updates a plugin, code that is downloaded and run")
-        };
+        return asdf_note(unit);
     }
     if super::super::interpreters::is_gem(key) {
-        let (_, word) = bundle_word(&unit.args, GEM_EXEC_VALUES);
-        // The command is the first word that is one (`gem -C DIR install x`
-        // has a word of an option before it).
-        let places = unit
-            .args
-            .iter()
-            .filter_map(Arg::known)
-            .any(|word| gem_command(word).is_some());
-        return word
-            .and_then(Arg::known)
-            .filter(|_| !places)
-            .map(|_| "runs a command of gem that the guard cannot place");
+        return gem_note(unit);
     }
     if !matches!(key, "bundle" | "bundler") {
         return None;
     }
+    bundler_note(key, unit)
+}
+
+/// [`bundle_note`] for `asdf`.
+fn asdf_note(unit: &Unit) -> Option<&'static str> {
+    let (rest, word) = bundle_word(&unit.args, &[]);
+    let word = word?;
+    let at = rest.iter().position(|arg| std::ptr::eq(arg, word))?;
+    // `asdf plugin add` downloads a plugin, `plugin update` (`plugin-update`,
+    // `update`) pulls a newer one and runs its hooks: code either way.
+    let (adds, updates) = match word.known()? {
+        "plugin-add" => (true, false),
+        "plugin-update" => (false, true),
+        "plugin" => {
+            let verb = rest[at + 1..]
+                .iter()
+                .find(|arg| arg.known().is_none_or(|text| !text.starts_with('-')))
+                .map(Arg::known);
+            (
+                verb.is_some_and(|verb| verb.is_none_or(|text| text == "add")),
+                verb.is_some_and(|verb| verb == Some("update")),
+            )
+        }
+        _ => (false, false),
+    };
+    if adds {
+        Some("installs a plugin, code that is downloaded and run")
+    } else {
+        updates.then_some("updates a plugin, code that is downloaded and run")
+    }
+}
+
+/// [`bundle_note`] for `gem`.
+fn gem_note(unit: &Unit) -> Option<&'static str> {
+    let (_, word) = bundle_word(&unit.args, GEM_EXEC_VALUES);
+    // The command is the first word that is one (`gem -C DIR install x`
+    // has a word of an option before it).
+    let places = unit
+        .args
+        .iter()
+        .filter_map(Arg::known)
+        .any(|word| gem_command(word).is_some());
+    word.and_then(Arg::known)
+        .filter(|_| !places)
+        .map(|_| "runs a command of gem that the guard cannot place")
+}
+
+/// [`bundle_note`] for `bundle` and `bundler`, the program `key`.
+fn bundler_note(key: &str, unit: &Unit) -> Option<&'static str> {
     let values = packages::run_values(key).unwrap_or_default();
     let (rest, word) = bundle_word(&unit.args, values);
     let word = word?;

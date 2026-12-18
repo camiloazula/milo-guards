@@ -11,6 +11,15 @@ use crate::unit::split::{Saved, SavedLocation, Split, Stack};
 use crate::unit::{Arg, Unit, Write};
 use crate::{Rule, Shell};
 
+/// Whether a `cd` that moves the line is sure to have run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CdRan {
+    /// It ran, so the line is where it went.
+    Surely,
+    /// It may not have run, so the line may still be where it was.
+    Maybe,
+}
+
 impl Split {
     /// Whether `$PWD` is plain text here.
     ///
@@ -48,9 +57,11 @@ impl Split {
         }
     }
 
-    /// Move the line by a `cd` to `target`, read as a `shell` path; `unsure`
-    /// says the `cd` may not have run, so the line may still be where it was.
-    pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, unsure: bool) {
+    /// Move the line by a `cd` to `target`, read as a `shell` path.
+    ///
+    /// The value `ran` says whether the `cd` may not have run. Then the line
+    /// may still be where it was.
+    pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, ran: CdRan) {
         self.cds.count();
         self.note_moved();
         self.cds.relative += usize::from(!whole_path(target, shell));
@@ -66,7 +77,7 @@ impl Split {
             .iter()
             .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
-        if unsure {
+        if ran == CdRan::Maybe {
             elsewhere.push(self.locations.dir.clone());
             elsewhere.extend(self.locations.elsewhere.iter().cloned());
         }
@@ -81,7 +92,7 @@ impl Split {
             .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
         let mut added = Vec::new();
-        if unsure {
+        if ran == CdRan::Maybe {
             stayed.extend(self.locations.stayed.iter().cloned());
         } else if !steps_up(target, shell) {
             added = std::iter::once(self.locations.dir.clone())

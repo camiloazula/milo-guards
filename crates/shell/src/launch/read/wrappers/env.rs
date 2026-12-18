@@ -149,84 +149,105 @@ pub(super) struct Refused;
 /// in `${NAME}` outside single quotes, in the word it stands in, so such a word
 /// is only known when it runs.
 pub(super) fn env_split(text: &str) -> Result<Vec<Arg>, Refused> {
-    let mut words = Vec::new();
-    let mut word = String::new();
-    // Whether a word has started, though it may be empty (`''`).
-    let mut started = false;
-    // Whether the word fills in a `${NAME}`.
-    let mut expands = false;
-    let mut end = |word: &mut String, expands: &mut bool| {
-        let word = std::mem::take(word);
-        words.push(if std::mem::take(expands) {
-            Arg::Unknown(word)
-        } else {
-            Arg::Known(word)
-        });
-    };
+    let mut split = EnvWords::default();
     let mut quote = None;
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
         match (quote, c) {
-            (None, c) if c.is_whitespace() => {
-                if started {
-                    end(&mut word, &mut expands);
-                    started = false;
-                }
-            }
-            (None, '#') if !started => break,
+            (None, c) if c.is_whitespace() => split.end(),
+            (None, '#') if !split.started => break,
             (None, '\'' | '"') => {
                 quote = Some(c);
-                started = true;
+                split.started = true;
             }
             (Some(open), c) if c == open => quote = None,
             (Some('\''), '\\') => match chars.next().ok_or(Refused)? {
-                c @ ('\\' | '\'') => word.push(c),
+                c @ ('\\' | '\'') => split.word.push(c),
                 c => {
-                    word.push('\\');
-                    word.push(c);
+                    split.word.push('\\');
+                    split.word.push(c);
                 }
             },
-            (Some('\''), c) => word.push(c),
+            (Some('\''), c) => split.word.push(c),
             (_, '$') => {
-                word.push_str(&variable(&mut chars)?);
-                expands = true;
-                started = true;
+                split.word.push_str(&variable(&mut chars)?);
+                split.expands = true;
+                split.started = true;
             }
-            (_, '\\') => {
-                let escaped = match chars.next().ok_or(Refused)? {
-                    c @ ('\\' | '\'' | '"' | '#' | '$') => c,
-                    '_' if quote.is_none() => {
-                        if started {
-                            end(&mut word, &mut expands);
-                            started = false;
-                        }
-                        continue;
-                    }
-                    '_' => ' ',
-                    'c' if quote.is_none() => break,
-                    'f' => '\u{c}',
-                    'n' => '\n',
-                    'r' => '\r',
-                    't' => '\t',
-                    'v' => '\u{b}',
-                    _ => return Err(Refused),
-                };
-                word.push(escaped);
-                started = true;
-            }
-            (_, c) => {
-                word.push(c);
-                started = true;
-            }
+            (_, '\\') => match env_escape(chars.next().ok_or(Refused)?, quote.is_some())? {
+                EnvEscape::Char(escaped) => split.push(escaped),
+                EnvEscape::EndWord => split.end(),
+                EnvEscape::EndString => break,
+            },
+            (_, c) => split.push(c),
         }
     }
     if quote.is_some() {
         return Err(Refused);
     }
-    if started {
-        end(&mut word, &mut expands);
+    split.end();
+    Ok(split.words)
+}
+
+/// The words `env -S` has split a string into so far, by [`env_split`].
+#[derive(Default)]
+struct EnvWords {
+    /// The words split off.
+    words: Vec<Arg>,
+    /// The word being read.
+    word: String,
+    /// Whether a word has started, though it may be empty (`''`).
+    started: bool,
+    /// Whether the word fills in a `${NAME}`.
+    expands: bool,
+}
+
+impl EnvWords {
+    /// Add `c` to the word, starting it if need be.
+    fn push(&mut self, c: char) {
+        self.word.push(c);
+        self.started = true;
     }
-    Ok(words)
+
+    /// End the word, if one has started.
+    fn end(&mut self) {
+        if !std::mem::take(&mut self.started) {
+            return;
+        }
+        let word = std::mem::take(&mut self.word);
+        self.words.push(if std::mem::take(&mut self.expands) {
+            Arg::Unknown(word)
+        } else {
+            Arg::Known(word)
+        });
+    }
+}
+
+/// What a `\` and the character after it do in an `env -S` string.
+enum EnvEscape {
+    /// They stand for this character.
+    Char(char),
+    /// They end the word (`\_` outside quotes).
+    EndWord,
+    /// They end the string (`\c` outside quotes).
+    EndString,
+}
+
+/// What `\` and `c` do in an `env -S` string, `quoted` when they are in
+/// double quotes. An escape `env` does not know it refuses.
+fn env_escape(c: char, quoted: bool) -> Result<EnvEscape, Refused> {
+    Ok(EnvEscape::Char(match c {
+        c @ ('\\' | '\'' | '"' | '#' | '$') => c,
+        '_' if !quoted => return Ok(EnvEscape::EndWord),
+        '_' => ' ',
+        'c' if !quoted => return Ok(EnvEscape::EndString),
+        'f' => '\u{c}',
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        'v' => '\u{b}',
+        _ => return Err(Refused),
+    }))
 }
 
 /// Reads the `{NAME}` after a `$` in an `env -S` string from `chars`. The name

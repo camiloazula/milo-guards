@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use super::paths::Landed;
 use super::reach::{self, Manner};
-use super::{git, git_subcommand, Kind};
+use super::{git, git_subcommand, OptionKind};
 use crate::path::{Access, Place, ShellResolver};
 use crate::unit::{Arg, Stage, Unit};
 use crate::Shell;
@@ -74,7 +74,7 @@ pub(super) struct Context<'a> {
     /// A unit is read from each folder a `cd` before it may have left the
     /// line in. A folder stays one of those for the units after it, so the
     /// same place is asked for again.
-    pub(super) placed: RefCell<HashMap<PlaceKey, (Kind, Option<Place>)>>,
+    pub(super) placed: RefCell<HashMap<PlaceKey, (OptionKind, Option<Place>)>>,
     /// Where each folder a `cd` goes into lands, asked once for the same
     /// reason.
     pub(super) entered: RefCell<HashMap<PlaceKey, Place>>,
@@ -129,7 +129,7 @@ pub(super) fn place_effect(
     dir: Option<&Arg>,
     arg: &Arg,
     how: Manner,
-) -> Kind {
+) -> OptionKind {
     let (kind, place) = placed(context, shell, dir, arg, how.hidden);
     if let Some(place) = place {
         context.land(shell, dir, arg, place, how);
@@ -144,7 +144,7 @@ fn placed(
     dir: Option<&Arg>,
     arg: &Arg,
     hidden: bool,
-) -> (Kind, Option<Place>) {
+) -> (OptionKind, Option<Place>) {
     let key = (shell, dir.cloned(), arg.clone(), hidden);
     if let Some(found) = context.placed.borrow().get(&key) {
         return found.clone();
@@ -162,13 +162,13 @@ pub(super) fn place_kind(
     dir: Option<&Arg>,
     arg: &Arg,
     hidden: bool,
-) -> (Kind, Option<Place>) {
+) -> (OptionKind, Option<Place>) {
     // PowerShell's `$null` is the null device, which holds nothing.
     if matches!(arg, Arg::Null) {
-        return (Kind::Reads, Some(Place::Null));
+        return (OptionKind::Reads, Some(Place::Null));
     }
     let Some(text) = arg.known() else {
-        return (Kind::Unknown, None);
+        return (OptionKind::Unknown, None);
     };
     // PowerShell expands a variable inside a bare token (`--contents=$p`),
     // which its parse reads as written (`2>$null` is the null device).
@@ -178,13 +178,13 @@ pub(super) fn place_kind(
         || (shell == Shell::Posix && names_network_device(text))
         || resolver.network(dir, arg, shell)
     {
-        return (Kind::Unknown, None);
+        return (OptionKind::Unknown, None);
     }
     let place = resolver.place(dir, arg, shell, hidden, Access::Item);
     if matches!(place, Place::Unknown) || resolver.other_home(text, shell) {
-        (Kind::Unknown, Some(Place::Unknown))
+        (OptionKind::Unknown, Some(Place::Unknown))
     } else {
-        (Kind::Reads, Some(place))
+        (OptionKind::Reads, Some(place))
     }
 }
 
@@ -201,8 +201,8 @@ pub(super) fn names_network_device(text: &str) -> bool {
 /// only when it runs (`cat $f`) does not. A name of the
 /// network anywhere in the arguments is not reading. What a pipeline hands the
 /// unit counts when the stages before it list known places.
-pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
-    let mut effect = Kind::Reads;
+pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionKind {
+    let mut effect = OptionKind::Reads;
     // A value inside an argument (`--exclude-from=\\evil\s\x`, `-O//evil/s/x`,
     // `/f:\\evil\x`) is checked for the spelling of a network device or a
     // share, like a whole argument, whatever option it belongs to.
@@ -216,7 +216,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
                 )
         });
         if network {
-            effect = Kind::Unknown;
+            effect = OptionKind::Unknown;
         }
     }
     let opened = path_args(unit, key);
@@ -231,37 +231,41 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> Kind {
             dir,
             unit.standing.hidden,
         )
-        .0 == Kind::Unknown
+        .0 == OptionKind::Unknown
         {
-            effect = Kind::Unknown;
+            effect = OptionKind::Unknown;
         }
     }
     for arg in &opened.places {
         let own = match arg.as_ref() {
             // What a listing hands on is read where it was listed, which is
             // judged there.
-            Arg::Input if fed_by_listing(unit, context, false) => Kind::Reads,
-            Arg::Input => Kind::Unknown,
+            Arg::Input if fed_by_listing(unit, context, Handed::Names) => OptionKind::Reads,
+            Arg::Input => OptionKind::Unknown,
             known => place_effect(context, unit.shell, unit.dir.as_deref(), known, how),
         };
-        if own == Kind::Unknown {
-            effect = Kind::Unknown;
+        if own == OptionKind::Unknown {
+            effect = OptionKind::Unknown;
         }
     }
     // A cmdlet that takes a path from the pipeline, by value or by property
     // name, reads whatever an earlier stage hands it. That is a path only
     // when that stage lists known places.
     if unit.shell == Shell::PowerShell && binds_pipeline(key) {
-        let text = matches!(key, "select-string" | "sls");
+        let takes = if matches!(key, "select-string" | "sls") {
+            Handed::NamesOrText
+        } else {
+            Handed::Names
+        };
         let handed = unit.stage.is_some_and(|stage| stage.index > 0);
-        if handed && !fed_by_listing(unit, context, text) {
-            effect = Kind::Unknown;
+        if handed && !fed_by_listing(unit, context, takes) {
+            effect = OptionKind::Unknown;
         }
     }
     // Where it reads without being told, and what its operands reach that
     // the table does not call a place.
-    if reach::reads(unit, key, &opened, how, context) == Kind::Unknown {
-        effect = Kind::Unknown;
+    if reach::reads(unit, key, &opened, how, context) == OptionKind::Unknown {
+        effect = OptionKind::Unknown;
     }
     effect
 }
@@ -393,14 +397,24 @@ pub(crate) fn passes(unit: &Unit) -> bool {
     }
 }
 
+/// What a program reads of what the stage before it hands it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Handed {
+    /// Names of files, which it opens.
+    Names,
+    /// Names, or strings and search results, which it searches
+    /// (`Select-String`).
+    NamesOrText,
+}
+
 /// Whether what the stage before `unit` hands it is names from a listing.
 ///
 /// The names may pass through any stage that only passes them on. With
-/// `text`, strings and search results count as well. That is for a cmdlet
-/// that searches them rather than opens them.
+/// [`Handed::NamesOrText`], strings and search results count as well. That is
+/// for a cmdlet that searches them rather than opens them.
 ///
 /// It also notes the stage that lists, in `context.followed`, for the paths.
-fn fed_by_listing(unit: &Unit, context: &Context<'_>, text: bool) -> bool {
+fn fed_by_listing(unit: &Unit, context: &Context<'_>, handed: Handed) -> bool {
     let mut at = unit.stage;
     while let Some(stage) = at.filter(|stage| stage.index > 0) {
         let Some(producer) = context
@@ -417,7 +431,7 @@ fn fed_by_listing(unit: &Unit, context: &Context<'_>, text: bool) -> bool {
             context.followed.borrow_mut().insert(lister);
             return true;
         }
-        if text
+        if handed == Handed::NamesOrText
             && producer.key().is_some_and(|key| {
                 matches!(
                     key.as_str(),
@@ -619,14 +633,14 @@ fn long_option_paths<'a>(
             // is judged as the place it is.
             Some(_) if tail => paths.push(Cow::Borrowed(arg)),
             Some(value) => paths.push(known_place(value)),
-            None => paths.extend(taken(iter.next(), true)),
+            None => paths.extend(taken(iter.next(), OptionValue::File)),
         }
     } else if value.is_some() {
         if tail && !inert(arg) {
             paths.push(Cow::Borrowed(arg));
         }
     } else if spec.valued_longs.contains(&name) {
-        paths.extend(taken(iter.next(), false));
+        paths.extend(taken(iter.next(), OptionValue::Other));
     }
     Some(given)
 }
@@ -661,7 +675,7 @@ fn bundle_paths<'a>(
             } else if attached {
                 paths.push(known_place(rest));
             } else {
-                paths.extend(taken(iter.next(), true));
+                paths.extend(taken(iter.next(), OptionValue::File));
             }
             break;
         }
@@ -671,7 +685,7 @@ fn bundle_paths<'a>(
                     paths.push(Cow::Borrowed(arg));
                 }
             } else {
-                paths.extend(taken(iter.next(), false));
+                paths.extend(taken(iter.next(), OptionValue::Other));
             }
             break;
         }
@@ -712,14 +726,23 @@ pub(super) fn unquoted(text: &str) -> String {
 /// What an option takes from the next word, as a place to judge.
 ///
 /// It takes nothing when the word is data that is known or quoted, unless
-/// `file` says it names one. It takes an unreadable place when the word
-/// starts with `-`.
-fn taken(next: Option<&Arg>, file: bool) -> Option<Cow<'_, Arg>> {
+/// it is the value of an option that names a file ([`OptionValue::File`]).
+/// It takes an unreadable place when the word starts with `-`.
+fn taken(next: Option<&Arg>, value_of: OptionValue) -> Option<Cow<'_, Arg>> {
     let value = next?;
     if dashed(value) {
         return Some(Cow::Owned(Arg::Unknown(value.text().to_string())));
     }
-    (file || !inert(value)).then_some(Cow::Borrowed(value))
+    (value_of == OptionValue::File || !inert(value)).then_some(Cow::Borrowed(value))
+}
+
+/// What the value an option takes from the next word is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OptionValue {
+    /// The name of a file it reads.
+    File,
+    /// Anything else, which is a place only when it is not plain data.
+    Other,
 }
 
 /// Whether the value of `arg` is only data: known, or with every expansion

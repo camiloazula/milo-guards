@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-use crate::unit::{may_split, Arg};
+use crate::unit::{may_split, Arg, Certainty};
 use crate::Shell;
 
 /// How deep brackets and negations may nest before the expression is not
@@ -332,7 +332,7 @@ impl Search {
             walk.hands_on = true;
             return walk;
         };
-        let answer = self.eval(root, place, git, true, &mut walk);
+        let answer = self.eval(root, place, git, Certainty::Sure, &mut walk);
         if !self.acts && answer != Tri::False {
             walk.hands_on = true;
         }
@@ -340,15 +340,16 @@ impl Search {
     }
 
     /// The answer of the node `at` for `place`, noting in `walk` what it may
-    /// run; `sure` says the node is sure to be reached.
+    /// run; `reached` says whether the node is sure to be reached.
     fn eval(
         &self,
         at: usize,
         place: Subject<'_>,
         git: Option<&[String]>,
-        sure: bool,
+        reached: Certainty,
         walk: &mut ExpressionFound,
     ) -> Tri {
+        let sure = reached.is_sure();
         match &self.nodes[at] {
             Node::Fixed(answers) => match place {
                 Subject::At(place) => answers[place.index()],
@@ -380,45 +381,69 @@ impl Search {
                 walk.prunes |= sure && place == Subject::At(SearchTarget::GitFolder);
                 Tri::True
             }
-            Node::Not(inner) => self.eval(*inner, place, git, sure, walk).not(),
-            Node::All(parts) => {
-                let mut answer = Tri::True;
-                for part in parts {
-                    let got = self.eval(*part, place, git, sure && answer == Tri::True, walk);
-                    answer = match (answer, got) {
-                        (_, Tri::False) => Tri::False,
-                        (Tri::True, Tri::True) => Tri::True,
-                        _ => Tri::Maybe,
-                    };
-                    if answer == Tri::False {
-                        break;
-                    }
-                }
-                answer
-            }
-            Node::Any(parts) => {
-                let mut answer = Tri::False;
-                for part in parts {
-                    let got = self.eval(*part, place, git, sure && answer == Tri::False, walk);
-                    answer = match (answer, got) {
-                        (_, Tri::True) => Tri::True,
-                        (Tri::False, Tri::False) => Tri::False,
-                        _ => Tri::Maybe,
-                    };
-                    if answer == Tri::True {
-                        break;
-                    }
-                }
-                answer
-            }
+            Node::Not(inner) => self.eval(*inner, place, git, reached, walk).not(),
+            Node::All(parts) => self.all(parts, place, git, reached, walk),
+            Node::Any(parts) => self.any(parts, place, git, reached, walk),
             Node::Each(parts) => {
                 let mut answer = Tri::True;
                 for part in parts {
-                    answer = self.eval(*part, place, git, sure, walk);
+                    answer = self.eval(*part, place, git, reached, walk);
                 }
                 answer
             }
         }
+    }
+
+    /// The answer of the nodes `parts`, all of which hold: each is reached
+    /// only while those before it hold (see [`Self::eval`]).
+    fn all(
+        &self,
+        parts: &[usize],
+        place: Subject<'_>,
+        git: Option<&[String]>,
+        reached: Certainty,
+        walk: &mut ExpressionFound,
+    ) -> Tri {
+        let mut answer = Tri::True;
+        for part in parts {
+            let part_reached = Certainty::of(reached.is_sure() && answer == Tri::True);
+            let got = self.eval(*part, place, git, part_reached, walk);
+            answer = match (answer, got) {
+                (_, Tri::False) => Tri::False,
+                (Tri::True, Tri::True) => Tri::True,
+                _ => Tri::Maybe,
+            };
+            if answer == Tri::False {
+                break;
+            }
+        }
+        answer
+    }
+
+    /// The answer of the nodes `parts`, any of which holds: each is reached
+    /// only while those before it do not (see [`Self::eval`]).
+    fn any(
+        &self,
+        parts: &[usize],
+        place: Subject<'_>,
+        git: Option<&[String]>,
+        reached: Certainty,
+        walk: &mut ExpressionFound,
+    ) -> Tri {
+        let mut answer = Tri::False;
+        for part in parts {
+            let part_reached = Certainty::of(reached.is_sure() && answer == Tri::False);
+            let got = self.eval(*part, place, git, part_reached, walk);
+            answer = match (answer, got) {
+                (_, Tri::True) => Tri::True,
+                (Tri::False, Tri::False) => Tri::False,
+                _ => Tri::Maybe,
+            };
+            if answer == Tri::True {
+                break;
+            }
+        }
+        answer
     }
 }
 
@@ -540,7 +565,7 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
 /// (`! -name RULES.MD` may delete `rules.md`).
 fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     if fold {
-        matching(raw, read, name, true)
+        matching(raw, read, name, fold)
     } else if glob::matches_in_any_case(read, name, Flavour::Posix, true) {
         Tri::Maybe
     } else {
@@ -780,36 +805,8 @@ impl Parser<'_> {
                 self.depth_first = true;
                 Node::Fixed([Tri::True; PLACES])
             }
-            "-delete" => {
-                self.depth_first = true;
-                self.acts = true;
-                Node::HandOn(Tri::Maybe)
-            }
-            "-exec" | "-execdir" | "-ok" | "-okdir" => {
-                while let Some(word) = self.args.get(self.at) {
-                    self.at += 1;
-                    if matches!(word.known(), Some(";" | "+")) {
-                        break;
-                    }
-                }
-                self.acts = true;
-                Node::HandOn(Tri::Maybe)
-            }
-            "-print" | "-print0" | "-ls" => {
-                self.acts = true;
-                Node::HandOn(Tri::True)
-            }
-            "-printf" | "-fprint" | "-fprint0" | "-fls" => {
-                self.value()?;
-                self.acts = true;
-                Node::HandOn(Tri::True)
-            }
-            "-fprintf" => {
-                self.value()?;
-                self.value()?;
-                self.acts = true;
-                Node::HandOn(Tri::True)
-            }
+            "-delete" | "-exec" | "-execdir" | "-ok" | "-okdir" | "-print" | "-print0" | "-ls"
+            | "-printf" | "-fprint" | "-fprint0" | "-fls" | "-fprintf" => self.action(&text)?,
             "-prune" => Node::Prune,
             text if OPTIONS.contains(&text) => Node::Fixed([Tri::True; PLACES]),
             text if VALUED_OPTIONS.contains(&text) => {
@@ -828,6 +825,44 @@ impl Parser<'_> {
             _ => return Err(Unread),
         };
         Ok(self.push(node))
+    }
+
+    /// An action, `text`, with the words it takes.
+    fn action(&mut self, text: &str) -> Result<Node, Unread> {
+        Ok(match text {
+            "-delete" => {
+                self.depth_first = true;
+                self.acts = true;
+                Node::HandOn(Tri::Maybe)
+            }
+            "-print" | "-print0" | "-ls" => {
+                self.acts = true;
+                Node::HandOn(Tri::True)
+            }
+            "-printf" | "-fprint" | "-fprint0" | "-fls" => {
+                self.value()?;
+                self.acts = true;
+                Node::HandOn(Tri::True)
+            }
+            "-fprintf" => {
+                self.value()?;
+                self.value()?;
+                self.acts = true;
+                Node::HandOn(Tri::True)
+            }
+            // `-exec`, `-execdir`, `-ok` and `-okdir`, with their command up
+            // to a `;` or a `+`.
+            _ => {
+                while let Some(word) = self.args.get(self.at) {
+                    self.at += 1;
+                    if matches!(word.known(), Some(";" | "+")) {
+                        break;
+                    }
+                }
+                self.acts = true;
+                Node::HandOn(Tri::Maybe)
+            }
+        })
     }
 
     /// A test of a name, `text` (`-name`, `-iname`, `-lname`, `-ilname`),

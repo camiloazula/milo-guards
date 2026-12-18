@@ -47,7 +47,7 @@ pub(crate) use self::resolve::counted;
 pub use self::resolve::Covers;
 pub(crate) use self::resolve::{locate, Ident, Origin, Owned};
 use self::words::{Cut, Text};
-pub(crate) use self::words::{Here, Kind, LinePart, Source, Spot, Uncompared, Worded};
+pub(crate) use self::words::{Here, LinePart, Source, Spot, Uncompared, WordKind, Worded};
 
 /// Where the script or code about to be read comes from (see
 /// [`Split::launch`]).
@@ -120,7 +120,7 @@ impl Placing {
             },
             None => Here {
                 range: 0..self.line,
-                kind: Kind::Line,
+                kind: WordKind::Line,
                 target_range: None,
             },
         }

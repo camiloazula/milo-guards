@@ -492,54 +492,60 @@ impl Walker<'_> {
         }
         let words = self.words_may_name_variable(node);
         let printed = printed(node);
-        let mut reaches = false;
-        for key in keys {
-            let by_name = by_name(&key);
-            let gets = key.starts_with("get-") || key == "gv";
-            // A location cmdlet goes to the drive, which reaches nothing
-            // itself: a plain name after it may (below).
-            let location = super::names_location(&key);
-            if (gets && printed) || location || !(by_name || words || self.variable_location) {
-                continue;
-            }
-            let args = self.plain_args(node, Some(&key));
-            let key = key.as_str();
-            let names = |arg: &Arg| arg.known().is_none_or(names_table);
-            reaches |= by_name && {
-                let params = Params::cmdlet(&args, &VARIABLE_CMDLET);
-                let mut given = params.values(&["name"]);
-                if gets {
-                    given.extend(params.values(&["include"]));
-                    given.extend(params.positional.iter().copied());
-                } else if given.is_empty() {
-                    given.extend(params.positional.first().copied());
-                }
-                (gets && given.is_empty()) || given.into_iter().any(names)
-            };
-            // `Get-Item Variable:PSDefaultP*`, `New-Item -Path Variable:
-            // -Name …`, and a path only known when it runs that starts on
-            // the drive.
-            reaches |= args.iter().any(|arg| {
-                if let Some(text) = arg.known() {
-                    return session_drive(text).is_some_and(|(drive, name)| {
-                        drive == Session::Variables && (name.is_empty() || names_table(&name))
-                    });
-                }
-                let text = arg.text().trim_start_matches(['"', '\'']);
-                text.get(..9)
-                    .is_some_and(|head| head.eq_ignore_ascii_case("variable:"))
-            });
-            // `cd Variable:; Set-Item PSDefaultParameterValues …`.
-            reaches |= self.variable_location
-                && args.iter().any(|arg| {
-                    arg.known()
-                        .is_some_and(|text| !text.starts_with('-') && names_table(text))
-                });
-            // `-OutVariable PSDefaultParameterValues`.
-            reaches |= super::variables_set(key, &args)
-                .iter()
-                .any(|name| names_table(name));
+        keys.iter()
+            .any(|key| self.key_reaches_table(node, key, words, printed))
+    }
+
+    /// Whether the command `node`, run as the cmdlet `key`, may reach the
+    /// table of defaults (see [`Self::reaches_table`]).
+    ///
+    /// The flag `words` says whether a word of it may name a variable. The
+    /// flag `printed` says whether what it gets is only printed.
+    fn key_reaches_table(&self, node: Node<'_>, key: &str, words: bool, printed: bool) -> bool {
+        let by_name = by_name(key);
+        let gets = key.starts_with("get-") || key == "gv";
+        // A location cmdlet goes to the drive, which reaches nothing
+        // itself: a plain name after it may (below).
+        let location = super::names_location(key);
+        if (gets && printed) || location || !(by_name || words || self.variable_location) {
+            return false;
         }
+        let args = self.plain_args(node, Some(key));
+        let names = |arg: &Arg| arg.known().is_none_or(names_table);
+        let mut reaches = by_name && {
+            let params = Params::cmdlet(&args, &VARIABLE_CMDLET);
+            let mut given = params.values(&["name"]);
+            if gets {
+                given.extend(params.values(&["include"]));
+                given.extend(params.positional.iter().copied());
+            } else if given.is_empty() {
+                given.extend(params.positional.first().copied());
+            }
+            (gets && given.is_empty()) || given.into_iter().any(names)
+        };
+        // `Get-Item Variable:PSDefaultP*`, `New-Item -Path Variable:
+        // -Name …`, and a path only known when it runs that starts on
+        // the drive.
+        reaches |= args.iter().any(|arg| {
+            if let Some(text) = arg.known() {
+                return session_drive(text).is_some_and(|(drive, name)| {
+                    drive == Session::Variables && (name.is_empty() || names_table(&name))
+                });
+            }
+            let text = arg.text().trim_start_matches(['"', '\'']);
+            text.get(..9)
+                .is_some_and(|head| head.eq_ignore_ascii_case("variable:"))
+        });
+        // `cd Variable:; Set-Item PSDefaultParameterValues …`.
+        reaches |= self.variable_location
+            && args.iter().any(|arg| {
+                arg.known()
+                    .is_some_and(|text| !text.starts_with('-') && names_table(text))
+            });
+        // `-OutVariable PSDefaultParameterValues`.
+        reaches |= super::variables_set(key, &args)
+            .iter()
+            .any(|name| names_table(name));
         reaches
     }
 
@@ -632,39 +638,7 @@ impl Walker<'_> {
         if !is_cmdlet(name) {
             return;
         }
-        let named = |parameter: &str| {
-            args.iter().any(|arg| {
-                arg.known().is_some_and(|word| {
-                    word.strip_prefix('-').is_some_and(|word| {
-                        word.trim_end_matches(':').eq_ignore_ascii_case(parameter)
-                    })
-                })
-            })
-        };
-        let shape = |block: bool, value: &Arg| blocks::Shape {
-            block,
-            plain: block || value.known().is_some(),
-            ..blocks::Shape::default()
-        };
-        let mut given = Vec::new();
-        for entry in &defaults.entries {
-            let matches = entry
-                .cmdlet
-                .as_deref()
-                .is_none_or(|cmdlet| glob::matches(cmdlet, name, Flavour::Windows, true));
-            if !matches {
-                continue;
-            }
-            match entry.parameter.as_deref() {
-                Some(parameter) if named(parameter) => {}
-                Some(parameter) => {
-                    let flag = Arg::Known(format!("-{parameter}:"));
-                    given.push((shape(false, &flag), flag));
-                    given.push((shape(entry.block, &entry.value), entry.value.clone()));
-                }
-                None => given.push((shape(entry.block, &entry.value), entry.value.clone())),
-            }
-        }
+        let mut given = defaults_for(defaults, name, args);
         if defaults.unread {
             given.push((
                 blocks::Shape::default(),
@@ -688,4 +662,47 @@ impl Walker<'_> {
             shapes.push(shape);
         }
     }
+}
+
+/// The defaults `defaults` gives the cmdlet `name`, after its own `args`,
+/// each with the shape of its word (see [`Walker::give_defaults`]).
+fn defaults_for(defaults: &Defaults, name: &str, args: &[Arg]) -> Vec<(blocks::Shape, Arg)> {
+    let named = |parameter: &str| {
+        args.iter().any(|arg| {
+            arg.known().is_some_and(|word| {
+                word.strip_prefix('-')
+                    .is_some_and(|word| word.trim_end_matches(':').eq_ignore_ascii_case(parameter))
+            })
+        })
+    };
+    let shape = |block: bool, value: &Arg| blocks::Shape {
+        block,
+        plain: block || value.known().is_some(),
+        ..blocks::Shape::default()
+    };
+    let mut given = Vec::new();
+    for entry in &defaults.entries {
+        let matches = entry
+            .cmdlet
+            .as_deref()
+            .is_none_or(|cmdlet| glob::matches(cmdlet, name, Flavour::Windows, true));
+        if !matches {
+            continue;
+        }
+        match entry.parameter.as_deref() {
+            Some(parameter) if named(parameter) => {}
+            Some(parameter) => {
+                let flag = Arg::Known(format!("-{parameter}:"));
+                // The flag is a plain word, not a block.
+                let flag_shape = blocks::Shape {
+                    plain: true,
+                    ..blocks::Shape::default()
+                };
+                given.push((flag_shape, flag));
+                given.push((shape(entry.block, &entry.value), entry.value.clone()));
+            }
+            None => given.push((shape(entry.block, &entry.value), entry.value.clone())),
+        }
+    }
+    given
 }

@@ -378,7 +378,7 @@ fn takes_word(key: &str, word: &str) -> bool {
 /// How `npm` (and `npm exec`) read one word that starts with a dash, given
 /// the word after it.
 pub(super) fn npm_word(text: &str, next: Option<&Arg>) -> Word {
-    read_npm(text, next, false, "call").word
+    read_npm(text, next, Reader::Npm, "call").word
 }
 
 /// How `npm exec` reads one word `npx` hands it. It reads it the same, after
@@ -389,7 +389,27 @@ pub(super) fn npm_word(text: &str, next: Option<&Arg>) -> Word {
 /// - Taken out: `--npm x`, `-n x`, `--node-arg x`, `--always-spawn`,
 ///   `--ignore-existing` and `--shell-auto-fallback`.
 fn npx_lead_word(text: &str, next: Option<&Arg>) -> Word {
-    read_npm(text, next, true, "call").word
+    read_npm(text, next, Reader::Npx, "call").word
+}
+
+/// Which program a word that starts with a dash is given to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reader {
+    /// `npm` or `npm exec`, which reads it as written.
+    Npm,
+    /// `npx`, which rewrites some words and takes out others first.
+    Npx,
+}
+
+impl Reader {
+    /// [`Self::Npx`] when `npx`, otherwise [`Self::Npm`].
+    fn of(npx: bool) -> Self {
+        if npx {
+            Self::Npx
+        } else {
+            Self::Npm
+        }
+    }
 }
 
 /// What reading one word that starts with a dash came to.
@@ -405,19 +425,21 @@ struct Read {
 /// option may be anywhere in them, also before `exec` (`npm -c 'x' exec`),
 /// at the end of a bundle (`-yc`), spelt `--c`, or given its value after `=`.
 pub(super) fn call_script(words: &[Arg], npx: bool) -> Option<Arg> {
-    setting_values(words, npx, "call").into_iter().next()
+    setting_values(words, Reader::of(npx), "call")
+        .into_iter()
+        .next()
 }
 
 /// The folder `npm exec` and `npx` run the program in when `--prefix` (`-C`)
 /// is among `words`, the options before the program, read as
 /// [`call_script`] reads `--call`: the last one given.
 pub(super) fn prefix_folder(words: &[Arg], npx: bool) -> Option<Arg> {
-    setting_values(words, npx, "prefix").pop()
+    setting_values(words, Reader::of(npx), "prefix").pop()
 }
 
 /// The values the setting `wanted` is given among `words`, in order, each
 /// word read as [`read_npm`] reads it.
-fn setting_values(words: &[Arg], npx: bool, wanted: &str) -> Vec<Arg> {
+fn setting_values(words: &[Arg], reader: Reader, wanted: &str) -> Vec<Arg> {
     let mut values = Vec::new();
     let mut at = 0;
     while let Some(arg) = words.get(at) {
@@ -429,7 +451,7 @@ fn setting_values(words: &[Arg], npx: bool, wanted: &str) -> Vec<Arg> {
             at += 1;
             continue;
         }
-        let read = read_npm(text, words.get(at + 1), npx, wanted);
+        let read = read_npm(text, words.get(at + 1), reader, wanted);
         values.extend(read.call);
         at += if matches!(read.word, Word::Value) {
             2
@@ -441,23 +463,20 @@ fn setting_values(words: &[Arg], npx: bool, wanted: &str) -> Vec<Arg> {
 }
 
 /// Read one word `text` that starts with a dash, given the word `next` after
-/// it, as npm does. When `npx`, read it as `npx` hands it. Keep the value of
+/// it, as npm does, or as `npx` hands it when `reader` says. Keep the value of
 /// the setting `wanted` when the word gives it one.
-fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
-    let mut queue: VecDeque<String> = VecDeque::from([text.to_string()]);
-    let mut used = false;
-    let mut call = None;
-    let done = |used: bool, call| Read {
-        word: if used { Word::Value } else { Word::Flag },
-        call,
-    };
-    let operand = |call| Read {
-        word: Word::Operand,
-        call,
+fn read_npm(text: &str, next: Option<&Arg>, reader: Reader, wanted: &str) -> Read {
+    let mut read = NpmRead {
+        queue: VecDeque::from([text.to_string()]),
+        used: false,
+        call: None,
+        next,
+        wanted,
     };
     for _ in 0..max_steps(text) {
-        let Some(word) = queue.pop_front() else {
-            return done(used, call);
+        let Some(word) = read.queue.pop_front() else {
+            let word = if read.used { Word::Value } else { Word::Flag };
+            return read.of(word);
         };
         let (option, attached) = match word.split_once('=') {
             Some((option, value)) => (option.to_string(), Some(value.to_string())),
@@ -465,10 +484,10 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
         };
         // A word that is no option: a value nothing took.
         if option.len() < 2 || !option.starts_with('-') {
-            return operand(call);
+            return read.of(Word::Operand);
         }
         let mut name = option.trim_start_matches('-');
-        if npx {
+        if reader == Reader::Npx {
             match npx_option(name) {
                 NpxOption::Npm(npm_name) => name = npm_name,
                 NpxOption::Own => continue,
@@ -476,8 +495,8 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
                     // The word after it is the queue's next word, or else
                     // the line's next word, which is then used. A value
                     // after `=` is the word itself.
-                    if attached.is_none() && queue.pop_front().is_none() && next.is_some() {
-                        used = true;
+                    if attached.is_none() && read.queue.pop_front().is_none() && next.is_some() {
+                        read.used = true;
                     }
                     continue;
                 }
@@ -485,25 +504,56 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
         }
         // A value written after `=` stands where the next word would.
         if let Some(value) = &attached {
-            queue.push_front(value.clone());
+            read.queue.push_front(value.clone());
         }
         if let Some(words) = expand(name) {
             for word in words.iter().rev() {
-                queue.push_front((*word).to_string());
+                read.queue.push_front((*word).to_string());
             }
             continue;
         }
+        read.option(name, attached.is_some());
+    }
+    read.of(Word::Operand)
+}
+
+/// One word being read by [`read_npm`], with the words its options expand
+/// to.
+struct NpmRead<'n> {
+    /// The words still to read, from the word and what it expands to.
+    queue: VecDeque<String>,
+    /// Whether the line's next word was taken as a value.
+    used: bool,
+    /// The value of the setting `wanted`, once given.
+    call: Option<Arg>,
+    /// The line's word after the one read.
+    next: Option<&'n Arg>,
+    /// The setting whose value is kept.
+    wanted: &'n str,
+}
+
+impl NpmRead<'_> {
+    /// What was read, as the `word` it is.
+    fn of(self, word: Word) -> Read {
+        Read {
+            word,
+            call: self.call,
+        }
+    }
+
+    /// Read the option `name`, which takes the next word as its value when
+    /// it takes one. `attached` says that its value was written after `=`.
+    fn option(&mut self, name: &str, attached: bool) {
         let (name, negated) = without_negations(name);
         let key = setting(name);
         let value_kind = key.is_some_and(|key| NPM_VALUES.contains(&key));
-        let boolean =
-            negated || (key.is_some() && !value_kind) || (key.is_none() && attached.is_none());
-        let after = match queue.front() {
+        let boolean = negated || (key.is_some() && !value_kind) || (key.is_none() && !attached);
+        let after = match self.queue.front() {
             Some(front) => Some(front.clone()),
-            None if used => None,
-            None => next.map(|arg| arg.text().to_string()),
+            None if self.used => None,
+            None => self.next.map(|arg| arg.text().to_string()),
         };
-        let Some(after) = after else { continue };
+        let Some(after) = after else { return };
         let calls = key == Some("call") && !boolean;
         let takes = if boolean {
             after == "true"
@@ -511,22 +561,21 @@ fn read_npm(text: &str, next: Option<&Arg>, npx: bool, wanted: &str) -> Read {
                 || key.is_some_and(|key| !negated && takes_word(key, &after))
         } else {
             // A value written after `=` is the value, whatever it looks like.
-            calls && attached.is_some() || !looks_like_option(&after)
+            calls && attached || !looks_like_option(&after)
         };
         if takes {
-            let value = queue.pop_front();
-            if key == Some(wanted) && !boolean {
-                call = Some(value.as_ref().map_or_else(
-                    || next.cloned().unwrap_or(Arg::Known(String::new())),
+            let value = self.queue.pop_front();
+            if key == Some(self.wanted) && !boolean {
+                self.call = Some(value.as_ref().map_or_else(
+                    || self.next.cloned().unwrap_or(Arg::Known(String::new())),
                     |value| Arg::Known(value.clone()),
                 ));
             }
             if value.is_none() {
-                used = true;
+                self.used = true;
             }
         }
     }
-    operand(call)
 }
 
 /// Who reads an option `npx` is given, for [`npx_option`].

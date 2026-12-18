@@ -66,12 +66,11 @@ impl CmdState {
             return Some(target);
         };
         // `/dD:\x` written together is read by cmd as `/d` and a path.
-        let glued = unit.args.iter().filter_map(Arg::known).any(|arg| {
-            arg.get(..2)
-                .is_some_and(|start| start.eq_ignore_ascii_case("/d"))
-                && arg.len() > 2
-                && !is_switch(arg)
-        });
+        let glued = unit
+            .args
+            .iter()
+            .filter_map(Arg::known)
+            .any(glued_drive_switch);
         if glued {
             self.change_drive(None);
             return Some(Arg::Unknown(text.to_string()));
@@ -81,34 +80,38 @@ impl CmdState {
             .first()
             .and_then(Arg::known)
             .is_some_and(|arg| arg.eq_ignore_ascii_case("/d"));
-        // The drive a path names: its own letter, or home's for `~`.
-        let named = if let Some(letter) = crate::path::drive_of(text) {
-            Some(Some(letter))
-        } else if text
-            .strip_prefix('~')
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
-        {
-            Some(self.home)
-        } else {
-            None
-        };
+        let named = self.drive_named(text);
         if switch || key == "pushd" {
             // A network path is mapped to a drive letter the line does not
             // name.
             if text.starts_with(r"\\") || text.starts_with("//") {
                 self.change_drive(None);
-            } else if let Some(there) = named {
+            } else if let DriveNamed::Named(there) = named {
                 self.change_drive(there);
             }
             return Some(target);
         }
         match named {
             // Only the drive's own working directory is shown: nothing moves.
-            Some(Some(_)) if text.len() == 2 => None,
-            None => Some(target),
-            Some(there) if there.is_some() && there == self.current => Some(target),
-            Some(_) if self.current.is_some() && !self.guess => None,
-            Some(_) => Some(Arg::Unknown(text.to_string())),
+            DriveNamed::Named(Some(_)) if text.len() == 2 => None,
+            DriveNamed::Unnamed => Some(target),
+            DriveNamed::Named(there) if there.is_some() && there == self.current => Some(target),
+            DriveNamed::Named(_) if self.current.is_some() && !self.guess => None,
+            DriveNamed::Named(_) => Some(Arg::Unknown(text.to_string())),
+        }
+    }
+
+    /// The drive a path `text` names: its own letter, or home's for `~`.
+    fn drive_named(&self, text: &str) -> DriveNamed {
+        if let Some(letter) = crate::path::drive_of(text) {
+            DriveNamed::Named(Some(letter))
+        } else if text
+            .strip_prefix('~')
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
+        {
+            DriveNamed::Named(self.home)
+        } else {
+            DriveNamed::Unnamed
         }
     }
 
@@ -118,4 +121,20 @@ impl CmdState {
         self.guess = !(to.is_some() && to == self.current && !self.guess);
         self.current = to;
     }
+}
+
+/// The drive a path names, by [`CmdState::drive_named`].
+enum DriveNamed {
+    /// It names none.
+    Unnamed,
+    /// It names this drive, `None` when the drive is not known.
+    Named(Option<char>),
+}
+
+/// Whether `arg` is `/d` written together with a path (`/dD:\x`).
+fn glued_drive_switch(arg: &str) -> bool {
+    arg.get(..2)
+        .is_some_and(|start| start.eq_ignore_ascii_case("/d"))
+        && arg.len() > 2
+        && !is_switch(arg)
 }

@@ -20,7 +20,8 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use crate::unit::{self, Arg, Dir, Split};
+use crate::programs::zip_env_options::Names;
+use crate::unit::{self, ActionCopied, Arg, Dir, RunsIn, Split};
 use crate::{Rule, Shell};
 
 /// The variables read here.
@@ -247,7 +248,7 @@ pub(crate) struct AssignmentForm {
 /// Whether an assignment to `name` is read here: one of [`VARIABLES`], or
 /// [`SH_ENV`].
 pub(crate) fn read_here(name: &str) -> bool {
-    VARIABLES.contains(&name) || name == SH_ENV || function_variable(name, false)
+    VARIABLES.contains(&name) || name == SH_ENV || function_variable(name, Names::Exact)
 }
 
 /// The start of the name of a variable that holds a function for bash to import.
@@ -263,12 +264,12 @@ const MAC_FUNCTIONS: &str = "__BASH_FUNC<";
 
 /// Whether the variable `name` holds a function for a bash to import.
 ///
-/// Its name starts with [`FUNCTIONS`] or [`MAC_FUNCTIONS`]. With `fold` the
-/// match is in any case, since Windows reads the names of variables so.
-pub(crate) fn function_variable(name: &str, fold: bool) -> bool {
+/// Its name starts with [`FUNCTIONS`] or [`MAC_FUNCTIONS`], compared as
+/// `names` says: Windows reads the names of variables in any case.
+pub(crate) fn function_variable(name: &str, names: Names) -> bool {
     [FUNCTIONS, MAC_FUNCTIONS].iter().any(|prefix| {
         name.get(..prefix.len()).is_some_and(|head| {
-            if fold {
+            if names == Names::Folded {
                 head.eq_ignore_ascii_case(prefix)
             } else {
                 head == *prefix
@@ -282,11 +283,11 @@ pub(crate) fn function_variable(name: &str, fold: bool) -> bool {
 /// The name must be a shape bash imports, and the function's name a plain
 /// one. The shapes are `BASH_FUNC_name%%`, `BASH_FUNC_name()` (older bash)
 /// and `__BASH_FUNC<name>()`.
-fn function_name(name: &str, fold: bool) -> Option<&str> {
+fn function_name(name: &str, names: Names) -> Option<&str> {
     let after = |prefix: &str| {
         name.get(..prefix.len())
             .filter(|head| {
-                if fold {
+                if names == Names::Folded {
                     head.eq_ignore_ascii_case(prefix)
                 } else {
                     head == &prefix
@@ -319,8 +320,8 @@ pub(crate) fn named_file(name: &str) -> bool {
 /// The value is given by PowerShell (`$env:BASH_ENV = …`, `Set-Item
 /// Env:BASH_ENV …`, .NET) or by cmd (`set BASH_ENV=…`).
 pub(crate) fn environment(split: &mut Split, name: Option<&str>, value: Arg, depth: usize) {
-    if let Some(name) = name.filter(|name| function_variable(name, true)) {
-        function(split, name, &value, depth, true);
+    if let Some(name) = name.filter(|name| function_variable(name, Names::Folded)) {
+        function(split, name, &value, depth, Names::Folded);
         return;
     }
     if let Some(entry) = entry(split, name, value) {
@@ -377,38 +378,29 @@ pub(crate) fn read(
             assigned: split.locations.directory(),
         });
     }
-    if function_variable(name, false) {
-        function(split, name, value, depth, false);
+    if function_variable(name, Names::Exact) {
+        function(split, name, value, depth, Names::Exact);
         return None;
     }
     if !VARIABLES.contains(&name) {
         return None;
     }
+    read_runs_later(split, name, value, depth, written)
+}
+
+/// Read the assignment of `name`, one of the [`VARIABLES`] whose value a
+/// shell runs later or reads as a startup file.
+fn read_runs_later(
+    split: &mut Split,
+    name: &str,
+    value: &Arg,
+    depth: usize,
+    written: AssignmentForm,
+) -> Option<Startup> {
     let AssignmentForm { expanded, pwd } = written;
     let bash_env = name == "BASH_ENV";
     let command = name == PROMPT_COMMAND;
-    let text = match value {
-        Arg::Known(text) | Arg::Template { text, .. } => text.as_str(),
-        // An ANSI-C string holds its escapes undecoded, so it is not read.
-        Arg::Unknown(_) | Arg::Input | Arg::Null => "",
-    };
-    // `PS4='\044(cmd)'`: the prompt's escapes are decoded first.
-    let Prompt { text, undecoded } = if bash_env || command {
-        Prompt {
-            text: Cow::Borrowed(text),
-            undecoded: false,
-        }
-    } else {
-        prompt(text)
-    };
-    // A `PROMPT_COMMAND` is the script itself; a prompt holds code only where
-    // it expands a command.
-    let code = command || runs(&text);
-    if command {
-        later_script(split, &text, depth);
-    } else if code {
-        later(split, &text, depth);
-    }
+    let (Prompt { text, undecoded }, code) = run_text(split, value, bash_env, command, depth);
     // A `PS4` of text and the shell's own numbers is a prompt; any other
     // expansion can hold code, which the shell runs each time. A script
     // given an expansion is one the line does not show whole.
@@ -443,6 +435,43 @@ pub(crate) fn read(
     }
 }
 
+/// The text of a variable's `value` as the shell reads it, with whether it
+/// runs code, which is read as a script the line runs later.
+///
+/// A `PROMPT_COMMAND` (`command`) is a script and `BASH_ENV` a file name;
+/// any other is a prompt, whose escapes are decoded first.
+fn run_text<'v>(
+    split: &mut Split,
+    value: &'v Arg,
+    bash_env: bool,
+    command: bool,
+    depth: usize,
+) -> (Prompt<'v>, bool) {
+    let text = match value {
+        Arg::Known(text) | Arg::Template { text, .. } => text.as_str(),
+        // An ANSI-C string holds its escapes undecoded, so it is not read.
+        Arg::Unknown(_) | Arg::Input | Arg::Null => "",
+    };
+    // `PS4='\044(cmd)'`: the prompt's escapes are decoded first.
+    let Prompt { text, undecoded } = if bash_env || command {
+        Prompt {
+            text: Cow::Borrowed(text),
+            undecoded: false,
+        }
+    } else {
+        prompt(text)
+    };
+    // A `PROMPT_COMMAND` is the script itself; a prompt holds code only where
+    // it expands a command.
+    let code = command || runs(&text);
+    if command {
+        later_script(split, &text, depth);
+    } else if code {
+        later(split, &text, depth);
+    }
+    (Prompt { text, undecoded }, code)
+}
+
 /// Read the function the variable `name` (`BASH_FUNC_f%%`) hands a bash.
 ///
 /// The body is `value` (`() { … }`). It is read as the definition
@@ -452,21 +481,27 @@ pub(crate) fn read(
 /// A value or a name that is not that shape is only known when it runs.
 /// Examples are a name bash does not import, and a body only known when it
 /// runs. A variable set to nothing (an empty value, `$null`) holds no
-/// function. The name is read in any case when `fold`.
-pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize, fold: bool) {
+/// function. The name is compared as `names` says.
+pub(crate) fn function(split: &mut Split, name: &str, value: &Arg, depth: usize, names: Names) {
     if matches!(value, Arg::Null) || value.known().is_some_and(str::is_empty) {
         return;
     }
-    match (function_name(name, fold), value.known()) {
+    match (function_name(name, names), value.known()) {
         (Some(function), Some(body)) if body.trim_start().starts_with("()") => {
             let definition = format!("{function}{}", body.trim_start());
             split.depth.enter_branches(1);
             split.depth.enter_bodies(1);
             let began = split.begin_later();
-            unit::script_in(split, &definition, Shell::Posix, depth + 1, false);
+            unit::script_in(
+                split,
+                &definition,
+                Shell::Posix,
+                depth + 1,
+                RunsIn::OwnProcess,
+            );
             split.depth.leave_branches(1);
             split.depth.leave_bodies(1);
-            split.end_later(began, true);
+            split.end_later(began, ActionCopied::BySubshells);
         }
         _ => split.problem(
             Rule::Unknown,
@@ -661,10 +696,10 @@ fn later_script(split: &mut Split, script: &str, depth: usize) {
     split.depth.enter_branches(1);
     split.depth.enter_bodies(1);
     let began = split.begin_later();
-    unit::script_in(split, script, Shell::Posix, depth + 1, false);
+    unit::script_in(split, script, Shell::Posix, depth + 1, RunsIn::OwnProcess);
     split.depth.leave_branches(1);
     split.depth.leave_bodies(1);
-    split.end_later(began, true);
+    split.end_later(began, ActionCopied::BySubshells);
 }
 
 /// How deep `$(…)`, `${…}`, backticks and quotes may nest in a value before

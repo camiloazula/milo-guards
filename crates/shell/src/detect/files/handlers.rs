@@ -9,6 +9,7 @@ use super::items::{
 use super::items::{item_paths, splatted};
 use super::outputs::{outfiles, unread_wget_command};
 use super::sed::sed_files;
+use crate::detect::writes::CopyDepth;
 use crate::detect::{
     dd_outputs, downloads_to, formats_from_files, logged_to, or_here, sources_and_destination,
     Checker, CONTENTS, COPY_VALUED,
@@ -159,7 +160,7 @@ impl Checker<'_> {
                 unit.scope(),
                 &leaves(unit, &sources),
                 &destination,
-                false,
+                CopyDepth::Top,
             );
         }
     }
@@ -174,7 +175,13 @@ impl Checker<'_> {
                 || has_flag(args, Some('a'), Some("archive")));
         if let (sources, Some(destination)) = sources_and_destination(args, &COPY_VALUED, shell) {
             let leaves = leaves(unit, &sources);
-            self.copy_to(shell, unit.scope(), &leaves, &destination, recursive);
+            self.copy_to(
+                shell,
+                unit.scope(),
+                &leaves,
+                &destination,
+                CopyDepth::recursive_if(recursive),
+            );
         }
     }
 
@@ -195,7 +202,7 @@ impl Checker<'_> {
                 unit.scope(),
                 &leaves(unit, &sources),
                 &destination,
-                false,
+                CopyDepth::Top,
             );
         }
     }
@@ -225,20 +232,24 @@ impl Checker<'_> {
                 let recursive = key == "xcopy" && (has_switch(args, "s") || has_switch(args, "e"));
                 let sources = &operands[..operands.len() - 1];
                 let leaves = leaves(unit, sources);
-                self.copy_to(shell, unit.scope(), &leaves, destination, recursive);
+                self.copy_to(
+                    shell,
+                    unit.scope(),
+                    &leaves,
+                    destination,
+                    CopyDepth::recursive_if(recursive),
+                );
             }
         }
     }
 
-    /// `robocopy`: copy folders, and write the log and job files it names.
-    pub(super) fn robocopy(&mut self, unit: &Unit) {
-        let args = unit.args.as_slice();
-        let shell = unit.shell;
-        // A log or a job file it writes, and a job file it reads, are
-        // switches with a value, not folders or files to copy.
-        // A value known only when it runs (`/LOG:%X%`) is a write to
-        // a place known only then.
-        for arg in args {
+    /// The log and job files `robocopy` writes.
+    ///
+    /// A log or a job file it writes, and a job file it reads, are switches
+    /// with a value, not folders or files to copy. A value known only when it
+    /// runs (`/LOG:%X%`) is a write to a place known only then.
+    fn robocopy_files(&mut self, unit: &Unit) {
+        for arg in &unit.args {
             let Some(text) = written(arg) else {
                 continue;
             };
@@ -253,13 +264,20 @@ impl Checker<'_> {
             };
             if let Some(value) = switch_value(text, &ROBOCOPY_LOGS) {
                 let log = file(value.to_string());
-                self.write(shell, unit.scope(), &log, "writes a log to");
+                self.write(unit.shell, unit.scope(), &log, "writes a log to");
             }
             if let Some(value) = switch_value(text, &["save"]) {
                 let job = file(format!("{value}.rcj"));
-                self.write(shell, unit.scope(), &job, "writes to");
+                self.write(unit.shell, unit.scope(), &job, "writes to");
             }
         }
+    }
+
+    /// `robocopy`: copy folders, and write the log and job files it names.
+    pub(super) fn robocopy(&mut self, unit: &Unit) {
+        let args = unit.args.as_slice();
+        let shell = unit.shell;
+        self.robocopy_files(unit);
         // A job file holds folders and switches of its own, which the
         // guard never sees.
         if let Some(job) = args.iter().find(|arg| valued(arg, &["job"])) {
@@ -297,7 +315,13 @@ impl Checker<'_> {
             };
             let recursive =
                 has_switch(args, "e") || has_switch(args, "s") || has_switch(args, "mir");
-            self.copy_to(shell, unit.scope(), &leaves, destination, recursive);
+            self.copy_to(
+                shell,
+                unit.scope(),
+                &leaves,
+                destination,
+                CopyDepth::recursive_if(recursive),
+            );
         }
     }
 
@@ -344,7 +368,13 @@ impl Checker<'_> {
                     || has_flag(args, Some('a'), Some("archive"));
                 let sources = &operands[..operands.len() - 1];
                 let leaves = leaves(unit, sources);
-                self.copy_to(shell, unit.scope(), &leaves, destination, recursive);
+                self.copy_to(
+                    shell,
+                    unit.scope(),
+                    &leaves,
+                    destination,
+                    CopyDepth::recursive_if(recursive),
+                );
             }
         }
     }
@@ -359,24 +389,7 @@ impl Checker<'_> {
         // `-NewName` (and what abbreviates it) is read as `-Name`,
         // which takes a value: the shared list of value parameters
         // is not changed for one cmdlet's own.
-        let renamed_args: Vec<Arg> = args
-            .iter()
-            .map(|arg| {
-                let named = arg.known().and_then(|text| text.strip_prefix('-'));
-                let (name, colon) = match named {
-                    Some(name) => match name.strip_suffix(':') {
-                        Some(name) => (name, ":"),
-                        None => (name, ""),
-                    },
-                    None => return arg.clone(),
-                };
-                if name.len() >= 2 && "newname".starts_with(&name.to_ascii_lowercase()) {
-                    Arg::Known(format!("-Name{colon}"))
-                } else {
-                    arg.clone()
-                }
-            })
-            .collect();
+        let renamed_args: Vec<Arg> = args.iter().map(new_name_as_name).collect();
         let params = Params::read(&renamed_args);
         // Every path and positional is the item or the new name. A new name
         // made at run time (`$name`, `($a + 'x')`) after the first positional
@@ -522,18 +535,16 @@ impl Checker<'_> {
         }
     }
 
-    /// The cmdlets that write content into items or make them, such as `Set-Content` and `New-Item`.
-    pub(super) fn write_content(&mut self, unit: &Unit, key: &str) {
-        let args = unit.args.as_slice();
-        let shell = unit.shell;
-        let params = Params::cmdlet(args, content_params(key));
-        let mut targets: Vec<Arg> = if key == "new-item" {
+    /// The items a content cmdlet `key` writes, before `New-Item`'s `-Name`:
+    /// its paths, or what the stage before it lists.
+    fn content_targets(&self, unit: &Unit, key: &str, params: &Params<'_>) -> Vec<Arg> {
+        if key == "new-item" {
             // Only `-Path` is positional, so with no `-Path` named
             // every positional is judged (an extra one only makes
             // the command fail).
-            let mut folders = named_lists(unit, &params, &["path"]);
+            let mut folders = named_lists(unit, params, &["path"]);
             if folders.is_empty() {
-                folders = free(unit, &params);
+                folders = free(unit, params);
             }
             folders.extend(unit.args.iter().filter(|arg| is_splat(arg)));
             let folders = dedup(folders);
@@ -543,7 +554,7 @@ impl Checker<'_> {
                 folders.into_iter().cloned().collect()
             }
         } else {
-            let files = item_paths(unit, &params, &["path", "literalpath", "filepath"]);
+            let files = item_paths(unit, params, &["path", "literalpath", "filepath"]);
             // `Out-File` and `Tee-Object` take no path from the
             // pipeline: what they are handed is what they write.
             if matches!(key, "out-file" | "tee-object") {
@@ -551,7 +562,15 @@ impl Checker<'_> {
             } else {
                 self.listed_paths(unit, files)
             }
-        };
+        }
+    }
+
+    /// The cmdlets that write content into items or make them, such as `Set-Content` and `New-Item`.
+    pub(super) fn write_content(&mut self, unit: &Unit, key: &str) {
+        let args = unit.args.as_slice();
+        let shell = unit.shell;
+        let params = Params::cmdlet(args, content_params(key));
+        let mut targets = self.content_targets(unit, key, &params);
         let verb = if key == "clear-content" {
             "empties"
         } else {
@@ -568,26 +587,7 @@ impl Checker<'_> {
             Access::Item
         };
         if key == "new-item" {
-            // With `-Name` the path is optional: no path, or a `$null`
-            // one, makes the item in the folder the line is in.
-            targets = targets.iter().map(or_here).collect();
-            if targets.is_empty() {
-                targets.push(Arg::Known(".".to_string()));
-            }
-            // The item is `Path\Name`, with any `..` in the name applied, so a
-            // device path is never the item itself.
-            // The `-Name` parameter is one name: a list given to it is joined
-            // into one, with a space between the items.
-            // Every path with a long name is more text than the line holds.
-            // Past that, the item is a path only known when it runs.
-            if let Some(name) = params.values(&["name"]).first() {
-                let name = one_name(unit, name);
-                targets = if targets.len().saturating_mul(name.text().len()) > MAX_ITEM_TEXT {
-                    vec![Arg::Unknown(name.text().to_string())]
-                } else {
-                    targets.iter().map(|path| item_path(path, &name)).collect()
-                };
-            }
+            targets = new_item_paths(unit, &params, &targets);
         }
         let kind = params.values(&["itemtype"]);
         let kind = kind.first().and_then(|kind| kind.known());
@@ -767,7 +767,7 @@ impl Checker<'_> {
                 unit.scope(),
                 &leaves,
                 &copy.destinations,
-                copy.recursive,
+                CopyDepth::recursive_if(copy.recursive),
             );
         }
     }
@@ -846,4 +846,47 @@ impl Checker<'_> {
             self.write(shell, unit.scope(), &file, "writes to");
         }
     }
+}
+
+/// `arg` of `Rename-Item`, with `-NewName` (and what abbreviates it) read as
+/// `-Name`.
+fn new_name_as_name(arg: &Arg) -> Arg {
+    let named = arg.known().and_then(|text| text.strip_prefix('-'));
+    let (name, colon) = match named {
+        Some(name) => match name.strip_suffix(':') {
+            Some(name) => (name, ":"),
+            None => (name, ""),
+        },
+        None => return arg.clone(),
+    };
+    if name.len() >= 2 && "newname".starts_with(&name.to_ascii_lowercase()) {
+        Arg::Known(format!("-Name{colon}"))
+    } else {
+        arg.clone()
+    }
+}
+
+/// The items `New-Item` makes at `targets`, its paths.
+fn new_item_paths(unit: &Unit, params: &Params<'_>, targets: &[Arg]) -> Vec<Arg> {
+    // With `-Name` the path is optional: no path, or a `$null`
+    // one, makes the item in the folder the line is in.
+    let mut targets: Vec<Arg> = targets.iter().map(or_here).collect();
+    if targets.is_empty() {
+        targets.push(Arg::Known(".".to_string()));
+    }
+    // The item is `Path\Name`, with any `..` in the name applied, so a
+    // device path is never the item itself.
+    // The `-Name` parameter is one name: a list given to it is joined
+    // into one, with a space between the items.
+    // Every path with a long name is more text than the line holds.
+    // Past that, the item is a path only known when it runs.
+    if let Some(name) = params.values(&["name"]).first() {
+        let name = one_name(unit, name);
+        targets = if targets.len().saturating_mul(name.text().len()) > MAX_ITEM_TEXT {
+            vec![Arg::Unknown(name.text().to_string())]
+        } else {
+            targets.iter().map(|path| item_path(path, &name)).collect()
+        };
+    }
+    targets
 }

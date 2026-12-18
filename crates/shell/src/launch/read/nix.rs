@@ -14,7 +14,7 @@ use super::tools::{unknown_before, unknown_subcommand, UNKNOWN_OPTION, UNKNOWN_W
 use super::wrappers::running;
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{Arg, Reads, Unit};
+use crate::unit::{Arg, InputReader, Unit};
 use crate::Shell;
 
 /// The options of `nix` that take one value.
@@ -328,6 +328,14 @@ pub(super) fn nix(unit: &Unit) -> Launch {
             (Some(_), _) => at += 1,
         }
     };
+    run_installable(unit, installable)
+}
+
+/// What `nix run` runs: the program the installable at `installable` names,
+/// with the words after it. After a `--`, those words may be the command
+/// instead.
+fn run_installable(unit: &Unit, installable: usize) -> Launch {
+    let args = &unit.args;
     let dash = args.get(installable + 1).and_then(Arg::known) == Some("--");
     let rest = installable + 1 + usize::from(dash);
     let package = match args[installable].known().and_then(attribute) {
@@ -372,7 +380,7 @@ pub(super) fn nix_shell(args: &[Arg]) -> Launch {
     let options = nix_shell_options(args);
     match args.first() {
         Some(Arg::Known(first)) if may_be_script(first) => Launch::Either(
-            Box::new(Launch::Reads(Reads::Interpreter)),
+            Box::new(Launch::Reads(InputReader::Interpreter)),
             Box::new(options),
         ),
         Some(first) if first.known().is_none() => {

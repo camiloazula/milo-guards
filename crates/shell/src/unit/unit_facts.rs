@@ -69,7 +69,7 @@ pub(crate) struct Form {
 
 /// What running the unit does beyond what its words say.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct Acts {
+pub(crate) struct UnitActs {
     /// Whether the script it runs is a download (`Invoke-Expression` given
     /// `(iwr url)`), which only runs when it does.
     pub(crate) downloaded: bool,

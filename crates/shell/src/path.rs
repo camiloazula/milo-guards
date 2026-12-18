@@ -331,7 +331,7 @@ const LONGEST_PLACED: usize = 1_024;
 
 /// What a read of a path reaches.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Reads {
+pub(crate) enum PathReads {
     /// The files a pattern picks, or the one the path names.
     Pattern,
     /// A folder and everything below it.
@@ -362,8 +362,10 @@ impl ShellResolver {
     pub(crate) fn own_home<'a>(&self, text: &'a str, shell: Shell) -> Option<&'a str> {
         let user = text.strip_prefix('~')?;
         let (name, _) = user.split_once('/').unwrap_or((user, ""));
-        (shell == Shell::Posix && user_homes(text, false).is_some() && self.core.is_own_name(name))
-            .then(|| &user[name.len()..])
+        (shell == Shell::Posix
+            && user_homes(text, Flavour::Posix).is_some()
+            && self.core.is_own_name(name))
+        .then(|| &user[name.len()..])
     }
 
     /// Whether `text` is another user's home directory in a POSIX shell.
@@ -377,7 +379,7 @@ impl ShellResolver {
     pub(crate) fn other_home(&self, text: &str, shell: Shell) -> bool {
         shell == Shell::Posix
             && matches!(start(text, shell), Start::Unknown)
-            && user_homes(text, false).is_some()
+            && user_homes(text, Flavour::Posix).is_some()
             && self.own_home(text, shell).is_none()
     }
 
@@ -534,9 +536,9 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         hidden: bool,
-        reads: Reads,
+        reads: PathReads,
     ) -> bool {
-        let deep = reads == Reads::Folder;
+        let deep = reads == PathReads::Folder;
         let Some(text) = arg.known() else {
             return true;
         };

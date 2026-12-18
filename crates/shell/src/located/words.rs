@@ -112,7 +112,7 @@ impl Words {
 
 /// What a part of the line a unit, a redirect or a finding was read in is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub(crate) enum WordKind {
     /// The line itself, no command of it.
     Line,
     /// A command, or the text of a script that holds it.
@@ -123,7 +123,7 @@ pub(crate) enum Kind {
 #[derive(Debug, Clone)]
 pub(crate) struct Here {
     pub(crate) range: Range<usize>,
-    pub(crate) kind: Kind,
+    pub(crate) kind: WordKind,
     /// For a finding of the split, where its target is in the text being read.
     ///
     /// This is set when the target is a part of that text, the `Some(text)` of

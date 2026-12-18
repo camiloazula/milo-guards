@@ -24,39 +24,8 @@ impl Checker<'_> {
     ///   repository is remote, that is a script it downloads. When it is a
     ///   folder, that is code the guard does not read.
     pub(super) fn pre_commit(&mut self, unit: &Unit, args: &[Arg]) {
-        let values = |names: &[&str]| -> Vec<Arg> {
-            let mut found = Vec::new();
-            let mut iter = args.iter();
-            while let Some(arg) = iter.next() {
-                let Some(text) = arg.known() else { continue };
-                if text == "--" {
-                    break;
-                }
-                for name in names {
-                    if text == *name {
-                        found.extend(iter.clone().next().cloned());
-                    } else if let Some(value) = text
-                        .strip_prefix(name)
-                        .filter(|_| name.starts_with("--"))
-                        .and_then(|rest| rest.strip_prefix('='))
-                    {
-                        found.push(Arg::Known(value.to_string()));
-                    }
-                }
-            }
-            found
-        };
-        const VALUED: [&str; 4] = ["-c", "--config", "-t", "--hook-type"];
-        let mut operands = Vec::new();
-        let mut at = 0;
-        while let Some(arg) = args.get(at) {
-            at += 1;
-            match arg.known() {
-                Some(text) if VALUED.contains(&text) => at += 1,
-                Some(text) if text.starts_with('-') => {}
-                _ => operands.push(arg),
-            }
-        }
+        let values = |names: &[&str]| pre_commit_values(args, names);
+        let operands = pre_commit_operands(args);
         let Some(sub) = operands.first().and_then(|arg| arg.known()) else {
             return;
         };
@@ -160,4 +129,45 @@ impl Checker<'_> {
         };
         self.write(unit.shell, unit.scope(), &hooks, "writes to");
     }
+}
+
+/// The values `args` give the options `names`: the next word, or for a long
+/// option, the value written after `=`.
+fn pre_commit_values(args: &[Arg], names: &[&str]) -> Vec<Arg> {
+    let mut found = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        let Some(text) = arg.known() else { continue };
+        if text == "--" {
+            break;
+        }
+        for name in names {
+            if text == *name {
+                found.extend(iter.clone().next().cloned());
+            } else if let Some(value) = text
+                .strip_prefix(name)
+                .filter(|_| name.starts_with("--"))
+                .and_then(|rest| rest.strip_prefix('='))
+            {
+                found.push(Arg::Known(value.to_string()));
+            }
+        }
+    }
+    found
+}
+
+/// The words of `pre-commit` that are no option nor an option's value.
+fn pre_commit_operands(args: &[Arg]) -> Vec<&Arg> {
+    const VALUED: [&str; 4] = ["-c", "--config", "-t", "--hook-type"];
+    let mut operands = Vec::new();
+    let mut at = 0;
+    while let Some(arg) = args.get(at) {
+        at += 1;
+        match arg.known() {
+            Some(text) if VALUED.contains(&text) => at += 1,
+            Some(text) if text.starts_with('-') => {}
+            _ => operands.push(arg),
+        }
+    }
+    operands
 }

@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use crate::unit::cd_target::Dir;
-use crate::unit::split::{Binding, Read, Split};
+use crate::unit::split::{Binding, RedirectRead, Split};
 use crate::unit::walk_types::{Opening, OpensFrom, Redirect, RedirectForm};
 use crate::unit::{Arg, Write};
 use crate::Shell;
@@ -27,23 +27,24 @@ impl Split {
         }
     }
 
-    /// Note that the file `target` is redirected onto `units`.
-    pub(crate) fn redirect(&mut self, units: Range<usize>, target: Arg, input: bool) {
-        self.redirect_at(units, target, input, None);
+    /// Note that `units` read their input from the file `target`.
+    pub(crate) fn redirect_input(&mut self, units: Range<usize>, target: Arg) {
+        self.redirect_input_at(units, target, None);
     }
 
-    /// [`Self::redirect`], of a file the walk kept as `spot`.
-    pub(crate) fn redirect_at(
+    /// [`Self::redirect_input`], of a file the walk kept as `spot`.
+    pub(crate) fn redirect_input_at(
         &mut self,
         units: Range<usize>,
         target: Arg,
-        input: bool,
         spot: Option<usize>,
     ) {
+        let input = true;
         self.redirect_on(units, target, input, spot, RedirectForm::default());
     }
 
-    /// [`Self::redirect_at`], of a redirect written as `written` says (on the
+    /// Note that the file `target` is redirected onto `units`, as their input
+    /// when `input`, of a redirect written as `written` says (on the
     /// descriptor `3` in `3< file`).
     pub(crate) fn redirect_on(
         &mut self,
@@ -207,7 +208,7 @@ impl Split {
             if self.depth.bodies > 0 {
                 self.bodies.read_in_body.push(self.output.reads.len());
             }
-            self.output.reads.push(Read {
+            self.output.reads.push(RedirectRead {
                 shell,
                 target: target.clone(),
                 dir,

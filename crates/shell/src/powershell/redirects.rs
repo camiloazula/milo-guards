@@ -8,7 +8,7 @@ use tree_sitter::Node;
 use super::words::unescape;
 use super::{is_script_block, Walker};
 use crate::powershell::node_kinds;
-use crate::unit::{self, Arg, OpensFrom};
+use crate::unit::{self, Arg, FileNaming, OpensFrom, WordSpan};
 use crate::{Rule, Shell};
 
 /// Where the redirects of one command are opened from (see
@@ -122,7 +122,7 @@ pub(super) fn bare_redirect(text: &str) -> Bare<'_> {
     Bare::Redirect { word, target }
 }
 
-impl Walker<'_> {
+impl<'a> Walker<'a> {
     /// A redirect. An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     pub(super) fn redirection_node(&mut self, node: Node<'_>, level: usize) {
@@ -142,7 +142,6 @@ impl Walker<'_> {
     /// One part of a command (see [`Self::command_children`]).
     pub(super) fn command_child(&mut self, child: Node<'_>, level: usize, state: &mut Redirects) {
         let kind = child.kind();
-        let text = unit::text(&child, self.source);
         // A parameter after a `1>` (`1> --hard`) may or may not be the file
         // it writes: the guard keeps it an argument and cannot place the
         // redirect.
@@ -153,7 +152,28 @@ impl Walker<'_> {
         // The file a `1>` is followed by.
         let target = state.pending
             && !matches!(kind, node_kinds::COMMAND_ARGUMENT_SEP | node_kinds::COMMENT);
-        let bare = match kind {
+        let bare = self.bare_kind(child, target);
+        if bare == Bare::Unclear {
+            self.unclear_redirect(child);
+        }
+        if kind != node_kinds::REDIRECTION && !target && !matches!(bare, Bare::Redirect { .. }) {
+            // A job's block is read once the rest of the command is.
+            if let Some(blocks) = state.job.as_mut().filter(|_| is_script_block(child)) {
+                blocks.push(child.id());
+                return;
+            }
+            self.walk(child, None, level);
+            self.moved_on(state);
+            return;
+        }
+        self.redirect_child(child, &bare, target, level, state);
+    }
+
+    /// How a part of a command holds a `>`, when it is not the file a `1>`
+    /// is followed by (`target`).
+    fn bare_kind(&self, child: Node<'_>, target: bool) -> Bare<'a> {
+        let text = unit::text(&child, self.source);
+        match child.kind() {
             node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER if !target => {
                 bare_redirect(text)
             }
@@ -178,20 +198,20 @@ impl Walker<'_> {
                 }
             }
             _ => Bare::Plain,
-        };
-        if bare == Bare::Unclear {
-            self.unclear_redirect(child);
         }
-        if kind != node_kinds::REDIRECTION && !target && !matches!(bare, Bare::Redirect { .. }) {
-            // A job's block is read once the rest of the command is.
-            if let Some(blocks) = state.job.as_mut().filter(|_| is_script_block(child)) {
-                blocks.push(child.id());
-                return;
-            }
-            self.walk(child, None, level);
-            self.moved_on(state);
-            return;
-        }
+    }
+
+    /// Reads a part of a command that is a redirect, or the file one is
+    /// followed by: the redirect is placed where the parts before it moved the
+    /// line.
+    fn redirect_child(
+        &mut self,
+        child: Node<'_>,
+        bare: &Bare<'_>,
+        target: bool,
+        level: usize,
+        state: &mut Redirects,
+    ) {
         // The units of the arguments walked since the last redirect: each
         // is read once, however many redirects there are.
         let len = self.split.output.next_unit();
@@ -202,22 +222,27 @@ impl Walker<'_> {
         } else if state.moved {
             OpensFrom::Line
         } else {
-            self.split.starts_in(state.own.clone(), true)
+            self.split
+                .starts_in(state.own.clone(), FileNaming::ByFolder)
         };
         let outer = self.split.redirections.open_from(from);
-        match bare {
+        match *bare {
             Bare::Redirect { target: "", .. } => state.pending = true,
             Bare::Redirect { target, .. } => {
                 let file = self.glued_target(target);
                 // The file is the end of the word (`1>..\x.txt`).
                 let end = child.end_byte();
-                let word = self.spot(end.saturating_sub(target.len())..end, &file, true);
+                let word = self.spot(
+                    end.saturating_sub(target.len())..end,
+                    &file,
+                    WordSpan::Whole,
+                );
                 self.split.write_at(Shell::PowerShell, file, word);
             }
             _ if target => {
                 state.pending = false;
                 let file = self.expr(child);
-                let word = self.spot(child.byte_range(), &file, true);
+                let word = self.spot(child.byte_range(), &file, WordSpan::Whole);
                 self.split.write_at(Shell::PowerShell, file, word);
                 self.walk(child, None, level);
             }
@@ -287,7 +312,7 @@ impl Walker<'_> {
             .named_children(&mut file.walk())
             .find(|child| child.kind() != node_kinds::COMMAND_ARGUMENT_SEP)
             .map_or_else(|| file.byte_range(), |value| value.byte_range());
-        let file = self.spot(range, &target, true);
+        let file = self.spot(range, &target, WordSpan::Whole);
         self.split.write_at(Shell::PowerShell, target, file);
     }
 }

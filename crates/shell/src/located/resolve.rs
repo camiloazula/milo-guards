@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Here, Kind, Placing};
+use super::{Here, Placing, Spot, WordKind};
 use crate::unit::Split;
 use crate::{Finding, Reading};
 
@@ -140,31 +140,7 @@ pub(super) fn resolve(
         }
         None => (None, false),
     };
-    let spot = owned.and_then(|owned| {
-        let (spot, text) = match owned {
-            Owned::Arg { unit, at } => {
-                let unit = split.output.unit(unit)?;
-                return unit.words.0.as_deref()?.of(&unit.args, at, spots);
-            }
-            Owned::Program(unit) => {
-                let unit = split.output.unit(unit)?;
-                (unit.words.0.as_deref()?.program?, unit.program.text())
-            }
-            Owned::Write(at) => {
-                let write = split.output.writes().get(at)?;
-                (write.spot?, write.target.text())
-            }
-            Owned::Read(at) => {
-                let read = split.output.reads().get(at)?;
-                (read.spot?, read.target.text())
-            }
-            Owned::Redirect(at) => {
-                let redirect = split.redirections.redirects().get(at)?;
-                (redirect.spot?, redirect.target.text())
-            }
-        };
-        (spots.get(spot)?.reading == text).then_some(spot)
-    });
+    let spot = owned.and_then(|owned| owned_spot(split, spots, owned));
     if let (Some(spot), Some(target)) = (spot.and_then(|at| spots.get(at)), target) {
         // The word itself, when it is the target as written; else the word
         // that holds it.
@@ -183,9 +159,37 @@ pub(super) fn resolve(
         return (range.clone(), covers);
     }
     match here.kind {
-        Kind::Line => (0..line.len(), Covers::Line),
-        Kind::Part => (here.range.clone(), Covers::Part),
+        WordKind::Line => (0..line.len(), Covers::Line),
+        WordKind::Part => (here.range.clone(), Covers::Part),
     }
+}
+
+/// The spot of the word `owned` names, while it reads as the word the rule
+/// judged.
+fn owned_spot(split: &Split, spots: &[Spot], owned: Owned) -> Option<usize> {
+    let (spot, text) = match owned {
+        Owned::Arg { unit, at } => {
+            let unit = split.output.unit(unit)?;
+            return unit.words.0.as_deref()?.of(&unit.args, at, spots);
+        }
+        Owned::Program(unit) => {
+            let unit = split.output.unit(unit)?;
+            (unit.words.0.as_deref()?.program?, unit.program.text())
+        }
+        Owned::Write(at) => {
+            let write = split.output.writes().get(at)?;
+            (write.spot?, write.target.text())
+        }
+        Owned::Read(at) => {
+            let read = split.output.reads().get(at)?;
+            (read.spot?, read.target.text())
+        }
+        Owned::Redirect(at) => {
+            let redirect = split.redirections.redirects().get(at)?;
+            (redirect.spot?, redirect.target.text())
+        }
+    };
+    (spots.get(spot)?.reading == text).then_some(spot)
 }
 
 /// Each finding of `reading`, with its range in `line`.
@@ -198,15 +202,7 @@ pub(crate) fn locate(line: &str, reading: &Reading) -> Vec<crate::Located> {
 pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, usize) {
     let found = &reading.judged.found;
     let Some(placing) = reading.split.placing.as_deref() else {
-        let whole = found
-            .iter()
-            .map(|finding| crate::Located {
-                finding: finding.clone(),
-                range: 0..line.len(),
-                covers: Covers::Line,
-            })
-            .collect();
-        return (whole, 0);
+        return (whole_line(line, found), 0);
     };
     let split = &reading.split;
     let origins = &reading.judged.origins;
@@ -259,6 +255,19 @@ pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, us
     (located, placing.work + swept + found.len())
 }
 
+/// Each of `found` as covering the whole of `line`, for a line whose words
+/// were not placed.
+fn whole_line(line: &str, found: &[Finding]) -> Vec<crate::Located> {
+    found
+        .iter()
+        .map(|finding| crate::Located {
+            finding: finding.clone(),
+            range: 0..line.len(),
+            covers: Covers::Line,
+        })
+        .collect()
+}
+
 /// Where the unit at `at` is: its own place, and the redirects it holds
 /// (see [`held`]).
 pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
@@ -266,7 +275,7 @@ pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize)
     Some(match held.get(at).cloned().flatten() {
         Some(redirect) => Here {
             range: place.range.start.min(redirect.start)..place.range.end.max(redirect.end),
-            kind: Kind::Part,
+            kind: WordKind::Part,
             target_range: None,
         },
         None => Here {

@@ -259,11 +259,7 @@ pub(super) fn piece_suffixes(
     } else {
         ("a", "suffix-length", SPLIT_SHORT)
     };
-    let length = piece_option(key, args, short, long)
-        .pop()
-        .and_then(|text| text.known()?.parse::<u32>().ok())
-        .unwrap_or(2)
-        .clamp(1, 8);
+    let length = suffix_length(key, args, short, long);
     // GNU `split` reads `-d`, `-x`, `--numeric-suffixes[=FROM]` and
     // `--hex-suffixes[=FROM]` in order. Each says whether the names are numbers
     // or hex digits. One with a FROM says where they start, and split checks it
@@ -276,13 +272,7 @@ pub(super) fn piece_suffixes(
     }
     let (hex, from) = (numbering.hex, numbering.from);
     let numbered = csplit || numbering.numbered;
-    let alphabet: Vec<char> = if csplit || (numbered && !hex) {
-        ('0'..='9').collect()
-    } else if numbered {
-        ('0'..='9').chain('a'..='f').collect()
-    } else {
-        ('a'..='z').collect()
-    };
+    let alphabet = alphabet(numbered, hex && !csplit);
     let radix = alphabet.len();
     let room = radix.checked_pow(length).unwrap_or(usize::MAX);
     let width = usize::try_from(length).unwrap_or(2);
@@ -311,25 +301,58 @@ pub(super) fn piece_suffixes(
     if !csplit {
         count = split_count(key, args).ok()?;
     }
+    let (wanted, complete) = wanted(count, room.saturating_sub(start), room);
+    let suffixes = (0..wanted)
+        .map(|at| suffix(&alphabet, width, start.saturating_add(at)) + &extra)
+        .collect();
+    Some((suffixes, complete, width, extra))
+}
+
+/// How many characters a piece's suffix has, as the option `short` or
+/// `long` says, or two without it.
+fn suffix_length(key: &str, args: &[Arg], short: &str, long: &str) -> u32 {
+    piece_option(key, args, short, long)
+        .pop()
+        .and_then(|text| text.known()?.parse::<u32>().ok())
+        .unwrap_or(2)
+        .clamp(1, 8)
+}
+
+/// The characters a piece's suffix is made of: letters, or digits when the
+/// pieces are `numbered` (hex digits when `hex`).
+fn alphabet(numbered: bool, hex: bool) -> Vec<char> {
+    match (numbered, hex) {
+        (true, false) => ('0'..='9').collect(),
+        (true, true) => ('0'..='9').chain('a'..='f').collect(),
+        (false, _) => ('a'..='z').collect(),
+    }
+}
+
+/// How many suffixes [`piece_suffixes`] gives, with whether they are every
+/// suffix there can be.
+///
+/// There are `count` pieces when `-n` says so, `left` names from the first
+/// one on, and `room` names in all.
+fn wanted(count: Option<usize>, left: usize, room: usize) -> (usize, bool) {
     let wanted = match count {
-        Some(count) => count.min(room.saturating_sub(start)),
-        None if room <= MOST_PIECES => room.saturating_sub(start),
+        Some(count) => count.min(left),
+        None if room <= MOST_PIECES => left,
         None => 1,
     };
     let complete = wanted <= MOST_PIECES && (count.is_some() || room <= MOST_PIECES);
-    let wanted = wanted.clamp(1, MOST_PIECES);
-    let suffixes = (0..wanted)
-        .map(|at| {
-            let mut at = start.saturating_add(at);
-            let mut name = vec![alphabet[0]; width];
-            for place in name.iter_mut().rev() {
-                *place = alphabet[at % radix];
-                at /= radix;
-            }
-            format!("{}{extra}", name.into_iter().collect::<String>())
-        })
-        .collect();
-    Some((suffixes, complete, width, extra))
+    (wanted.clamp(1, MOST_PIECES), complete)
+}
+
+/// The suffix numbered `at`, `width` characters of `alphabet`.
+fn suffix(alphabet: &[char], width: usize, at: usize) -> String {
+    let radix = alphabet.len();
+    let mut at = at;
+    let mut name = vec![alphabet[0]; width];
+    for place in name.iter_mut().rev() {
+        *place = alphabet[at % radix];
+        at /= radix;
+    }
+    name.into_iter().collect()
 }
 
 /// How `split`'s options say its pieces are numbered, read in order.
@@ -463,30 +486,7 @@ pub(super) fn split_filter(args: &[Arg]) -> Launch {
     if names.is_empty() {
         names.push(Arg::Unknown(String::new()));
     }
-    let mut given = Vec::new();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        // A long option by any unambiguous prefix of its name; one only
-        // known when it runs may be the option, and its value a command.
-        let text = arg.known().unwrap_or_else(|| arg.text());
-        if text == "--" && arg.known().is_some() {
-            break;
-        }
-        let Some(long) = text.strip_prefix("--") else {
-            continue;
-        };
-        let (name, value) = long
-            .split_once('=')
-            .map_or((long, None), |(name, value)| (name, Some(value)));
-        if unit::long_named(name, &SPLIT_ALL) != Some("filter") {
-            continue;
-        }
-        match (value, arg.known()) {
-            (Some(value), Some(_)) => given.push(Arg::Known(value.to_string())),
-            (Some(value), None) => given.push(Arg::Unknown(value.to_string())),
-            (None, _) => given.extend(iter.next().cloned()),
-        }
-    }
+    let given = filter_commands(args);
     let mut commands = Vec::new();
     for command in given {
         match command.known() {
@@ -518,6 +518,35 @@ pub(super) fn split_filter(args: &[Arg]) -> Launch {
             moves: false,
         }
     }
+}
+
+/// The commands `split` is given with `--filter`, in order.
+fn filter_commands(args: &[Arg]) -> Vec<Arg> {
+    let mut given = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        // A long option by any unambiguous prefix of its name; one only
+        // known when it runs may be the option, and its value a command.
+        let text = arg.known().unwrap_or_else(|| arg.text());
+        if text == "--" && arg.known().is_some() {
+            break;
+        }
+        let Some(long) = text.strip_prefix("--") else {
+            continue;
+        };
+        let (name, value) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+        if unit::long_named(name, &SPLIT_ALL) != Some("filter") {
+            continue;
+        }
+        match (value, arg.known()) {
+            (Some(value), Some(_)) => given.push(Arg::Known(value.to_string())),
+            (Some(value), None) => given.push(Arg::Unknown(value.to_string())),
+            (None, _) => given.extend(iter.next().cloned()),
+        }
+    }
+    given
 }
 
 impl<'a> Numbering<'a> {

@@ -79,22 +79,30 @@ impl Set {
     }
 }
 
+/// What a `/` in an expression is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Slash {
+    /// It ends a folder: what comes before it in a branch is the folder of a
+    /// command line's program, and the program starts where it ends
+    /// (`/sbin/init`).
+    EndsFolder,
+    /// A plain character.
+    Plain,
+}
+
 struct Parser<'a> {
     chars: &'a [char],
     at: usize,
-    /// Whether a `/` ends a folder: what comes before it in a branch is the
-    /// folder of a command line's program, and the program starts where it
-    /// ends (`/sbin/init`).
-    folders: bool,
+    slash: Slash,
 }
 
 /// The expression, when it can be read all the way.
-fn parse(pattern: &str, folders: bool) -> Option<Re> {
+fn parse(pattern: &str, slash: Slash) -> Option<Re> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut parser = Parser {
         chars: &chars,
         at: 0,
-        folders,
+        slash,
     };
     let re = parser.alternation(0)?;
     (parser.at == chars.len()).then_some(re)
@@ -143,7 +151,7 @@ impl Parser<'_> {
                     items.push(anchor);
                     continue;
                 }
-                '/' if self.folders => {
+                '/' if self.slash == Slash::EndsFolder => {
                     items.clear();
                     items.push(Re::Start);
                     continue;
@@ -359,7 +367,7 @@ pub(super) fn dotnet_only(pattern: &str) -> bool {
 /// `.*`, `^`, the empty one, `a*`, `(a|)`. What cannot be read as a regular
 /// expression counts as not needing one.
 pub(super) fn needs_literal(pattern: &str) -> bool {
-    parse(pattern, false).is_some_and(|re| needs(&re))
+    parse(pattern, Slash::Plain).is_some_and(|re| needs(&re))
 }
 
 fn needs(re: &Re) -> bool {
@@ -479,8 +487,12 @@ pub(super) fn matches_any<const N: usize>(
     comparison: Comparison,
     syntax: Syntax,
 ) -> [bool; N] {
-    let folders = syntax == Syntax::Posix;
-    let Some(re) = parse(pattern, folders) else {
+    let slash = if syntax == Syntax::Posix {
+        Slash::EndsFolder
+    } else {
+        Slash::Plain
+    };
+    let Some(re) = parse(pattern, slash) else {
         return [true; N];
     };
     search(&re, tables, comparison, MatchReach::Name)
@@ -500,7 +512,7 @@ pub(super) fn matches_command_line<const N: usize>(
     tables: [&[&str]; N],
     comparison: Comparison,
 ) -> [bool; N] {
-    let Some(re) = parse(pattern, false) else {
+    let Some(re) = parse(pattern, Slash::Plain) else {
         return [true; N];
     };
     search(&re, tables, comparison, MatchReach::CommandLine)
@@ -598,18 +610,58 @@ fn run(
 ) -> bool {
     let Comparison { exact, ignore_case } = comparison;
     let open = reach == MatchReach::CommandLine;
-    let Scratch {
-        seen,
-        generation,
-        name,
-        entering,
-        threads,
-        stack,
-    } = scratch;
-    entering.clear();
-    stack.clear();
-    for at in 0..=name.len() {
-        // A search starts anywhere; an exact match only at the start.
+    scratch.entering.clear();
+    scratch.stack.clear();
+    let len = scratch.name.len();
+    for at in 0..=len {
+        let going = scratch.step(program, at, exact);
+        let threads = &scratch.threads;
+        // A match that began in the name and goes on past it: a command line
+        // is the name, a space, and arguments that are not known.
+        if open
+            && at == len
+            && threads[..going]
+                .iter()
+                .any(|&pc| takes(program, pc, ' ', ignore_case))
+        {
+            return true;
+        }
+        if (!exact || at == len) && threads.iter().any(|&pc| matches!(program[pc], Inst::Match)) {
+            return true;
+        }
+        let Some(&c) = scratch.name.get(at) else {
+            return false;
+        };
+        let Scratch {
+            entering, threads, ..
+        } = scratch;
+        entering.clear();
+        entering.extend(
+            threads
+                .iter()
+                .filter(|&&pc| takes(program, pc, c, ignore_case))
+                .map(|&pc| pc + 1),
+        );
+    }
+    false
+}
+
+impl Scratch {
+    /// The places the program can be at position `at` of the name, before
+    /// it reads the character there, put in `threads`.
+    ///
+    /// They are what each place it entered at leads to. A search starts
+    /// anywhere, and an exact match only at the start. Gives how many of
+    /// `threads` come from the places it entered at; the rest started here.
+    fn step(&mut self, program: &[Inst<'_>], at: usize, exact: bool) -> usize {
+        let Self {
+            seen,
+            generation,
+            name,
+            entering,
+            threads,
+            stack,
+        } = self;
         let carried = entering.len();
         if at == 0 || !exact {
             entering.push(0);
@@ -650,33 +702,8 @@ fn run(
         if carried == entering.len() {
             going = threads.len();
         }
-        // A match that began in the name and goes on past it: a command line
-        // is the name, a space, and arguments that are not known.
-        if open
-            && at == name.len()
-            && threads[..going]
-                .iter()
-                .any(|&pc| takes(program, pc, ' ', ignore_case))
-        {
-            return true;
-        }
-        if (!exact || at == name.len())
-            && threads.iter().any(|&pc| matches!(program[pc], Inst::Match))
-        {
-            return true;
-        }
-        let Some(&c) = name.get(at) else {
-            return false;
-        };
-        entering.clear();
-        entering.extend(
-            threads
-                .iter()
-                .filter(|&&pc| takes(program, pc, c, ignore_case))
-                .map(|&pc| pc + 1),
-        );
+        going
     }
-    false
 }
 
 /// Whether the instruction at `pc` reads the character `c`.

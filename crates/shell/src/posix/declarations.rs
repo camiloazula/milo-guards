@@ -7,7 +7,8 @@ use super::assignments::{
 };
 use super::Walker;
 use crate::posix::node_kinds;
-use crate::unit::{Arg, Stage};
+use crate::programs::zip_env_options::Names;
+use crate::unit::{Arg, Certainty, Stage};
 use crate::words::brace_expansion::BraceSpelling;
 use crate::words::dotglob::Flag;
 use crate::{shell_startup, unit, words::brace_expansion, words::dotglob};
@@ -16,7 +17,7 @@ impl Walker<'_> {
     /// `unset`, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn unset_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.program_env.note_assigned(true);
+        self.split.program_env.note_assignment();
         let mut cursor = node.walk();
         let names: Vec<&str> = node
             .named_children(&mut cursor)
@@ -57,11 +58,11 @@ impl Walker<'_> {
         let effects = self.declaration_effects(node);
         // What an attribute does to a value counts for the assignments of
         // the declaration that gives it, and what comes after.
-        self.declares(&effects, true);
+        self.declares_before(&effects);
         self.with_failing(usize::from(fails), |walker| {
             walker.declaration_read(node, stage, level);
         });
-        self.declares(&effects, false);
+        self.declares_after(&effects);
     }
 
     /// What the declaration `node` does to the variables it names (see
@@ -83,23 +84,25 @@ impl Walker<'_> {
         effects_of_declaration(unit::text(&keyword, self.source), &words)
     }
 
-    /// Note what a declaration does to the variables it names.
-    ///
-    /// With `before`, before it is read, it notes the attributes that change
-    /// the values it gives. After, it notes what makes the assignments after
-    /// it fail. It also notes what takes the variable out of what programs
-    /// are given (`export -n` of `ZIPOPT` leaves `ZIP` to read).
-    pub(super) fn declares(&mut self, effects: &Declared, before: bool) {
-        if before {
-            if effects.attributes.is_some() {
-                for name in &effects.names {
-                    self.split
-                        .variables
-                        .lock(name.as_deref(), effects.attributes);
-                }
+    /// Note what a declaration does to the variables it names, before it is
+    /// read: the attributes that change the values it gives.
+    pub(super) fn declares_before(&mut self, effects: &Declared) {
+        if effects.attributes.is_some() {
+            for name in &effects.names {
+                self.split
+                    .variables
+                    .lock(name.as_deref(), effects.attributes);
             }
-            return;
         }
+    }
+
+    /// Note what a declaration does to the variables it names, once it is
+    /// read.
+    ///
+    /// It notes what makes the assignments after it fail. It also notes what
+    /// takes the variable out of what programs are given (`export -n` of
+    /// `ZIPOPT` leaves `ZIP` to read).
+    pub(super) fn declares_after(&mut self, effects: &Declared) {
         for target in &effects.references {
             self.refer(target.as_deref());
         }
@@ -146,7 +149,9 @@ impl Walker<'_> {
             Some(name) if !shell_startup::named_file(name) => {
                 let value = Arg::Unknown(format!("{name} through a reference"));
                 self.with_branches(1, |walker| {
-                    walker.split.note_variable(name, value, false, walker.depth);
+                    walker
+                        .split
+                        .note_variable(name, value, Names::Exact, walker.depth);
                 });
             }
             Some(_) => {}
@@ -155,7 +160,7 @@ impl Walker<'_> {
 
     /// `unset` and `export -n` take the variable out (see `ProgramEnv::forget`).
     pub(super) fn forget(&mut self, name: Option<&str>) {
-        self.split.program_env.forget(name, false);
+        self.split.program_env.forget(name, Certainty::Unsure);
     }
 
     /// Whether the declaration `node` may fail (see [`declaration_fails`]).

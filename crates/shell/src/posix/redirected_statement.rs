@@ -9,7 +9,7 @@ use super::lists::{last_simple, list_ids, piped_heredoc, plain};
 
 use super::{Tail, Walker};
 use crate::posix::node_kinds;
-use crate::unit::{OpensBefore, OpensFrom, RedirectForm, Split, Stage};
+use crate::unit::{FileNaming, OpensBefore, OpensFrom, RedirectForm, Split, Stage, StartRead};
 
 /// What the body of a redirected statement is, as far as its redirects go.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,11 +82,11 @@ impl RedirectedRun<'_> {
     /// pipeline or negation. For a group, a loop or a branch, it is the folder
     /// the line is in before any of it runs. A call to a function that moves
     /// the line matters only to a redirect that names a file by folder
-    /// (`by_folder`).
-    fn opens_from(&self, split: &mut Split, by_folder: bool) -> OpensFrom {
+    /// (`naming`).
+    fn opens_from(&self, split: &mut Split, naming: FileNaming) -> OpensFrom {
         match self.body {
-            Body::Command => split.starts_in(self.own.clone(), by_folder),
-            Body::LastOfChain => split.starts_in(self.placed.clone(), by_folder),
+            Body::Command => split.starts_in(self.own.clone(), naming),
+            Body::LastOfChain => split.starts_in(self.placed.clone(), naming),
             Body::Compound => match &self.tail {
                 // The last command of a list: after the earlier ones.
                 Some(tail) => split.opens_before(
@@ -97,7 +97,7 @@ impl RedirectedRun<'_> {
                         moved_before: tail.moved,
                         moves_before: tail.moves,
                     },
-                    by_folder,
+                    naming,
                 ),
                 None => split.opens_before(
                     OpensBefore {
@@ -107,7 +107,7 @@ impl RedirectedRun<'_> {
                         moved_before: self.moved_before,
                         moves_before: self.moves_before,
                     },
-                    by_folder,
+                    naming,
                 ),
             },
         }
@@ -209,7 +209,9 @@ impl Walker<'_> {
         let mover = run.mover();
         let mut inside = Vec::new();
         let first = self.split.output.next_unit();
-        self.with_start(&mover, false, |walker| walker.heredoc_backticks(heredoc));
+        self.with_start(&mover, StartRead::MayRun, |walker| {
+            walker.heredoc_backticks(heredoc);
+        });
         inside.push(first..self.split.output.next_unit());
         let mut cursor = heredoc.walk();
         for part in heredoc.named_children(&mut cursor) {
@@ -217,7 +219,7 @@ impl Walker<'_> {
             if part.kind() == node_kinds::PIPELINE {
                 self.pipeline_in(part, pipeline, run.next, level + 1);
             } else {
-                self.with_start(&mover, plain(part), |walker| {
+                self.with_start(&mover, StartRead::plain_if(plain(part)), |walker| {
                     walker.walk(part, None, level + 1);
                 });
                 inside.push(first..self.split.output.next_unit());
@@ -247,9 +249,13 @@ impl Walker<'_> {
             part.kind(),
             node_kinds::FILE_REDIRECT | node_kinds::HEREDOC_REDIRECT
         );
-        let by_folder = redirects && self.opens_by_folder(part);
+        let naming = if redirects {
+            self.file_naming(part)
+        } else {
+            FileNaming::Fixed
+        };
         let opens = if redirects {
-            run.opens_from(self.split, by_folder)
+            run.opens_from(self.split, naming)
         } else {
             OpensFrom::Line
         };
@@ -265,7 +271,7 @@ impl Walker<'_> {
                 part.kind(),
                 node_kinds::HERESTRING_REDIRECT | node_kinds::HEREDOC_REDIRECT
             ))
-        .then(|| run.opens_from(self.split, true));
+        .then(|| run.opens_from(self.split, FileNaming::ByFolder));
         self.with_expansion_from(expanded.as_ref(), &mover, plain(part), |walker| {
             if part.kind() == node_kinds::FILE_REDIRECT {
                 walker.walk_redirect_from(part, stage, level, opens);
@@ -314,35 +320,61 @@ impl Walker<'_> {
         // held on the whole list. So a redirect on an earlier command of it is
         // not one they are narrower than.
         let opened_on = (body == Body::LastOfChain).then_some(placed);
-        for PartUnits {
-            node: child,
-            inside,
-        } in after
-        {
-            if let Some((target, input)) = self.file_redirect(child) {
-                let file = self.file_word(child);
-                let written = RedirectForm {
-                    placed: opened_on.clone(),
-                    ..self.written(child, on)
-                };
-                self.split
-                    .redirect_on(redirected.clone(), target, input, file, written);
-            } else if let Some(text) = self.fed_text(child) {
-                self.split.feed(own.clone(), text);
-            }
-            if self.opens_no_file(child) {
-                let written = RedirectForm {
-                    placed: opened_on.clone(),
-                    ..self.written(child, on)
-                };
-                self.split.opens_text(redirected.clone(), written);
-            }
-            if let Some(text) = self.fed_literal(child) {
-                self.split.redirections.text_fed(own.clone(), text);
-            }
-            for inside in inside {
-                self.split.output.nest(own.clone(), inside);
-            }
+        let held = HeldOn {
+            on,
+            opened_on,
+            redirected,
+            own,
+        };
+        for part in after {
+            self.hold_redirect(part, &held);
         }
     }
+
+    /// Give the body of the statement what the redirect `part` opens, feeds
+    /// and holds, `held` on it.
+    fn hold_redirect(&mut self, part: PartUnits<'_>, held: &HeldOn<'_>) {
+        let PartUnits {
+            node: child,
+            inside,
+        } = part;
+        if let Some((target, input)) = self.file_redirect(child) {
+            let file = self.file_word(child);
+            let written = RedirectForm {
+                placed: held.opened_on.clone(),
+                ..self.written(child, held.on)
+            };
+            self.split
+                .redirect_on(held.redirected.clone(), target, input, file, written);
+        } else if let Some(text) = self.fed_text(child) {
+            self.split.feed(held.own.clone(), text);
+        }
+        if self.opens_no_file(child) {
+            let written = RedirectForm {
+                placed: held.opened_on.clone(),
+                ..self.written(child, held.on)
+            };
+            self.split.opens_text(held.redirected.clone(), written);
+        }
+        if let Some(text) = self.fed_literal(child) {
+            self.split.redirections.text_fed(held.own.clone(), text);
+        }
+        for inside in inside {
+            self.split.output.nest(held.own.clone(), inside);
+        }
+    }
+}
+
+/// What the redirects of a statement are held on, by
+/// [`Walker::hold_redirects`].
+struct HeldOn<'n> {
+    /// The command the redirects are on.
+    on: Node<'n>,
+    /// The units the shell opens them before, for the last command of a
+    /// chain alone.
+    opened_on: Option<Range<usize>>,
+    /// The units a file redirected onto the body is on.
+    redirected: Range<usize>,
+    /// The units the body made.
+    own: Range<usize>,
 }

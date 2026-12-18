@@ -1,7 +1,7 @@
 //! The files the cloud command lines and `Start-BitsTransfer` send.
 
 use super::uploads::Upload;
-use super::web::{named, parameter, parameter_list};
+use super::web::{named, parameter, parameter_list, UploadName};
 use crate::unit::{operands, option_values, Arg};
 
 /// The file `az storage blob upload` sends: its `-f` (`--file`).
@@ -21,7 +21,7 @@ pub(super) fn blob_files(args: &[Arg]) -> Vec<Upload> {
                 word: true,
             }));
         } else if let Some(file) = text.strip_prefix("--file=") {
-            files.push(named(file, false));
+            files.push(named(file, UploadName::InWord));
         }
     }
     files

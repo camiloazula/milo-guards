@@ -1,6 +1,6 @@
 //! What a line holds that only `effect` reads.
 
-use crate::programs::option_effects::Kind;
+use crate::programs::option_effects::OptionKind;
 
 /// What a line holds that only the `effect` answer reads.
 #[derive(Debug, Default)]
@@ -68,11 +68,11 @@ impl EffectOnly {
     }
 
     /// Record what a wrapper's own options do, for `effect`.
-    pub(crate) fn wrapped(&mut self, effect: Kind) {
+    pub(crate) fn wrapped(&mut self, effect: OptionKind) {
         match effect {
-            Kind::Reads => {}
-            Kind::Changes => self.changes |= self.on,
-            Kind::Unknown => self.opaque(),
+            OptionKind::Reads => {}
+            OptionKind::Changes => self.changes |= self.on,
+            OptionKind::Unknown => self.opaque(),
         }
     }
 }

@@ -264,28 +264,13 @@ impl Checker<'_> {
     ) {
         let separator = if windows { ';' } else { ':' };
         let rake = crate::launch::runs_rake(key, &unit.args);
-        let Some(loader) = crate::unit::ruby_loader(name, windows) else {
+        let Some(loader) = crate::unit::ruby_loader(name, crate::unit::names_on(windows)) else {
             return;
         };
         // `TEST` and `SPEC` name what rake's test tasks run, and are read by
         // no other program.
         if matches!(loader, "TEST" | "SPEC") {
-            if !rake {
-                return;
-            }
-            match value.known() {
-                Some(text) if !has_shell_syntax(text) => {
-                    self.runs_outside(
-                        unit,
-                        value,
-                        TempFolders::Refused,
-                        LOADS_OUTSIDE,
-                        PathKind::File,
-                    );
-                }
-                _ => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
-            }
-            return;
+            return self.rake_test_files(unit, key, value);
         }
         let Some(text) = value.known() else {
             self.add(Rule::Unknown, LOADS_THROUGH, Some(value));
@@ -332,33 +317,72 @@ impl Checker<'_> {
                 }
             }
             _ => {
-                let manager = loader == crate::unit::VERSION_MANAGER;
-                // The folders of `nvm` and `sdkman` hold the scripts a
-                // line sources and the shell functions `nvm` and `sdk`
-                // run; no other program reads them.
-                if manager
-                    && crate::unit::manager_sources(name)
-                    && !crate::unit::manager_reads(name, key)
-                {
-                    return;
-                }
-                let why = if manager {
-                    MANAGER_OUTSIDE
-                } else if matches!(loader, "PERL5LIB" | "PERLLIB") {
-                    PERL_OUTSIDE
-                } else {
-                    LOADS_OUTSIDE
+                let setting = LoaderSetting {
+                    program: key,
+                    name,
+                    loader,
                 };
-                for path in text.split(separator).filter(|path| !path.is_empty()) {
-                    // The folder a manager is in without the variable is
-                    // no other one.
-                    if manager && self.in_manager_home(unit, name, path) {
-                        continue;
-                    }
-                    let path = Arg::Known(path.to_string());
-                    self.runs_outside(unit, &path, TempFolders::Refused, why, PathKind::Folder);
-                }
+                self.loader_folders(unit, &setting, text, separator);
             }
+        }
+    }
+
+    /// The files `TEST` or `SPEC`, given `value`, tell rake's test tasks to
+    /// run, when the program `key` is rake.
+    fn rake_test_files(&mut self, unit: &Unit, key: &str, value: &Arg) {
+        if !crate::launch::runs_rake(key, &unit.args) {
+            return;
+        }
+        match value.known() {
+            Some(text) if !has_shell_syntax(text) => {
+                self.runs_outside(
+                    unit,
+                    value,
+                    TempFolders::Refused,
+                    LOADS_OUTSIDE,
+                    PathKind::File,
+                );
+            }
+            _ => self.add(Rule::Unknown, LOADS_THROUGH, Some(value)),
+        }
+    }
+
+    /// The folders a loader variable, set to `text`, loads code from: each
+    /// path `separator` parts.
+    fn loader_folders(
+        &mut self,
+        unit: &Unit,
+        setting: &LoaderSetting<'_>,
+        text: &str,
+        separator: char,
+    ) {
+        let LoaderSetting {
+            program: key,
+            name,
+            loader,
+        } = *setting;
+        let manager = loader == crate::unit::VERSION_MANAGER;
+        // The folders of `nvm` and `sdkman` hold the scripts a
+        // line sources and the shell functions `nvm` and `sdk`
+        // run; no other program reads them.
+        if manager && crate::unit::manager_sources(name) && !crate::unit::manager_reads(name, key) {
+            return;
+        }
+        let why = if manager {
+            MANAGER_OUTSIDE
+        } else if matches!(loader, "PERL5LIB" | "PERLLIB") {
+            PERL_OUTSIDE
+        } else {
+            LOADS_OUTSIDE
+        };
+        for path in text.split(separator).filter(|path| !path.is_empty()) {
+            // The folder a manager is in without the variable is
+            // no other one.
+            if manager && self.in_manager_home(unit, name, path) {
+                continue;
+            }
+            let path = Arg::Known(path.to_string());
+            self.runs_outside(unit, &path, TempFolders::Refused, why, PathKind::Folder);
         }
     }
 
@@ -442,4 +466,16 @@ impl Checker<'_> {
             _ => false,
         }
     }
+}
+
+/// A loader variable a line gives a program (see
+/// [`Checker::ruby_loader_value`]).
+#[derive(Clone, Copy)]
+struct LoaderSetting<'a> {
+    /// The program it is given to.
+    program: &'a str,
+    /// The variable as the line names it.
+    name: &'a str,
+    /// The loader it is, its name as the machine reads it.
+    loader: &'a str,
 }

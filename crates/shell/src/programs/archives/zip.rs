@@ -1,6 +1,6 @@
 //! What `zip` and `unzip` are asked to do: the archive, the members and the files `-m` removes.
 
-use super::{git_reached, long_option, may_be_switch, Recursion};
+use super::{git_reached, long_option, may_be_switch, NameCase, Recursion};
 use crate::arg::{could_be, may_be_option, may_split, Arg};
 use crate::path::within;
 use crate::Shell;
@@ -98,7 +98,7 @@ impl Zip {
     pub(crate) fn removed(self, shell: Shell) -> (Vec<Arg>, bool) {
         if self.moves || self.unread {
             let mut members = self.members;
-            let git = git_reached(&members, self.recurses, shell, false);
+            let git = git_reached(&members, self.recurses, shell, NameCase::Kept);
             members.extend(git);
             (members, !self.moves)
         } else {

@@ -85,7 +85,13 @@ impl ShellResolver {
         } else {
             arg
         };
-        let text = arg.known()?;
+        self.secret_of_path(arg.known()?, shell, hidden)
+    }
+
+    /// The secret `text` names, as [`Self::secret`] says. The path is already
+    /// joined to where the line runs. It is read by the place core gives it,
+    /// then by what a pattern in it picks, then by what the kernel serves.
+    fn secret_of_path(&self, text: &str, shell: Shell, hidden: bool) -> Option<Cow<'static, str>> {
         let mut place = self.place_of(text, shell, hidden, Hold::Whole);
         // A path protected as it is spelled is the key core knows it to be,
         // before any stream is taken off it. The paths
@@ -322,9 +328,12 @@ impl ShellResolver {
             ('\\', &["", "C:"])
         };
         let path = format!("{separator}{}", parts.join(&separator.to_string()));
+        // The guard spells this path, not the line: it is read with every
+        // name, ones that start with a dot among them.
+        let hidden = true;
         drives.iter().find_map(|drive| {
             let spelled = Arg::Known(format!("{drive}{path}"));
-            self.secret(None, &spelled, shell, true)
+            self.secret(None, &spelled, shell, hidden)
         })
     }
 

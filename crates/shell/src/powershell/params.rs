@@ -104,6 +104,15 @@ pub(crate) struct Params<'a> {
     pub(crate) unbound: bool,
 }
 
+/// What a parameter that takes a value takes as it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Values {
+    /// The next argument, unless that is a parameter, as a cmdlet binds.
+    NotParameters,
+    /// The next argument whatever it is, as `Start-Process` binds.
+    NextArgument,
+}
+
 impl<'a> Params<'a> {
     pub(crate) fn read(args: &'a [Arg]) -> Self {
         Self::read_with(args, &[], &[])
@@ -241,7 +250,7 @@ impl<'a> Params<'a> {
     /// left for a rule to see as something else. A name that fits none
     /// takes no value.
     pub(crate) fn cmdlet(args: &'a [Arg], own: &[Param]) -> Self {
-        Self::bind(args, own, false)
+        Self::bind(args, own, Values::NotParameters)
     }
 
     /// `Start-Process`'s arguments (see [`START_PROCESS`]).
@@ -251,10 +260,11 @@ impl<'a> Params<'a> {
     /// that starts with a dash (`-ArgumentList '-c x'`) is its value. A
     /// parameter there is an error that stops the command.
     pub(crate) fn start_process(args: &'a [Arg]) -> Self {
-        Self::bind(args, &START_PROCESS, true)
+        Self::bind(args, &START_PROCESS, Values::NextArgument)
     }
 
-    fn bind(args: &'a [Arg], own: &[Param], strict: bool) -> Self {
+    fn bind(args: &'a [Arg], own: &[Param], values: Values) -> Self {
+        let strict = values == Values::NextArgument;
         let mut params = Self::default();
         let mut iter = args.iter().peekable();
         while let Some(arg) = iter.next() {
@@ -687,40 +697,52 @@ impl Walker<'_> {
                 }
                 _ => {}
             }
-            let items = if element.kind() == node_kinds::ARRAY_LITERAL_EXPRESSION
-                && element.named_child_count() > 1
-            {
-                let mut items = element.walk();
-                element
-                    .named_children(&mut items)
-                    .map(|item| self.expr(item))
-                    .collect()
-            } else {
-                vec![self.expr(element)]
-            };
+            let items = self.element_items(element);
             let parameter = element.kind() == node_kinds::COMMAND_PARAMETER;
-            let joins = comma && !after_parameter && !parameter;
-            match (joins, bound.args.last_mut(), bound.lists.last_mut()) {
-                (true, Some(last), Some(list)) => {
-                    let mut joined = list.take().unwrap_or_else(|| vec![last.clone()]);
-                    joined.extend(items);
-                    *last = Arg::Unknown(format!("{},{source}", last.text()));
-                    *list = Some(joined);
-                }
-                _ => {
-                    if items.len() > 1 {
-                        bound.args.push(Arg::Unknown(source.to_string()));
-                        bound.lists.push(Some(items));
-                    } else {
-                        bound.args.extend(items);
-                        bound.lists.push(None);
-                    }
-                }
-            }
+            bound.add(items, source, comma && !after_parameter && !parameter);
             comma = false;
             after_parameter = parameter;
         }
         bound
+    }
+
+    /// The items of `element`: each of a list of two or more, or the
+    /// element alone.
+    fn element_items(&self, element: Node<'_>) -> Vec<Arg> {
+        if element.kind() == node_kinds::ARRAY_LITERAL_EXPRESSION && element.named_child_count() > 1
+        {
+            let mut items = element.walk();
+            element
+                .named_children(&mut items)
+                .map(|item| self.expr(item))
+                .collect()
+        } else {
+            vec![self.expr(element)]
+        }
+    }
+}
+
+impl Bound {
+    /// Add the argument written `source`, of `items`. It `joins` the list
+    /// before it when a `,` came between them.
+    fn add(&mut self, items: Vec<Arg>, source: &str, joins: bool) {
+        match (joins, self.args.last_mut(), self.lists.last_mut()) {
+            (true, Some(last), Some(list)) => {
+                let mut joined = list.take().unwrap_or_else(|| vec![last.clone()]);
+                joined.extend(items);
+                *last = Arg::Unknown(format!("{},{source}", last.text()));
+                *list = Some(joined);
+            }
+            _ => {
+                if items.len() > 1 {
+                    self.args.push(Arg::Unknown(source.to_string()));
+                    self.lists.push(Some(items));
+                } else {
+                    self.args.extend(items);
+                    self.lists.push(None);
+                }
+            }
+        }
     }
 }
 

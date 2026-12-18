@@ -33,7 +33,7 @@ pub(in crate::launch) fn fed(unit: &Unit) -> bool {
 /// do …; done`, also inside a group). The grammar cuts it into pieces, with its
 /// body behind the program `do`.
 pub(crate) fn coproc(words: Operands<'_>) -> Launch {
-    command_after(words, coproc_name(words.args), false)
+    command_after(words, coproc_name(words.args), StartedBy::Other)
 }
 
 /// How many words name a `coproc` (`coproc NAME { … }`): one or none. A
@@ -72,6 +72,15 @@ pub(in crate::launch) fn repeat_opens_only(args: &[Arg]) -> Option<(usize, bool)
     (!rest.is_empty()).then(|| (coproc_groups(rest), opens_do))
 }
 
+/// Which word started a command of its own, for [`command_after`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::launch) enum StartedBy {
+    /// zsh's `repeat`, whose list may open with a `do`.
+    Repeat,
+    /// Any other: `coproc`, `time`, `!`, `{`, `nocorrect`.
+    Other,
+}
+
 /// What runs after a word that starts a command of its own, from the word at `at`.
 ///
 /// Such words are `coproc`, `time`, `!`, `{` and zsh's `repeat`. What runs
@@ -81,7 +90,12 @@ pub(in crate::launch) fn repeat_opens_only(args: &[Arg]) -> Option<(usize, bool)
 /// done`, also inside a group) is not read. The grammar cuts it into pieces,
 /// its body behind the program `do`. Nor is a group whose `{` is stuck to a
 /// word (`{rm`), a group zsh runs that the grammar reads as a program.
-pub(in crate::launch) fn command_after(words: Operands<'_>, mut at: usize, repeat: bool) -> Launch {
+pub(in crate::launch) fn command_after(
+    words: Operands<'_>,
+    mut at: usize,
+    started_by: StartedBy,
+) -> Launch {
+    let repeat = started_by == StartedBy::Repeat;
     let args = words.args;
     let word = |at: usize| args.get(at).and_then(Arg::known);
     // An assignment is stepped over whatever its value. One only known when it
@@ -317,6 +331,15 @@ impl<'a> Operands<'a> {
             args: &unit.args,
             unit: Some(unit),
             fish,
+        }
+    }
+
+    /// The arguments of `unit`, read as fish's.
+    pub(crate) fn of_fish(unit: &'a Unit) -> Self {
+        Self {
+            args: &unit.args,
+            unit: Some(unit),
+            fish: true,
         }
     }
 

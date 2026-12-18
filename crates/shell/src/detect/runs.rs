@@ -18,7 +18,7 @@ use crate::path::{Access, Place};
 use crate::powershell::Params;
 use crate::programs::builtins::STARTS_NOTHING;
 use crate::programs::downloaders::separators;
-use crate::unit::{Arg, Dir, Reads, Scope, Unit};
+use crate::unit::{Arg, Dir, InputReader, Scope, Split, Unit};
 use crate::{path, shell_startup, Rule, Shell};
 
 /// The script a shell or interpreter runs from a file: its first operand
@@ -525,9 +525,9 @@ impl Checker<'_> {
                 .filter(|number| *number != 0)
             {
                 let reads = if is_shell(key) || matches!(key, "source" | ".") {
-                    Reads::Shell
+                    InputReader::Shell
                 } else {
-                    Reads::Interpreter
+                    InputReader::Interpreter
                 };
                 self.runs_descriptor(at, unit, script, number, reads);
                 continue;
@@ -564,23 +564,18 @@ impl Checker<'_> {
     ///
     /// What it holds is also only known when it runs when its file is. It is
     /// a download when the redirect is a process substitution that downloads.
-    fn runs_descriptor(&mut self, at: usize, unit: &Unit, script: &Arg, number: u64, reads: Reads) {
+    fn runs_descriptor(
+        &mut self,
+        at: usize,
+        unit: &Unit,
+        script: &Arg,
+        number: u64,
+        reads: InputReader,
+    ) {
         let split = self.split;
-        let index = self.descriptors.get_or_insert_with(|| {
-            let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
-            for (at, opening) in split.redirections.openings().iter().enumerate() {
-                last.entry(opening.number)
-                    .or_default()
-                    .insert((opening.units.start, opening.units.end, opening.width), at);
-            }
-            last.into_iter()
-                .map(|(number, ranges)| {
-                    let mut all: Vec<usize> = ranges.into_values().collect();
-                    all.sort_unstable();
-                    (number, all)
-                })
-                .collect()
-        });
+        let index = self
+            .descriptors
+            .get_or_insert_with(|| descriptor_index(split));
         // The redirect the shell uses. Of those that cover the unit, it is the
         // one on the narrowest command or group. The shell opens a group's
         // redirect first, then the command's own over it. Of those on the same
@@ -627,24 +622,30 @@ impl Checker<'_> {
                 }
                 _ => vec![unit.dir.as_deref()],
             };
-            let before = self.found.len();
-            for dir in from {
-                self.runs_written(unit, file, dir);
-                if self.found.len() == before {
-                    let scope = Scope {
-                        dir,
-                        hidden: unit.standing.hidden,
-                    };
-                    let outside = Outside {
-                        temp: TempFolders::Allowed,
-                        why: SCRIPT_OUTSIDE,
-                        kind: PathKind::File,
-                    };
-                    self.runs_outside_from(unit, scope, file, outside);
-                }
-                if self.found.len() != before {
-                    break;
-                }
+            self.runs_redirected_file(unit, file, from);
+        }
+    }
+
+    /// Judges `unit` running the script `file` a redirect opens, from each
+    /// folder in `from` until one of them gives a finding.
+    fn runs_redirected_file(&mut self, unit: &Unit, file: &Arg, from: Vec<Option<&Arg>>) {
+        let before = self.found.len();
+        for dir in from {
+            self.runs_written(unit, file, dir);
+            if self.found.len() == before {
+                let scope = Scope {
+                    dir,
+                    hidden: unit.standing.hidden,
+                };
+                let outside = Outside {
+                    temp: TempFolders::Allowed,
+                    why: SCRIPT_OUTSIDE,
+                    kind: PathKind::File,
+                };
+                self.runs_outside_from(unit, scope, file, outside);
+            }
+            if self.found.len() != before {
+                break;
             }
         }
     }
@@ -837,15 +838,7 @@ impl Checker<'_> {
         {
             return;
         }
-        let own = match unit.shell {
-            Shell::Posix => false,
-            Shell::PowerShell => key
-                .is_some_and(|key| crate::powershell::is_cmdlet(crate::powershell::canonical(key))),
-            Shell::Cmd => key.is_some_and(|key| {
-                !matches!(key, "start" | "call") && crate::cmd::is_built_in(key)
-            }),
-        };
-        if own {
+        if shell_own(unit.shell, key) {
             return;
         }
         // The files the line sets for every shell it starts count wherever the
@@ -869,7 +862,7 @@ impl Checker<'_> {
             // `BASH_ENV=/dev/stdin` is the shell's input run as a script, as
             // `bash /dev/stdin` is.
             if entry.file.known().is_some_and(is_stdin) {
-                self.runs_its_input(unit, Reads::Shell);
+                self.runs_its_input(unit, InputReader::Shell);
                 continue;
             }
             // `BASH_ENV=/dev/fd/3 bash -c true 3< x` runs the file the line
@@ -879,7 +872,7 @@ impl Checker<'_> {
                 .known()
                 .and_then(|file| path::descriptor(file, unit.shell))
             {
-                self.runs_descriptor(at, unit, &entry.file, number, Reads::Shell);
+                self.runs_descriptor(at, unit, &entry.file, number, InputReader::Shell);
                 continue;
             }
             if entry
@@ -958,4 +951,36 @@ impl Checker<'_> {
             self.add_run_written(script);
         }
     }
+}
+
+/// Whether `key` is a cmdlet or a built-in command of `shell` itself, which
+/// starts no shell. cmd's `start` and `call` run a program, so they are not.
+fn shell_own(shell: Shell, key: Option<&str>) -> bool {
+    match shell {
+        Shell::Posix => false,
+        Shell::PowerShell => {
+            key.is_some_and(|key| crate::powershell::is_cmdlet(crate::powershell::canonical(key)))
+        }
+        Shell::Cmd => {
+            key.is_some_and(|key| !matches!(key, "start" | "call") && crate::cmd::is_built_in(key))
+        }
+    }
+}
+
+/// The redirects that open each descriptor, by number: for each command or
+/// group and width, the last one, in line order.
+fn descriptor_index(split: &Split) -> HashMap<u64, Vec<usize>> {
+    let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
+    for (at, opening) in split.redirections.openings().iter().enumerate() {
+        last.entry(opening.number)
+            .or_default()
+            .insert((opening.units.start, opening.units.end, opening.width), at);
+    }
+    last.into_iter()
+        .map(|(number, ranges)| {
+            let mut all: Vec<usize> = ranges.into_values().collect();
+            all.sort_unstable();
+            (number, all)
+        })
+        .collect()
 }

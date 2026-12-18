@@ -50,7 +50,7 @@ pub(crate) use aliases::Aliases;
 pub(crate) use defaults::Defaults;
 
 use crate::finding_message::Message;
-use crate::unit::{self, Arg, Split, Stage, Unit};
+use crate::unit::{self, ActionCopied, Arg, Split, Stage, StartRead, Unit, WordSpan};
 use crate::{Rule, Shell};
 
 use self::operators::refused_input;
@@ -104,25 +104,35 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
         (text, first)
     };
     if split.placing.is_some() {
-        // The quotes are put in only when the line is read again with them.
-        let quotes = if std::ptr::eq(text, lowered.as_ref()) {
-            Vec::new()
-        } else {
-            crate::located::verified(&lowered, text, inserted(&quoted))
-        };
-        let spelled = crate::located::diffed(original, &lowered);
-        let steps = [
-            (
-                lowered.as_ref(),
-                crate::located::verified(original, &lowered, spelled),
-            ),
-            (text, quotes),
-        ];
-        split.placing.begin_text(original, &steps);
-        split.placing.text_read(!tree.root_node().has_error());
+        begin_placing(split, [original, lowered.as_ref(), text], &quoted, &tree);
     }
     walk(split, text, &tree, depth);
     split.placing.end_text();
+}
+
+/// Begin placing the findings of a line in the text it was written as.
+///
+/// The `texts` are the line as written, with its numbers lowered, and as
+/// read: with quotes put in at `quoted` when it was read again with them.
+/// The `tree` says whether it was read whole.
+fn begin_placing(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &tree_sitter::Tree) {
+    let [original, lowered, text] = texts;
+    // The quotes are put in only when the line is read again with them.
+    let quotes = if std::ptr::eq(text, lowered) {
+        Vec::new()
+    } else {
+        crate::located::verified(lowered, text, inserted(quoted))
+    };
+    let spelled = crate::located::diffed(original, lowered);
+    let steps = [
+        (
+            lowered,
+            crate::located::verified(original, lowered, spelled),
+        ),
+        (text, quotes),
+    ];
+    split.placing.begin_text(original, &steps);
+    split.placing.text_read(!tree.root_node().has_error());
 }
 
 /// The edits that put a quote at each of `quoted`, the places in the text
@@ -397,7 +407,8 @@ impl Walker<'_> {
 
     /// Keep the word at `range`, read as `arg`, for the ranges of the
     /// line's findings (see [`crate::located`]).
-    fn spot(&mut self, range: Range<usize>, arg: &Arg, whole: bool) -> Option<usize> {
+    fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
+        let whole = span == WordSpan::Whole;
         self.split.placing.spot_in(self.source, range, arg, whole)
     }
 
@@ -562,7 +573,7 @@ impl Walker<'_> {
             self.split.powershell.restore_locations(stacks);
         }
         if let Some(began) = later {
-            self.split.end_later(began, false);
+            self.split.end_later(began, ActionCopied::NotCopied);
         }
         self.item = outer;
         if each {
@@ -590,7 +601,7 @@ impl Walker<'_> {
     fn trap_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let began = self.split.begin_later();
         self.children(node, stage, level);
-        self.split.end_later(began, false);
+        self.split.end_later(began, ActionCopied::NotCopied);
     }
 
     /// A loop, or a function, which runs what it holds again. An arm of
@@ -639,7 +650,7 @@ impl Walker<'_> {
             (blocks::sets_hook(node, self.source) || defaults).then(|| self.split.begin_later());
         self.children(node, stage, level);
         if let Some(began) = later {
-            self.split.end_later(began, false);
+            self.split.end_later(began, ActionCopied::NotCopied);
         }
         // What the call's object and arguments run is handed to the
         // sender it stands for.
@@ -676,7 +687,7 @@ impl Walker<'_> {
         let first = self.split.output.next_unit();
         self.children(node, stage, level);
         if let Some(began) = later {
-            self.split.end_later(began, false);
+            self.split.end_later(began, ActionCopied::NotCopied);
         }
         // `$k = Get-Content .env`: what the variables the left side
         // names hold.
@@ -830,7 +841,8 @@ impl Walker<'_> {
     /// - the command moves the line on from there once all are read.
     fn command_children(&mut self, node: Node<'_>, own: Range<usize>, level: usize, job: bool) {
         let folder = job.then(|| self.job_folder(own.clone()));
-        self.split.enter_start(&own, plain(node));
+        self.split
+            .enter_start(&own, StartRead::plain_if(plain(node)));
         let mut state = Redirects {
             seen: own.end,
             own,

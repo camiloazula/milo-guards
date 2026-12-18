@@ -8,6 +8,15 @@ use crate::unit::{Arg, Scope, Unit};
 use crate::{Rule, Shell};
 use std::collections::HashSet;
 
+/// Whose `rename` a line runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RenameTool {
+    /// `rename`: util-linux's, or perl's when its operands are an expression.
+    UtilLinuxOrPerl,
+    /// Perl's only (`perl-rename`, `prename`, `file-rename`).
+    Perl,
+}
+
 impl Checker<'_> {
     /// A link whose target is `source`: a later write through the link lands
     /// on whatever it points at, so a target beyond the workspace is a
@@ -59,7 +68,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The `rename` of util-linux (`perl` says it is perl's), `rename FROM TO
+    /// The `rename` of util-linux (or perl's, as `tool` says), `rename FROM TO
     /// file...`, whose new names are plain text. The first `FROM` in each name
     /// becomes `TO`, or every one with `-a`.
     ///
@@ -68,39 +77,15 @@ impl Checker<'_> {
     /// expression, which is perl's `rename` and code the guard does not read.
     /// Both leave the new name of each file, in its own folder, unknown. What
     /// is renamed away is judged as `mv` judges it.
-    pub(super) fn rename_files(&mut self, unit: &Unit, perl: bool) {
-        const KNOWN: [&str; 6] = [
-            "--verbose",
-            "--no-act",
-            "--no-overwrite",
-            "--symlink",
-            "--interactive",
-            "--all",
-        ];
-        let mut all = false;
-        let mut unread = false;
-        let mut operands: Vec<&Arg> = Vec::new();
-        let mut options = true;
-        for arg in &unit.args {
-            let Some(text) = arg.known().filter(|_| options) else {
-                operands.push(arg);
-                continue;
-            };
-            if text == "--" {
-                options = false;
-            } else if let Some(long) = text.strip_prefix("--") {
-                unread |= !KNOWN.contains(&text) || long.contains('=');
-                all |= text == "--all";
-            } else if let Some(bundle) = text.strip_prefix('-').filter(|b| !b.is_empty()) {
-                unread |= !bundle.chars().all(|c| "vnosia".contains(c));
-                all |= bundle.contains('a');
-            } else {
-                operands.push(arg);
-            }
-        }
+    pub(super) fn rename_files(&mut self, unit: &Unit, tool: RenameTool) {
+        let RenameArgs {
+            all,
+            unread,
+            operands,
+        } = RenameArgs::read(&unit.args);
         // An expression is perl's: it takes the place of `FROM TO`, so there
         // are fewer than three operands, or the first is not plain text.
-        let code = perl
+        let code = tool == RenameTool::Perl
             || operands.len() < 3
             || operands[0].known().is_none_or(|first| {
                 first.contains(|c: char| "$@;(){}=|\\[]*+?^'\"`".contains(c) || c.is_whitespace())
@@ -167,4 +152,53 @@ fn renamed(from: &Arg, name: &Arg) -> Arg {
     };
     let folder = from.rfind(['/', '\\']).map_or("", |at| &from[..=at]);
     Arg::Known(format!("{folder}{name}"))
+}
+
+/// What the arguments of util-linux's `rename` say.
+struct RenameArgs<'a> {
+    /// `-a` (`--all`): every `FROM` in a name becomes `TO`.
+    all: bool,
+    /// An option the guard does not read.
+    unread: bool,
+    /// The words that are no option: `FROM`, `TO` and the files.
+    operands: Vec<&'a Arg>,
+}
+
+impl<'a> RenameArgs<'a> {
+    fn read(args: &'a [Arg]) -> Self {
+        const KNOWN: [&str; 6] = [
+            "--verbose",
+            "--no-act",
+            "--no-overwrite",
+            "--symlink",
+            "--interactive",
+            "--all",
+        ];
+        let mut all = false;
+        let mut unread = false;
+        let mut operands: Vec<&Arg> = Vec::new();
+        let mut options = true;
+        for arg in args {
+            let Some(text) = arg.known().filter(|_| options) else {
+                operands.push(arg);
+                continue;
+            };
+            if text == "--" {
+                options = false;
+            } else if let Some(long) = text.strip_prefix("--") {
+                unread |= !KNOWN.contains(&text) || long.contains('=');
+                all |= text == "--all";
+            } else if let Some(bundle) = text.strip_prefix('-').filter(|b| !b.is_empty()) {
+                unread |= !bundle.chars().all(|c| "vnosia".contains(c));
+                all |= bundle.contains('a');
+            } else {
+                operands.push(arg);
+            }
+        }
+        Self {
+            all,
+            unread,
+            operands,
+        }
+    }
 }

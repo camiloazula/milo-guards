@@ -437,30 +437,7 @@ impl Inner {
                 inner.varies = reads(&value);
                 inner.condition = value.iter().map(Node::id).collect();
             }
-            // `for x in a b` runs once for each word. So it runs more than
-            // once for two or more words, or a brace list, which may stand
-            // for many. A `select` runs until the user stops it. A word known
-            // only when it runs gives as many names as it holds. So do the
-            // arguments (`for x; do`, `for x in "$@"`).
-            node_kinds::FOR_STATEMENT => {
-                let values: Vec<Node<'_>> =
-                    node.children_by_field_name("value", &mut cursor).collect();
-                inner.many = values.len() >= 2
-                    || values.iter().any(|value| brace_list(*value, source))
-                    || children
-                        .first()
-                        .is_some_and(|word| word.kind() == node_kinds::SELECT);
-                if !inner.many && (values.is_empty() || reads(&values)) {
-                    let variable = node
-                        .child_by_field_name("variable")
-                        .map(|name| unit::text(&name, source).to_string())
-                        .unwrap_or_default();
-                    let over_arguments =
-                        values.is_empty() || values.iter().any(|value| arguments(*value, source));
-                    inner.over = Some((variable, over_arguments));
-                }
-                inner.condition = values.iter().map(Node::id).collect();
-            }
+            node_kinds::FOR_STATEMENT => inner = Self::of_for(node, children, varies, source),
             // The right side of `&&` and `||` runs on what the left gave.
             node_kinds::LIST => {
                 let named: Vec<Node<'_>> =
@@ -473,6 +450,46 @@ impl Inner {
             }
             _ => {}
         }
+        inner
+    }
+
+    /// [`Self::of`] for a `for` or `select` loop.
+    ///
+    /// `for x in a b` runs once for each word. So it runs more than
+    /// once for two or more words, or a brace list, which may stand
+    /// for many. A `select` runs until the user stops it. A word known
+    /// only when it runs gives as many names as it holds. So do the
+    /// arguments (`for x; do`, `for x in "$@"`).
+    fn of_for(
+        node: Node<'_>,
+        children: &[Node<'_>],
+        varies: &HashSet<usize>,
+        source: &str,
+    ) -> Self {
+        let mut cursor = node.walk();
+        let reads = |nodes: &[Node<'_>]| nodes.iter().any(|node| varies.contains(&node.id()));
+        let mut inner = Self {
+            condition: HashSet::new(),
+            varies: false,
+            many: false,
+            over: None,
+        };
+        let values: Vec<Node<'_>> = node.children_by_field_name("value", &mut cursor).collect();
+        inner.many = values.len() >= 2
+            || values.iter().any(|value| brace_list(*value, source))
+            || children
+                .first()
+                .is_some_and(|word| word.kind() == node_kinds::SELECT);
+        if !inner.many && (values.is_empty() || reads(&values)) {
+            let variable = node
+                .child_by_field_name("variable")
+                .map(|name| unit::text(&name, source).to_string())
+                .unwrap_or_default();
+            let over_arguments =
+                values.is_empty() || values.iter().any(|value| arguments(*value, source));
+            inner.over = Some((variable, over_arguments));
+        }
+        inner.condition = values.iter().map(Node::id).collect();
         inner
     }
 

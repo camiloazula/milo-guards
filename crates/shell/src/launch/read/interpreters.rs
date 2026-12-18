@@ -8,7 +8,8 @@ use super::option_readers::{after_options, after_options_by, join, Word};
 use super::wrappers::{runner, runner_in, running, running_package, DELETERS};
 use crate::inline_code;
 use crate::launch::Launch;
-use crate::unit::{Arg, Reads};
+use crate::unit::{Arg, InputReader};
+use crate::Shell;
 
 mod clusters;
 mod fish_code;
@@ -81,14 +82,13 @@ impl Input {
 /// the interpreter's own table of the options that take a value
 /// ([`options`]). `perl -I lib` has no script, so it reads its input.
 ///
-/// `posix` is whether the line is a POSIX shell's. `input` is whether the
-/// interpreter is handed an input: something piped into it, a file
-/// redirected onto it. A line with nothing to run always reads its input
-/// under a POSIX shell. Under cmd and PowerShell it does only when it is
-/// handed one.
-pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) -> Launch {
+/// `shell` is the line's. `input` is whether the interpreter is handed an
+/// input: something piped into it, a file redirected onto it. A line with
+/// nothing to run always reads its input under a shell that is not cmd.
+/// Under cmd it does only when it is handed one.
+pub(super) fn interpreter(key: &str, args: &[Arg], shell: Shell, input: Input) -> Launch {
     let input = input == Input::Handed;
-    let console = posix || input;
+    let console = shell != Shell::Cmd || input;
     // `py -0` lists the Pythons it knows; `py -3 …` runs Python 3 with the
     // rest.
     if is_py_launcher(key) && py_lists(args) {
@@ -118,7 +118,7 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) ->
         return Launch::Itself;
     }
     if code || stdin {
-        return Launch::Reads(Reads::Interpreter);
+        return Launch::Reads(InputReader::Interpreter);
     }
     if let Some(launch) = module_or_script_unread(args, &read, input) {
         return launch;
@@ -126,7 +126,7 @@ pub(super) fn interpreter(key: &str, args: &[Arg], posix: bool, input: Input) ->
     // Nothing to run reads the input (the REPL) where there is one to read,
     // and so does `-i` once the script has run.
     if (!file || read.interactive) && console {
-        Launch::Reads(Reads::Interpreter)
+        Launch::Reads(InputReader::Interpreter)
     } else {
         Launch::Itself
     }
@@ -144,7 +144,7 @@ fn ruby_searched(key: &str, args: &[Arg], read: &Options) -> Option<Launch> {
     let at = read.script.filter(|_| is_ruby(key))?;
     // A name that starts with a dash is no program of `PATH`.
     if args[at].known().is_some_and(|name| name.starts_with('-')) {
-        return Some(Launch::Reads(Reads::Interpreter));
+        return Some(Launch::Reads(InputReader::Interpreter));
     }
     let plain = args[at].known().is_some_and(|name| {
         name != "-" && !name.contains(['/', '\\']) && crate::path::drive_of(name).is_none()
@@ -154,7 +154,7 @@ fn ruby_searched(key: &str, args: &[Arg], read: &Options) -> Option<Launch> {
     }
     // Options that load code or move it are not read.
     if read.loads {
-        Some(Launch::Reads(Reads::Interpreter))
+        Some(Launch::Reads(InputReader::Interpreter))
     } else {
         Some(Launch::Runs(at))
     }
@@ -202,7 +202,7 @@ fn module_or_script_unread(args: &[Arg], read: &Options, input: bool) -> Option<
     if let Some((module, _)) = &read.module {
         match module.known() {
             Some(name) if RUNS_GIVEN.contains(&name) => {
-                return Some(Launch::Reads(Reads::Interpreter))
+                return Some(Launch::Reads(InputReader::Interpreter))
             }
             Some(_) => {}
             None => return Some(Launch::Unread(module.clone())),
@@ -217,5 +217,5 @@ fn module_or_script_unread(args: &[Arg], read: &Options, input: bool) -> Option<
     }
     // `node --stack-size 100 <<'JS'`: an option node passes to V8 may take
     // the word, and node its code from the input.
-    (read.unsure && input).then_some(Launch::Reads(Reads::Interpreter))
+    (read.unsure && input).then_some(Launch::Reads(InputReader::Interpreter))
 }

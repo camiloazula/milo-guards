@@ -367,19 +367,7 @@ fn posix_start(text: &str) -> Option<String> {
                 }
                 Some('{') if start.is_empty() => {
                     chars.next();
-                    let mut depth = 1;
-                    let inner: String = chars
-                        .by_ref()
-                        .take_while(|&c| {
-                            match c {
-                                '{' => depth += 1,
-                                '}' => depth -= 1,
-                                _ => {}
-                            }
-                            depth > 0
-                        })
-                        .collect();
-                    return default_start(&inner);
+                    return default_start(&braced(&mut chars));
                 }
                 _ => break,
             },
@@ -388,6 +376,23 @@ fn posix_start(text: &str) -> Option<String> {
         }
     }
     (!start.is_empty()).then_some(start)
+}
+
+/// What a `${…}` holds, read from `chars` after its `{` up to the `}` that
+/// closes it.
+fn braced(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+    let mut depth = 1;
+    chars
+        .by_ref()
+        .take_while(|&c| {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            depth > 0
+        })
+        .collect()
 }
 
 /// The start of the value a `${NAME:-word}`, `${NAME-word}`, `${NAME:=word}`

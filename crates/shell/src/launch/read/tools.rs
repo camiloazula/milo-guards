@@ -11,7 +11,9 @@ use super::option_readers::{
     after_assignments, after_getopt, after_options, after_options_by, getopt_script,
     getopt_subcommand, getopt_word, join, runs, shell_word, shell_words, Word,
 };
-use super::wrappers::{folder_option, getopt, running, Getopt, GetoptWord, ValuedOption};
+use super::wrappers::{
+    folder_option, getopt, running, Getopt, GetoptWord, ShortValue, ValuedOption,
+};
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{Arg, Unit};
@@ -23,7 +25,7 @@ mod secrets;
 mod trace;
 
 pub(super) use guests::{lima, limactl, wsl};
-pub(in crate::launch) use script::{outputs, script, Output};
+pub(in crate::launch) use script::{outputs, script, ScriptOutput};
 pub(super) use secrets::{aws_vault, direnv, dotenv, secrets_run};
 pub(super) use trace::{ltrace, nsenter, strace};
 use trace::{LTRACE_OPTIONS, STRACE_LONG, STRACE_SHORT};

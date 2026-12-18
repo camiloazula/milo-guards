@@ -47,59 +47,10 @@ pub(super) fn ansi_c(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Opt
             continue;
         }
         let e = iter.next()?;
-        let number = |iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
-                      radix: u32,
-                      most: usize,
-                      first: Option<char>| {
-            let mut value = first.and_then(|d| d.to_digit(radix)).unwrap_or(0);
-            let mut count = usize::from(first.is_some());
-            while count < most {
-                match iter.peek().and_then(|d| d.to_digit(radix)) {
-                    Some(digit) => {
-                        value = value.saturating_mul(radix).saturating_add(digit);
-                        iter.next();
-                        count += 1;
-                    }
-                    None => break,
-                }
-            }
-            (value, count)
-        };
-        let decoded = match e {
-            'a' => Some('\x07'),
-            'b' => Some('\x08'),
-            'e' | 'E' => Some('\x1b'),
-            'f' => Some('\x0c'),
-            'n' => Some('\n'),
-            'r' => Some('\r'),
-            't' => Some('\t'),
-            'v' => Some('\x0b'),
-            '\\' | '\'' | '"' | '?' => Some(e),
-            '0'..='7' => {
-                let (value, _) = number(iter, 8, 3, Some(e));
-                char::from_u32(value & 0xff)
-            }
-            'x' => {
-                let (value, count) = number(iter, 16, 2, None);
-                if count == 0 {
-                    out.extend(['\\', 'x']);
-                    continue;
-                }
-                char::from_u32(value)
-            }
-            'u' | 'U' => {
-                let (value, count) = number(iter, 16, if e == 'u' { 4 } else { 8 }, None);
-                if count == 0 {
-                    out.extend(['\\', e]);
-                    continue;
-                }
-                char::from_u32(value)
-            }
-            'c' => iter
-                .next()
-                .and_then(|x| char::from_u32(u32::from(x) & 0x1f)),
-            other => {
-                out.extend(['\\', other]);
+        let decoded = match escape(iter, e) {
+            Escape::Decoded(decoded) => decoded,
+            Escape::AsWritten(after) => {
+                out.extend(['\\', after]);
                 continue;
             }
         };
@@ -110,4 +61,72 @@ pub(super) fn ansi_c(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Opt
             None => return None,
         }
     }
+}
+
+/// What a backslash and the character after it stand for in an ANSI-C string.
+enum Escape {
+    /// The character it decodes to, `None` when it decodes to none.
+    Decoded(Option<char>),
+    /// The backslash and this character, as written.
+    AsWritten(char),
+}
+
+/// Read the escape whose backslash and `e` have been read, taking its digits
+/// from `iter`.
+fn escape(iter: &mut std::iter::Peekable<std::str::Chars<'_>>, e: char) -> Escape {
+    let decoded = match e {
+        'a' => Some('\x07'),
+        'b' => Some('\x08'),
+        'e' | 'E' => Some('\x1b'),
+        'f' => Some('\x0c'),
+        'n' => Some('\n'),
+        'r' => Some('\r'),
+        't' => Some('\t'),
+        'v' => Some('\x0b'),
+        '\\' | '\'' | '"' | '?' => Some(e),
+        '0'..='7' => {
+            let (value, _) = number(iter, 8, 3, Some(e));
+            char::from_u32(value & 0xff)
+        }
+        'x' | 'u' | 'U' => {
+            let most = match e {
+                'x' => 2,
+                'u' => 4,
+                _ => 8,
+            };
+            let (value, count) = number(iter, 16, most, None);
+            if count == 0 {
+                return Escape::AsWritten(e);
+            }
+            char::from_u32(value)
+        }
+        'c' => iter
+            .next()
+            .and_then(|x| char::from_u32(u32::from(x) & 0x1f)),
+        other => return Escape::AsWritten(other),
+    };
+    Escape::Decoded(decoded)
+}
+
+/// The number in `radix` that the digits next in `iter` write, at most `most`
+/// of them counting a `first` already read, with how many there were.
+fn number(
+    iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
+    radix: u32,
+    most: usize,
+    first: Option<char>,
+) -> (u32, usize) {
+    let mut value = first.and_then(|d| d.to_digit(radix)).unwrap_or(0);
+    let mut count = usize::from(first.is_some());
+    while count < most {
+        match iter.peek().and_then(|d| d.to_digit(radix)) {
+            Some(digit) => {
+                value = value.saturating_mul(radix).saturating_add(digit);
+                iter.next();
+                count += 1;
+            }
+            None => break,
+        }
+    }
+    (value, count)
 }

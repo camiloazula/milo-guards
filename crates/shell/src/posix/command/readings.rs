@@ -10,7 +10,8 @@ use super::msys_words::MsysWords;
 use super::CommandParts;
 use crate::launch;
 use crate::posix::arguments::{Arguments, ZshReading};
-use crate::posix::words::spelled_arguments;
+use crate::posix::command_scope::UnitReading;
+use crate::posix::words::{spelled_arguments, SpelledArguments};
 use crate::posix::Walker;
 use crate::unit::{self, Arg, Unit};
 use crate::words::extended_glob::{self, ExtglobMeaning};
@@ -38,19 +39,11 @@ impl Walker<'_> {
             lookalikes,
             ..
         } = arguments;
-        let mut msys = MsysWords {
-            on_windows: self.split.platform.on_windows(),
-            slashed: Vec::new(),
-        };
+        let mut msys = MsysWords::new(self.split.platform.on_windows());
         msys.fix(&mut args);
         // The command read with the words the shell makes of its brace lists
         // in place of them, kept apart from the command as written.
-        let mut looks = vec![false; args.len()];
-        for at in &lookalikes {
-            if let Some(look) = looks.get_mut(*at) {
-                *look = true;
-            }
-        }
+        let looks = lookalike_marks(args.len(), &lookalikes);
         let spelled_args = (!alts.is_empty() || lost.alts.iter().any(Option::is_some))
             .then(|| spelled_arguments(&args, &words, &looks, lost.before, &alts, &lost.alts))
             .map(|mut spelled| {
@@ -71,16 +64,7 @@ impl Walker<'_> {
         unit.startup = startup;
         let spelled = spelled_args
             .filter(|spelled| spelled.args != unit.args)
-            .map(|mut spelled| {
-                let mut other = unit.clone();
-                other.args = spelled.args;
-                other.arg_marks.set_lookalikes(spelled.looks);
-                if self.split.placing.is_some() {
-                    spelled.spots.resize(other.args.len(), None);
-                    other.words = crate::located::Worded::new(program_word, spelled.spots);
-                }
-                other
-            });
+            .map(|spelled| self.spelled_unit(&unit, spelled, program_word));
         let valued = self.split.valued_units(&unit);
         // Kept out of `add_readings` when there are none: its frame is not
         // added to the deepest walk of a nested line.
@@ -93,6 +77,25 @@ impl Walker<'_> {
         for copy in valued {
             self.add_valued(copy);
         }
+    }
+
+    /// `unit` read with the words the shell makes of its brace lists,
+    /// `spelled`, in place of its own. `program_word` is the word of its
+    /// program.
+    fn spelled_unit(
+        &self,
+        unit: &Unit,
+        mut spelled: SpelledArguments,
+        program_word: Option<usize>,
+    ) -> Unit {
+        let mut other = unit.clone();
+        other.args = spelled.args;
+        other.arg_marks.set_lookalikes(spelled.looks);
+        if self.split.placing.is_some() {
+            spelled.spots.resize(other.args.len(), None);
+            other.words = crate::located::Worded::new(program_word, spelled.spots);
+        }
+        other
     }
 
     /// Add `unit`, and the readings of it that zsh's `extendedglob` makes.
@@ -139,7 +142,7 @@ impl Walker<'_> {
                 }
             }
         }
-        self.with_spelled(false, |walker| {
+        self.with_reading(UnitReading::AsWritten, |walker| {
             launch::add_either(walker.split, unit, others, walker.depth);
         });
         self.add_spelled(spelled);
@@ -150,7 +153,7 @@ impl Walker<'_> {
     /// It is not a reading of the words a brace list makes, whatever it is
     /// added inside.
     fn add_written(&mut self, unit: Unit) {
-        self.with_spelled(false, |walker| {
+        self.with_reading(UnitReading::AsWritten, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
     }
@@ -162,7 +165,7 @@ impl Walker<'_> {
     /// left out.
     fn add_valued(&mut self, unit: Unit) {
         let valued = self.split.readings.enter_valued();
-        self.with_spelled(true, |walker| {
+        self.with_reading(UnitReading::Spelled, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
         self.split.readings.back_to_valued(valued);
@@ -177,7 +180,7 @@ impl Walker<'_> {
         let Some(unit) = unit else {
             return;
         };
-        self.with_spelled(true, |walker| {
+        self.with_reading(UnitReading::Spelled, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
     }
@@ -211,4 +214,16 @@ impl Walker<'_> {
             _ => unknown(),
         })
     }
+}
+
+/// Which of `len` arguments are marked as holding a lookalike character:
+/// those at `lookalikes`.
+fn lookalike_marks(len: usize, lookalikes: &[usize]) -> Vec<bool> {
+    let mut looks = vec![false; len];
+    for at in lookalikes {
+        if let Some(look) = looks.get_mut(*at) {
+            *look = true;
+        }
+    }
+    looks
 }

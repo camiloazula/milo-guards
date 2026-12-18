@@ -3,7 +3,8 @@
 
 use std::ops::Range;
 
-use super::{percent_expansion, place};
+use super::percent_expansion::{self, CmdVariables};
+use super::place;
 use crate::unit::{Arg, Split};
 
 /// How many bytes of `rest`, the text after a `^`, the caret escapes.
@@ -145,7 +146,7 @@ pub(super) enum Scan {
 /// is read as cmd reads it, which puts in the value of each `%…%` first (see
 /// [`percent_expansion::read`]).
 pub(super) fn unquoted_any(text: &str, found: &[char]) -> Scan {
-    let phase = percent_expansion::read(text, found, true);
+    let phase = percent_expansion::read(text, found, CmdVariables::Defined);
     if phase.uncertain {
         Scan::Opaque(phase.first)
     } else {

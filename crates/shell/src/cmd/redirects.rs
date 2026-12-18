@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use super::{unquoted, unquoted_any, Scan, Walker};
 use crate::cmd::node_kinds;
-use crate::unit::Arg;
+use crate::unit::{Arg, RunsIn, WordSpan};
 use crate::{path, unit, Rule, Shell};
 
 impl Walker<'_> {
@@ -87,7 +87,7 @@ impl Walker<'_> {
                         let file = self.value(&[child]);
                         let written = unit::text(&child, self.source);
                         let whole = unquoted(written) == Some(file.text());
-                        let word = self.spot(child.byte_range(), &file, whole);
+                        let word = self.spot(child.byte_range(), &file, WordSpan::whole_if(whole));
                         self.split.write_at(Shell::Cmd, file, word);
                     }
                     // `<` and `0<`.
@@ -99,13 +99,17 @@ impl Walker<'_> {
                         // space in its quotes).
                         let written = unit::text(&child, self.source);
                         let whole = unquoted(written) == Some(file.text());
-                        let word = self.spot(child.byte_range(), &file, whole);
+                        let word = self.spot(child.byte_range(), &file, WordSpan::whole_if(whole));
                         self.split.read_at(Shell::Cmd, file, word);
                     }
                     if !duplicates && operator.is_some_and(|op| op.contains('<')) {
                         let file = self.value(&[child]);
                         let written = unit::text(&child, self.source);
-                        let word = self.spot(child.byte_range(), &file, written == file.text());
+                        let word = self.spot(
+                            child.byte_range(),
+                            &file,
+                            WordSpan::whole_if(written == file.text()),
+                        );
                         inputs.push((file, word));
                     }
                 }
@@ -171,7 +175,12 @@ impl Walker<'_> {
                 let or = text[at..].starts_with("||");
                 let piped = !or && text[at..].starts_with('|');
                 self.split.depth.enter_branches(usize::from(or));
-                unit::script_in(self.split, rest, Shell::Cmd, self.depth + 1, !piped);
+                let runs = if piped {
+                    RunsIn::OwnProcess
+                } else {
+                    RunsIn::ThisShell
+                };
+                unit::script_in(self.split, rest, Shell::Cmd, self.depth + 1, runs);
                 self.split.depth.leave_branches(usize::from(or));
             }
         }

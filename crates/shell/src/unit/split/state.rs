@@ -25,7 +25,7 @@ mod work_counts;
 mod zsh_repeat;
 
 pub(crate) use and_or_lists::{Link, List, Lists};
-pub(crate) use body_records::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
+pub(crate) use body_records::{ActionCopied, Began, Bodies, Body, BodyStart, FunctionRun, Later};
 pub(crate) use cds::Cds;
 pub(crate) use cmd_state::CmdState;
 pub(crate) use definitions::Definitions;
@@ -34,7 +34,7 @@ pub(crate) use effect_only::EffectOnly;
 pub(crate) use limit_notices::{Notice, Notices};
 pub(crate) use location_stacks::{LocationStacks, Saved, Stack};
 pub(crate) use locations::Locations;
-pub(crate) use output::{Binding, Importing, Output, Read, Runs};
+pub(crate) use output::{Binding, Importing, Output, RedirectRead, Runs};
 pub(crate) use platform::Platform;
 pub(crate) use powershell_state::PowerShellState;
 pub(crate) use program_env::ProgramEnv;

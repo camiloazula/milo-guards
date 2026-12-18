@@ -28,6 +28,7 @@
 //! operand is `NAME=BODY` is zsh's. Inside `fish -c`, either form is a save.
 
 use super::interpreters::{fish_codes, ShellFamily};
+use super::wrappers::OptionPlaces;
 use crate::unit::Arg;
 
 /// What is known of the shell that reads the line.
@@ -95,11 +96,10 @@ fn long_of(spec: &[Opt], name: &str) -> Option<Opt> {
     starts.next().is_none().then_some(*first)
 }
 
-/// `args` read by `spec`. A fish function reads its options with `argparse`,
-/// which takes them among its operands (`permutes`), the builtin `set` stops
-/// at the first operand. An option `spec` does not hold is skipped, and a
-/// word only known when it runs is an operand.
-fn read<'a>(args: &'a [Arg], spec: &[Opt], permutes: bool) -> Read<'a> {
+/// `args` read by `spec`, with options where `places` says. An option `spec`
+/// does not hold is skipped, and a word only known when it runs is an
+/// operand.
+fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
     let mut found = Read::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -150,7 +150,7 @@ fn read<'a>(args: &'a [Arg], spec: &[Opt], permutes: bool) -> Read<'a> {
             }
         } else {
             found.operands.push(arg);
-            if !permutes {
+            if places == OptionPlaces::BeforeOperands {
                 found.operands.extend(iter);
                 break;
             }
@@ -254,7 +254,7 @@ pub(in crate::launch) fn written(key: &str, args: &[Arg], posix: bool, code: Cod
 /// A universal variable is set or erased: `set -U NAME …`, `set -Ue NAME`.
 /// With no name `set -U` lists them, and `-q`, `-S`, `-n` and `-h` read.
 fn set(args: &[Arg]) -> Vec<Arg> {
-    let read = read(args, &SET, false);
+    let read = read(args, &SET, OptionPlaces::BeforeOperands);
     let writes = read.has("universal")
         && !["query", "show", "names", "help"]
             .iter()
@@ -272,7 +272,7 @@ fn set(args: &[Arg]) -> Vec<Arg> {
 /// keeps it to the session in every version. A name alone (`abbr foo`) adds
 /// nothing.
 fn abbr(args: &[Arg]) -> Vec<Arg> {
-    let read = read(args, &ABBR, true);
+    let read = read(args, &ABBR, OptionPlaces::Anywhere);
     let alone = read.flags.is_empty()
         && matches!(read.operands.as_slice(), [name] if name.known().is_some());
     let writes = !["show", "list", "query", "help", "global"]
@@ -293,7 +293,7 @@ fn abbr(args: &[Arg]) -> Vec<Arg> {
 /// wins, and one only known when it runs is a write. The options `-n` and
 /// `-h` change nothing, and no path is nothing to add.
 fn add_path(args: &[Arg]) -> Vec<Arg> {
-    let read = read(args, &ADD_PATH, true);
+    let read = read(args, &ADD_PATH, OptionPlaces::Anywhere);
     let scope = read
         .flags
         .iter()
@@ -339,7 +339,7 @@ fn config(args: &[Arg]) -> Vec<Arg> {
 /// every operand a `NAME=BODY`) saves nothing. Where the shell is not known,
 /// it is read as zsh's.
 fn alias(args: &[Arg], code: Code) -> Vec<Arg> {
-    let read = read(args, &ALIAS, true);
+    let read = read(args, &ALIAS, OptionPlaces::Anywhere);
     let suffix = !read.operands.is_empty()
         && read
             .operands
@@ -354,7 +354,9 @@ fn alias(args: &[Arg], code: Code) -> Vec<Arg> {
 /// `funced --save` writes a function for each name `names` reads from what is
 /// left.
 fn funced(args: &[Arg]) -> Vec<Arg> {
-    saved(&read(args, &FUNCED, true), |read| names(&read.operands))
+    saved(&read(args, &FUNCED, OptionPlaces::Anywhere), |read| {
+        names(&read.operands)
+    })
 }
 
 /// The functions `names` finds in `read`, when it saves.
@@ -370,7 +372,7 @@ fn saved(read: &Read<'_>, names: impl Fn(&Read<'_>) -> Vec<Option<String>>) -> V
 
 /// `funcsave NAME…`, to `functions` or to the folder of `-d`.
 fn funcsave(args: &[Arg]) -> Vec<Arg> {
-    let read = read(args, &FUNCSAVE, true);
+    let read = read(args, &FUNCSAVE, OptionPlaces::Anywhere);
     if read.has("help") {
         return Vec::new();
     }

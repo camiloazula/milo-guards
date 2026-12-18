@@ -48,6 +48,10 @@
 use std::iter::Peekable;
 use std::str::Chars;
 
+mod blocks;
+
+use blocks::end_word;
+
 /// The deepest nesting of quotes and substitutions that is read.
 const MAX_NESTING: usize = 32;
 
@@ -131,8 +135,9 @@ impl Words {
     }
 
     /// A character that is part of a word is about to be spelled at `at`,
-    /// `plain` when it is a plain one.
-    fn touch(&mut self, at: usize, plain: bool) {
+    /// as `char` says.
+    fn touch(&mut self, at: usize, char: WordChar) {
+        let plain = char == WordChar::Plain;
         match &mut self.word {
             Some(word) => word.plain &= plain,
             None => {
@@ -168,12 +173,51 @@ type Scan<'a> = Peekable<Chars<'a>>;
 /// The POSIX spelling of `code`, with its blocks of `begin;` spelled as
 /// groups, or, when they cannot be, without.
 fn spell(code: &str) -> Option<String> {
-    scan(code, true).or_else(|_| scan(code, false)).ok()
+    scan(code, BlockSpelling::AsGroups)
+        .or_else(|_| scan(code, BlockSpelling::AsWritten))
+        .ok()
 }
 
-/// Spell `code` the POSIX way, with its blocks of `begin;` as groups when
-/// `blocks` says so.
-fn scan(code: &str, blocks: bool) -> Result<String, Fail> {
+/// How a pass spells fish's blocks of `begin;`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BlockSpelling {
+    /// As POSIX groups.
+    AsGroups,
+    /// As written.
+    AsWritten,
+}
+
+/// Which character of a word is about to be spelled.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WordChar {
+    /// A plain one.
+    Plain,
+    /// A quote, an escape or a substitution.
+    Special,
+}
+
+/// What a separator of commands is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Separator {
+    /// A plain `|`.
+    PlainPipe,
+    /// Anything else: `;`, `&`, a line break, `||` or a comment's end.
+    Other,
+}
+
+impl Separator {
+    /// [`Self::PlainPipe`] when `plain`, otherwise [`Self::Other`].
+    fn plain_pipe_if(plain: bool) -> Self {
+        if plain {
+            Self::PlainPipe
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// Spell `code` the POSIX way, with its blocks of `begin;` as `blocks` says.
+fn scan(code: &str, blocks: BlockSpelling) -> Result<String, Fail> {
     Speller::new(code, blocks).run()
 }
 
@@ -187,11 +231,11 @@ struct Speller<'a> {
     starts: bool,
     /// Whether the character being read started one.
     was: bool,
-    blocks: bool,
+    blocks: BlockSpelling,
 }
 
 impl<'a> Speller<'a> {
-    fn new(code: &'a str, blocks: bool) -> Self {
+    fn new(code: &'a str, blocks: BlockSpelling) -> Self {
         Self {
             out: String::with_capacity(code.len()),
             frames: vec![Frame::Code {
@@ -282,22 +326,22 @@ impl<'a> Speller<'a> {
         match c {
             '\\' => self.escaped()?,
             '\'' => {
-                self.words.touch(self.out.len(), false);
+                self.words.touch(self.out.len(), WordChar::Special);
                 single(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?;
             }
             '"' => {
-                self.words.touch(self.out.len(), false);
+                self.words.touch(self.out.len(), WordChar::Special);
                 nest(&mut self.frames, Frame::Double)?;
                 self.out.push(c);
             }
             '$' if self.chars.peek() == Some(&'(') => {
                 self.chars.next();
-                self.words.touch(self.out.len(), false);
+                self.words.touch(self.out.len(), WordChar::Special);
                 open(&mut self.frames, &mut self.out, &mut self.words)?;
                 self.starts = true;
             }
             '(' => {
-                self.words.touch(self.out.len(), false);
+                self.words.touch(self.out.len(), WordChar::Special);
                 open(&mut self.frames, &mut self.out, &mut self.words)?;
                 self.starts = true;
             }
@@ -324,7 +368,7 @@ impl<'a> Speller<'a> {
             '#' => self.hash(c)?,
             '|' | '&' | ';' | '\n' => {
                 let plain = c == '|' && !self.out.ends_with(['|', '&']);
-                self.set_last(self.out.len(), plain);
+                self.set_last(self.out.len(), Separator::plain_pipe_if(plain));
                 self.out.push(c);
                 self.words.separate();
                 self.starts = true;
@@ -332,7 +376,7 @@ impl<'a> Speller<'a> {
             _ => {
                 self.starts = c == ' ' || c == '\t';
                 if !self.starts {
-                    self.words.touch(self.out.len(), true);
+                    self.words.touch(self.out.len(), WordChar::Plain);
                 }
                 self.out.push(c);
             }
@@ -341,16 +385,16 @@ impl<'a> Speller<'a> {
     }
 
     /// Record where the last stage of the commands in the innermost frame
-    /// ends, and whether it is a plain one.
-    fn set_last(&mut self, at: usize, plain: bool) {
+    /// ends, and what `separator` ends it.
+    fn set_last(&mut self, at: usize, separator: Separator) {
         if let Some(Frame::Code { last, .. }) = self.frames.last_mut() {
-            *last = Some((at, plain));
+            *last = Some((at, separator == Separator::PlainPipe));
         }
     }
 
     /// A backslash and the character after it.
     fn escaped(&mut self) -> Result<(), Fail> {
-        self.words.touch(self.out.len(), false);
+        self.words.touch(self.out.len(), WordChar::Special);
         let next = self.chars.next().ok_or(Fail::Unsure)?;
         if next == '\n' || next.is_ascii_punctuation() || next == ' ' {
             self.out.push('\\');
@@ -408,7 +452,7 @@ impl<'a> Speller<'a> {
         if let Redirect::Pipe(at, plain) =
             redirect_out(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?
         {
-            self.set_last(at, plain);
+            self.set_last(at, Separator::plain_pipe_if(plain));
             self.words.separate();
             self.starts = true;
         }
@@ -424,7 +468,7 @@ impl<'a> Speller<'a> {
             if before == '<' || before == '>' || !before.is_ascii_graphic() {
                 return Err(Fail::Unsure);
             }
-            self.words.touch(self.out.len(), false);
+            self.words.touch(self.out.len(), WordChar::Special);
             self.out.push(c);
             return Ok(());
         }
@@ -437,125 +481,8 @@ impl<'a> Speller<'a> {
                 break;
             }
         }
-        self.set_last(self.out.len(), false);
+        self.set_last(self.out.len(), Separator::Other);
         Ok(())
-    }
-}
-
-/// The word `words` is in ends, at `by` (`None` at the end of the code),
-/// which is not yet spelled. A `begin` that opens a block (see the module's
-/// docs) is spelled `{`, with the `;` that follows it taken off, an `end`
-/// that closes one `}`. A block of `begin` that is not one of these, while
-/// one is open, is [`Fail::Blocks`].
-fn end_word(
-    words: &mut Words,
-    out: &mut String,
-    chars: &mut Scan<'_>,
-    frames: &mut [Frame],
-    by: Option<char>,
-    blocks: bool,
-) -> Result<Ended, Fail> {
-    let Some(word) = words.word.take() else {
-        return Ok(Ended::Nothing);
-    };
-    words.command = false;
-    words.modified = false;
-    if word.command {
-        let text = out.get(word.start..).ok_or(Fail::Unsure)?;
-        // fish reads a quoted or escaped `begin` or `end` as the keyword. The
-        // grammar reads a command of that name. So a block is not told from
-        // what it opens and closes with.
-        if !word.plain && is_keyword(text) {
-            return Err(Fail::Unsure);
-        }
-        // So is a `begin` that a comment, or a line continuation, stands
-        // after: fish opens the block there, and the grammar reads a command.
-        if word.plain && !word.modified && text == "begin" && continues(chars, by) {
-            return Err(Fail::Unsure);
-        }
-    }
-    if !blocks || !word.plain || !word.command {
-        return Ok(Ended::Nothing);
-    }
-    let Some(Frame::Code { groups, .. }) = frames.last_mut() else {
-        return Ok(Ended::Nothing);
-    };
-    let text = out.get(word.start..).ok_or(Fail::Unsure)?;
-    match text {
-        "and" | "or" | "not" | "time" | "!" => {
-            words.command = true;
-            words.modified = true;
-        }
-        "begin" if !word.modified && opens_block(chars, by) => {
-            out.truncate(word.start);
-            out.push_str("{ ");
-            *groups += 1;
-            words.separate();
-            // The `;` after it is part of `{ `; a newline is spelled as it is.
-            if matches!(by, Some(' ' | '\t')) {
-                while chars.next_if(|next| matches!(next, ' ' | '\t')).is_some() {}
-                chars.next_if_eq(&';');
-            }
-            if by != Some('\n') {
-                return Ok(Ended::Block);
-            }
-        }
-        "begin" | "if" | "for" | "while" | "switch" | "function" if *groups > 0 => {
-            return Err(Fail::Blocks);
-        }
-        "end" if *groups > 0 => {
-            // An empty block is no group.
-            if out
-                .get(..word.start)
-                .is_some_and(|before| before.trim_end().ends_with('{'))
-            {
-                return Err(Fail::Blocks);
-            }
-            out.truncate(word.start);
-            out.push('}');
-            *groups -= 1;
-        }
-        _ => {}
-    }
-    Ok(Ended::Nothing)
-}
-
-/// Whether `text`, a word as it is spelled, is `begin` or `end` once its
-/// quotes and escapes are taken away.
-fn is_keyword(text: &str) -> bool {
-    let bare: String = text
-        .chars()
-        .filter(|c| !matches!(c, '\'' | '"' | '\\'))
-        .collect();
-    matches!(bare.as_str(), "begin" | "end")
-}
-
-/// Whether what follows the `begin` that ended at `by`, after its blanks, is
-/// a comment or a backslash and a newline: fish goes on to the block there.
-fn continues(chars: &Scan<'_>, by: Option<char>) -> bool {
-    if !matches!(by, Some(' ' | '\t')) {
-        return false;
-    }
-    let mut ahead = chars.clone();
-    while ahead.next_if(|next| matches!(next, ' ' | '\t')).is_some() {}
-    match ahead.next() {
-        Some('#') => true,
-        Some('\\') => ahead.peek() == Some(&'\n'),
-        _ => false,
-    }
-}
-
-/// Whether the `begin` that ended at `by` is followed by a `;` or a newline,
-/// which makes it the start of a block rather than a command's word.
-fn opens_block(chars: &Scan<'_>, by: Option<char>) -> bool {
-    match by {
-        Some(';' | '\n') => true,
-        Some(' ' | '\t') => {
-            let mut ahead = chars.clone();
-            while ahead.next_if(|next| matches!(next, ' ' | '\t')).is_some() {}
-            matches!(ahead.peek(), Some(';' | '\n'))
-        }
-        _ => false,
     }
 }
 

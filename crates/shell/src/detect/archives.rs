@@ -26,7 +26,7 @@ use super::Checker;
 use crate::programs::archives::tar::tar;
 use crate::programs::archives::zip::{unzip, zip};
 use crate::unit::{Arg, Unit};
-use crate::Rule;
+use crate::{Rule, Shell};
 use std::collections::HashSet;
 
 use packers::{
@@ -46,38 +46,7 @@ impl Checker<'_> {
     pub(super) fn archive(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
-        let archiving = match key {
-            "tar" | "gtar" | "bsdtar" => {
-                let tar = tar(args, shell, key);
-                // `-P` keeps the leading `/` and the `..` of the paths
-                // stored in the archive: they land wherever those say.
-                let absolute = tar.unpacks && tar.absolute;
-                let written = tar.written.clone();
-                let may_write = tar.may_write;
-                Archiving {
-                    unpack: tar
-                        .unpacks_into()
-                        .map(|folders| Unpack::filling(folders).absolute(absolute)),
-                    written,
-                    may_write,
-                    ..Archiving::default()
-                }
-            }
-            "unzip" | "bsdunzip" => Archiving::unpacking(unzip(args).map(Unpack::filling)),
-            "zip" => Archiving::writing(zip(args, shell).written),
-            "7z" | "7za" | "7zr" | "7zz" => {
-                let (written, may_write) = seven_zip_written(args);
-                Archiving {
-                    unpack: seven_zip(args).map(Unpack::filling),
-                    written,
-                    may_write,
-                    ..Archiving::default()
-                }
-            }
-            "expand-archive" => Archiving::unpacking(Some(Unpack::filling(expand_archive(args)))),
-            "compress-archive" => Archiving::writing(compress_archive(args)),
-            _ => unpackers::archiving(key, args, shell),
-        };
+        let archiving = archiving_of(key, args, shell);
         if archiving.unread {
             self.add(
                 Rule::Unknown,
@@ -143,6 +112,42 @@ impl Checker<'_> {
         if unread {
             self.hedge(before);
         }
+    }
+}
+
+/// What the archiver `key` given `args` unpacks and writes.
+fn archiving_of(key: &str, args: &[Arg], shell: Shell) -> Archiving {
+    match key {
+        "tar" | "gtar" | "bsdtar" => {
+            let tar = tar(args, shell, key);
+            // `-P` keeps the leading `/` and the `..` of the paths
+            // stored in the archive: they land wherever those say.
+            let absolute = tar.unpacks && tar.absolute;
+            let written = tar.written.clone();
+            let may_write = tar.may_write;
+            Archiving {
+                unpack: tar
+                    .unpacks_into()
+                    .map(|folders| Unpack::filling(folders).absolute(absolute)),
+                written,
+                may_write,
+                ..Archiving::default()
+            }
+        }
+        "unzip" | "bsdunzip" => Archiving::unpacking(unzip(args).map(Unpack::filling)),
+        "zip" => Archiving::writing(zip(args, shell).written),
+        "7z" | "7za" | "7zr" | "7zz" => {
+            let (written, may_write) = seven_zip_written(args);
+            Archiving {
+                unpack: seven_zip(args).map(Unpack::filling),
+                written,
+                may_write,
+                ..Archiving::default()
+            }
+        }
+        "expand-archive" => Archiving::unpacking(Some(Unpack::filling(expand_archive(args)))),
+        "compress-archive" => Archiving::writing(compress_archive(args)),
+        _ => unpackers::archiving(key, args, shell),
     }
 }
 

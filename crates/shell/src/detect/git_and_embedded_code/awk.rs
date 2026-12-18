@@ -17,32 +17,12 @@ impl Checker<'_> {
     pub(super) fn awk(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let read = awk_options(args);
-        let mut programs: Vec<AwkValue<'_>> = Vec::new();
-        let mut file = false;
-        let mut libraries: Vec<Library<'_>> = Vec::new();
-        // A shared library `-l` or `@load` loads, with the word that names
-        // it when that is only known when it runs.
-        let mut extension = Extension::default();
-        for &(name, value) in &read.options {
-            match name {
-                "file" | "exec" => file = true,
-                "load" => {
-                    let unread = match value {
-                        Some(AwkValue::Word(arg)) if arg.known().is_none() => Some(arg),
-                        _ => None,
-                    };
-                    extension.load(unread);
-                }
-                "source" => programs.extend(value),
-                "include" => libraries.push(value.map_or(Library::Other, library)),
-                "dump-variables" | "pretty-print" | "profile" => {
-                    if let Some(value) = value {
-                        self.write(unit.shell, unit.scope(), &value.arg(), "writes to");
-                    }
-                }
-                _ => {}
-            }
-        }
+        let AwkGiven {
+            mut programs,
+            file,
+            mut libraries,
+            mut extension,
+        } = self.awk_given(unit, &read);
         if let Some(arg) = read.unread {
             self.add(
                 Rule::Unknown,
@@ -85,6 +65,38 @@ impl Checker<'_> {
                 checker.write(unit.shell, unit.scope(), operand, "edits");
             }
         });
+    }
+
+    /// What the options of awk give it, read as `read` holds them. The files
+    /// its `-o`, `-p` and `-d` name are written.
+    fn awk_given<'a>(&mut self, unit: &Unit, read: &AwkOptions<'a>) -> AwkGiven<'a> {
+        let mut given = AwkGiven {
+            programs: Vec::new(),
+            file: false,
+            libraries: Vec::new(),
+            extension: Extension::default(),
+        };
+        for &(name, value) in &read.options {
+            match name {
+                "file" | "exec" => given.file = true,
+                "load" => {
+                    let unread = match value {
+                        Some(AwkValue::Word(arg)) if arg.known().is_none() => Some(arg),
+                        _ => None,
+                    };
+                    given.extension.load(unread);
+                }
+                "source" => given.programs.extend(value),
+                "include" => given.libraries.push(value.map_or(Library::Other, library)),
+                "dump-variables" | "pretty-print" | "profile" => {
+                    if let Some(value) = value {
+                        self.write(unit.shell, unit.scope(), &value.arg(), "writes to");
+                    }
+                }
+                _ => {}
+            }
+        }
+        given
     }
 
     /// Reads the awk code of each program, for what it runs and the libraries
@@ -513,4 +525,17 @@ impl<'a> Extension<'a> {
         self.loaded = true;
         self.word = self.word.or(word);
     }
+}
+
+/// What the options of awk give it (see [`Checker::awk_given`]).
+struct AwkGiven<'a> {
+    /// The programs `-e` (`--source`) gives.
+    programs: Vec<AwkValue<'a>>,
+    /// A script `-f` or `-E` names, which the guard does not read.
+    file: bool,
+    /// The libraries `-i` includes.
+    libraries: Vec<Library<'a>>,
+    /// A shared library `-l` loads, with the word that names it when that is
+    /// only known when it runs.
+    extension: Extension<'a>,
 }

@@ -108,6 +108,15 @@ pub(crate) fn trimmed(text: &str) -> Option<Trimmed<'_>> {
     })
 }
 
+/// The end of a value a pattern is matched at.
+#[derive(Clone, Copy)]
+enum End {
+    /// Its start, from which `#` and `##` trim.
+    Prefix,
+    /// Its end, from which `%` and `%%` trim.
+    Suffix,
+}
+
 impl Trimmed<'_> {
     /// What the operator makes of `value`, the variable's value; `None`
     /// when it is not known (see the module's page).
@@ -126,9 +135,12 @@ impl Trimmed<'_> {
         let with: Vec<char> = self.with.chars().collect();
         // The first place, in the order a match is looked for, where the
         // pattern matches from or to it; `Some(None)` for none.
-        let mut first = |places: Vec<usize>, suffix: bool| -> Option<Option<usize>> {
+        let mut first = |places: Vec<usize>, end: End| -> Option<Option<usize>> {
             for at in places {
-                let (from, to) = if suffix { (at, len) } else { (0, at) };
+                let (from, to) = match end {
+                    End::Suffix => (at, len),
+                    End::Prefix => (0, at),
+                };
                 if found(from, to)? {
                     return Some(Some(at));
                 }
@@ -141,7 +153,7 @@ impl Trimmed<'_> {
                 if !longest {
                     places.reverse();
                 }
-                Some(match first(places, true)? {
+                Some(match first(places, End::Suffix)? {
                     Some(from) => text[..from].iter().collect(),
                     None => value.to_string(),
                 })
@@ -151,7 +163,7 @@ impl Trimmed<'_> {
                 if longest {
                     places.reverse();
                 }
-                Some(match first(places, false)? {
+                Some(match first(places, End::Prefix)? {
                     Some(to) => text[to..].iter().collect(),
                     None => value.to_string(),
                 })
