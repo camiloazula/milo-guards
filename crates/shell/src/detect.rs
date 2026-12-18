@@ -220,7 +220,16 @@ impl<'a> Checker<'a> {
             checker.owners = Owners::of(split);
             checker.idents = Some(HashMap::new());
         }
-        for (at, unit) in split.output.units().iter().enumerate() {
+        checker.index_stages();
+        checker.link_sources();
+        checker
+    }
+
+    /// Index each unit by the stage of its pipeline: the first downloader
+    /// of each pipeline, the first unit and every unit of each stage, and
+    /// the length of each pipeline.
+    fn index_stages(&mut self) {
+        for (at, unit) in self.split.output.units().iter().enumerate() {
             let Some(stage) = unit.stage else {
                 continue;
             };
@@ -228,42 +237,48 @@ impl<'a> Checker<'a> {
                 .key()
                 .is_some_and(|key| DOWNLOADERS.contains(&key.as_str()))
             {
-                checker
+                self
                     .downloaders
                     .entry(stage.pipeline)
                     .and_modify(|first| *first = (*first).min(stage.index))
                     .or_insert(stage.index);
             }
-            checker
+            self
                 .producers
                 .entry((stage.pipeline, stage.index))
                 .or_insert(at);
-            checker
+            self
                 .stages
                 .entry((stage.pipeline, stage.index))
                 .or_default()
                 .push(at);
-            let length = checker.lengths.entry(stage.pipeline).or_insert(0);
+            let length = self.lengths.entry(stage.pipeline).or_insert(0);
             *length = (*length).max(stage.index + 1);
         }
+    }
+
+    /// Note for each stage the stage whose output it is handed.
+    fn link_sources(&mut self) {
+        let Self {
+            split,
+            lengths,
+            stages,
+            sources,
+            ..
+        } = self;
         // Each stage is handed the output of the one before, or of the one
         // that stage is handed, when it only passes on some of it.
-        for (&pipeline, &length) in &checker.lengths {
+        for (&pipeline, &length) in lengths.iter() {
             for index in 1..length {
                 let before = index - 1;
-                let source = if before > 0 && passes_on(split, &checker.stages, pipeline, before) {
-                    checker
-                        .sources
-                        .get(&(pipeline, before))
-                        .copied()
-                        .unwrap_or(before)
+                let source = if before > 0 && passes_on(split, stages, pipeline, before) {
+                    sources.get(&(pipeline, before)).copied().unwrap_or(before)
                 } else {
                     before
                 };
-                checker.sources.insert((pipeline, index), source);
+                sources.insert((pipeline, index), source);
             }
         }
-        checker
     }
 }
 
