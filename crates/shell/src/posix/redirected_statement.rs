@@ -354,14 +354,14 @@ impl PosixWalker<'_> {
             node: child,
             inside,
         } = part;
-        if let Some((target, input)) = self.file_redirect(child) {
+        if let Some((target, flow)) = self.file_redirect(child) {
             let file = self.file_word(child);
             let written = RedirectForm {
                 placed: held.opened_on.clone(),
                 ..self.written(child, held.on)
             };
             self.split
-                .redirect_on(held.redirected.clone(), target, input, file, written);
+                .redirect_on(held.redirected.clone(), target, flow, file, written);
         } else if let Some(text) = self.fed_text(child) {
             self.split.feed(held.own.clone(), text);
         }

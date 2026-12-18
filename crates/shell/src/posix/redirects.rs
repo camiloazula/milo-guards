@@ -12,7 +12,7 @@ use super::lists::last_simple;
 use super::words::{heredoc_fed, literal_tilde, literal_user_tilde, runs_command, Delimiter, Tabs};
 use super::{PosixWalker, DOWNLOADED_INPUT};
 use crate::posix::node_kinds;
-use crate::unit::{self, Arg, OpensFrom, RedirectForm, Stage, Unit, WordSpan};
+use crate::unit::{self, Arg, OpensFrom, RedirectFlow, RedirectForm, Stage, Unit, WordSpan};
 use crate::words::source_text;
 use crate::{Rule, Shell};
 
@@ -544,11 +544,10 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The file a redirect names, and whether it feeds input.
+    /// Returns the file a redirect names, and which way it moves data.
     ///
-    /// Feeding input (`<`) is the opposite of taking output. The answer is
-    /// `None` for any other node, or a descriptor.
-    pub(super) fn file_redirect(&self, node: Node<'_>) -> Option<(Arg, bool)> {
+    /// The answer is `None` for any other node, or a descriptor.
+    pub(super) fn file_redirect(&self, node: Node<'_>) -> Option<(Arg, RedirectFlow)> {
         if node.kind() != node_kinds::FILE_REDIRECT {
             return None;
         }
@@ -561,7 +560,12 @@ impl PosixWalker<'_> {
             return None;
         }
         let destination = node.child_by_field_name("destination")?;
-        Some((self.arg(destination), matches!(operator, Some("<" | "<>"))))
+        let flow = if matches!(operator, Some("<" | "<>")) {
+            RedirectFlow::Input
+        } else {
+            RedirectFlow::Output
+        };
+        Some((self.arg(destination), flow))
     }
 
     /// The text a here-string or unquoted here-document feeds, as the source

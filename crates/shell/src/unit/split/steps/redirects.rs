@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::unit::cd_target::Dir;
 use crate::unit::split::{Binding, RedirectRead, Split};
-use crate::unit::walk_types::{Opening, OpensFrom, Redirect, RedirectForm};
+use crate::unit::walk_types::{Opening, OpensFrom, Redirect, RedirectFlow, RedirectForm};
 use crate::unit::{Arg, Write};
 use crate::Shell;
 
@@ -40,19 +40,24 @@ impl Split {
         target: Arg,
         spot: Option<usize>,
     ) {
-        let input = true;
-        self.redirect_on(units, target, input, spot, RedirectForm::default());
+        self.redirect_on(
+            units,
+            target,
+            RedirectFlow::Input,
+            spot,
+            RedirectForm::default(),
+        );
     }
 
     /// Note that the file `target` is redirected onto `units`.
     ///
-    /// It is their input when `input`. The redirect is written as `written`
-    /// says, such as on the descriptor `3` in `3< file`.
+    /// It is their input or takes their output, as `flow` says. The redirect is
+    /// written as `written` says, such as on the descriptor `3` in `3< file`.
     pub(crate) fn redirect_on(
         &mut self,
         units: Range<usize>,
         target: Arg,
-        input: bool,
+        flow: RedirectFlow,
         spot: Option<usize>,
         written: RedirectForm,
     ) {
@@ -69,7 +74,7 @@ impl Split {
         self.redirections.files.push(Redirect {
             units,
             target,
-            input,
+            input: flow == RedirectFlow::Input,
             text: false,
             spot,
         });

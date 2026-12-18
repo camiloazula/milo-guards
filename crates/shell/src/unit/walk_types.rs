@@ -245,6 +245,15 @@ pub(crate) struct Opening {
     pub(crate) from: Vec<Dir>,
 }
 
+/// Which way a file redirect moves data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RedirectFlow {
+    /// The file feeds the command's input (`<`, `<>`).
+    Input,
+    /// The command's output goes to the file.
+    Output,
+}
+
 /// How a redirect is written on a descriptor.
 ///
 /// It holds the descriptor's number, the width in bytes of what it is written
