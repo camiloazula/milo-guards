@@ -385,31 +385,22 @@ pub(crate) fn read(
     if !VARIABLES.contains(&name) {
         return None;
     }
+    read_runs_later(split, name, value, depth, written)
+}
+
+/// Read the assignment of `name`, one of the [`VARIABLES`] whose value a
+/// shell runs later or reads as a startup file.
+fn read_runs_later(
+    split: &mut Split,
+    name: &str,
+    value: &Arg,
+    depth: usize,
+    written: AssignmentForm,
+) -> Option<Startup> {
     let AssignmentForm { expanded, pwd } = written;
     let bash_env = name == "BASH_ENV";
     let command = name == PROMPT_COMMAND;
-    let text = match value {
-        Arg::Known(text) | Arg::Template { text, .. } => text.as_str(),
-        // An ANSI-C string holds its escapes undecoded, so it is not read.
-        Arg::Unknown(_) | Arg::Input | Arg::Null => "",
-    };
-    // `PS4='\044(cmd)'`: the prompt's escapes are decoded first.
-    let Prompt { text, undecoded } = if bash_env || command {
-        Prompt {
-            text: Cow::Borrowed(text),
-            undecoded: false,
-        }
-    } else {
-        prompt(text)
-    };
-    // A `PROMPT_COMMAND` is the script itself; a prompt holds code only where
-    // it expands a command.
-    let code = command || runs(&text);
-    if command {
-        later_script(split, &text, depth);
-    } else if code {
-        later(split, &text, depth);
-    }
+    let (Prompt { text, undecoded }, code) = run_text(split, value, bash_env, command, depth);
     // A `PS4` of text and the shell's own numbers is a prompt; any other
     // expansion can hold code, which the shell runs each time. A script
     // given an expansion is one the line does not show whole.
@@ -442,6 +433,43 @@ pub(crate) fn read(
         }),
         _ => None,
     }
+}
+
+/// The text of a variable's `value` as the shell reads it, with whether it
+/// runs code, which is read as a script the line runs later.
+///
+/// A `PROMPT_COMMAND` (`command`) is a script and `BASH_ENV` a file name;
+/// any other is a prompt, whose escapes are decoded first.
+fn run_text<'v>(
+    split: &mut Split,
+    value: &'v Arg,
+    bash_env: bool,
+    command: bool,
+    depth: usize,
+) -> (Prompt<'v>, bool) {
+    let text = match value {
+        Arg::Known(text) | Arg::Template { text, .. } => text.as_str(),
+        // An ANSI-C string holds its escapes undecoded, so it is not read.
+        Arg::Unknown(_) | Arg::Input | Arg::Null => "",
+    };
+    // `PS4='\044(cmd)'`: the prompt's escapes are decoded first.
+    let Prompt { text, undecoded } = if bash_env || command {
+        Prompt {
+            text: Cow::Borrowed(text),
+            undecoded: false,
+        }
+    } else {
+        prompt(text)
+    };
+    // A `PROMPT_COMMAND` is the script itself; a prompt holds code only where
+    // it expands a command.
+    let code = command || runs(&text);
+    if command {
+        later_script(split, &text, depth);
+    } else if code {
+        later(split, &text, depth);
+    }
+    (Prompt { text, undecoded }, code)
 }
 
 /// Read the function the variable `name` (`BASH_FUNC_f%%`) hands a bash.
