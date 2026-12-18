@@ -38,8 +38,10 @@ pub(crate) use milo_guards_code::Language;
 #[cfg(not(feature = "inline"))]
 pub(crate) use off::{apply_all, apply_input, is_data_url, is_foreign_module, Language};
 
-/// The language of the code a program runs, by its name. TypeScript is read
-/// with the JavaScript grammar: what it does not parse is not read whole.
+/// The language of the code a program runs, by its name.
+///
+/// TypeScript is read with the JavaScript grammar: what it does not parse is
+/// not read whole.
 pub(crate) fn language(key: &str) -> Option<Language> {
     match key {
         "bun" | "deno" => Some(Language::JavaScript),
@@ -432,8 +434,10 @@ fn perl_options(args: &[Arg]) -> Option<Vec<InlinePiece>> {
     Some(pieces)
 }
 
-/// `perl -e CODE`, read with [`perl_options`]. Perl joins the pieces of
-/// several `-e` with a line's end into one script, so they are read as one.
+/// `perl -e CODE`, read with [`perl_options`].
+///
+/// Perl joins the pieces of several `-e` with a line's end into one script, so
+/// they are read as one.
 fn perl_code(args: &[Arg]) -> Option<Code> {
     let pieces = perl_options(args)?;
     if pieces.is_empty() {
@@ -461,8 +465,10 @@ pub(crate) fn perl_reads_input(args: &[Arg]) -> bool {
     perl_options(args).is_some()
 }
 
-/// `ruby -e CODE`, read with [`ruby_options`]. Ruby joins the pieces of
-/// several `-e` with a line's end into one script, so they are read as one.
+/// `ruby -e CODE`, read with [`ruby_options`].
+///
+/// Ruby joins the pieces of several `-e` with a line's end into one script, so
+/// they are read as one.
 fn ruby_code(args: &[Arg]) -> Option<Code> {
     let (pieces, dir) = ruby_options(args)?;
     if pieces.is_empty() {

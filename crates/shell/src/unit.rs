@@ -521,9 +521,10 @@ struct FunctionNames {
 }
 
 impl FunctionNames {
-    /// Note that the function `name` is `at` in [`Definitions::reaching`]. When
-    /// `replaces`, the definition surely runs in the line's own shell, so it
-    /// takes the place of the earlier functions of the same name; otherwise
+    /// Note that the function `name` is `at` in [`Definitions::reaching`].
+    ///
+    /// When `replaces`, the definition surely runs in the line's own shell, so
+    /// it takes the place of the earlier functions of the same name; otherwise
     /// it is kept beside them.
     fn add(&mut self, name: &str, at: usize, replaces: bool) {
         let earlier = self.exact.entry(name.to_string()).or_default();

@@ -387,9 +387,10 @@ pub(crate) fn read_from_variable(split: &mut Split, text: &str) -> bool {
     read_variable_command(split, text.len() + 1)
 }
 
-/// [`read_from_variable`] for a reading that costs `cost` bytes of the
-/// budget. Once it is spent no command a variable sets is read again, and
-/// the line has said so once.
+/// Runs [`read_from_variable`] for a reading that costs `cost` bytes of the budget.
+///
+/// Once it is spent no command a variable sets is read again, and the line has
+/// said so once.
 pub(crate) fn read_variable_command(split: &mut Split, cost: usize) -> bool {
     if split.work.variable_bytes > MAX_LEN {
         return false;

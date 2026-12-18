@@ -31,12 +31,13 @@ pub(super) fn attach_colon(args: &mut [Arg]) {
     }
 }
 
-/// PowerShell's escape character is the backtick: `` `$ `` is `$`.
-/// This says whether a bare word holds an expansion PowerShell puts its value
-/// in. That is in argument mode, as in a double-quoted string (`of=$d`,
-/// `x${d}`, `x$($d)`). It is `Some(true)` when one runs a command, and
-/// `None` when there is none. A `$` after a backtick or inside single quotes
-/// is text. So is one that starts no name (`a$`, `$:`).
+/// Whether a bare word holds an expansion PowerShell puts its value in.
+///
+/// PowerShell's escape character is the backtick: `` `$ `` is `$`. The value
+/// is put in argument mode, as in a double-quoted string (`of=$d`,
+/// `x${d}`, `x$($d)`). It is `Some(true)` when one runs a command, and `None`
+/// when there is none. A `$` after a backtick or inside single quotes is text.
+/// So is one that starts no name (`a$`, `$:`).
 fn bare_expansion(source: &str) -> Option<bool> {
     let mut found = None;
     let mut single = false;

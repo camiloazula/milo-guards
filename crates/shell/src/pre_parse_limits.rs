@@ -230,8 +230,10 @@ fn count(text: &str, shell: Shell, pipelines: &mut Pipelines) -> Option<&'static
 
 /// A text as the counts read it.
 struct Counted {
-    /// The bytes counted. Each literal skipped is left as one `x`, so the words
-    /// beside it stay apart. Each here-document body skipped is left out.
+    /// The bytes counted.
+    ///
+    /// Each literal skipped is left as one `x`, so the words beside it stay
+    /// apart. Each here-document body skipped is left out.
     bytes: Vec<u8>,
     /// What each byte is.
     kinds: Vec<Kind>,
@@ -291,15 +293,18 @@ impl Counted {
     }
 
     /// Add the body of a here-document counted as code, as the grammar reads
-    /// it. The lines it reads as code are code, and the rest is [`Kind::Body`].
+    /// it.
+    ///
+    /// The lines it reads as code are code, and the rest is [`Kind::Body`].
     fn heredoc_body(&mut self, body: &[u8]) {
         let code = code_lines(body);
         self.extend(&body[..code], Kind::Code);
         self.extend(&body[code..], Kind::Body);
     }
 
-    /// Count everything from `at` on, and end the walk. What comes next cannot
-    /// be followed for sure.
+    /// Count everything from `at` on, and end the walk.
+    ///
+    /// What comes next cannot be followed for sure.
     fn rest(mut self, bytes: &[u8], at: usize) -> Self {
         self.extend(bytes.get(at..).unwrap_or_default(), Kind::Code);
         self

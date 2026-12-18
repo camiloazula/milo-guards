@@ -29,8 +29,10 @@ pub(super) struct Openers {
 }
 
 impl Openers {
-    /// Count the byte at `at`. Whether more brackets are now open than a parse
-    /// tree is walked deep.
+    /// Count the byte at `at`.
+    ///
+    /// Returns whether more brackets are now open than a parse tree is walked
+    /// deep.
     pub(super) fn too_deep(&mut self, bytes: &[u8], at: usize, shell: Shell) -> bool {
         let count = match bytes.get(at) {
             Some(b'(' | b')') => &mut self.parens,
@@ -63,13 +65,15 @@ pub(super) struct Pipelines {
     ///
     /// They count this script and the scripts read before it.
     pub(super) total: usize,
-    /// The pipes of the pipeline a separator just ended. A `|` right after the
-    /// separator is an error, which the grammar reads as going on with that
-    /// pipeline.
+    /// The pipes of the pipeline a separator just ended.
+    ///
+    /// A `|` right after the separator is an error, which the grammar reads as
+    /// going on with that pipeline.
     pub(super) held: Option<usize>,
-    /// The brackets and compound commands open, innermost last. Each has the
-    /// pipes counted when it opened: a list inside it ends a pipeline only back
-    /// to there.
+    /// The brackets and compound commands open, innermost last.
+    ///
+    /// Each has the pipes counted when it opened: a list inside it ends a
+    /// pipeline only back to there.
     pub(super) open: Vec<(Group, usize)>,
     /// Whether a word that starts now is in command position.
     ///
@@ -97,8 +101,9 @@ pub(super) enum Group {
 }
 
 impl Pipelines {
-    /// Count the byte of code at `at`. Whether the pipeline it is in now has
-    /// too many pipes.
+    /// Count the byte of code at `at`.
+    ///
+    /// Returns whether the pipeline it is in now has too many pipes.
     ///
     /// A line break is the last byte. `counted` says whether a pipe here counts
     /// for the whole line too.
@@ -224,8 +229,10 @@ impl Pipelines {
         self.open.push((group, self.piped));
     }
 
-    /// Close `group` if it is the innermost one open. A word or bracket that
-    /// closes another kind is an error, and closes nothing.
+    /// Close `group` if it is the innermost one open.
+    ///
+    /// A word or bracket that closes another kind is an error, and closes
+    /// nothing.
     fn closed(&mut self, group: Group) {
         if self.open.last().map(|(open, _)| *open) == Some(group) {
             self.open.pop();

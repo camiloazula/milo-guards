@@ -92,8 +92,10 @@ impl PosixWalker<'_> {
         (found, output)
     }
 
-    /// The variables `${!x}`, written `text`, reads: `x`, and those the
-    /// values of `x` name. A listing of names (`${!x*}`) reads none.
+    /// The variables `${!x}`, written `text`, reads: `x`, and those the values
+    /// of `x` name.
+    ///
+    /// A listing of names (`${!x*}`) reads none.
     fn indirect_names(&self, text: &str) -> Vec<String> {
         let Some((name, rest)) = Self::parts(text) else {
             return Vec::new();

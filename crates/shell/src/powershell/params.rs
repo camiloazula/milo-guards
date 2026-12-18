@@ -95,8 +95,10 @@ const PROPERTY_VALUES: [&str; 3] = ["type", "propertytype", "newname"];
 pub(crate) struct Params<'a> {
     /// Each parameter given (lower case, without `-`), with its value.
     pub(crate) named: Vec<(String, Option<&'a Arg>)>,
-    /// The arguments no parameter takes. A `--` ends the parameters: it is
-    /// not one of them, and every argument after it is one.
+    /// The arguments no parameter takes.
+    ///
+    /// A `--` ends the parameters: it is not one of them, and every argument
+    /// after it is one.
     pub(crate) positional: Vec<&'a Arg>,
     /// Whether a `--` ended the parameters.
     pub(crate) ended: bool,
@@ -674,8 +676,9 @@ pub(super) const COMMON: [Param; 12] = [
     Param::value("pipelinevariable", &["pv"]),
 ];
 
-/// A parameter's name with its `-`, when `arg` is one. A word with white
-/// space in it is a string, never a parameter (`'-c "x"'`).
+/// A parameter's name with its `-`, when `arg` is one.
+///
+/// A word with white space in it is a string, never a parameter (`'-c "x"'`).
 pub(super) fn parameter(arg: &Arg) -> Option<&str> {
     let text = arg.known()?;
     let name = text.strip_prefix('-')?;
@@ -750,8 +753,9 @@ impl PowerShellWalker<'_> {
 }
 
 impl Bound {
-    /// Add the argument written `source`, of `items`. It `joins` the list
-    /// before it when a `,` came between them.
+    /// Add the argument written `source`, of `items`.
+    ///
+    /// It `joins` the list before it when a `,` came between them.
     fn add(&mut self, items: Vec<Arg>, source: &str, joins: bool) {
         match (joins, self.args.last_mut(), self.lists.last_mut()) {
             (true, Some(last), Some(list)) => {

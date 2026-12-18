@@ -29,8 +29,10 @@ impl MsysWords {
         }
     }
 
-    /// Note the words of `args` written with one `/`. On Windows, change each
-    /// `//name` to its switch and each `//C:/x` to its drive path.
+    /// Note the words of `args` written with one `/`.
+    ///
+    /// On Windows, change each `//name` to its switch and each `//C:/x` to its
+    /// drive path.
     pub(super) fn fix(&mut self, args: &mut [Arg]) {
         for arg in args.iter() {
             if let Some(text) = arg.known().filter(|text| crate::git_bash::slashed(text)) {

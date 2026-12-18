@@ -1,8 +1,7 @@
 //! What a line changes in the session it runs in.
 //!
-//! That covers environment variables, the places `$HOME` and `$PWD` stand for,
-//! and drives. It also covers the hooks and defaults that run for every
-//! command.
+//! It covers environment variables, the places `$HOME` and `$PWD` stand for,
+//! drives, and the hooks and defaults that run for every command.
 
 use std::collections::HashSet;
 
@@ -23,8 +22,9 @@ use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-/// The variables of the environment that name a place, here and in cmd. See
-/// [`place_variable`] and `cmd::place`.
+/// The environment variables that name a place, here and in cmd.
+///
+/// See [`place_variable`] and `cmd::place`.
 const PLACE_ENVIRONMENT: [&str; 13] = [
     "userprofile",
     "cd",
@@ -65,8 +65,9 @@ impl Session {
     }
 }
 
-/// The place variables a line changes through the session's drives. Each
-/// drive's are changed all at once (see [`PowerShellWalker::session_changes`]).
+/// The place variables a line changes through the session's drives.
+///
+/// Each drive's are changed all at once (see [`PowerShellWalker::session_changes`]).
 #[derive(Default)]
 struct SessionChanges {
     /// Whether every one of a drive's has been changed.
@@ -109,8 +110,9 @@ impl SessionChanges {
     }
 }
 
-/// Note that the line changes the item `name` of `drive`. It is noted by the
-/// name its reads ask for (`env:temp`, `home`).
+/// Note that the line changes the item `name` of `drive`.
+///
+/// It is noted by the name its reads ask for (`env:temp`, `home`).
 fn reassign(split: &mut Split, drive: Session, name: &str) {
     match drive {
         Session::Environment => split.reassign(&format!("env:{name}")),
@@ -193,8 +195,7 @@ pub(super) fn session_drive(word: &str) -> Option<(Session, String)> {
 
 /// The place a variable names, by its lower-case name without `$`.
 ///
-/// The place is the home directory, the working directory, or the folders
-/// `env:` names.
+/// It is the home directory, the working directory, or the folders `env:` names.
 pub(super) fn place_variable(name: &str) -> Option<&'static str> {
     Some(match name {
         "home" | "env:userprofile" | "env:home" => "~",
@@ -262,11 +263,10 @@ impl PowerShellWalker<'_> {
     /// The value `$env:NAME = …` gives the variable.
     ///
     /// The assignment is `node`, and `left` is its name. The value is known
-    /// only for a plain `=` of a string written out.
-    ///
-    /// `terraform` is the name the variable has for the programs that read
-    /// it as arguments. A `$null` is kept when it `removes` the variable
-    /// from a shell's startup, or from a program that runs it as a command.
+    /// only for a plain `=` of a string written out. `terraform` is the name
+    /// the variable has for the programs that read it as arguments. A `$null`
+    /// is kept when it `removes` the variable from a shell's startup, or from
+    /// a program that runs it as a command.
     fn env_value(
         &self,
         node: Node<'_>,
@@ -319,8 +319,7 @@ impl PowerShellWalker<'_> {
     ///
     /// These set a variable terraform reads as arguments to a value the guard
     /// does not read. So a later `terraform apply` is dynamic. The same holds
-    /// for `env:ZIPOPT` and `env:ZIP` for `zip`. A wildcard in the name may
-    /// match one.
+    /// for `env:ZIPOPT` and `env:ZIP` for `zip`.
     ///
     /// These may match any of them:
     /// - a name with a wildcard;
@@ -478,8 +477,9 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// The variables the `-Environment` of `Start-Process` gives. Each is a
-    /// name and a value. The name is `None` when it is dynamic.
+    /// The variables the `-Environment` of `Start-Process` gives.
+    ///
+    /// Each is a name and a value. The name is `None` when it is dynamic.
     fn environment_given(&self, node: Node<'_>) -> Vec<(Option<String>, Arg)> {
         let Some(elements) = node.child_by_field_name("command_elements") else {
             return Vec::new();
@@ -529,8 +529,9 @@ impl PowerShellWalker<'_> {
         set
     }
 
-    /// Add each entry of the hash table whose entries are `body` to `set`. They
-    /// are added as [`Self::environment_given`] gives them.
+    /// Add each entry of the hash table whose entries are `body` to `set`.
+    ///
+    /// They are added as [`Self::environment_given`] gives them.
     fn table_entries(&self, body: Node<'_>, set: &mut Vec<(Option<String>, Arg)>) {
         let mut cursor = body.walk();
         for entry in body.named_children(&mut cursor) {
@@ -595,13 +596,10 @@ impl PowerShellWalker<'_> {
         self.variable_location = location[Session::Variables as usize];
     }
 
-    /// Each item cmdlet's words that may name an item, and whether it moves
-    /// one.
+    /// Each item cmdlet's words that may name an item, and whether it moves one.
     ///
-    /// It also gives the item cmdlets by node, for the stages before them.
-    ///
-    /// A location cmdlet's folder on a session drive marks the drive in
-    /// `location`.
+    /// It also gives the item cmdlets by node, for the stages before them. A
+    /// location cmdlet's folder on a session drive marks the drive in `location`.
     fn item_changes(
         &mut self,
         commands: Vec<Node<'_>>,
@@ -633,9 +631,10 @@ impl PowerShellWalker<'_> {
         (changes, changing)
     }
 
-    /// Notes in `changed` what an item cmdlet's `words` change. A plain name
-    /// is an item of each drive the line may be on (`location`), or of one
-    /// the cmdlet `moves` an item of.
+    /// Notes in `changed` what an item cmdlet's `words` change.
+    ///
+    /// A plain name is an item of each drive the line may be on (`location`),
+    /// or of one the cmdlet `moves` an item of.
     fn note_item_change(
         &mut self,
         changed: &mut SessionChanges,
@@ -682,8 +681,7 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// Add what each listing before an item cmdlet names, as what that cmdlet
-    /// changes.
+    /// Add what each listing before an item cmdlet names, as the cmdlet's changes.
     ///
     /// The listing is in the same pipeline, and what it names is written out.
     /// An example is `Get-ChildItem Env:TE* | Remove-Item`. The `changing` map
@@ -846,8 +844,7 @@ impl PowerShellWalker<'_> {
         true
     }
 
-    /// Whether an assignment sets `$PSDefaultParameterValues` or one of its
-    /// entries.
+    /// Whether an assignment sets `$PSDefaultParameterValues` or one of its entries.
     ///
     /// The entries give a command a parameter it runs with. A block for
     /// `Invoke-Command:ScriptBlock` runs where the command does. A value that
@@ -972,10 +969,9 @@ enum Shells {
     Left,
 }
 
-/// The name of the environment variable `text`.
+/// The name of the environment variable `text`, written `$env:X` or `${env:X}`.
 ///
-/// The `text` is a variable written `$env:X` or `${env:X}`. The answer is
-/// `None` for another variable.
+/// The answer is `None` for another variable.
 fn env_variable_name(text: &str) -> Option<&str> {
     let name = text
         .strip_prefix("${")
@@ -987,8 +983,9 @@ fn env_variable_name(text: &str) -> Option<&str> {
         .and_then(|_| name.get(4..))
 }
 
-/// The string literal `right` holds as its only child, at any depth. Otherwise
-/// it is the innermost node of single children.
+/// The string literal `right` holds as its only child, at any depth.
+///
+/// Otherwise it is the innermost node of single children.
 fn string_or_innermost(mut right: Node<'_>) -> Node<'_> {
     while right.kind() != node_kinds::STRING_LITERAL && right.named_child_count() == 1 {
         match right.named_child(0) {

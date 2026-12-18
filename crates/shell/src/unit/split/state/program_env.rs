@@ -26,9 +26,11 @@ pub(crate) struct ProgramEnv {
     /// earlier in the line. Node reads them as its own options, and a script it
     /// starts gets them too.
     pub(in crate::unit) node_options: NodeOptions,
-    /// The values `PYTHONPATH` is given for the program being added, noted
-    /// as `node_options` is. Python puts each folder in it where an import
-    /// looks, and runs its `sitecustomize` before any code it is given.
+    /// The values `PYTHONPATH` is given for the program being added, noted as
+    /// `node_options` is.
+    ///
+    /// Python puts each folder in it where an import looks, and runs its
+    /// `sitecustomize` before any code it is given.
     pub(in crate::unit) python_path: Vec<Arg>,
     /// What `ZIPOPT` and `ZIP` hold for the program being added.
     ///

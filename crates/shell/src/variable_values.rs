@@ -88,6 +88,7 @@ pub(crate) enum VariableValue {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Splits {
     /// The texts the line sets `IFS` to, other than the default, each once.
+    ///
     /// The characters of one split a value; an empty one splits nothing.
     pub(crate) texts: Vec<String>,
     /// Whether the line sets `IFS` to a dynamic value, or to too many values.

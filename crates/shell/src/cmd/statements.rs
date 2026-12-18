@@ -195,9 +195,11 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// [`Self::read_again`], once the text is let be read. The grammar is
-    /// handed the text as `phase` reads it, with the quotes a caret escapes
-    /// written as letters, when there is one; the words are read from `text`.
+    /// Runs [`Self::read_again`] once the text is let be read.
+    ///
+    /// The grammar is handed the text as `phase` reads it, with the quotes a
+    /// caret escapes written as letters, when there is one; the words are read
+    /// from `text`.
     pub(super) fn read_text(
         &mut self,
         node: Node<'_>,

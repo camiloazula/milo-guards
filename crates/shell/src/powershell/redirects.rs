@@ -78,8 +78,9 @@ enum Arrow {
     Unclear,
 }
 
-/// Find the first `>` of a word that is outside its quotes. PowerShell reads
-/// one inside a closed `'...'` or `"..."` as text.
+/// Find the first `>` of a word that is outside its quotes.
+///
+/// PowerShell reads one inside a closed `'...'` or `"..."` as text.
 fn first_arrow(text: &str) -> Arrow {
     let mut quote: Option<(char, usize)> = None;
     for (index, c) in text.char_indices() {
@@ -135,7 +136,9 @@ pub(super) fn bare_redirect(text: &str) -> Bare<'_> {
 }
 
 impl<'a> PowerShellWalker<'a> {
-    /// A redirect. An arm of [`Self::walk`], kept out of its frame.
+    /// A redirect.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     pub(super) fn redirection_node(&mut self, node: Node<'_>, level: usize) {
         self.redirect(node);
@@ -295,9 +298,10 @@ impl<'a> PowerShellWalker<'a> {
         }
     }
 
-    /// A redirect to a file: `>`, `>>`, `2>`, `*>`. A merge (`2>&1`) writes
-    /// nothing, and neither does the `<` the grammar reads as one, which
-    /// makes the line unreadable (see [`refused_input`]).
+    /// A redirect to a file: `>`, `>>`, `2>`, `*>`.
+    ///
+    /// A merge (`2>&1`) writes nothing, and neither does the `<` the grammar
+    /// reads as one, which makes the line unreadable (see [`refused_input`]).
     fn redirect(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();

@@ -18,9 +18,10 @@
 use super::readers::{long_named, unknown_attached, unknown_joined};
 use super::Arg;
 
-/// How a program reads its options. The default is GNU `getopt_long`:
-/// short flags bundle, `--` ends the options, and options may follow
-/// operands.
+/// How a program reads its options.
+///
+/// The default is GNU `getopt_long`: short flags bundle, `--` ends the options,
+/// and options may follow operands.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct OptionSpec<'a> {
     /// The short options that take a value.
@@ -41,8 +42,9 @@ pub(crate) struct OptionSpec<'a> {
     ///
     /// They take it whatever they start with (`-n`, `--interval`, `/f`).
     value_words: &'a [&'a str],
-    /// Whether short flags bundle (`-rf`). Off, a word with one dash is one
-    /// option, named by all of it.
+    /// Whether short flags bundle (`-rf`).
+    ///
+    /// Off, a word with one dash is one option, named by all of it.
     bundled: bool,
     /// Every long option of the program, when it reads options by a unique
     /// prefix.
@@ -53,7 +55,9 @@ pub(crate) struct OptionSpec<'a> {
     abbreviable: &'a [&'a str],
     /// Whether `--` ends the options.
     dashes_end: bool,
-    /// Whether options may follow operands. Off, the first operand ends them.
+    /// Whether options may follow operands.
+    ///
+    /// Off, the first operand ends them.
     permuted: bool,
 }
 
@@ -212,8 +216,9 @@ pub(crate) struct OptionArgs<'a, 's> {
     args: &'a [Arg],
     spec: OptionSpec<'s>,
     items: Vec<Item<'a>>,
-    /// The indexes of the words that are operands, in order. Dynamic words are
-    /// among them: they may be operands too.
+    /// The indexes of the words that are operands, in order.
+    ///
+    /// Dynamic words are among them: they may be operands too.
     operands: Vec<usize>,
     /// The indexes of the dynamic words before an end of the options.
     unknown: Vec<usize>,

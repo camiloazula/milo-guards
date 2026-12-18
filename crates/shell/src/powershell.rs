@@ -477,8 +477,9 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// A chain of pipelines joined by `&&` and `||`. An arm of [`Self::walk`],
-    /// kept out of its frame.
+    /// A chain of pipelines joined by `&&` and `||`.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn chain_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.split.note_statement();
@@ -507,8 +508,9 @@ impl PowerShellWalker<'_> {
         self.split.list_end(list);
     }
 
-    /// A pipeline, its stages in order. An arm of [`Self::walk`], kept out of
-    /// its frame.
+    /// A pipeline, its stages in order.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn pipeline_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A statement that is no command (`$x::Open(…)`) is placed at the
@@ -548,6 +550,7 @@ impl PowerShellWalker<'_> {
     }
 
     /// A command, with the blocks and the sub-expressions its arguments hold.
+    ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -608,8 +611,9 @@ impl PowerShellWalker<'_> {
         self.split.leave_located_command();
     }
 
-    /// `trap { … }`, whose block runs later. An arm of [`Self::walk`], kept out
-    /// of its frame.
+    /// `trap { … }`, whose block runs later.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn trap_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let began = self.split.begin_later();
@@ -617,8 +621,9 @@ impl PowerShellWalker<'_> {
         self.split.end_later(began, ActionCopied::NotCopied);
     }
 
-    /// A loop, or a function, which runs what it holds again. An arm of
-    /// [`Self::walk`], kept out of its frame.
+    /// A loop, or a function, which runs what it holds again.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn repeated_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A function named as a location cmdlet stands in for it.
@@ -632,22 +637,26 @@ impl PowerShellWalker<'_> {
         self.split.leave_repeats(1);
     }
 
-    /// What a condition guards, or a `try` may stop short of. An arm of
-    /// [`Self::walk`], kept out of its frame.
+    /// What a condition guards, or a `try` may stop short of.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn branch_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.with_branches(1, |walker| walker.children(node, stage, level));
     }
 
-    /// A comparison, which may replace text with a block. An arm of
-    /// [`Self::walk`], kept out of its frame.
+    /// A comparison, which may replace text with a block.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn comparison_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.replace(node);
         self.children(node, stage, level);
     }
 
-    /// A method call. An arm of [`Self::walk`], kept out of its frame.
+    /// A method call.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn invokation_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A method call is no unit, and the rules know only some of

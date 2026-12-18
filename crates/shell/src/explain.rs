@@ -352,8 +352,9 @@ fn of_unit<'a>(
 type ExplainedFolders = HashMap<*const Arg, Arc<str>>;
 
 /// The text of `dir`, shared with every unit that runs from the same folder.
-/// The key is the address of the shared [`Arg`], which `split` holds while
-/// the map lives, so it names one folder.
+///
+/// The key is the address of the shared [`Arg`], which `split` holds while the
+/// map lives, so it names one folder.
 fn folder(dir: Option<&Rc<Arg>>, folders: &mut ExplainedFolders) -> Option<Arc<str>> {
     let dir = dir?;
     Some(Arc::clone(

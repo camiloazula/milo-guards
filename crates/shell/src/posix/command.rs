@@ -30,7 +30,9 @@ use crate::unit::{self, Arg, Stage, StartRead, Unit, WordSpan};
 use crate::Shell;
 
 /// How many words of a command a prefix assignment looks at, from the program
-/// on. They tell whether the command calls a function the line defines.
+/// on.
+///
+/// They tell whether the command calls a function the line defines.
 const PREFIXED_WORDS: usize = 32;
 
 /// The program of a command as the walk reads it.

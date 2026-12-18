@@ -366,8 +366,10 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// A command, or a `call`. An arm of [`Self::walk`], kept out of its frame,
-    /// which nests as deep as the tree.
+    /// A command, or a `call`.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
+    /// the tree.
     #[inline(never)]
     fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let range = match &self.redirected {
@@ -385,8 +387,10 @@ impl CmdWalker<'_> {
         self.split.leave_located_command();
     }
 
-    /// Commands joined by `&&` and `||`. An arm of [`Self::walk`], kept out of
-    /// its frame, which nests as deep as the tree.
+    /// Commands joined by `&&` and `||`.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
+    /// the tree.
     #[inline(never)]
     fn cond_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let mut cursor = node.walk();
@@ -431,8 +435,10 @@ impl CmdWalker<'_> {
         self.split.list_end(list);
     }
 
-    /// A redirected statement. An arm of [`Self::walk`], kept out of its frame,
-    /// which nests as deep as the tree.
+    /// A redirected statement.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
+    /// the tree.
     #[inline(never)]
     fn redirected_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let mut cursor = node.walk();
@@ -490,8 +496,10 @@ impl CmdWalker<'_> {
         self.redirected = outer_redirected;
     }
 
-    /// A `for` loop. An arm of [`Self::walk`], kept out of its frame, which
-    /// nests as deep as the tree.
+    /// A `for` loop.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
+    /// the tree.
     #[inline(never)]
     fn for_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.split.enter_repeats(1);
@@ -544,8 +552,10 @@ impl CmdWalker<'_> {
     }
 
     /// The stages of `node`, numbered from `first` in `pipeline`, and the
-    /// number after the last. The grammar nests `a | b | c` as
-    /// `(a | b) | c`: the inner pipe is part of the same pipeline.
+    /// number after the last.
+    ///
+    /// The grammar nests `a | b | c` as `(a | b) | c`: the inner pipe is part
+    /// of the same pipeline.
     fn pipe_in(&mut self, node: Node<'_>, pipeline: usize, first: usize, level: usize) -> usize {
         if self.split.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
@@ -575,8 +585,10 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// A `( … )` block. An arm of [`Self::walk`], kept out of its frame,
-    /// which nests as deep as the tree.
+    /// A `( … )` block.
+    ///
+    /// An arm of [`Self::walk`], kept out of its frame, which nests as deep as
+    /// the tree.
     #[inline(never)]
     fn block(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let outer = self.block_head;

@@ -105,8 +105,10 @@ fn start_code(split: &mut Split, code: &Code, depth: usize) {
     }
 }
 
-/// The pieces of `code`. Code in an ANSI-C word is the text it decodes to,
-/// where the shell decodes it.
+/// The pieces of `code`.
+///
+/// Code in an ANSI-C word is the text it decodes to, where the shell decodes
+/// it.
 fn decoded_pieces(split: &Split, code: &Code) -> Vec<Arg> {
     let ansi = split.reads_ansi_c_words();
     code.pieces
@@ -565,13 +567,14 @@ fn flag(text: &str) -> Arg {
     Arg::Known(text.to_string())
 }
 
-/// Add the unit `program args… path`, which opens the file the code names. Only
-/// a path the code gives whole is a path the guard knows. A dynamic one, or one
-/// known in part, is a read of a file the guard cannot name. Then the line is
-/// `unknown` for the `doubt` it carries. The exception is when the part of the
-/// path it does know already lies in a place that holds a key. The unit finds
-/// that and says so (`read_secret`). Deletes and writes fail closed the same
-/// way.
+/// Add the unit `program args… path`, which opens the file the code names.
+///
+/// Only a path the code gives whole is a path the guard knows. A dynamic one,
+/// or one known in part, is a read of a file the guard cannot name. Then the
+/// line is `unknown` for the `doubt` it carries. The exception is when the part
+/// of the path it does know already lies in a place that holds a key. The unit
+/// finds that and says so (`read_secret`). Deletes and writes fail closed the
+/// same way.
 fn opened(
     split: &mut Split,
     program: &str,

@@ -70,8 +70,9 @@ pub(crate) const GLOBIGNORE: &str = "GLOBIGNORE";
 /// The variable a bash reads its `shopt` options from when it starts.
 const BASHOPTS: &str = "BASHOPTS";
 
-/// zsh's precommand modifiers, which run the builtin after them in zsh. In
-/// bash and sh they are not words the shell knows, so nothing runs behind
+/// zsh's precommand modifiers, which run the builtin after them in zsh.
+///
+/// In bash and sh they are not words the shell knows, so nothing runs behind
 /// them.
 const ZSH_MODIFIERS: [&str; 3] = ["noglob", "nocorrect", "-"];
 
@@ -335,8 +336,9 @@ pub(crate) fn starts_with(args: &[Arg]) -> bool {
     false
 }
 
-/// `shopt -s dotglob` turns bash's flag on, `shopt -u dotglob` off. A dynamic
-/// argument counts as both on.
+/// `shopt -s dotglob` turns bash's flag on, `shopt -u dotglob` off.
+///
+/// A dynamic argument counts as both on.
 fn shopt(args: &[Arg]) -> Option<Change> {
     let (mut set, mut unset, mut unknown, mut named) = (false, false, false, false);
     let mut options = true;
@@ -666,7 +668,9 @@ mod tests {
     }
 
     /// `nocorrect` counts only in front: alone, or after a leading `time` or
-    /// `nocorrect`. After `noglob`, `-` or `builtin` zsh fails to find it.
+    /// `nocorrect`.
+    ///
+    /// After `noglob`, `-` or `builtin` zsh fails to find it.
     #[test]
     fn nocorrect_counts_only_in_front() {
         let wrappers = |names: &[&str]| -> Vec<String> {

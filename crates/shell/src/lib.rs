@@ -143,7 +143,9 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 ///   workspace, or ask the user`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
-/// The rules a line is judged by. Each finding names one.
+/// The rules a line is judged by.
+///
+/// Each finding names one.
 ///
 /// This enum is exhaustive on purpose: a rule added here breaks every caller's
 /// `match` at compile time. So each caller decides what to do with the new
@@ -247,9 +249,10 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire (`delete`, `wipe_disk`). It never
-    /// changes once a caller uses it, whatever the variant is called in
-    /// code.
+    /// The rule's stable name on the wire (`delete`, `wipe_disk`).
+    ///
+    /// It never changes once a caller uses it, whatever the variant is called
+    /// in code.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {

@@ -565,8 +565,9 @@ impl PosixWalker<'_> {
     }
 
     /// Note a `value` `assignment` gives `name`, a variable a program reads as
-    /// arguments (see [`Self::node_options`]). A variable the line made
-    /// read-only (`locked`) keeps what it held.
+    /// arguments (see [`Self::node_options`]).
+    ///
+    /// A variable the line made read-only (`locked`) keeps what it held.
     fn note_argument_value(
         &mut self,
         assignment: Node<'_>,

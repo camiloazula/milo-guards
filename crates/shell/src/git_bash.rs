@@ -358,7 +358,9 @@ fn handed_on(text: &str) -> Option<String> {
 }
 
 /// The drive's path a word `/c/x` or `/cygdrive/c/x` is to a Windows program:
-/// `C:/x`. A word `/c` alone is an option as well as a drive (see [`views`]).
+/// `C:/x`.
+///
+/// A word `/c` alone is an option as well as a drive (see [`views`]).
 fn drive(text: &str) -> Option<String> {
     let (rest, cygwin) = match text.strip_prefix("/cygdrive") {
         Some(rest) => (rest, true),

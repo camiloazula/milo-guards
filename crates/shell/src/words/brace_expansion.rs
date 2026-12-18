@@ -1,23 +1,21 @@
 //! Brace expansion: the words a POSIX shell makes of a word with a brace list.
 //!
 //! The shells are bash, zsh and ksh, and a sequence counts as a list. The
-//! words are made before the program runs. So a list among a program's
+//! words are made before the program runs, so a list among a program's
 //! arguments can make an option and its value out of one word.
 //!
-//! The walk reads each argument with a list twice. It reads it as the line
-//! writes it, with [`braces`] and [`spelled_out`], as path rules always have.
-//! It also reads the words the shell makes of it ([`spell`]). Every finding
-//! of either is the line's. Dash and ash expand nothing, so the line as
-//! written is a reading too. PowerShell and cmd expand no braces, and are
-//! read as written only.
+//! The walk reads each argument with a list twice. It reads it as written, with
+//! [`braces`] and [`spelled_out`], as path rules always have, and as the words
+//! the shell makes of it ([`spell`]). Every finding of either is the line's.
+//! Dash and ash expand nothing, so the line as written is a reading too.
+//! PowerShell and cmd expand no braces, and are read as written only.
 //!
-//! A word is spelled out within bounds. It may hold [`MAX_LISTS`] lists and
-//! make [`MAX_BRACES`] words, or as many as a command of its length can hold.
-//! The line may spend [`MAX_SPELLED`] bytes. Past one, a word is read as each
-//! element of each of its lists alone, with every other list a `*` and nothing
-//! ([`approximate`]). That takes no room. A word too long for that, with too
-//! many lists, or in a form the guard does not model, is dynamic. The walk says
-//! so in a finding of its own.
+//! A word may hold [`MAX_LISTS`] lists and make [`MAX_BRACES`] words, or as
+//! many as a command of its length can hold. The line may spend [`MAX_SPELLED`]
+//! bytes. Past a bound, each element of each list is read alone, with every
+//! other list a `*` and nothing ([`approximate`]), which takes no room. A word
+//! too long for that, with too many lists, or in a form the guard does not
+//! model, is dynamic. The walk says so in a finding of its own.
 
 use crate::arg::Arg;
 use crate::unit::Split;
@@ -39,16 +37,19 @@ const MAX_LISTS: usize = 12;
 /// The most brace lists in one word that are read an element at a time.
 const MAX_ALONE_LISTS: usize = 64;
 
-/// The most bytes of words the expansions of one line make in all. So many
-/// words each made many ways are not read without end.
+/// The most bytes of words the expansions of one line make in all.
+///
+/// So many words each made many ways are not read without end.
 const MAX_SPELLED: usize = 256 * 1024;
 
-/// The longest word whose lists are read one element at a time. They are read
-/// so when they make too many words to spell out.
+/// The longest word whose lists are read one element at a time.
+///
+/// They are read so when they make too many words to spell out.
 const MAX_APPROXIMATED: usize = 1024;
 
-/// What stands for an empty quoted word (`''`, `""`) in a word spelled out. The
-/// empty word is an argument. No character of the word is this one.
+/// What stands for an empty quoted word (`''`, `""`) in a word spelled out.
+///
+/// The empty word is an argument. No character of the word is this one.
 const EMPTY: char = '\u{fdd0}';
 
 /// What stands for some expansions in a word being spelled out.
@@ -61,15 +62,14 @@ const HOLE_RUNS: char = '\u{fdd2}';
 /// What the shell makes of a word as written.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum BraceSpelling {
-    /// A word with nothing to spell out. It has no brace list or sequence
-    /// outside quotes, an escape and a `${…}`.
+    /// A word with no brace list or sequence outside quotes, an escape and `${…}`.
     Plain,
     /// The words it makes, in order, empty ones that were bare left out.
     Words(Vec<BraceWord>),
     /// Each element of each of its lists alone, not the words it makes.
     ///
-    /// The other lists are any and nothing. The order and the pairing of the
-    /// words are lost. So the word is also one the guard does not spell out.
+    /// The other lists are any and nothing. The words' order and pairing are
+    /// lost, so the word is also one the guard does not spell out.
     Alone(Vec<BraceWord>),
     /// A word that does have a list or a sequence, and cannot be read.
     ///
@@ -105,8 +105,7 @@ impl Room {
     }
 }
 
-/// What the shell makes of `source`, a word, in the words of a command. The
-/// word is as the line writes it, quotes and all.
+/// What the shell makes of the word `source` (quotes and all) in a command.
 pub(crate) fn spell(source: &str, split: &mut Split) -> BraceSpelling {
     spell_as(source, split, SpellAs::Words)
 }
@@ -176,17 +175,17 @@ fn spell_as(source: &str, split: &mut Split, spelled: SpellAs) -> BraceSpelling 
     BraceSpelling::Words(made_of(found))
 }
 
-/// The spelling of a word whose brace lists are read each element alone. The
-/// word is its `chars`, with `lists` lists. It spends at most `full` room.
+/// The spelling of a word whose brace lists are read each element alone.
+///
+/// The word is its `chars`, with `lists` lists. It spends at most `full` room.
 fn alone_spelling(
     chars: &[(char, bool)],
     lists: usize,
     full: Room,
     split: &mut Split,
 ) -> BraceSpelling {
-    // Each element alone, within what the line may spend on it: the
-    // bytes it spells out, and as many words as a line of its length
-    // holds.
+    // Each element alone, within what the line may spend on it: the bytes it
+    // spells out, and as many words as a line of its length holds.
     if chars.len() > MAX_APPROXIMATED || full.bytes == 0 {
         return BraceSpelling::Unknown;
     }
@@ -213,8 +212,7 @@ fn alone_spelling(
     }
 }
 
-/// The words `words` are, as the walk reads a word. The empty ones a bare
-/// element made are left out.
+/// The walk's words for `words`, without the empty ones a bare element made.
 fn made_of(words: Vec<String>) -> Vec<BraceWord> {
     words
         .into_iter()
@@ -236,9 +234,10 @@ fn made_of(words: Vec<String>) -> Vec<BraceWord> {
         .collect()
 }
 
-/// Whether `text` may hold a brace list or a sequence. It may when it holds a
-/// `{`, and a `,`, `..` or `-` (`{a-z}`) somewhere. It is a cheap test that
-/// most words fail, before the word is read.
+/// Whether `text` may hold a brace list or a sequence.
+///
+/// It may when it holds a `{`, and a `,`, `..` or `-` (`{a-z}`) somewhere. It
+/// is a cheap test that most words fail, before the word is read.
 fn may_list(text: &str) -> bool {
     text.contains('{') && text.contains([',', '.', '-'])
 }
@@ -277,8 +276,7 @@ fn unformed(chars: &[(char, bool)]) -> bool {
     false
 }
 
-/// A word read into characters, each with whether it is bare. A bare character
-/// is not quoted and not escaped.
+/// A word read into characters, each with whether it is bare: not quoted or escaped.
 struct Scanned {
     chars: Vec<(char, bool)>,
     /// It holds an ANSI-C string (`$'…'`), a value known when the line is
@@ -287,14 +285,13 @@ struct Scanned {
     /// It holds an expansion the line gives no value for (`$x`, `${x:-y}`,
     /// `$(…)`, a backtick).
     opaque: bool,
-    /// A quote opened before the first bare slash, in a leading `~`'s prefix.
-    /// The prefix is that of a `~` the word starts with (`~''/x` and `''~` are
-    /// no tilde).
+    /// A quote opened in the prefix of a `~` the word starts with.
+    ///
+    /// The prefix ends at the first bare slash: `~''/x` and `''~` are no tilde.
     quoted_prefix: bool,
 }
 
-/// The place a variable names, when it is a place the guard knows. These are
-/// `$HOME`, `$PWD` and `$TMPDIR`, unless the line sets them.
+/// The place `$HOME`, `$PWD` or `$TMPDIR` names, unless the line sets it.
 fn known_variable(name: &str, split: &Split) -> Option<&'static str> {
     let value = match name {
         "HOME" => "~",
@@ -308,21 +305,20 @@ fn known_variable(name: &str, split: &Split) -> Option<&'static str> {
 /// What [`scan`] reads a word for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScanFor {
-    /// For the words it makes. An expansion is one [`HOLE`], and an empty
-    /// quoted word is an [`EMPTY`].
+    /// For the words it makes.
+    ///
+    /// An expansion is one [`HOLE`], and an empty quoted word is an [`EMPTY`].
     Words,
     /// As a path operand reads it.
     Path,
 }
 
-/// Read `source` as the shell reads a word.
+/// Read `source` as the shell reads a word, for what `scan_for` says.
 ///
 /// Quotes and escapes are taken off as the shell takes them. An ANSI-C
 /// string, and the places a few variables name, are read as their values.
 /// Any other expansion is left as written, not bare, with the word marked.
-///
-/// `scan_for` says what the word is read for. `None` for a string that does
-/// not close.
+/// `None` for a string that does not close.
 fn scan(source: &str, split: &Split, scan_for: ScanFor) -> Option<Scanned> {
     let spelling = scan_for == ScanFor::Words;
     // Each character, and whether it is bare.
@@ -380,9 +376,10 @@ fn scan(source: &str, split: &Split, scan_for: ScanFor) -> Option<Scanned> {
     })
 }
 
-/// Put the ANSI-C string after `$'` in `iter` in `chars`, decoded. A `~` it
-/// starts a word with is no home, so it is read as `./~`. `None` when the
-/// string does not close.
+/// Put the ANSI-C string after `$'` in `iter` in `chars`, decoded.
+///
+/// A `~` it starts a word with is no home, so it is read as `./~`. `None` when
+/// the string does not close.
 fn ansi_c_chars(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
     chars: &mut Vec<(char, bool)>,
@@ -399,9 +396,10 @@ fn ansi_c_chars(
     Some(())
 }
 
-/// Put the expansion after a `$` in `iter` in `chars`. It puts the value of a
-/// place the guard names, or else a [`hole`]. It returns whether it was such a
-/// place.
+/// Put the expansion after a `$` in `iter` in `chars`.
+///
+/// It puts the value of a place the guard names, or else a [`hole`]. It returns
+/// whether it was such a place.
 fn expansion(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
     chars: &mut Vec<(char, bool)>,
@@ -421,9 +419,10 @@ fn expansion(
     false
 }
 
-/// The characters a backslash and `next` stand for in double quotes. The
-/// backslash escapes only `"`, `\`, `$` and a backquote, and is kept before any
-/// other.
+/// The characters a backslash and `next` stand for in double quotes.
+///
+/// The backslash escapes only `"`, `\`, `$` and a backquote, and is kept before
+/// any other.
 fn double_quoted_escape(next: char) -> impl Iterator<Item = (char, bool)> {
     let kept = !matches!(next, '"' | '\\' | '$' | '`');
     kept.then_some(('\\', false))
@@ -431,8 +430,9 @@ fn double_quoted_escape(next: char) -> impl Iterator<Item = (char, bool)> {
         .chain([(next, false)])
 }
 
-/// The characters of a `` `…` `` substitution, up to its closing backquote. The
-/// reading starts after its opening backquote.
+/// The characters of a `` `…` `` substitution, up to its closing backquote.
+///
+/// The reading starts after its opening backquote.
 fn backquoted(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Vec<(char, bool)> {
     let mut region = vec![('`', false)];
     for next in iter.by_ref() {
@@ -444,9 +444,10 @@ fn backquoted(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Vec<(char,
     region
 }
 
-/// Put the expansion `region` in `chars`. It is put as it is written. For a
-/// word that is spelled out, it is one character that says whether it runs a
-/// command.
+/// Put the expansion `region` in `chars`.
+///
+/// It is put as it is written. For a word that is spelled out, it is one
+/// character that says whether it runs a command.
 fn hole(chars: &mut Vec<(char, bool)>, region: Vec<(char, bool)>, spelling: bool) {
     if !spelling {
         chars.extend(region);
@@ -457,11 +458,10 @@ fn hole(chars: &mut Vec<(char, bool)>, region: Vec<(char, bool)>, spelling: bool
     chars.push((if runs { HOLE_RUNS } else { HOLE }, false));
 }
 
-/// Take the rest of an expansion after a `$` into `chars`. The `$` has been
-/// read off `iter`. None of the rest is bare.
+/// Take the rest of an expansion after a `$` into `chars`.
 ///
-/// That is `${…}` and `$(…)` up to their end, and a name or a one-character
-/// parameter.
+/// The `$` has been read off `iter`. The rest is `${…}` or `$(…)` up to its
+/// end, or a name or a one-character parameter. None of it is bare.
 fn skip_expansion(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
     chars: &mut Vec<(char, bool)>,
@@ -484,9 +484,8 @@ fn skip_expansion(
 
 /// Take the group `iter` is at, from `open` up to its `close`, into `chars`.
 ///
-/// Groups of the same two characters inside it, quoted text and escapes are
-/// read as they stand. None of it is bare. All that is left is taken if it
-/// does not close.
+/// Nested groups of the same two characters, quoted text and escapes are read
+/// as they stand, none of it bare. If it does not close, all the rest is taken.
 fn skip_balanced(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
     chars: &mut Vec<(char, bool)>,
@@ -519,8 +518,7 @@ fn skip_balanced(
     }
 }
 
-/// The words a POSIX word as written stands for. The word holds a brace list or
-/// an ANSI-C string.
+/// The words a POSIX word with a brace list or an ANSI-C string stands for.
 ///
 /// So `~/.ssh/{id_rsa,x}` is `~/.ssh/id_rsa` and `~/.ssh/x`, and `$'\x2f'etc`
 /// is `/etc`. Quotes and backslashes are taken off as the shell takes them. A
@@ -557,8 +555,9 @@ pub(crate) fn braces(source: &str, split: &Split) -> Option<Vec<Arg>> {
     spelled.map(|found| found.into_iter().map(Arg::Known).collect())
 }
 
-/// The name of the variable after a `$` that has been read. It is `NAME` or
-/// `{NAME}`. It is `None` for any other expansion (`$(…)`, `${X:-y}`, `$1`).
+/// The name of the variable after a `$` that has been read: `NAME` or `{NAME}`.
+///
+/// It is `None` for any other expansion (`$(…)`, `${X:-y}`, `$1`).
 fn variable_name(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {
     let braced = iter.peek() == Some(&'{');
     if braced {
@@ -608,8 +607,9 @@ pub(crate) fn spelled_out(chars: &[(char, bool)]) -> Option<Vec<String>> {
     })
 }
 
-/// Expand the first bare brace list in `chars`, then each word it makes. It is
-/// `None` once there are more than [`MAX_BRACES`] words.
+/// Expand the first bare brace list in `chars`, then each word it makes.
+///
+/// It is `None` once there are more than [`MAX_BRACES`] words.
 fn expand_lists(chars: &[(char, bool)], found: &mut Vec<String>, listed: &mut bool) -> Option<()> {
     if let Some((open, close, commas)) = first_list(chars) {
         *listed = true;
@@ -630,8 +630,9 @@ fn expand_lists(chars: &[(char, bool)], found: &mut Vec<String>, listed: &mut bo
     Some(())
 }
 
-/// The first bare `{` that closes with a bare comma between. It gives where it
-/// opens, where it closes, and the commas at its top level.
+/// The first bare `{` that closes with a bare comma between.
+///
+/// It gives where it opens, where it closes, and the commas at its top level.
 fn first_list(chars: &[(char, bool)]) -> Option<(usize, usize, Vec<usize>)> {
     for (open, _) in chars
         .iter()
@@ -662,8 +663,9 @@ fn first_list(chars: &[(char, bool)]) -> Option<(usize, usize, Vec<usize>)> {
     None
 }
 
-/// Expand the first bare brace list or sequence, then each word it makes. The
-/// list is in `chars`. It is `None` once there are more than [`MAX_BRACES`]
+/// Expand the first bare brace list or sequence, then each word it makes.
+///
+/// The list is in `chars`. It is `None` once there are more than [`MAX_BRACES`]
 /// words, or more than `room` has.
 fn expand(
     chars: &[(char, bool)],
@@ -770,8 +772,9 @@ fn approximate(chars: &[(char, bool)], most: usize) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// The lists and sequences of `chars` that are not in another. It gives where
-/// each opens and closes, and its commas, all as places in `chars`.
+/// The lists and sequences of `chars` that are not in another.
+///
+/// It gives where each opens and closes, and its commas, as places in `chars`.
 fn outer_groups(chars: &[(char, bool)]) -> Vec<(usize, usize, BraceGroup)> {
     let mut groups = Vec::new();
     let mut at = 0;
@@ -807,8 +810,9 @@ fn may_make_nothing(groups: &[(usize, usize, BraceGroup)]) -> Vec<bool> {
         .collect()
 }
 
-/// The elements of the `group` of `chars` between `open` and `close`. Each is
-/// given as its characters. It is `None` past `most` words.
+/// The elements of the `group` of `chars` between `open` and `close`.
+///
+/// Each is given as its characters. It is `None` past `most` words.
 fn group_elements(
     chars: &[(char, bool)],
     (open, close): (usize, usize),
@@ -842,8 +846,9 @@ fn group_elements(
     })
 }
 
-/// What a brace is: a list or a sequence expression. A list comes with where
-/// its commas are. A sequence expression comes with what is between its braces.
+/// What a brace is: a list or a sequence expression.
+///
+/// A list comes with where its commas are, a sequence with what its braces hold.
 enum BraceGroup {
     List(Vec<usize>),
     Sequence(String),
@@ -902,9 +907,10 @@ fn sequence_text(inner: &[(char, bool)]) -> Option<String> {
     crate::path::sequence(&text).then_some(text)
 }
 
-/// What a sequence expression is. It holds where it starts and ends, by what
-/// step, and how wide its numbers are padded. It also holds whether they are
-/// numbers (or characters).
+/// What a sequence expression is.
+///
+/// It holds where it starts and ends, by what step, and how wide its numbers
+/// are padded. It also holds whether they are numbers (or characters).
 struct Sequence {
     start: i128,
     end: i128,
@@ -914,8 +920,9 @@ struct Sequence {
 }
 
 impl Sequence {
-    /// The sequence expression `text` (`1..3`, `a..e`, `01..10..3`). The text
-    /// is already known to be one. It is `None` for a number too big to read.
+    /// The sequence expression `text` (`1..3`, `a..e`, `01..10..3`).
+    ///
+    /// `text` is known to be one. It is `None` for a number too big to read.
     fn of(text: &str) -> Option<Self> {
         let parts: Vec<&str> = text.split("..").collect();
         let (from, to, step) = match parts.as_slice() {

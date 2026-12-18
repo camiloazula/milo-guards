@@ -9,6 +9,7 @@ use crate::programs::zip_env_options::Names;
 use crate::unit::Arg;
 
 /// Whether terraform reads the variable `name` as arguments to its command.
+///
 /// That is `TF_CLI_ARGS`, and `TF_CLI_ARGS_<command>` for one command.
 pub(crate) fn tf_cli_args(name: &str) -> bool {
     name == "TF_CLI_ARGS" || name.starts_with("TF_CLI_ARGS_")
@@ -23,8 +24,10 @@ pub(crate) fn npm_call(name: &str) -> bool {
     name.eq_ignore_ascii_case("npm_config_call")
 }
 
-/// The variables whose value `psql` runs as a command line. They name the
-/// editor of `\e`, the pager of a long result, and the shell of a bare `\!`.
+/// The variables whose value `psql` runs as a command line.
+///
+/// They name the editor of `\e`, the pager of a long result, and the shell of a
+/// bare `\!`.
 pub(crate) const PSQL_PROGRAMS: [&str; 7] = [
     "EDITOR",
     "PSQL_EDITOR",
