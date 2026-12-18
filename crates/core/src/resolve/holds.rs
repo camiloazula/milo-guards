@@ -51,6 +51,8 @@ impl Resolver {
     /// or a folder that holds it, or go below a protected folder. It is `None`
     /// when no protected path is there. It is also `None` for a dynamic path,
     /// which `place` says.
+    ///
+    /// `hidden` is the dotglob setting, as for [`place_hidden`](Self::place_hidden).
     #[must_use]
     pub fn holds_protected(
         &self,
@@ -58,8 +60,8 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        let hidden = Dotglob::from(hidden);
-        self.holds_where(path, flavour, hidden, None)
+        let dotglob = Dotglob::from(hidden);
+        self.holds_where(path, flavour, dotglob, None)
     }
 
     /// Answers [`holds_protected`](Self::holds_protected) for the files a search picks below `path`.
@@ -71,6 +73,8 @@ impl Resolver {
     /// protected folder is counted, whatever its name, since what it holds may
     /// have any name. So is a file on Windows, which a pattern may also pick by
     /// its short name.
+    ///
+    /// `hidden` is the dotglob setting, as for [`place_hidden`](Self::place_hidden).
     #[must_use]
     pub fn holds_protected_picked(
         &self,
@@ -79,22 +83,22 @@ impl Resolver {
         hidden: bool,
         acts_on: &dyn Fn(&str) -> bool,
     ) -> Option<Cow<'static, str>> {
-        let hidden = Dotglob::from(hidden);
-        self.holds_where(path, flavour, hidden, Some(acts_on))
+        let dotglob = Dotglob::from(hidden);
+        self.holds_where(path, flavour, dotglob, Some(acts_on))
     }
 
     pub(super) fn holds_where(
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
     ) -> Option<Cow<'static, str>> {
         // A part that can match `..` is read as `.` and `..` too (see
         // `place_hidden`).
-        self.holds_one(path, flavour, hidden, acts_on).or_else(|| {
+        self.holds_one(path, flavour, dotglob, acts_on).or_else(|| {
             climbing(path.text(), flavour).iter().find_map(|variant| {
-                self.holds_one(respell(path, variant), flavour, hidden, acts_on)
+                self.holds_one(respell(path, variant), flavour, dotglob, acts_on)
             })
         })
     }
@@ -103,7 +107,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
     ) -> Option<Cow<'static, str>> {
         if self.protected.is_empty()
@@ -117,20 +121,20 @@ impl Resolver {
         if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
             return None;
         }
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         // Each place the path lands, and for a pattern each drive in a mount
         // it can pick.
         self.cuts(path, text, flavour)
             .into_iter()
             .flatten()
             .find_map(|cut| {
-                self.holds_at(&cut.loc, cut.tail.as_deref(), flavour, hidden, acts_on)
+                self.holds_at(&cut.loc, cut.tail.as_deref(), flavour, dotglob, acts_on)
                     .or_else(|| {
-                        self.picked(path, &cut, flavour, hidden)
+                        self.picked(path, &cut, flavour, dotglob)
                             .into_iter()
                             .flatten()
                             .find_map(|(loc, tail)| {
-                                self.holds_at(&loc, tail.as_deref(), flavour, hidden, acts_on)
+                                self.holds_at(&loc, tail.as_deref(), flavour, dotglob, acts_on)
                             })
                     })
             })
@@ -144,7 +148,7 @@ impl Resolver {
         loc: &Loc,
         tail: Option<&[String]>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         acts_on: Option<&dyn Fn(&str) -> bool>,
     ) -> Option<Cow<'static, str>> {
         let stripped = loc.stripped();
@@ -184,7 +188,7 @@ impl Resolver {
                 names,
                 Reach::OrAFolderAbove,
                 *is_folder,
-                &|part, name| matches(part, name, flavour, hidden, windows),
+                &|part, name| matches(part, name, flavour, dotglob, windows),
             )
             .then_some(words.clone())
         })

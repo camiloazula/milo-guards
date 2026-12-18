@@ -5,8 +5,7 @@
 
 use super::directories::{without_streams, PathUse};
 use super::{
-    Arg, Cow, Dir, Judge, Place, Sensitivity, Spelling, TopKind, A_DISK_AND_ITS_KEYS,
-    WILDCARD_MATCHES_DOT,
+    Arg, Cow, Dir, Judge, Place, Sensitivity, Spelling, TopKind, A_DISK_AND_ITS_KEYS, DOTGLOB,
 };
 
 impl Judge {
@@ -68,7 +67,7 @@ impl Judge {
         let home = (!climbs).then(|| self.secret_at(Spelling::Home(text), text));
         home.flatten().or_else(|| {
             self.resolver
-                .named_secret_in_unknown_folder(text, self.flavour, WILDCARD_MATCHES_DOT)
+                .named_secret_in_unknown_folder(text, self.flavour, DOTGLOB)
         })
     }
 
@@ -152,7 +151,7 @@ impl Judge {
             | Place::Registry => {}
         }
         self.resolver
-            .picks_secret(spelling, self.flavour, WILDCARD_MATCHES_DOT)
+            .picks_secret(spelling, self.flavour, DOTGLOB)
             .or_else(|| {
                 // What the kernel serves is not in the workspace, a temporary
                 // folder or the home directory.

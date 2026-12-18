@@ -4,8 +4,8 @@
 //! in others.
 
 use super::{
-    Arg, Cow, Dir, Flavour, Here, Judge, Place, Resolver, Spelling, CMD_SPECIAL, MAX_ACT_BYTES,
-    MAX_ELSEWHERE, MAX_JOINED, WILDCARD_MATCHES_DOT,
+    Arg, Cow, Dir, Flavour, Here, Judge, Place, Resolver, Spelling, CMD_SPECIAL, DOTGLOB,
+    MAX_ACT_BYTES, MAX_ELSEWHERE, MAX_JOINED,
 };
 
 /// How an act uses a path, which decides where the path lands.
@@ -121,10 +121,7 @@ impl Judge {
     /// Returns where the path `text` lands, used as `path_use` says.
     pub(super) fn place_of(&self, text: &str, path_use: PathUse) -> Place {
         let place = |spelling: Spelling<'_>| match path_use {
-            PathUse::WriteInto => {
-                self.resolver
-                    .place_into(spelling, self.flavour, WILDCARD_MATCHES_DOT)
-            }
+            PathUse::WriteInto => self.resolver.place_into(spelling, self.flavour, DOTGLOB),
             PathUse::Item => self.resolver.place(spelling, self.flavour),
         };
         let text = self.normal(text);
@@ -148,10 +145,8 @@ impl Judge {
             return self.place_of(&text, PathUse::Item);
         }
         let text = self.normal(&text);
-        let place = |spelling: Spelling<'_>| {
-            self.resolver
-                .place_name(spelling, self.flavour, WILDCARD_MATCHES_DOT)
-        };
+        let place =
+            |spelling: Spelling<'_>| self.resolver.place_name(spelling, self.flavour, DOTGLOB);
         match self.spelling(&text) {
             Some(spelling) => place(spelling),
             None => self.other_home(&text, place),

@@ -22,7 +22,7 @@ impl Resolver {
     /// password hashes. And `~/.*` picks every dot file in the home directory,
     /// among them the secret ones. It is `None` for a path with no wildcard
     /// (judge it with [`place`](Self::place)), for a dynamic one, and for one
-    /// that picks no secret. The flag `hidden` says a wildcard may match a
+    /// that picks no secret. The flag `hidden` is the dotglob setting: a wildcard may match a
     /// leading dot, as for [`place_hidden`](Self::place_hidden).
     ///
     /// A part is matched against the names of each secret place one for one,
@@ -47,22 +47,22 @@ impl Resolver {
 
     /// Answers [`picks_secret`](Self::picks_secret) with the leading-dot rule given.
     ///
-    /// A pattern matches hidden names when `hidden` is [`Dotglob::On`].
+    /// A pattern matches hidden names when `dotglob` is [`Dotglob::On`].
     pub(super) fn picks_secret_dotglob(
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Option<Cow<'static, str>> {
         // A part that can match `..` is read as `.` and `..` too (see
         // `place_hidden`).
-        self.picks_one(path, flavour, hidden).or_else(|| {
+        self.picks_one(path, flavour, dotglob).or_else(|| {
             climbing(path.text(), flavour).iter().find_map(|variant| {
                 let variant = respell(path, variant);
                 // A reading with no wildcard left (`../../.ssh/id_rsa`) is
                 // one path, which a protected folder it is under places as
                 // protected, hiding the key it is.
-                self.picks_one(variant, flavour, hidden)
+                self.picks_one(variant, flavour, dotglob)
                     .or_else(|| self.protected_secret(variant, flavour))
             })
         })
@@ -72,7 +72,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Option<Cow<'static, str>> {
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
@@ -87,17 +87,17 @@ impl Resolver {
             let Some(tail) = cut.tail.as_deref() else {
                 continue;
             };
-            if let Some(words) = self.picks_at(&cut.loc, tail, flavour, hidden) {
+            if let Some(words) = self.picks_at(&cut.loc, tail, flavour, dotglob) {
                 return Some(words.clone());
             }
             // Through a drive in a mount the pattern can pick: what it lands
             // on, or what the rest of the pattern picks there.
             let through = self
-                .picked(path, &cut, flavour, hidden)
+                .picked(path, &cut, flavour, dotglob)
                 .into_iter()
                 .flatten()
                 .find_map(|(loc, tail)| match tail {
-                    Some(tail) => self.picks_at(&loc, &tail, flavour, hidden),
+                    Some(tail) => self.picks_at(&loc, &tail, flavour, dotglob),
                     None => self.secret_at(&loc.firm()),
                 });
             if through.is_some() {
@@ -117,15 +117,15 @@ impl Resolver {
         loc: &Loc,
         tail: &[String],
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Option<Cow<'static, str>> {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         let windows = folder.windows();
         let matches = |part: &str, name: &str| {
-            name == USER || pattern_matches(part, name, flavour, hidden, windows)
+            name == USER || pattern_matches(part, name, flavour, dotglob, windows)
         };
         // The first part of the pattern must pick the first name below the
         // folder, or nothing below it is picked. This cheap test keeps the
@@ -141,7 +141,7 @@ impl Resolver {
         // part also picks the name spelled out (see `named_matches`).
         if !self.secrets.is_empty() {
             let named =
-                |part: &str, name: &str| named_matches(part, name, flavour, hidden, windows);
+                |part: &str, name: &str| named_matches(part, name, flavour, dotglob, windows);
             if let Some(words) = self.picks_named_secret(folder, &tail, first, &named) {
                 return Some(words);
             }
@@ -274,7 +274,7 @@ impl Resolver {
         text: &str,
         tail: Option<&[String]>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Place {
         if matches!(place, Place::Inside | Place::Workspace { .. }) {
             match glob::shape(text, flavour) {
@@ -287,10 +287,10 @@ impl Resolver {
                     // A PowerShell or cmd wildcard directly in the workspace
                     // folder can match the dot name `.git`, and reach what is
                     // in it. Deeper down, no `.git` is the model's to protect.
-                    let hidden = hidden.on(flavour);
+                    let dotglob = dotglob.on(flavour);
                     let reaches = tail.is_some_and(|tail| {
                         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-                        glob::reaches_git(&tail, flavour, hidden.is_on())
+                        glob::reaches_git(&tail, flavour, dotglob.is_on())
                     });
                     if reaches {
                         return Place::Sensitive(Cow::Borrowed(HIDDEN), Sensitivity::History);
@@ -311,7 +311,7 @@ impl Resolver {
 }
 
 /// What a pattern that can match `.git` is called in a reason.
-pub(super) const HIDDEN: &str = "a hidden file such as the repository's history";
+pub(super) const HIDDEN: &str = "a dotglob file such as the repository's history";
 
 /// A place other users' secrets are under, for
 /// [`Resolver::picks_in_other_homes`].

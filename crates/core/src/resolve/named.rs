@@ -215,6 +215,8 @@ impl Resolver {
     /// assert_eq!(named("deploy/tok*").as_deref(), Some("the deploy token"));
     /// assert_eq!(named("deploy/other.json"), None);
     /// ```
+    ///
+    /// `hidden` is the dotglob setting, as for [`place_hidden`](Self::place_hidden).
     #[must_use]
     pub fn named_secret_in_unknown_folder(
         &self,
@@ -222,7 +224,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        let hidden = Dotglob::from(hidden);
+        let dotglob = Dotglob::from(hidden);
         if self.secrets.is_empty()
             || rest.is_empty()
             || rest.starts_with(flavour.separators())
@@ -251,7 +253,7 @@ impl Resolver {
         if names.is_empty() {
             return None;
         }
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         self.secrets.iter().find_map(|secret| {
             let NamedPlace {
                 loc: entry,
@@ -264,7 +266,7 @@ impl Resolver {
                 names[..k]
                     .iter()
                     .zip(ends)
-                    .all(|(part, name)| named_matches(part, name, flavour, hidden, windows))
+                    .all(|(part, name)| named_matches(part, name, flavour, dotglob, windows))
             };
             (1..=names.len().min(entry.parts.len()))
                 .any(|k| (k == names.len() || *is_folder) && spells(k))

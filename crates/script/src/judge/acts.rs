@@ -6,9 +6,9 @@
 use super::directories::PathUse;
 use super::{
     glob, Act, Arg, Cwd, Finding, Judge, Place, Rule, Syntax, CHANGES_OWNER, CHANGES_PERMISSIONS,
-    CONTENTS, DELETE_INSIDE, DOWNLOAD_FIRST, ENVIRONED, EVERYONE_CHANGES, HANDED, LOADS_OUTSIDE,
-    LOST, MOVED_OFF, PARTIAL, RUNS_DOWNLOADED, SHARE_READ, UNPLACED_READ, UNREAD,
-    WILDCARD_MATCHES_DOT, WRITES_OVER_DISK,
+    CONTENTS, DELETE_INSIDE, DOTGLOB, DOWNLOAD_FIRST, ENVIRONED, EVERYONE_CHANGES, HANDED,
+    LOADS_OUTSIDE, LOST, MOVED_OFF, PARTIAL, RUNS_DOWNLOADED, SHARE_READ, UNPLACED_READ, UNREAD,
+    WRITES_OVER_DISK,
 };
 
 impl Judge {
@@ -231,8 +231,7 @@ impl Judge {
             let words = self.known(&landing).and_then(|text| {
                 let text = self.normal(&text);
                 let spelling = self.spelling(&text)?;
-                self.resolver
-                    .startup(spelling, self.flavour, WILDCARD_MATCHES_DOT)
+                self.resolver.startup(spelling, self.flavour, DOTGLOB)
             });
             if let Some(words) = words {
                 self.add(Rule::Overwrite, format!("writes to {words}"), Some(target));

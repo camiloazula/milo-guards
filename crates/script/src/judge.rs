@@ -241,11 +241,11 @@ enum Syntax {
     Broken,
 }
 
-/// Whether a wildcard in the code's paths matches a leading dot.
+/// The dotglob setting for the code's paths: core's `hidden` flag.
 ///
-/// This is the `hidden` flag core's resolver takes. The code's wildcards
-/// follow the POSIX rule, as a shell without `dotglob` does: they do not.
-const WILDCARD_MATCHES_DOT: bool = false;
+/// It is off: the code's wildcards follow the POSIX rule, as a shell without
+/// `dotglob` does, and do not match a leading dot.
+const DOTGLOB: bool = false;
 
 /// How a command line starts when the code runs it from where it is.
 enum Moved {

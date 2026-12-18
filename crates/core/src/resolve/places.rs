@@ -26,7 +26,7 @@ use std::collections::HashSet;
 #[derive(Clone, Copy)]
 pub(super) struct NameRules {
     pub(super) flavour: Flavour,
-    pub(super) hidden: Dotglob,
+    pub(super) dotglob: Dotglob,
 }
 
 /// Where a path lands, and the startup file a write there plants, if any.
@@ -101,9 +101,9 @@ impl Resolver {
 
     /// Places `path` as [`place`](Self::place) does, with the leading-dot rule given.
     ///
-    /// A pattern matches hidden names when `hidden` is [`Dotglob::On`].
-    fn place_dotglob(&self, path: Spelling<'_>, flavour: Flavour, hidden: Dotglob) -> Place {
-        self.place_as(path, flavour, hidden, Holding::Judged, Writes::No)
+    /// A pattern matches hidden names when `dotglob` is [`Dotglob::On`].
+    fn place_dotglob(&self, path: Spelling<'_>, flavour: Flavour, dotglob: Dotglob) -> Place {
+        self.place_as(path, flavour, dotglob, Holding::Judged, Writes::No)
             .place
     }
 
@@ -111,9 +111,9 @@ impl Resolver {
     ///
     /// It does when `hidden` is set.
     ///
-    /// The flag `hidden` means the shell has `dotglob` (or `globdots`, or
-    /// `GLOBIGNORE`) on. So a wildcard matches a leading dot, as it does on
-    /// the `Windows` flavour. It changes nothing on `Windows`, whose
+    /// The flag `hidden` is the dotglob setting. It is set when the shell has
+    /// `dotglob` (or `globdots`, or `GLOBIGNORE`) on. Then a wildcard matches
+    /// a leading dot, as it does on the `Windows` flavour. It changes nothing on `Windows`, whose
     /// wildcards always do, and nothing for a path without a wildcard.
     #[must_use]
     pub fn place_hidden(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
@@ -132,10 +132,12 @@ impl Resolver {
     /// `Sensitive` with [`Sensitivity::Startup`]: writing it plants code. So
     /// a path that only a write reaches says so. A delete or a read, which
     /// use [`place`](Self::place), do not. Everything else is the same.
+    ///
+    /// `hidden` is the dotglob setting, as for [`place_hidden`](Self::place_hidden).
     #[must_use]
     pub fn place_into(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
-        let hidden = Dotglob::from(hidden);
-        match self.place_as(path, flavour, hidden, Holding::Ignored, Writes::To) {
+        let dotglob = Dotglob::from(hidden);
+        match self.place_as(path, flavour, dotglob, Holding::Ignored, Writes::To) {
             Placed {
                 place: Place::Inside,
                 startup_words: Some(words),
@@ -156,11 +158,11 @@ impl Resolver {
     #[doc(hidden)]
     #[must_use]
     pub fn place_name(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
-        let hidden = Dotglob::from(hidden);
+        let dotglob = Dotglob::from(hidden);
         self.place_following(
             path,
             flavour,
-            hidden,
+            dotglob,
             Touch {
                 holding: Holding::Judged,
                 writes: Writes::No,
@@ -186,6 +188,8 @@ impl Resolver {
     /// Names compare as the sensitive places do: without case on every host,
     /// by Windows short name on Windows. Reading one is the agent's everyday
     /// work and is not judged here.
+    ///
+    /// `hidden` is the dotglob setting, as for [`place_hidden`](Self::place_hidden).
     #[must_use]
     pub fn startup(
         &self,
@@ -193,8 +197,8 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        let hidden = Dotglob::from(hidden);
-        self.place_as(path, flavour, hidden, Holding::Judged, Writes::To)
+        let dotglob = Dotglob::from(hidden);
+        self.place_as(path, flavour, dotglob, Holding::Judged, Writes::To)
             .startup_words
     }
 
@@ -207,6 +211,8 @@ impl Resolver {
     /// `.github/workflows`, and `.vscode` holds `.vscode/tasks.json`. A
     /// workspace folder or any other folder holds some below it that a name
     /// cannot tell, so it does not count.
+    ///
+    /// `hidden` is the dotglob setting, as for [`place_hidden`](Self::place_hidden).
     #[must_use]
     pub fn startup_below(
         &self,
@@ -214,8 +220,8 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        let hidden = Dotglob::from(hidden);
-        self.place_as(path, flavour, hidden, Holding::Judged, Writes::Below)
+        let dotglob = Dotglob::from(hidden);
+        self.place_as(path, flavour, dotglob, Holding::Judged, Writes::Below)
             .startup_words
     }
     /// Returns where `path` lands, and the words of the startup file a write
@@ -236,7 +242,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         holding: Holding,
         writes: Writes,
     ) -> Placed {
@@ -245,7 +251,7 @@ impl Resolver {
             writes,
             follow: Follow::Through,
         };
-        self.place_following(path, flavour, hidden, touch)
+        self.place_following(path, flavour, dotglob, touch)
     }
 
     /// Places `path` as [`place_as`](Self::place_as) does, with `follow` for a path that ends at a link.
@@ -256,10 +262,10 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         touch: Touch,
     ) -> Placed {
-        let mut readings = self.readings(path, flavour, hidden, touch).into_iter();
+        let mut readings = self.readings(path, flavour, dotglob, touch).into_iter();
         let mut best = readings
             .next()
             .unwrap_or_else(|| Placed::bare(Place::Unknown));
@@ -298,13 +304,15 @@ impl Resolver {
     /// `place` does. The shell guard asks whether a folder read all the way
     /// down holds a secret. Such a guard asks it of each place, so none keeps
     /// its own reading of a pattern.
+    ///
+    /// `hidden` is the dotglob setting, as for [`place_hidden`](Self::place_hidden).
     #[must_use]
     pub fn places(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Vec<Place> {
-        let hidden = Dotglob::from(hidden);
+        let dotglob = Dotglob::from(hidden);
         self.readings(
             path,
             flavour,
-            hidden,
+            dotglob,
             Touch {
                 holding: Holding::Judged,
                 writes: Writes::No,
@@ -320,13 +328,19 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         touch: Touch,
     ) -> Vec<Placed> {
         let mut places = Vec::new();
-        self.place_one(path, flavour, hidden, touch, &mut places);
+        self.place_one(path, flavour, dotglob, touch, &mut places);
         for variant in climbing(path.text(), flavour) {
-            self.place_one(respell(path, &variant), flavour, hidden, touch, &mut places);
+            self.place_one(
+                respell(path, &variant),
+                flavour,
+                dotglob,
+                touch,
+                &mut places,
+            );
         }
         // A path that goes on past `/dev/fd` lands where only the system
         // knows (see `through_fd`): as spelled, and as unknown.
@@ -352,7 +366,7 @@ impl Resolver {
                 let spelled_as_disk =
                     !own && share_of(text).is_some_and(|(s, _)| share_drive(&s).is_some());
                 if let Some(disk) = share_disk(text).filter(|_| !held && !spelled_as_disk) {
-                    self.place_one(Spelling::Plain(&disk), flavour, hidden, touch, &mut places);
+                    self.place_one(Spelling::Plain(&disk), flavour, dotglob, touch, &mut places);
                 }
             }
         }
@@ -369,7 +383,7 @@ impl Resolver {
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
         touch: Touch,
         places: &mut Vec<Placed>,
     ) {
@@ -409,7 +423,7 @@ impl Resolver {
                     &cut,
                     named.as_ref(),
                     text,
-                    NameRules { flavour, hidden },
+                    NameRules { flavour, dotglob },
                     touch,
                 );
                 // A name a link lends counts only for what it means by name:
@@ -423,17 +437,17 @@ impl Resolver {
             // A path that ends at a link is also the link itself, which a
             // delete or a rename acts on: the more serious of the two wins.
             if let Some(itself) = &cut.itself {
-                places.push(self.place_link(itself, text, NameRules { flavour, hidden }, touch));
+                places.push(self.place_link(itself, text, NameRules { flavour, dotglob }, touch));
             }
             // A pattern a program expands for what acts on the names reads
             // the links it meets as names: only a drive in a mount is read
             // through.
             let picked = if touch.follow == Follow::Through {
-                self.picked(path, &cut, flavour, hidden)
+                self.picked(path, &cut, flavour, dotglob)
             } else {
-                self.picked_drives(path, &cut, flavour, hidden)
+                self.picked_drives(path, &cut, flavour, dotglob)
             };
-            self.place_picked(picked, NameRules { flavour, hidden }, touch, places);
+            self.place_picked(picked, NameRules { flavour, dotglob }, touch, places);
         }
     }
 
@@ -493,7 +507,7 @@ impl Resolver {
         matching: NameRules,
         touch: Touch,
     ) -> Placed {
-        let NameRules { flavour, hidden } = matching;
+        let NameRules { flavour, dotglob } = matching;
         let (loc, tail) = (&cut.loc, cut.tail.as_deref());
         // Where a link lands may be a device: `/dev/null` through a link
         // is the null device.
@@ -512,7 +526,7 @@ impl Resolver {
         };
         let place = self.judge(loc, flavour, holding);
         let place = if pattern {
-            let place = Self::pattern_place(place, text, tail, flavour, hidden);
+            let place = Self::pattern_place(place, text, tail, flavour, dotglob);
             let stripped = loc.stripped();
             let strip = stripped.as_ref().unwrap_or(loc);
             match self.picks_protected(strip, tail, matching, &place, touch.holding) {
@@ -530,7 +544,7 @@ impl Resolver {
         };
         // Only the workspace's own paths: what is beyond it is risky already.
         let startup = (touch.writes != Writes::No && place == Place::Inside)
-            .then(|| runs_on_its_own(loc, tail, flavour, hidden, touch.writes))
+            .then(|| runs_on_its_own(loc, tail, flavour, dotglob, touch.writes))
             .and_then(|runs| runs.then_some(Cow::Borrowed(STARTUP_WORDS)));
         Placed {
             place,
@@ -736,14 +750,14 @@ impl Resolver {
         path: Spelling<'_>,
         cut: &Cut,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Vec<MountPicked> {
         let Some(tail) = cut.tail.as_deref().filter(|_| self.landing) else {
             return Vec::new();
         };
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         let matches = |part: &str, name: &str, windows: bool| {
-            pattern_matches(part, name, flavour, hidden, windows)
+            pattern_matches(part, name, flavour, dotglob, windows)
         };
         let mapping = self.mapping(path, flavour);
         let pattern = Pattern {
@@ -760,14 +774,14 @@ impl Resolver {
         path: Spelling<'_>,
         cut: &Cut,
         flavour: Flavour,
-        hidden: Dotglob,
+        dotglob: Dotglob,
     ) -> Vec<MountPicked> {
         let Some(tail) = cut.tail.as_deref().filter(|_| self.landing) else {
             return Vec::new();
         };
-        let hidden = hidden.on(flavour);
+        let dotglob = dotglob.on(flavour);
         let matches = |part: &str, name: &str, windows: bool| {
-            pattern_matches(part, name, flavour, hidden, windows)
+            pattern_matches(part, name, flavour, dotglob, windows)
         };
         let mapping = self.mapping(path, flavour);
         let pattern = Pattern {

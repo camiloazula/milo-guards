@@ -332,7 +332,7 @@ pub(super) fn readings(pattern: &str) -> &'static [Brackets] {
 /// On POSIX a first part of `**` or `***` also stands for no folder, so the
 /// parts after it are tried as the pattern's own.
 ///
-/// `hidden` is the same as for [`matches()`].
+/// `hidden` is the dotglob setting, as for [`matches()`].
 #[must_use]
 pub fn reaches_git(parts: &[&str], flavour: Flavour, hidden: bool) -> bool {
     let windows = flavour == Flavour::Windows;

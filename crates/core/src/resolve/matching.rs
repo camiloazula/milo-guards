@@ -140,10 +140,10 @@ pub(super) fn named_matches(
     part: &str,
     name: &str,
     flavour: Flavour,
-    hidden: Dotglob,
+    dotglob: Dotglob,
     windows: bool,
 ) -> bool {
-    pattern_matches(part, name, flavour, hidden, windows)
+    pattern_matches(part, name, flavour, dotglob, windows)
         // A name with a wildcard character in it can be a pattern part
         // spelled out that the pattern does not match. A name that is not
         // all ASCII can be the same name by a fold the pattern does not make
@@ -165,7 +165,7 @@ pub(super) fn pattern_matches(
     part: &str,
     name: &str,
     flavour: Flavour,
-    hidden: Dotglob,
+    dotglob: Dotglob,
     windows: bool,
 ) -> bool {
     if !could_pick(part, name, windows) {
@@ -173,10 +173,10 @@ pub(super) fn pattern_matches(
     }
     let fold = |part: &str, name: &str| {
         if is_plain_pattern(part) && name.is_ascii() {
-            return plain_matches(part.as_bytes(), name.as_bytes(), hidden);
+            return plain_matches(part.as_bytes(), name.as_bytes(), dotglob);
         }
-        glob::matches_dotglob(part, name, flavour, hidden)
-            || glob::matches_dotglob(&part.to_lowercase(), &name.to_lowercase(), flavour, hidden)
+        glob::matches_dotglob(part, name, flavour, dotglob)
+            || glob::matches_dotglob(&part.to_lowercase(), &name.to_lowercase(), flavour, dotglob)
     };
     // A pattern and a name that are not both ASCII are matched as well with
     // the marks of both dropped, as APFS and HFS+ read them. The disk may
@@ -233,11 +233,11 @@ pub(super) fn is_plain_pattern(part: &str) -> bool {
 ///
 /// It builds no pattern tokens and no name in lower case for each name. The two
 /// readings of such a part, as written and in lower case, pick a name the same
-/// without case in ASCII. This function matches that way. `hidden` is as for
+/// without case in ASCII. This function matches that way. `dotglob` is the `hidden` flag of
 /// [`glob::matches`]: without it a name that starts with `.` is picked only by
 /// a part that starts with one.
-pub(super) fn plain_matches(part: &[u8], name: &[u8], hidden: Dotglob) -> bool {
-    if !hidden.is_on() && name.first() == Some(&b'.') && part.first() != Some(&b'.') {
+pub(super) fn plain_matches(part: &[u8], name: &[u8], dotglob: Dotglob) -> bool {
+    if !dotglob.is_on() && name.first() == Some(&b'.') && part.first() != Some(&b'.') {
         return false;
     }
     let (mut at, mut on) = (0, 0);

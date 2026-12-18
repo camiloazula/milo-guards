@@ -199,10 +199,10 @@ pub(super) fn settle(
 ///   Names compare without case, by the Unicode lower and upper case of each
 ///   character, so that `ı` and `İ` count as an `i`.
 ///
-/// `hidden` says whether a wildcard can match a name's leading dot, as
-/// PowerShell and cmd wildcards do. When it is `false`, the POSIX rule holds:
-/// a name that starts with `.` is matched only by a pattern that starts with
-/// a literal `.`.
+/// `hidden` is the dotglob setting: whether a wildcard can match a name's
+/// leading dot, as PowerShell and cmd wildcards do. When it is `false`, the
+/// POSIX rule holds: a name that starts with `.` is matched only by a pattern
+/// that starts with a literal `.`.
 #[must_use]
 pub fn matches(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     matches_case(pattern, name, flavour, hidden.into(), Case::Sensitive)
@@ -221,6 +221,8 @@ pub(crate) fn matches_dotglob(
 /// Answers [`matches()`] with names compared without case on POSIX too.
 ///
 /// This is how `find -iname` and `-ipath` compare them.
+///
+/// `hidden` is the dotglob setting, as for [`matches()`].
 #[must_use]
 pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     matches_case(pattern, name, flavour, hidden.into(), Case::Folded)
@@ -234,6 +236,8 @@ pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden
 /// it, its lower case or its upper case, each read with case. So
 /// `[!R]ules.md` matches `rules.md`, which a fold of both would refuse. On
 /// Windows names compare without case, as in [`matches()`].
+///
+/// `hidden` is the dotglob setting, as for [`matches()`].
 #[must_use]
 pub fn matches_in_any_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     if flavour == Flavour::Windows {
