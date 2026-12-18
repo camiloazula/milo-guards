@@ -7,6 +7,21 @@ It says whether a line only reads, changes something, or cannot be read.
 A line that only reads also carries a `Reach`: whether its reads stay in the workspace.
 The page covers how `effect_paths` lists the places a line reads, the table of known readers, and `explain`.
 
+## Read this first
+
+This page is long: it is the reference for `effect`, `effect_paths` and `explain`.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [The answer](#the-answer) | What `effect` returns, and how one reading of a line gives it and `judge` | First hour |
+| [Reach](#reach) | Whether a reads-only line's reads stay in the workspace: deep reads, wildcards, the workspace's own places | First hour |
+| [The paths a line reads](#the-paths-a-line-reads) | `effect_paths`: the places a reads-only line reads, through links and parent folders | Reference |
+| [The readers](#the-readers) | The table of known readers, and the flags that make one write or run | Reference |
+| [Explaining a line](#explaining-a-line) | `explain`: the tree of how a line was read, for a person debugging a verdict | First hour |
+
+## The answer
+
 `judge` says whether a line is safe to run without asking.
 A caller that asks on every line in a careful mode has a second question: does this line only read?
 The lines `ls`, `git status`, `cat src/main.rs` and `rg TODO` change nothing.

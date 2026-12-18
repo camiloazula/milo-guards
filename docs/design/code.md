@@ -24,6 +24,23 @@ So the reader keeps four of the five promises of
 the fifth, *what cannot be read is risky*, as *what cannot be read is not
 understood*.
 
+## Read this first
+
+This page is long: it is the reference for the code reader.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [The API](#the-api) | `read`, `understand` and the questions a caller asks | First hour |
+| [Why two questions](#why-two-questions) | Why what the code does and whether it is read whole are apart | First hour |
+| [The languages behind features](#the-languages-behind-features) | The features that turn each language on | Reference |
+| [What a caller meets next to the code](#what-a-caller-meets-next-to-the-code) | Six more functions: whether code parses, gives input, hands a shell a list or declares another encoding, and two about modules | Reference |
+| [Limits and the budget](#limits-and-the-budget) | The `Budget` a caller makes for one piece of code | Reference |
+| [What the reader finds](#what-the-reader-finds) | The calls the reader finds in each language, and what it does not follow | First hour |
+| [The strict subset](#the-strict-subset) | The allow-list a piece of code must keep to be read whole | First hour |
+| [Limits](#limits) | Argument lists, names kept, the length limit, errors and the budget | Reference |
+| [Tests](#tests) | The reader's case files and its other tests | Reference |
+
 ## The API
 
 Two functions take a `Language` (`Python`, `JavaScript`, `Ruby` or `Perl`)

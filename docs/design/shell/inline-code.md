@@ -7,16 +7,24 @@ This page covers code a line gives an interpreter inline: `python3 -c`,
 acts are judged like the shell commands that do the same. A line with inline
 code is safe only when the code is read whole; otherwise it is `unknown`.
 
-Contents:
+## Read this first
 
-- [Read whole](#read-whole)
-- [What is found](#what-is-found)
-- [Where the code comes from](#where-the-code-comes-from)
-- [Ruby](#ruby)
-- [Perl](#perl)
-- [Where the script is](#where-the-script-is)
-- [Modules that run what they are given](#modules-that-run-what-they-are-given)
-- [What the reader itself leaves unknown](#what-the-reader-itself-leaves-unknown)
+This page is long: it is the reference for code a line gives an interpreter inline.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [How inline code is read](#how-inline-code-is-read) | How the shell guard and the code reader share the work, and the features that turn it on | First hour |
+| [Read whole](#read-whole) | The four conditions under which a line with inline code is safe | First hour |
+| [What is found](#what-is-found) | The calls the reader finds, turned into the shell's own units | First hour |
+| [Where the code comes from](#where-the-code-comes-from) | The flags, files, descriptors and shells the code may come from | Reference |
+| [Ruby](#ruby) | `ruby -e`, Ruby's runners, and the variables that make Ruby load code | Reference |
+| [Perl](#perl) | `perl -e` and `perl -E`, held to the reader's small subset | Reference |
+| [Where the script is](#where-the-script-is) | Each interpreter's options, read with a table of its own | Reference |
+| [Modules that run what they are given](#modules-that-run-what-they-are-given) | `python -m` and the modules that run what they are handed | Reference |
+| [What the reader itself leaves unknown](#what-the-reader-itself-leaves-unknown) | What the reader leaves `unknown`, and its limits | Reference |
+
+## How inline code is read
 
 Python, JavaScript, Ruby and Perl given inline are read with their own
 tree-sitter grammars. The `milo-guards-code` crate reads them

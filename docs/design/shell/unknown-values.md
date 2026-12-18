@@ -7,11 +7,19 @@ This page covers values the line does not show: a `$VAR`, a `$(…)`, a
 worst it may be. The page also lists what the guard cannot read at all,
 which comes back risky.
 
-Contents:
+## Read this first
 
-- [Values in git commands](#values-in-git-commands)
-- [What the finding says](#what-the-finding-says)
-- [What cannot be read is risky](#what-cannot-be-read-is-risky)
+This page is long: it is the reference for values only known when a line runs.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [What a value may hide](#what-a-value-may-hide) | How a rule takes the worst a value may be: the words and options it may make | First hour |
+| [Values in git commands](#values-in-git-commands) | A git subcommand or setting only known when it runs | Reference |
+| [What the finding says](#what-the-finding-says) | The words of a finding that only such a value turns on | First hour |
+| [What cannot be read is risky](#what-cannot-be-read-is-risky) | The characters, programs, scripts and PowerShell code the guard cannot read | Reference |
+
+## What a value may hide
 
 A value only known when it runs can hide an operand or an option the line
 does not show. A rule takes the worst it may be:

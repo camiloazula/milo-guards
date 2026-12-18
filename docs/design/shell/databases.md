@@ -6,17 +6,25 @@ This page is about `drop_data`: statements a database client is given that drop,
 It covers where the guard finds a statement, how it follows a client's input, and what destroys in each client's language.
 It also covers files a client writes and programs it runs, and clients in containers and on other machines.
 
-Contents:
+## Read this first
 
-- [Where the statement is](#where-the-statement-is)
-- [Statements the line does not show](#statements-the-line-does-not-show)
-- [The input of a client](#the-input-of-a-client)
-- [Here-documents](#here-documents)
-- [What a stage says, and each client's options](#what-a-stage-says-and-each-clients-options)
-- [What destroys](#what-destroys)
-- [How a statement is read](#how-a-statement-is-read)
-- [Files a client writes and programs it runs](#files-a-client-writes-and-programs-it-runs)
-- [Files in the workspace, containers and other machines](#files-in-the-workspace-containers-and-other-machines)
+This page is long: it is the reference for the rule `drop_data`.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [What the rule covers](#what-the-rule-covers) | What `drop_data` finds, and what stays safe | First hour |
+| [Where the statement is](#where-the-statement-is) | The text on the line a client is given: its options, its files and its input | First hour |
+| [Statements the line does not show](#statements-the-line-does-not-show) | A client that runs statements the line does not show | Reference |
+| [The input of a client](#the-input-of-a-client) | How the stages of a pipeline hand a statement on to a client | Reference |
+| [Here-documents](#here-documents) | Statements in a here-document's body | Reference |
+| [What a stage says, and each client's options](#what-a-stage-says-and-each-clients-options) | What each stage says, worked out once, and each client's options | Reference |
+| [What destroys](#what-destroys) | The statements that destroy in SQL, Redis, MongoDB and the client tools | First hour |
+| [How a statement is read](#how-a-statement-is-read) | The keyword reader: escapes, backslash commands, client variables | Reference |
+| [Files a client writes and programs it runs](#files-a-client-writes-and-programs-it-runs) | What a client does beyond the database | Reference |
+| [Files in the workspace, containers and other machines](#files-in-the-workspace-containers-and-other-machines) | Which files are the agent's own, and clients that run elsewhere | Reference |
+
+## What the rule covers
 
 `drop_data` is for a statement a database client is given that drops, truncates or empties something.
 The guard sees files and disks, and a database is neither.

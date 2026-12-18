@@ -5,6 +5,30 @@
 test kit. Where each part lives in `crates/core/src` is in the
 [code map](core/code-map.md).
 
+## Read this first
+
+This page is long: it is the reference for the types every guard shares, the path model and the test kit.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [The types](#the-types) | `Paths` and how to build it, the answer types, and rule names | First hour |
+| [What the machine adds](#what-the-machine-adds) | Drive mounts, the Windows home and links, and the other sets of directories a guard judges on | Reference |
+| [Spell the paths as the input does](#spell-the-paths-as-the-input-does) | Why the directories must be spelled the way the judged paths are | First hour |
+| [Rule names](#rule-names) | The `RuleName` trait and the stable wire names | First hour |
+| [Shared reasons](#shared-reasons) | The reasons the shell and script guards share | Reference |
+| [The path model](#the-path-model) | Where a path lands, and what that place is | First hour |
+| [The resolver](#the-resolver) | The one type a guard asks where a path lands | First hour |
+| [What a path is](#what-a-path-is) | How the resolver reads a path's spelling | Reference |
+| [What core judges](#what-core-judges) | The table of places: keys, startup files, history, system folders | First hour |
+| [Drive mounts](#drive-mounts) | How a mount the caller names makes a POSIX path a Windows drive | Reference |
+| [Links](#links) | How a link the caller names is followed | Reference |
+| [What the guard keeps](#what-the-guard-keeps) | What each guard keeps for itself, by the syntax of its input | Reference |
+| [The spelling helpers](#the-spelling-helpers) | Helpers that read a spelling without placing it | Reference |
+| [The resolver's other questions](#the-resolvers-other-questions) | Patterns, named secrets, startup files and the other questions | Reference |
+| [The test kit](#the-test-kit) | The `testing` module behind `__testing`: machines and helpers for tests | Reference |
+| [Tests](#tests) | Core's own tests and case files | Reference |
+
 ## The types
 
 **`Paths`** is the directories a guard judges paths against. Build one with
