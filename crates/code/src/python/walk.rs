@@ -392,8 +392,9 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `sys.modules['os']` and `os.__dict__['remove']`: a name looked up by
-    /// a key the reader cannot follow.
+    /// Reads a subscript, which may look up a name by a key it cannot follow.
+    ///
+    /// Examples are `sys.modules['os']` and `os.__dict__['remove']`.
     pub(super) fn subscript(&mut self, node: Node<'_>) {
         let Some(object) = node.child_by_field_name("value") else {
             return;

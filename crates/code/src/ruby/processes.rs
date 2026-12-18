@@ -60,7 +60,7 @@ impl RubyReader<'_, '_> {
         true
     }
 
-    /// `eval(code)` and the methods that evaluate a string.
+    /// Notes the code `eval(code)` and the methods that evaluate a string run.
     ///
     /// Code of a literal is a `Code` act, read again. Code fetched from the
     /// network is downloaded and run. Any other code is not read.
@@ -84,7 +84,7 @@ impl RubyReader<'_, '_> {
         self.unread(call);
     }
 
-    /// `system`, `exec`, `spawn` and the calls that take their arguments.
+    /// Notes the program that `system`, `exec`, `spawn` and their kin run.
     pub(super) fn spawn(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let mut given = args;
         // An environment the program is given.
@@ -206,7 +206,7 @@ impl RubyReader<'_, '_> {
         })
     }
 
-    /// `IO.popen([env,] command, mode, options)`.
+    /// Notes the command that `IO.popen([env,] command, mode, options)` runs.
     ///
     /// A string is a line a shell reads, and `"-"` forks the interpreter
     /// itself. An array is a program and its arguments, with an environment

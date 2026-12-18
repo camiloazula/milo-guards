@@ -78,7 +78,7 @@ pub(crate) fn mark_environment(acts: Vec<Act>) -> Vec<Act> {
     }
 }
 
-/// `next` joined to `base` as `os.path.join` and `path.join` do.
+/// Joins `next` to `base` as `os.path.join` and `path.join` do.
 ///
 /// An absolute `next` stands alone. A `~` is the home directory wherever it
 /// comes in the code, as the shell reads it. Code in a double-quoted argument

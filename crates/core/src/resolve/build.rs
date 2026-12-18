@@ -50,7 +50,7 @@ impl Landing {
         }
     }
 
-    /// `text` as an absolute location, with a Mac's links dropped on a Mac.
+    /// Returns `text` as an absolute location, with a Mac's links dropped on a Mac.
     fn absolute(&self, text: &Path) -> Loc {
         let loc = Loc::absolute(&text.to_string_lossy());
         if self.mac {
@@ -78,7 +78,7 @@ impl Landing {
         }
     }
 
-    /// As [`land`](Self::land), with a Mac's links dropped on a Mac.
+    /// Lands `loc` as [`land`](Self::land) does, with a Mac's links dropped on a Mac.
     fn land_on_this_machine(&self, loc: Loc) -> Loc {
         let landed = self.land(loc);
         if self.mac {

@@ -173,7 +173,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     )
 }
 
-/// `code` with the line a hashbang (`#!…`) starts ended as JavaScript ends it.
+/// Returns `code` with its hashbang line (`#!…`) ended as JavaScript ends it.
 ///
 /// JavaScript ends it at any line terminator: `\r`, U+2028 and U+2029 as well
 /// as `\n`. tree-sitter-javascript ends it at `\n` only. So the code after

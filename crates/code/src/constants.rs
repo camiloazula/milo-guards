@@ -241,7 +241,7 @@ impl Constants {
         over
     }
 
-    /// `name` is set to something the reader cannot hold.
+    /// Drops `name`, which is set to something the reader cannot hold.
     ///
     /// It then stands for no string, whatever else it is set to.
     pub(crate) fn drop_name(&mut self, name: &str) {
@@ -301,7 +301,7 @@ impl Constants {
         }
     }
 
-    /// `name` is bound in a way the reader does not work out whole.
+    /// Marks `name` as bound in a way the reader does not work out whole.
     ///
     /// When a value was already worked out from it in this round, that value is
     /// stale and the round is made again.

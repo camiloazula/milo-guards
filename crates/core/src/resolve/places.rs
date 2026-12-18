@@ -68,7 +68,7 @@ fn spelled_device(text: &str, flavour: Flavour) -> Option<Place> {
     None
 }
 
-/// `kept` with each `..` before the part at `at` applied to the text.
+/// Returns `kept` with each `..` before the part at `at` applied to the text.
 ///
 /// The parts from `at` on stay as they are.
 fn dots_applied_before(kept: &Loc, at: usize) -> Loc {
@@ -98,15 +98,17 @@ impl Resolver {
         self.place_dotglob(path, flavour, Dotglob::Off)
     }
 
-    /// [`place`](Self::place), for a pattern that matches hidden names when
-    /// `hidden` is [`Dotglob::On`].
+    /// Places `path` as [`place`](Self::place) does, with the leading-dot rule given.
+    ///
+    /// A pattern matches hidden names when `hidden` is [`Dotglob::On`].
     fn place_dotglob(&self, path: Spelling<'_>, flavour: Flavour, hidden: Dotglob) -> Place {
         self.place_as(path, flavour, hidden, Holding::Judged, Writes::No)
             .place
     }
 
-    /// As [`place`](Self::place), for a pattern that may match hidden names
-    /// when `hidden` is set.
+    /// Places `path` as [`place`](Self::place) does, with a pattern that may match hidden names.
+    ///
+    /// It does when `hidden` is set.
     ///
     /// The flag `hidden` means the shell has `dotglob` (or `globdots`, or
     /// `GLOBIGNORE`) on. So a wildcard matches a leading dot, as it does on
@@ -117,8 +119,7 @@ impl Resolver {
         self.place_dotglob(path, flavour, Dotglob::from(hidden))
     }
 
-    /// As [`place_hidden`](Self::place_hidden), for a path something is written
-    /// *into*.
+    /// Places `path` as [`place_hidden`](Self::place_hidden) does, for a path written *into*.
     ///
     /// Examples are a copy's destination and a redirect's target.
     ///
@@ -142,8 +143,9 @@ impl Resolver {
         }
     }
 
-    /// As [`place_hidden`](Self::place_hidden), for what acts on a name
-    /// itself: a delete, a rename, `unlink`.
+    /// Places `path` as [`place_hidden`](Self::place_hidden) does, for an act on a name itself.
+    ///
+    /// Such acts are a delete, a rename and `unlink`.
     ///
     /// A path that ends at a link the caller named is the link, not what it
     /// points to. A pattern reads the links it can pick as names. Without a
@@ -194,8 +196,7 @@ impl Resolver {
             .startup_words
     }
 
-    /// As [`startup`](Self::startup), for a write that can replace anything
-    /// below `path`.
+    /// Says what [`startup`](Self::startup) says, for a write that can replace anything below `path`.
     ///
     /// An example is a recursive copy.
     ///
@@ -244,8 +245,7 @@ impl Resolver {
         self.place_following(path, flavour, hidden, touch)
     }
 
-    /// [`place_as`](Self::place_as), with `follow` saying how a path ends at a
-    /// link.
+    /// Places `path` as [`place_as`](Self::place_as) does, with `follow` for a path that ends at a link.
     ///
     /// The value `follow` says whether such a path is read through the link (a
     /// read, a write) or is the link itself (a delete, a move).
@@ -784,7 +784,7 @@ impl Resolver {
 /// holds a NUL.
 pub(super) const WILDCARD: &str = "\u{0}*";
 
-/// `text` with each wildcard part replaced by [`WILDCARD`] and its number.
+/// Returns `text` with each wildcard part replaced by [`WILDCARD`] and its number.
 ///
 /// It is `None` when the text holds no wildcard.
 pub(super) fn mark_wildcards(text: &str, flavour: Flavour) -> Option<String> {
@@ -892,7 +892,7 @@ pub(super) enum Wildcards {
     Literal,
 }
 
-/// `loc` cut at its first wildcard part (see [`Resolver::cuts`]).
+/// Cuts `loc` at its first wildcard part (see [`Resolver::cuts`]).
 ///
 /// Each part [`mark_wildcards`] marked is one, when they are read so. The
 /// argument `wildcards` gives its text back.

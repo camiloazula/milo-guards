@@ -195,7 +195,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// `fs[name](…)`: a member looked up by a dynamic name.
+    /// Notes a member looked up by a dynamic name, such as `fs[name](…)`.
     ///
     /// The object's members delete, write and run.
     pub(super) fn subscript(&mut self, node: Node<'_>) {

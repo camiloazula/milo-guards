@@ -293,7 +293,7 @@ impl<'s> JavaScriptReader<'s> {
             })
     }
 
-    /// `import 'data:…'` and `export * from 'data:…'`.
+    /// Notes the code of `import 'data:…'` and `export * from 'data:…'` as not read.
     ///
     /// The code in a `data:` URL runs where it is written, and is not read.
     pub(super) fn module_source(&mut self, node: Node<'_>) {

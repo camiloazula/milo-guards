@@ -266,9 +266,9 @@ pub fn judge(url: &str, paths: &Paths) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// `text` trimmed of the white space around it.
+/// Returns `text` trimmed of the white space around it.
 ///
-/// Or it is the answer that the text cannot be read.
+/// When the text cannot be read, it returns that answer instead.
 ///
 /// It cannot be read when it is empty, longer than a URL is read, or holds a
 /// control character. Both [`judge`] and [`judge_address`] read their text

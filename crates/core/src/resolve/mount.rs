@@ -560,7 +560,7 @@ impl Mounts {
         true
     }
 
-    /// `raw` with the plain parts of `rest` landed, and the parts after.
+    /// Returns `raw` with the plain parts of `rest` landed, and the parts after.
     ///
     /// The plain parts go up to the next wildcard part. The parts from that one
     /// on are kept as they are.

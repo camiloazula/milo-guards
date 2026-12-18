@@ -170,14 +170,14 @@ pub(super) fn known_when_run(path: Spelling<'_>, flavour: Flavour) -> bool {
         .any(|(at, part)| part.contains(':') || unreadable_name(part, at + 1 == names.len()))
 }
 
-/// `C:` and what follows it, for a path that starts with a drive letter.
+/// Splits a path that starts with a drive, `C:`, into its letter and the rest.
 pub(super) fn drive(text: &str) -> Option<(char, &str)> {
     let mut chars = text.chars();
     let letter = chars.next().filter(char::is_ascii_alphabetic)?;
     (chars.next() == Some(':')).then(|| (letter.to_ascii_uppercase(), &text[2..]))
 }
 
-/// `\\server\share` (lower case) and what follows it.
+/// Splits a share path into `\\server\share` (lower case) and what follows it.
 pub(super) fn unc(text: &str) -> Option<(String, &str)> {
     let rest = text
         .strip_prefix("\\\\")
@@ -307,7 +307,7 @@ pub(super) fn prefix(text: &str, mark: char) -> Option<&str> {
         .then_some(chars.as_str())
 }
 
-/// `server` and `share` (lower case) and what follows, from a share's text.
+/// Splits a share's text into `server` and `share` (lower case) and what follows.
 ///
 /// The text is what follows the separators of a share: `server\share\x`.
 pub(super) fn unc_parts(rest: &str) -> Option<(String, &str)> {

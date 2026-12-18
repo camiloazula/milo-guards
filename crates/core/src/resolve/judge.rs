@@ -159,8 +159,10 @@ impl Resolver {
         place
     }
 
-    /// `loc` is the location as spelled, `strip` the same with a Mac's links
-    /// dropped.
+    /// Judges a plain location, given as `spelled` and as `strip`.
+    ///
+    /// The location `spelled` is as spelled, and `strip` is the same with a
+    /// Mac's links dropped.
     ///
     /// The workspace and the temporary folders are matched by the spelling on
     /// any system but a Mac, the secrets always by the stripped.

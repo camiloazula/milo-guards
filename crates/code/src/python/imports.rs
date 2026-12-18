@@ -301,7 +301,7 @@ impl<'s> PythonReader<'s> {
             || rebased.starts_with("pathlib.")
     }
 
-    /// `from os import *` makes every name in `os` a bare one.
+    /// Notes that `from os import *` makes every name in `os` a bare one.
     pub(super) fn star_import(&mut self, module: &str) {
         if !STAR_MODULES.contains(&module) {
             return;

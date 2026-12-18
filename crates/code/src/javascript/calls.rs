@@ -95,7 +95,9 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// `setTimeout('code')` and `setInterval('code')` may run a string as code.
+    /// Notes the code that `setTimeout('code')` and `setInterval('code')` may run.
+    ///
+    /// They may run a string as code.
     ///
     /// The web runs it, and Deno follows (node and bun throw). The reader would
     /// have to take that code from the string. So a first argument that is, or
@@ -213,9 +215,10 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// `cp`, `cpSync` and `fs-extra`'s `copy` copy a folder and all in it.
+    /// Notes a read of the source and a write of the target, for a copy.
     ///
-    /// The source is read and the target written.
+    /// The calls are `cp`, `cpSync` and `fs-extra`'s `copy`, which copy a
+    /// folder and all in it.
     fn on_copy(&mut self, call: &JavaScriptCall<'_>) {
         let function = call.name.as_deref().unwrap_or_default();
         let tree = function.starts_with("fs-extra.copy")
@@ -231,7 +234,7 @@ impl JavaScriptReader<'_> {
         self.act(target.map(Act::Write));
     }
 
-    /// `fs.chmod(path, mode)`: the mode is octal when it is a number.
+    /// Notes the mode change of `fs.chmod(path, mode)`, whose number mode is octal.
     fn on_chmod(&mut self, call: &JavaScriptCall<'_>) {
         let path = self.target(&call.args, 0);
         let mode = call.args.get(1).map_or_else(
@@ -244,7 +247,7 @@ impl JavaScriptReader<'_> {
         self.act(path.map(|path| Act::Chmod { path, mode }));
     }
 
-    /// `process.kill(pid, signal)` and `Deno.kill(pid, signal)`.
+    /// Notes the kill of `process.kill(pid, signal)` and `Deno.kill(pid, signal)`.
     fn on_kill(&mut self, call: &JavaScriptCall<'_>) {
         match call.args.get(0) {
             // A spread may hold the process id, or come before it.
@@ -257,7 +260,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// `Bun.write(path, data)`: the path may be `Bun.file(path)`.
+    /// Notes the acts of `Bun.write(path, data)`, whose path may be `Bun.file(path)`.
     fn on_bun_write(&mut self, call: &JavaScriptCall<'_>) {
         let target = match call.args.get(0) {
             Some(node) => match self.constructed(node, "Bun.file") {
@@ -288,7 +291,9 @@ impl JavaScriptReader<'_> {
         cwd
     }
 
-    /// `shell.rm('-rf', path)`: the shell command of the same name.
+    /// Notes the acts of a `shelljs` call, read as the shell command of its name.
+    ///
+    /// An example is `shell.rm('-rf', path)`.
     fn on_shelljs(&mut self, call: &JavaScriptCall<'_>) {
         let program = call
             .name
@@ -305,7 +310,7 @@ impl JavaScriptReader<'_> {
         self.programs(words);
     }
 
-    /// `new Deno.Command(command, { args })`, and the folder it runs in.
+    /// Notes the program `new Deno.Command(command, { args })` runs, and returns its folder.
     fn on_deno_command(&mut self, call: &JavaScriptCall<'_>) -> Option<Arg> {
         let args = &call.args;
         if args.splat {
@@ -322,7 +327,7 @@ impl JavaScriptReader<'_> {
         self.cwd(args.get(1))
     }
 
-    /// `Bun.spawn(argv)`, `Deno.run({ cmd })`, and the folder they run in.
+    /// Notes the program `Bun.spawn(argv)` or `Deno.run({ cmd })` runs, and returns its folder.
     fn on_argv(&mut self, call: &JavaScriptCall<'_>) -> Option<Arg> {
         let args = &call.args;
         let first = args.get(0);
@@ -346,7 +351,7 @@ impl JavaScriptReader<'_> {
         cwd
     }
 
-    /// `eval(code)`: code of a literal is read again, any other is not read.
+    /// Notes the code `eval(code)` runs: a literal is read again, any other is not read.
     fn on_eval<'t>(&mut self, call: &JavaScriptCall<'t>, above: &[Ancestor<'t>]) {
         // The value of the code is a module or an object the reader follows,
         // if the call is not a statement of its own, and comes back under no
@@ -423,10 +428,11 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// `require('cross-spawn').call(null, 'rm')`: a function that starts a
-    /// program.
+    /// Notes a member of a required module as code it does not read.
     ///
-    /// The member `parent` of it is not a call the reader reads.
+    /// An example is `require('cross-spawn').call(null, 'rm')`, a function
+    /// that starts a program. The member `parent` of it is not a call the
+    /// reader reads.
     fn require_member(&mut self, source: Option<Node<'_>>, parent: Node<'_>) {
         let loaded = source
             .and_then(|node| self.literal(node))
@@ -441,9 +447,10 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// `import(x)`: a module loaded where the reader cannot follow it.
+    /// Notes `import(x)` as a module loaded where the reader cannot follow it.
     ///
-    /// That is unless it is awaited, which `qualified` follows.
+    /// An awaited `import(x)` of a literal is not noted so, since `qualified`
+    /// follows it.
     fn dynamic_import<'t>(
         &mut self,
         call: &JavaScriptCall<'t>,
@@ -581,7 +588,9 @@ impl JavaScriptReader<'_> {
         found
     }
 
-    /// `{ shell: '/usr/bin/python3' }` runs that program with `-c LINE`.
+    /// Notes the program a `shell` option names, such as `{ shell: '/usr/bin/python3' }`.
+    ///
+    /// That program runs with `-c LINE`.
     ///
     /// The program reads the line its own way: unlike a POSIX shell's, it is
     /// not read.
@@ -755,7 +764,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// `fork('worker.js', ['arg'], { cwd })` runs node on the module.
+    /// Notes the run of node on a module, for `fork('worker.js', ['arg'], { cwd })`.
     ///
     /// The module is a file of the workspace's own, as with `node worker.js`.
     /// It is not so in three cases:
@@ -814,7 +823,7 @@ impl JavaScriptReader<'_> {
         })
     }
 
-    /// `spawn('rm', ['-rf', '~'])` runs the program.
+    /// Notes the program a call such as `spawn('rm', ['-rf', '~'])` runs.
     ///
     /// With `{ shell: … }` the command and its arguments are one command line a
     /// shell reads. It gives the directory its options start it in.

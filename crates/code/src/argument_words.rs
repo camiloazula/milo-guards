@@ -86,7 +86,7 @@ pub(crate) struct Listed {
     held: usize,
 }
 
-/// [`argument_lists`] with `left` bytes of the lists' budget to spend.
+/// Builds the lists as [`argument_lists`] does, with `left` bytes of their budget to spend.
 ///
 /// It also counts the work it did. Some words it turns into dynamic words.
 /// Their paths are put in `collapsed`.

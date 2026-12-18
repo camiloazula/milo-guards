@@ -179,7 +179,9 @@ impl PythonReader<'_> {
         self.entries_stay(node, entries)
     }
 
-    /// [`Self::path_entries_stay`] for the node that holds the entries.
+    /// Says whether the entries `node` holds stay plain paths.
+    ///
+    /// It is [`Self::path_entries_stay`] for the node that holds the entries.
     pub(super) fn entries_stay(&mut self, node: Node<'_>, entries: Entries) -> bool {
         let items: Vec<Node<'_>> = match entries {
             Entries::List => {

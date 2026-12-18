@@ -104,7 +104,7 @@ pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> Re
     }
 }
 
-/// [`reads_whole`] for Python 2, which has fewer modules built in.
+/// Says whether Python 2 code is read whole; Python 2 has fewer modules built in.
 pub(super) fn reads_whole_python2(code: &str, budget: &Budget) -> ReadWhole {
     if has_odd_character(code) {
         return ReadWhole::No;

@@ -447,7 +447,7 @@ impl PythonReader<'_> {
         code
     }
 
-    /// `name` set to an archive or a config parser, whose methods read files.
+    /// Notes `name` as set to an archive or a config parser, whose methods read files.
     ///
     /// Examples are `name = tarfile.open(…)` and `with zipfile.ZipFile(…) as
     /// name`.

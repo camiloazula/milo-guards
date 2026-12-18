@@ -40,7 +40,7 @@ pub(super) enum Known {
     Kill,
     /// `trap`.
     Trap,
-    /// `File.delete`: every argument is a path to remove.
+    /// Removes every argument, as `File.delete` does.
     Delete,
     /// A call that removes its first argument.
     Remove,

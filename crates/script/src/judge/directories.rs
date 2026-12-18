@@ -177,7 +177,7 @@ impl Judge {
         }
     }
 
-    /// `dir` after a move to `target`.
+    /// Returns `dir` after a move to `target`.
     ///
     /// A directory spelled longer than [`MAX_JOINED`] is dynamic.
     pub(super) fn moved(&self, dir: &Dir, target: &Arg) -> Dir {

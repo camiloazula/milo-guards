@@ -25,7 +25,7 @@ pub(super) enum PythonCallKind {
     FileInput,
     /// `os.kill(pid, sig)` and `os.killpg(pgid, sig)`.
     Kill,
-    /// `os.fchdir(fd)`: a dynamic directory.
+    /// A change to a dynamic directory, by `os.fchdir(fd)`.
     Fchdir,
     /// `open(path, mode)` and the calls that open a file the same way.
     Open,
@@ -39,7 +39,7 @@ pub(super) enum PythonCallKind {
     /// `linecache.getline(filename, …)`, `getlines(filename)`: the first
     /// argument is a file read.
     ReadFile,
-    /// `netrc.netrc(file)`: reads the file, or `~/.netrc` when none is given.
+    /// A read of `netrc.netrc(file)`: the file, or `~/.netrc` when none is given.
     NetRc,
     /// Runs a command line.
     Script,
@@ -98,7 +98,7 @@ pub(super) fn module_named(name: &str) -> Option<&'static str> {
     MODULES.iter().find(|module| **module == bare).copied()
 }
 
-/// `name` with the module that really holds the call first.
+/// Returns `name` with the module that really holds the call first.
 ///
 /// So `shutil.os.remove` is `os.remove`, `posix.remove` is `os.remove`, and
 /// `builtins.exec` is `exec`.
@@ -125,7 +125,7 @@ pub(super) fn rebase(name: &str) -> String {
     }
 }
 
-/// `object.attribute` with the module that really holds the call first.
+/// Returns `object.attribute` with the module that really holds the call first.
 ///
 /// It is for an `object` that already has that form (`rebase` of it). The
 /// answer is the same as `rebase` of the two together, without splitting the

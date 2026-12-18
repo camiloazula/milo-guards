@@ -70,7 +70,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `base` with each of `nodes` joined to it as `Pathname#join` joins.
+    /// Joins each of `nodes` to `base` as `Pathname#join` joins.
     ///
     /// An absolute part stands alone.
     pub(super) fn joined(&mut self, base: Parts, nodes: &[Node<'_>]) -> Parts {
@@ -141,7 +141,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `File.join(a, b, …)`: the parts with one `/` between each two.
+    /// Returns the path `File.join(a, b, …)` gives: the parts with one `/` between each two.
     fn file_join(&mut self, args: &[Node<'_>], level: usize) -> Parts {
         let mut joined = Parts::whole(String::new());
         for (at, arg) in args.iter().enumerate() {
@@ -161,7 +161,7 @@ impl RubyReader<'_, '_> {
         joined
     }
 
-    /// `File.expand_path(path, dir)`: a relative path is joined to `dir`.
+    /// Returns the path `File.expand_path(path, dir)` gives, a relative one joined to `dir`.
     fn expand_path(&mut self, args: &[Node<'_>], level: usize) -> Parts {
         let Some(first) = args.first() else {
             return Parts::unknown();

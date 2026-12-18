@@ -90,7 +90,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `shutil.copy(src, dst)` and its kin.
+    /// Notes the acts of `shutil.copy(src, dst)` and its kin.
     ///
     /// The source is read, unless it is a URL, and the destination is written.
     fn on_copy(&mut self, call: &PythonCall<'_>) {
@@ -113,7 +113,7 @@ impl PythonReader<'_> {
         self.act(target.map(Act::Write));
     }
 
-    /// `shutil.make_archive(base_name, format, root_dir, base_dir)`.
+    /// Notes the acts of `shutil.make_archive(base_name, format, root_dir, base_dir)`.
     ///
     /// The archive is written, and what it packs is read, all the way down.
     fn on_archive<'t>(&mut self, call: &PythonCall<'t>) {
@@ -129,12 +129,12 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `linecache.getline(filename, …)`: the first argument is a file read.
+    /// Notes a read of the first argument, the file `linecache.getline(filename, …)` reads.
     fn on_read_file(&mut self, call: &PythonCall<'_>) {
         self.read_sources(&call.args, 0, &["filename"]);
     }
 
-    /// `netrc.netrc(file)`: reads the file, or `~/.netrc` when none is given.
+    /// Notes the read of `netrc.netrc(file)`: the file, or `~/.netrc` when none is given.
     fn on_netrc(&mut self, call: &PythonCall<'_>) {
         let args = &call.args;
         // No file is `~/.netrc`.
@@ -160,15 +160,14 @@ impl PythonReader<'_> {
         self.act(target.filter(|_| !memory).map(Act::Write));
     }
 
-    /// `os.chmod(path, mode)`.
+    /// Notes the mode change of `os.chmod(path, mode)`.
     fn on_chmod(&mut self, call: &PythonCall<'_>) {
         let path = self.target(&call.args, 0, &["path"]);
         let mode = self.mode(&call.args, 1);
         self.act(path.map(|path| Act::Chmod { path, mode }));
     }
 
-    /// `shutil.copymode` and `shutil.copystat`: set the second argument's
-    /// permissions.
+    /// Notes a mode change of the second argument, for `shutil.copymode` and `copystat`.
     ///
     /// Called as `(src, dst)`, they set the permission bits of `dst`, as
     /// `chmod` does.
@@ -178,7 +177,7 @@ impl PythonReader<'_> {
         self.act(path.map(|path| Act::Chmod { path, mode }));
     }
 
-    /// `os.kill(pid, sig)` and `os.killpg(pgid, sig)`.
+    /// Notes the kill of `os.kill(pid, sig)` and `os.killpg(pgid, sig)`.
     fn on_kill(&mut self, call: &PythonCall<'_>) {
         match call.args.get(0, &["pid", "pgid"]) {
             // `*args` may hold the process id, or come before it.
@@ -191,7 +190,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `os.fchdir(fd)`: a dynamic directory.
+    /// Notes a `chdir` to a dynamic directory, for `os.fchdir(fd)`.
     fn on_fchdir(&mut self, call: &PythonCall<'_>) {
         self.act(Some(Act::Chdir(Arg::Unknown(crate::shorten(
             self.text(call.node),
@@ -207,7 +206,7 @@ impl PythonReader<'_> {
         self.runs_code(&call.args, call.node, setup);
     }
 
-    /// `open(path, mode)` and the calls that open a file the same way.
+    /// Notes the act of `open(path, mode)` and the calls that open a file alike.
     fn on_open(&mut self, call: &PythonCall<'_>) {
         let args = &call.args;
         // No mode reads; a dynamic mode may write.
@@ -223,7 +222,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `os.open(path, flags)`: a read for `O_RDONLY`, a write otherwise.
+    /// Notes the act of `os.open(path, flags)`: a read for `O_RDONLY`, else a write.
     fn on_os_open(&mut self, call: &PythonCall<'_>) {
         let args = &call.args;
         let flags = args.get(1, &["flags"]);
@@ -244,7 +243,7 @@ impl PythonReader<'_> {
         self.act(command.map(Act::Script));
     }
 
-    /// `eval` and `exec`.
+    /// Notes the code that `eval` and `exec` run.
     fn on_eval<'t>(&mut self, call: &PythonCall<'t>, above: &[Ancestor<'t>]) {
         // The value of `eval` may be a module or an object the reader
         // follows. That counts when the call is not a statement of its own,
@@ -255,7 +254,7 @@ impl PythonReader<'_> {
         self.eval(&call.args, call.node);
     }
 
-    /// `__import__`, `importlib.import_module` and `getattr`.
+    /// Reads `__import__`, `importlib.import_module` and `getattr`.
     ///
     /// With a literal name the call is a name (`qualified`). The rest is a
     /// lookup the reader cannot follow.
@@ -285,7 +284,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `fileinput.input(files, inplace=True)` and `fileinput.FileInput(…)`.
+    /// Notes the acts of `fileinput.input(files, inplace=True)` and `fileinput.FileInput(…)`.
     ///
     /// With `inplace` on, or dynamic, each file is rewritten as `sed -i` does
     /// it, so each is a write. Files given as anything but a string or a list
@@ -424,7 +423,7 @@ impl PythonReader<'_> {
         false
     }
 
-    /// `eval("…")` and `exec("…")` run code that is read as Python.
+    /// Notes the code that `eval("…")` and `exec("…")` run, read as Python.
     ///
     /// Anything else is dynamic code.
     pub(super) fn eval(&mut self, args: &PythonArgs<'_>, call: Node<'_>) {
@@ -482,7 +481,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `subprocess.run(["rm", "-rf", "~"])` runs the program.
+    /// Notes the program a `subprocess` call runs, such as `subprocess.run(["rm", "-rf", "~"])`.
     ///
     /// With a shell, or a string, the command line is read as a script.
     pub(super) fn subprocess(&mut self, args: &PythonArgs<'_>) {

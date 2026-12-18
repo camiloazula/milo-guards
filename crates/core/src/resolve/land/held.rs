@@ -52,7 +52,7 @@ impl Tree {
         self.names_lent(loc, budget, Lending::First)
     }
 
-    /// [`names_of`](Self::names_of), for `loc` itself a name lent before.
+    /// Answers [`names_of`](Self::names_of) for `loc`, itself a name lent before.
     ///
     /// For [`Lending::Again`] it leaves out the links named below where they
     /// land themselves (`up`, a link to `..`). Those would lend every name

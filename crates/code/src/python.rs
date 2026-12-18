@@ -219,7 +219,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     })
 }
 
-/// `code` with CRLF and a lone CR read as a newline, as Python itself does.
+/// Returns `code` with CRLF and a lone CR made newlines, as Python reads them.
 pub(crate) fn translate_newlines(code: &str) -> String {
     code.replace("\r\n", "\n").replace('\r', "\n")
 }

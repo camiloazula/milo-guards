@@ -116,7 +116,7 @@ pub(super) fn run(
     })
 }
 
-/// As [`run`], visiting only the live positions.
+/// Runs the pattern as [`run`] does, visiting only the live positions.
 ///
 /// The closure `takes(position, at)` says whether the token at `at` (not a `*`)
 /// takes the character at `position`. Only the positions that are live are
@@ -207,7 +207,7 @@ pub fn matches(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> boo
     matches_case(pattern, name, flavour, hidden.into(), Case::Sensitive)
 }
 
-/// As [`matches()`], with the leading-dot rule given as a [`Dotglob`].
+/// Answers [`matches()`] with the leading-dot rule given as a [`Dotglob`].
 pub(crate) fn matches_dotglob(
     pattern: &str,
     name: &str,
@@ -217,14 +217,15 @@ pub(crate) fn matches_dotglob(
     matches_case(pattern, name, flavour, dotglob, Case::Sensitive)
 }
 
-/// As [`matches()`], with names compared without case on POSIX too when
-/// `fold` (`find -iname`, `-ipath`).
+/// Answers [`matches()`] with names compared without case on POSIX too.
+///
+/// That is how `find -iname` and `-ipath` compare them.
 #[must_use]
 pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     matches_case(pattern, name, flavour, hidden.into(), Case::Folded)
 }
 
-/// As [`matches()`] on POSIX, for a name that may be stored in other cases.
+/// Answers [`matches()`] on POSIX, for a name that may be stored in other cases.
 ///
 /// It says whether the pattern, compared with case, matches the name with
 /// any of its characters in its lower or upper case. A file system that
@@ -248,8 +249,7 @@ pub fn matches_in_any_case(pattern: &str, name: &str, flavour: Flavour, hidden: 
     })
 }
 
-/// [`matches()`], with names compared without case when `fold` or on
-/// Windows.
+/// Answers [`matches()`] with names compared without case by `case` or on Windows.
 pub(super) fn matches_case(
     pattern: &str,
     name: &str,

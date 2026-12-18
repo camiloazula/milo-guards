@@ -136,7 +136,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `Process.kill(signal, *pids)`: each process after the signal.
+    /// Notes a kill of each process after the signal, for `Process.kill(signal, *pids)`.
     fn kill_pids(&mut self, args: &[Node<'_>]) {
         for pid in args.iter().skip(1) {
             let text = self.text(*pid).to_string();
@@ -144,7 +144,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `trap(signal, command)` with a command that runs code.
+    /// Notes code it does not follow when `trap(signal, command)` is given code.
     ///
     /// A command other than the words that ignore or reset the signal is code
     /// the reader does not follow.
@@ -155,7 +155,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `File.delete(*paths)` and `File.unlink`: every argument is removed.
+    /// Notes a removal of every argument, for `File.delete(*paths)` and `File.unlink`.
     fn delete_all(&mut self, args: &[Node<'_>]) {
         for arg in args {
             for path in self.paths(*arg, TakenBy::Change) {
@@ -164,17 +164,16 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `File.write(path, …)` and `IO.write`: the first argument is written.
+    /// Notes a write of the first argument, for `File.write(path, …)` and `IO.write`.
     ///
-    /// That is unless the call runs a command in its place.
+    /// When the call runs a command in its place, it notes the command instead.
     fn write_files(&mut self, call: Node<'_>, owner: Owner<'_>, args: &[Node<'_>]) {
         if !self.piped(call, args, owner.is_io()) && !self.command_path(call, args) {
             self.each(args, 0, TakenBy::Change, Act::Write);
         }
     }
 
-    /// `File.symlink(target, link)` and `File.link`: a link at `link` to
-    /// `target`.
+    /// Notes a link at `link` to `target`, for `File.symlink(target, link)` and `File.link`.
     fn symlink(&mut self, args: &[Node<'_>]) {
         if let (Some(target), Some(link)) = (args.first(), args.get(1)) {
             let target = self.arg(*target);
@@ -183,8 +182,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `File.chown(owner, group, *paths)`: each path after the owner and
-    /// the group.
+    /// Notes an owner change of each path, for `File.chown(owner, group, *paths)`.
     fn chown_files(&mut self, args: &[Node<'_>]) {
         for arg in args.iter().skip(2) {
             for path in self.paths(*arg, TakenBy::Change) {
@@ -193,8 +191,9 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `Dir.chdir(dir)` and `FileUtils.cd`: to `dir`, or home when it is
-    /// given none.
+    /// Notes a `chdir` to `dir`, or home when none is given, for `Dir.chdir(dir)`.
+    ///
+    /// `FileUtils.cd` is read the same way.
     fn chdir(&mut self, args: &[Node<'_>]) {
         let to = match args.first() {
             Some(dir) => self.arg(*dir),
@@ -203,8 +202,9 @@ impl RubyReader<'_, '_> {
         self.act(Act::Chdir(to));
     }
 
-    /// `Open3`'s pipelines: each command is a line, or an array of what
-    /// `spawn` takes.
+    /// Notes the commands of `Open3`'s pipelines.
+    ///
+    /// Each command is a line, or an array of what `spawn` takes.
     fn pipelines(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         for command in args
             .iter()
@@ -228,7 +228,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `File.read` and its kin open the file with the mode they are given.
+    /// Notes the act of `File.read` and its kin, by the mode they are given.
     ///
     /// A mode that writes truncates the file.
     fn read_file(&mut self, call: Node<'_>, owner: Owner<'_>, args: &[Node<'_>]) {
@@ -242,7 +242,9 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `FileUtils.cp` and its kin: the source is read, the target written.
+    /// Notes the read and the write of `FileUtils.cp` and its kin.
+    ///
+    /// The source is read, and the target written.
     fn copy_files(&mut self, name: &str, args: &[Node<'_>]) {
         let tree = matches!(name, "cp_r" | "copy_entry" | "cp_lr");
         if let Some(from) = args.first() {
@@ -271,8 +273,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `File.rename(from, to)` and `FileUtils.mv`: each of the sources moves
-    /// to the target.
+    /// Notes a move of each source to the target, for `File.rename` and `FileUtils.mv`.
     fn move_files(&mut self, args: &[Node<'_>]) {
         if let (Some(from), Some(to)) = (args.first(), args.get(1)) {
             let target = self.arg(*to);
@@ -285,7 +286,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `FileUtils.ln` and its kin: each of the targets is linked.
+    /// Notes a link to each of the targets, for `FileUtils.ln` and its kin.
     fn link_files(&mut self, args: &[Node<'_>]) {
         if let (Some(targets), Some(link)) = (args.first(), args.get(1)) {
             let link = self.arg(*link);
@@ -298,7 +299,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `File.chmod(mode, *paths)` and its kin.
+    /// Notes a mode change of each path, for `File.chmod(mode, *paths)` and its kin.
     fn chmod_files(&mut self, args: &[Node<'_>]) {
         if let Some(given) = args.first() {
             let given_mode = self.mode_of(*given);

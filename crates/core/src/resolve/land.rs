@@ -309,7 +309,7 @@ pub(super) struct Landed {
 }
 
 impl Landed {
-    /// `loc`, landed with no link on its way.
+    /// Returns `loc` as landed with no link on its way.
     pub(super) fn plain(loc: Loc) -> Self {
         Self {
             loc,

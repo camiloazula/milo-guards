@@ -91,7 +91,7 @@ pub(super) fn climbing(text: &str, flavour: Flavour) -> Vec<String> {
         .collect()
 }
 
-/// `c` as the widest reading of "the same without case" has it.
+/// Folds `c` as the widest reading of "the same without case" folds it.
 ///
 /// That is the one character its upper case is, then the one its lower case
 /// is. So these fold to one letter:
@@ -228,7 +228,7 @@ pub(super) fn is_plain_pattern(part: &str) -> bool {
     part.is_ascii() && !part.contains(['[', '`'])
 }
 
-/// [`pattern_matches`] for a part [`is_plain_pattern`] and an ASCII name.
+/// Answers [`pattern_matches`] for a part [`is_plain_pattern`] and an ASCII name.
 ///
 /// It builds no pattern tokens and no name in lower case for each name. The
 /// two readings of such a part, as written and in lower case, pick a name
@@ -300,7 +300,7 @@ pub(super) fn picks(
     picks_from_each(tail, names, reach, last_is_folder, matches)[0]
 }
 
-/// [`picks`] for every part the pattern may start at.
+/// Answers [`picks`] for every part the pattern may start at.
 ///
 /// Entry `i` says whether the parts `tail[i..]` pick `names`. The table is
 /// built from the end. So asking it of every start costs no more than asking

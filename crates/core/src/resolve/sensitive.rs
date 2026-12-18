@@ -24,8 +24,7 @@ impl Resolver {
         self.cwd_clear == CwdClear::Clear
     }
 
-    /// As [`cwd_is_clear`](Self::cwd_is_clear), with no secret named in
-    /// `Paths::secrets`.
+    /// Answers [`cwd_is_clear`](Self::cwd_is_clear) as if `Paths::secrets` named none.
     ///
     /// It says whether a plain path from the working directory can land on no
     /// key of core's own. Then the secrets the caller names are the only ones

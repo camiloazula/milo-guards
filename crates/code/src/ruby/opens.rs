@@ -79,7 +79,7 @@ impl RubyReader<'_, '_> {
         })
     }
 
-    /// `open(path, mode)`: `File.open`, `Kernel#open` or `URI.open`.
+    /// Notes the act of `open(path, mode)`, which is `File.open`, `Kernel#open` or `URI.open`.
     ///
     /// The last two run a command when the path starts with `|`, and fetch a
     /// URL.
@@ -196,7 +196,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// `Pathname#open(mode)`: a write when the mode may write, else a read.
+    /// Notes the act of `Pathname#open(mode)`: a write when the mode may write, else a read.
     fn pathname_open(&mut self, args: &[Node<'_>], parts: Parts, source: &str) {
         let write = args.first().is_some_and(|given| {
             self.parts(*given, 1)

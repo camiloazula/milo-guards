@@ -87,7 +87,7 @@ impl Named {
     }
 }
 
-/// `c` in the cases a Windows name compares by.
+/// Returns `c` in the two cases a Windows name compares by.
 ///
 /// That is its first lower and upper case character. An ASCII character's are
 /// its ASCII ones. They are found without the tables of every character, which

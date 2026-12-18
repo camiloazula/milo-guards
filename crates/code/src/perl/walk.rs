@@ -121,16 +121,16 @@ impl<'s> PerlReader<'s, '_> {
         self.act(Act::Script(Arg::Unknown(shown)));
     }
 
-    /// `$x++` and `--$x`: the operand is set.
+    /// Notes that `$x++` or `--$x` sets its operand.
     fn increment(&mut self, node: Node<'_>) {
         if let Some(operand) = node.child_by_field_name("operand").or(node.named_child(0)) {
             self.target(operand, None);
         }
     }
 
-    /// A call with no arguments and no parentheses (`die`, `unlink`).
+    /// Reads a call with no arguments and no parentheses (`die`, `unlink`).
     ///
-    /// That is unless it only names a sub.
+    /// A name that only names a sub, such as `\&foo`, is no call.
     fn bare_function(&mut self, node: Node<'_>, parent: Option<Node<'_>>) {
         let parent_kind = parent.map_or("", |parent| parent.kind());
         let text = self.text(node);
@@ -150,7 +150,9 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// `sort NAME LIST` and `sort $by LIST` call a sub by name.
+    /// Notes a `sort` that calls a sub by name as code it does not read.
+    ///
+    /// Those are `sort NAME LIST` and `sort $by LIST`.
     fn sort(&mut self, node: Node<'_>) {
         let by = node.child_by_field_name("callback");
         if by.is_some_and(|by| by.kind() != node_kinds::BLOCK) {
@@ -165,8 +167,9 @@ impl<'s> PerlReader<'s, '_> {
         self.act(Act::Script(script));
     }
 
-    /// `<>` and `<ARGV>` open the files the command line names, as a
-    /// two-argument `open` does.
+    /// Notes `<>` and `<ARGV>` as code it does not read.
+    ///
+    /// They open the files the command line names, as a two-argument `open` does.
     fn readline(&mut self, node: Node<'_>) {
         let handle = node.named_child(0).map(|handle| self.text(handle).trim());
         if handle.is_none_or(|handle| handle == "ARGV") {
@@ -174,7 +177,9 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// `s///`, which runs code with the `e` modifier or a code block.
+    /// Notes an `s///` that runs code as code it does not read.
+    ///
+    /// It does with the `e` modifier or with a code block.
     fn substitution(&mut self, node: Node<'_>) {
         let evaluates = node
             .child_by_field_name("modifiers")
@@ -184,7 +189,7 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// `local x`, which sets `x` unless it is the left side of an assignment.
+    /// Notes that `local x` sets `x`, unless it is the left side of an assignment.
     fn localization(
         &mut self,
         node: Node<'_>,
@@ -200,7 +205,9 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// `undef x`, which sets `x`, and reads `@INC` unread when it is that.
+    /// Notes that `undef x` sets `x`.
+    ///
+    /// When `x` is `@INC`, it also notes the call as code it does not read.
     fn undef(&mut self, node: Node<'_>) {
         if let Some(operand) = node.named_child(0) {
             self.target(operand, None);
@@ -353,7 +360,7 @@ impl<'s> PerlReader<'s, '_> {
         self.target(left, right);
     }
 
-    /// `eval` and `do FILE`.
+    /// Reads `eval` and `do FILE`.
     ///
     /// An `eval` of a literal string is code Perl runs, read again. `eval { …
     /// }` is read where it is. Any other is not read. `do FILE` runs a file.
@@ -376,7 +383,7 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// `use` and `no`: which pragmas and modules the reader accepts.
+    /// Reads `use` and `no`, and accepts only some pragmas and modules.
     ///
     /// It accepts the pragmas that change nothing the reader reads. It accepts
     /// the modules it has rows for, imported only by the names of those rows.

@@ -110,7 +110,7 @@ pub(crate) fn decomposed(name: &str) -> Vec<char> {
     out
 }
 
-/// `name` decomposed ([`decomposed`]), with its combining marks dropped.
+/// Returns `name` decomposed ([`decomposed`]), with its combining marks dropped.
 ///
 /// These are the letters a pattern's `?` or class picks one by one, whichever
 /// spelling the disk keeps (`caf?` picks `café` written either way). Names that
