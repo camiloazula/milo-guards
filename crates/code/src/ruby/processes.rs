@@ -13,12 +13,10 @@ use super::RubyReader;
 impl RubyReader<'_, '_> {
     /// Whether `call` ran a command through a class method of `IO`.
     ///
-    /// `IO.read("|cmd")` and the other class methods of `IO` (`piped`) run a
-    /// command when the path starts with `|`. A dynamic path may.
-    pub(super) fn piped(&mut self, call: Node<'_>, args: &[Node<'_>], piped: bool) -> bool {
-        if !piped {
-            return false;
-        }
+    /// `IO.read("|cmd")` and the other class methods of `IO` run a command
+    /// when the path starts with `|`. A dynamic path may. The caller asks only
+    /// of such a call.
+    pub(super) fn piped(&mut self, call: Node<'_>, args: &[Node<'_>]) -> bool {
         let Some(first) = args.first() else {
             return false;
         };
@@ -60,7 +58,7 @@ impl RubyReader<'_, '_> {
         true
     }
 
-    /// `eval(code)` and the methods that evaluate a string.
+    /// Notes the code `eval(code)` and the methods that evaluate a string run.
     ///
     /// Code of a literal is a `Code` act, read again. Code fetched from the
     /// network is downloaded and run. Any other code is not read.
@@ -84,7 +82,7 @@ impl RubyReader<'_, '_> {
         self.unread(call);
     }
 
-    /// `system`, `exec`, `spawn` and the calls that take their arguments.
+    /// Notes the program that `system`, `exec`, `spawn` and their kin run.
     pub(super) fn spawn(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let mut given = args;
         // An environment the program is given.
@@ -206,7 +204,7 @@ impl RubyReader<'_, '_> {
         })
     }
 
-    /// `IO.popen([env,] command, mode, options)`.
+    /// Notes the command that `IO.popen([env,] command, mode, options)` runs.
     ///
     /// A string is a line a shell reads, and `"-"` forks the interpreter
     /// itself. An array is a program and its arguments, with an environment

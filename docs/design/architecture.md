@@ -37,8 +37,9 @@ What `tools/repo-check/tests/contract/` holds the two excluded tools to:
   depends on it.
 - Its lints, edition and oldest Rust are the workspace's.
 - Every package its lockfile holds is in the workspace's lockfile, at the
-  same version and source. So it builds what the gates build, and `just
-  advisories` audits it. The fuzz tool's lockfile may also hold the fuzzing
+  same version and source. So it builds what the gates build, and
+  `just advisories` audits it. The fuzz tool's lockfile may also hold the
+  fuzzing
   harness (`libfuzzer-sys` and what it alone builds on), which `just deny`
   and `just advisories` read too.
 - Only one file names `process`: `src/room.rs` in the grammar tool (and a

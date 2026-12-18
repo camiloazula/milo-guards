@@ -178,7 +178,7 @@ const STEMS: [&str; 10] = [
     "your",
 ];
 
-/// `value` lowercased, with `_`, `-` and `.` left out.
+/// Returns `value` lowercased, with `_`, `-` and `.` left out.
 ///
 /// In this form, two spellings of one name (`API_KEY`, `api-key`, `apiKey`) are
 /// equal.

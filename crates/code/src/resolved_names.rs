@@ -43,7 +43,7 @@ impl NameCache {
         }
     }
 
-    /// Bind `name` to `value`.
+    /// Binds `name` to `value`.
     ///
     /// A name already worked out may have been worked out from what `name`
     /// stood for, so a change drops them all.
@@ -54,7 +54,7 @@ impl NameCache {
         }
     }
 
-    /// Drop the names worked out.
+    /// Drops the names worked out.
     pub(crate) fn forget(&mut self) {
         self.names.clear();
         self.kept = 0;
@@ -68,7 +68,7 @@ impl NameCache {
         self.names.get(&node)
     }
 
-    /// Keep the name of a node, within the bytes kept names may take.
+    /// Keeps the name of a node, within the bytes kept names may take.
     ///
     /// The names kept take no more than [`parse_budget::NAMES_KEPT`] bytes.
     ///

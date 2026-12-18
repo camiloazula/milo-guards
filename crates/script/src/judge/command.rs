@@ -198,7 +198,7 @@ pub(super) fn posix_word(text: &str, at: WordAt) -> String {
     }
 }
 
-/// `text` single-quoted for a POSIX shell.
+/// Returns `text` single-quoted for a POSIX shell.
 pub(super) fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }

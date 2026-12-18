@@ -1,10 +1,10 @@
-//! No crate or tool holds more long or compressed comment sentences than today.
+//! Checks that no crate or tool holds more hard-to-read comments than its ceiling.
 //!
 //! Two counts are kept per crate, over the comments of `crates/<name>/src`:
 //! - sentences over 40 words, which no comment should hold;
 //! - sentences over 30 words, past the guideline's limit.
 //!
-//! Four more counts are kept per crate, over the same comments:
+//! Five more counts are kept per crate, over the same comments:
 //! - doc comments without a short summary: their first sentence is over 15
 //!   words, or they open with no sentence at all;
 //! - doc comments whose summary runs on: their first paragraph, before a blank
@@ -12,14 +12,16 @@
 //! - doc comments whose summary uses a link as its verb: it opens with a link
 //!   followed by "of" (``[`Self::write`] of a redirect``);
 //! - compressed sentences: a link followed by at most five words, or a
-//!   sentence that holds "is that one".
+//!   sentence that holds "is that one";
+//! - doc comments whose summary is not a sentence with a verb, such as one
+//!   that opens with "As [" or a link ([`verbless_summaries`] lists them).
 //!
 //! One more count is kept for test and tool code: sentences over 30 words.
 //! It is kept per folder: each crate's `tests` and `examples`, and each
 //! package under `tools/`. A folder named `target` is not read.
 //!
-//! A count above its ceiling fails. A pull request that shortens comments
-//! lowers the ceiling to its new count, so the limit only goes down. Frozen
+//! A count above its ceiling fails. Every ceiling is 0 but the shell's count
+//! of summaries with no verb, which only goes down. Frozen
 //! files, whose comments stay as they are, are not counted. Frozen function
 //! bodies inside files that are counted still are, so their comments count.
 //!
@@ -43,10 +45,7 @@ use std::path::{Path, PathBuf};
 /// The most words a comment sentence has before it is counted as too long.
 const MOST_WORDS: usize = 40;
 
-/// The most sentences over [`MOST_WORDS`] each crate may hold.
-///
-/// Each ceiling is the count of today. Lower it when a change brings the count
-/// down.
+/// The most sentences over [`MOST_WORDS`] each crate may hold: 0 for every crate.
 const CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -61,10 +60,7 @@ const CEILINGS: [(&str, usize); 8] = [
 /// The most words the guideline allows a comment sentence.
 const GUIDELINE_WORDS: usize = 30;
 
-/// The most sentences over [`GUIDELINE_WORDS`] each crate may hold.
-///
-/// Each ceiling is the count of today. Lower it when a change brings the count
-/// down.
+/// The most sentences over [`GUIDELINE_WORDS`] each crate may hold: 0 for every crate.
 const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -78,10 +74,7 @@ const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
 
 /// The most sentences over [`GUIDELINE_WORDS`] each test or tool folder may hold.
 ///
-/// Each ceiling is the count of today. Lower it when a change brings the count
-/// down.
-///
-/// A folder is a crate's `tests` or `examples`, or a package under `tools/`.
+/// Every ceiling is 0. A folder is a crate's `tests` or `examples`, or a package under `tools/`.
 const TEST_AND_TOOL_CEILINGS: [(&str, usize); 13] = [
     ("crates/code/tests", 0),
     ("crates/core/tests", 0),
@@ -432,8 +425,7 @@ const SUMMARY_WORDS: usize = 15;
 ///
 /// A doc comment is a block of `///` lines or of `//!` lines. It lacks a short
 /// summary when its first sentence is over [`SUMMARY_WORDS`] words, or when it
-/// opens with no sentence at all. The count is of today: lower a ceiling when
-/// a change brings its count down.
+/// opens with no sentence at all. Every ceiling is 0.
 const SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -447,8 +439,8 @@ const SUMMARY_CEILINGS: [(&str, usize); 8] = [
 
 /// The most compressed comment sentences each crate may hold.
 ///
-/// [`compressed_sentences`] says which sentences are compressed. The count
-/// is of today: lower a ceiling when a change brings its count down.
+/// [`compressed_sentences`] says which sentences are compressed. Every
+/// ceiling is 0.
 const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -462,8 +454,7 @@ const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
 
 /// The most doc comments each crate may hold whose summary runs into more text.
 ///
-/// [`run_on_summaries`] says which doc comments those are. Each ceiling is the
-/// count of today. Lower it when a change brings the count down.
+/// [`run_on_summaries`] says which doc comments those are. Every ceiling is 0.
 const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -477,8 +468,8 @@ const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
 
 /// The most doc comments each crate may hold whose summary uses a link as its verb.
 ///
-/// [`link_as_verb_summaries`] says which doc comments those are. Each ceiling
-/// is the count of today. Lower it when a change brings the count down.
+/// [`link_as_verb_summaries`] says which doc comments those are. Every
+/// ceiling is 0.
 const LINK_AS_VERB_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -490,20 +481,45 @@ const LINK_AS_VERB_CEILINGS: [(&str, usize); 8] = [
     ("url", 0),
 ];
 
+/// The most doc comments each crate may hold whose summary has no verb.
+///
+/// [`verbless_summaries`] says which doc comments those are. Every crate's
+/// ceiling but the shell's is 0.
+const VERBLESS_SUMMARY_CEILINGS: [(&str, usize); 8] = [
+    ("code", 0),
+    ("core", 0),
+    ("file", 0),
+    ("guards", 0),
+    ("script", 0),
+    ("secrets", 0),
+    ("shell", 372),
+    ("url", 0),
+];
+
 /// The most words of a sentence that starts with a link and is still
 /// compressed: one that short rarely names what it says of the link.
 const MOST_LINK_WORDS: usize = 6;
 
-/// The doc comments of `source`, each as the text of its lines.
+/// A doc comment: the text of its lines, and the item it documents.
+struct DocBlock<'a> {
+    /// Each line's text, with the marker and the white space around it removed.
+    lines: Vec<&'a str>,
+    /// The first line of code after a `///` comment, past attributes.
+    ///
+    /// It is "" for a `//!` comment, or when no code follows.
+    item: &'a str,
+}
+
+/// Returns the doc comments of `source`, each with the item it documents.
 ///
 /// A doc comment is a run of lines that all start with `///`, or all with
 /// `//!`. A line that starts with `////` is a plain comment, so it ends a run.
-/// Each line's text has the marker and the white space around it removed.
-fn doc_blocks(source: &str) -> Vec<Vec<&str>> {
+fn doc_blocks(source: &str) -> Vec<DocBlock<'_>> {
+    let lines: Vec<&str> = source.lines().collect();
     let mut blocks = Vec::new();
     let mut current: Vec<&str> = Vec::new();
     let mut marker = "";
-    for line in source.lines() {
+    for (index, line) in lines.iter().enumerate() {
         let trimmed = line.trim_start();
         let found = ["///", "//!"]
             .into_iter()
@@ -514,18 +530,52 @@ fn doc_blocks(source: &str) -> Vec<Vec<&str>> {
                 current.push(trimmed[mark.len()..].trim());
             }
             Some(mark) => {
-                blocks.push(std::mem::take(&mut current));
+                let item = if marker == "///" { trimmed } else { "" };
+                blocks.push(DocBlock {
+                    lines: std::mem::take(&mut current),
+                    item,
+                });
                 marker = mark;
                 current.push(trimmed[mark.len()..].trim());
             }
-            None if !current.is_empty() => blocks.push(std::mem::take(&mut current)),
+            None if !current.is_empty() => {
+                let item = if marker == "///" {
+                    item_from(&lines[index..])
+                } else {
+                    ""
+                };
+                blocks.push(DocBlock {
+                    lines: std::mem::take(&mut current),
+                    item,
+                });
+            }
             None => {}
         }
     }
     if !current.is_empty() {
-        blocks.push(current);
+        blocks.push(DocBlock {
+            lines: current,
+            item: "",
+        });
     }
     blocks
+}
+
+/// Returns the first line of `lines` that is code, past blank lines and attributes.
+///
+/// It is "" when there is none. An attribute may run over lines, `#[allow(`
+/// to `)]`.
+fn item_from<'a>(lines: &[&'a str]) -> &'a str {
+    let mut in_attribute = false;
+    for line in lines {
+        let trimmed = line.trim();
+        if in_attribute || trimmed.starts_with("#[") {
+            in_attribute = !trimmed.ends_with(']');
+        } else if !trimmed.is_empty() {
+            return trimmed;
+        }
+    }
+    ""
 }
 
 /// The first paragraph of a doc comment, or `None` when it opens with no prose.
@@ -572,7 +622,7 @@ fn long_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter(|block| {
-            summary(block)
+            summary(&block.lines)
                 .is_none_or(|sentence| sentence.split_whitespace().count() > SUMMARY_WORDS)
         })
         .count()
@@ -587,7 +637,7 @@ fn long_summaries(source: &str) -> usize {
 fn run_on_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
-        .filter_map(|block| first_paragraph(block))
+        .filter_map(|block| first_paragraph(&block.lines))
         .filter(|text| {
             let parts: usize = sentences(text)
                 .into_iter()
@@ -606,7 +656,7 @@ fn run_on_summaries(source: &str) -> usize {
 fn link_as_verb_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
-        .filter_map(|block| summary(block))
+        .filter_map(|block| summary(&block.lines))
         .filter(|sentence| uses_link_as_verb(sentence))
         .count()
 }
@@ -625,6 +675,63 @@ fn uses_link_as_verb(sentence: &str) -> bool {
     };
     let rest = rest.strip_prefix(',').unwrap_or(rest);
     rest.starts_with(" of ")
+}
+
+/// Counts the doc comments of `source` whose summary is not a sentence with a verb.
+///
+/// A summary has no verb when it opens with one of these:
+/// - "As [", such as "As [`place`], for a write";
+/// - a link, such as "[`read`] `code` in `language`", unless it is a link
+///   reference definition, `[name]: target`;
+/// - "More of", "That is" or "Also whether";
+/// - an example: a quotation mark, a code span and then a colon, "For
+///   example", "E.g." or "Such as";
+/// - a code span, on a function, such as "`text` single-quoted".
+///
+/// Each of these names a thing where the summary should say what the item
+/// is, does or returns.
+fn verbless_summaries(source: &str) -> usize {
+    doc_blocks(source)
+        .iter()
+        .filter(|block| {
+            summary(&block.lines).is_some_and(|sentence| {
+                opens_without_a_verb(&sentence)
+                    || documents_a_function(block.item) && sentence.starts_with('`')
+            })
+        })
+        .count()
+}
+
+/// Whether `sentence` opens as no sentence with a verb does, on any item.
+///
+/// [`verbless_summaries`] lists the openings.
+fn opens_without_a_verb(sentence: &str) -> bool {
+    let definition = sentence
+        .split_once("]: ")
+        .is_some_and(|(_, target)| !target.trim().contains(' '));
+    let bare_link = sentence.starts_with('[') && !definition;
+    let example = sentence.starts_with(['"', '\'', '“'])
+        || sentence
+            .strip_prefix('`')
+            .and_then(|rest| rest.split_once('`'))
+            .is_some_and(|(_, after)| after.starts_with(':'));
+    let openings = [
+        "As [",
+        "More of",
+        "That is",
+        "Also whether",
+        "For example",
+        "E.g.",
+        "Such as",
+    ];
+    bare_link || example || openings.iter().any(|opening| sentence.starts_with(opening))
+}
+
+/// Whether `item`, the first line of code after a doc comment, declares a function.
+fn documents_a_function(item: &str) -> bool {
+    let code = item.split_once("//").map_or(item, |(code, _)| code);
+    code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .any(|word| word == "fn")
 }
 
 /// How many comment sentences of `source` are compressed past easy reading.
@@ -753,6 +860,20 @@ fn no_crate_holds_more_doc_comments_that_use_a_link_as_a_verb_than_its_ceiling(
 }
 
 #[test]
+fn no_crate_holds_more_doc_comments_whose_summary_has_no_verb_than_its_ceiling(
+) -> Result<(), String> {
+    let problems = over_source_ceilings(
+        &VERBLESS_SUMMARY_CEILINGS,
+        verbless_summaries,
+        "doc comments whose summary is not a sentence with a verb (it opens with \"As [\", \
+         a link, an example, \"More of\", \"That is\", \"Also whether\", or a code span on a \
+         function): say what the new one is, does or returns, such as \"Returns …\"",
+    )?;
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
 fn every_crate_has_a_ceiling_for_each_summary_count() -> Result<(), String> {
     let folders = packages(&root().join("crates"))?;
     for (table, ceilings) in [
@@ -760,6 +881,7 @@ fn every_crate_has_a_ceiling_for_each_summary_count() -> Result<(), String> {
         ("COMPRESSED_CEILINGS", &COMPRESSED_CEILINGS),
         ("RUN_ON_SUMMARY_CEILINGS", &RUN_ON_SUMMARY_CEILINGS),
         ("LINK_AS_VERB_CEILINGS", &LINK_AS_VERB_CEILINGS),
+        ("VERBLESS_SUMMARY_CEILINGS", &VERBLESS_SUMMARY_CEILINGS),
     ] {
         let named: Vec<&str> = ceilings.iter().map(|(name, _)| *name).collect();
         assert_eq!(folders, named, "{table} names each crate under `crates/`");
@@ -800,10 +922,11 @@ fn a_doc_comment_that_opens_with_no_sentence_has_no_summary() {
 fn doc_comments_are_blocks_of_one_marker() {
     let source =
         "//! Module.\n/// Item.\nfn f() {}\n/// One.\n/// Two.\n//// Not a doc.\n// Plain.\n";
-    assert_eq!(
-        doc_blocks(source),
-        vec![vec!["Module."], vec!["Item."], vec!["One.", "Two."]]
-    );
+    let blocks = doc_blocks(source);
+    let lines: Vec<&[&str]> = blocks.iter().map(|block| block.lines.as_slice()).collect();
+    assert_eq!(lines, [&["Module."][..], &["Item."], &["One.", "Two."]]);
+    let items: Vec<&str> = blocks.iter().map(|block| block.item).collect();
+    assert_eq!(items, ["", "fn f() {}", "//// Not a doc."]);
 }
 
 #[test]
@@ -847,4 +970,30 @@ fn a_summary_that_opens_with_a_link_then_of_uses_the_link_as_a_verb() {
     assert!(!uses_link_as_verb("[`Place`]: core::Place"));
     let source = "/// [`write`] of a file.\nfn f() {}\n/// Runs [`write`].\nfn g() {}\n";
     assert_eq!(link_as_verb_summaries(source), 1);
+}
+
+#[test]
+fn a_summary_that_opens_with_a_link_an_example_or_a_code_span_on_a_function_has_no_verb() {
+    for opening in [
+        "/// As [`place`], for a write.\nconst X: u8 = 0;\n",
+        "/// [`read`] `code` in `language`.\nfn f() {}\n",
+        "/// [`parses`]: whether `code` parses.\nfn f() {}\n",
+        "/// More of them, by their whole name.\nconst X: u8 = 0;\n",
+        "/// That is the folder.\nconst X: u8 = 0;\n",
+        "/// Also whether it reads.\nconst X: u8 = 0;\n",
+        "/// `os.open(path, flags)`: a read.\nconst X: u8 = 0;\n",
+        "/// \"rm -rf\" removes a tree.\nconst X: u8 = 0;\n",
+        "/// `text` single-quoted.\n#[must_use]\npub(crate) fn quoted() {}\n",
+    ] {
+        assert_eq!(verbless_summaries(opening), 1, "{opening}");
+    }
+    for sentence in [
+        "/// Returns [`read`] for `code`.\nfn f() {}\n",
+        "/// `X` is the most words.\nconst X: u8 = 0;\n",
+        "/// `Some` when it reads.\nstruct Effect;\n",
+        "/// [`Place`]: core::Place\nfn f() {}\n",
+        "//! `x` holds the module.\nfn f() {}\n",
+    ] {
+        assert_eq!(verbless_summaries(sentence), 0, "{sentence}");
+    }
 }

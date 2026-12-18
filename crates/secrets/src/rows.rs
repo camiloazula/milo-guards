@@ -345,7 +345,7 @@ fn discord_bot(candidate: &Candidate<'_>) -> bool {
         && varied(candidate)
 }
 
-/// `text` without `word` at its end, whatever the case of the word.
+/// Returns `text` without `word` at its end, whatever the case of the word.
 fn strip_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
     let at = text.len().checked_sub(word.len())?;
     text.get(at..)

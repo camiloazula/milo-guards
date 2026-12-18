@@ -32,7 +32,7 @@ pub(crate) trait PathArgs<A>: ActSink {
     fn path_target(&mut self, args: &A, at: usize, names: &[&str]) -> Option<Arg>;
 }
 
-/// Add the act that the call `op` of a reader makes with its `args`.
+/// Adds the act that the call `op` of a reader makes with its `args`.
 pub(crate) fn apply_file_op<A, R: PathArgs<A>>(reader: &mut R, op: FileOp, args: &A) {
     match op {
         FileOp::Remove => {

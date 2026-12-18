@@ -141,8 +141,9 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `sysopen(FH, PATH, FLAGS)`: a read when the flags are `O_RDONLY`
-    /// alone, a write otherwise.
+    /// Notes the act of `sysopen(FH, PATH, FLAGS)`.
+    ///
+    /// It is a read when the flags are `O_RDONLY` alone, and a write otherwise.
     pub(super) fn sysopen(&mut self, call: &Shape<'_>) {
         let args = call.args.as_slice();
         let (Some(target), Some(flags)) = (args.get(1), args.get(2)) else {
@@ -159,7 +160,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `system` and `exec`.
+    /// Notes the program or line that `system` or `exec` runs.
     ///
     /// One string is a line a shell reads. More are a program and its
     /// arguments. A program in a block (`system { $p } @a`) is a dynamic

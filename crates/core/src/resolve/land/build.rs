@@ -112,7 +112,7 @@ fn same_places(next: &[Option<Loc>], places: &[Option<Loc>]) -> bool {
     })
 }
 
-/// Mark as lost each link that one more round would move.
+/// Marks as lost each link that one more round would move.
 ///
 /// It is marked where it is named and where it would be placed next.
 fn lose_moving_links(places: &mut [Option<Loc>], lost: &mut [bool], next: Vec<Option<Loc>>) {
@@ -210,7 +210,7 @@ impl Tree {
         Some(named)
     }
 
-    /// Place every link, round after round, until none moves.
+    /// Places every link, round after round, until none moves.
     ///
     /// Each round places every link through the tree of the round before,
     /// all at once, each from its own name. So the answer is the same for
@@ -400,7 +400,7 @@ impl Tree {
         self.aliases = list;
     }
 
-    /// Mark each name a link is at or below.
+    /// Marks each name a link is at or below.
     pub(super) fn mark_links(&mut self) {
         // Children always come after their parents in `nodes`, so one pass
         // from the end carries each mark up.
@@ -457,23 +457,23 @@ impl Tree {
         spellings
     }
 
-    /// `at` on the drive a mount's folder shows, when it is under one.
-    pub(super) fn on_drive(&self, at: &Loc, mounts: &Mounts) -> Option<Loc> {
-        if !matches!(at.root, Root::Unix) {
+    /// Returns `loc` on the drive a mount's folder shows, when it is under one.
+    pub(super) fn on_drive(&self, loc: &Loc, mounts: &Mounts) -> Option<Loc> {
+        if !matches!(loc.root, Root::Unix) {
             return None;
         }
-        let budget = Budget::new(at.parts.len() * 2 + 2);
-        let mut node = mounts.root_node(&at.root)?;
-        for (depth, part) in at.parts.iter().enumerate() {
+        let budget = Budget::new(loc.parts.len() * 2 + 2);
+        let mut node = mounts.root_node(&loc.root)?;
+        for (depth, part) in loc.parts.iter().enumerate() {
             if mounts.is_mount(node) {
                 if let Some(letter) = letter(part) {
                     return Some(Loc {
                         root: Root::Drive(letter),
-                        parts: at.parts[depth + 1..].to_vec(),
+                        parts: loc.parts[depth + 1..].to_vec(),
                     });
                 }
             }
-            node = mounts.child_node(node, part, &at.root, &budget)?;
+            node = mounts.child_node(node, part, &loc.root, &budget)?;
         }
         None
     }
@@ -670,7 +670,7 @@ pub(super) fn intern(
     index
 }
 
-/// `at` as a node index.
-pub(super) fn to_u32(at: usize) -> u32 {
-    u32::try_from(at).unwrap_or(NONE)
+/// Converts `index` to a node index, or [`NONE`] when it does not fit.
+pub(super) fn to_u32(index: usize) -> u32 {
+    u32::try_from(index).unwrap_or(NONE)
 }

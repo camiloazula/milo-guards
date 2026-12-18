@@ -22,8 +22,8 @@ pub(super) const METHODS: [&str; 10] = [
 ///
 /// They only look at a name, compute, or give back a string made of it. A
 /// call of a module the reader has no row for may read, write or delete a
-/// file, or run anything. That holds unless it is one of these, or of
-/// [`NAMES_ONLY_MORE`]. So the line is unknown.
+/// file, or run anything, so it is code not read. That holds unless it is one
+/// of these, or of [`NAMES_ONLY_MORE`].
 pub(super) const NAMES_ONLY: &[&str] = &[
     "os.path.",
     "posixpath.",
@@ -108,7 +108,7 @@ pub(super) const NAMES_ONLY: &[&str] = &[
     "shutil.which",
 ];
 
-/// More of them, by their whole name.
+/// Lists more calls that touch nothing, each by its whole name.
 ///
 /// A listing or a look at the metadata of a file opens none of it.
 pub(super) const NAMES_ONLY_MORE: &[&str] = &[
@@ -428,16 +428,16 @@ pub(super) const DUNDERS: [&str; 8] = [
     "__closure__",
 ];
 
-/// `tarfile.open(…)`: `add` reads what it is given.
+/// Marks an archive from `tarfile.open(…)`, whose `add` reads what it is given.
 pub(super) const TAR: u8 = 1;
 
-/// `zipfile.ZipFile(…)`: `write` reads the file it is given.
+/// Marks an archive from `zipfile.ZipFile(…)`, whose `write` reads the file it is given.
 pub(super) const ZIP: u8 = 2;
 
-/// `configparser.ConfigParser()`: `read` reads the files it is given.
+/// Marks a `configparser.ConfigParser()`, whose `read` reads the files it is given.
 pub(super) const CONFIG: u8 = 4;
 
-/// `pathlib.Path(…)`: its `open` opens the file it names.
+/// Marks a `pathlib.Path(…)`, whose `open` opens the file it names.
 pub(super) const PATH: u8 = 8;
 
 /// What a name stands for in code that has bound nothing.

@@ -4,8 +4,8 @@ use std::borrow::Cow;
 
 use super::device::device;
 use super::matching::named_matches;
-use super::windows::windows_name;
 use super::windows::{drive, known_when_run, without_stream};
+use super::windows::{windows_name, WhichPart};
 use super::{below, respell, Flavour, Loc, NamedPlace, Resolver, Spelling};
 use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
@@ -232,7 +232,7 @@ impl Resolver {
         let mut names: Vec<&str> = Vec::new();
         for (at, part) in written.iter().enumerate() {
             let part = match flavour {
-                Flavour::Windows => windows_name(part, at + 1 == written.len()),
+                Flavour::Windows => windows_name(part, WhichPart::of_index(at, written.len())),
                 Flavour::Posix => part,
             };
             match part {

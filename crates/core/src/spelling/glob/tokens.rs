@@ -87,7 +87,7 @@ impl Named {
     }
 }
 
-/// `c` in the cases a Windows name compares by.
+/// Returns `c` in the two cases a Windows name compares by.
 ///
 /// That is its first lower and upper case character. An ASCII character's are
 /// its ASCII ones. They are found without the tables of every character, which
@@ -314,7 +314,7 @@ struct Members {
 }
 
 impl Members {
-    /// Read the POSIX element that starts at `here`, if one does.
+    /// Reads the POSIX element that starts at `here`, if one does.
     ///
     /// It gives the place after it.
     fn element(&mut self, chars: &[char], here: usize, brackets: Brackets) -> Option<usize> {

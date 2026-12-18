@@ -56,8 +56,10 @@ impl PerlReader<'_, '_> {
         environment(&name)
     }
 
-    /// `File::Spec->catfile(…)` and `catdir(…)`: the parts joined with `/`;
-    /// `tmpdir`, `curdir` and `rootdir`.
+    /// Returns the path a `File::Spec` method gives.
+    ///
+    /// The methods are `catfile(…)` and `catdir(…)`, which join the parts with
+    /// `/`, and `tmpdir`, `curdir` and `rootdir`.
     pub(super) fn spec(&mut self, node: Node<'_>, level: usize) -> Parts {
         let invocant = node
             .child_by_field_name("invocant")

@@ -51,11 +51,10 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// A call that starts a program with an `env` option the code sets is
-    /// `unknown`.
+    /// Wraps the acts of a call given an `env` option in an [`Act::Started`].
     ///
-    /// It is not when the environment is written out whole: every name and
-    /// value known, and no name the shell side judges.
+    /// They are not wrapped when the environment is written out whole: every
+    /// name and value known, and no name the shell side judges.
     pub(super) fn environed(&mut self, args: &JavaScriptArgs<'_>, before: usize) {
         let mut judged = false;
         for options in args

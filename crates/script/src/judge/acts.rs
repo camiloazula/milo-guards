@@ -12,7 +12,7 @@ use super::{
 };
 
 impl Judge {
-    /// Judge one act.
+    /// Judges one act.
     ///
     /// The value `cwd` says whether the folder the code is in is known.
     pub(super) fn perform(&mut self, act: Act, depth: usize, cwd: Cwd) {

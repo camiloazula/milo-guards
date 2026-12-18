@@ -8,12 +8,12 @@ use crate::{testing, Paths, Place, Protected, ProtectedKind, TopKind};
 
 const SETTINGS: &str = "the agent's settings";
 
-/// `paths` with protected folders.
+/// Returns `paths` with protected folders.
 fn gated(paths: Paths, protected: &[&str]) -> Paths {
     kinds(paths, &[], protected)
 }
 
-/// `paths` with protected files and folders.
+/// Returns `paths` with protected files and folders.
 fn kinds(paths: Paths, files: &[&str], folders: &[&str]) -> Paths {
     paths.with_protected(
         files

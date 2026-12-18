@@ -116,7 +116,10 @@ fn the_script_guard_and_the_shell_guard_agree_on_the_code_of_every_case() {
                 }
             }
             (_, true) => {
-                agreeing_left_out.push(format!("{} on {}: {:?}", case.at, case.machine, case.code));
+                agreeing_left_out.push(format!(
+                    "{} on {}: {:?}",
+                    case.origin, case.machine, case.code
+                ));
             }
             (Compared::Agree, false) => {}
         }

@@ -41,12 +41,14 @@ Wrappers come off: `sudo`, `env`, `nice`, `timeout`, `xargs`, `find -exec`,
   [Where a line is](working-folder.md#where-a-line-is).
 
 `Start-Process` reads its parameters as the cmdlet does. Each parameter
-that takes a value takes the next argument, whatever it is: `-WindowStyle
-Hidden`, `-Credential`, `-WorkingDirectory`, `-Verb`, `-RedirectStandardInput`,
+that takes a value takes the next argument, whatever it is:
+`-WindowStyle Hidden`, `-Credential`, `-WorkingDirectory`, `-Verb`,
+`-RedirectStandardInput`,
 `-ArgumentList '-c x'`. So none is left where the program is read. The
 strings of `-ArgumentList` are joined into one command line. The program
-splits it as it does after `--%`, so `Start-Process psql -ArgumentList '-c
-"DROP TABLE t"'` is `drop_data`. `-RedirectStandardOutput` and
+splits it as it does after `--%`, so
+`Start-Process psql -ArgumentList '-c "DROP TABLE t"'` is `drop_data`.
+`-RedirectStandardOutput` and
 `-RedirectStandardError` write their file, as a redirect does.
 
 The words that run the command after them in a POSIX shell come off too:
@@ -56,8 +58,8 @@ The words that run the command after them in a POSIX shell come off too:
   options, so `noglob -- rm` runs a program named `--`;
 - `coproc`.
 
-Some options of `xargs` have a value attached that is dynamic: `xargs
---max-args="$N" rm`, `--max-a=$N`, `-n$N`, `-0P$(nproc)`. Such
+Some options of `xargs` have a value attached that is dynamic:
+`xargs --max-args="$N" rm`, `--max-a=$N`, `-n$N`, `-0P$(nproc)`. Such
 an option is one word of `xargs`'s own, so the program after it is still
 read (`xargs_valued`). Other options leave the program unknown:
 
@@ -120,8 +122,8 @@ of the program.
 - `uvx`, `uv tool run`, `uv run`, `pipx run`;
 - `gem exec`, which installs the gem first, as `npx` installs a package.
 
-The program the runner names is judged. That a runner may download the
-package is not a finding of its own. That is the guard's policy for `npx`,
+The program the runner names is judged. A runner may download the package,
+but that is not a finding of its own. The guard's policy for `npx` is so,
 and `gem exec` follows it. A version after the package is taken off
 (`npx rimraf@5`). Where the runner names the package apart from the program
 (`npx -p pkg prog`, `uvx --from pkg prog`), the program is the one after
@@ -194,8 +196,9 @@ it is read as `pnpm exec NAME`, unless NAME is one of these:
 - a command of pnpm, or its alias;
 - an npm command pnpm passes on: `pnpm rm lodash` removes a dependency.
 
-`recursive`, `multi` and `m` are pnpm's own spellings of `-r`. So `pnpm
-recursive exec rm -rf ~` is read as `pnpm -r exec rm -rf ~`. Some examples:
+`recursive`, `multi` and `m` are pnpm's own spellings of `-r`. So
+`pnpm recursive exec rm -rf ~` is read as `pnpm -r exec rm -rf ~`. Some
+examples:
 
 - `pnpm sh -c 'rm -rf ~'` and `pnpm find ~ -delete` are read like the
   program;
@@ -205,8 +208,8 @@ recursive exec rm -rf ~` is read as `pnpm -r exec rm -rf ~`. Some examples:
 `bun run name` also starts any program on the path when it is no script:
 `bun run rm -rf x` deletes. A word after `bun run` and its options that is
 no file is judged as the program. No file means no folder in it and no
-extension. So `bun run build` is safe as an unknown name, and `bun run sh
--c 'rm -rf ~'` is read like `sh -c`. Bare `bun name` runs only the
+extension. So `bun run build` is safe as an unknown name, and
+`bun run sh -c 'rm -rf ~'` is read like `sh -c`. Bare `bun name` runs only the
 project's scripts and bins, so only a delete tool is read there.
 
 Some delete tools come as packages: `rimraf`, `del` and `del-cli`,
@@ -215,8 +218,8 @@ Some delete tools come as packages: `rimraf`, `del` and `del-cli`,
 is safe. Only `del` and `del-cli` have a dry run, and only `--dry-run` is
 read as one. `del -n ~` deletes, as far as the guard knows.
 
-What a runner starts is a program, never a builtin of the shell. So `npx cd
-src` does not move the rest of the line to `src`.
+What a runner starts is a program, never a builtin of the shell. So `npx cd src`
+does not move the rest of the line to `src`.
 
 A runner's table lists the options that take a value. Any other option may
 be a flag or may take the word after it. A table can miss an option, and a
@@ -227,13 +230,13 @@ the options may leave first, and each is judged:
   not;
 - `uvx --isolated ruff check .` is safe both ways.
 
-A word that starts with a dash is never such a value. The same holds in
-front of the runner's subcommand. Say the word after the options is no
+A word that starts with a dash is never such a value, in front of the
+runner's subcommand too. Say the word after the options is no
 subcommand, but the word after an unlisted option is. Then that option takes
-the word: `micromamba --log-level info run rm -rf ~`, `poetry --opt x run
-…`, `yarn --opt x workspace web exec …`.
+the word: `micromamba --log-level info run rm -rf ~`, `poetry --opt x run …`,
+`yarn --opt x workspace web exec …`.
 
-This holds for the runners whose options are a list: `bunx`, `bun x`,
+The runners whose options are a list are read this way: `bunx`, `bun x`,
 `uvx`, `uv`, `pipx`, `yarn`, `deno x`, `dx` and the environment runners
 below. The options of npm and pnpm are read by their own parsers. The
 readings share the 32 forks a line may make, past which it is unreadable.
@@ -254,8 +257,8 @@ The runners of a project's environment start the command after `run`, as
 | `volta run` | `--node`, `--npm`, `--pnpm`, `--yarn`, `--env` |
 
 `hatch run` also takes off the matrix variables in front of the command
-(`+py=3.12` and `-py=3.10`) and an environment in front of it. So `hatch
-run +py=3.12 test:rm -rf ~` runs `rm`.
+(`+py=3.12` and `-py=3.10`) and an environment in front of it. So
+`hatch run +py=3.12 test:rm -rf ~` runs `rm`.
 
 `mise exec` (also `mise x`) runs the command after its `--`. The words
 before the `--` are tools: `mise exec node@20 -- rm -rf ~`. `-c`
@@ -272,8 +275,8 @@ yarn runs commands in workspaces:
 - `yarn workspaces foreach [options] CMD…` runs it in each workspace;
 - yarn 1's `yarn workspaces run NAME` runs `yarn run NAME`.
 
-So the first two are read as `yarn CMD…` (`yarn workspace web exec rm -rf
-~`), and the third as `yarn run NAME`.
+So the first two are read as `yarn CMD…` (`yarn workspace web exec rm -rf ~`),
+and the third as `yarn run NAME`.
 
 `yarn NAME` and `yarn run NAME`, where NAME is no command of yarn, run the
 project's script of that name, or else its program. So with words after
@@ -333,8 +336,8 @@ program:
 
 So `npx -y aws-cdk@2 destroy --all` is `destroy_resources`. A Python runner
 (`uvx`, `uv`, `pipx`) takes a version specifier or extras off the package,
-as `@version` is taken off for npm: `uvx rimraf==1.0 ~`, `pipx run
-'black[jupyter]'`.
+as `@version` is taken off for npm: `uvx rimraf==1.0 ~`,
+`pipx run 'black[jupyter]'`.
 
 `npx` and `npm exec` may run the `npm_config_call` the line sets, in place
 of a program. npm reads the name in any case, so `NPM_CONFIG_CALL` counts
@@ -367,8 +370,8 @@ like the code of `node -e` (see [Inline code](inline-code.md#inline-code)).
 That code is given in these ways:
 
 - `bun -e`, `--eval`, `-p`, `--print`;
-- the same in a bundle (`bun -pe 'code'`), or with the code attached (`bun
-  -e'code'`);
+- the same in a bundle (`bun -pe 'code'`), or with the code attached
+  (`bun -e'code'`);
 - `deno eval`.
 
 In cmd and PowerShell lines the code is not read, and comes back as
@@ -381,27 +384,27 @@ Some forms run code the guard does not read. They are `Unknown`, or
 - a script read from the input: `bun run -`, `deno run -`, `uv run -`.
 
 In cmd and PowerShell lines a REPL reads its input only when it is handed
-one. That is something piped into it (`echo x | deno`) or a file redirected
-onto it (`deno < x.js`). In cmd lines the same holds for a script read from
-the input (`type x.js | bun run -`, `bun run - < x.js`).
+one. It is handed one by a pipe (`echo x | deno`) or by a file redirected
+onto it (`deno < x.js`). In cmd lines a script read from the input is read only then
+too (`type x.js | bun run -`, `bun run - < x.js`).
 
-The options before the subcommand are skipped with their values: `bun -d
-x:1 -e 'code'` is still inline code. The command `bun exec 'script'` runs a
-shell script, read as POSIX like `sh -c`.
+The options before the subcommand are skipped with their values:
+`bun -d x:1 -e 'code'` is still inline code. The command `bun exec 'script'`
+runs a shell script, read as POSIX like `sh -c`.
 
 `bun run file`, `deno run file` and `bun file` are judged like `node file`.
-So a script the same line writes is not read. This holds after options too
-(`bun --hot run file`), and after deno's `watch`, which is `run --hmr`. The
+So a script the same line writes is not read. It is not read after options
+either (`bun --hot run file`), nor after deno's `watch`, which is `run --hmr`. The
 same goes for `uv run file.py` and `uv run --script file`, since `uv` runs
 Python on the file, like `python file`.
 
-`deno run npm:pkg` runs the package's program like a runner. So do `deno
-watch npm:pkg` and `deno npm:pkg`, since deno's default subcommand is
+`deno run npm:pkg` runs the package's program like a runner. So do
+`deno watch npm:pkg` and `deno npm:pkg`, since deno's default subcommand is
 `run`. An npm package is judged by the program it runs, as `npx` judges one.
 
-A script deno fetches from the network is code no line shows. That is a URL
-of `http:` or `https:` (its scheme in any case), or a package of the `jsr:`
-registry. So `deno run https://…`, `deno https://…`, `deno watch https://…`
+A script deno fetches from the network is code no line shows. Deno fetches
+one from a URL of `http:` or `https:` (its scheme in any case), or a package
+of the `jsr:` registry. So `deno run https://…`, `deno https://…`, `deno watch https://…`
 and `deno run -A jsr:@x/y` are `run_downloaded`, in every shell.
 
 A script or a dynamic subcommand (`deno run $F`, `bun $F`)
@@ -416,20 +419,21 @@ Other deno commands load modules too:
 - An import map it fetches (`--import-map https://…`) is judged the same
   way, since it may point any import anywhere.
 
-Code in a `data:` URL is on the line but not read: `deno run
-'data:application/javascript,…'`, `--preload data:…`. It is `unknown`,
+Code in a `data:` URL is on the line but not read:
+`deno run 'data:application/javascript,…'`, `--preload data:…`. It is `unknown`,
 `runs an encoded script that cannot be read`.
 
 `deno x` and `dx` are package runners, like `bun x`.
 
 In cmd lines `bun`, `deno` and `dx` are read as in the other shells.
-Examples are `bun x rimraf C:\`, `bun run rimraf C:\`, `deno run npm:rimraf
-C:\`, `dx rimraf C:\`, and the POSIX script of `bun exec "rm -rf ~"`. Two
+Examples are `bun x rimraf C:\`, `bun run rimraf C:\`,
+`deno run npm:rimraf C:\`, `dx rimraf C:\`, and the POSIX script of
+`bun exec "rm -rf ~"`. Two
 things differ in cmd:
 
 - A script from the input that nothing is handed to is not read.
-- Inline code is `Unknown`. That holds also when the code cannot be told,
-  as with a loader in front of `-e` (`bun --import r.js -e "$X"`).
+- Inline code is `Unknown`, also when the code cannot be told, as with a
+  loader in front of `-e` (`bun --import r.js -e "$X"`).
 
 `deno -v` and `deno --help=full` only print. The options of `deno` that
 take their value only after `=` (`--reload`, `--env-file`) do not take the
@@ -453,8 +457,8 @@ these judge the `rm`:
 - `coproc NAME { FOO=1 rm -rf ~; }`.
 
 A redirect in front of the command gives the command its words back, as any
-redirect does (see [Splitting](splitting.md#splitting)). So `coproc {
-2>/dev/null rm -rf ~; }` and `coproc > out rm -rf ~` are `Delete`.
+redirect does (see [Splitting](splitting.md#splitting)). So
+`coproc { 2>/dev/null rm -rf ~; }` and `coproc > out rm -rf ~` are `Delete`.
 
 The grammar reads the `}` that closes such a group as a command of its own.
 The shell runs nothing for it. So for each `{` a `coproc` opened in the same
@@ -462,9 +466,9 @@ script, the walk takes off one bare `}` with no arguments, and it is no
 unit. So `coproc { ls *.txt; }` and `coproc NAME { ls; }` only read, as
 `coproc cat` does. A quoted `'}'` is still a program.
 
-The same holds for a group after the other words that start a command of
-their own. The grammar reads those words as programs. So `time { ls; }`, `!
-{ ls; }` and zsh's `repeat 3 { ls; }` only read too.
+A group after the other words that start a command of their own is read the
+same way, since the grammar reads those words as programs. So `time { ls; }`,
+`! { ls; }` and zsh's `repeat 3 { ls; }` only read too.
 
 A group may start its commands on the next line (`coproc NAME {`, a newline,
 `ls`). That leaves the `coproc` with nothing to run on its own line. It is
@@ -485,8 +489,8 @@ The other words that start a command of their own are read the same way.
 The grammar does not read a group or a negation after them either.
 
 bash's and zsh's `time` (after its `-p`) runs the command after it. It steps
-over `{`, `!` and `NAME=value` words. So `time { rm -rf ~; }`, `time ! rm
--rf ~` and `time FOO=1 rm -rf ~` judge the `rm`.
+over `{`, `!` and `NAME=value` words. So `time { rm -rf ~; }`, `time ! rm -rf ~`
+and `time FOO=1 rm -rf ~` judge the `rm`.
 
 ### Which words are assignments
 
@@ -525,16 +529,16 @@ and `X=1` is `unknown`.
 - quoted or escaped: `'time'`, `"time"`, `\time`, `ti\me`. The shell finds
   a reserved word only unquoted.
 - after another `time` that is the program: `/usr/bin/time time X=…`;
-- in the script of dash or ash, which have no `time` word: `dash -c`, `ash
-  -c`, `busybox ash -c`.
+- in the script of dash or ash, which have no `time` word: `dash -c`, `ash -c`,
+  `busybox ash -c`.
 
 There its first word after its options is the program, as `execvp` finds
 it. `X=/../bin/rm` is judged where it lands, as `./x/../bin/rm` is, and
 `X=1` is `unknown`.
 
-A `time` written bare is the shell's word, which steps over assignments.
-That holds in a line, in `bash -c`, `zsh -c` or `ksh -c`, and in what
-`eval` and `trap` run there. So `time X=1 make` is safe.
+A `time` written bare is the shell's word, which steps over assignments. It
+is so in a line, in `bash -c`, `zsh -c` or `ksh -c`, and in what `eval` and
+`trap` run there. So `time X=1 make` is safe.
 
 `sh` is dash on Debian and Ubuntu. It is bash on macOS, Fedora, Arch and
 openSUSE, and bash keeps the word in POSIX mode. So what is handed to a `sh`
@@ -547,7 +551,7 @@ is read both ways, and the line takes the findings of each:
 - `sh -c 'time X=1 make'` is `unknown`, since dash runs a program named
   `X=1`.
 
-The same holds for these:
+These are read both ways too:
 
 - `posh`, which comes from pdksh, which has the word;
 - `watch`, which hands its text to `sh -c`;
@@ -573,14 +577,15 @@ either.
 
 A word whose value is dynamic (`X=$(f)`, `X="$y"`, `X=$y`)
 is stepped over as well. The line is `unknown` for the variable, since the
-command may be given it for the shell or the program to read: `time
-RUBYOPT=$X ruby x.rb`. And `time X=$(echo 1) rm -rf ~` is `Delete` besides.
+command may be given it for the shell or the program to read:
+`time RUBYOPT=$X ruby x.rb`. And `time X=$(echo 1) rm -rf ~` is `Delete`
+besides.
 
 A value of `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP` given so, or
 appended to (`NAME+=…`), is handed to the command as a dynamic value.
 
-`env` steps over such a word too, and the line is `unknown` for it. `env
-X=$(f) rm -rf ~` is `Delete` besides, and `env PATH=$PATH:/x make` is
+`env` steps over such a word too, and the line is `unknown` for it.
+`env X=$(f) rm -rf ~` is `Delete` besides, and `env PATH=$PATH:/x make` is
 `unknown`.
 
 ### Groups, negations and `repeat`
@@ -591,8 +596,8 @@ is a program, the command after it is what runs: `! { rm -rf ~; }` is
 
 zsh's `repeat N` runs a command N times. It runs one of these:
 
-- the command or group after its count: `repeat 3 rm -rf ~`, `repeat 3 {
-  rm -rf ~; }`;
+- the command or group after its count: `repeat 3 rm -rf ~`,
+  `repeat 3 { rm -rf ~; }`;
 - the list after `do`: `repeat 3 do rm -rf ~; done`.
 
 It is read as a loop (see "Function bodies and loops" below).
@@ -600,16 +605,17 @@ It is read as a loop (see "Function bodies and loops" below).
 The grammar cuts some forms up as it does after `coproc`. These are
 `Unreadable`:
 
-- a loop, a conditional or a function after any of these words: `time for
-  …`, `! while …`;
+- a loop, a conditional or a function after any of these words: `time for …`,
+  `! while …`;
 - a `{` stuck to a word: `time {rm -rf ~;}`, `! {rm -rf ~;}`.
 
 So a program named `while`, `if`, `for`, or any word that opens such a
-command, is `Unreadable` wherever it stands. So is a program that starts
-with a `{`.
+command, is `Unreadable` wherever it stands. A program that starts with a
+`{` is `Unreadable` too.
 
-So is a program named `do`, `then`, `elif` or `else`. That is the body of a
-loop or a conditional that the grammar cut off from the words that open it.
+A program named `do`, `then`, `elif` or `else` is `Unreadable` as well. It
+is the body of a loop or a conditional that the grammar cut off from the
+words that open it.
 The one exception is right after a `repeat` that stands alone. zsh skips the
 separators after `repeat`'s count. So `repeat 3; do rm -rf ~; done`, on one
 line or on three, runs the `rm` three times. The grammar reads `repeat 3`
@@ -622,8 +628,8 @@ A brace list or a sequence expression among a program's arguments is read
 as the words it makes. bash, zsh and ksh spell it out before the program
 runs. A list can make an option and its value out of one word. So the words
 the rules read are the ones the program is handed: `sudo {-u,root} rm -rf ~`
-is `sudo -u root rm -rf ~`. That holds for every program, interpreter and
-wrapper alike.
+is `sudo -u root rm -rf ~`. Every program, interpreter and wrapper is read
+so alike.
 
 The line is read both ways: as written, and as the words the list makes.
 The line's findings are every finding of either, each said once. Both
@@ -639,14 +645,14 @@ The units of both readings are judged as any are. So `effect` and `explain`
 hold both, and `locate` places the findings of both.
 
 Some programs change how the shell reads the rest of the line. They are
-read as written only. A bare list in one is `Unknown`, `holds a brace list
-the guard does not spell out`. These programs are:
+read as written only. A bare list in one is `Unknown`,
+`holds a brace list the guard does not spell out`. These programs are:
 
 - the ones that set options or the folder: `shopt`, `set`, `setopt`,
   `unsetopt`, `emulate`, `cd`, `pushd`, `popd`, `chdir`;
 - the ones that set variables, names and builtins: `export`, `declare`,
-  `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `printf
-  -v`, `let`, `unset`, `alias`, `unalias`, `hash`, `enable`;
+  `typeset`, `local`, `readonly`, `read`, `mapfile`, `readarray`, `printf -v`,
+  `let`, `unset`, `alias`, `unalias`, `hash`, `enable`;
 - `eval`, which reads its words again as code.
 
 The program is the one the command runs once its wrappers are off. It is
@@ -780,8 +786,8 @@ PowerShell and cmd spell no braces out, and are not read so.
 ### A list where the program stands
 
 The program after a wrapper is the word the shell makes of it. The wrapper
-may be given it among its arguments: `command {rm,-rf,~}`, `sudo r{m,x} -rf
-~`, `command r{m..m} -rf ~`. Then it is one of the words above, and the
+may be given it among its arguments: `command {rm,-rf,~}`, `sudo r{m,x} -rf ~`,
+`command r{m..m} -rf ~`. Then it is one of the words above, and the
 command is judged as spelt out.
 
 A brace list or a sequence expression may stand where the program itself
@@ -809,8 +815,8 @@ A `[` alone is a name, as the program `[` is.
 
 **Tools that run their arguments as a command** come off as `sudo` does.
 Each comes off with the options it reads, and with which of them take a
-value. Options are read as `getopt` reads them: in a bundle (`strace -fo log
-rm`), or attached.
+value. Options are read as `getopt` reads them: in a bundle
+(`strace -fo log rm`), or attached.
 
 ### Tracers and runners
 
@@ -851,8 +857,9 @@ reads it.
 `--workdir DIR` (or `--workdir=DIR`) starts the command in `DIR`, read as a
 POSIX path. Without it, Lima runs `cd` to the folder the line is in. When
 that folder is not shared with the machine, it runs `cd` to the home
-directory. So the command is read from both. `limactl shell default rm -rf
-build` is `delete`, as it then deletes `~/build`. With no command, lima
+directory. So the command is read from both.
+`limactl shell default rm -rf build` is `delete`, as it then deletes `~/build`.
+With no command, lima
 opens a shell.
 
 ### Nix
@@ -865,8 +872,8 @@ named by the attribute after `#`:
 
 A package sets which of its programs runs. That need not be its name, and
 may be one that runs its arguments. So the words after `--` are also read
-as a command, and the riskier reading counts. With no installable (`nix run
--- ARGS`, the flake of the folder it is in), they are read as one.
+as a command, and the riskier reading counts. With no installable
+(`nix run -- ARGS`, the flake of the folder it is in), they are read as one.
 
 `nix shell INSTALLABLES… -c CMD…` and `nix develop [INSTALLABLE] -c CMD…`
 (`--command`) run every word after `-c` as the command. The options may
@@ -875,16 +882,17 @@ stand anywhere before it. Without `-c` they open a shell. `nix env shell` is
 They are read the same.
 
 `nix-shell` runs the shell line that `--run` or `--command` gives, in bash.
-The last of them counts, as Nix keeps the last. So `nix-shell -p hello --run
-'rm -rf ~'` is `delete`, and `nix-shell --run "$CMD"` is `unknown`. Without
+The last of them counts, as Nix keeps the last. So
+`nix-shell -p hello --run 'rm -rf ~'` is `delete`, and `nix-shell --run "$CMD"`
+is `unknown`. Without
 one it opens a shell.
 
 `nix-shell` also has a shebang mode. Given a script whose first lines are
 `#!` and `#! nix-shell`, as its first word, it runs that script. The words
 after it are the script's. The first word may be a file other than a Nix
 expression. That runs code the guard does not read: `unknown`, beside the
-reading of the words as nix-shell's own (`nix-shell ./x.sh`, `nix-shell
-"$f"`). These first words are not such a file:
+reading of the words as nix-shell's own (`nix-shell ./x.sh`, `nix-shell "$f"`).
+These first words are not such a file:
 
 - an option;
 - a `.nix` file;
@@ -912,15 +920,15 @@ Some runners load secrets into the command's environment first:
 
 `doppler run --command` and `infisical run --command` run a shell line:
 POSIX on a POSIX line, cmd on Windows. From cmd, `doppler run`, `op run` and
-`infisical run` are read as from POSIX and PowerShell. So `doppler
-run -- rd /s /q C:\Users\me` is `delete`.
+`infisical run` are read as from POSIX and PowerShell. So
+`doppler run -- rd /s /q C:\Users\me` is `delete`.
 
 ### sem
 
 GNU parallel's `sem` (`parallel --semaphore`) runs its command once. It is
 read as `parallel` reads a job (below), with no value. Its options are
-`parallel`'s. A command it is given as one word is a shell line: `sem 'rm
--rf ~'`. It reads no input for values. `sem --wait` runs nothing.
+`parallel`'s. A command it is given as one word is a shell line:
+`sem 'rm -rf ~'`. It reads no input for values. `sem --wait` runs nothing.
 
 `parallel` is `sem` too with `--semaphore`. So it is with an option that
 starts semaphore mode as `--semaphore` does: `--id`, `--semaphorename`,
@@ -945,8 +953,9 @@ These are read from any shell.
   service they install, so as an administrator: `elevated`.
 - `gsudo`: its own options, with `-i`/`--integrity`, `-u`/`--user` and
   `--loglevel` taking a value.
-- NirSoft's `nircmd` and `nircmdc`: `exec SHOW PROGRAM…`, `exec2 SHOW FOLDER
-  PROGRAM…`, `elevate` and `runassystem` run a program. Its `execmd …` runs
+- NirSoft's `nircmd` and `nircmdc`: `exec SHOW PROGRAM…`,
+  `exec2 SHOW FOLDER PROGRAM…`, `elevate` and `runassystem` run a program. Its
+  `execmd …` runs
   a line of cmd. Its `elevatecmd …` and `cmdwait MS …` run a command of its
   own.
 - `pcalua -a PROGRAM -c ARGS -d FOLDER`: the program and its arguments are
@@ -975,8 +984,8 @@ nircmd's own commands have findings of their own:
 - `exitwin` shuts the computer down.
 
 PowerShell's `Invoke-WmiMethod` and `Invoke-CimMethod` of `Create` on
-`Win32_Process` start the command line they are given. So does `wmic
-process call create`. They are `unknown`, "starts a program through WMI".
+`Win32_Process` start the command line they are given. So does
+`wmic process call create`. They are `unknown`, "starts a program through WMI".
 
 ### zsh's emulate
 
@@ -1058,17 +1067,16 @@ subcommand that runs a command follows it. The option may take the word:
 (`nix --frobnicate build`).
 
 A dynamic word may be such an option, `-c`, `--run`, or the
-subcommand itself. So it is `Unreadable` too, `runs a command after a word
-only known when it runs`, in these places:
+subcommand itself. So it is `Unreadable` too,
+`runs a command after a word only known when it runs`, in these places:
 
-- Among the options and installables of `nix shell`, `nix develop`, `nix
-  run` (unless `--` follows it) or `nix-shell`, with a word after it.
-  Examples: `nix develop "$c" rm ~/.bashrc`, `nix-shell "$o" 'rm
-  ~/.bashrc'`.
+- Among the options and installables of `nix shell`, `nix develop`, `nix run`
+  (unless `--` follows it) or `nix-shell`, with a word after it.
+  Examples: `nix develop "$c" rm ~/.bashrc`, `nix-shell "$o" 'rm ~/.bashrc'`.
 - Where the subcommand of `nix` stands, when `-c`, `--command` or `--`
   follows: `nix "$sub" nixpkgs#hello -c rm …`.
-- Where the subcommand of `limactl` stands, when `shell` follows: `limactl
-  "$x" shell …`.
+- Where the subcommand of `limactl` stands, when `shell` follows:
+  `limactl "$x" shell …`.
 - Where the subcommand of `doppler` stands, when `run` or `--` follows:
   `doppler "$x" run -- rm …`.
 
@@ -1138,14 +1146,14 @@ only the last, which is the one the program keeps.
 
 bash's and zsh's own `time` takes no `-o`. But a POSIX shell without one
 runs the program, so the option is read whichever runs. The options are
-read as GNU `time` reads them for what it runs too. So `time -ao log rm -rf
-~` and `time --out log rm -rf ~` judge the `rm`. Homebrew installs GNU
+read as GNU `time` reads them for what it runs too. So `time -ao log rm -rf ~`
+and `time --out log rm -rf ~` judge the `rm`. Homebrew installs GNU
 `time` as `gtime`. It is read the same, though always as a program and
-never a shell's word. `gtime rm -rf ~` is `delete`, and `gtime -o ~/.bashrc
-ls` is `overwrite`.
+never a shell's word. `gtime rm -rf ~` is `delete`, and `gtime -o ~/.bashrc ls`
+is `overwrite`.
 
-`script` writes the file it records to. That is the first word after its
-options, after `-c` too. When there is none, it is `typescript` in the
+`script` writes the file it records to: the first word after its options,
+after `-c` too. When there is none, it is `typescript` in the
 folder it runs in, so `cd /etc && script` is `overwrite`. Its `-p` plays
 the file back, which only reads it. The `-p` counts as a flag letter, as in
 `-dp`.
@@ -1164,17 +1172,18 @@ util-linux reads its options:
   either is judged.
 
 fish writes its debug output and its profiles: `fish -o FILE`
-(`--debug-output`), `fish -p FILE` (`--profile`) and `--profile-startup
-FILE`. They are read in these forms:
+(`--debug-output`), `fish -p FILE` (`--profile`) and `--profile-startup FILE`.
+They are read in these forms:
 
 - attached: `-pFILE`, `--profile=FILE`;
 - in a bundle: `-ip FILE`;
 - a long option by any prefix of its name that no other starts with;
 - among the options before the first operand, where `getopt` stops.
 
-A file in the workspace is Safe, as for `strace -o`. But `fish -p ~/.bashrc
--c true` is `overwrite`, `writes to a shell startup file`. `fish -p
-profile.txt -c true` is Safe. The commands fish runs are judged as usual.
+A file in the workspace is Safe, as for `strace -o`. But
+`fish -p ~/.bashrc -c true` is `overwrite`, `writes to a shell startup file`.
+`fish -p profile.txt -c true` is Safe. The commands fish runs are judged as
+usual.
 
 ## What fish keeps for later shells
 
@@ -1188,8 +1197,8 @@ fish's own, so they are not read in code known to be another shell's:
 `zsh -c`, `bash -c`, `sh -c`, `dash -c`, `ksh -c`, csh and tcsh. The guard
 sets `split.other_shell` where it reads what such a shell is given.
 
-Inside such a shell, `fish -c` is fish's again. So is what a program that
-runs the user's own shell is given there: `script -c`, `su -c` and
+Inside such a shell, `fish -c` is fish's again. What a program that runs the
+user's own shell is given there may be fish's too: `script -c`, `su -c` and
 `parallel`. So `bash -c 'script -c "set -U x 1"'` is a write, as the user's
 shell may be fish (`launch::read::option_readers::runs_users_shell`).
 
@@ -1199,8 +1208,9 @@ zsh's `set -U` is rare. The `alias` command is read by its form: see below.
 
 - `set` with a universal scope and a variable name writes
   `~/.config/fish/fish_variables`. It sets or erases a universal variable,
-  which every later fish reads: `set -U fish_user_paths /tmp/evil
-  $fish_user_paths`, `set -xU EDITOR vim`, `set -eU x`. The scope is `-U`,
+  which every later fish reads:
+  `set -U fish_user_paths /tmp/evil $fish_user_paths`, `set -xU EDITOR vim`,
+  `set -eU x`. The scope is `-U`,
   `--universal`, or a start of it that no other option starts with. It may
   stand alone or in a bundle, with `-x`, `-a`, `-e` and the rest.
 - `set` with no name lists the variables, and `-q`, `-S`, `-n` and `-h`
@@ -1245,8 +1255,8 @@ zsh's `set -U` is rare. The `alias` command is read by its form: see below.
   it to the session. Its `-n` and `-h` change nothing, and with no path
   there is nothing to add.
 - `fish_add_path`'s options are read among the operands, as `argparse`
-  does, and the last scope wins. `fish_add_path -U -g x` is Safe, and `-g
-  -U` is not. A dynamic option (`-$scope`) may be a scope,
+  does, and the last scope wins. `fish_add_path -U -g x` is Safe, and `-g -U` is
+  not. A dynamic option (`-$scope`) may be a scope,
   and is a write.
 - `fish_config prompt save [NAME]` writes `functions/fish_prompt.fish`. It
   may also write `fish_right_prompt.fish` and `fish_mode_prompt.fish`, but
@@ -1287,8 +1297,9 @@ together. So `parallel docker rm -f ::: web db` removes several containers.
 A word with a space splits when the words are joined. `-q` quotes each word
 instead, with its values put in before it is quoted. So a value stays one
 word with the text around it: `parallel -q sh -c 'make -C {}' ::: crates/*`.
-The guard reads a word after the program that way too (`parallel sh -c 'rm
--rf {}' ::: ~`), and the riskier reading counts. The option `--trim` takes
+The guard reads a word after the program that way too
+(`parallel sh -c 'rm -rf {}' ::: ~`), and the riskier reading counts. The option
+`--trim` takes
 the spaces off the sides of each value it names before the value is put in.
 
 With no command, each value is a line of its own. Lines read from the input
@@ -1316,8 +1327,8 @@ The program is the job's first word as its shell splits it. A program a
 replacement string makes is each value. A value read from a file, or a
 dynamic one, may be any program. A word after the program that holds
 a replacement string, or is dynamic, may be any word too. It
-is read both as `-` and as a dynamic word. So `echo x |
-parallel sh {} ::: -s` is `run_input`. A dynamic value, or
+is read both as `-` and as a dynamic word. So `echo x | parallel sh {} ::: -s`
+is `run_input`. A dynamic value, or
 read from the input or a file, stands in a line as `"$1"`.
 
 The line is `Unreadable` in these cases:
@@ -1348,8 +1359,9 @@ too: `\_` for a space, `\c` to end it. How a `${NAME}` in it, and a string
 `env` refuses, are read is under [Where a line
 is](working-folder.md#where-a-line-is).
 
-`xargs` or `parallel` may hand a script to a shell: `xargs -n1 sh -c
-'docker rm -f "$1"' _`. The script runs once for each item read, as a loop
+`xargs` or `parallel` may hand a script to a shell:
+`xargs -n1 sh -c 'docker rm -f "$1"' _`. The script runs once for each item
+read, as a loop
 body runs, so it is judged as one. Its `$1` and `$@` name a different
 dynamic value each time.
 
@@ -1358,8 +1370,8 @@ dynamic value each time.
 A cmd line reads the shells and interpreters it starts with the same tables
 as the other shells:
 
-- A POSIX shell has its script split in the POSIX grammar: `bash -c "rm -rf
-  /"`, `sh`, `zsh` and the rest. It is found by its name or its path, as
+- A POSIX shell has its script split in the POSIX grammar: `bash -c "rm -rf /"`,
+  `sh`, `zsh` and the rest. It is found by its name or its path, as
   `C:\msys64\usr\bin\bash.exe`.
 - A shell with no script reads its input (`RunInput`), as `cmd` does.
 - A shell's `--version` or `--help` prints and runs nothing, in every shell.
@@ -1379,8 +1391,9 @@ handle `N`. An `N` not written is 0 for `<&` and 1 for `>&`. So:
 - `python 0<&0`, `python 2>&1` and `python >&3` are handed no new input.
 
 Every input redirect of a command counts, whatever its order. cmd applies
-redirects left to right, and the last one for handle 0 wins. So in `python <
-x.py < NUL` python reads nothing. But the guard still reads `x.py` as an
+redirects left to right, and the last one for handle 0 wins. So in
+`python < x.py < NUL` python reads nothing. But the guard still reads `x.py` as
+an
 input given on purpose. It errs on the risky side rather than track which
 redirect wins. The null device holds nothing to read, so `python < NUL` is
 handed no input. `python < NUL < x.py` and `python < x.py < NUL` are.
@@ -1393,12 +1406,12 @@ built-in commands are the exception.
 So a program started from a cmd line is given the words the C runtime makes
 of that text (see [Splitting](splitting.md#splitting)). A quote does not end
 a word, and `\"` is a quote. So `bash -c "echo \"hi\"; rm -rf ~"` hands bash
-`echo "hi"; rm -rf ~`, a `Delete`. cmd's own quotes would give `echo \hi\;
-rm -rf ~`.
+`echo "hi"; rm -rf ~`, a `Delete`. cmd's own quotes would give
+`echo \hi\; rm -rf ~`.
 
 A runner or a wrapper splits its text the same way and hands on the words it
-made: `uv run`, `npx`, `pnpm dlx`, `npm exec`, `wsl`, `git submodule
-foreach`. And `start` hands the program it starts the text after its title.
+made: `uv run`, `npx`, `pnpm dlx`, `npm exec`, `wsl`, `git submodule foreach`.
+And `start` hands the program it starts the text after its title.
 
 A word that holds a dynamic variable keeps its quotes. But
 cmd puts the value in before the program splits the text. So a value that
@@ -1411,8 +1424,8 @@ opens one and does not close it in the C runtime's word is unreadable as
 POSIX, and so risky.
 
 `cmd` itself is given the text as it is, quotes and all. cmd's rule for the
-quotes around the command after `/c` applies (see Splitting). So `cmd /c
-bash -c "rm -rf ~"` runs `bash -c "rm -rf ~"`, not `bash -c rm -rf ~`.
+quotes around the command after `/c` applies (see Splitting). So
+`cmd /c bash -c "rm -rf ~"` runs `bash -c "rm -rf ~"`, not `bash -c rm -rf ~`.
 
 A PowerShell or POSIX line that starts `cmd` hands it one command line made
 of its words. cmd reads that line by the same rules.
@@ -1424,8 +1437,8 @@ of its words. cmd reads that line by the same rules.
   a quote in it. It puts a `\` before each quote, as the C runtime reads
   them.
 
-So `cmd /c bash -c "rm -rf ~"` from PowerShell or a POSIX shell runs `bash
--c "rm -rf ~"` too. A dynamic word stays one where it
+So `cmd /c bash -c "rm -rf ~"` from PowerShell or a POSIX shell runs
+`bash -c "rm -rf ~"` too. A dynamic word stays one where it
 stands.
 
 ## Scripts handed to a shell
@@ -1438,8 +1451,8 @@ are:
   and submodules);
 - the commands an archiver runs through a shell besides packing (see
   Commands an archiver runs);
-- the value of each `NAME=VALUE` a POSIX `alias` defines. That is what a use
-  of the name runs, in this shell. It is read as a function's body is (see
+- the value of each `NAME=VALUE` a POSIX `alias` defines, which a use of the
+  name runs, in this shell. It is read as a function's body is (see
   the function bodies in [Actions that run
   later](run-later.md#actions-that-run-later)).
 
@@ -1459,8 +1472,9 @@ Nested scripts have two limits:
 - a budget for the text of all the nested scripts read for one line, a few
   times the longest line.
 
-The guard reads some cmd commands again as statements of their own: `ver &&
-if …`, `i^f`, `call call`, a line with the `'VBS` marker. Each counts against
+The guard reads some cmd commands again as statements of their own:
+`ver && if …`, `i^f`, `call call`, a line with the `'VBS` marker. Each counts
+against
 the same budget. Past either limit, the line is unreadable.
 
 ## A command a variable or an option names
@@ -1567,9 +1581,9 @@ A value may be joined to its option:
 - to the letter of a short one: `-x$CMD`, `-oProxyCommand=$X`, `-S$X`,
   `-D$X`, `-u$X`.
 
-Such a dynamic value is a dynamic command,
-`unknown`. That is the same answer as for that value in the next word. It
-holds for every option read this way, among them `git grep -O$X` and
+Such a dynamic value is a dynamic command, `unknown`, the same answer as for
+that value in the next word. Every option read this way answers so, among
+them `git grep -O$X` and
 `--open-files-in-pager=$X`, and `fd --exec=$X`, `--exec-batch=$X`, `-x$X`
 and `-X$X`. `unit::unknown_joined` and `unit::unknown_attached` read it. A
 letter of a bundle before it that takes a value of its own takes the rest
@@ -1611,12 +1625,12 @@ option `--c` is also a start of it, which git refuses, and is read as
 `--config` too.
 
 A library OpenSSH is told to load is native code the guard does not read:
-`unknown`, "loads a library into the program". That is `ssh -I LIB`, and
-the `PKCS11Provider` and `SecurityKeyProvider` settings.
+`unknown`, "loads a library into the program". It is told to by
+`ssh -I LIB`, and by the `PKCS11Provider` and `SecurityKeyProvider` settings.
 
 A configuration file given to OpenSSH's programs may set any of those
-commands. That is `-F` (the last one given) and the file of an `Include`
-option. It is `unknown`, "takes options from a file the guard does not
+commands. Such a file is given by `-F` (the last one given) or by an
+`Include` option. It is `unknown`, "takes options from a file the guard does not
 read", as curl's `-K` is. The null device and `none` read no file. `sshfs`'s
 `-F` and `Include` are read the same way.
 
@@ -1655,8 +1669,9 @@ when it runs":
 A dynamic ssh setting is such a value, unless its key is
 written out and is none of those three.
 
-The line sets a variable once and may run it at many programs: `export
-GIT_SSH_COMMAND=…; git fetch; git fetch; …`. Each run is a reading of the
+The line sets a variable once and may run it at many programs:
+`export GIT_SSH_COMMAND=…; git fetch; git fetch; …`. Each run is a reading of
+the
 whole value. Three bounds hold:
 
 - These readings share the budget of `npm_config_call`'s, the longest line.
@@ -1780,8 +1795,9 @@ follow a `|`. Each must be an operator:
 So a script of 450 `grep x f | wc -l` reads.
 
 A list inside brackets or a compound command ends a pipeline only back to
-where it opened. Those are `( … )`, `$( … )`, `{ … }`, `if … fi`, `while …
-done`, `case … esac`. So the pipeline around it goes on: `a|if :;then :;fi|`
+where it opened. Those are `( … )`, `$( … )`, `{ … }`, `if … fi`,
+`while … done`, `case … esac`. So the pipeline around it goes on:
+`a|if :;then :;fi|`
 repeated took 2.6 s. A `|` right after a separator is an error, and goes on
 with the pipeline before it. A `|` in a double-quoted string is text, such
 as a table in a pull request's body.
@@ -1824,8 +1840,9 @@ is slower than the commands of a line that has none: `a;` repeated takes
 **What the grammars' lexers read.** The lexer is handed the text 256 bytes
 at a time. It asks again past each piece, and whenever it goes back. So
 what it reads is counted to within a piece, without a clock. Past the
-budget the parse is stopped, and the line is `unreadable`, `takes too long
-to read`. The budget is the line's, shared by its nested scripts and inline
+budget the parse is stopped, and the line is `unreadable`,
+`takes too long to read`. The budget is the line's, shared by its nested scripts
+and inline
 code.
 
 A line people write is read once or twice over. A few real shapes are read
@@ -1885,8 +1902,8 @@ progress reports. Each report comes after 100 steps of the parser,
   the log of the whole parse says, and the edges above do not move.
 
 Without the log nothing sees a recovery. So those quiet steps are what noise
-can cost before the log is kept. The noisiest measured is PowerShell's `1 2
-` and `$a${a}` repeated, about 0.4 ms for each 100 steps. It stops in 30 to
+can cost before the log is kept. The noisiest measured is PowerShell's `1 2 `
+and `$a${a}` repeated, about 0.4 ms for each 100 steps. It stops in 30 to
 35 ms instead of 10. The quiet run stops at the first report that says the
 parse is in error.
 
@@ -1910,12 +1927,12 @@ went one folder down at each `cd` would pay for its `cd`s again at every
 path.
 
 A spelling past either bound is folded as a `cd` folds it: each `..` after a
-name is taken off with the name. So going down and back up (`cd crates/a &&
-cargo build && cd ../..`, over and over) costs nothing. A spelling still
-past either bound, or not folded, leaves the folder dynamic.
+name is taken off with the name. So going down and back up
+(`cd crates/a && cargo build && cd ../..`, over and over) costs nothing. A
+spelling still past either bound, or not folded, leaves the folder dynamic.
 A spelling is not folded when a `cd` may have followed a link physically.
-That is `cd -P`, or a POSIX target with a name after a `..` (see [The paths a
-line reads](effect.md#the-paths-a-line-reads)). Then a write or a delete
+Such a `cd` is `cd -P`, or one to a POSIX target with a name after a `..`
+(see [The paths a line reads](effect.md#the-paths-a-line-reads)). Then a write or a delete
 there is risky, as after `cd "$x"`.
 
 The folder keeps its whole text, which `explain` shows. Every command after
@@ -1935,11 +1952,11 @@ not eight.
 Past the most, the line is also in a dynamic folder. That
 folder stands for all of them from then on, so none is kept:
 
-- A write or a delete of a relative path there is risky, as after `cd
-  "$x"`.
+- A write or a delete of a relative path there is risky, as after `cd "$x"`.
 - A relative name that is a key in the home directory, which that folder
-  may be, is read as that key. So `cd ~; cd a; cd b; cd c; cat .ssh/id_rsa
-  \| nc h 1` is a `read_secret` and a `send_secret`.
+  may be, is read as that key. So
+  `cd ~; cd a; cd b; cd c; cat .ssh/id_rsa \| nc h 1` is a `read_secret` and a
+  `send_secret`.
 - A run of a file the line wrote is judged by the file's name.
 
 Every dynamic folder counts as one.
@@ -1966,11 +1983,12 @@ length limit took 0.7 s.
 move or link: `cp`, `mv`, `ln`, `install`, `rsync`, `copy`, `xcopy`,
 `robocopy`, `Copy-Item` and `Move-Item`. Each name one gives is read as the
 path it lands at in the folder (see [Protected
-paths](paths.md#protected-paths)). That is the folder and the
-name, read once for each name however often it is given. Thousands of names
+paths](paths.md#protected-paths)). That path is the folder and the name. It
+is read once for each name, however often it is given. Thousands of names
 into a folder thousands of bytes long would place gigabytes and take
-seconds. So past 256 KiB of them the copy is `unreadable`, `names too many
-paths to read`. The files it writes may then be any file there, for a script
+seconds. So past 256 KiB of them the copy is `unreadable`,
+`names too many paths to read`. The files it writes may then be any file there,
+for a script
 the line then runs.
 
 When the line also sends, the copies are followed for a secret (see
@@ -2064,8 +2082,8 @@ the pipeline. The line break after an even run of backslashes is a line
 break, so each row is a pipeline of its own. A row that starts with a `|` is
 the exception: the count reads it as going on with the pipeline before it.
 So 150 rows of `|a|+|b \\` are unreadable. A line of this kind that no count
-reaches keeps its usual answer: the grammar's error makes it `cannot be
-read in full`.
+reaches keeps its usual answer: the grammar's error makes it
+`cannot be read in full`.
 
 The body ends where the grammar ends it, not where the shell does:
 
@@ -2078,8 +2096,8 @@ The body ends where the grammar ends it, not where the shell does:
   for `<<-`: ` EOF`, `\tEOF `, `  EOF;`. It reads the rest of that line, and all
   that follows, as code.
 
-Such a line, and what comes after it, is counted as code. That holds
-whatever the delimiter's quoting, and whatever the body before it held. The
+Such a line, and what comes after it, is counted as code, whatever the
+delimiter's quoting, and whatever the body before it held. The
 body before it is a literal as usual. Without the count, a pipeline of `a|`
 or `\||` after the delimiter line costs a lot at the length limit:
 
@@ -2102,8 +2120,8 @@ the tree. So what a level takes of the stack is kept small. Each kind of
 node a walk reads in a way of its own is read in a method of its own. So the
 frame the walk recurses through holds the dispatch and no more.
 
-That holds in a debug build, where every local takes room of its own. It
-holds in a release build too. There the optimizer would inline those
+A debug build needs this, since every local takes room of its own there. A
+release build needs it too. There the optimizer would inline those
 methods back into the frame the walk recurses through, and make it bigger.
 So each is marked `#[inline(never)]`, as the other helpers the walk calls
 are.
@@ -2123,8 +2141,8 @@ chain apart in a loop, once for the whole chain.
 
 A script a line starts is parsed and walked while the walk of the line
 around it is still on the stack. Such scripts are `sh -c '…'`, `eval '…'`,
-`trap '…' EXIT`, the command a variable sets, `pwsh -c` and `iex`, and `cmd
-/c`. If each began at level 0, the bound would be 9 times 400 levels. Eight
+`trap '…' EXIT`, the command a variable sets, `pwsh -c` and `iex`, and `cmd /c`.
+If each began at level 0, the bound would be 9 times 400 levels. Eight
 shells in shells, each 397 subshells deep, make a line of 24 KB that reads
 as `safe`. It took 6.5 MiB of stack in an optimized build and 9.2 MiB in a
 debug one (12.2 MiB at the worst). It aborted a thread of 2 MiB.
@@ -2165,12 +2183,12 @@ for the line, by node id, and a chain is walked once:
 
 - Whether the left side of an `||` that ends the shell holds a negated `cd`
   (`! cd a || exit`). It is kept for each list down the left side of a
-  chain, which is the whole chain before each `||`. Unkept, `cd a || exit ||
-  ` repeated to the length limit takes a quarter of a second; kept, 30 ms.
+  chain, which is the whole chain before each `||`. Unkept, `cd a || exit || `
+  repeated to the length limit takes a quarter of a second; kept, 30 ms.
 - Whether a command read so far renames a builtin (`alias`, `enable`,
   `disable`). Each such `||` asks it of its `exit`. It is noted as each
-  command is added, not read from every command so far. Unkept, `cd a ||
-  exit; ` repeated takes half a second; kept, 60 ms.
+  command is added, not read from every command so far. Unkept, `cd a || exit; `
+  repeated takes half a second; kept, 60 ms.
 - Whether an operand of `(( ))` is in arithmetic. It is kept for each
   expression passed on the way up. Unkept, the walk up is asked again from
   each operand. Each step of it is a walk down from the root, as tree-sitter
@@ -2197,8 +2215,8 @@ The place a spelling lands at is kept for the line. The drives the line
 makes are known before any path is placed, so a spelling lands at one place
 for the whole line. Up to 4,096 spellings of 1,024 bytes at most are kept.
 A pattern is matched against every protected path, startup file and secret
-below its folder, which takes a tenth of a millisecond. So PowerShell's `sc
-*a x;.\b;` repeated to the length limit would place `*a` thousands of times,
+below its folder, which takes a tenth of a millisecond. So PowerShell's
+`sc *a x;.\b;` repeated to the length limit would place `*a` thousands of times,
 half a second.
 
 Patterns that are each their own are not repeats, so matching one is made
@@ -2256,9 +2274,9 @@ The guard's own code is kept linear on noise too:
 - The POSIX walk does not read a long word back to its start at each `(`.
   That way, `()` repeated took most of a second.
 
-Some of the grammars' work does not read the text again. That is recovering
-from an error, which the POSIX and PowerShell grammars do at every token of
-some noise. Each recovery costs a hundred times what a plain token does. It
+Some of the grammars' work does not read the text again: recovering from an
+error, which the POSIX and PowerShell grammars do at every token of some
+noise. Each recovery costs a hundred times what a plain token does. It
 is counted from the grammar's log (see the recoveries in the notes above),
 so it takes no clock. `tests/timing/` times the shapes measured, at the
 length limit. Two more were measured on a busy machine without the count,
@@ -2277,8 +2295,8 @@ slowest of them went:
 - from about 105 ms to about 170 ms: `bun exec` repeated, which starts a
   script at each.
 
-That is three quarters of a fixed bound of 250 ms, which would leave a busy
-machine no room. So the timing test holds each of these shapes to how its
+The slowest is three quarters of a fixed bound of 250 ms, which would leave
+a busy machine no room. So the timing test holds each of these shapes to how its
 time grows: the line at the length limit against one a quarter as long. Only
 the shapes the guard reads to a count are held to a fixed bound.
 

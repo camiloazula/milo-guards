@@ -16,7 +16,8 @@ impl JavaScriptReader<'_> {
     ///
     /// Some methods only the file system, `child_process` and the like have
     /// (`rmSync`, `execSync`). Such a method, on an object the reader cannot
-    /// name, is a delete, a write or a command it cannot follow: `unknown`.
+    /// name, is a delete, a write or a command it cannot follow, so it is code
+    /// not read.
     /// Otherwise it is a method called on a file made by `Bun.file(path)`.
     pub(super) fn method(&mut self, function: Node<'_>, name: Option<&str>, call: Node<'_>) {
         let property = match function.kind() {
@@ -65,14 +66,15 @@ impl JavaScriptReader<'_> {
         }));
     }
 
-    /// A call the reader has no row for.
+    /// Notes a call the reader has no row for.
     ///
     /// It is not a delete, a write, a read or a command it follows. A `new`
-    /// counts too. It may read, write or delete a file, or run anything, so the
-    /// line is `unknown`. The exception is a call on an explicit list of calls
-    /// that touch nothing ([`Self::touches_nothing`]). When it is given a path,
-    /// as a string or built from the home directory, the path is what is
-    /// judged: `unknown`, or `read_secret` when it is a key.
+    /// counts too. It may read, write or delete a file, or run anything, so it
+    /// is code not read ([`Act::Unread`]). The exception is a call on an
+    /// explicit list of calls that touch nothing ([`Self::touches_nothing`]).
+    /// When it is given a path, as a string or built from the home directory,
+    /// it is an [`Act::Opaque`] of that path instead. A caller judges such a
+    /// path as `cat PATH` when it is a key.
     pub(super) fn unmodeled(
         &mut self,
         function: Node<'_>,

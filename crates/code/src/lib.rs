@@ -121,7 +121,7 @@ pub enum Language {
 /// What reading code found, in the order the code gives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act {
-    /// `rm -rf PATH`: a file or a whole tree goes.
+    /// Removes a file or a whole tree, as `rm -rf PATH` does.
     Remove(Arg),
     /// Writes into a file, makes one, or truncates it.
     Write(Arg),
@@ -229,7 +229,7 @@ fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, parse_budget::S
     (answer, budget.spent())
 }
 
-/// Read `code` in `language`: what it does to files and what it runs.
+/// Reads `code` in `language`: what it does to files and what it runs.
 ///
 /// What the reader finds is kept wherever the code comes from and however it
 /// is written. That it found nothing says nothing of whether the code does
@@ -252,7 +252,7 @@ pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, parse_bu
 }
 
 impl Budget {
-    /// [`read`] `code` in `language`, within what is left of this budget.
+    /// Reads `code` in `language` as [`read`] does, within what is left of this budget.
     #[must_use]
     pub fn read(&self, language: Language, code: &str) -> Reading {
         let mut reading = reader(language).read(code, self);
@@ -260,7 +260,7 @@ impl Budget {
         reading
     }
 
-    /// [`understand`] `code` in `language`, within what is left of this budget.
+    /// Says whether `code` is understood, as [`understand`] does, within this budget.
     ///
     /// Code whose reading is stopped is not understood.
     #[must_use]
@@ -268,13 +268,15 @@ impl Budget {
         self.understanding(read_whole::reads_whole(language, code, self))
     }
 
-    /// [`understand_python2`] `code`, within what is left of this budget.
+    /// Says whether Python 2 `code` is understood, within what is left of this budget.
+    ///
+    /// It answers as [`understand_python2`] does.
     #[must_use]
     pub fn understand_python2(&self, code: &str) -> Understanding {
         self.understanding(read_whole::reads_whole_python2(code, self))
     }
 
-    /// The answer of `understand` for code read as `whole`.
+    /// Returns the answer of `understand` for code read as `whole`.
     ///
     /// Code is not understood once a reading within this budget was stopped.
     fn understanding(&self, whole: ReadWhole) -> Understanding {
@@ -282,26 +284,27 @@ impl Budget {
             return Understanding::NotUnderstood;
         }
         match whole {
-            ReadWhole::No => Understanding::NotUnderstood,
-            ReadWhole::Yes => Understanding::Understood { imports: false },
-            ReadWhole::YesWithImports => Understanding::Understood { imports: true },
+            ReadWhole::NotWhole => Understanding::NotUnderstood,
+            ReadWhole::Whole => Understanding::Understood { imports: false },
+            ReadWhole::WholeWithImports => Understanding::Understood { imports: true },
         }
     }
 
-    /// [`parses`]: whether `code` in `language` parses whole, within what is
-    /// left of this budget.
+    /// Says whether `code` in `language` parses whole, within what is left of this budget.
+    ///
+    /// It answers as [`parses`] does.
     #[must_use]
     pub fn parses(&self, language: Language, code: &str) -> bool {
         reader(language).parses(code, self)
     }
 
-    /// [`gives_input`], within what is left of this budget.
+    /// Answers [`gives_input`] within what is left of this budget.
     #[must_use]
     pub fn gives_input(&self, language: Language, code: &str) -> bool {
         reader(language).gives_input(code, self)
     }
 
-    /// [`gives_shell_a_list`], within what is left of this budget.
+    /// Answers [`gives_shell_a_list`] within what is left of this budget.
     #[must_use]
     pub fn gives_shell_a_list(&self, language: Language, code: &str) -> bool {
         reader(language).gives_shell_a_list(code, self)

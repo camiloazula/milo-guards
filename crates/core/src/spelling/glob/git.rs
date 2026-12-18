@@ -154,7 +154,7 @@ pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
     )
 }
 
-/// As [`can_match_git_entry`] on POSIX, with names compared without case.
+/// Answers [`can_match_git_entry`] on POSIX, with names compared without case.
 ///
 /// That is as `find -iname` compares them: `head` and `*.PACK` can match.
 #[must_use]
@@ -176,7 +176,7 @@ pub(super) fn git_names() -> impl Iterator<Item = &'static &'static str> + Clone
     GIT_ENTRIES.iter().chain(&GIT_FILES).chain(&GIT_FOLDERS)
 }
 
-/// As [`can_match_git_entry`] on Windows, for PowerShell's own matching.
+/// Answers [`can_match_git_entry`] on Windows, for PowerShell's own matching.
 ///
 /// That is an `-Include`, where cmd's DOS wildcards (`<`, `>`, `"`) are plain
 /// characters.
@@ -384,10 +384,10 @@ pub(super) fn matches_short_git(part: &str, flavour: Flavour) -> bool {
             };
             let allowed = form.get(taken).copied().unwrap_or(digits);
             let next = (taken + 1).min(last);
-            let mut go = |at: usize, taken: usize| {
-                if !seen[at][taken] {
-                    seen[at][taken] = true;
-                    todo.push((at, taken));
+            let mut go = |state: usize, taken: usize| {
+                if !seen[state][taken] {
+                    seen[state][taken] = true;
+                    todo.push((state, taken));
                 }
             };
             if *token == Token::Star {

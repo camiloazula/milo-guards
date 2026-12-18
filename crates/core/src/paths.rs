@@ -271,7 +271,7 @@ impl Links {
         self.prepared.get()
     }
 
-    /// Forget the tree: the directories it was built for changed.
+    /// Forgets the tree: the directories it was built for changed.
     fn forget(&mut self) {
         if self.prepared.get().is_some() {
             self.prepared = Arc::new(OnceLock::new());

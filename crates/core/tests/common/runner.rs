@@ -116,7 +116,7 @@ const HIDDEN: [&str; 7] = [
 #[derive(Debug, Clone)]
 pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
-    pub at: String,
+    pub origin: String,
     pub flavour: Flavour,
     /// The name of the paths the case is judged on, as the dump prints it.
     ///
@@ -292,7 +292,7 @@ pub fn key(case: &Case) -> Key {
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{:?}\t{}\t{}\t{:?}",
-        case.at,
+        case.origin,
         case.flavour,
         case.machine,
         case.spelled(),
@@ -309,7 +309,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
             (got != *want).then(|| {
                 format!(
                     "{}: expected {ask}={want:?}: {:?}\n    got {got:?}",
-                    case.at, case.path
+                    case.origin, case.path
                 )
             })
         })
@@ -334,12 +334,12 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
         machines,
         |record, path, machines| {
             case(&record.words, machines).map(|mut case| {
-                case.at.clone_from(&record.at);
+                case.origin.clone_from(&record.origin);
                 case.path = path.to_string();
                 case
             })
         },
-        |case| (case.at.clone(), key(case)),
+        |case| (case.origin.clone(), key(case)),
     )
 }
 
@@ -367,7 +367,7 @@ fn case(words: &[Word], machines: &HashMap<String, Paths>) -> Result<Case, Vec<S
         .ok_or_else(|| vec![format!("no paths named `{machine}`")])?
         .clone();
     let mut case = Case {
-        at: String::new(),
+        origin: String::new(),
         flavour,
         machine: machine.to_string(),
         paths,

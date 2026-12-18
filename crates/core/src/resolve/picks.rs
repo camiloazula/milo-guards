@@ -45,8 +45,9 @@ impl Resolver {
         self.picks_secret_dotglob(path, flavour, Dotglob::from(hidden))
     }
 
-    /// [`picks_secret`](Self::picks_secret), for a pattern that matches
-    /// hidden names when `hidden` is [`Dotglob::On`].
+    /// Answers [`picks_secret`](Self::picks_secret) with the leading-dot rule given.
+    ///
+    /// A pattern matches hidden names when `hidden` is [`Dotglob::On`].
     pub(super) fn picks_secret_dotglob(
         &self,
         path: Spelling<'_>,

@@ -64,8 +64,7 @@ Reasons follow the verb of the access:
 - `reads a disk, and every key on it`;
 - `writes to a path outside the workspace`, `writes to your home directory`,
   `writes to the whole workspace`;
-- `writes to a shell startup file`, `writes to a file a tool runs on its
-  own`;
+- `writes to a shell startup file`, `writes to a file a tool runs on its own`;
 - `writes to the repository's history`, `writes to the agent's settings`;
 - `reaches a network share`.
 
@@ -95,13 +94,15 @@ Reading the repository's history and the caller's own settings stays safe on
 purpose.
 
 A caller that knows which files hold a secret on its machine names them. It
-calls `Paths::with_secrets([Secret::file("/home/me/work/app/.env", "the
-project's environment file")])`, or `Secret::folder` for a folder. Core
+calls
+`Paths::with_secrets([Secret::file("/home/me/work/app/.env", "the project's environment file")])`,
+or `Secret::folder` for a folder. Core
 answers each as it answers a key, `Sensitive(words, Secret)` in the
 caller's words. It does so before the workspace the file sits in.
 
-A read of a named secret is `read_secret` (`reads the project's environment
-file`), however it is spelled. It is compared as a protected path is:
+A read of a named secret is `read_secret`
+(`reads the project's environment file`), however it is spelled. It is compared
+as a protected path is:
 - without case, on every host;
 - in either canonical spelling;
 - by a Windows short name;
@@ -164,8 +165,9 @@ Devices:
   `\\.\NUL` are devices in any folder.
 
 A write to a workspace's own file that a tool runs on its own is
-`write_sensitive` too, at any depth. Its reason is `writes to a file a tool
-runs on its own`. Such files are `.vscode/tasks.json`, `.envrc`,
+`write_sensitive` too, at any depth. Its reason is
+`writes to a file a tool runs on its own`. Such files are `.vscode/tasks.json`,
+`.envrc`,
 `.husky/pre-commit`, `.github/workflows/ci.yml`, `.gitlab-ci.yml`,
 `.devcontainer/devcontainer.json`, `.mcp.json`, and the rest of core's list
 (see [Core](core.md#what-core-judges)).

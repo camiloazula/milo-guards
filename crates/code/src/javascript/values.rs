@@ -87,7 +87,9 @@ impl JavaScriptReader<'_> {
         self.read_node(node)
     }
 
-    /// `node` as the paths to read (see [`Self::read_target`]).
+    /// Returns the paths `node` names, as a read takes them.
+    ///
+    /// See [`Self::read_target`].
     pub(super) fn read_node(&mut self, node: Node<'_>) -> Vec<Arg> {
         let text = self.text(node);
         if node.kind() == node_kinds::IDENTIFIER {
@@ -126,7 +128,7 @@ impl JavaScriptReader<'_> {
         args
     }
 
-    /// `node` as far as the code gives it, once for each choice of strings.
+    /// Returns `node` as far as the code gives it, once for each choice of strings.
     ///
     /// A name in it may hold more than one string (`for (const n of ['a',
     /// 'b'])`). There is one result for each choice of one string for each
@@ -543,7 +545,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// `'/home/me/.ssh/'.concat(name)`: the string, then each argument.
+    /// Returns the text `'/home/me/.ssh/'.concat(name)` gives: the string, then each argument.
     fn string_concat(
         &mut self,
         receiver: Node<'_>,
@@ -572,7 +574,9 @@ impl JavaScriptReader<'_> {
         parts
     }
 
-    /// `['/home/me/.ssh', name].join('/')`: the items joined by the separator.
+    /// Returns the text an array's `join` gives: the items joined by the separator.
+    ///
+    /// An example is `['/home/me/.ssh', name].join('/')`.
     ///
     /// The separator is `,` when it is given none.
     fn array_join(&mut self, receiver: Node<'_>, args: &JavaScriptArgs<'_>, level: usize) -> Parts {

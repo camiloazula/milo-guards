@@ -69,7 +69,7 @@ fn every_case_file_of_the_repository_is_read_whole() {
                     cases::decode(&cases::encode(text), false).as_deref(),
                     Ok(text.as_str()),
                     "{}",
-                    record.at
+                    record.origin
                 );
             }
         }

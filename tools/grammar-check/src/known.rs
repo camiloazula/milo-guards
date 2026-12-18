@@ -84,7 +84,7 @@ fn numbers(text: &str) -> Option<Vec<u32>> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     /// Where it is: `tools/grammar-check/known.cases:12`.
-    pub at: String,
+    pub origin: String,
     /// Its shell.
     pub shell: Kind,
     /// Its kind of difference.
@@ -118,15 +118,15 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Entry>, Vec<String>> {
     for record in records {
         match entry(&record.words, record.text) {
             Ok(entry) => entries.push(Entry {
-                at: record.at,
+                origin: record.origin,
                 ..entry
             }),
-            Err(why) => refused.push(format!("{}: {why}", record.at)),
+            Err(why) => refused.push(format!("{}: {why}", record.origin)),
         }
     }
     let keys = entries.iter().map(|entry| {
         (
-            entry.at.clone(),
+            entry.origin.clone(),
             (
                 entry.shell,
                 entry.kind,
@@ -179,7 +179,7 @@ fn entry(words: &[Word], text: Option<String>) -> Result<Entry, String> {
         }
     }
     Ok(Entry {
-        at: String::new(),
+        origin: String::new(),
         shell: shell.ok_or("an entry without its shell")?,
         kind: kind.ok_or("an entry without its kind")?,
         versions: versions.unwrap_or(Versions::ALL),
@@ -221,7 +221,7 @@ mod tests {
         let source = "# known\nbash shell_rejects versions=-3.2 reason=\"bash 3.2 has no ;& in a case\" | case x in a) ;& esac\npwsh grammar_rejects reason=r | echo a\\nb\n";
         let entries = parse("known.cases", source).unwrap();
         assert_eq!(entries.len(), 2);
-        assert_eq!(entries[0].at, "known.cases:2");
+        assert_eq!(entries[0].origin, "known.cases:2");
         assert!(entries[0].matches(
             Kind::Bash,
             "3.2.57",

@@ -176,8 +176,9 @@ check `timing` from GitHub Actions.
 What each recipe of `just verify` runs, beyond the table in
 [The gates](../CONTRIBUTING.md#the-gates):
 
-- `just features`: `cargo hack check --workspace --feature-powerset
-  --no-dev-deps`, without the internal `__testing`, so neither the default
+- `just features`:
+  `cargo hack check --workspace --feature-powerset --no-dev-deps`, without the
+  internal `__testing`, so neither the default
   build nor any other combination breaks.
 - `just coverage`: every test with `--all-features --locked`, and
   `--fail-under-lines` at the floor in the `justfile`. Raise the floor as
@@ -200,8 +201,8 @@ The code is compiled three times:
 The doctests and rustdoc build what they need on top. The shell guard is
 built once more without its `inline` feature (`just no-inline`).
 
-CI runs the gate in two jobs, both on Linux (x86_64). Locally, `just
-verify` still runs both.
+CI runs the gate in two jobs, both on Linux (x86_64). Locally, `just verify`
+still runs both.
 
 - The `verify` job runs every recipe of `just verify` but `just timing`, in
   the same order. It reads no clock, so it gives the same answer on any

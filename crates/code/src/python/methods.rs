@@ -23,14 +23,15 @@ pub(super) enum Entries {
 }
 
 impl PythonReader<'_> {
-    /// A call the reader has no row for.
+    /// Notes a call the reader has no row for.
     ///
     /// It is not a delete, a write, a read or a command it follows. It may
-    /// read, write or delete a file, or run anything, so the line is `unknown`.
-    /// The exception is a call on an explicit list of calls that touch nothing
-    /// ([`Self::touches_nothing`]). When it is given a path, as a string or
-    /// built from the home directory, the path is what is judged: `unknown`, or
-    /// `read_secret` when it is a key.
+    /// read, write or delete a file, or run anything, so it is code not read
+    /// ([`Act::Unread`]). The exception is a call on an explicit list of calls
+    /// that touch nothing ([`Self::touches_nothing`]). When it is given a path,
+    /// as a string or built from the home directory, it is an [`Act::Opaque`]
+    /// of that path instead. A caller judges such a path as `cat PATH` when it
+    /// is a key.
     pub(super) fn unmodeled(
         &mut self,
         function: Node<'_>,
@@ -179,7 +180,9 @@ impl PythonReader<'_> {
         self.entries_stay(node, entries)
     }
 
-    /// [`Self::path_entries_stay`] for the node that holds the entries.
+    /// Says whether the entries `node` holds stay plain paths.
+    ///
+    /// It is [`Self::path_entries_stay`] for the node that holds the entries.
     pub(super) fn entries_stay(&mut self, node: Node<'_>, entries: Entries) -> bool {
         let items: Vec<Node<'_>> = match entries {
             Entries::List => {
@@ -332,7 +335,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Add a read of the file `receiver` names.
+    /// Adds a read of the file `receiver` names.
     fn read_receiver(&mut self, receiver: Node<'_>) {
         for source in self.read_arg(receiver) {
             self.reading.acts.push(Act::Read(source));

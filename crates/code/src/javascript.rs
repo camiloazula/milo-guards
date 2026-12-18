@@ -148,7 +148,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as JavaScript, within what is left of `budget`.
+/// Parses `code` as JavaScript, within what is left of `budget`.
 ///
 /// Some code is not read. That is code whose brackets and templates nest deeper
 /// than [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is
@@ -173,7 +173,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     )
 }
 
-/// `code` with the line a hashbang (`#!…`) starts ended as JavaScript ends it.
+/// Returns `code` with its hashbang line (`#!…`) ended as JavaScript ends it.
 ///
 /// JavaScript ends it at any line terminator: `\r`, U+2028 and U+2029 as well
 /// as `\n`. tree-sitter-javascript ends it at `\n` only. So the code after

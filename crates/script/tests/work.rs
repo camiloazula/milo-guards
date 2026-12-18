@@ -374,7 +374,7 @@ const READ_WHOLE: [(&str, Language, &str, &str, &str, bool); 6] = [
 ///
 /// They are written out as the reader's `tests/parse_budget.rs` writes them.
 /// Each comes with how far a count may go past it before that is seen.
-fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
+fn within_budget(len: usize, work: milo_guards_code::testing::Work, label: &str) {
     let bounds = [
         ("reports", work.reports, len / 6 + 64 + 1),
         ("quiet", work.quiet, 64 + 1),
@@ -385,7 +385,10 @@ fn within_budget(len: usize, work: milo_guards_code::testing::Work, at: &str) {
         ("names", work.names, 32 << 20),
     ];
     for (what, count, most) in bounds {
-        assert!(count <= most, "{at}: {what} {count}, over {most}: {work:?}");
+        assert!(
+            count <= most,
+            "{label}: {what} {count}, over {most}: {work:?}"
+        );
     }
 }
 

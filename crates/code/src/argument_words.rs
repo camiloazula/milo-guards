@@ -86,7 +86,7 @@ pub(crate) struct Listed {
     held: usize,
 }
 
-/// [`argument_lists`] with `left` bytes of the lists' budget to spend.
+/// Builds the lists as [`argument_lists`] does, with `left` bytes of their budget to spend.
 ///
 /// It also counts the work it did. Some words it turns into dynamic words.
 /// Their paths are put in `collapsed`.
@@ -131,7 +131,7 @@ pub(crate) fn argument_lists_counted(
 }
 
 impl Listed {
-    /// Put `only` at the end of every list.
+    /// Puts `only` at the end of every list.
     ///
     /// Some words are made dynamic, with their path put in `collapsed`. One is
     /// a word that would take the lists past the bytes they may hold. Another
@@ -156,7 +156,7 @@ impl Listed {
         self.put = self.put.saturating_add(lists);
     }
 
-    /// Fork each list into one for each of `choices`, in turn.
+    /// Forks each list into one for each of `choices`, in turn.
     fn fork(&mut self, choices: &[Arg]) {
         let before = self.lists.len();
         self.lists = self

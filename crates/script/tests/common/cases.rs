@@ -55,7 +55,7 @@ use super::{macos, posix, windows};
 #[derive(Debug, Clone)]
 pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
-    pub at: String,
+    pub origin: String,
     pub language: Language,
     /// The name of the paths the case is judged on, as the dump prints it.
     ///
@@ -199,7 +199,7 @@ pub fn key(case: &Case) -> (&'static str, String, String, Expect) {
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{}\t{}\t{}\t{:?}",
-        case.at,
+        case.origin,
         language_name(case.language),
         case.machine,
         case.expect.spelled(),
@@ -214,7 +214,7 @@ pub fn dumped(case: &Case) -> String {
 /// another answer the second time.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case {
-        at,
+        origin,
         language,
         paths,
         expect,
@@ -225,7 +225,9 @@ pub fn wrong(case: &Case) -> Vec<String> {
     let findings = assessment.findings();
     let mut wrong = Vec::new();
     if judge(*language, code, paths) != assessment {
-        wrong.push(format!("{at}: another answer the second time: {code:?}"));
+        wrong.push(format!(
+            "{origin}: another answer the second time: {code:?}"
+        ));
     }
     for finding in findings {
         let plain = |text: &str| {
@@ -233,7 +235,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         };
         if !plain(&finding.reason) || finding.instead.as_deref().is_some_and(|text| !plain(text)) {
             wrong.push(format!(
-                "{at}: a reason is not one plain sentence with no trailing period: {finding:?}"
+                "{origin}: a reason is not one plain sentence with no trailing period: {finding:?}"
             ));
         }
     }
@@ -274,7 +276,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     missed.extend(missed_words(expect, of));
     if !missed.is_empty() {
         wrong.push(format!(
-            "{at}: expected {}: {code:?}\n    got {findings:?}",
+            "{origin}: expected {}: {code:?}\n    got {findings:?}",
             missed.join(", ")
         ));
     }
@@ -326,7 +328,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
         machines,
         |record, code, machines| {
             case(&record.words, machines).map(|(language, (machine, paths), expect)| Case {
-                at: record.at.clone(),
+                origin: record.origin.clone(),
                 language,
                 machine,
                 paths,
@@ -334,7 +336,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
                 code: code.to_string(),
             })
         },
-        |case| (case.at.clone(), key(case)),
+        |case| (case.origin.clone(), key(case)),
     )
 }
 
