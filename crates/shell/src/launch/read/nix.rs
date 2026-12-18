@@ -328,6 +328,14 @@ pub(super) fn nix(unit: &Unit) -> Launch {
             (Some(_), _) => at += 1,
         }
     };
+    run_installable(unit, installable)
+}
+
+/// What `nix run` runs: the program the installable at `installable` names,
+/// with the words after it. After a `--`, those words may be the command
+/// instead.
+fn run_installable(unit: &Unit, installable: usize) -> Launch {
+    let args = &unit.args;
     let dash = args.get(installable + 1).and_then(Arg::known) == Some("--");
     let rest = installable + 1 + usize::from(dash);
     let package = match args[installable].known().and_then(attribute) {

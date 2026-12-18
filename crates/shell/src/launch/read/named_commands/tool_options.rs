@@ -450,19 +450,7 @@ pub(crate) fn fd(unit: &Unit, key: &str) -> Launch {
         if words.is_empty() {
             return Launch::Itself;
         }
-        let mut placed = false;
-        for word in &mut words {
-            if word
-                .known()
-                .is_some_and(|text| PLACEHOLDERS.contains(&text))
-            {
-                placed = true;
-                *word = Arg::Unknown(word.text().to_string());
-            }
-        }
-        if !placed {
-            words.push(Arg::Unknown("{}".to_string()));
-        }
+        place_paths(&mut words);
         let mut run = super::super::wrappers::running(unit, key, 0);
         let mut words = words.into_iter();
         run.program = words.next().unwrap_or(Arg::Unknown(String::new()));
@@ -473,6 +461,24 @@ pub(crate) fn fd(unit: &Unit, key: &str) -> Launch {
         );
     }
     Launch::Itself
+}
+
+/// Mark each placeholder among the `words` of fd's command as a path only
+/// known when it runs, and put one after them when none is written.
+fn place_paths(words: &mut Vec<Arg>) {
+    let mut placed = false;
+    for word in words.iter_mut() {
+        if word
+            .known()
+            .is_some_and(|text| PLACEHOLDERS.contains(&text))
+        {
+            placed = true;
+            *word = Arg::Unknown(word.text().to_string());
+        }
+    }
+    if !placed {
+        words.push(Arg::Unknown("{}".to_string()));
+    }
 }
 
 /// fd's short options that take a value.
