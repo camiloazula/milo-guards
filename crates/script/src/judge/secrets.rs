@@ -1,5 +1,7 @@
-//! Whether a path the code reads is a key or a credential, or holds one: core's
-//! secrets, the ones the caller named, and what a link lands on.
+//! Whether a path the code reads is a key or a credential, or holds one.
+//!
+//! It checks core's secrets, the ones the caller named, and what a link lands
+//! on.
 
 use super::directories::{without_streams, PathUse};
 use super::{
@@ -28,14 +30,13 @@ impl Judge {
 
     /// The words of the key or credential a read of the path `text` reads.
     pub(super) fn secret_of(&self, text: &str) -> Option<Cow<'static, str>> {
-        // From a directory only known when it runs, a name may be one in the
-        // home directory, which that directory may be, or one the caller
-        // named, wherever it is.
+        // From a dynamic directory, a name may be one in the home directory,
+        // which that directory may be. Or it may be one the caller named,
+        // wherever it is.
         if self.here.dir == Dir::Unknown && !self.rooted(text) {
             return self.secret_in_unknown_folder(text);
         }
-        // A path past the join bounds is read as from a folder only known
-        // when it runs.
+        // A path past the join bounds is read as from a dynamic folder.
         let Some(joined) = self.joined(text) else {
             return if self.rooted(text) {
                 None
@@ -53,8 +54,7 @@ impl Judge {
         self.secret_at(self.spelling(&joined)?, &joined)
     }
 
-    /// The key or credential a relative `text` names from a folder only known
-    /// when it runs.
+    /// The key or credential a relative `text` names from a dynamic folder.
     ///
     /// It may be one in the home directory, which that folder may be. Or it
     /// may be one the caller named, wherever it is.
@@ -162,8 +162,10 @@ impl Judge {
             })
     }
 
-    /// The words of the home directory, or a folder that holds it, that a
-    /// read of `arg` all the way down reads.
+    /// The words of the home directory, or a folder holding it, a deep read
+    /// reads.
+    ///
+    /// The read is of `arg` and everything below it.
     pub(super) fn holder(&self, arg: &Arg) -> Option<Cow<'static, str>> {
         let holds = |place: Place| {
             matches!(place, Place::Home { .. } | Place::Top(TopKind::DiskRoot))
@@ -185,8 +187,10 @@ impl Judge {
         })
     }
 
-    /// Whether `arg` goes through more links than any system follows, a
-    /// link the caller could not read, or past the work one call may spend.
+    /// Whether `arg` is lost: the resolver cannot follow it.
+    ///
+    /// It goes through more links than any system follows, through a link the
+    /// caller could not read, or past the work one call may spend.
     pub(super) fn lost(&self, arg: &Arg) -> bool {
         let Some(text) = self.known(arg) else {
             return false;

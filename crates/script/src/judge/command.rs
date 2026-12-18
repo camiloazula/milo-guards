@@ -1,5 +1,6 @@
-//! The command line a program the code starts is written as, for the
-//! machine's shell, which the caller hands to the shell guard.
+//! Writes a program the code starts as a command line for the machine's shell.
+//!
+//! The caller hands that line to the shell guard.
 
 use super::directories::windows_joined;
 use super::{
@@ -8,11 +9,13 @@ use super::{
 };
 
 impl Judge {
-    /// The move a command line starts with when the code runs it from
-    /// another directory than where it started, in the machine's shell.
+    /// The `cd` a command line starts with when the code has moved.
     ///
-    /// It is `cd -- DIR && `, or `cd /d DIR && ` in cmd. A directory only
-    /// known when it runs is written as a word that is.
+    /// The code runs the line from another directory than where it started, in
+    /// the machine's shell.
+    ///
+    /// It is `cd -- DIR && `, or `cd /d DIR && ` in cmd. A dynamic directory is
+    /// written as a dynamic word.
     pub(super) fn moved_line(&self) -> Moved {
         let dir = match &self.here.dir {
             Dir::Start => return Moved::Here,
@@ -23,8 +26,8 @@ impl Judge {
             match dir {
                 // A directory that starts as a switch does is read as one.
                 Some(dir) if dir.starts_with(['/', '-']) => Moved::Unwritten,
-                // cmd has no word the shell guard reads as a folder only
-                // known when it runs, as a POSIX shell's `"$UNKNOWN"` is.
+                // cmd has no word the shell guard reads as a dynamic folder. A
+                // POSIX shell has `"$UNKNOWN"`.
                 None => Moved::Unwritten,
                 Some(dir) => cmd_word(dir, WordAt::Argument).map_or(Moved::Unwritten, |dir| {
                     Moved::By(format!("cd /d {dir} && "))
@@ -38,8 +41,9 @@ impl Judge {
         }
     }
 
-    /// A finding that the code starts a program, with its command line, or
-    /// with none and a second `unknown` that says why.
+    /// A finding that the code starts a program, with its command line.
+    ///
+    /// Without a line, a second `unknown` finding says why.
     pub(super) fn run(&mut self, reason: &str, line: Option<String>, shown: String) {
         let unwritten = line.is_none();
         self.add(Rule::RunProgram, reason, line);
@@ -48,8 +52,9 @@ impl Judge {
         }
     }
 
-    /// A command line a shell runs: the machine's shell, `sh` on a POSIX
-    /// machine and `cmd` on Windows.
+    /// A command line run by the machine's shell.
+    ///
+    /// That is `sh` on a POSIX machine and `cmd` on Windows.
     pub(super) fn script(&mut self, script: &Arg, cwd: Cwd) {
         if cwd == Cwd::Dynamic {
             self.add_about(Rule::Unknown, UNPLACED_RUN, script);
@@ -198,8 +203,9 @@ pub(super) fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// The word `text` as one word of a cmd line that cmd hands the program as
-/// it is.
+/// The word `text` as one word of a cmd line.
+///
+/// cmd hands the program the word as it is.
 ///
 /// It is bare when every character is one cmd reads as itself, and
 /// double-quoted otherwise. It is quoted too when it is a word cmd reads as

@@ -1,6 +1,8 @@
-//! What the reader found in the code, judged: each act against core's path
-//! model, with the shell guard's rule names and reasons for the same act.
-//! The reader says what the code does; nothing here knows a language.
+//! Judges what the reader found in the code.
+//!
+//! Each act is judged against core's path model, with the shell guard's rule
+//! names and reasons for the same act. The reader says what the code does;
+//! nothing here knows a language.
 
 use milo_guards_core::reasons::{
     A_DISK_AND_ITS_KEYS, CHANGES_OWNER, CHANGES_PERMISSIONS, DELETE_INSIDE, DOWNLOAD_FIRST,
@@ -33,65 +35,74 @@ use self::directories::without_streams;
 /// How deep code may run code (`exec("…")` inside `exec("…")`).
 pub(crate) const MAX_DEPTH: usize = reader::MAX_DEPTH;
 
-/// The most code read for one piece of code, nested code read again
-/// included, in bytes: a few times the longest code, which plain code never
-/// nears. Code a name holds may be run many times over, and each run is
-/// read, so this bounds the work whatever the code does.
+/// The most bytes of code read for one piece of code, nested code included.
+///
+/// Nested code read again counts again. The bound is a few times the longest
+/// code, which plain code never nears. Code a name holds may be run many times
+/// over, and each run is read. So this bounds the work whatever the code does.
 pub(crate) const MAX_NESTED_READ: usize = 4 * MAX_LEN;
 
 /// The most places code is judged from: past it, from none known.
 pub(crate) const MAX_PLACES: usize = 12;
 
-/// The most folders a move that may have failed is kept as leaving the code
-/// in.
+/// The most folders kept that a failed move may have left the code in.
 ///
-/// The shell guard keeps them for a `cd` the same way. Past it, the code may
-/// be anywhere, one folder only known when it runs.
+/// The shell guard keeps them for a `cd` the same way. Past it, the code may be
+/// anywhere: one dynamic folder.
 pub(crate) const MAX_ELSEWHERE: usize = 8;
 
-/// The longest path a directory and a name are joined into: what the longest
-/// systems' own path limit allows. A longer one is a path only known when it
-/// runs, never a known one.
+/// The longest path a directory and a name are joined into.
+///
+/// It is what the longest systems' own path limit allows. A longer path is
+/// dynamic, never a known one.
 pub(crate) const MAX_JOINED: usize = 4096;
 
-/// The most bytes of paths joined to judge one act, from every place and
-/// every folder it is judged from.
+/// The most bytes of paths joined to judge one act.
 ///
-/// Past it, the act is judged from a directory only known when it runs. So
-/// the work for an act is bounded however long the directories are.
+/// The count covers every place and every folder the act is judged from.
+///
+/// Past it, the act is judged from a dynamic directory. So the work for an act
+/// is bounded however long the directories are.
 pub(crate) const MAX_ACT_BYTES: usize = 4 * MAX_JOINED;
 
-/// The characters cmd reads as its own in a line it runs: an operator, a
-/// group, an escape, a variable, a quote.
+/// The characters cmd reads as its own in a line it runs.
+///
+/// They are an operator, a group, an escape, a variable and a quote.
 const CMD_SPECIAL: [char; 10] = ['&', '|', '<', '>', '(', ')', '^', '%', '!', '"'];
 
 /// Why a read of a file on another machine's share is `unknown`.
 const SHARE_READ: &str = "opens a file on a network share";
 
-/// Why a program the guard cannot write as a line for the machine's shell is
-/// `unknown`.
+/// Why a program the guard cannot write as a command line is `unknown`.
+///
+/// The line would be for the machine's shell.
 const UNWRITTEN: &str = "starts a program the guard cannot write as a command line";
 
 /// Why a program the code may give input to is `unknown`.
 const GIVEN_INPUT: &str = "gives a program input the guard does not show";
 
-/// How a word only known when the code runs is written in a POSIX command
-/// line of a [`Rule::RunProgram`] finding.
+/// How a dynamic word is written in a POSIX command line.
+///
+/// The line is the target of a [`Rule::RunProgram`] finding.
 const UNKNOWN_POSIX: &str = "\"$UNKNOWN\"";
 
-/// What the names of the files a move or a link lands are, when one is the
-/// contents of a folder (`.`): read with the folder.
+/// The name of what a move or a link of a folder's contents (`.`) lands.
+///
+/// The contents are read with the folder.
 const CONTENTS: &str = "\u{0}contents";
 
-/// The words a POSIX shell reads as its own in a command's place, which a
-/// program's name must not be written as.
+/// The words a POSIX shell reads as its own in a command's place.
+///
+/// A program's name must not be written as one of them.
 const POSIX_RESERVED: [&str; 22] = [
     "!", "{", "}", "[[", "]]", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for",
     "function", "if", "in", "select", "then", "time", "until", "while",
 ];
 
-/// What judging a piece of code came to, with the counts the guard's own
-/// tests hold the work to.
+/// What judging a piece of code came to.
+///
+/// It holds the findings, and the counts the guard's own tests hold the work
+/// to.
 #[derive(Debug, Default)]
 #[cfg_attr(
     not(feature = "__testing"),
@@ -100,11 +111,14 @@ const POSIX_RESERVED: [&str; 22] = [
 pub(crate) struct Outcome {
     /// Every finding, in the order the code makes them, each once.
     pub(crate) findings: Vec<Finding>,
-    /// How many times an act was judged, from each place and each folder a
-    /// move that may have failed left the code in.
+    /// How many times an act was judged.
+    ///
+    /// An act is judged from each place, and from each folder a move that may
+    /// have failed left the code in.
     pub(crate) judged: usize,
-    /// How many moves the places the code is judged from were built of, in
-    /// all: what the list of places costs.
+    /// How many moves the places the code is judged from were built of.
+    ///
+    /// That is what the list of places costs, in all.
     pub(crate) place_moves: usize,
     /// How many bytes of paths were joined, in all.
     pub(crate) joined_bytes: usize,
@@ -248,20 +262,19 @@ enum Moved {
 enum Dir {
     /// Where it starts: the working directory of the `Paths`.
     Start,
-    /// A directory it moved to, as the code spells it: absolute, in the home
-    /// directory, or from where it started.
+    /// A directory the code moved to, as the code spells it.
+    ///
+    /// It is absolute, in the home directory, or from where the code started.
     At(String),
-    /// A directory only known when it runs.
+    /// A dynamic directory.
     Unknown,
 }
 
-/// Where the code is: its directory, and the directories a move that may
-/// have failed left it in.
+/// Where the code is: its directory, and where failed moves may have left it.
 ///
 /// A `chdir` raises an error, which the code may catch and go on. The
 /// directories are kept as the shell guard keeps them for a `cd`: at most
-/// [`MAX_ELSEWHERE`]. Past that the code is `adrift`, in a folder only known
-/// when it runs.
+/// [`MAX_ELSEWHERE`]. Past that the code is `adrift`, in a dynamic folder.
 #[derive(Debug, Clone)]
 struct Here {
     dir: Dir,
@@ -281,8 +294,9 @@ struct Judge {
     findings: Vec<Finding>,
     /// The bytes of nested code read so far (see [`MAX_NESTED_READ`]).
     nested: usize,
-    /// What the write of the act being judged found where the code is, from
-    /// each place it is judged from.
+    /// What the write of the act being judged found where the code is.
+    ///
+    /// It holds what the write found from each place the code is judged from.
     ///
     /// A write is a redirect to the shell guard. What a redirect finds from
     /// one place the code may be in is what it finds from a folder a move
@@ -292,8 +306,9 @@ struct Judge {
     /// [`MAX_ACT_BYTES`]), and in all.
     act_bytes: Cell<usize>,
     joined_bytes: Cell<usize>,
-    /// Whether the code hands a shell a list of words, which Windows joins
-    /// into the line (see `gives_shell_a_list`), on a Windows machine.
+    /// Whether the code hands a shell a list of words, on a Windows machine.
+    ///
+    /// Windows joins such a list into the line (see `gives_shell_a_list`).
     listed_shell: bool,
     judged: usize,
     place_moves: usize,
@@ -356,9 +371,11 @@ impl Judge {
         self.add(rule, reason, Some(arg.text().to_string()));
     }
 
-    /// Whether `code` is read whole: understood, and for Python, which looks
-    /// in the folder it runs in first for what it imports, run from the
-    /// workspace's own folder.
+    /// Whether `code` is read whole.
+    ///
+    /// It must be understood. Python looks first in the folder it runs in for
+    /// what it imports. So Python code must also run from the workspace's own
+    /// folder.
     fn read_whole(&self, language: Language, code: &str) -> bool {
         match self.budget.understand(language, code) {
             Understanding::NotUnderstood => false,
@@ -460,9 +477,11 @@ impl Judge {
         }
     }
 
-    /// Whether nested code, run `depth` levels deep, may change the
-    /// directory: it holds a `chdir`, at any depth. Code the reader cannot
-    /// follow, or that is too long, too deep or too much to read, may.
+    /// Whether nested code, run `depth` levels deep, may change the directory.
+    ///
+    /// It may when it holds a `chdir`, at any depth. Code the reader cannot
+    /// follow may too, and so may code that is too long, too deep or too much
+    /// to read.
     fn changes_directory(&mut self, language: Language, code: &str, depth: usize) -> bool {
         self.nested += code.len() + 1;
         if depth > MAX_DEPTH || code.len() > MAX_LEN || self.nested > MAX_NESTED_READ {
@@ -487,11 +506,11 @@ impl Judge {
     /// was (`sub`) is another folder below the start. So those places hold
     /// wherever the code can be.
     ///
-    /// The code may be anywhere, and a relative path is only known when it
-    /// runs, when any of these holds:
+    /// The code may be anywhere, and a relative path is dynamic, when any of
+    /// these holds:
     ///
     /// - the targets mix the two;
-    /// - one goes up (`..`) or is only known when it runs;
+    /// - one goes up (`..`) or is dynamic;
     /// - nested code holds a `chdir` or cannot be read;
     /// - there are more places than [`MAX_PLACES`].
     ///

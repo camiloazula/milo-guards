@@ -63,8 +63,10 @@ impl Judge {
         }
     }
 
-    /// An act on files, judged where the code is, and from each folder a
-    /// move that may have failed left it in.
+    /// Judges an act on files from each folder the code may be in.
+    ///
+    /// That is the folder the code is in, and each folder a move that may have
+    /// failed left it in.
     ///
     /// What that finds beyond what is found where the code is says so (`… if
     /// a cd before it failed or did not run`). The shell guard says it so
@@ -153,8 +155,9 @@ impl Judge {
         }
     }
 
-    /// What a move takes away from where it was: anything beyond the
-    /// workspace and its temporary files is lost there.
+    /// What a move takes away from where it was.
+    ///
+    /// Anything beyond the workspace and its temporary files is lost there.
     pub(super) fn move_away(&mut self, from: &Arg) {
         match self.place_name(from) {
             place if place.harmless() => {}
@@ -322,9 +325,10 @@ impl Judge {
     }
 }
 
-/// Whether `place` is beyond the workspace: the home directory, a top-level
-/// or system folder, a folder holding the workspace, or anywhere else
-/// outside it.
+/// Whether `place` is beyond the workspace.
+///
+/// That is the home directory, a top-level or system folder, a folder holding
+/// the workspace, or anywhere else outside it.
 pub(super) fn beyond_workspace(place: Place) -> bool {
     matches!(
         place,

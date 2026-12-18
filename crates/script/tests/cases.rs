@@ -31,8 +31,9 @@ fn read(source: &str) -> Vec<Case> {
     cases.unwrap_or_default()
 }
 
-/// Why `source` is refused; empty when it is read, which fails the test's
-/// own check of what it holds.
+/// Why `source` is refused, or empty when it is read.
+///
+/// An empty reason fails the test's own check of what it holds.
 fn refused(source: &str) -> String {
     parse("t.cases", source)
         .err()
@@ -335,9 +336,10 @@ fn every_rule_has_cases_in_each_language() {
     assert!(missing.is_empty(), "no case finds {}", missing.join(", "));
 }
 
-/// Every case of every case file, one to a line: where it is, the language,
-/// the paths, the answer and the code as Rust writes a string, tab
-/// separated.
+/// Every case of every case file, one to a line.
+///
+/// A line holds, tab separated: where the case is, the language, the paths, the
+/// answer, and the code as Rust writes a string.
 #[test]
 #[ignore = "prints every case: run it by name with --ignored --nocapture"]
 fn dump() {

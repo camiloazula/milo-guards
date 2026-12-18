@@ -1,8 +1,9 @@
-//! What only the script guard's own tests read, behind the `__testing`
-//! feature: its tests turn it on (the crate's dev-dependency on itself). It
-//! is not part of the API and not for callers: it is hidden from the docs,
+//! What only the script guard's own tests read, behind the `__testing` feature.
+//!
+//! Its tests turn the feature on, through the crate's dev-dependency on itself.
+//! It is not part of the API and not for callers: it is hidden from the docs,
 //! and may change or go without notice. Nothing here changes what the guard
-//! does or answers; it reads counts the guard keeps anyway.
+//! does or answers. It reads counts the guard keeps anyway.
 
 use crate::{Assessment, Language, Paths};
 
@@ -19,8 +20,10 @@ pub const MAX_JOINED: usize = crate::judge::MAX_JOINED;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Work {
-    /// How many times an act was judged: from each place the code may be
-    /// in, and from each folder a move that may have failed left it in.
+    /// How many times an act was judged.
+    ///
+    /// An act is judged from each place the code may be in, and from each
+    /// folder a move that may have failed left it in.
     pub judged: usize,
     /// How many moves the places the code is judged from were built of, in
     /// all.
@@ -30,8 +33,9 @@ pub struct Work {
     pub joined_bytes: usize,
     /// What [`crate::judge`] answers for the code, from the same judging.
     pub answer: Assessment,
-    /// What the readings of the code did, within the one budget every
-    /// reading of it shares: `None` for code too long to read at all.
+    /// What the readings of the code did, within the budget they all share.
+    ///
+    /// It is `None` for code too long to read at all.
     pub reader: Option<milo_guards_code::testing::Work>,
 }
 

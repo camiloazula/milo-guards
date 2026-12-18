@@ -1,5 +1,6 @@
-//! The script guard's judging of code at the bounds of the reader's scan before
-//! a parse fits a small stack.
+//! The script guard's judging fits a small stack at the reader's scan bounds.
+//!
+//! The bounds are those of the reader's scan before a parse.
 //!
 //! tree-sitter's parser goes back through its stack by recursion as it merges
 //! the ways it reads code. The reader walks the tree it builds by recursion
@@ -35,8 +36,9 @@ const STACK: usize = if cfg!(coverage) {
     1 << 20
 };
 
-/// Code at the bounds of the reader's scan before a parse, each within the
-/// length limit, as `(python, code)`.
+/// Code at the bounds of the reader's scan before a parse.
+///
+/// Each is within the length limit, as `(python, code)`.
 ///
 /// The rows are:
 /// - code nested just within the depth the scan lets through, by each opener it
@@ -117,8 +119,9 @@ fn at_the_bounds() -> Vec<(bool, String)> {
     ]
 }
 
-/// Ruby at the bounds of the reader's scan before a parse, each within the
-/// length limit.
+/// Ruby at the bounds of the reader's scan before a parse.
+///
+/// Each is within the length limit.
 ///
 /// The rows are:
 /// - code nested just within the depth the scan lets through, by each opener it

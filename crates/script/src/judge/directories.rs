@@ -1,5 +1,7 @@
-//! Where the code is: the directory it is in, the directories a move that may
-//! have failed left it in, and where each path it names lands from there.
+//! Where the code is, and where each path it names lands from there.
+//!
+//! The code is in one directory. A move that may have failed may have left it
+//! in others.
 
 use super::{
     Arg, Cow, Dir, Flavour, Here, Judge, Place, Resolver, Spelling, CMD_SPECIAL, MAX_ACT_BYTES,
@@ -11,8 +13,9 @@ use super::{
 pub(super) enum PathUse {
     /// The act writes into the file at the path.
     WriteInto,
-    /// The act touches the path as an item: reads it, links to it, or
-    /// changes its mode.
+    /// The act touches the path as an item.
+    ///
+    /// It reads the path, links to it, or changes its mode.
     Item,
 }
 
@@ -21,9 +24,10 @@ impl Judge {
         self.flavour == Flavour::Windows
     }
 
-    /// Whether `text`, a path as the code spells it, does not count from
-    /// where the code is: absolute, a drive's, a share's, or in a home
-    /// directory.
+    /// Whether `text`, a path as the code spells it, is rooted.
+    ///
+    /// A rooted path does not count from where the code is. It is absolute, a
+    /// drive's, a share's, or in a home directory.
     pub(super) fn rooted(&self, text: &str) -> bool {
         if text.starts_with('~') || text.starts_with(self.flavour.separators()) {
             return true;
@@ -37,10 +41,9 @@ impl Judge {
     /// The path `text` from where the code starts, from the directory `dir`
     /// it is in.
     ///
-    /// It is `None` in these cases, and the path is then one only known when
-    /// it runs:
+    /// It is `None` in these cases, and the path is then dynamic:
     ///
-    /// - it counts from a directory only known when it runs;
+    /// - it counts from a dynamic directory;
     /// - it is longer than [`MAX_JOINED`];
     /// - the act being judged has joined [`MAX_ACT_BYTES`].
     pub(super) fn joined_from(&self, dir: &Dir, text: &str) -> Option<String> {
@@ -174,8 +177,9 @@ impl Judge {
         }
     }
 
-    /// `dir` after a move to `target`: a directory spelled longer than
-    /// [`MAX_JOINED`] is one only known when it runs.
+    /// `dir` after a move to `target`.
+    ///
+    /// A directory spelled longer than [`MAX_JOINED`] is dynamic.
     pub(super) fn moved(&self, dir: &Dir, target: &Arg) -> Dir {
         let moved = match target.known() {
             Some(text) if self.rooted(text) => text.to_string(),
@@ -234,8 +238,8 @@ impl Judge {
 
     /// The folders a move that may have failed left the code in, each once.
     ///
-    /// The folder the code is in is left out. Once there were too many to
-    /// keep, one folder only known when it runs is there instead.
+    /// The folder the code is in is left out. Once there were too many to keep,
+    /// one dynamic folder is there instead.
     pub(super) fn moved_off(&self) -> Vec<Dir> {
         let mut folders: Vec<Dir> = Vec::new();
         for folder in &self.here.stayed {
@@ -250,8 +254,9 @@ impl Judge {
     }
 }
 
-/// The word `text` as Windows joins one word of a list into a command line
-/// (`list2cmdline`).
+/// The word `text` as Windows joins it into a command line.
+///
+/// This is how `list2cmdline` joins one word of a list.
 ///
 /// It is as it is, or double-quoted when it holds a space or a tab or is
 /// empty. It is `None` when:
@@ -274,8 +279,9 @@ pub(super) fn windows_joined(text: &str) -> Option<String> {
     (!text.ends_with('\\')).then(|| format!("\"{text}\""))
 }
 
-/// The name a Windows path is a name of, once its streams and the spaces and
-/// dots that end a part are taken off, as Windows takes them off.
+/// The name a Windows path names, with streams and trailing spaces cut.
+///
+/// Windows takes off the streams, and the spaces and dots that end a part.
 ///
 /// So `id_rsa::$DATA` is `id_rsa`, and `.ssh \id_rsa` is `.ssh\id_rsa`. It
 /// is `None` when there is nothing to take off.
