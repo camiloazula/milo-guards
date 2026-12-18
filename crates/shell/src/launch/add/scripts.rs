@@ -172,7 +172,7 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
 /// leaves the `left` wrappers the walk has not taken off yet, as each launch
 /// that reads `unit` again does.
 pub(super) fn add_plain(split: &mut Split, unit: Unit, depth: usize, left: usize, script: Launch) {
-    split.reading_shell.plain_reading = true;
+    split.reading_shell.note_second_reading();
     add_launched(split, unit, depth, left, Some(script));
 }
 
@@ -208,26 +208,24 @@ pub(super) fn time_is_program(key: &str, outer: bool, reading: ScriptReading) ->
 /// fish are given is read with the POSIX grammar, and is theirs: `setenv` and
 /// `set -x` export.
 pub(super) fn enter_shell(reading: &mut ReadingShell, key: &str) -> ReadingShell {
-    let plain = std::mem::take(&mut reading.plain_reading);
+    let plain = reading.take_second_reading();
     let outer = *reading;
     if is_shell(key) {
-        reading.family = foreign_dialect(key);
-        reading.other = reading.family != Some(ShellFamily::Fish);
+        reading.read_named_shell(foreign_dialect(key));
     } else if runs_users_shell(key) {
         // The user's own shell, which may be fish, whatever shell's code
         // the program is named in.
-        reading.family = None;
-        reading.other = false;
+        reading.read_users_shell();
     }
-    reading.plain = time_is_program(
+    reading.set_no_time_word(time_is_program(
         key,
-        outer.plain,
+        outer.has_no_time_word(),
         if plain {
             ScriptReading::Second
         } else {
             ScriptReading::First
         },
-    );
+    ));
     outer
 }
 
@@ -295,7 +293,7 @@ pub(super) fn add_script(
         key, shell, depth, ..
     } = launching;
     let posix = unit.shell == Shell::Posix;
-    let shell_at = split.output.units.len();
+    let shell_at = split.output.next_unit();
     split.push(unit);
     let (script, written) = script_to_read(split, key, script, posix);
     let text = match script {
@@ -389,7 +387,7 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     }
     // `autocd` too, which an `eval`, a `trap` or an alias turns on for the
     // line, as each runs in this shell.
-    let autocd = split.options.autocd.on;
+    let autocd = split.options.autocd_on();
     if run.starts.autocd {
         split.options.turn_autocd_on();
     }
@@ -398,12 +396,12 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     // turns it on. Nothing in it is certain to run before the line's next
     // unit.
     let later = (run.launching.key == "trap").then(|| {
-        split.depth.branches += 1;
-        split.depth.bodies += 1;
+        split.depth.enter_branches(1);
+        split.depth.enter_bodies(1);
         split.begin_later()
     });
-    split.depth.inherits_input += usize::from(run.hands_input);
-    split.depth.repeats += usize::from(run.per_item);
+    split.depth.enter_piped_input(usize::from(run.hands_input));
+    split.depth.enter_repeats(usize::from(run.per_item));
     // `git submodule foreach` runs its command in a folder the line does not
     // name. The rest of the line is where it was.
     let dir = run.launching.elsewhere.then(|| split.dir_snapshot());
@@ -443,16 +441,16 @@ fn leave_script(
     if let Some(place) = before.dir {
         split.restore_dir(place);
     }
-    split.depth.repeats -= usize::from(run.per_item);
-    split.depth.inherits_input -= usize::from(run.hands_input);
+    split.depth.leave_repeats(usize::from(run.per_item));
+    split.depth.leave_piped_input(usize::from(run.hands_input));
     // What the script runs, it runs for the shell that started it.
     split.output.nest(
         shell_at..shell_at + 1,
-        shell_at + 1..split.output.units.len(),
+        shell_at + 1..split.output.next_unit(),
     );
     if let Some(began) = before.later {
-        split.depth.branches -= 1;
-        split.depth.bodies -= 1;
+        split.depth.leave_branches(1);
+        split.depth.leave_bodies(1);
         if let Some(source) = written {
             split.output.show_source(began, source);
         }
@@ -519,7 +517,7 @@ fn restore_script_options(
     in_pipeline: bool,
 ) {
     if !matches!(key, "eval" | "trap" | "alias") {
-        split.options.autocd.on = outer_autocd;
+        split.options.back_to_autocd(outer_autocd);
     }
     if !matches!(key, "eval" | "trap") {
         split.options.restore_hidden(outer);

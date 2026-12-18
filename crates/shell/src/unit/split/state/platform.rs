@@ -26,7 +26,7 @@ pub(crate) struct Platform {
     /// `/etc` is a folder of Git. Cygwin hands them on as written, as an
     /// option or a path (see [`crate::git_bash`]). The words written `//`
     /// are not here, as they are options.
-    pub(crate) slashed: HashSet<String>,
+    pub(in crate::unit) slashed: HashSet<String>,
 }
 
 impl Platform {
@@ -50,5 +50,16 @@ impl Platform {
     /// Whether the line has a `start` read as cmd's only because of the mount.
     pub(crate) fn has_mounted_start(&self) -> bool {
         self.mounted_start
+    }
+
+    /// The words the line writes with one `/`, which Git Bash hands a Windows
+    /// program as a path.
+    pub(crate) fn slashed(&self) -> &HashSet<String> {
+        &self.slashed
+    }
+
+    /// Note `words`, written with one `/`.
+    pub(crate) fn note_slashed(&mut self, words: impl IntoIterator<Item = String>) {
+        self.slashed.extend(words);
     }
 }

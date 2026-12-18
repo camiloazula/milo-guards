@@ -10,7 +10,7 @@ use std::rc::Rc;
 use crate::inline_code::{self, Language};
 use crate::launch::read::commands::assignment_at;
 use crate::launch::read::find::{find_targets, follows_starts};
-use crate::launch::read::interpreters::{is_node, ShellFamily};
+use crate::launch::read::interpreters::is_node;
 use crate::launch::read::named_commands::{besides, commands, NamedCommands, LEAST_READ, TOO_MANY};
 use crate::launch::{add, Launch, MAX_WRAPPERS};
 use crate::unit::{self, Arg, Split, Unit};
@@ -20,7 +20,7 @@ use crate::{Rule, Shell};
 /// over (`time -p PATH=/tmp/e f`): it is a command with an assignment in front
 /// of it.
 pub(super) fn note_stepped_assignments(split: &mut Split, unit: &Unit) {
-    let fish = split.reading_shell.family == Some(ShellFamily::Fish);
+    let fish = split.reading_shell.is_fish();
     let Some(first) = (0..unit.args.len().min(8)).find(|&at| assignment_at(unit, at, fish)) else {
         return;
     };
@@ -79,7 +79,7 @@ pub(super) fn with_commands(split: &mut Split, key: &str, unit: &Unit, launched:
 /// among them.
 #[inline(never)]
 pub(super) fn zip_options(split: &mut Split, unit: &mut Unit) {
-    let read = split.program_env.zip_env.read();
+    let read = split.program_env.zip_env().read();
     for (reason, text) in read.problems {
         split.problem(Rule::Unknown, reason, text.as_deref());
     }
@@ -104,7 +104,7 @@ const MAX_EXEC_WORK: usize = 1024 * 1024;
 pub(super) fn find_exec(split: &mut Split, unit: &Unit, depth: usize) {
     // A `find` that runs a `find` that runs a `find` ... would be walked as
     // deep as the line is long.
-    if split.depth.find_exec >= MAX_WRAPPERS {
+    if split.depth.find_execs() >= MAX_WRAPPERS {
         split.problem(
             Rule::Unreadable,
             "wraps a program in too many others to read",
@@ -112,9 +112,9 @@ pub(super) fn find_exec(split: &mut Split, unit: &Unit, depth: usize) {
         );
         return;
     }
-    split.depth.find_exec += 1;
+    split.depth.enter_find_execs(1);
     run_each(split, unit, depth);
-    split.depth.find_exec -= 1;
+    split.depth.leave_find_execs(1);
 }
 
 /// [`find_exec`], once it is known how deep it is.
@@ -150,8 +150,7 @@ fn run_each(split: &mut Split, unit: &Unit, depth: usize) {
             // The path goes in for each `{}`, or on the end when there is none.
             let path = target.text().len();
             let built = fixed + holes * path + if placeholder { 0 } else { path + 1 };
-            split.work.find_work = split.work.find_work.saturating_add(built + 1);
-            if split.work.find_work > MAX_EXEC_WORK {
+            if !split.work.count_find_work(built + 1, MAX_EXEC_WORK) {
                 split.problem(Rule::Unreadable, "runs too many programs to read", None);
                 return;
             }
@@ -186,10 +185,10 @@ pub(in crate::launch) fn loads_foreign(key: &str, unit: &Unit, split: &Split) ->
     match inline_code::language(key) {
         Some(Language::JavaScript) if is_node(key) => {
             inline_code::loads_foreign_code(&unit.args)
-                || inline_code::options_load_foreign_code(split.program_env.node_options.values())
+                || inline_code::options_load_foreign_code(split.program_env.node_options().values())
         }
         Some(Language::Python) => {
-            inline_code::path_loads_foreign_code(&split.program_env.python_path)
+            inline_code::path_loads_foreign_code(split.program_env.python_path())
         }
         // `ruby -r lib`, `-I dir`, `-x`: code it loads first, or reads
         // otherwise, which the guard does not read.

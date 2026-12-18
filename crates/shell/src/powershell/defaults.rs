@@ -261,12 +261,12 @@ impl Walker<'_> {
         }
         let mut unread = sets.unread;
         let entries = self.entries(sets.pairs, &mut unread);
-        let defaults = &mut self.split.powershell.defaults;
+        let defaults = self.split.powershell.defaults_mut();
         defaults.entries.extend(entries);
         defaults.unread |= unread;
         // A cmdlet may then take a parameter the line does not write for it
         // (`'Stop-EC2Instance:Terminate'`).
-        self.split.powershell.sets_defaults |= unread;
+        self.split.powershell.note_sets_defaults(unread);
     }
 
     /// The variable each chain of member accesses and calls starts at.
@@ -405,7 +405,7 @@ impl Walker<'_> {
     /// there are more.
     fn entries(&mut self, pairs: Vec<Pair<'_>>, unread: &mut bool) -> Vec<Entry> {
         let mut entries = Vec::new();
-        let had = self.split.powershell.defaults.entries.len();
+        let had = self.split.powershell.defaults().entries.len();
         for pair in pairs {
             if had + entries.len() >= MOST {
                 *unread = true;
@@ -622,9 +622,9 @@ impl Walker<'_> {
         args: &mut Vec<Arg>,
         shapes: &mut Vec<blocks::Shape>,
     ) {
-        let defaults = &self.split.powershell.defaults;
+        let defaults = self.split.powershell.defaults();
         if (defaults.entries.is_empty() && !defaults.unread)
-            || self.split.work.defaults_given > MOST_GIVEN
+            || self.split.work.defaults_given() > MOST_GIVEN
         {
             return;
         }
@@ -671,8 +671,11 @@ impl Walker<'_> {
                 Arg::Unknown(format!("${VARIABLE}")),
             ));
         }
-        self.split.work.defaults_given += given.len();
-        if self.split.work.defaults_given > MOST_GIVEN {
+        if !self
+            .split
+            .work
+            .count_defaults_given(given.len(), MOST_GIVEN)
+        {
             self.split.problem(
                 Rule::Unknown,
                 "gives default parameter values to more commands than the guard reads",

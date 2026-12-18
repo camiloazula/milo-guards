@@ -185,7 +185,7 @@ impl Walker<'_> {
     /// This is for the rule that follows a secret into a variable (`$k =
     /// Get-Content .env`).
     pub(super) fn hold(&mut self, names: &[String], first: usize, uses: Vec<String>) {
-        let inside = first..self.split.output.units.len();
+        let inside = first..self.split.output.next_unit();
         for name in names {
             self.split
                 .output
@@ -214,7 +214,7 @@ impl Walker<'_> {
                 names.extend(
                     self.split
                         .output
-                        .assigned
+                        .assigned()
                         .iter()
                         .map(|one| one.name.clone()),
                 );
@@ -236,7 +236,7 @@ impl Walker<'_> {
     /// What a pipeline hands them is followed by the rule (`sets` in
     /// `detect/send/trace.rs`).
     pub(super) fn sets_variables(&mut self, key: Option<&str>, at: usize) {
-        let Some(unit) = self.split.output.units.get(at) else {
+        let Some(unit) = self.split.output.unit(at) else {
             return;
         };
         let names = variables_set(key.unwrap_or_default(), &unit.args);

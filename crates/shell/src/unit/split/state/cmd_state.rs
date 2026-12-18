@@ -23,10 +23,15 @@ pub(crate) struct CmdState {
     /// Whether the line may start a cmd that has command extensions off
     /// (`cmd /e:off`), where the variables cmd defines itself are not
     /// defined.
-    pub(crate) extensions_off: bool,
+    pub(in crate::unit) extensions_off: bool,
 }
 
 impl CmdState {
+    /// Whether the line may start a cmd that has command extensions off.
+    pub(crate) fn extensions_off(&self) -> bool {
+        self.extensions_off
+    }
+
     /// Where the cmd unit `unit`, which moves to `target`, takes the line.
     ///
     /// `None` when it leaves the line where it was. A `cd` or `chdir`

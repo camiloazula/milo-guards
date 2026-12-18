@@ -137,20 +137,14 @@ pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
     let outer = split.options.scope_hidden(false);
     // What a wrapper in front of the program sets is the program's only,
     // and so is the folder it starts the program in.
-    let options = split.program_env.node_options.len();
-    let paths = split.program_env.python_path.len();
-    let zip = split.program_env.zip_env.clone();
-    let variables = split.program_env.argument_variables.len();
-    let environment = split.program_env.own_environments;
+    let values = split.program_env.variables_mark();
+    let environment = split.program_env.own_environments();
     let folders = split.locations.folders_mark();
     add_unit(split, unit, depth);
     split.leave_folders(folders);
-    split.program_env.node_options.truncate(options);
-    split.program_env.python_path.truncate(paths);
-    split.program_env.zip_env = zip;
-    split.program_env.truncate_argument_variables(variables);
+    split.program_env.leave_variables(&values);
     split.restore_carried();
-    split.program_env.own_environments = environment;
+    split.program_env.back_to_own_environments(environment);
     split.options.unscope_hidden(outer);
 }
 
@@ -219,12 +213,12 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
         split.push(first);
         return;
     }
-    split.depth.branches += 1;
+    split.depth.enter_branches(1);
     add(split, first, depth);
     for unit in rest {
         add(split, unit, depth);
     }
-    split.depth.branches -= 1;
+    split.depth.leave_branches(1);
 }
 
 /// Add `unit`, and each of `others` as another reading of it: the same

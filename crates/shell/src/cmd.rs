@@ -73,7 +73,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     // to the grammar. The grammar is handed the text with each such quote
     // written as a letter, the same length. The words are read from the
     // text as written, where the program gets its `"`.
-    let dynamic = !split.cmd.extensions_off;
+    let dynamic = !split.cmd.extensions_off();
     let phase = percent_expansion::read(text, &[], dynamic);
     let itself = match (dynamic, phase.extensions) {
         (false, _) => Itself::Undefined,
@@ -257,20 +257,20 @@ struct Walker<'a> {
 impl Walker<'_> {
     /// Run `body` with `count` more branches the line may not take.
     fn with_branches<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
-        self.split.depth.branches += count;
+        self.split.depth.enter_branches(count);
         let result = body(self);
-        self.split.depth.branches -= count;
+        self.split.depth.leave_branches(count);
         result
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
+        if self.split.depth.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return;
         }
-        let above = std::mem::replace(&mut self.split.depth.tree_level, level);
+        let above = self.split.depth.enter_tree_level(level);
         self.walk_kind(node, stage, level);
-        self.split.depth.tree_level = above;
+        self.split.depth.back_to_tree_level(above);
     }
 
     fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -427,9 +427,9 @@ impl Walker<'_> {
             .iter()
             .filter(|child| child.kind() != node_kinds::REDIRECTION)
         {
-            let first = self.split.output.units.len();
+            let first = self.split.output.next_unit();
             self.walk(*child, stage, level + 1);
-            let range = first..self.split.output.units.len();
+            let range = first..self.split.output.next_unit();
             own = Some(own.map_or(range.clone(), |own| own.start..range.end));
         }
         self.input = outer;
@@ -460,7 +460,7 @@ impl Walker<'_> {
     /// nests as deep as the tree.
     #[inline(never)]
     fn for_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.depth.repeats += 1;
+        self.split.depth.enter_repeats(1);
         self.split.begin_body();
         self.children(node, stage, level);
         self.open_loop(node);
@@ -498,7 +498,7 @@ impl Walker<'_> {
     /// Note that a `for` loop's command has been read to its end.
     fn end_loop(&mut self) {
         self.split.end_body(None);
-        self.split.depth.repeats -= 1;
+        self.split.depth.leave_repeats(1);
     }
 
     /// End every loop still open once the line is read.
@@ -512,7 +512,7 @@ impl Walker<'_> {
     /// number after the last. The grammar nests `a | b | c` as
     /// `(a | b) | c`: the inner pipe is part of the same pipeline.
     fn pipe_in(&mut self, node: Node<'_>, pipeline: usize, first: usize, level: usize) -> usize {
-        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
+        if self.split.depth.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return first;
         }

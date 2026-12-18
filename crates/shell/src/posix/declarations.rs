@@ -213,15 +213,15 @@ impl Walker<'_> {
                 self.startup_words(&[self.arg(child)], written);
             }
         }
-        let first = self.split.output.units.len();
+        let first = self.split.output.next_unit();
         self.declaration(node, stage);
-        let own = first..self.split.output.units.len();
+        let own = first..self.split.output.next_unit();
         self.children(node, stage, level);
         // What its substitutions run is handed to it, as to a
         // command: `export $(cat .env)` sets what `cat` prints.
         self.split
             .output
-            .nest(own.clone(), own.end..self.split.output.units.len());
+            .nest(own.clone(), own.end..self.split.output.next_unit());
     }
 }
 

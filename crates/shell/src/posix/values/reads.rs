@@ -83,7 +83,7 @@ impl Walker<'_> {
             return;
         };
         for (name, value) in sets {
-            if self.split.variables.values.is_integer(&name) {
+            if self.split.variables.values().is_integer(&name) {
                 match &value {
                     VariableValue::Text(text) => {
                         variable_values::expression(self.split, text, self.depth);
@@ -95,7 +95,7 @@ impl Walker<'_> {
                     ),
                 }
             }
-            if self.split.variables.values.is_reference(&name) {
+            if self.split.variables.values().is_reference(&name) {
                 variable_values::referenced(self.split, &value, self.depth);
             }
         }
@@ -114,7 +114,7 @@ impl Walker<'_> {
             || self
                 .split
                 .variables
-                .values
+                .values()
                 .is_associative(&self.assigned_name(name))
         {
             return;

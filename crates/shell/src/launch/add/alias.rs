@@ -2,7 +2,6 @@
 
 use super::wrapper_loop::add_launched;
 use crate::launch::read::alias_words::{aliases, fish_aliases};
-use crate::launch::read::interpreters::ShellFamily;
 use crate::launch::MAX_FORKS;
 use crate::unit::{Split, Unit};
 use crate::words::fish_words::Spelling;
@@ -24,11 +23,10 @@ type Definition = (String, String, Option<(usize, usize)>);
 pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, depth: usize) {
     // Each name and value, and where the value is: the argument it is a
     // part of, by where it is in memory, and from where in it.
-    let fish = split.reading_shell.family == Some(ShellFamily::Fish);
+    let fish = split.reading_shell.is_fish();
     let definitions: Vec<Definition> = split
         .output
-        .units
-        .get(shell_at)
+        .unit(shell_at)
         .map(|alias| {
             if fish {
                 fish_aliases(&alias.args)
@@ -56,28 +54,27 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
         };
         // One the line surely runs, in this shell, takes the place of those
         // before it.
-        let replaces =
-            split.depth.branches == 0 && split.depth.repeats == 0 && split.depth.subshell == 0;
-        let first = split.output.units.len();
-        split.depth.branches += 1;
-        split.depth.bodies += 1;
-        split.depth.repeats += 1;
+        let replaces = split.depth.runs_once_here();
+        let first = split.output.next_unit();
+        split.depth.enter_branches(1);
+        split.depth.enter_bodies(1);
+        split.depth.enter_repeats(1);
         split.begin_body();
-        split.definitions.last_read = 0..0;
+        split.definitions.note_last_read(0..0);
         if let Some((at, offset)) = within {
             split.launch_at(shell_at, at, offset);
         }
         unit::script_in(split, &value, shell, depth + 1, true);
         split.placing.launch_done();
-        let command = std::mem::take(&mut split.definitions.last_read);
+        let command = split.definitions.take_last_read();
         split.alias_command(&name, command, replaces);
         split.end_body(Some(&name));
-        split.depth.repeats -= 1;
-        split.depth.bodies -= 1;
-        split.depth.branches -= 1;
+        split.depth.leave_repeats(1);
+        split.depth.leave_bodies(1);
+        split.depth.leave_branches(1);
         split
             .definitions
-            .alias_body(&name, first..split.output.units.len());
+            .alias_body(&name, first..split.output.next_unit());
     }
 }
 
@@ -153,11 +150,12 @@ pub(super) fn alias_readings(split: &mut Split, unit: &Unit) -> Option<Vec<Unit>
         }
         seen.push(name);
         for at in commands {
-            let Some(last) = split.output.units.get(at) else {
+            let Some(last) = split.output.unit(at) else {
                 continue;
             };
-            split.definitions.alias_words += last.args.len();
-            if split.definitions.alias_words > unit::MAX_ALIAS_WORDS
+            if !split
+                .definitions
+                .count_alias_words(last.args.len(), unit::MAX_ALIAS_WORDS)
                 || readings.len() + todo.len() >= MAX_ALIAS_READINGS
             {
                 split.problem(
@@ -224,7 +222,7 @@ pub(super) fn add_aliased(
         return false;
     }
     let program = unit.program.text().to_string();
-    split.depth.branches += 1;
+    split.depth.enter_branches(1);
     for (index, reading) in readings.into_iter().enumerate() {
         if index > 0 && !split.work.fork(MAX_FORKS) {
             split.problem(
@@ -236,6 +234,6 @@ pub(super) fn add_aliased(
         }
         add_launched(split, reading, depth, wrappers, None);
     }
-    split.depth.branches -= 1;
+    split.depth.leave_branches(1);
     true
 }

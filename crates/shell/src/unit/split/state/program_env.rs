@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use crate::programs::zip_env_options::Names;
+use crate::programs::zip_env_options::{Names, ZipEnv};
 use crate::shell_startup::Startup;
 use crate::unit::variables::{
     is_ruby_name, matters_to_ruby, ruby_parts, writes_folder, ArgumentVariables, Carried,
@@ -21,15 +21,15 @@ pub(crate) struct ProgramEnv {
     /// prefix assignment, `env NODE_OPTIONS=…`, an `export` earlier in the
     /// line. Node reads them as its own options, and a script it starts gets
     /// them too.
-    pub(crate) node_options: NodeOptions,
+    pub(in crate::unit) node_options: NodeOptions,
     /// The values `PYTHONPATH` is given for the program being added, noted
     /// as `node_options` is. Python puts each folder in it where an import
     /// looks, and runs its `sitecustomize` before any code it is given.
-    pub(crate) python_path: Vec<Arg>,
+    pub(in crate::unit) python_path: Vec<Arg>,
     /// What `ZIPOPT` and `ZIP` hold for the program being added: `zip`
     /// reads them as options before its own. Each value the line may give
     /// either (see [`crate::programs::zip_env_options::ZipEnv`]).
-    pub(crate) zip_env: crate::programs::zip_env_options::ZipEnv,
+    pub(in crate::unit) zip_env: ZipEnv,
     /// What a script that runs in this shell (`eval`) set of the variables above.
     ///
     /// The unit that ran the script hands it on. The script's own wrappers'
@@ -45,20 +45,20 @@ pub(crate) struct ProgramEnv {
     /// - `psql` runs `PAGER`, `EDITOR` and the like as command lines.
     ///
     /// Each unit shares the list (see [`Split::note_argument_variable`]).
-    pub(crate) argument_variables: ArgumentVariables,
+    pub(in crate::unit) argument_variables: ArgumentVariables,
     /// How many assignments and wrappers hand the program being added an
     /// environment of its own.
     ///
     /// Examples are `FOO=1 python3 -c …`, `env` and `sudo`. The interpreter
     /// loads what that environment tells it to, which the code does not show.
-    pub(crate) own_environments: usize,
+    pub(in crate::unit) own_environments: usize,
     /// Whether an earlier part of the line set or unset a variable on its own.
     ///
     /// That is an assignment, a read into, or an unset on a line of its own
     /// (`NODE_OPTIONS=x; node -e …`). If the variable is already exported,
     /// as `PATH` and `HOME` always are, the assignment changes what the
     /// interpreter is given.
-    pub(crate) assigned_earlier: bool,
+    pub(in crate::unit) assigned_earlier: bool,
     /// Whether any part of the line, wherever it stands, set a variable.
     ///
     /// It counts when the line:
@@ -76,13 +76,13 @@ pub(crate) struct ProgramEnv {
     ///
     /// It is asked once for every unit that reads inline code. So it is noted
     /// as each unit is pushed, not found by a scan of them all.
-    pub(crate) sets_environment: bool,
+    pub(in crate::unit) sets_environment: bool,
     /// The files `BASH_ENV` has been set to anywhere in the line.
     ///
     /// It is set as a statement or after `export`. Each shell the line starts
     /// reads these, wherever the shell sits. A trap action, the next pass of
     /// a loop or a function body may run after the assignment.
-    pub(crate) startup: Rc<Vec<Startup>>,
+    pub(in crate::unit) startup: Rc<Vec<Startup>>,
     /// The first value of a variable Ruby's tools read that holds the folder
     /// the line is in (see [`Self::note_ruby_pwd`]).
     ///
@@ -92,6 +92,107 @@ pub(crate) struct ProgramEnv {
     pub(in crate::unit) elsewhere_starts: usize,
 }
 
+/// What the rest of the crate reads of [`ProgramEnv`], and the values the
+/// walkers note in it as the line sets them.
+impl ProgramEnv {
+    /// The values `NODE_OPTIONS` holds for the program being added.
+    pub(crate) fn node_options(&self) -> &NodeOptions {
+        &self.node_options
+    }
+
+    /// Note a value the line gives `NODE_OPTIONS`.
+    pub(crate) fn add_node_option(&mut self, value: Arg) {
+        self.node_options.push(value);
+    }
+
+    /// Note the values a wrapper gives `NODE_OPTIONS`.
+    pub(crate) fn add_node_options(&mut self, values: impl IntoIterator<Item = Arg>) {
+        self.node_options.extend(values);
+    }
+
+    /// The values `PYTHONPATH` holds for the program being added.
+    pub(crate) fn python_path(&self) -> &[Arg] {
+        &self.python_path
+    }
+
+    /// Note a value the line gives `PYTHONPATH`.
+    pub(crate) fn add_python_path(&mut self, value: Arg) {
+        self.python_path.push(value);
+    }
+
+    /// Note the values a wrapper gives `PYTHONPATH`.
+    pub(crate) fn add_python_paths(&mut self, values: impl IntoIterator<Item = Arg>) {
+        self.python_path.extend(values);
+    }
+
+    /// What `ZIPOPT` and `ZIP` hold for the program being added.
+    pub(crate) fn zip_env(&self) -> &ZipEnv {
+        &self.zip_env
+    }
+
+    /// Note that the line sets `name`, one of `ZIPOPT` and `ZIP`, to `value`.
+    pub(crate) fn set_zip_variable(&mut self, name: &str, value: &Arg, names: Names, sure: bool) {
+        self.zip_env.set(name, value, names, sure);
+    }
+
+    /// Note that the line appends `value` to `name`, one of `ZIPOPT` and `ZIP`.
+    pub(crate) fn append_zip_variable(
+        &mut self,
+        name: &str,
+        value: &Arg,
+        names: Names,
+        sure: bool,
+    ) {
+        self.zip_env.append(name, value, names, sure);
+    }
+
+    /// Note that the line exports `name`, written as `source`.
+    pub(crate) fn export_zip_variable(&mut self, name: &str, source: &str) {
+        self.zip_env.export(name, source);
+    }
+
+    /// The values of the [`read_as_arguments`] variables for the program
+    /// being added.
+    pub(crate) fn argument_variables(&self) -> &ArgumentVariables {
+        &self.argument_variables
+    }
+
+    /// How many assignments and wrappers hand the program being added an
+    /// environment of its own.
+    pub(crate) fn own_environments(&self) -> usize {
+        self.own_environments
+    }
+
+    /// Note `count` more assignments or wrappers that hand the program being
+    /// added an environment of its own.
+    pub(crate) fn enter_own_environments(&mut self, count: usize) {
+        self.own_environments += count;
+    }
+
+    /// Take off `count` of what [`Self::enter_own_environments`] noted.
+    pub(crate) fn leave_own_environments(&mut self, count: usize) {
+        self.own_environments -= count;
+    }
+
+    /// Go back to `count`, what [`Self::own_environments`] gave before a
+    /// program was added.
+    pub(crate) fn back_to_own_environments(&mut self, count: usize) {
+        self.own_environments = count;
+    }
+
+    /// Note that an earlier part of the line set or unset a variable on its
+    /// own, or defined a function, when `set` is true.
+    pub(crate) fn note_assigned_earlier(&mut self, set: bool) {
+        self.assigned_earlier |= set;
+    }
+
+    /// The files `BASH_ENV` has been set to anywhere in the line.
+    pub(crate) fn startup(&self) -> &[Startup] {
+        &self.startup
+    }
+}
+
+/// How the walk keeps [`ProgramEnv`] up to date.
 impl ProgramEnv {
     /// Whether a program started now may get an environment the line does not show.
     ///

@@ -20,14 +20,14 @@ pub(crate) struct PowerShellState {
     pub(in crate::unit) stack_steps: usize,
     /// The aliases and functions a PowerShell line sets, which a command of
     /// that name may run (see [`crate::powershell::Aliases`]).
-    pub(crate) aliases: crate::powershell::Aliases,
+    pub(in crate::unit) aliases: crate::powershell::Aliases,
     /// The default parameter values of the PowerShell session the walk is
     /// in (see [`crate::powershell::Defaults`]).
     ///
     /// Text `Invoke-Expression` runs in the same session takes them, and adds
     /// its own. A script a new process runs (`powershell -c`) starts with
     /// none.
-    pub(crate) defaults: crate::powershell::Defaults,
+    pub(in crate::unit) defaults: crate::powershell::Defaults,
     /// Whether the line sets `$PSDefaultParameterValues`, or may.
     ///
     /// - An assignment to it or to one of its entries.
@@ -37,7 +37,7 @@ pub(crate) struct PowerShellState {
     ///
     /// A cmdlet it runs may then take a parameter the line does not write for
     /// it (`'Stop-EC2Instance:Terminate'`).
-    pub(crate) sets_defaults: bool,
+    pub(in crate::unit) sets_defaults: bool,
     /// Whether the line makes a PowerShell drive anywhere, before or after a
     /// `cd` in its text.
     ///
@@ -45,7 +45,7 @@ pub(crate) struct PowerShellState {
     /// in a `cd` may then be a drive of another provider, not a disk.
     pub(in crate::unit) psdrive: bool,
     /// The drives the line makes with `New-PSDrive`, for the paths on them.
-    pub(crate) drives: Vec<crate::path::MadeDrive>,
+    pub(in crate::unit) drives: Vec<crate::path::MadeDrive>,
     /// The lookalike characters a backtick `u{…}` made in a PowerShell string.
     ///
     /// Each is a space that is not an ASCII one, a dash or a typographic
@@ -64,6 +64,44 @@ pub(crate) struct PowerShellState {
 }
 
 impl PowerShellState {
+    /// The aliases and functions a PowerShell line sets.
+    pub(crate) fn aliases(&self) -> &crate::powershell::Aliases {
+        &self.aliases
+    }
+
+    /// The aliases and functions a PowerShell line sets, for the PowerShell
+    /// walk to note each it reads and to resolve a name through them.
+    pub(crate) fn aliases_mut(&mut self) -> &mut crate::powershell::Aliases {
+        &mut self.aliases
+    }
+
+    /// The default parameter values of the PowerShell session the walk is in.
+    pub(crate) fn defaults(&self) -> &crate::powershell::Defaults {
+        &self.defaults
+    }
+
+    /// The default parameter values of the session, for the PowerShell walk
+    /// to add to as the line sets them.
+    pub(crate) fn defaults_mut(&mut self) -> &mut crate::powershell::Defaults {
+        &mut self.defaults
+    }
+
+    /// Whether the line sets `$PSDefaultParameterValues`, or may.
+    pub(crate) fn sets_defaults(&self) -> bool {
+        self.sets_defaults
+    }
+
+    /// Note that the line sets `$PSDefaultParameterValues`, or may, when
+    /// `sets` is true.
+    pub(crate) fn note_sets_defaults(&mut self, sets: bool) {
+        self.sets_defaults |= sets;
+    }
+
+    /// The drives the line makes with `New-PSDrive`.
+    pub(crate) fn drives(&self) -> &[crate::path::MadeDrive] {
+        &self.drives
+    }
+
     /// Note the characters a backtick `u{…}` made in a PowerShell string that
     /// PowerShell reads as more than a character when the text runs as code.
     pub(crate) fn note_splitting(&self, made: &[char]) {

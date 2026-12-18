@@ -276,7 +276,7 @@ pub(super) fn passes_on(
     let Some([only]) = stages.get(&(pipeline, index)).map(Vec::as_slice) else {
         return false;
     };
-    let Some(unit) = split.output.units.get(*only) else {
+    let Some(unit) = split.output.unit(*only) else {
         return false;
     };
     if unit.shell != Shell::PowerShell {
@@ -389,7 +389,7 @@ impl Checker<'_> {
     fn handed_by_get_item(&self, unit: &Unit) -> bool {
         self.source_stage(unit)
             .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.output.units.get(at))
+            .and_then(|&at| self.split.output.unit(at))
             .and_then(Unit::key)
             .is_some_and(|key| key.as_str() == "get-item")
     }

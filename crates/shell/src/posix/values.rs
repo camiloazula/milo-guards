@@ -123,7 +123,7 @@ impl Walker<'_> {
     /// After every node was noted: what a `shift` does to the positional
     /// parameters.
     pub(super) fn noted(&mut self) {
-        self.split.variables.values.settle();
+        self.split.variables.values_mut().settle();
     }
 
     /// Note that `node` gives `name` the value `value`.
@@ -135,9 +135,9 @@ impl Walker<'_> {
         // `IFS=: cmd` sets it for `cmd` only, and the shell still splits the
         // words of the line at what it was.
         if name == "IFS" && !Self::is_prefix(node) {
-            self.split.variables.values.set_ifs(&value);
+            self.split.variables.values_mut().set_ifs(&value);
         }
-        self.split.variables.values.add(name, value.clone());
+        self.split.variables.values_mut().add(name, value.clone());
         self.sets
             .entry(node.id())
             .or_default()
@@ -216,7 +216,7 @@ impl Walker<'_> {
         };
         for value in found {
             let value = if appends {
-                self.split.variables.values.appended(&name, value)
+                self.split.variables.values_mut().appended(&name, value)
             } else {
                 value
             };
@@ -245,7 +245,10 @@ impl Walker<'_> {
             return;
         }
         let arg = self.arg(node);
-        self.split.variables.values.add_made(name, &arg, append);
+        self.split
+            .variables
+            .values_mut()
+            .add_made(name, &arg, append);
     }
 
     /// Whether the word `node` ends where the shell ends it: at the end of
@@ -490,13 +493,13 @@ impl Walker<'_> {
     /// Give `name` the attributes `attributes` say.
     fn attribute(&mut self, name: &str, attributes: Attributes) {
         if attributes.integer {
-            self.split.variables.values.integer(name);
+            self.split.variables.values_mut().integer(name);
         }
         if attributes.associative {
-            self.split.variables.values.associative(name);
+            self.split.variables.values_mut().associative(name);
         }
         if attributes.reference {
-            self.split.variables.values.reference(name);
+            self.split.variables.values_mut().reference(name);
         }
     }
 
@@ -516,7 +519,10 @@ impl Walker<'_> {
         let value = match value {
             Arg::Known(text) => VariableValue::Text(text),
             other => {
-                self.split.variables.values.add_made(&name, &other, false);
+                self.split
+                    .variables
+                    .values_mut()
+                    .add_made(&name, &other, false);
                 VariableValue::Unknown(other.text().to_string())
             }
         };
@@ -629,7 +635,7 @@ impl Walker<'_> {
                 self.declared_word(node, word, attributes);
             }
         } else if program == "shift" {
-            self.split.variables.values.shifted = true;
+            self.split.variables.values_mut().shifted = true;
         } else if program == "set" {
             let mut at = 0;
             let mut given = false;

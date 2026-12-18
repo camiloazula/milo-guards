@@ -9,11 +9,11 @@ use crate::words::dotglob::Flag;
 pub(crate) struct ShellOptions {
     /// What the line did with the option that lets a wildcard match a
     /// leading dot.
-    pub(crate) dotglob: Dotglob,
+    pub(in crate::unit) dotglob: Dotglob,
     /// What the line did with zsh's `extendedglob`.
-    pub(crate) extended: ExtendedGlob,
+    pub(in crate::unit) extended: ExtendedGlob,
     /// What the line did with `autocd`.
-    pub(crate) autocd: Autocd,
+    pub(in crate::unit) autocd: Autocd,
     /// Whether the shell reading the line has turned on an option that lets a
     /// wildcard match a leading dot, bash's or zsh's.
     ///
@@ -187,6 +187,17 @@ impl ShellOptions {
     /// Turn `autocd` on for the rest of the shell (see [`Autocd::on`]).
     pub(crate) fn turn_autocd_on(&mut self) {
         self.autocd.turn_on();
+    }
+
+    /// Whether `autocd` is on, to put back with [`Self::back_to_autocd`]
+    /// after a script that may turn it on.
+    pub(crate) fn autocd_on(&self) -> bool {
+        self.autocd.on
+    }
+
+    /// Put `autocd` back as [`Self::autocd_on`] said it was.
+    pub(crate) fn back_to_autocd(&mut self, on: bool) {
+        self.autocd.on = on;
     }
 
     /// Say a function the line defines runs with the option on, as a

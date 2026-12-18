@@ -330,7 +330,7 @@ impl Checker<'_> {
         let mut left = TEXT_LIMIT;
         let mut over = false;
         for producer in producers {
-            let Some(unit) = self.split.output.units.get(producer) else {
+            let Some(unit) = self.split.output.unit(producer) else {
                 continue;
             };
             let key = unit.key();
@@ -446,8 +446,8 @@ impl Checker<'_> {
     fn outer(&mut self, at: usize) -> Option<usize> {
         let split = self.split;
         let outer = self.data.outer.get_or_insert_with(|| {
-            let mut outer: Vec<Option<(usize, usize)>> = vec![None; split.output.units.len()];
-            for nested in &split.output.nested {
+            let mut outer: Vec<Option<(usize, usize)>> = vec![None; split.output.units().len()];
+            for nested in split.output.nested() {
                 let size = nested.inside.len();
                 for inside in nested.inside.clone() {
                     if let Some(slot) = outer.get_mut(inside) {
@@ -469,12 +469,11 @@ impl Checker<'_> {
     fn file_fed(&mut self, at: usize) -> bool {
         let split = self.split;
         let fed = self.data.files_in.get_or_insert_with(|| {
-            let mut fed = vec![false; split.output.units.len()];
-            for redirect in &split.redirections.files {
+            let mut fed = vec![false; split.output.units().len()];
+            for redirect in split.redirections.redirects() {
                 let shell = split
                     .output
-                    .units
-                    .get(redirect.units.start)
+                    .unit(redirect.units.start)
                     .map_or(Shell::Posix, |unit| unit.shell);
                 if redirect.input && !redirect.text && !null_device(&redirect.target, shell) {
                     for unit in redirect.units.clone() {
@@ -494,9 +493,9 @@ impl Checker<'_> {
     fn callers(&mut self, at: usize) -> Vec<usize> {
         let split = self.split;
         let (inside, calls) = self.data.bodies.get_or_insert_with(|| {
-            let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.output.units.len()];
+            let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.output.units().len()];
             let mut names: HashMap<String, usize> = HashMap::new();
-            for (index, (name, body)) in split.definitions.function_bodies.iter().enumerate() {
+            for (index, (name, body)) in split.definitions.function_bodies().iter().enumerate() {
                 names.insert(crate::unit::key(name, Shell::Posix), index);
                 for unit in body.clone() {
                     if let Some(slot) = inside.get_mut(unit) {
@@ -506,8 +505,8 @@ impl Checker<'_> {
                     }
                 }
             }
-            let mut calls = vec![Vec::new(); split.definitions.function_bodies.len()];
-            for (at, unit) in split.output.units.iter().enumerate() {
+            let mut calls = vec![Vec::new(); split.definitions.function_bodies().len()];
+            for (at, unit) in split.output.units().iter().enumerate() {
                 let called = unit
                     .key()
                     .filter(|_| unit.shell == Shell::Posix)
@@ -539,7 +538,7 @@ impl Checker<'_> {
             let mut fed: HashSet<usize> = HashSet::new();
             for redirect in split
                 .redirections
-                .files
+                .redirects()
                 .iter()
                 .filter(|redirect| redirect.input)
             {
@@ -547,7 +546,7 @@ impl Checker<'_> {
             }
             split
                 .output
-                .units
+                .units()
                 .iter()
                 .enumerate()
                 .filter(|(at, unit)| {
@@ -610,12 +609,7 @@ impl Checker<'_> {
                     up.texts
                         .extend(self.split.redirections.fed_to(current).cloned());
                 }
-                let mut stage = self
-                    .split
-                    .output
-                    .units
-                    .get(current)
-                    .and_then(|unit| unit.stage);
+                let mut stage = self.split.output.unit(current).and_then(|unit| unit.stage);
                 let mut hops = 0;
                 let mut before = None;
                 while let Some(here) = stage {
@@ -628,12 +622,7 @@ impl Checker<'_> {
                         up.unseen = true;
                         return up;
                     }
-                    stage = self
-                        .split
-                        .output
-                        .pipeline_parents
-                        .get(&here.pipeline)
-                        .copied();
+                    stage = self.split.output.pipeline_parent(here.pipeline);
                 }
                 if let Some(key) = before {
                     if !up.stages.contains(&key) {

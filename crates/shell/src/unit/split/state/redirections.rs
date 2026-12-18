@@ -13,16 +13,16 @@ use crate::unit::Arg;
 pub(crate) struct Redirections {
     /// The redirects of files onto units, for the rules that follow a
     /// secret from a file to where it is sent.
-    pub(crate) files: Vec<Redirect>,
+    pub(in crate::unit) files: Vec<Redirect>,
     /// The redirects written on a descriptor by number, in the order the
     /// walk read them.
-    pub(crate) openings: Vec<Opening>,
+    pub(in crate::unit) openings: Vec<Opening>,
     /// The descriptors an `exec` with no command opened or closed (`exec 3< x`).
     ///
     /// They stay so for the commands after it, in place of what any other
     /// redirect opened on them. So what a command is given on one is only
     /// known when it runs.
-    pub(crate) reopened: HashSet<u64>,
+    pub(in crate::unit) reopened: HashSet<u64>,
     /// The text fed to units by a here-string or a here-document, as
     /// written: the statements a database client reads from its input.
     pub(in crate::unit) fed_texts: Vec<Arg>,
@@ -34,6 +34,23 @@ pub(crate) struct Redirections {
 }
 
 impl Redirections {
+    /// The redirects of files onto units, in the order the walk read them.
+    pub(crate) fn redirects(&self) -> &[Redirect] {
+        &self.files
+    }
+
+    /// The redirects written on a descriptor by number, in the order the
+    /// walk read them.
+    pub(crate) fn openings(&self) -> &[Opening] {
+        &self.openings
+    }
+
+    /// Whether an `exec` with no command opened or closed the descriptor
+    /// `number`, so what a command is given on it is only known when it runs.
+    pub(crate) fn is_reopened(&self, number: u64) -> bool {
+        self.reopened.contains(&number)
+    }
+
     /// Make the redirects read from now on open their files from `from`, and
     /// give back what it was, to put back.
     pub(crate) fn open_from(&mut self, from: OpensFrom) -> OpensFrom {

@@ -200,7 +200,7 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
         shell,
         units: split
             .output
-            .units
+            .units()
             .iter()
             .zip(units)
             .map(|(unit, findings)| of_unit(unit, findings, resolver, &mut placed, &mut folders))
@@ -219,7 +219,7 @@ fn redirects(
 ) -> Vec<RedirectExplanation> {
     split
         .output
-        .writes
+        .writes()
         .iter()
         .zip(writes)
         .map(|(write, findings)| RedirectExplanation {

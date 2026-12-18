@@ -86,9 +86,9 @@ pub(crate) struct Runs {
 #[derive(Debug, Default)]
 pub(crate) struct Output {
     /// The programs the line runs, in the order the walk read them.
-    pub(crate) units: Vec<Unit>,
+    pub(in crate::unit) units: Vec<Unit>,
     /// The files the line's redirects write, in the order the walk read them.
-    pub(crate) writes: Vec<Write>,
+    pub(in crate::unit) writes: Vec<Write>,
     /// The redirects' writes made where the line may be in more than one folder.
     ///
     /// That is because a `cd` before them may not have run (see
@@ -96,51 +96,141 @@ pub(crate) struct Output {
     /// the walk may no longer have once a later `cd` moves the line on. So a
     /// later run of a script of its name, from any folder, may be it. Only
     /// that judgement reads these.
-    pub(crate) unsure_writes: Vec<Write>,
+    pub(in crate::unit) unsure_writes: Vec<Write>,
     /// The files redirected from (`< file`), where the line was.
-    pub(crate) reads: Vec<Read>,
+    pub(in crate::unit) reads: Vec<Read>,
     /// What runs for a command inside its own arguments.
-    pub(crate) nested: Vec<Nested>,
+    pub(in crate::unit) nested: Vec<Nested>,
     /// The variables set from a substitution.
-    pub(crate) assigned: Vec<Assigned>,
+    pub(in crate::unit) assigned: Vec<Assigned>,
     /// The `for` loops over words written out, whose variable the body does
     /// not set: a rule reads the body with each word in place.
-    pub(crate) bindings: Vec<Binding>,
+    pub(in crate::unit) bindings: Vec<Binding>,
     /// What splitting itself found: what could not be read, scripts known
     /// only when they run.
-    pub(crate) findings: Vec<Finding>,
+    pub(in crate::unit) findings: Vec<Finding>,
     /// The finding for a unit that reads a file whose whole path is unknown.
     ///
     /// The code names the file without the guard knowing the whole path
     /// (`open(n + '/x')`). The key is the unit's place in `units`. The
     /// finding stands unless the unit finds a key in the part of the path
     /// that is known. Then `read_secret` says it more exactly.
-    pub(crate) loose_reads: HashMap<usize, Finding>,
+    pub(in crate::unit) loose_reads: HashMap<usize, Finding>,
     /// What inline code the guard found nothing in comes to when it is not
     /// read whole (see [`crate::inline_code`]).
     ///
     /// It is `unknown`, said once. It is said only when the line has no
     /// finding of its own, which already asks.
-    pub(crate) unread: Vec<Finding>,
+    pub(in crate::unit) unread: Vec<Finding>,
     /// The inline Python read whole that imports a module, with its folder.
     ///
     /// Python puts the folder it runs in first where an import looks. So
     /// outside the workspace, or where the folder is not known, a `json.py`
     /// there is what `import json` loads. Judged with the directories, where
     /// the line is judged.
-    pub(crate) importing: Vec<Importing>,
+    pub(in crate::unit) importing: Vec<Importing>,
     /// The process substitutions of the line whose commands download, as
     /// written (`<(curl -s https://x)`): run as a script, each is a download.
-    pub(crate) downloads: HashSet<String>,
+    pub(in crate::unit) downloads: HashSet<String>,
     /// How many pipelines the walk has read.
     pub(in crate::unit) pipeline_count: usize,
     /// The stage of an outer pipeline that a pipeline runs in, when it runs
     /// in a stage of another.
     ///
     /// So `(a | b) | c` runs `a | b` in the first stage.
-    pub(crate) pipeline_parents: HashMap<usize, Stage>,
+    pub(in crate::unit) pipeline_parents: HashMap<usize, Stage>,
 }
 
+/// What the rest of the crate reads of [`Output`]: it only reads, through
+/// `&self`. The walk adds to it through the `&mut self` methods below.
+impl Output {
+    /// The programs the line runs, in the order the walk read them.
+    pub(crate) fn units(&self) -> &[Unit] {
+        &self.units
+    }
+
+    /// The unit at `at`, the place it has in [`Self::units`].
+    pub(crate) fn unit(&self, at: usize) -> Option<&Unit> {
+        self.units.get(at)
+    }
+
+    /// The place in [`Self::units`] the next unit added takes: a mark taken
+    /// before a walk step, so the units it adds are `mark..next_unit()`.
+    pub(crate) fn next_unit(&self) -> usize {
+        self.units.len()
+    }
+
+    /// The files the line's redirects write, in the order the walk read them.
+    pub(crate) fn writes(&self) -> &[Write] {
+        &self.writes
+    }
+
+    /// The writes made where the line may be in more than one folder.
+    pub(crate) fn unsure_writes(&self) -> &[Write] {
+        &self.unsure_writes
+    }
+
+    /// The files redirected from (`< file`).
+    pub(crate) fn reads(&self) -> &[Read] {
+        &self.reads
+    }
+
+    /// What runs for a command inside its own arguments.
+    pub(crate) fn nested(&self) -> &[Nested] {
+        &self.nested
+    }
+
+    /// The variables set from a substitution.
+    pub(crate) fn assigned(&self) -> &[Assigned] {
+        &self.assigned
+    }
+
+    /// The `for` loops over words written out, whose variable the body does
+    /// not set.
+    pub(crate) fn bindings(&self) -> &[Binding] {
+        &self.bindings
+    }
+
+    /// What the walk itself found: what could not be read, scripts known
+    /// only when they run.
+    pub(crate) fn findings(&self) -> &[Finding] {
+        &self.findings
+    }
+
+    /// What inline code that is not read whole comes to.
+    pub(crate) fn unread(&self) -> &[Finding] {
+        &self.unread
+    }
+
+    /// The inline Python read whole that imports a module.
+    pub(crate) fn importing(&self) -> &[Importing] {
+        &self.importing
+    }
+
+    /// Whether `text`, a process substitution as written, downloads.
+    pub(crate) fn is_download(&self, text: &str) -> bool {
+        self.downloads.contains(text)
+    }
+
+    /// The finding for the unit at `at` if it reads a file whose whole path
+    /// is unknown.
+    pub(crate) fn loose_read(&self, at: usize) -> Option<&Finding> {
+        self.loose_reads.get(&at)
+    }
+
+    /// The stage of an outer pipeline that each pipeline runs in, by the
+    /// pipeline's number.
+    pub(crate) fn pipeline_parents(&self) -> &HashMap<usize, Stage> {
+        &self.pipeline_parents
+    }
+
+    /// The stage of an outer pipeline that pipeline `pipeline` runs in.
+    pub(crate) fn pipeline_parent(&self, pipeline: usize) -> Option<Stage> {
+        self.pipeline_parents.get(&pipeline).copied()
+    }
+}
+
+/// How the walk adds to [`Output`].
 impl Output {
     /// A new pipeline's number; `parent` is the stage of another pipeline it
     /// runs in.
@@ -351,5 +441,20 @@ impl Output {
         if !inside.is_empty() && !command.is_empty() {
             self.nested.push(Nested { command, inside });
         }
+    }
+
+    /// Note that `text`, a process substitution as written, downloads.
+    pub(crate) fn note_download(&mut self, text: &str) {
+        self.downloads.insert(text.to_string());
+    }
+
+    /// Note `finding` for the unit at `at`, which reads a file whose whole
+    /// path is unknown.
+    #[cfg_attr(
+        not(feature = "inline"),
+        allow(dead_code, reason = "only the reader of inline code notes one")
+    )]
+    pub(crate) fn note_loose_read(&mut self, at: usize, finding: Finding) {
+        self.loose_reads.insert(at, finding);
     }
 }

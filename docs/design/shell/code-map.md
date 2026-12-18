@@ -98,6 +98,21 @@ every file of the crate to it, comments included.
 `unit` names `Arg` and its readers again. So a module above the leaves
 imports them with the rest of `unit`.
 
+The answers only read the line's `Split`. `detect`, `effect` and `explain`
+are handed a `&Split`, and a group's `&self` methods are all it gives
+them. The test in `code_map.rs` keeps it so: no file of theirs names
+`&mut Split`. Two kinds of code in the answers still write a `Split`:
+
+- `located/split_ranges.rs` holds four `&mut self` steps of `Split`:
+  `launch`, `launch_at`, `place_finding` and `place_unread`. The walk calls
+  them, not the answers. They write only `placing`, the ranges `locate`
+  asks for, and read `output`.
+- `detect/data/behind.rs` (`behind`) and `detect/data/options.rs`
+  (`program_split`) each make a new `Split` for a command the line hands
+  on. A database client runs it, or a container or another machine does.
+  They walk it with `launch::add`, then judge it. They never write the
+  line's own `Split`.
+
 ## `programs/`: what the guard knows of a program
 
 Each file holds one family of programs. It reads their arguments and
@@ -274,14 +289,22 @@ missing here or named here and not there.
 ## The groups of `Split`
 
 `Split` (`unit/split.rs`) is the walk's state. Each field is a group of
-what belongs together. A method that needs one group is on that group's
-type, so a call says which state it touches: `split.options.hide()`,
-`split.locations.places()`. The type `Split` has its own methods for the steps that join
-groups: `push`, `problem`, `write_at`, `begin_body` and more.
+what belongs together. A group's fields are private to `unit`. The rest of
+the crate reaches a group only through its methods, so a call says which
+state it touches and whether it writes it:
 
-`unit/split.rs` holds the struct and a table of the groups: what each
-holds and who reads it. Each group's type, with its methods, is in
-`unit/split/state/`, in the file named here.
+- a method on `&mut self` is how the walk writes the group:
+  `split.options.hide()`, `split.depth.enter_branches(1)`;
+- a method on `&self` reads it: `split.output.units()`,
+  `split.redirections.redirects()`.
+
+The type `Split` has its own methods for the steps that join groups:
+`push`, `problem`, `write_at`, `begin_body` and more.
+
+`unit/split.rs` holds the struct and a table of the groups. For each group
+it says what the group holds, the methods the walk writes it with, and
+the methods the answers read it with. Each group's type, with its methods,
+is in `unit/split/state/`, in the file named here.
 
 - `work` (`work_counts.rs`): how much work the walk did, against its limits.
 - `platform` (`platform.rs`): what the caller and the line say of the machine.

@@ -106,7 +106,7 @@ fn judge(
     if let Some(outer) = outer {
         checker.inherit_from(outer);
     }
-    checker.found.clone_from(&split.output.findings);
+    checker.found = split.output.findings().to_vec();
     checker.note_writes();
     checker.flow = checker.trace();
     let mut judging = Judging::new(split, checker);
@@ -180,8 +180,8 @@ impl<'a> Judging<'a> {
         Self {
             split,
             line: checker.found.clone(),
-            units: Vec::with_capacity(split.output.units.len()),
-            writes: Vec::with_capacity(split.output.writes.len()),
+            units: Vec::with_capacity(split.output.units().len()),
+            writes: Vec::with_capacity(split.output.writes().len()),
             origins,
             checker,
         }
@@ -192,7 +192,7 @@ impl<'a> Judging<'a> {
     fn judge_units(&mut self) {
         let split = self.split;
         let mut said: HashSet<Finding> = self.checker.found.iter().cloned().collect();
-        for (at, unit) in split.output.units.iter().enumerate() {
+        for (at, unit) in split.output.units().iter().enumerate() {
             let before = self.checker.found.len();
             self.checker.judge_unit_with_views(at, unit, true);
             self.judge_other_folders(at, unit, before);
@@ -226,7 +226,7 @@ impl<'a> Judging<'a> {
         // left it in. The line is only there because the command as written
         // leads somewhere a reading with a value leads to as well. What is
         // found there is said as it is.
-        let valued = self.split.readings.valued_others.contains(&at);
+        let valued = self.split.readings.in_valued_other(at);
         let (quiet, moved): (Vec<_>, Vec<_>) = unit
             .moved_off()
             .into_iter()
@@ -250,7 +250,7 @@ impl<'a> Judging<'a> {
     /// A read through `<` is not a unit's: it belongs to the line.
     fn judge_reads(&mut self) {
         let before = self.checker.found.len();
-        for at in 0..self.split.output.reads.len() {
+        for at in 0..self.split.output.reads().len() {
             self.checker.redirected_read(at);
             self.origins.mark(&self.checker.found, |_| Origin::Read(at));
         }
@@ -265,7 +265,7 @@ impl<'a> Judging<'a> {
     fn judge_writes(&mut self) {
         let split = self.split;
         let mut memo = WriteMemo::default();
-        for write in &split.output.writes {
+        for write in split.output.writes() {
             let found = self.judge_write(write, &mut memo);
             self.writes.push(found);
             let at = self.writes.len() - 1;
@@ -327,19 +327,19 @@ impl<'a> Judging<'a> {
             return;
         }
         let split = self.split;
-        let mut unread = split.output.unread.clone();
+        let mut unread = split.output.unread().to_vec();
         let mut importing = None;
         // Code that imports is read whole only where Python looks first for
         // what it imports: the workspace's own folders.
         if unread.is_empty() {
             importing = split
                 .output
-                .importing
+                .importing()
                 .iter()
                 .position(|code| !self.checker.imports_in_workspace(code));
             unread.extend(
                 importing
-                    .and_then(|at| split.output.importing.get(at))
+                    .and_then(|at| split.output.importing().get(at))
                     .map(|code| code.finding.clone()),
             );
         }
@@ -432,7 +432,7 @@ impl Checker<'_> {
     /// - What its redirects write.
     pub(super) fn note_writes(&mut self) {
         let split = self.split;
-        for unit in &split.output.units {
+        for unit in split.output.units() {
             let by_cmdlet = writes_by_cmdlet(unit);
             let handed = || self.handed_files(unit);
             let (targets, unnamed) = written_with(unit, Some(&handed));
@@ -459,7 +459,7 @@ impl Checker<'_> {
         // line does not say (`\cd`). A file written after that may be any file
         // of its name.
         let moved = Arg::Unknown("the folder a database client moves to".to_string());
-        for (at, unit) in split.output.units.iter().enumerate() {
+        for (at, unit) in split.output.units().iter().enumerate() {
             for (target, moves) in self.client_writes(at, unit) {
                 let dir = if moves {
                     Some(&moved)
@@ -476,13 +476,13 @@ impl Checker<'_> {
         // later run from that folder already (see [`Unit::others`]).
         for write in split
             .output
-            .writes
+            .writes()
             .iter()
             .filter(|write| !write.in_other_folder)
         {
             self.written(write.dir.as_deref(), &write.target, write.shell);
         }
-        for write in &split.output.unsure_writes {
+        for write in split.output.unsure_writes() {
             self.written_anywhere(&write.target, write.shell);
         }
     }

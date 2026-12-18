@@ -73,7 +73,7 @@ impl Walker<'_> {
         };
         // The words its brace lists are spelled out into are counted for it
         // alone: an earlier command cannot use up what it may spell.
-        self.split.work.spelled_words = 0;
+        self.split.work.start_command_words();
         // `rm -rf ${GLOBIGNORE:=x}*git`: set while the words are expanded,
         // before the wildcard is.
         if self.holds_ignore_assignment(node) {
@@ -151,15 +151,15 @@ impl Walker<'_> {
     /// The body of [`Self::command_node`]: add the units, walk the children,
     /// and note the redirects.
     fn command_read(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.output.units.len();
+        let first = self.split.output.next_unit();
         let repeats = self.split.zsh_repeat.repeats_open();
         self.enter_command(node);
         self.command(node, stage);
         // `repeat 3` alone: the statement after it is its body. A `do` the
         // walk read as the list of one runs what comes after it only here.
-        let alone = std::mem::take(&mut self.split.zsh_repeat.bare_count);
-        self.split.zsh_repeat.do_next = false;
-        let own = first..self.split.output.units.len();
+        let alone = self.split.zsh_repeat.take_bare_count();
+        self.split.zsh_repeat.expect_no_do();
+        let own = first..self.split.output.next_unit();
         self.with_start(&own, plain(node), |walker| {
             let mut cursor = node.walk();
             for child in node.named_children(&mut cursor) {
@@ -174,7 +174,7 @@ impl Walker<'_> {
         });
         self.split
             .output
-            .nest(own.clone(), own.end..self.split.output.units.len());
+            .nest(own.clone(), own.end..self.split.output.next_unit());
         self.last_command = own.clone();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
@@ -219,7 +219,7 @@ impl Walker<'_> {
 
     /// Read `name=value`: what runs in the value is what the variable holds.
     pub(super) fn assigned(&mut self, node: Node<'_>, level: usize) {
-        let first = self.split.output.units.len();
+        let first = self.split.output.next_unit();
         self.children(node, None, level);
         if let Some(name) = node.child_by_field_name("name") {
             let name = unit::text(&name, self.source);
@@ -230,7 +230,7 @@ impl Walker<'_> {
                 .unwrap_or_default();
             self.split
                 .output
-                .assign(name, first..self.split.output.units.len(), value);
+                .assign(name, first..self.split.output.next_unit(), value);
         }
     }
 

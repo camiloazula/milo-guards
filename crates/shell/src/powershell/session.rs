@@ -282,13 +282,12 @@ impl Walker<'_> {
             Some(name) => self.split.note_argument_variable(name, value),
             // `$env:NODE_OPTIONS='--require ./x.js'`: every node a later
             // program starts loads it first.
-            None if node_options => self.split.program_env.node_options.push(value),
+            None if node_options => self.split.program_env.add_node_option(value),
             None => {
                 let sure = self.split.depth.sure();
                 self.split
                     .program_env
-                    .zip_env
-                    .set(&name, &value, Names::Folded, sure);
+                    .set_zip_variable(&name, &value, Names::Folded, sure);
             }
         }
     }
@@ -395,7 +394,7 @@ impl Walker<'_> {
                 .note_argument_variable(unit::GIT_CONFIG_PARAMETERS.to_string(), value.clone());
         }
         if is("NODE_OPTIONS") {
-            self.split.program_env.node_options.push(value.clone());
+            self.split.program_env.add_node_option(value.clone());
         }
         // `Set-Item Env:BASH_ENV x.sh`: a bash the line starts runs the
         // file first.
@@ -418,8 +417,7 @@ impl Walker<'_> {
                 let sure = self.split.depth.sure();
                 self.split
                     .program_env
-                    .zip_env
-                    .set(zip, value, Names::Folded, sure);
+                    .set_zip_variable(zip, value, Names::Folded, sure);
             }
         }
     }
@@ -669,7 +667,7 @@ impl Walker<'_> {
             return Vec::new();
         };
         let mut keys = vec![unit::key(program, Shell::PowerShell)];
-        let aliases = &mut self.split.powershell.aliases;
+        let aliases = self.split.powershell.aliases_mut();
         if !aliases.is_empty() && !aliases.exhausted() {
             let resolved = aliases.resolve(program);
             keys.extend(
@@ -823,7 +821,7 @@ impl Walker<'_> {
             }
             !self.variables.inert(value, self.source)
         };
-        self.split.powershell.sets_defaults |= defaults;
+        self.split.powershell.note_sets_defaults(defaults);
         if defaults && unread() {
             self.split.problem(
                 Rule::Unknown,
@@ -853,8 +851,9 @@ impl Walker<'_> {
             .find(|child| child.kind() == node_kinds::MEMBER_NAME)
             .and_then(|member| blocks::called(*member, self.source));
         // A method only known when it runs may be one of them.
-        self.split.powershell.sets_defaults |=
-            matches!(method.as_deref(), None | Some("add" | "set_item"));
+        self.split
+            .powershell
+            .note_sets_defaults(matches!(method.as_deref(), None | Some("add" | "set_item")));
         if !matches!(method.as_deref(), Some("add" | "set_item")) {
             return false;
         }
