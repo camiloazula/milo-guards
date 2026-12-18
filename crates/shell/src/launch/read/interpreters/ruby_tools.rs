@@ -127,22 +127,7 @@ pub(super) fn expand_braces(text: &str) -> Option<Vec<String>> {
     if text.len() > MOST_PATTERN || text.contains('\\') {
         return None;
     }
-    let mut depth = 0usize;
-    let mut groups = 0usize;
-    for c in text.chars() {
-        match c {
-            '{' => {
-                depth += 1;
-                groups += 1;
-                if depth > MOST_NESTED || groups > MOST_GROUPS {
-                    return None;
-                }
-            }
-            '}' => depth = depth.checked_sub(1)?,
-            _ => {}
-        }
-    }
-    if depth != 0 {
+    if !groups_fit(text) {
         return None;
     }
     // rspec strips the spaces around each comma and wraps the list in braces.
@@ -167,26 +152,8 @@ pub(super) fn expand_braces(text: &str) -> Option<Vec<String>> {
             }
             continue;
         };
-        // The group that opens at `open`, and where it closes.
-        let mut depth = 0usize;
-        let mut close = None;
-        let mut cuts = Vec::new();
-        for (at, c) in path.char_indices().skip_while(|(at, _)| *at < open) {
-            match c {
-                '{' => depth += 1,
-                '}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        close = Some(at);
-                        break;
-                    }
-                }
-                ',' if depth == 1 => cuts.push(at),
-                _ => {}
-            }
-        }
-        let close = close?;
-        cuts.push(close);
+        let cuts = group_cuts(&path, open)?;
+        let close = *cuts.last()?;
         // The alternatives are counted before any is made, the empty paths
         // dropped from the result among them.
         if pending.len() + found.len() + empty + cuts.len() > MOST_PLACES {
@@ -200,6 +167,55 @@ pub(super) fn expand_braces(text: &str) -> Option<Vec<String>> {
         }
     }
     Some(found)
+}
+
+/// Whether the braces of `text` pair up, with no more than [`MOST_GROUPS`]
+/// groups and [`MOST_NESTED`] levels of them.
+fn groups_fit(text: &str) -> bool {
+    let mut depth = 0usize;
+    let mut groups = 0usize;
+    for c in text.chars() {
+        match c {
+            '{' => {
+                depth += 1;
+                groups += 1;
+                if depth > MOST_NESTED || groups > MOST_GROUPS {
+                    return false;
+                }
+            }
+            '}' => match depth.checked_sub(1) {
+                Some(less) => depth = less,
+                None => return false,
+            },
+            _ => {}
+        }
+    }
+    depth == 0
+}
+
+/// Where the group that opens at `open` in `path` is cut into its
+/// alternatives: at each of its own commas, and where it closes, last.
+/// `None` when it does not close.
+fn group_cuts(path: &str, open: usize) -> Option<Vec<usize>> {
+    let mut depth = 0usize;
+    let mut close = None;
+    let mut cuts = Vec::new();
+    for (at, c) in path.char_indices().skip_while(|(at, _)| *at < open) {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(at);
+                    break;
+                }
+            }
+            ',' if depth == 1 => cuts.push(at),
+            _ => {}
+        }
+    }
+    cuts.push(close?);
+    Some(cuts)
 }
 
 /// How many paths the patterns in the options `text` of rspec may expand to.
