@@ -437,8 +437,37 @@ impl Walker<'_> {
     /// not written out, and a key only known when it runs, may set
     /// `BASH_ENV`.
     pub(super) fn start_environment(&mut self, node: Node<'_>, unit: &mut Unit) {
+        let set = self.environment_given(node);
+        // `NODE_OPTIONS` is node's. The program it starts is judged by it when
+        // it is node, a runner that starts it, or a shell or a wrapper that
+        // starts programs. So is a program only known when it runs.
+        let starts_node = launch::starts_node(unit);
+        for (name, value) in set {
+            // The program it starts reads the others from its environment
+            // too (`TF_CLI_ARGS`, `ZIPOPT`, a command a variable names): a
+            // name only known when it runs may be any of them.
+            match &name {
+                Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
+                Some(name) if !shell_startup::named_file(name) => {
+                    self.split
+                        .note_variable(name, value.clone(), Names::Folded, self.depth);
+                }
+                Some(_) => {}
+                None => self.env_name_unread("", NameKnown::OnlyWhenRun, &value, Shells::Left),
+            }
+            if let Some(entry) = shell_startup::entry(self.split, name.as_deref(), value) {
+                if !shell_startup::push(&mut unit.startup, entry.clone()) {
+                    self.split.add_startup(entry);
+                }
+            }
+        }
+    }
+
+    /// The variables the `-Environment` of `Start-Process` gives, each a name
+    /// (`None` when only known when it runs) and a value.
+    fn environment_given(&self, node: Node<'_>) -> Vec<(Option<String>, Arg)> {
         let Some(elements) = node.child_by_field_name("command_elements") else {
-            return;
+            return Vec::new();
         };
         let mut cursor = elements.walk();
         let words: Vec<Node<'_>> = elements
@@ -480,48 +509,31 @@ impl Walker<'_> {
                 }
                 continue;
             };
-            let mut cursor = body.walk();
-            for entry in body.named_children(&mut cursor) {
-                let mut cursor = entry.walk();
-                let parts: Vec<Node<'_>> = entry.named_children(&mut cursor).collect();
-                let key = parts.first().and_then(|key| key.named_child(0));
-                let name = key.and_then(|key| match key.kind() {
-                    node_kinds::SIMPLE_NAME => Some(unit::text(&key, self.source).to_string()),
-                    _ => blocks::plain_text(blocks::unwrap(key), self.source),
-                });
-                let value = parts.last().filter(|value| {
-                    entry.kind() == node_kinds::HASH_ENTRY
-                        && value.kind() != node_kinds::KEY_EXPRESSION
-                });
-                let value = match value {
-                    Some(value) => self.environment_value(*value),
-                    None => Arg::Unknown(unit::text(&entry, self.source).to_string()),
-                };
-                set.push((name, value));
-            }
+            self.table_entries(body, &mut set);
         }
-        // `NODE_OPTIONS` is node's. The program it starts is judged by it when
-        // it is node, a runner that starts it, or a shell or a wrapper that
-        // starts programs. So is a program only known when it runs.
-        let starts_node = launch::starts_node(unit);
-        for (name, value) in set {
-            // The program it starts reads the others from its environment
-            // too (`TF_CLI_ARGS`, `ZIPOPT`, a command a variable names): a
-            // name only known when it runs may be any of them.
-            match &name {
-                Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
-                Some(name) if !shell_startup::named_file(name) => {
-                    self.split
-                        .note_variable(name, value.clone(), Names::Folded, self.depth);
-                }
-                Some(_) => {}
-                None => self.env_name_unread("", NameKnown::OnlyWhenRun, &value, Shells::Left),
-            }
-            if let Some(entry) = shell_startup::entry(self.split, name.as_deref(), value) {
-                if !shell_startup::push(&mut unit.startup, entry.clone()) {
-                    self.split.add_startup(entry);
-                }
-            }
+        set
+    }
+
+    /// Add each entry of the hash table whose entries are `body` to `set`, as
+    /// [`Self::environment_given`] gives them.
+    fn table_entries(&self, body: Node<'_>, set: &mut Vec<(Option<String>, Arg)>) {
+        let mut cursor = body.walk();
+        for entry in body.named_children(&mut cursor) {
+            let mut cursor = entry.walk();
+            let parts: Vec<Node<'_>> = entry.named_children(&mut cursor).collect();
+            let key = parts.first().and_then(|key| key.named_child(0));
+            let name = key.and_then(|key| match key.kind() {
+                node_kinds::SIMPLE_NAME => Some(unit::text(&key, self.source).to_string()),
+                _ => blocks::plain_text(blocks::unwrap(key), self.source),
+            });
+            let value = parts.last().filter(|value| {
+                entry.kind() == node_kinds::HASH_ENTRY && value.kind() != node_kinds::KEY_EXPRESSION
+            });
+            let value = match value {
+                Some(value) => self.environment_value(*value),
+                None => Arg::Unknown(unit::text(&entry, self.source).to_string()),
+            };
+            set.push((name, value));
         }
     }
 

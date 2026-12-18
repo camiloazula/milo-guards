@@ -255,59 +255,16 @@ impl Walker<'_> {
             return Vec::new();
         };
         let text = unit::text(&node, self.source);
-        let left = assigned_list(whole);
-        let targets: Vec<Option<Node<'_>>> = match left.kind() {
-            node_kinds::ARRAY_LITERAL_EXPRESSION if left.named_child_count() > 1 => {
-                let mut cursor = left.walk();
-                let targets = left
-                    .named_children(&mut cursor)
-                    .map(assigned_variable)
-                    .collect();
-                targets
-            }
-            _ => vec![assigned_variable(left)],
-        };
-        let value = blocks::unwrap(value);
+        let targets = assigned_targets(assigned_list(whole));
         // The value each target takes, when it is written out.
-        let values: Vec<Node<'_>> = if targets.len() == 1 {
-            vec![value]
-        } else if value.kind() == node_kinds::ARRAY_LITERAL_EXPRESSION {
-            let mut cursor = value.walk();
-            let values: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
-            if values.len() == targets.len() {
-                values
-            } else {
-                Vec::new()
-            }
-        } else {
-            Vec::new()
-        };
+        let values = paired_values(blocks::unwrap(value), targets.len());
         let mut found = Vec::new();
         for (at, target) in targets.iter().enumerate() {
             let Some(name) = target.and_then(|target| scoped_variable_name(target, self.source))
             else {
                 continue;
             };
-            let value = values.get(at).copied();
-            if let Some(alias) = name.strip_prefix("alias:") {
-                let stands = match value.map(|value| self.expr(blocks::unwrap(value))) {
-                    Some(Arg::Known(command)) => Stands::Command(command),
-                    _ => Stands::Unknown,
-                };
-                found.push(Setting::new(
-                    Some(unscoped(alias).to_string()),
-                    stands,
-                    text.to_string(),
-                ));
-            } else if let Some(function) = name.strip_prefix("function:") {
-                if !value.is_some_and(blocks::written) {
-                    found.push(Setting::new(
-                        Some(unscoped(function).to_string()),
-                        Stands::Function,
-                        text.to_string(),
-                    ));
-                }
-            }
+            found.extend(self.target_setting(&name, values.get(at).copied(), text));
         }
         // Fail closed on a target the guard does not read as one.
         for variable in left_variables(whole) {
@@ -332,5 +289,66 @@ impl Walker<'_> {
             }
         }
         found
+    }
+
+    /// What the target variable `name` of an assignment written `text` sets,
+    /// given `value`, the value it takes when that is written out.
+    fn target_setting(&self, name: &str, value: Option<Node<'_>>, text: &str) -> Option<Setting> {
+        if let Some(alias) = name.strip_prefix("alias:") {
+            let stands = match value.map(|value| self.expr(blocks::unwrap(value))) {
+                Some(Arg::Known(command)) => Stands::Command(command),
+                _ => Stands::Unknown,
+            };
+            Some(Setting::new(
+                Some(unscoped(alias).to_string()),
+                stands,
+                text.to_string(),
+            ))
+        } else if let Some(function) = name.strip_prefix("function:") {
+            (!value.is_some_and(blocks::written)).then(|| {
+                Setting::new(
+                    Some(unscoped(function).to_string()),
+                    Stands::Function,
+                    text.to_string(),
+                )
+            })
+        } else {
+            None
+        }
+    }
+}
+
+/// The targets of an assignment whose left side is `left`: each of a list,
+/// or the one.
+fn assigned_targets(left: Node<'_>) -> Vec<Option<Node<'_>>> {
+    match left.kind() {
+        node_kinds::ARRAY_LITERAL_EXPRESSION if left.named_child_count() > 1 => {
+            let mut cursor = left.walk();
+            let targets = left
+                .named_children(&mut cursor)
+                .map(assigned_variable)
+                .collect();
+            targets
+        }
+        _ => vec![assigned_variable(left)],
+    }
+}
+
+/// The value each of `count` targets takes from `value`, when it is written
+/// out: the value for one target, the elements of a list as long as the
+/// targets for more. Empty otherwise.
+fn paired_values(value: Node<'_>, count: usize) -> Vec<Node<'_>> {
+    if count == 1 {
+        vec![value]
+    } else if value.kind() == node_kinds::ARRAY_LITERAL_EXPRESSION {
+        let mut cursor = value.walk();
+        let values: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
+        if values.len() == count {
+            values
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
     }
 }
