@@ -247,10 +247,7 @@ fn the_pages_read_include_the_top_level_ones() -> Result<(), String> {
         "docs/design/architecture.md",
         "docs/design/shell/code-map.md",
     ] {
-        assert!(
-            read.iter().any(|name| name == page),
-            "`{page}` is not read"
-        );
+        assert!(read.iter().any(|name| name == page), "`{page}` is not read");
     }
     assert!(!read.iter().any(|name| name.starts_with("docs/releases/")));
     Ok(())
