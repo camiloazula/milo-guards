@@ -288,8 +288,10 @@ impl<'a> PosixWalker<'a> {
 enum Job {
     /// It runs in this shell, so its changes reach the rest of the line.
     Foreground,
-    /// It is followed by `&`. It runs in a subshell, so a change it makes is
-    /// not certain to reach the rest of the line.
+    /// It is followed by `&`, so it runs in the background.
+    ///
+    /// It runs in a subshell, so a change it makes is not certain to reach the
+    /// rest of the line.
     Background,
 }
 

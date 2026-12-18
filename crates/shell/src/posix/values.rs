@@ -218,8 +218,9 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// The values of the elements of `array`, an array's right side. A
-    /// `[k]=v` element gives `v`.
+    /// The values of the elements of `array`, an array's right side.
+    ///
+    /// A `[k]=v` element gives `v`.
     fn array_values(&self, array: Node<'_>) -> Vec<VariableValue> {
         let mut cursor = array.walk();
         array

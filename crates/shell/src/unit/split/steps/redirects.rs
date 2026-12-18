@@ -33,7 +33,7 @@ impl Split {
         self.redirect_input_at(units, target, None);
     }
 
-    /// [`Self::redirect_input`], of a file the walk kept as `spot`.
+    /// Runs [`Self::redirect_input`] for a file the walk kept as `spot`.
     pub(crate) fn redirect_input_at(
         &mut self,
         units: Range<usize>,
@@ -140,8 +140,9 @@ impl Split {
         self.write_at(shell, target, None);
     }
 
-    /// [`Self::write`], of a redirect whose file the walk kept as `spot`
-    /// (see [`crate::located`]).
+    /// Runs [`Self::write`] for a redirect whose file the walk kept as `spot`.
+    ///
+    /// See [`crate::located`] for what a spot is.
     pub(crate) fn write_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let hidden = self.options.hidden();
         let line_part = self.placing.placed_here();
@@ -207,7 +208,7 @@ impl Split {
         self.read_at(shell, target, None);
     }
 
-    /// [`Self::read`], of a redirect whose file the walk kept as `spot`.
+    /// Runs [`Self::read`] for a redirect whose file the walk kept as `spot`.
     pub(crate) fn read_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let hidden = self.options.hidden();
         let place = self.placing.placed_here();

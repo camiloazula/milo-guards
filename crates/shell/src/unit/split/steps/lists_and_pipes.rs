@@ -6,9 +6,11 @@
 use crate::unit::split::{Exit, Link, List, Split};
 
 impl Split {
-    /// Begin a list of commands joined by `&&` or `||`; [`Self::list_end`]
-    /// ends it. When `Lists::list_head` said it is the left side of the
-    /// list being read, it is part of that one's chain.
+    /// Begin a list of commands joined by `&&` or `||`; [`Self::list_end`] ends
+    /// it.
+    ///
+    /// When `Lists::list_head` said it is the left side of the list being read,
+    /// it is part of that one's chain.
     pub(crate) fn list_start(&mut self) -> List {
         let outer = if std::mem::take(&mut self.lists.joins) {
             None

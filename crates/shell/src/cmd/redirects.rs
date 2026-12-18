@@ -74,8 +74,10 @@ impl CmdWalker<'_> {
         source.known().is_none_or(|source| source.trim() != "0")
     }
 
-    /// A redirect that writes to a file: `>`, `>>`, `2>`. A duplication
-    /// (`2>&1`) writes nothing. Returns the files it reads (`<`), and notes each read.
+    /// A redirect that writes to a file: `>`, `>>`, `2>`.
+    ///
+    /// A duplication (`2>&1`) writes nothing. Returns the files it reads (`<`), and
+    /// notes each read.
     pub(super) fn redirect(&mut self, node: Node<'_>) -> Vec<(Arg, Option<usize>)> {
         let mut cursor = node.walk();
         let mut operator = None;

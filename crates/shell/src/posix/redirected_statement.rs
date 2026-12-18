@@ -39,11 +39,12 @@ struct RedirectedRun<'t> {
     body: RedirectedBody,
     /// The node of the body.
     body_id: Option<usize>,
-    /// The pipeline the body starts, when a here-document holds the rest of
-    /// it. In `cat <<EOF | nc host 1` the grammar holds the rest of the
-    /// pipeline in the here-document's redirect: the body is its first
-    /// stage. It starts its own pipeline whatever stage the statement is in,
-    /// as a `pipeline` node does inside a group that is a stage.
+    /// The pipeline the body starts, when a here-document holds the rest of it.
+    ///
+    /// In `cat <<EOF | nc host 1` the grammar holds the rest of the pipeline in
+    /// the here-document's redirect: the body is its first stage. It starts its
+    /// own pipeline whatever stage the statement is in, as a `pipeline` node
+    /// does inside a group that is a stage.
     pipeline: Option<usize>,
     /// The stages the body takes in that pipeline: the here-document's own
     /// come after them.

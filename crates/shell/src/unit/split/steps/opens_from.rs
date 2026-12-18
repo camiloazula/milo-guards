@@ -39,8 +39,10 @@ impl StartRead {
 pub(crate) enum FileNaming {
     /// By the folder it is opened from (`> out.txt`).
     ByFolder,
-    /// Not by folder (`2>&1`, `> /dev/null`). The folder of a call to a
-    /// function that moves the line does not place it.
+    /// Not by folder (`2>&1`, `> /dev/null`).
+    ///
+    /// The folder of a call to a function that moves the line does not place
+    /// it.
     Fixed,
 }
 
@@ -311,10 +313,12 @@ impl Split {
         self.cds.entered_starts.push(moved);
     }
 
-    /// Put the line back where the command the last [`Self::enter_start`]
-    /// read from moved it to. When what was read in between moved the line
-    /// itself (see `Cds::moved_since_start`), the command moves it on from
-    /// there, and may not have moved it at all.
+    /// Put the line back where the command the last [`Self::enter_start`] read
+    /// from moved it to.
+    ///
+    /// When what was read in between moved the line itself (see
+    /// `Cds::moved_since_start`), the command moves it on from there, and may
+    /// not have moved it at all.
     pub(crate) fn leave_start(&mut self) {
         if let Some(mover) = self.step_out() {
             self.move_on(mover);
@@ -372,6 +376,7 @@ impl Split {
     }
 
     /// Put the line back where it was before the last [`Self::enter_from`].
+    ///
     /// What was read in between is a POSIX substitution, which runs in a
     /// subshell of its own and moves no later command.
     pub(crate) fn leave_from(&mut self) {

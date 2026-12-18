@@ -506,9 +506,10 @@ fn nest(frames: &mut Vec<FishFrame>, frame: FishFrame) -> Result<(), Fail> {
     Ok(())
 }
 
-/// A command substitution starts: `$(` in the POSIX spelling. Its commands
-/// start with words of their own, and the word it is in is kept for when it
-/// ends.
+/// A command substitution starts: `$(` in the POSIX spelling.
+///
+/// Its commands start with words of their own, and the word it is in is kept
+/// for when it ends.
 fn open(frames: &mut Vec<FishFrame>, out: &mut String, words: &mut FishWords) -> Result<(), Fail> {
     let outer = std::mem::replace(words, FishWords::commands());
     nest(

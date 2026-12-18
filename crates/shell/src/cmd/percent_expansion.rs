@@ -44,6 +44,7 @@ pub(super) struct Phase {
 }
 
 /// Whether the variables cmd defines itself (see [`DYNAMIC`]) are defined.
+///
 /// They are with command extensions on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CmdVariables {

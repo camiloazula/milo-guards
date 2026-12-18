@@ -89,8 +89,10 @@ impl PowerShellWalker<'_> {
     }
 
     /// Note that the loop or the function `node` has been read (see
-    /// [`Split::end_body`]). Kept off the frame of [`Self::walk`], which the
-    /// deepest nesting recurses through.
+    /// [`Split::end_body`]).
+    ///
+    /// Kept off the frame of [`Self::walk`], which the deepest nesting recurses
+    /// through.
     #[inline(never)]
     pub(super) fn end_body(&mut self, node: Node<'_>) {
         let name = (node.kind() == node_kinds::FUNCTION_STATEMENT)

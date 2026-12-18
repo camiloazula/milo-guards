@@ -135,8 +135,9 @@ impl PosixWalker<'_> {
         nodes.drain(..skipped);
     }
 
-    /// Take off `nodes` the words that are redirects, not arguments. Note the
-    /// downloads among the words left.
+    /// Take off `nodes` the words that are redirects, not arguments.
+    ///
+    /// Note the downloads among the words left.
     pub(super) fn drop_redirect_words(&mut self, node: Node<'_>, nodes: &mut Vec<Node<'_>>) {
         // The grammar reads the `0` of `cmd 0< f` as an argument and the `<`
         // as a redirect of its own: the `0` is the redirect's descriptor.

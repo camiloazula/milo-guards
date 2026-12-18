@@ -105,7 +105,9 @@ impl PosixWalker<'_> {
     }
 
     /// `a=([k]=v)`, `declare -a a=([k]=v)`: the key of each element of an
-    /// indexed array is arithmetic. An associative array's keys are text.
+    /// indexed array is arithmetic.
+    ///
+    /// An associative array's keys are text.
     pub(super) fn array_keys(&mut self, assignment: Node<'_>) {
         let (Some(name), Some(array)) = (
             assignment.child_by_field_name("name"),

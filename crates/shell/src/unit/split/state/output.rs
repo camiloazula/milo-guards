@@ -71,8 +71,9 @@ pub(crate) struct Importing {
     pub(crate) folder: bool,
 }
 
-/// When inline code runs, besides where the line has it. Each flag says one
-/// thing, and neither follows from the other.
+/// When inline code runs, besides where the line has it.
+///
+/// Each flag says one thing, and neither follows from the other.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct InlineCodeRuns {
     /// Whether the code sits in a function body or a loop.
@@ -158,7 +159,9 @@ pub(crate) struct Output {
 }
 
 /// What the rest of the crate reads of [`Output`]: it only reads, through
-/// `&self`. The walk adds to it through the `&mut self` methods below.
+/// `&self`.
+///
+/// The walk adds to it through the `&mut self` methods below.
 impl Output {
     /// The programs the line runs, in the order the walk read them.
     pub(in crate::unit) fn units(&self) -> &[Unit] {
@@ -250,8 +253,9 @@ impl Output {
 
 /// The distinct values of a list of grants, and the ones each grant holds.
 struct GrantValues {
-    /// The distinct values of every grant, as far as they are kept. The first
-    /// is the dynamic value, which a grant of more is given.
+    /// The distinct values of every grant, as far as they are kept.
+    ///
+    /// The first is the dynamic value, which a grant of more is given.
     distinct: Vec<RubyValue>,
     /// For each grant, the places in `distinct` of the values it holds.
     held: Vec<Vec<usize>>,

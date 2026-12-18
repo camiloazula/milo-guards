@@ -98,9 +98,10 @@ impl Hidden {
     }
 }
 
-/// The folder a redirect opens its file from. A redirect on a `cd` is opened
-/// before the `cd` runs, so from the folder the `cd` starts in, not the one
-/// it goes to.
+/// The folder a redirect opens its file from.
+///
+/// A redirect on a `cd` is opened before the `cd` runs, so from the folder the
+/// `cd` starts in, not the one it goes to.
 #[derive(Debug, Clone, Default)]
 pub(crate) enum OpensFrom {
     /// Where the line is when the redirect is read.
@@ -125,9 +126,10 @@ pub(crate) enum OpensFrom {
     Among(Vec<Dir>),
 }
 
-/// The folder a unit starts in, as [`OpensFrom`] names it. Kept behind a
-/// box, so an [`OpensFrom`], which the walk holds at every level it
-/// recurses through, stays small.
+/// The folder a unit starts in, as [`OpensFrom`] names it.
+///
+/// Kept behind a box, so an [`OpensFrom`], which the walk holds at every level
+/// it recurses through, stays small.
 #[derive(Debug, Clone)]
 pub(crate) struct Start {
     /// As [`Unit::dir`]; `None`: where the line began.
@@ -147,14 +149,16 @@ pub(crate) struct Start {
 pub(super) enum Went {
     /// Where the line is when the redirect is read.
     Here,
-    /// This folder (`None`: where the line began). It is not where the line
-    /// is while what the unit's command expands is read from where it
-    /// started (see [`Split::enter_start`]).
+    /// This folder (`None`: where the line began).
+    ///
+    /// It is not where the line is while what the unit's command expands is
+    /// read from where it started (see [`Split::enter_start`]).
     To(Dir),
 }
 
 impl OpensFrom {
     /// The folder `dir` a unit starts in, with `others` the line may be in.
+    ///
     /// No `cd` that may not have run left it there.
     pub(super) fn sure_start(dir: Dir, others: Vec<Dir>) -> Self {
         Self::Start(Box::new(Start {

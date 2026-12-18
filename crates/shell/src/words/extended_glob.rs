@@ -461,6 +461,7 @@ fn single(chars: &[(char, bool)], (start, end): (usize, usize)) -> Option<(char,
 #[derive(Clone, Copy)]
 struct LeftOut {
     /// Whether what the part holds so far can be left out (`x#`, `x#y#`).
+    ///
     /// Then what follows may start the name.
     now: bool,
     /// `now` for what came before the part's last element.

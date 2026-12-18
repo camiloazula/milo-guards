@@ -72,8 +72,9 @@ struct ArgumentVariable {
     /// Whether the value is one Ruby's tools read for every program (see
     /// [`matters_to_ruby`]).
     ruby: bool,
-    /// The nearest value before this one that Ruby's tools read. A reader of
-    /// those follows these links only, not every value.
+    /// The nearest value before this one that Ruby's tools read.
+    ///
+    /// A reader of those follows these links only, not every value.
     ruby_before: Option<Rc<ArgumentVariable>>,
     /// Whether the value makes every program load a library first (see
     /// [`crate::launch::loads_library`]).
@@ -97,8 +98,9 @@ struct ArgumentVariable {
     /// links only.
     command_before: Option<Rc<ArgumentVariable>>,
     /// The nearest value before this one of a variable git reads config from
-    /// (see [`git_config_variable`]). Asking for those follows these links
-    /// only.
+    /// (see [`git_config_variable`]).
+    ///
+    /// Asking for those follows these links only.
     git_config_before: Option<Rc<ArgumentVariable>>,
     /// Whether the line set more Ruby tool values than are noted one by one.
     ///
@@ -135,8 +137,9 @@ impl ArgumentVariable {
 }
 
 impl Drop for ArgumentVariable {
-    /// Drop the values before this one in a loop, never by recursion. The list
-    /// may be as long as the line has assignments.
+    /// Drop the values before this one in a loop, never by recursion.
+    ///
+    /// The list may be as long as the line has assignments.
     fn drop(&mut self) {
         // Every chain is followed with a stack: a value is in each of them,
         // and a chain dropped by recursion is as deep as it is long.

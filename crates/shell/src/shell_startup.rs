@@ -680,8 +680,9 @@ fn plain(value: &Arg, split: &Split) -> bool {
     true
 }
 
-/// `FUNCNAME[0]` as `FUNCNAME`: a number, `@` or `*` as the subscript. Any
-/// other subscript is arithmetic, which can hold code.
+/// `FUNCNAME[0]` as `FUNCNAME`: a number, `@` or `*` as the subscript.
+///
+/// Any other subscript is arithmetic, which can hold code.
 fn subscripted(name: &str) -> &str {
     match name.split_once('[') {
         Some((base, index))

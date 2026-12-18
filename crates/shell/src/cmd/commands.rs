@@ -73,9 +73,9 @@ impl CmdWalker<'_> {
     }
 
     /// A `rem` read as a command's word (`rem.`, `rem/`, `rem,`, `r^em`).
-    /// What follows it is skipped, as a comment's text is. That includes
-    /// the line a caret and a line break join to it (see
-    /// [`Self::joined_line`]).
+    ///
+    /// What follows it is skipped, as a comment's text is. That includes the
+    /// line a caret and a line break join to it (see [`Self::joined_line`]).
     fn skip_rem(
         &mut self,
         node: Node<'_>,

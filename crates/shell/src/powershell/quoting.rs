@@ -176,9 +176,10 @@ fn single_quoted(chars: &[char], at: usize) -> Option<usize> {
     None
 }
 
-/// Where the double-quoted string that opens at `at` ends. A backtick
-/// escapes, `""` is a quote; a `$(` inside is a subexpression with quotes of
-/// its own, which is not followed, so the scan gives up on it.
+/// Where the double-quoted string that opens at `at` ends.
+///
+/// A backtick escapes, `""` is a quote; a `$(` inside is a subexpression with
+/// quotes of its own, which is not followed, so the scan gives up on it.
 fn double_quoted(chars: &[char], at: usize) -> Option<usize> {
     let mut i = at + 1;
     while let Some(&c) = chars.get(i) {

@@ -745,6 +745,7 @@ fn member_names(
 }
 
 /// Judge a member that builds or runs code from text, given `arguments`.
+///
 /// The text, when written out, is read as the call path reads it.
 fn builds_code(split: &mut Split, arguments: &[&BlockArg<'_>], command: &str, depth: usize) {
     split.problem(

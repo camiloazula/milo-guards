@@ -121,8 +121,10 @@ impl CmdState {
         }
     }
 
-    /// The line is now on `to` (`None`: not known). It is surely there only
-    /// when it surely was, and the move did not change the drive.
+    /// The line is now on `to` (`None`: not known).
+    ///
+    /// It is surely there only when it surely was, and the move did not change
+    /// the drive.
     pub(in crate::unit::split) fn change_drive(&mut self, to: Option<char>) {
         self.guess = !(to.is_some() && to == self.current && !self.guess);
         self.current = to;

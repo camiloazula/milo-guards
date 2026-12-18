@@ -390,10 +390,12 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Whether `redirect` sits in a backtick substitution that holds an
-    /// escaped backtick. The grammar ends a backtick substitution at the first
-    /// backtick, one a backslash escapes too, so what it holds around an
-    /// unquoted here-document is not what the shell reads.
+    /// Whether `redirect` sits in a backtick substitution that holds an escaped
+    /// backtick.
+    ///
+    /// The grammar ends a backtick substitution at the first backtick, one a
+    /// backslash escapes too, so what it holds around an unquoted here-document
+    /// is not what the shell reads.
     fn in_escaped_backticks(&self, redirect: Node<'_>) -> bool {
         let mut escaped = false;
         let mut within = redirect.parent();

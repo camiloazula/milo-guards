@@ -110,8 +110,9 @@ impl<'k> ElementReader<'k> {
 }
 
 impl PowerShellWalker<'_> {
-    /// Read the elements of the command at `node` into `reader`. With `keep`,
-    /// the word of each argument, in step with `reader.args`.
+    /// Read the elements of the command at `node` into `reader`.
+    ///
+    /// With `keep`, the word of each argument, in step with `reader.args`.
     pub(super) fn read_elements(
         &mut self,
         node: Node<'_>,
@@ -156,8 +157,10 @@ impl PowerShellWalker<'_> {
         words
     }
 
-    /// Read one element into `reader`. Whether the element holds more than
-    /// the word it is read as (a redirect operator with its word).
+    /// Read one element into `reader`.
+    ///
+    /// Returns whether the element holds more than the word it is read as (a
+    /// redirect operator with its word).
     fn element(&mut self, element: Node<'_>, reader: &mut ElementReader<'_>) -> bool {
         // `--%` passes the rest verbatim, but only up to a `|`. The grammar
         // runs it to the end of the line. So what follows the pipe is read
@@ -361,8 +364,10 @@ fn join_with_colon(reader: &mut ElementReader<'_>, before: usize) {
     }
 }
 
-/// Whether `element`, written `source`, is a word with a redirect glued to
-/// it (`x>f`, `1>`). Such a word is read into `reader`.
+/// Whether `element`, written `source`, is a word with a redirect glued to it
+/// (`x>f`, `1>`).
+///
+/// Such a word is read into `reader`.
 ///
 /// The word before the operator is an argument. The file is the next word
 /// when none is glued to it.

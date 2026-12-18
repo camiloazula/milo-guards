@@ -34,8 +34,10 @@ pub(crate) struct ArgMark {
 /// [`crate::unit::Unit::lookalike`] and [`crate::unit::Unit::list`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ArgMarks {
-    /// The marks, as long as the longest kind set. An argument past the
-    /// arguments a kind was set for does not have that mark.
+    /// The marks, as long as the longest kind set.
+    ///
+    /// An argument past the arguments a kind was set for does not have that
+    /// mark.
     each: Vec<ArgMark>,
     /// How many arguments the lookalike marks were set for.
     lookalikes: usize,

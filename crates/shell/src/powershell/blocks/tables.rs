@@ -55,9 +55,10 @@ pub(super) struct Cmdlet {
     pub(super) instead: Option<&'static [&'static str]>,
 }
 
-/// The cmdlets whose script blocks the guard reads. The ones that register
-/// an event action are read with the events (`Register-ObjectEvent` and the
-/// like), each for its own parameter order.
+/// The cmdlets whose script blocks the guard reads.
+///
+/// The ones that register an event action are read with the events
+/// (`Register-ObjectEvent` and the like), each for its own parameter order.
 pub(super) const CMDLETS: [Cmdlet; 13] = [
     Cmdlet {
         name: "invoke-command",
