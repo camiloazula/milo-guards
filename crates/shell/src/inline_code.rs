@@ -271,61 +271,83 @@ fn ruby_options(args: &[Arg]) -> Option<(Vec<Piece>, Option<Arg>)> {
             break;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = match long.split_once('=') {
-                Some((name, value)) => (name, Some(value)),
-                None => (long, None),
-            };
-            match (name, value) {
-                ("verbose" | "yjit", None) => {}
-                ("enable" | "disable", Some(_)) => {}
-                ("enable" | "disable", None) => {
-                    iter.next()?;
-                }
-                (name, None) if name.starts_with("enable-") || name.starts_with("disable-") => {}
-                _ => return None,
-            }
+            ruby_long(long, &mut iter)?;
             continue;
         }
-        let bundle = &text[1..];
-        let mut next = 0;
-        for (at, letter) in bundle.char_indices() {
-            if at < next {
-                continue;
-            }
-            let rest = &bundle[at + letter.len_utf8()..];
-            // A record separator (`-0777`), a level (`-W2`, `-T3`) and a
-            // character (`-Ku`) end where Ruby's grammar for them does, and
-            // the switches after them in the word are read.
-            if let Some(taken) = launch::ruby_tail(letter, rest) {
-                if rest.len() == taken {
-                    break;
-                }
-                next = at + letter.len_utf8() + taken;
-                continue;
-            }
-            match letter {
-                'e' | 'C' => {
-                    let (value, source) = if rest.is_empty() {
-                        let next = iter.next()?;
-                        (next.clone(), Source::arg(next))
-                    } else {
-                        (Arg::Known(rest.to_string()), Source::part(arg, rest))
-                    };
-                    if letter == 'e' {
-                        pieces.push((value, source));
-                    } else {
-                        dir = Some(value);
-                    }
-                    break;
-                }
-                // The rest of the word is the pattern `-a` splits at.
-                'F' => break,
-                'w' | 'v' | 'n' | 'p' | 'l' | 'a' => {}
-                _ => return None,
-            }
-        }
+        ruby_bundle(arg, &text[1..], &mut iter, &mut pieces, &mut dir)?;
     }
     Some((pieces, dir))
+}
+
+/// Read ruby's long option `long` (`--name` or `--name=value`), taking its
+/// value from `iter` when it takes the next word. `None` for one the guard
+/// does not read.
+fn ruby_long(long: &str, iter: &mut std::slice::Iter<'_, Arg>) -> Option<()> {
+    let (name, value) = match long.split_once('=') {
+        Some((name, value)) => (name, Some(value)),
+        None => (long, None),
+    };
+    match (name, value) {
+        ("verbose" | "yjit", None) => {}
+        ("enable" | "disable", Some(_)) => {}
+        ("enable" | "disable", None) => {
+            iter.next()?;
+        }
+        (name, None) if name.starts_with("enable-") || name.starts_with("disable-") => {}
+        _ => return None,
+    }
+    Some(())
+}
+
+/// Read a `bundle` of ruby's switches, the word `arg` without its dash. The
+/// code of `-e` goes in `pieces`, and the folder of `-C` in `dir`, each
+/// from `iter` when it is not in the word. `None` for a switch the guard
+/// does not read.
+fn ruby_bundle(
+    arg: &Arg,
+    bundle: &str,
+    iter: &mut std::slice::Iter<'_, Arg>,
+    pieces: &mut Vec<Piece>,
+    dir: &mut Option<Arg>,
+) -> Option<()> {
+    let mut next = 0;
+    for (at, letter) in bundle.char_indices() {
+        if at < next {
+            continue;
+        }
+        let rest = &bundle[at + letter.len_utf8()..];
+        // A record separator (`-0777`), a level (`-W2`, `-T3`) and a
+        // character (`-Ku`) end where Ruby's grammar for them does, and
+        // the switches after them in the word are read.
+        if let Some(taken) = launch::ruby_tail(letter, rest) {
+            if rest.len() == taken {
+                break;
+            }
+            next = at + letter.len_utf8() + taken;
+            continue;
+        }
+        match letter {
+            'e' | 'C' => {
+                let (value, source) = if rest.is_empty() {
+                    let next = iter.next()?;
+                    (next.clone(), Source::arg(next))
+                } else {
+                    (Arg::Known(rest.to_string()), Source::part(arg, rest))
+                };
+                if letter == 'e' {
+                    pieces.push((value, source));
+                } else {
+                    *dir = Some(value);
+                }
+                break;
+            }
+            // The rest of the word is the pattern `-a` splits at.
+            'F' => break,
+            'w' | 'v' | 'n' | 'p' | 'l' | 'a' => {}
+            _ => return None,
+        }
+    }
+    Some(())
 }
 
 /// What perl's options say, read up to its script or the code's arguments.
@@ -480,6 +502,17 @@ fn code_of(piece: Arg, source: Source, input: bool) -> Code {
     }
 }
 
+/// The long options of node that take the next word as a value.
+const NODE_VALUES: [&str; 7] = [
+    "require",
+    "import",
+    "loader",
+    "experimental-loader",
+    "conditions",
+    "input-type",
+    "env-file",
+];
+
 /// `node -e CODE`, `-p`, `--eval`, `--print` (and `--eval=CODE`), `-pe`.
 ///
 /// The options that take a value are skipped. The same options carry code
@@ -493,15 +526,6 @@ fn code_of(piece: Arg, source: Source, input: bool) -> Code {
 /// once the code has run. That is for `node` only: bun's `-i` installs.
 /// Node reads an underscore in the name of an option as a hyphen.
 fn script_code(args: &[Arg], node: bool) -> Option<Code> {
-    const VALUES: [&str; 7] = [
-        "require",
-        "import",
-        "loader",
-        "experimental-loader",
-        "conditions",
-        "input-type",
-        "env-file",
-    ];
     if loads_foreign_code(args) {
         return None;
     }
@@ -512,7 +536,7 @@ fn script_code(args: &[Arg], node: bool) -> Option<Code> {
         if text == "-" || !text.starts_with('-') {
             break;
         }
-        // Whether the word after this option is its code.
+        // How the word after this option is its code.
         let mut takes = None;
         if let Some(long) = text.strip_prefix("--") {
             if long.is_empty() {
@@ -528,42 +552,59 @@ fn script_code(args: &[Arg], node: bool) -> Option<Code> {
                     found.add(Arg::Known(value.to_string()), Source::part(arg, value));
                 }
                 ("interactive", _) => found.input |= node,
-                ("eval", None) => takes = Some(true),
-                ("print", None) => takes = Some(false),
+                ("eval", None) => takes = Some(CodeAfter::Eval),
+                ("print", None) => takes = Some(CodeAfter::Print),
                 ("cwd", Some(value)) => found.dir = Some(Arg::Known(value.to_string())),
                 ("cwd", None) => found.dir = Some(iter.next()?.clone()),
-                (name, None) if VALUES.contains(&name) => {
+                (name, None) if NODE_VALUES.contains(&name) => {
                     iter.next();
                 }
                 _ => {}
             }
         } else if text[1..].chars().all(|letter| matches!(letter, 'e' | 'p')) {
-            takes = Some(text.contains('e'));
+            takes = Some(if text.contains('e') {
+                CodeAfter::Eval
+            } else {
+                CodeAfter::Print
+            });
         } else if matches!(text, "-r" | "-C") {
             iter.next();
         } else if text == "-i" {
             found.input |= node;
         }
-        match takes {
-            // `-e CODE`, whatever the code starts with.
-            Some(true) => {
-                let piece = iter.next()?;
-                found.add(piece.clone(), Source::arg(piece));
-            }
-            // `-p CODE`, but `-p -e CODE` is a flag and then the next option.
-            Some(false)
-                if iter.peek().is_some_and(|next| {
-                    !next.known().is_some_and(|text| text.starts_with('-'))
-                }) =>
-            {
-                if let Some(piece) = iter.next() {
-                    found.add(piece.clone(), Source::arg(piece));
-                }
-            }
-            Some(false) | None => {}
+        if let Some(after) = takes {
+            take_code(&mut found, &mut iter, after)?;
         }
     }
     (!found.pieces.is_empty()).then_some(found)
+}
+
+/// How node takes the word after an option as its code.
+#[derive(Clone, Copy)]
+enum CodeAfter {
+    /// `-e CODE`, whatever the code starts with.
+    Eval,
+    /// `-p CODE`, but `-p -e CODE` is a flag and then the next option.
+    Print,
+}
+
+/// Add to `found` the code the next word of `iter` is, taken as `after`
+/// says. `None` when an `-e` has no word after it.
+fn take_code(
+    found: &mut Code,
+    iter: &mut std::iter::Peekable<std::slice::Iter<'_, Arg>>,
+    after: CodeAfter,
+) -> Option<()> {
+    let code = match after {
+        CodeAfter::Eval => Some(iter.next()?),
+        CodeAfter::Print => {
+            iter.next_if(|next| !next.known().is_some_and(|text| text.starts_with('-')))
+        }
+    };
+    if let Some(piece) = code {
+        found.add(piece.clone(), Source::arg(piece));
+    }
+    Some(())
 }
 
 /// Whether a module specifier is code that node runs where the reader does
@@ -778,6 +819,34 @@ fn deno_code(args: &[Arg]) -> Option<Code> {
     (!found.pieces.is_empty()).then_some(found)
 }
 
+/// Options of the interpreters [`prints`] reads that take the next word as
+/// their value.
+const PRINT_VALUES: [&str; 14] = [
+    "-W",
+    "-X",
+    "-Q",
+    "-r",
+    "-C",
+    "--require",
+    "--import",
+    "--loader",
+    "--experimental-loader",
+    "--conditions",
+    "--input-type",
+    "--env-file",
+    "--cwd",
+    "--check-hash-based-pycs",
+];
+
+/// Options of perl, ruby, php and lua that take the next word as their
+/// value, even one that starts with a dash (`perl -I --version`). Any of
+/// them ahead of a print flag may have taken it, so the line reads its
+/// input; an option of another interpreter named here only errs that way.
+/// So does any long option of theirs (see [`prints`]).
+const OTHER_PRINT_VALUES: [&str; 14] = [
+    "-I", "-E", "-d", "-c", "-z", "-f", "-l", "-e", "-B", "-R", "-F", "-S", "-t", "-a",
+];
+
 /// Whether an interpreter is only asked to print its version or its help and
 /// exit.
 ///
@@ -794,30 +863,6 @@ pub(crate) fn prints(key: &str, args: &[Arg]) -> bool {
     {
         return true;
     }
-    const VALUES: [&str; 14] = [
-        "-W",
-        "-X",
-        "-Q",
-        "-r",
-        "-C",
-        "--require",
-        "--import",
-        "--loader",
-        "--experimental-loader",
-        "--conditions",
-        "--input-type",
-        "--env-file",
-        "--cwd",
-        "--check-hash-based-pycs",
-    ];
-    // Options of perl, ruby, php and lua that take the next word as their
-    // value, even one that starts with a dash (`perl -I --version`). Any of
-    // them ahead of a print flag may have taken it, so the line reads its
-    // input; an option of another interpreter named here only errs that way.
-    // So does any long option of theirs, below.
-    const OTHER_VALUES: [&str; 14] = [
-        "-I", "-E", "-d", "-c", "-z", "-f", "-l", "-e", "-B", "-R", "-F", "-S", "-t", "-a",
-    ];
     let mut others = false;
     let flags: &[&str] = if launch::is_python(key) {
         &["--version", "-V", "-VV", "--help", "-h"]
@@ -839,7 +884,10 @@ pub(crate) fn prints(key: &str, args: &[Arg]) -> bool {
         match arg.known() {
             Some("--") | None => return false,
             Some(text) if flags.contains(&text) => return true,
-            Some(text) if VALUES.contains(&text) || (others && OTHER_VALUES.contains(&text)) => {
+            Some(text)
+                if PRINT_VALUES.contains(&text)
+                    || (others && OTHER_PRINT_VALUES.contains(&text)) =>
+            {
                 iter.next();
             }
             // Their long options too. These take the next word, whatever it
