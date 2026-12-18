@@ -13,7 +13,7 @@ use crate::unit::split::{
     Repeats, Split,
 };
 use crate::unit::variables::RubyValue;
-use crate::unit::{key, Arg, Write};
+use crate::unit::{key, Arg, Unit, Write};
 use crate::{Rule, Shell};
 
 /// How the script reached the end of a zsh `repeat` body.
@@ -23,6 +23,55 @@ enum RepeatEnd {
     Closed,
     /// The script ended with it still open.
     LeftOpen,
+}
+
+/// The builtins that may run a function the line defines (see
+/// [`Split::calls_end`]).
+const CALLS_RUNS: [&str; 11] = [
+    "eval",
+    "trap",
+    "alias",
+    "command",
+    "builtin",
+    "exec",
+    "fc",
+    "sched",
+    "autoload",
+    "add-zsh-hook",
+    "zle",
+];
+
+/// Whether `name` runs what the walk does not see: a file it sources, or
+/// zsh's `repeat`.
+fn unseen(name: &str) -> bool {
+    ["source", ".", "repeat"].contains(&key(name, Shell::Posix).as_str())
+}
+
+/// Whether `arg` may be an option word that holds `letter`.
+fn flag(arg: &Arg, letter: char) -> bool {
+    arg.known()
+        .is_none_or(|text| text.starts_with(['-', '+']) && text.contains(letter))
+}
+
+/// Whether `unit`, run as `key`, exports functions to the programs the line
+/// starts (`export -f`, `set -a`).
+fn exports_functions(unit: &Unit, key: &str) -> bool {
+    const DECLARES: [&str; 5] = ["export", "declare", "typeset", "local", "readonly"];
+    (DECLARES.contains(&key) && unit.args.iter().any(|arg| flag(arg, 'f')))
+        || (key == "set"
+            && unit
+                .args
+                .iter()
+                .any(|arg| flag(arg, 'a') || arg.known() == Some("allexport")))
+}
+
+/// Whether `unit` is zsh's `functions` with an option (`functions -c f g`).
+fn function_options(unit: &Unit, key: &str) -> bool {
+    key == "functions"
+        && unit
+            .args
+            .iter()
+            .any(|arg| arg.known().is_none_or(|text| text.starts_with(['-', '+'])))
 }
 
 impl Split {
@@ -497,37 +546,9 @@ impl Split {
     ///   reads it as a loop from the words around it (see
     ///   [`Self::begin_repeat`]).
     fn calls_end(&self) -> Option<usize> {
-        const RUNS: [&str; 11] = [
-            "eval",
-            "trap",
-            "alias",
-            "command",
-            "builtin",
-            "exec",
-            "fc",
-            "sched",
-            "autoload",
-            "add-zsh-hook",
-            "zle",
-        ];
-        const UNSEEN: [&str; 3] = ["source", ".", "repeat"];
-        let unseen = |name: &str| UNSEEN.contains(&key(name, Shell::Posix).as_str());
-        const DECLARES: [&str; 5] = ["export", "declare", "typeset", "local", "readonly"];
-        let hooks = self.variables.reassigned.iter().any(|name| {
-            name.ends_with("_functions")
-                || name == "prompt_command"
-                || name == "functions"
-                || name.starts_with("ps")
-                || matches!(name.as_str(), "prompt" | "rprompt" | "sprompt")
-                || name.starts_with("rps")
-        });
-        if self.bodies.ever_later || hooks || self.definitions.renames_builtins() {
+        if self.bodies.ever_later || self.sets_hooks() || self.definitions.renames_builtins() {
             return None;
         }
-        let flag = |arg: &Arg, letter: char| {
-            arg.known()
-                .is_none_or(|text| text.starts_with(['-', '+']) && text.contains(letter))
-        };
         let defined: HashSet<&str> = self
             .definitions
             .functions
@@ -544,19 +565,11 @@ impl Split {
                 continue;
             };
             let key = unit.key().unwrap_or_default();
-            let exports = (DECLARES.contains(&key.as_str())
-                && unit.args.iter().any(|arg| flag(arg, 'f')))
-                || (key == "set"
-                    && unit
-                        .args
-                        .iter()
-                        .any(|arg| flag(arg, 'a') || arg.known() == Some("allexport")));
-            let options = key == "functions"
-                && unit
-                    .args
-                    .iter()
-                    .any(|arg| arg.known().is_none_or(|text| text.starts_with(['-', '+'])));
-            if exports || options || unseen(program) || unit.wrappers.iter().any(|w| unseen(w)) {
+            if exports_functions(unit, &key)
+                || function_options(unit, &key)
+                || unseen(program)
+                || unit.wrappers.iter().any(|w| unseen(w))
+            {
                 return None;
             }
             let names_one = unit.args.iter().any(|arg| {
@@ -566,13 +579,26 @@ impl Split {
                 })
             });
             if self.definitions.defines_function(program)
-                || RUNS.contains(&key.as_str())
+                || CALLS_RUNS.contains(&key.as_str())
                 || names_one
             {
                 end = at + 1;
             }
         }
         Some(end)
+    }
+
+    /// Whether the line sets a variable that names hooks or holds a prompt
+    /// the shell runs (see [`Self::calls_end`]).
+    fn sets_hooks(&self) -> bool {
+        self.variables.reassigned.iter().any(|name| {
+            name.ends_with("_functions")
+                || name == "prompt_command"
+                || name == "functions"
+                || name.starts_with("ps")
+                || matches!(name.as_str(), "prompt" | "rprompt" | "sprompt")
+                || name.starts_with("rps")
+        })
     }
 
     /// Note that the action which began at `began` has been read.
