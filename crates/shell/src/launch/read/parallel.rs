@@ -326,17 +326,7 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
         if separator.starts_with("::::") {
             sources.push(vec![JobValue::Input]);
         } else {
-            sources.push(
-                args[at + 1..end]
-                    .iter()
-                    .map(|word| {
-                        word.known().map_or_else(
-                            || JobValue::Later(word.text().to_string()),
-                            |text| JobValue::Known(trimmed(text, &options.trim).to_string()),
-                        )
-                    })
-                    .collect(),
-            );
+            sources.push(source_values(&args[at + 1..end], &options.trim));
         }
         at = end;
     }
@@ -359,6 +349,20 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
         Some(reads) => Launch::Either(Box::new(launch), Box::new(Launch::Reads(reads))),
         None => launch,
     }
+}
+
+/// The values the `words` after a separator (`:::`) give the jobs, each
+/// trimmed as `trim` says.
+fn source_values(words: &[Arg], trim: &str) -> Vec<JobValue> {
+    words
+        .iter()
+        .map(|word| {
+            word.known().map_or_else(
+                || JobValue::Later(word.text().to_string()),
+                |text| JobValue::Known(trimmed(text, trim).to_string()),
+            )
+        })
+        .collect()
 }
 
 /// What a job of `command` reads from the input it is handed.
@@ -502,23 +506,8 @@ fn run(command: &[Arg], options: &Options, sources: &[Vec<JobValue>], grouping: 
                 .collect(),
         );
     }
-    // The jobs' lines are one script, which is not read past the longest
-    // line: building them stops there.
     let script = |template: &[&str], quote: usize| {
-        let mut lines: Vec<String> = Vec::new();
-        let mut budget = MAX_LEN;
-        for job in &jobs {
-            let line = fill(template, quote, job, &options.replace, grouping, budget)?;
-            if !lines.contains(&line) {
-                budget = budget.checked_sub(line.len() + 1).ok_or(TOO_LONG)?;
-                lines.push(line);
-            }
-        }
-        Ok(Launch::Script(
-            Shell::Posix,
-            Arg::Known(lines.join("\n")),
-            Source::NONE,
-        ))
+        jobs_script(&jobs, template, quote, &options.replace, grouping)
     };
     // The command's words as its shell gets them. With `-q` each word is kept
     // whole, its values put in before it is quoted. Otherwise the words are
@@ -538,6 +527,34 @@ fn run(command: &[Arg], options: &Options, sources: &[Vec<JobValue>], grouping: 
         Ok((first, Some(second))) => Launch::Either(Box::new(first), Box::new(second)),
         Err(reason) => Launch::Opaque(reason),
     }
+}
+
+/// The script of the `jobs`' lines, each the command `template` filled with
+/// its values (see [`fill`]).
+///
+/// The lines are one script, which is not read past the longest line:
+/// building them stops there.
+fn jobs_script(
+    jobs: &[Job<'_>],
+    template: &[&str],
+    quote: usize,
+    replace: &str,
+    grouping: bool,
+) -> Result<Launch, &'static str> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut budget = MAX_LEN;
+    for job in jobs {
+        let line = fill(template, quote, job, replace, grouping, budget)?;
+        if !lines.contains(&line) {
+            budget = budget.checked_sub(line.len() + 1).ok_or(TOO_LONG)?;
+            lines.push(line);
+        }
+    }
+    Ok(Launch::Script(
+        Shell::Posix,
+        Arg::Known(lines.join("\n")),
+        Source::NONE,
+    ))
 }
 
 /// With no command, each job's values are its line, run as they are; lines
