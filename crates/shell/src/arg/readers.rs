@@ -491,7 +491,7 @@ pub(crate) enum Flagged {
 }
 
 impl Flagged {
-    /// `Written` when `written`, else `Absent`.
+    /// Returns `Written` when `written`, else `Absent`.
     pub(crate) fn written(written: bool) -> Self {
         if written {
             Self::Written
@@ -534,7 +534,8 @@ pub(crate) fn operands<'a>(args: &'a [Arg], takes_value: &[&str]) -> Vec<&'a Arg
     operands_where(args, takes_value, |_| false)
 }
 
-/// As [`operands`], with some values of the options in `takes_value`.
+/// Returns the operands, as [`operands`] does, with some option values in
+/// `takes_value`.
 ///
 /// A value is among them when it may split into words when it runs.
 ///
@@ -673,16 +674,30 @@ pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
         .collect()
 }
 
-/// One argument read for its flag.
+/// An argument read for its flag: its known start, and whether more follows.
+#[derive(Clone, Copy)]
+pub(crate) struct FlagShape<'a> {
+    /// What is known of the argument up to its first expansion.
+    pub(crate) head: &'a str,
+    /// Whether a dynamic part follows the head.
+    pub(crate) dynamic_tail: bool,
+}
+
+/// Returns one argument read for its flag (see [`FlagShape`]).
 ///
-/// It is what is known of it up to the first expansion, and whether anything
-/// after that is unknown.
-pub(crate) fn shape(arg: &Arg) -> Option<(&str, bool)> {
+/// It is `None` for an argument with no known start.
+pub(crate) fn shape(arg: &Arg) -> Option<FlagShape<'_>> {
     match arg {
-        Arg::Known(text) => Some((text, false)),
+        Arg::Known(text) => Some(FlagShape {
+            head: text,
+            dynamic_tail: false,
+        }),
         Arg::Template { text, .. } => {
-            let at = text.find(crate::arg::OPAQUE).unwrap_or(text.len());
-            Some((&text[..at], true))
+            let opaque = text.find(crate::arg::OPAQUE).unwrap_or(text.len());
+            Some(FlagShape {
+                head: &text[..opaque],
+                dynamic_tail: true,
+            })
         }
         Arg::Unknown(_) | Arg::Input | Arg::Null => None,
     }
@@ -693,7 +708,7 @@ pub(crate) fn shape(arg: &Arg) -> Option<(&str, bool)> {
 /// Then a mislisted option could swallow a real one, so such a line is
 /// `Unknown`. A number (`head -n -5`) and a lone `-` are values.
 pub(crate) fn dashed(arg: &Arg) -> bool {
-    shape(arg).is_some_and(|(head, _)| {
+    shape(arg).is_some_and(|FlagShape { head, .. }| {
         head.starts_with('-') && head != "-" && !head[1..].chars().all(|c| c.is_ascii_digit())
     })
 }

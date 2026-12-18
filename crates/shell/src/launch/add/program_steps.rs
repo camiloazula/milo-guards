@@ -36,7 +36,7 @@ pub(super) fn note_stepped_assignments(split: &mut Split, unit: &Unit) {
     split.note_prefixed(&words);
 }
 
-/// `launched`, with the commands the program runs besides.
+/// Returns `launched`, with the commands the program runs besides.
 ///
 /// `launched` is what the program `key` of `unit` does (see [`commands`]). The
 /// line names those commands in a variable it sets or in an option. A value the
@@ -122,7 +122,7 @@ pub(super) fn find_exec(split: &mut Split, unit: &Unit, depth: usize) {
     split.leave_find_execs(1);
 }
 
-/// [`find_exec`], once it is known how deep it is.
+/// Runs [`find_exec`], once it is known how deep it is.
 fn run_each(split: &mut Split, unit: &Unit, depth: usize) {
     let targets = find_targets(&unit.args);
     let follows = follows_starts(&unit.args);

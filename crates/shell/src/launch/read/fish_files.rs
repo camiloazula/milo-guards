@@ -101,7 +101,7 @@ fn long_of(spec: &[FishOption], name: &str) -> Option<FishOption> {
     starts.next().is_none().then_some(*first)
 }
 
-/// `args` read by `spec`, with options where `places` says.
+/// Reads `args` by `spec`, with options where `places` says.
 ///
 /// An option `spec` does not hold is skipped, and a dynamic word is an operand.
 fn read<'a>(args: &'a [Arg], spec: &[FishOption], places: OptionPlaces) -> Read<'a> {
@@ -302,7 +302,9 @@ fn abbr(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// `fish_add_path PATH…` saves `fish_user_paths` as a universal variable.
+/// Returns what `fish_add_path PATH…` writes when it saves `fish_user_paths`.
+///
+/// It saves the variable as a universal variable.
 ///
 /// It does unless a scope says otherwise: the last of `-g`, `-U` and `-P` wins,
 /// and a dynamic one is a write. The options `-n` and `-h` change nothing, and
@@ -325,8 +327,10 @@ fn add_path(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// `fish_config prompt save` writes the prompt functions, `fish_config theme
-/// save` the colours as universal variables.
+/// Returns what `fish_config` writes.
+///
+/// `fish_config prompt save` writes the prompt functions.
+/// `fish_config theme save` writes the colours as universal variables.
 ///
 /// Any other subcommand does not. A dynamic subcommand may be a `save`, and a
 /// dynamic first word may be either (`fish_config $sub save`).
@@ -349,7 +353,7 @@ fn config(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// `alias --save` writes a function for each name it defines.
+/// Returns the functions `alias --save` writes, one for each name it defines.
 ///
 /// `alias -s` is the same in fish. zsh's suffix alias (`alias -s txt=vim`,
 /// every operand a `NAME=BODY`) saves nothing. Where the shell is not known,
@@ -367,8 +371,9 @@ fn alias(args: &[Arg], code: LineShell) -> Vec<Arg> {
     saved(&read, |read| alias_names(&read.operands))
 }
 
-/// `funced --save` writes a function for each name `names` reads from what is
-/// left.
+/// Returns the functions `funced --save` writes.
+///
+/// There is one for each name `names` reads from what is left.
 fn funced(args: &[Arg]) -> Vec<Arg> {
     saved(&read(args, &FUNCED, OptionPlaces::Anywhere), |read| {
         names(&read.operands)
@@ -386,7 +391,8 @@ fn saved(read: &Read<'_>, names: impl Fn(&Read<'_>) -> Vec<Option<String>>) -> V
         .collect()
 }
 
-/// `funcsave NAME…`, to `functions` or to the folder of `-d`.
+/// Returns the files `funcsave NAME…` writes, to `functions` or to the folder
+/// of `-d`.
 fn funcsave(args: &[Arg]) -> Vec<Arg> {
     let read = read(args, &FUNCSAVE, OptionPlaces::Anywhere);
     if read.has("help") {

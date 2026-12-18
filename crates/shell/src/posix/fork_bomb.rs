@@ -477,7 +477,7 @@ impl Inner {
         inner
     }
 
-    /// [`Self::of`] for a `for` or `select` loop.
+    /// Reads a `for` or `select` loop as [`Self::of`] reads a command.
     ///
     /// `for x in a b` runs once for each word. So it runs more than once for
     /// two or more words, or a brace list, which may stand for many. A `select`

@@ -11,7 +11,8 @@ use crate::located::Source;
 use crate::unit::{Arg, Unit};
 use crate::Shell;
 
-/// `conhost [OPTIONS] [--] COMMAND…`, the console host, runs a command line.
+/// Reads `conhost [OPTIONS] [--] COMMAND…`, the console host, which runs a
+/// command line.
 ///
 /// It runs the command line after its options in a console of its own. Its
 /// options compare without case. A handle it is given first (`0x4`) is one of
@@ -204,7 +205,7 @@ const PSEXEC_FLAGS: &[&str] = &[
     "dfr",
 ];
 
-/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`.
+/// Reads `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`.
 ///
 /// This covers Sysinternals' `PsExec` and `PsExec64`, and `PAExec`, which reads
 /// the same options and some more.
@@ -261,7 +262,8 @@ pub(crate) fn psexec(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
-/// `gsudo [OPTIONS] COMMAND…`: it runs the command as an administrator.
+/// Reads `gsudo [OPTIONS] COMMAND…`, which runs the command as an
+/// administrator.
 ///
 /// Its options compare without case; `-i` (`--integrity`), `-u` (`--user`), and
 /// `--loglevel` take a value.
@@ -304,7 +306,7 @@ pub(crate) fn gsudo(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
-/// `nircmd` (also `nircmdc`), the command runner of `NirSoft`.
+/// Reads `nircmd` (also `nircmdc`), the command runner of `NirSoft`.
 ///
 /// - `exec SHOW PROGRAM ARGS…`, `exec2 SHOW FOLDER PROGRAM ARGS…` (started
 ///   in `FOLDER`), `elevate PROGRAM ARGS…` and `runassystem PROGRAM ARGS…`
@@ -348,7 +350,7 @@ pub(crate) fn nircmd(unit: &Unit, key: &str) -> Launch {
     }
 }
 
-/// `pcalua`, the Program Compatibility Assistant, starts a program.
+/// Reads `pcalua`, the Program Compatibility Assistant, which starts a program.
 ///
 /// Its form is `pcalua -a PROGRAM [-c ARGS] [-d FOLDER]`. It starts the program
 /// with the command line `-c` gives, in the folder `-d` names. The program and
@@ -396,7 +398,7 @@ pub(crate) fn pcalua(args: &[Arg]) -> Launch {
     )
 }
 
-/// `rundll32 LIBRARY,FUNCTION ARGS…`, where the function may start a program.
+/// Reads `rundll32 LIBRARY,FUNCTION ARGS…`, whose function may start a program.
 ///
 /// The functions that start the program their arguments name are shell32's
 /// `ShellExec_RunDLL` (and its `A` and `W`), url's `FileProtocolHandler` and
@@ -435,7 +437,7 @@ pub(crate) fn rundll32(args: &[Arg]) -> Launch {
     }
 }
 
-/// `mshta`, the HTML application host.
+/// Reads `mshta`, the HTML application host.
 ///
 /// Given a file (`app.hta`, a path on this machine's disk), it runs the
 /// workspace's own application, as a script file is. Any other target is

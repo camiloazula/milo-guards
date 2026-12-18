@@ -491,8 +491,10 @@ pub(crate) fn pieces_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     names
 }
 
-/// `split --filter=CMD` (`--filter CMD`) runs `CMD` through the shell for each
-/// piece of its input.
+/// Reads `split --filter=CMD`, which runs `CMD` through the shell for each
+/// piece.
+///
+/// `--filter CMD` is the same, and each piece is a piece of its input.
 ///
 /// The piece is on the command's input, and `$FILE` is the piece's name (see
 /// [`pieces_names`]). The command is read once for each name. Without a
@@ -568,9 +570,10 @@ fn filter_commands(args: &[Arg]) -> Vec<Arg> {
 /// The digits an option says the names of the pieces are written in.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Digits {
-    /// `-d`, `--numeric-suffixes`: the digits 0 to 9.
+    /// Marks `-d` and `--numeric-suffixes`, which use the digits 0 to 9.
     Decimal,
-    /// `-x`, `--hex-suffixes`: the digits 0 to 9 and `a` to `f`.
+    /// Marks `-x` and `--hex-suffixes`, which use the digits 0 to 9 and `a` to
+    /// `f`.
     Hex,
 }
 

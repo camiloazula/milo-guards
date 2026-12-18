@@ -82,8 +82,10 @@ pub(super) fn generic(key: &str, args: &[Arg]) -> Launch {
     generic_script(key, args, &mut None)
 }
 
-/// [`generic`], and the script it is given (the word after its options) in
+/// Reads a shell as [`generic`] does, and puts the script it is given in
 /// `script`.
+///
+/// The script is the word after its options.
 pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) -> Launch {
     let mut command = false;
     let mut stdin = false;
@@ -403,8 +405,8 @@ fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
     }
 }
 
-/// `trap ACTION SIGNAL…`: the action is a script that runs later, in this
-/// shell.
+/// Reads `trap ACTION SIGNAL…`, whose action is a script that runs later in
+/// this shell.
 ///
 /// None of these runs anything:
 ///

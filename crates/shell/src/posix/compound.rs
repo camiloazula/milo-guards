@@ -79,9 +79,9 @@ impl PosixWalker<'_> {
         );
         self.note_loop_words(node);
         let function = self.function_start(node);
-        // `if true; then …; fi` runs its body: a `cd` in it is no
-        // `cd` that may not have run. It is still a branch for all
-        // else (the option, a definition, where a `cd` is placed).
+        // `if true; then …; fi` always runs its body, so a `cd` in it
+        // surely runs. For everything else the body is still a branch:
+        // an option it sets, a definition, and where a `cd` is placed.
         let taken = self.always_taken(node);
         // The variable of `for` and `select` is set for the body
         // (`for PATH in /x; do …`).

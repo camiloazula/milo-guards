@@ -11,8 +11,10 @@ use crate::unit::{Arg, Unit};
 use crate::unit::{OptionArgs, OptionSpec};
 use crate::{unit, Shell};
 
-/// `aria2c`: itself alone, or with the programs its hook options run
-/// (`--on-download-complete` and the others).
+/// Returns the script of an expression option, if one is given.
+///
+/// `aria2c` runs itself alone, or with the programs its hook options run, such
+/// as `--on-download-complete`.
 ///
 /// Each is run with the download's number and files as its arguments, which are
 /// dynamic.
@@ -56,7 +58,8 @@ pub(super) fn aria2c(unit: &Unit) -> Launch {
     }
 }
 
-/// `install -s --strip-program=PROG`: the program `install` runs on each file.
+/// Reads `install -s --strip-program=PROG`, which runs the program on each
+/// file.
 ///
 /// It runs the program on each file it copies, with the file as its argument,
 /// which is dynamic. A long option may be any start of its name (see
@@ -84,7 +87,8 @@ pub(super) fn strip_program(args: &[Arg]) -> Launch {
     }
 }
 
-/// `mapfile -C CALLBACK` (`readarray`) runs the callback as a command.
+/// Reads `mapfile -C CALLBACK` (`readarray`), which runs the callback as a
+/// command.
 ///
 /// bash evaluates the callback each time it has read as many lines as `-c`
 /// says. Its arguments are the index of the next element and the line, which
@@ -140,7 +144,8 @@ pub(super) fn mapfile(args: &[Arg]) -> Launch {
 /// It runs itself alone, or with the commands its arguments give.
 #[inline(never)]
 pub(super) fn archiver(key: &str, unit: &Unit) -> Launch {
-    let (commands, moves) = crate::programs::archives::commands(key, &unit.args, unit.shell);
+    let crate::programs::archives::ArchiverCommands { commands, moves } =
+        crate::programs::archives::commands(key, &unit.args, unit.shell);
     if commands.is_empty() {
         Launch::Itself
     } else {
@@ -156,7 +161,8 @@ pub(super) fn archiver(key: &str, unit: &Unit) -> Launch {
     }
 }
 
-/// `faketime [OPTIONS] TIME PROGRAM…`: the program after the time it fakes.
+/// Reads `faketime [OPTIONS] TIME PROGRAM…`, which runs the program after the
+/// time it fakes.
 ///
 /// The time may start with a dash (`-15d`). `--date-prog PROG` runs `PROG` as
 /// well, to read the time.
@@ -246,7 +252,8 @@ const BWRAP_TWO: [&str; 14] = [
     "--chmod",
 ];
 
-/// `bwrap [OPTIONS] PROGRAM…`: the program after bwrap's options.
+/// Reads `bwrap [OPTIONS] PROGRAM…`, which runs the program after bwrap's
+/// options.
 ///
 /// Its options take none, one, two or three values. Past one it does not know,
 /// where the program starts is not read.
@@ -283,7 +290,8 @@ pub(super) fn bwrap(args: &[Arg]) -> Launch {
     mapped(Launch::Itself)
 }
 
-/// `proot [OPTIONS] PROGRAM…`: the program, in the file system proot maps.
+/// Reads `proot [OPTIONS] PROGRAM…`, which runs the program in the file system
+/// proot maps.
 ///
 /// A root (`-r`, `-R`, `-S`) or a bind (`-b`, `-m`) maps the file system the
 /// program sees. Without one it is the same. `-w DIR` starts the program in
@@ -398,7 +406,8 @@ pub(super) fn man_commands(args: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// `fzf --preview CMD` runs `CMD` through a shell for each line it shows.
+/// Reads `fzf --preview CMD`, which runs `CMD` through a shell for each line it
+/// shows.
 ///
 /// A key binding may run any command (`--bind 'enter:execute(…)'`), which is
 /// not read.

@@ -103,7 +103,7 @@ pub(super) fn command_line(args: &[Arg], shell: Shell) -> Vec<Arg> {
     words
 }
 
-/// `word` as `shell` writes it on the command line it hands `cmd` (see
+/// Returns `word` as `shell` writes it on the command line it hands `cmd` (see
 /// [`command_line`]).
 pub(super) fn quoted_for_cmd(word: &str, shell: Shell) -> String {
     let powershell = shell == Shell::PowerShell;
@@ -141,7 +141,7 @@ pub(super) fn quoted_for_cmd(word: &str, shell: Shell) -> String {
     text
 }
 
-/// `powershell` and `pwsh`: what they run.
+/// Reads what `powershell` and `pwsh` run.
 ///
 /// - `-Command`, or in Windows PowerShell a first argument that is not a
 ///   parameter, runs the rest.
@@ -183,7 +183,8 @@ pub(crate) fn powershell_file(args: &[Arg]) -> Option<Arg> {
 pub(super) enum PowerShellEntry<'a> {
     /// What the arguments make it do.
     Launch(Launch),
-    /// `-File name`, with the name known now: it runs that script file.
+    /// Marks `-File name`, with the name known now, which runs that script
+    /// file.
     File(Arg),
     /// A first word that is not a parameter, with the words after it.
     ///
@@ -196,8 +197,10 @@ pub(super) enum PowerShellEntry<'a> {
     },
 }
 
-/// [`PowerShellEntry`], with the folder `-WorkingDirectory` (`-wd`) names, the last
-/// one given before the entry.
+/// Returns the [`PowerShellEntry`] of `args`, and the folder
+/// `-WorkingDirectory` (`-wd`) names.
+///
+/// The folder is the last one given before the entry.
 pub(super) fn powershell_entry(args: &[Arg]) -> (PowerShellEntry<'_>, Option<Arg>) {
     let mut folder = None;
     let entry = powershell_entry_in(args, &mut folder);
@@ -262,7 +265,8 @@ pub(super) fn powershell_entry_in<'a>(
 enum ParameterAction<'a> {
     /// Skip this many words, the parameter's and its value's.
     Skip(usize),
-    /// `-WorkingDirectory`, with the folder it names: skip it and its value.
+    /// Marks `-WorkingDirectory` with the folder it names, which is skipped
+    /// with its value.
     Folder(Option<Arg>),
     /// The parameter says what PowerShell runs.
     Entry(PowerShellEntry<'a>),
@@ -378,7 +382,7 @@ pub(super) fn file_arg(file: &str, moved: bool) -> Arg {
     }
 }
 
-/// `Start-Process`:
+/// Reads `Start-Process` by its parameters.
 ///
 /// - the program in `-FilePath`, or its aliases `-Path` and `-PSPath`, or first
 /// - its arguments in `-ArgumentList`, or after it, split again by the program

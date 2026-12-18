@@ -1,4 +1,4 @@
-//! `rake`, `rails` and their templates.
+//! Reads `rake`, `rails` and their templates.
 //!
 //! This file says which of their arguments run code or load the project's
 //! files.
@@ -6,6 +6,15 @@
 use super::{fetched, is_ruby, ruby_script, Launch};
 use crate::inline_code;
 use crate::unit::{Arg, InputReader};
+
+/// Which of rails and rake a line starts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RubyTask {
+    /// Names `rails`.
+    Rails,
+    /// Names `rake`.
+    Rake,
+}
 
 /// The `rails` or `rake` that `key` and `args` start, with its arguments.
 ///
@@ -17,15 +26,15 @@ use crate::unit::{Arg, InputReader};
 pub(crate) fn rails_or_rake<'a>(
     key: &str,
     args: &'a [Arg],
-) -> Option<Result<(bool, &'a [Arg]), &'a Arg>> {
+) -> Option<Result<(RubyTask, &'a [Arg]), &'a Arg>> {
     match key {
-        "rails" => Some(Ok((true, args))),
-        "rake" => Some(Ok((false, args))),
+        "rails" => Some(Ok((RubyTask::Rails, args))),
+        "rake" => Some(Ok((RubyTask::Rake, args))),
         "spring" => {
             let (first, rest) = args.split_first()?;
             match first.known() {
-                Some("rails") => Some(Ok((true, rest))),
-                Some("rake") => Some(Ok((false, rest))),
+                Some("rails") => Some(Ok((RubyTask::Rails, rest))),
+                Some("rake") => Some(Ok((RubyTask::Rake, rest))),
                 Some(_) => None,
                 None => Some(Err(first)),
             }
@@ -35,8 +44,8 @@ pub(crate) fn rails_or_rake<'a>(
             // file's name in any case.
             let (name, rest) = ruby_script(key, args)?;
             match name.as_str() {
-                "rails" => Some(Ok((true, rest))),
-                "rake" => Some(Ok((false, rest))),
+                "rails" => Some(Ok((RubyTask::Rails, rest))),
+                "rake" => Some(Ok((RubyTask::Rake, rest))),
                 _ => None,
             }
         }
@@ -58,8 +67,8 @@ pub(crate) fn runs_template(key: &str, args: &[Arg]) -> bool {
 /// hands to rake.
 pub(crate) fn runs_rake(key: &str, args: &[Arg]) -> bool {
     match rails_or_rake(key, args) {
-        Some(Ok((false, _))) => true,
-        Some(Ok((true, rest))) => !rails_own(rest),
+        Some(Ok((RubyTask::Rake, _))) => true,
+        Some(Ok((RubyTask::Rails, rest))) => !rails_own(rest),
         _ => false,
     }
 }
@@ -71,8 +80,8 @@ pub(crate) fn runs_rake(key: &str, args: &[Arg]) -> bool {
 /// `version`, `help`, no command, and `-h`.
 pub(crate) fn loads_rake_project(key: &str, args: &[Arg]) -> bool {
     match rails_or_rake(key, args) {
-        Some(Ok((false, _))) => true,
-        Some(Ok((true, rest))) => rest.first().is_some_and(|first| {
+        Some(Ok((RubyTask::Rake, _))) => true,
+        Some(Ok((RubyTask::Rails, rest))) => rest.first().is_some_and(|first| {
             !matches!(
                 first.known(),
                 Some("new" | "plugin" | "version" | "--version" | "help" | "-h" | "--help")
@@ -481,8 +490,8 @@ pub(super) const RAILS_COMMANDS: [&str; 24] = [
 /// Rails' own.
 pub(crate) fn rake_arguments<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     match rails_or_rake(key, args) {
-        Some(Ok((false, rest))) => Some(rest),
-        Some(Ok((true, rest))) if !rails_own(rest) => Some(rest),
+        Some(Ok((RubyTask::Rake, rest))) => Some(rest),
+        Some(Ok((RubyTask::Rails, rest))) if !rails_own(rest) => Some(rest),
         _ => None,
     }
 }
@@ -537,7 +546,7 @@ pub(crate) fn rails(args: &[Arg]) -> Launch {
 /// It is named by `--rc FILE` or `--rc=FILE`. Its options may name a template
 /// to run.
 pub(crate) fn rails_rc(key: &str, args: &[Arg]) -> Option<Arg> {
-    let Some(Ok((true, rest))) = rails_or_rake(key, args) else {
+    let Some(Ok((RubyTask::Rails, rest))) = rails_or_rake(key, args) else {
         return None;
     };
     let first = rest.first().and_then(Arg::known);

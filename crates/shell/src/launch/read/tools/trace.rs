@@ -38,7 +38,7 @@ pub(super) const STRACE_LONG: &[&str] = &[
     "detach-on",
 ];
 
-/// `strace` runs the program after its options, tracing it.
+/// Reads `strace`, which runs the program after its options, tracing it.
 pub(crate) fn strace(args: &[Arg]) -> Launch {
     runs(args, after_getopt(args, STRACE_SHORT, STRACE_LONG))
 }
@@ -152,8 +152,7 @@ pub(super) fn nsenter_moves(text: &str) -> bool {
     false
 }
 
-/// `nsenter` runs the program after its options in another process's
-/// namespaces.
+/// Reads `nsenter`, which runs the program in another process's namespaces.
 ///
 /// The init process's namespaces are among them (`nsenter -t 1 -a`). The
 /// options of [`NSENTER_MOVES`] start it in a folder of that process's. Or they
@@ -210,7 +209,8 @@ pub(super) const LTRACE_OPTIONS: Getopt = Getopt {
     ],
 };
 
-/// `ltrace` runs the program after its options, tracing its library calls.
+/// Reads `ltrace`, which runs the program after its options, tracing its
+/// library calls.
 pub(crate) fn ltrace(args: &[Arg]) -> Launch {
     runs(
         args,

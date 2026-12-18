@@ -415,7 +415,7 @@ impl Checker<'_> {
         };
         let holds = [candidate, &parent].into_iter().find_map(|folder| {
             self.resolver
-                .holder(scope.dir, folder, scope.shell, scope.hidden, links)
+                .key_holder(scope.dir, folder, scope.shell, scope.hidden, links)
         });
         let Some(words) = holds else {
             return false;

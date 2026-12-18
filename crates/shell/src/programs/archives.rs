@@ -25,19 +25,53 @@ use zip::{readable, zip};
 ///   `--new-volume-script` and `--rsh-command`;
 /// - `zip -TT` (`--unzip-command`).
 ///
-/// A dynamic one comes as it is. With them comes whether `tar` changes folder
-/// (`-C`) before it may run one. A filter or a checkpoint's command runs from
-/// where the `-C` before it left `tar`.
-pub(crate) fn commands(key: &str, args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) {
+/// A dynamic one comes as it is.
+pub(crate) fn commands(key: &str, args: &[Arg], shell: Shell) -> ArchiverCommands {
     match key {
         "tar" | "gtar" | "bsdtar" => {
             let tar = tar(args, shell, key);
             let moves = !tar.folders.is_empty();
-            (tar.commands, moves)
+            ArchiverCommands {
+                commands: tar.commands,
+                moves,
+            }
         }
-        "zip" => (zip(args, shell).commands, false),
-        _ => (Vec::new(), false),
+        "zip" => ArchiverCommands {
+            commands: zip(args, shell).commands,
+            moves: false,
+        },
+        _ => ArchiverCommands {
+            commands: Vec::new(),
+            moves: false,
+        },
     }
+}
+
+/// The commands an archiver runs through a shell, and whether it moves first.
+pub(crate) struct ArchiverCommands {
+    /// The commands, each a line for the shell.
+    pub(crate) commands: Vec<Arg>,
+    /// Whether `tar` changes folder (`-C`) before it may run one.
+    ///
+    /// A filter or a checkpoint's command runs from where the `-C` before it
+    /// left `tar`.
+    pub(crate) moves: bool,
+}
+
+/// The members a packer deletes once it has packed them.
+pub(crate) struct Removed {
+    /// The members it deletes.
+    pub(crate) members: Vec<Arg>,
+    /// Whether only an argument that may be the deleting option deletes them.
+    pub(crate) option_unsure: bool,
+}
+
+impl Removed {
+    /// Returns no member removed.
+    pub(crate) const NONE: Self = Self {
+        members: Vec::new(),
+        option_unsure: false,
+    };
 }
 
 /// Whether `name`, a long option as written, is `full` or a long prefix of it.

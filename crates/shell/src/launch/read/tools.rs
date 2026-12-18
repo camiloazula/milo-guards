@@ -62,8 +62,9 @@ const FLOCK_OPTIONS: Getopt = Getopt {
 /// Each is another reading. Past this, the line is `unknown`.
 const FLOCK_UNKNOWNS: usize = 2;
 
-/// `flock [OPTIONS] FILE COMMAND…` runs the command after the lock file with
-/// its own words.
+/// Reads `flock [OPTIONS] FILE COMMAND…`.
+///
+/// It runs the command after the lock file with its own words.
 ///
 /// With `flock [OPTIONS] FILE -c LINE` (or `-c LINE` among the options), it
 /// hands a line to a shell. A `-c` is flock's only among its own options and
@@ -143,10 +144,10 @@ fn flock_reading(args: &[Arg], from: usize, file: usize) -> Launch {
     runs(args, Some(file + 1))
 }
 
-/// `cargo`'s own options that take a value, before its command.
+/// Lists `cargo`'s own options that take a value, before its command.
 const CARGO_VALUES: [&str; 5] = ["-C", "--color", "--config", "-Z", "--explain"];
 
-/// `cargo COMMAND`: the command after cargo's own options.
+/// Reads `cargo COMMAND`, which runs the command after cargo's own options.
 ///
 /// The command is the first word past an optional `+toolchain` and cargo's own
 /// options. A dynamic one is any of cargo's, or a program it finds by that
@@ -182,20 +183,22 @@ pub(super) const TIME_OPTIONS: Getopt = Getopt {
     ],
 };
 
-/// `ssh-agent` runs the program after its options with the agent's socket in
-/// its environment.
+/// Reads `ssh-agent`, which runs the program after its options.
+///
+/// The agent's socket is in the program's environment.
 pub(super) fn ssh_agent(args: &[Arg]) -> Launch {
     runs(args, after_getopt(args, "aEOPt", &[]))
 }
 
-/// `chronic` (moreutils) runs the program after its flags.
+/// Reads `chronic` (moreutils), which runs the program after its flags.
 ///
 /// It shows the program's output only when it fails.
 pub(super) fn chronic(args: &[Arg]) -> Launch {
     runs(args, after_options(args, &[]))
 }
 
-/// `launchctl asuser UID cmd…` and `launchctl bsexec PID cmd…` run a program.
+/// Reads `launchctl asuser UID cmd…` and `launchctl bsexec PID cmd…`, which run
+/// a program.
 ///
 /// With `launchctl submit … -- cmd…` it starts one as a job. There `-p` names
 /// the program, whose arguments follow the `--`, its own name first.

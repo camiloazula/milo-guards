@@ -20,7 +20,8 @@ pub(crate) struct Message {
 }
 
 impl Message {
-    /// `reason`, with `instead` as what to do instead.
+    /// Returns a message that gives `reason`, with `instead` as what to do
+    /// instead.
     pub(crate) fn instead(reason: impl Into<String>, instead: impl Into<String>) -> Self {
         Self {
             reason: reason.into(),

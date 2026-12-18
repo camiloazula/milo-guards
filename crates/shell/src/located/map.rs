@@ -294,7 +294,7 @@ impl Map {
         (next > before.end).then_some(next)
     }
 
-    /// [`Self::locate`], also adding the steps it takes to `work`.
+    /// Locates as [`Self::locate`] does, and adds the steps it takes to `work`.
     ///
     /// It takes one step, and one more for each piece between the two ends,
     /// which it looks over.

@@ -26,13 +26,13 @@ use super::removes::DotNames;
 use super::Checker;
 use crate::programs::archives::tar::tar;
 use crate::programs::archives::zip::{unzip, zip};
+use crate::programs::archives::Removed;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 use std::collections::HashSet;
 
 use packers::{
     compress_archive, expand_archive, rar_removes, seven_zip, seven_zip_removes, seven_zip_written,
-    PackedAndRemoved,
 };
 
 impl Checker<'_> {
@@ -92,21 +92,15 @@ impl Checker<'_> {
     pub(super) fn judge_pack_and_remove(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let (removed, dot_names) = match key {
-            "tar" | "gtar" | "bsdtar" => (
-                PackedAndRemoved::from_pair(tar(args, unit.shell, key).removed()),
-                DotNames::Skipped,
-            ),
-            "zip" => (
-                PackedAndRemoved::from_pair(zip(args, unit.shell).removed(unit.shell)),
-                DotNames::Matched,
-            ),
+            "tar" | "gtar" | "bsdtar" => (tar(args, unit.shell, key).removed(), DotNames::Skipped),
+            "zip" => (zip(args, unit.shell).removed(unit.shell), DotNames::Matched),
             "7z" | "7za" | "7zr" | "7zz" => {
                 (seven_zip_removes(args, unit.shell), DotNames::Matched)
             }
             "rar" => (
-                PackedAndRemoved {
+                Removed {
                     members: rar_removes(args),
-                    by_unseen_option: false,
+                    option_unsure: false,
                 },
                 DotNames::Matched,
             ),
@@ -127,7 +121,7 @@ impl Checker<'_> {
             dot_names,
         );
         // Only an argument that may be the option removes them.
-        if removed.by_unseen_option {
+        if removed.option_unsure {
             self.hedge_as_unseen_option_since(before);
         }
     }

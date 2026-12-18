@@ -215,7 +215,8 @@ impl PowerShellWalker<'_> {
         false
     }
 
-    /// `--% rest`: the words are handed on as written, but for `%NAME%`.
+    /// Reads `--% rest`, whose words are handed on as written, but for
+    /// `%NAME%`.
     ///
     /// PowerShell puts the environment variable in for `%NAME%`. The program
     /// splits the words by its own rules. The program `cmd` puts the

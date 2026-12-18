@@ -33,7 +33,7 @@ pub(in crate::launch) use variables::loaded_library;
 use variables::{cargo_target_variable, CommandValueKind, Through, VARIABLES};
 pub(crate) use variables::{command_variable, is_command_variable, loads_library};
 
-/// `launched` with `lines` run through `shell` besides.
+/// Returns `launched` with `lines` run through `shell` besides.
 pub(in crate::launch) fn besides(launched: Launch, shell: Shell, mut lines: Vec<Arg>) -> Launch {
     match launched {
         Launch::Itself => Launch::Commands {
@@ -138,8 +138,8 @@ fn opens_in_editor(key: &str, args: &[Arg]) -> bool {
         return super::wrappers::gem_opens(args);
     }
     super::interpreters::rails_or_rake(key, args).is_some_and(|read| {
-        read.is_ok_and(|(rails, rest)| {
-            rails
+        read.is_ok_and(|(task, rest)| {
+            task == super::interpreters::RubyTask::Rails
                 && rest.first().is_some_and(|word| {
                     word.known().is_none_or(|text| {
                         matches!(text, "credentials:edit" | "encrypted:edit" | "secrets:edit")

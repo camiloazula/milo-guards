@@ -213,7 +213,7 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, start:
     split.leave_located_code();
 }
 
-/// [`apply`], once the code is let be read.
+/// Reads the code as [`apply`] does, once the code is let be read.
 fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, start: CodeStart) {
     let reading = budget(split, code).read(language, code);
     if reading.deep {

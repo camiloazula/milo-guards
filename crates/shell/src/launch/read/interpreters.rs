@@ -43,7 +43,7 @@ pub(crate) use options::{code_options, options, ruby_tail, valued_options, Inter
 pub(crate) use perl::perl_edits;
 pub(crate) use rake::{
     loads_rake_project, rails_or_rake, rails_rc, rake_arguments, rake_options, runs_rake,
-    runs_template, template_from,
+    runs_template, template_from, RubyTask,
 };
 pub(super) use rake::{rails, rake};
 use ruby_tools::ruby_script;
@@ -56,7 +56,7 @@ pub(in crate::launch) use shells::{shell, trap, trap_inherited};
 ///
 /// That is something piped into it, or a file redirected onto it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum InterpreterInput {
+pub(in crate::launch) enum InterpreterInput {
     /// It is handed one.
     Handed,
     /// It is not.
@@ -64,8 +64,8 @@ pub(super) enum InterpreterInput {
 }
 
 impl InterpreterInput {
-    /// `Handed` when `handed`.
-    pub(super) fn of(handed: bool) -> Self {
+    /// Returns `Handed` when `handed`.
+    pub(in crate::launch) fn of(handed: bool) -> Self {
         if handed {
             Self::Handed
         } else {
@@ -93,8 +93,7 @@ pub(super) fn interpreter(
     shell: Shell,
     input: InterpreterInput,
 ) -> Launch {
-    let input = input == InterpreterInput::Handed;
-    let console = shell != Shell::Cmd || input;
+    let console = shell != Shell::Cmd || input == InterpreterInput::Handed;
     // `py -0` lists the Pythons it knows; `py -3 …` runs Python 3 with the
     // rest.
     if is_py_launcher(key) && py_lists(args) {
@@ -202,9 +201,13 @@ fn takes_code(key: &str, args: &[Arg], read: &InterpreterOptions) -> bool {
 
 /// What the module or script `read` names in `args` makes the interpreter read.
 ///
-/// It is given when that is not its file alone. `input` is whether the
+/// It is given when that is not its file alone. `input` says whether the
 /// interpreter is handed an input.
-fn module_or_script_unread(args: &[Arg], read: &InterpreterOptions, input: bool) -> Option<Launch> {
+fn module_or_script_unread(
+    args: &[Arg],
+    read: &InterpreterOptions,
+    input: InterpreterInput,
+) -> Option<Launch> {
     // `python3 -m timeit CODE` runs the code it is given, and `-m pdb` what it
     // reads. A dynamic module may be any.
     if let Some((module, _)) = &read.module {
@@ -224,5 +227,6 @@ fn module_or_script_unread(args: &[Arg], read: &InterpreterOptions, input: bool)
     }
     // `node --stack-size 100 <<'JS'`: an option node passes to V8 may take
     // the word, and node its code from the input.
-    (read.unsure && input).then_some(Launch::Reads(InputReader::Interpreter))
+    (read.unsure && input == InterpreterInput::Handed)
+        .then_some(Launch::Reads(InputReader::Interpreter))
 }

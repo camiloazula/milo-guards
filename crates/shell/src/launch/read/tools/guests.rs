@@ -20,7 +20,7 @@ pub(super) const WSL_VALUES: [&str; 7] = [
     "--shell-type",
 ];
 
-/// `wsl` runs its words as a line in the Linux shell of a distribution.
+/// Reads `wsl`, which runs its words in the Linux shell of a distribution.
 ///
 /// The words are those after its options, or all of them after `--`. A `~`
 /// among the options is one, to start in the home directory. `-e`
@@ -67,7 +67,7 @@ pub(crate) fn wsl(args: &[Arg]) -> Launch {
     Launch::Itself
 }
 
-/// `launch`, started by `wsl --cd` in `folder` when there is one.
+/// Returns `launch`, started by `wsl --cd` in `folder` when there is one.
 ///
 /// - A Linux path is itself.
 /// - `~` is the Linux home.
@@ -146,7 +146,7 @@ pub(super) fn windows_line(words: &[Arg]) -> Arg {
     }
 }
 
-/// `lima` runs its words in the default Lima virtual machine.
+/// Reads `lima`, which runs its words in the default Lima virtual machine.
 ///
 /// It is a script that hands them all to `limactl shell --instance default`.
 /// So `limactl shell`'s options may stand first, a `--` ends them, and the
@@ -177,7 +177,7 @@ pub(super) fn limactl_option(text: &str) -> Option<usize> {
     cobra_option(text, "", "hv", LIMACTL_VALUES, LIMACTL_FLAGS)
 }
 
-/// `limactl shell` runs a command in a Lima virtual machine.
+/// Reads `limactl shell`, which runs a command in a Lima virtual machine.
 ///
 /// Its form is `limactl shell [OPTIONS] INSTANCE [--] [CMD…]`, and the machine
 /// is `INSTANCE`. Without a command it starts the shell. The options end at the

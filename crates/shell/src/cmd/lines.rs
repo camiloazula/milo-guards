@@ -120,7 +120,8 @@ pub(super) fn joined_rest(text: &str) -> Option<&str> {
     joined_split(text).map(|(_, rest)| rest)
 }
 
-/// [`joined_rest`], with the text before the `^` that joins too.
+/// Splits `text` as [`joined_rest`] does, keeping the text before the `^` that
+/// joins.
 pub(super) fn joined_split(text: &str) -> Option<(&str, &str)> {
     let mut chars = text.char_indices();
     while let Some((at, c)) = chars.next() {

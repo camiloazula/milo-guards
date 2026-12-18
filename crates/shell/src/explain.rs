@@ -9,7 +9,7 @@ use std::sync::Arc;
 use crate::detect::Judged;
 use crate::path::{Access, Scope, ShellResolver};
 use crate::unit::{self, Arg, Split, Unit};
-use crate::{Assessment, Finding, Reading, Shell};
+use crate::{Assessment, Finding, JudgedLine, Shell};
 
 /// How an argument's value is known.
 ///
@@ -125,7 +125,7 @@ pub struct RedirectExplanation {
     /// It is read from the folder the redirect runs from. It is `None` when the
     /// target is dynamic.
     pub resolved: Option<String>,
-    /// As [`UnitExplanation::dir`].
+    /// Gives the folder the unit runs in, as [`UnitExplanation::dir`] does.
     pub dir: Option<Arc<str>>,
     /// The findings this write produced.
     pub findings: Vec<Finding>,
@@ -184,13 +184,13 @@ const fn shell_name(shell: Shell) -> &'static str {
     }
 }
 
-pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Explanation {
-    let Reading {
+pub(crate) fn explanation(command: &str, shell: Shell, judged_line: &JudgedLine) -> Explanation {
+    let JudgedLine {
         split,
         judged,
         resolver,
         ..
-    } = reading;
+    } = judged_line;
     let Judged {
         found,
         line,
@@ -234,9 +234,11 @@ fn redirects(
             target: write.target.text().to_string(),
             resolved: resolved(
                 &write.target,
-                write.dir.as_deref(),
+                Scope {
+                    dir: write.dir.as_deref(),
+                    hidden: write.hidden,
+                },
                 write.shell,
-                write.hidden,
                 resolver,
                 WordLanding::Written,
             ),
@@ -255,23 +257,20 @@ enum WordLanding {
     Written,
 }
 
-/// Where `arg` lands from `dir`, in words.
+/// Returns where `arg` lands from `scope`'s folder, in words.
 ///
 /// It is `None` when `arg` is not a value the text gives.
 fn resolved(
     arg: &Arg,
-    dir: Option<&Arg>,
+    scope: Scope<'_>,
     shell: Shell,
-    hidden: bool,
     resolver: &ShellResolver,
     landing: WordLanding,
 ) -> Option<String> {
     arg.known()?;
     let place = match landing {
-        WordLanding::Written => {
-            resolver.place_into(Scope { dir, hidden }, arg, shell, Access::Item)
-        }
-        WordLanding::Argument => resolver.place(Scope { dir, hidden }, arg, shell, Access::Item),
+        WordLanding::Written => resolver.place_into(scope, arg, shell, Access::Item),
+        WordLanding::Argument => resolver.place(scope, arg, shell, Access::Item),
     };
     Some(place.words().to_string())
 }
@@ -323,9 +322,11 @@ fn of_unit<'a>(
                         .or_insert_with(|| {
                             resolved(
                                 arg,
-                                unit.dir.as_deref(),
+                                Scope {
+                                    dir: unit.dir.as_deref(),
+                                    hidden: unit.standing.hidden,
+                                },
                                 unit.shell,
-                                unit.standing.hidden,
                                 resolver,
                                 WordLanding::Argument,
                             )

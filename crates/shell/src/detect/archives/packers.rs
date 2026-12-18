@@ -6,7 +6,7 @@
 use crate::powershell::Params;
 use crate::programs::archives::tar::from_list;
 use crate::programs::archives::zip::readable;
-use crate::programs::archives::{git_reached, may_be_switch, NameCase, Recursion};
+use crate::programs::archives::{git_reached, may_be_switch, NameCase, Recursion, Removed};
 use crate::unit::{may_be_option, Arg};
 use crate::Shell;
 
@@ -111,27 +111,6 @@ impl ArchivesWritten {
     }
 }
 
-/// The members a packer deletes once it has packed them.
-pub(super) struct PackedAndRemoved {
-    /// The members, each as written.
-    pub(super) members: Vec<Arg>,
-    /// Whether only an argument that may be the deleting option deletes them.
-    pub(super) by_unseen_option: bool,
-}
-
-impl PackedAndRemoved {
-    /// Returns the answer the `removed` of `tar` or `zip` gives as a pair.
-    ///
-    /// The pair holds the members, then whether only an argument that may be
-    /// the option deletes them.
-    pub(super) fn from_pair((members, by_unseen_option): (Vec<Arg>, bool)) -> Self {
-        Self {
-            members,
-            by_unseen_option,
-        }
-    }
-}
-
 /// Returns the archive `7z a`, `u`, `d` and `rn` write: the operand after the command.
 ///
 /// A dynamic command may be one of them. An argument whose readable start is
@@ -171,7 +150,7 @@ pub(super) fn seven_zip_written(args: &[Arg]) -> ArchivesWritten {
 /// wholly unknown (`$OPTS`) may be a switch too. So the default `*` stays among
 /// the members when the operands that are known leave none. One that may be
 /// `-sdel` (see [`may_be_option`]) may delete them.
-pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> PackedAndRemoved {
+pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> Removed {
     let unread = may_be_switch_from(args, shell, "-sdel");
     let recurses = if may_be_switch_from(args, shell, "-r") {
         Recursion::Every
@@ -204,14 +183,14 @@ pub(super) fn seven_zip_removes(args: &[Arg], shell: Shell) -> PackedAndRemoved 
     }
     if (deletes || unread) && adds {
         members.extend(git_members(&members, &recursive_members, recurses, shell));
-        PackedAndRemoved {
+        Removed {
             members,
-            by_unseen_option: !deletes,
+            option_unsure: !deletes,
         }
     } else {
-        PackedAndRemoved {
+        Removed {
             members: Vec::new(),
-            by_unseen_option: false,
+            option_unsure: false,
         }
     }
 }

@@ -2,7 +2,7 @@
 //!
 //! They say which flags go below the folder.
 
-use crate::arg::shape;
+use crate::arg::{shape, FlagShape};
 use crate::unit::Arg;
 
 /// The flags of one walker known not to follow symbolic links.
@@ -316,7 +316,11 @@ pub(super) const FIND: Flags = Flags {
 /// that is only partly known is not on the list.
 pub(super) fn only_listed(args: &[Arg], flags: &Flags) -> bool {
     for arg in args {
-        let Some((head, tail)) = shape(arg) else {
+        let Some(FlagShape {
+            head,
+            dynamic_tail: tail,
+        }) = shape(arg)
+        else {
             return false;
         };
         if head == "--" && !tail {

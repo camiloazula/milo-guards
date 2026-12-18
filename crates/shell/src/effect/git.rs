@@ -452,7 +452,7 @@ struct GitScan<'a> {
     /// An option that writes (`--output`).
     changes: bool,
     unknown: bool,
-    /// `--no-index`: the operands are places.
+    /// Says whether `--no-index` makes the operands places.
     no_index: bool,
     paths: Vec<Cow<'a, Arg>>,
     operands: Vec<&'a Arg>,

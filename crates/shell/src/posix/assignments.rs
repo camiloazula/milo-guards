@@ -212,8 +212,8 @@ pub(super) struct Declared {
     /// These are the attributes of `declare` that change a value (`-l`, `-u`,
     /// `-i`, `-A`, `-n`).
     pub(super) attributes: Option<Attributes>,
-    /// `export -n` and `declare +x`: the variables are no longer handed to
-    /// the programs.
+    /// Says whether `export -n` or `declare +x` stop handing the variables to
+    /// programs.
     pub(super) unexports: bool,
     /// What each `declare -n NAME=TARGET` makes `NAME` stand for.
     ///
@@ -241,7 +241,7 @@ pub(super) fn declared_name(word: &Arg) -> Option<VariableName> {
 /// A variable's name, or `None` for any variable (see [`declared_name`]).
 pub(super) struct VariableName(pub(super) Option<String>);
 
-/// `name` as a variable's name, `+` and subscript off.
+/// Returns `name` as a variable's name, with its `+` and subscript taken off.
 pub(super) fn plain_name(name: &str) -> Option<String> {
     let name = name.strip_suffix('+').unwrap_or(name);
     let name = name.split('[').next().unwrap_or(name);

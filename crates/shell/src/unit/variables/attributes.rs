@@ -82,15 +82,16 @@ impl NodeOptions {
     reason = "each attribute is a separate fact `declare` gives a variable"
 )]
 pub(crate) struct Attributes {
-    /// `-l`: the value is lowered.
+    /// Says whether `-l` lowers the value.
     pub(crate) lower: bool,
-    /// `-u`: the value is raised.
+    /// Says whether `-u` raises the value.
     pub(crate) upper: bool,
-    /// `-i`, `-A`, `-c` and `-n`, or a dynamic option.
+    /// Says whether `-i`, `-A`, `-c`, `-n` or a dynamic option is given.
     ///
     /// With these the value becomes another one, which is dynamic.
     pub(crate) other: bool,
-    /// `-n`: the variable is another name for the one it is given.
+    /// Says whether `-n` makes the variable another name for the one it is
+    /// given.
     ///
     /// An assignment to it names that one.
     pub(crate) reference: bool,

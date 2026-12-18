@@ -65,11 +65,11 @@ const DECLARERS: [&str; 5] = ["declare", "typeset", "local", "export", "readonly
 /// The attributes a `declare` gives the variables it names.
 #[derive(Default, Clone, Copy)]
 struct DeclaredAttributes {
-    /// `-i`: each value is read as arithmetic.
+    /// Says whether `-i` reads each value as arithmetic.
     integer: bool,
-    /// `-A`: the keys of the array are text.
+    /// Says whether `-A` makes the keys of the array text.
     associative: bool,
-    /// `-n`: the value names another variable.
+    /// Says whether `-n` makes the value name another variable.
     reference: bool,
 }
 
@@ -438,7 +438,7 @@ impl PosixWalker<'_> {
         })[at]
     }
 
-    /// `for x in a b c`: each word.
+    /// Notes each word of `for x in a b c` as a value of `x`.
     ///
     /// A word that expands or matches names (`*.txt`) is a dynamic value. So is
     /// a loop over the arguments (`for x; do`). A range of numbers (`{1..5}`)

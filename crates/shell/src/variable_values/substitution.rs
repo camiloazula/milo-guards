@@ -233,7 +233,7 @@ pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize
     bytes
 }
 
-/// `arg` with the loop variables in `words` replaced by their words.
+/// Returns `arg` with the loop variables in `words` replaced by their words.
 ///
 /// The rest is its text. It is `None` when it holds none of them, or an
 /// expansion that is no variable. An expansion of another variable stays one,

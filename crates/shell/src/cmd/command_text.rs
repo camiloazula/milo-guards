@@ -110,7 +110,7 @@ pub(super) fn unquoted_operator(text: &str) -> Option<usize> {
     }
 }
 
-/// `text` with each `%…%` taken out.
+/// Returns `text` with each `%…%` taken out.
 pub(super) fn without_substitutions(text: &str) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut rest = text;
@@ -155,7 +155,7 @@ pub(super) fn unquoted_any(text: &str, found: &[char]) -> CommandTextScan {
     }
 }
 
-/// `text` with cmd's escapes taken off and known places put in.
+/// Returns `text` with cmd's escapes taken off and known places put in.
 ///
 /// It puts in the variables that name a known place.
 ///
@@ -166,7 +166,7 @@ pub(super) fn expand(text: &str, split: &Split) -> Option<String> {
     expand_variables(&unescape(text), split)
 }
 
-/// `text` with known places put in and its carets left as they are.
+/// Returns `text` with known places put in and its carets left as they are.
 ///
 /// The variables put in are those that name a known place, as [`expand`] says.
 pub(super) fn expand_variables(text: &str, split: &Split) -> Option<String> {
@@ -193,7 +193,7 @@ pub(super) fn expand_variables(text: &str, split: &Split) -> Option<String> {
     Some(value)
 }
 
-/// `text` as cmd hands it to a program.
+/// Returns `text` as cmd hands it to a program.
 ///
 /// The carets outside double quotes are taken off, and the ones inside kept.
 /// So `^"` is a quote cmd does not read as one, but the program does. A

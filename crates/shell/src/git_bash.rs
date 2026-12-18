@@ -111,17 +111,14 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver
     for arg in &mut view.args {
         if let Some(read) = arg
             .known()
-            .and_then(|text| tilde(text, resolver).or_else(|| reading(text, sign)))
+            .and_then(|text| tilde(text, resolver).or_else(|| rewritten_word(text, sign)))
         {
             *arg = read;
         }
     }
-    if let Some(read) = view
-        .dir
-        .as_deref()
-        .and_then(Arg::known)
-        .and_then(|text| tilde(text, resolver).or_else(|| reading(text, OptionSign::AsWritten)))
-    {
+    if let Some(read) = view.dir.as_deref().and_then(Arg::known).and_then(|text| {
+        tilde(text, resolver).or_else(|| rewritten_word(text, OptionSign::AsWritten))
+    }) {
         view.dir = Some(std::rc::Rc::new(read));
     }
     // The words that are paths for Git Bash.
@@ -250,11 +247,11 @@ fn tilde(text: &str, resolver: &ShellResolver) -> Option<Arg> {
     )
 }
 
-/// The word `text` as the program is given it, when that is not the text.
+/// Returns the word `text` as the program is given it, when that differs.
 ///
 /// It is `None` when the program is given the text itself. The home directory,
 /// `~`, is the same word to cmd's rules, which read `%USERPROFILE%` as it.
-fn reading(text: &str, sign: OptionSign) -> Option<Arg> {
+fn rewritten_word(text: &str, sign: OptionSign) -> Option<Arg> {
     // The shell spells a brace list out into words: one only the line's other
     // reading, with those words, knows.
     if crate::path::brace_expansion(text) {
@@ -483,25 +480,25 @@ mod tests {
     #[test]
     fn a_brace_list_is_only_known_when_it_runs() {
         assert_eq!(
-            reading("{C:/Windows/x,y}", OptionSign::Either),
+            rewritten_word("{C:/Windows/x,y}", OptionSign::Either),
             Some(Arg::Unknown("{C:/Windows/x,y}".to_string()))
         );
-        assert_eq!(reading("{a}", OptionSign::Either), None);
+        assert_eq!(rewritten_word("{a}", OptionSign::Either), None);
     }
 
     #[test]
     fn a_dash_is_a_slash_only_where_the_program_takes_it() {
         assert_eq!(
-            reading("-E", OptionSign::Either),
+            rewritten_word("-E", OptionSign::Either),
             Some(Arg::Known("/E".to_string()))
         );
         assert_eq!(
-            reading("-exclude:x", OptionSign::Either),
+            rewritten_word("-exclude:x", OptionSign::Either),
             Some(Arg::Known("/exclude:x".to_string()))
         );
-        assert_eq!(reading("-E", OptionSign::AsWritten), None);
+        assert_eq!(rewritten_word("-E", OptionSign::AsWritten), None);
         for text in ["-", "--", "--help", "-1", "src"] {
-            assert_eq!(reading(text, OptionSign::Either), None, "{text}");
+            assert_eq!(rewritten_word(text, OptionSign::Either), None, "{text}");
         }
     }
 }

@@ -145,6 +145,7 @@ shell does. None walks a line or judges a command.
 | File | What it holds |
 | --- | --- |
 | `words/brace_expansion.rs` | the words a POSIX shell makes of `{a,b}` and `{1..3}` |
+| `words/brace_expansion/lists.rs` | the words the brace lists of a scanned word stand for, and their bound |
 | `words/dotglob.rs` | the options that let a wildcard match a leading dot |
 | `words/expansions.rs` | the expansions in a word as written (`$x`, `${x:-y}`), and a part of a word as it was written |
 | `words/extended_glob.rs` | zsh's `extendedglob` and how a word reads under it |

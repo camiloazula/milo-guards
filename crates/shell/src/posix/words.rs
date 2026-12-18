@@ -160,9 +160,9 @@ pub(super) fn heredoc_fed(raw: &str, strips: Tabs, delimiter: Delimiter) -> Arg 
 /// Whether a here-document's operator takes the tabs off its lines.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tabs {
-    /// `<<`: the lines stay as written.
+    /// Marks `<<`, which keeps the lines as written.
     Kept,
-    /// `<<-`: the tabs in front of each line go.
+    /// Marks `<<-`, which takes off the tabs in front of each line.
     Stripped,
 }
 
@@ -197,7 +197,8 @@ fn unescape(word: &str) -> String {
     source_text::unescape_with(word, '\\')
 }
 
-/// `value`, the word at `node`, as the path it names when its `~` is quoted.
+/// Returns the path that `value`, the word at `node`, names when its `~` is
+/// quoted.
 ///
 /// The `~` it starts with may be quoted or escaped (`"~/x"`, `'~'/x`,
 /// `\~/x`). The shell leaves it, so the program is handed a name in the
@@ -781,7 +782,8 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `$HOME`, `${HOME}`, `$PWD` and `$TMPDIR` as paths the resolver reads.
+    /// Returns `$HOME`, `${HOME}`, `$PWD` or `$TMPDIR` as a path the resolver
+    /// reads.
     ///
     /// That is so unless the line sets them, or, for `$PWD`, moves to a name
     /// that may hold code. Any other variable is dynamic.

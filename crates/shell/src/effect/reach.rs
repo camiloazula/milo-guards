@@ -32,7 +32,7 @@ use milo_guards_core::Sensitivity;
 use super::operands::{takes_no_paths, Context, Opened};
 use super::paths::Landed;
 use super::OptionKind;
-use crate::arg::shape;
+use crate::arg::{shape, FlagShape};
 use crate::path::{self, PathReads, Place};
 use crate::unit::{moves_to, Arg, Unit};
 use crate::Shell;
@@ -550,26 +550,32 @@ fn git_paths(unit: &Unit, opened: &Opened<'_>, how: Manner, context: &Context<'_
         let Some(text) = spec.known() else {
             continue;
         };
-        for (rest, from_root) in git_forms(text) {
-            context.land_text(unit, rest, shallow);
-            if from_root {
-                for folder in context.resolver.workspaces() {
-                    let at = Arg::Known(format!("{folder}/{rest}"));
-                    context.land_arg(unit.shell, &at, PathForm::Whole, shallow);
-                }
+        let GitPath { path, from_root } = git_path(text);
+        context.land_text(unit, path, shallow);
+        if from_root {
+            for folder in context.resolver.workspaces() {
+                let in_folder = Arg::Known(format!("{folder}/{path}"));
+                context.land_arg(unit.shell, &in_folder, PathForm::Whole, shallow);
             }
         }
     }
 }
 
-/// The paths a `git` operand names, and whether each is relative to the
-/// repository's root.
+/// A path a `git` operand names, and whether it starts at the repository's root.
+struct GitPath<'a> {
+    /// The path, with any pathspec magic or revision taken off.
+    path: &'a str,
+    /// Whether the path starts at the repository's root.
+    from_root: bool,
+}
+
+/// Returns the path a `git` operand names (see [`GitPath`]).
 ///
 /// These are relative to the root:
 /// - `:/x`, `:(top)x` and every magic pathspec;
 /// - `:x` and `:0:x`, the index;
 /// - `REV:x`, unless `x` starts with `./` or `../`.
-fn git_forms(text: &str) -> Vec<(&str, bool)> {
+fn git_path(text: &str) -> GitPath<'_> {
     let relative = |rest: &str| {
         ["./", "../", ".\\", "..\\"]
             .iter()
@@ -594,7 +600,10 @@ fn git_forms(text: &str) -> Vec<(&str, bool)> {
             };
             (rest, !relative(rest))
         };
-        return vec![(rest, from_root)];
+        return GitPath {
+            path: rest,
+            from_root,
+        };
     }
     match text.split_once(':') {
         // `C:\x` is a path.
@@ -603,10 +612,19 @@ fn git_forms(text: &str) -> Vec<(&str, bool)> {
                 && drive.bytes().all(|b| b.is_ascii_alphabetic())
                 && rest.starts_with(['/', '\\']) =>
         {
-            vec![(text, false)]
+            GitPath {
+                path: text,
+                from_root: false,
+            }
         }
-        Some((_, rest)) => vec![(rest, !relative(rest))],
-        None => vec![(text, false)],
+        Some((_, rest)) => GitPath {
+            path: rest,
+            from_root: !relative(rest),
+        },
+        None => GitPath {
+            path: text,
+            from_root: false,
+        },
     }
 }
 
@@ -645,7 +663,11 @@ fn implicit(unit: &Unit, key: &str, opened: &Opened<'_>) -> bool {
 /// argument could ask for them.
 fn asks(args: &[Arg], letters: &str, longs: &[&str]) -> bool {
     args.iter().any(|arg| {
-        let Some((head, tail)) = shape(arg) else {
+        let Some(FlagShape {
+            head,
+            dynamic_tail: tail,
+        }) = shape(arg)
+        else {
             return true;
         };
         if let Some(long) = head.strip_prefix("--") {

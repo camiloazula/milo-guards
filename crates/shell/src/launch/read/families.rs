@@ -221,14 +221,13 @@ const FAMILIES: &[fn(&ProgramCall<'_>) -> Option<Launch>] = &[
 ///
 /// It also gives the template `LOCATION` of the environment names.
 fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
-    let (rails, rest) = match interpreters::rails_or_rake(call.key, call.args)? {
+    let (task, rest) = match interpreters::rails_or_rake(call.key, call.args)? {
         Err(word) => return Some(Launch::Unread(word.clone())),
         Ok(found) => found,
     };
-    let launch = if rails {
-        interpreters::rails(rest)
-    } else {
-        interpreters::rake(rest)
+    let launch = match task {
+        interpreters::RubyTask::Rails => interpreters::rails(rest),
+        interpreters::RubyTask::Rake => interpreters::rake(rest),
     };
     // What the arguments run first, or else the environment's.
     Some(match (&launch, template_of_environment(call.unit, rest)) {
@@ -244,14 +243,14 @@ fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
 /// (a download, then any other).
 fn template_of_environment(unit: &Unit, rest: &[Arg]) -> Option<Launch> {
     let values = unit.argument_variables.ruby_values();
-    let (over, over_other) = unit.argument_variables.ruby_overflow();
+    let overflow = unit.argument_variables.ruby_overflow();
     let past = Arg::Unknown("variables set past what is read".to_string());
     let mut template = None;
     for location in values
         .iter()
         .filter(|(name, _)| name.eq_ignore_ascii_case("LOCATION"))
         .map(|(_, value)| *value)
-        .chain((over || over_other).then_some(&past))
+        .chain((overflow.same_case || overflow.other_case).then_some(&past))
     {
         if let Some(found) = interpreters::template_from(rest, Some(location)) {
             if matches!(found, Launch::Downloaded) {
@@ -269,8 +268,9 @@ fn options_only_wrappers(call: &ProgramCall<'_>) -> Option<Launch> {
     SimpleWrapper::named(call.key, call.unit.shell).map(|wrapper| wrapper.launch(call.args))
 }
 
-/// `sudo` and its relatives, which start the command in a folder or as another
-/// user.
+/// Reads `sudo` and its relatives.
+///
+/// They start the command in a folder or as another user.
 ///
 /// They are read from any shell that has them.
 fn privilege(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -314,7 +314,7 @@ fn script_options(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `env`, and the words that run the program after their own options.
+/// Reads `env`, and the words that run the program after their own options.
 ///
 /// Those words are `time`, `exec` and `command`.
 fn command_words(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -358,14 +358,18 @@ fn command_words(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `xargs` and `parallel`, which run a program with what their input gives.
+/// Reads `xargs` and `parallel`, which run a program with what their input
+/// gives.
 fn spawners(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
     }
     match call.key {
         "xargs" => Some(xargs(call.args)),
-        "parallel" => Some(parallel::parallel(call.args, call.input)),
+        "parallel" => Some(parallel::parallel(
+            call.args,
+            InterpreterInput::of(call.input),
+        )),
         _ => None,
     }
 }
@@ -408,7 +412,7 @@ fn tool_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `alias f='cat .env'`: a call of `f` runs the value.
+/// Reads `alias f='cat .env'`, after which a call of `f` runs the value.
 ///
 /// The value is read as a script where it is defined, as a function's body is.
 /// Each `NAME=VALUE` is read apart where the script is.
@@ -434,8 +438,10 @@ fn alias_definition(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `xtables-nft-multi iptables -F` runs the firewall program it names, as
-/// busybox runs its applet.
+/// Reads a program that runs another it names, as busybox runs its applet.
+///
+/// An example is `xtables-nft-multi iptables -F`, which runs the firewall
+/// program.
 fn multi_call(call: &ProgramCall<'_>) -> Option<Launch> {
     (call.not_cmd() && MULTI_CALL.contains(&call.key)).then(|| runs(call.args, Some(0)))
 }
@@ -652,8 +658,8 @@ fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
         key, unit, args, ..
     } = *call;
     Some(match key {
-        "bun" => bun(unit, call.input),
-        "deno" => deno(unit, call.input),
+        "bun" => bun(unit, InterpreterInput::of(call.input)),
+        "deno" => deno(unit, InterpreterInput::of(call.input)),
         // In every shell: a cmd line starts bash and its kin as the others
         // do (`bash -c "rm -rf /"`).
         key if is_shell(key) => shell(key, args, unit.shell),
@@ -774,13 +780,14 @@ fn session_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `fd`, which runs a command for each file it finds.
+/// Reads `fd`, which runs a command for each file it finds.
 fn file_finders(call: &ProgramCall<'_>) -> Option<Launch> {
     matches!(call.key, "fd" | "fdfind").then(|| named_commands::fd(call.unit, call.key))
 }
 
-/// `launch`, which runs the program at `start`, started in the folder the
-/// options give.
+/// Returns `launch` started in the folder the options give.
+///
+/// It runs the program at `start`.
 ///
 /// That folder is the one the last of the options `names` gives, among the
 /// wrapper's own before `start` (`sudo -D DIR`, `--chdir DIR`, `--chdir=DIR`,

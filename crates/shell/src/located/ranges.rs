@@ -71,7 +71,7 @@ impl KeptRanges {
             range = if nested { outer.range } else { 0..placing.line };
         }
         placing.texts.push(Text {
-            at: prepared.as_ptr() as usize,
+            address: prepared.as_ptr() as usize,
             len: prepared.len(),
             map,
             broken,
@@ -173,7 +173,7 @@ impl KeptRanges {
         // holds no text of the line a grammar reads. A script the code runs
         // is placed at the code's word as a whole.
         placing.texts.push(Text {
-            at: 0,
+            address: 0,
             len: 0,
             map: Map::whole(0, 0..0),
             broken: true,
@@ -228,51 +228,52 @@ impl KeptRanges {
         if line.is_empty() || matches!(arg, Arg::Input) {
             return None;
         }
-        let reading = arg.text();
+        let read_as = arg.text();
         // A word read as nothing reads as no target. A dynamic word reads as
         // its source text. That text is the line's only when each byte of it is
         // the line's.
         let known = matches!(arg, Arg::Known(_));
         let whole = whole
             && !broken
-            && !reading.is_empty()
+            && !read_as.is_empty()
             && (fit == Fit::Exact || known && fit == Fit::Ends);
         // The value is the word's own bytes, or the bytes inside its quotes.
-        let offset = if !matches!(arg, Arg::Known(_)) || written == reading {
-            (written == reading).then_some(0)
+        let offset = if !matches!(arg, Arg::Known(_)) || written == read_as {
+            (written == read_as).then_some(0)
         } else {
             let quote = written.chars().next().filter(|c| matches!(c, '\'' | '"'));
             let inner = quote
                 .filter(|quote| written.len() >= 2 && written.ends_with(*quote))
                 .and_then(|_| written.get(1..written.len() - 1));
-            (inner == Some(reading)).then_some(1)
+            (inner == Some(read_as)).then_some(1)
         };
         let value = offset.and_then(|offset| {
             let from = range.start + offset;
-            let (value, fit) = map.locate_counted((from, from + reading.len()), work);
+            let (value, fit) = map.locate_counted((from, from + read_as.len()), work);
             (fit == Fit::Exact).then_some(value.start)
         });
         placing.spots.push(Spot {
             range: line,
             whole,
             value,
-            reading: reading.to_string(),
+            read_as: read_as.to_string(),
         });
         Some(placing.spots.len() - 1)
     }
 
-    /// Stretch the end of the spot at `at` over what the guard took out next.
+    /// Stretches the spot at index `spot` over what the guard took out next.
     ///
-    /// The spot is a word that ended at `to` of the text being read. The
-    /// guard took something out of the line right after it, such as zsh's
-    /// `(D)` glob qualifier. The word as written holds it.
+    /// The spot is a word that ended at the byte `word_end` of the text being
+    /// read. The guard took something out of the line right after it, such as
+    /// zsh's `(D)` glob qualifier. The word as written holds it.
     #[inline(never)]
-    pub(crate) fn spot_past_cut(&mut self, at: Option<usize>, to: usize) {
+    pub(crate) fn spot_past_cut(&mut self, spot: Option<usize>, word_end: usize) {
         let Some(placing) = self.as_deref_mut() else {
             return;
         };
-        let past = placing.map().and_then(|map| map.past_cut(to));
-        if let (Some(past), Some(spot)) = (past, at.and_then(|at| placing.spots.get_mut(at))) {
+        let past = placing.map().and_then(|map| map.past_cut(word_end));
+        let spot = spot.and_then(|spot| placing.spots.get_mut(spot));
+        if let (Some(past), Some(spot)) = (past, spot) {
             spot.range.end = spot.range.end.max(past);
         }
     }

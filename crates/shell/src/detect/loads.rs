@@ -211,8 +211,8 @@ impl Checker<'_> {
         // as written.
         let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
         // Each is read for every unit: at most as many as a line notes.
-        let (over, over_other) = unit.argument_variables.ruby_overflow();
-        if over || (over_other && windows) {
+        let overflow = unit.argument_variables.ruby_overflow();
+        if overflow.same_case || (overflow.other_case && windows) {
             self.add_finding(Rule::Unknown, LOADS_THROUGH, None);
         }
         for (name, value) in unit.argument_variables.ruby_values() {

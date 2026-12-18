@@ -165,7 +165,8 @@ pub(crate) fn over_pre_parse_limit(
     found
 }
 
-/// [`over_pre_parse_limit`], with the pipes counted into `pipelines`.
+/// Counts as [`over_pre_parse_limit`] does, with the pipes counted into
+/// `pipelines`.
 fn count(text: &str, shell: Shell, pipelines: &mut Pipelines) -> Option<&'static str> {
     let counted = match shell {
         Shell::Posix => posix(text.as_bytes()),

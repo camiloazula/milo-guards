@@ -36,7 +36,7 @@ pub(crate) struct Spot {
     ///
     /// It is the word's value, or its source text when the value is dynamic
     /// (see [`Arg::text`]).
-    pub(crate) reading: String,
+    pub(crate) read_as: String,
 }
 
 /// The words a unit was read from, by their place in [`Placing::spots`].
@@ -113,7 +113,7 @@ impl Words {
             return None;
         }
         let spot = (*self.args.get(at)?)?;
-        (spots.get(spot)?.reading == args.get(at)?.text()).then_some(spot)
+        (spots.get(spot)?.read_as == args.get(at)?.text()).then_some(spot)
     }
 }
 
@@ -153,7 +153,7 @@ pub(super) struct Text {
     ///
     /// It tells a part of it handed back as a script of its own (cmd's
     /// `set X=1 && del y`), or as a finding's target.
-    pub(super) at: usize,
+    pub(super) address: usize,
     pub(super) len: usize,
     pub(super) map: Map,
     /// Whether its grammar could not read it in full.
@@ -179,7 +179,9 @@ pub(crate) type Source = Uncompared<Option<Cut>>;
 /// How a script is cut out of the arguments of the unit that runs it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Cut {
-    Arg { at: usize, offset: usize },
+    /// One argument, told by its address, from the byte `byte` of its value.
+    Arg { address: usize, byte: usize },
+    /// A run of `count` arguments, told by the address of the first.
     Join { first: usize, count: usize },
 }
 
@@ -195,8 +197,8 @@ impl Source {
     /// The script is the value of `arg`, an argument of the unit.
     pub(crate) fn arg(arg: &Arg) -> Self {
         Self(Some(Cut::Arg {
-            at: address(arg),
-            offset: 0,
+            address: address(arg),
+            byte: 0,
         }))
     }
 
@@ -210,9 +212,9 @@ impl Source {
         };
         let offset = (part.as_ptr() as usize).checked_sub(value.as_ptr() as usize);
         match offset.filter(|offset| offset + part.len() <= value.len()) {
-            Some(offset) => Self(Some(Cut::Arg {
-                at: address(arg),
-                offset,
+            Some(byte) => Self(Some(Cut::Arg {
+                address: address(arg),
+                byte,
             })),
             None => Self::NONE,
         }
@@ -229,10 +231,10 @@ impl Source {
         }
     }
 
-    /// Where in `args` the argument at `at` in memory is.
-    pub(super) fn index(at: usize, args: &[Arg]) -> Option<usize> {
-        let start = address(args.first()?);
-        let offset = at.checked_sub(start)?;
+    /// Returns the index in `args` of the argument at the address `address`.
+    pub(super) fn index(address: usize, args: &[Arg]) -> Option<usize> {
+        let start = self::address(args.first()?);
+        let offset = address.checked_sub(start)?;
         let size = size_of::<Arg>();
         (offset.is_multiple_of(size) && offset / size < args.len()).then_some(offset / size)
     }

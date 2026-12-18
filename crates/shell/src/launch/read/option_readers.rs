@@ -74,7 +74,9 @@ pub(crate) enum WrapperWord {
     Operand,
 }
 
-/// [`after_options`] for a wrapper that reads its options by its own rule.
+/// Returns where the program starts for a wrapper with its own option rule.
+///
+/// It reads as [`after_options`] does.
 ///
 /// `read` is given each word that starts with a dash, and the word after it.
 pub(crate) fn after_options_by(
@@ -98,7 +100,9 @@ pub(crate) fn after_options_by(
     None
 }
 
-/// [`after_options`] for a program that reads its options as `getopt` does.
+/// Returns where the program starts for an option reader like `getopt`.
+///
+/// It reads as [`after_options`] does.
 ///
 /// Short letters come in a bundle. A letter of `short` takes the rest of the
 /// bundle or, at its end, the next word (`-fo log`). A long option of `long`
@@ -179,7 +183,7 @@ pub(crate) fn getopt_subcommand(
     (args.get(at)?.known()? == word).then_some(at + 1)
 }
 
-/// `text` as one word of a POSIX shell line.
+/// Returns `text` as one word of a POSIX shell line.
 ///
 /// It is as it is when the shell would read it so, and in single quotes
 /// otherwise. A quoted `~` names the home directory to the guard as much as a

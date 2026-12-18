@@ -370,8 +370,8 @@ impl PosixWalker<'_> {
         ranges
     }
 
-    /// [`Self::cut_in`] for the named parts of `node`, and of the redirects
-    /// among them.
+    /// Cuts the named parts of `node` and its redirects, as [`Self::cut_in`]
+    /// cuts one.
     ///
     /// The parts are the words of a statement, an assignment, an array, an
     /// `unset`, a `case` item, a test or an expansion.

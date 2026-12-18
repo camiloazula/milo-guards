@@ -26,7 +26,7 @@ use super::words::quoted_time;
 use super::PosixWalker;
 use crate::posix::node_kinds;
 use crate::shell_startup::{self, Startup};
-use crate::unit::{self, Arg, Stage, StartRead, Unit, WordSpan};
+use crate::unit::{self, Arg, RedirectFlow, Stage, StartRead, Unit, WordSpan};
 use crate::Shell;
 
 /// How many words of a command a prefix assignment looks at, from the program
@@ -187,11 +187,11 @@ impl PosixWalker<'_> {
         self.last_command = own.clone();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if let Some((target, input)) = self.file_redirect(child) {
+            if let Some((target, flow)) = self.file_redirect(child) {
                 let file = self.file_word(child);
                 let written = self.written(child, node);
                 self.split
-                    .redirect_on(own.clone(), target, input, file, written);
+                    .redirect_on(own.clone(), target, flow, file, written);
             } else if let Some(text) = self.fed_text(child) {
                 self.split.feed(own.clone(), text);
             }
@@ -272,7 +272,7 @@ impl PosixWalker<'_> {
         }
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if let Some((target, true)) = self.file_redirect(child) {
+            if let Some((target, RedirectFlow::Input)) = self.file_redirect(child) {
                 let cat = Arg::Known("cat".to_string());
                 let file = child
                     .child_by_field_name("destination")

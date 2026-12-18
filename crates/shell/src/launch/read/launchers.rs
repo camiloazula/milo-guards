@@ -113,7 +113,9 @@ fn queued(args: &[Arg], acts: &str, table: &LauncherTable) -> Launch {
     table.after(args, 0)
 }
 
-/// `nq [-c] [-q] COMMAND…` queues the command; `-t` and `-w` run none.
+/// Reads `nq [-c] [-q] COMMAND…`, which queues the command.
+///
+/// `-t` and `-w` run none.
 pub(super) fn nq(args: &[Arg]) -> Launch {
     const TABLE: LauncherTable = LauncherTable {
         values: &[],
@@ -122,7 +124,8 @@ pub(super) fn nq(args: &[Arg]) -> Launch {
     queued(args, "tw", &TABLE)
 }
 
-/// `dbus-launch [OPTIONS] PROGRAM…` starts a session bus and the program.
+/// Reads `dbus-launch [OPTIONS] PROGRAM…`, which starts a session bus and the
+/// program.
 pub(super) fn dbus_launch(args: &[Arg]) -> Launch {
     LauncherTable {
         values: &["--autolaunch", "--config-file"],
@@ -141,8 +144,9 @@ pub(super) fn dbus_launch(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// `dbus-run-session [OPTIONS] [--] PROGRAM…` runs the program on a session
-/// bus of its own.
+/// Reads `dbus-run-session [OPTIONS] [--] PROGRAM…`.
+///
+/// It runs the program on a session bus of its own.
 pub(super) fn dbus_run_session(args: &[Arg]) -> Launch {
     LauncherTable {
         values: &["--config-file", "--dbus-daemon"],
@@ -151,7 +155,8 @@ pub(super) fn dbus_run_session(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// `xvfb-run [OPTIONS] COMMAND…` runs the command on a virtual display.
+/// Reads `xvfb-run [OPTIONS] COMMAND…`, which runs the command on a virtual
+/// display.
 ///
 /// Its options are read as `getopt` reads them, up to the command.
 pub(super) fn xvfb_run(args: &[Arg]) -> Launch {
@@ -248,7 +253,7 @@ pub(super) fn runuser(args: &[Arg]) -> Launch {
     }
 }
 
-/// `sg [-] GROUP [-c] COMMAND` runs the command, a shell line, with the group.
+/// Reads `sg [-] GROUP [-c] COMMAND`, which runs a shell line with the group.
 ///
 /// Words a shell reads back as they are make the same words when joined and
 /// read again. Such words have no white space, quote, expansion, operator or
@@ -320,8 +325,9 @@ pub(super) fn setpriv(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// `numactl [OPTIONS] PROGRAM…`: it runs the program on the processors and
-/// memory its options name.
+/// Reads `numactl [OPTIONS] PROGRAM…`.
+///
+/// It runs the program on the processors and memory its options name.
 pub(super) fn numactl(args: &[Arg]) -> Launch {
     LauncherTable {
         values: &[
@@ -385,7 +391,7 @@ pub(super) fn cgexec(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// `capsh [OPTIONS] [-- ARGS…]`: what it runs.
+/// Returns what `capsh [OPTIONS] [-- ARGS…]` runs.
 ///
 /// Its options are each one word (`--caps=…`, `--user=…`). The words after `--`
 /// are handed to bash, or to the shell `--shell=` names (`capsh -- -c 'cmd'`
@@ -420,8 +426,8 @@ pub(super) fn capsh(unit: &Unit) -> Launch {
     Launch::Itself
 }
 
-/// `gosu USER PROGRAM…` and `su-exec USER PROGRAM…` run the program as the
-/// user.
+/// Reads `gosu USER PROGRAM…` and `su-exec USER PROGRAM…`, which run the
+/// program as the user.
 pub(super) fn as_user(args: &[Arg]) -> Launch {
     match args.first().and_then(Arg::known) {
         Some(first) if first.starts_with('-') => Launch::Itself,
@@ -472,13 +478,14 @@ pub(super) fn daemontools(key: &str, args: &[Arg]) -> Launch {
     }
 }
 
-/// `tini [OPTIONS] [--] PROGRAM…`, an init for containers: `-p` and `-e`
-/// take a value.
+/// Reads `tini [OPTIONS] [--] PROGRAM…`, an init for containers.
+///
+/// `-p` and `-e` take a value.
 pub(super) fn tini(args: &[Arg]) -> Launch {
     runs(args, after_getopt(args, "pe", &[]))
 }
 
-/// `dumb-init [OPTIONS] PROGRAM…`, an init for containers.
+/// Reads `dumb-init [OPTIONS] PROGRAM…`, an init for containers.
 pub(super) fn dumb_init(args: &[Arg]) -> Launch {
     LauncherTable {
         values: &["-r", "--rewrite"],
@@ -496,7 +503,8 @@ pub(super) fn dumb_init(args: &[Arg]) -> Launch {
     .after(args, 0)
 }
 
-/// `flatpak-spawn [OPTIONS] PROGRAM…` runs the program in a sandbox.
+/// Reads `flatpak-spawn [OPTIONS] PROGRAM…`, which runs the program in a
+/// sandbox.
 ///
 /// With `--host` it runs it outside the sandbox it is in. It runs in the folder
 /// `--directory` names.
@@ -549,8 +557,9 @@ pub(super) fn flatpak_spawn(args: &[Arg]) -> Launch {
     in_folder(folder, program)
 }
 
-/// `distrobox enter [OPTIONS] [NAME] -- COMMAND…` runs a command in a
-/// container.
+/// Reads `distrobox enter [OPTIONS] [NAME] -- COMMAND…`.
+///
+/// It runs a command in a container.
 ///
 /// `distrobox-enter` is the same, and `-e` or `--exec` may stand for the `--`.
 /// The container shares the home directory. Without a command it opens a shell
@@ -566,7 +575,8 @@ pub(super) fn distrobox(key: &str, args: &[Arg]) -> Launch {
         .map_or(Launch::Itself, |at| runs(args, Some(from + at + 1)))
 }
 
-/// `toolbox [OPTIONS] run [OPTIONS] COMMAND…` runs the command in a container.
+/// Reads `toolbox [OPTIONS] run [OPTIONS] COMMAND…`, which runs the command in
+/// a container.
 ///
 /// The container shares the home directory.
 pub(super) fn toolbox(args: &[Arg]) -> Launch {

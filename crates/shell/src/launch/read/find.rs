@@ -1,4 +1,4 @@
-//! `find`: the places it searches, and what its filters can match.
+//! Reads `find`: the places it searches, and what its filters can match.
 //!
 //! The programs its `-exec` runs for each file found are added by the driver,
 //! in `add/program_steps.rs`.
@@ -246,7 +246,7 @@ pub(in crate::launch) fn follows_starts(args: &[Arg]) -> bool {
             .any(|arg| matches!(arg.known(), Some("-follow") | None))
 }
 
-/// `find`'s expression: its arguments after the places it searches.
+/// Returns `find`'s expression: its arguments after the places it searches.
 fn expression(args: &[Arg]) -> &[Arg] {
     let at = options_end(args).min(args.len());
     let rest = &args[at..];

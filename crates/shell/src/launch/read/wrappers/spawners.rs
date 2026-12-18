@@ -1,4 +1,5 @@
-//! `xargs` and `tmux`: they start commands from their arguments or their input.
+//! Reads `xargs` and `tmux`, which start commands from their arguments or their
+//! input.
 
 use super::Launch;
 use crate::located::Source;
@@ -236,7 +237,7 @@ pub(super) fn xargs_valued(arg: &Arg, names: &[&str]) -> bool {
             .all(|letter| "0rtxp".contains(letter))
 }
 
-/// `xargs`: its options, then the program its input is handed to.
+/// Reads `xargs`: its options, then the program its input is handed to.
 pub(crate) fn xargs(args: &[Arg]) -> Launch {
     let XargsOptions { at, replace, .. } = xargs_options(args);
     if at < args.len() {

@@ -438,8 +438,13 @@ fn note_launched(split: &mut Split, unit: &Unit, key: &str) {
     // A runner that sets a project up from a file outside the workspace runs
     // that file's code (`bundle exec --gemfile=/x/Gemfile`, `uv run
     // --project /x`).
-    for (folder, windows_only) in wrappers::project_folders(key, unit) {
-        split.project_file(&folder, unit.program.text(), unit.shell, windows_only);
+    for folder in wrappers::project_folders(key, unit) {
+        split.project_file(
+            &folder.value,
+            unit.program.text(),
+            unit.shell,
+            folder.other_case,
+        );
     }
     if let Some(reason) = wrappers::bundle_note(key, unit) {
         split.problem(Rule::Unknown, reason, Some(unit.program.text()));

@@ -534,10 +534,12 @@ pub(super) fn assignment(chars: &[char], at: usize) -> Option<bool> {
     None
 }
 
-/// The most characters of a word read to tell whether it is a keyword.
+/// Gives the most characters of a word read to tell whether it is a keyword.
 ///
-/// The longest keyword is `coproc`, six.
-const LONGEST_KEYWORD: usize = 8;
+/// It is one more than the longest keyword, `coproc`, which has six. A longer
+/// word such as `coprocs` is then read as seven characters, and matches no
+/// keyword.
+const KEYWORD_CHARS_READ: usize = 7;
 
 /// Whether the word at `at` is one after which a command's name may stand.
 ///
@@ -548,7 +550,7 @@ pub(super) fn keyword(chars: &[char], at: usize) -> bool {
         .unwrap_or_default()
         .iter()
         .take_while(|c| !c.is_whitespace() && !";&|()<>".contains(**c))
-        .take(LONGEST_KEYWORD)
+        .take(KEYWORD_CHARS_READ)
         .collect();
     matches!(
         word.as_str(),

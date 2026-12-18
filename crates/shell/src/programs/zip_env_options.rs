@@ -120,8 +120,9 @@ impl ZipEnv {
         true
     }
 
-    /// `ZIPOPT+=value`: `value` added to the end of each value the line
-    /// gave the variable.
+    /// Adds `value` to the end of each value the line gave the variable.
+    ///
+    /// That is what `ZIPOPT+=value` does.
     ///
     /// The values stay as they were too when the append is not `sure` to
     /// run. When the line gave none, `value` is its whole value.
@@ -239,7 +240,7 @@ impl ZipEnv {
     }
 }
 
-/// `text` split as `zip` splits it (`envargs`).
+/// Splits `text` as `zip` splits it (`envargs`).
 ///
 /// It is split at white space. A word that starts with `"` runs to the next `"`
 /// and is read without the quotes.

@@ -132,7 +132,9 @@ pub(crate) enum OpensFrom {
 /// it recurses through, stays small.
 #[derive(Debug, Clone)]
 pub(crate) struct Start {
-    /// As [`Unit::dir`]; `None`: where the line began.
+    /// Gives the folder the unit runs in, as [`Unit::dir`] does.
+    ///
+    /// It is `None` for where the line began.
     pub(super) dir: Dir,
     /// The other folders the line may be in then (as [`Unit::others`]).
     pub(super) others: Vec<Dir>,
@@ -169,7 +171,10 @@ impl OpensFrom {
         }))
     }
 
-    /// As [`Self::sure_start`], with `unsure` for a `cd` that may not have run.
+    /// Starts a location as [`Self::sure_start`] does, or as one that may not
+    /// have run.
+    ///
+    /// `unsure` is set for a `cd` that may not have run.
     ///
     /// `unsure` says such a `cd` is among what left the line there.
     pub(super) fn start(dir: Dir, others: Vec<Dir>, unsure: bool) -> Self {
@@ -238,6 +243,15 @@ pub(crate) struct Opening {
     /// That is where a group's starts, not where its commands go. It is empty
     /// when it names no file.
     pub(crate) from: Vec<Dir>,
+}
+
+/// Which way a file redirect moves data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RedirectFlow {
+    /// The file feeds the command's input (`<`, `<>`).
+    Input,
+    /// The command's output goes to the file.
+    Output,
 }
 
 /// How a redirect is written on a descriptor.

@@ -166,6 +166,6 @@ pub(crate) struct BodyRecords {
     pub(in crate::unit) ever_later: bool,
     /// The values each loop body gave the variables Ruby loads code through.
     ///
-    /// They come with the units of the body (see [`Split::settle_later`]).
+    /// They come with the units of the body (see [`Split::settle_later_actions`]).
     pub(in crate::unit) loop_values: Vec<(Range<usize>, Vec<RubyValue>)>,
 }

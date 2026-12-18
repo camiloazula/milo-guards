@@ -16,7 +16,8 @@ const MULTIPLIERS: [&[u8]; 5] = [b"kb", b"mb", b"gb", b"tb", b"pb"];
 /// An example is `"$("$(1MB)")"`. A deeper line is left whole.
 const MAX_NESTING: usize = 64;
 
-/// `text` with the letters of each number in code written in lower case.
+/// Returns `text` with the letters of each number in code written in lower
+/// case.
 ///
 /// A number starts where a word can: after white space, an operator or a
 /// bracket. It ends where a word does. Text in quotes and comments is left

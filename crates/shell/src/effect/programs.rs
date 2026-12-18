@@ -135,7 +135,7 @@ pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
     }
 }
 
-/// `find`: the actions that write.
+/// Returns the effect of `find`'s actions that write.
 ///
 /// What `-exec` and `-ok` run are units of their own. A dynamic argument could
 /// be `-delete`. It is not when it is the quoted value of a test that takes one
@@ -212,7 +212,7 @@ pub(crate) fn git_subcommand(args: &[Arg]) -> Option<&str> {
     }
 }
 
-/// `git`: the effect of its subcommand.
+/// Returns the effect of `git`'s subcommand.
 ///
 /// The subcommand comes after the options that only choose where to look and
 /// how to page.
@@ -358,7 +358,9 @@ pub(super) const TAG: GitListing = GitListing {
     writing: "dasufmF",
 };
 
-/// `git branch` and `git tag`: reading only when they only list.
+/// Returns the effect of `git branch` and `git tag`.
+///
+/// They only read when they only list.
 ///
 /// That is when every flag is one that lists and there is no operand to create
 /// (`git branch topic` makes one). Patterns after `--list` are not operands to

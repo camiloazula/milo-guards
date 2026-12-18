@@ -113,7 +113,7 @@ pub(super) struct InterpreterTable {
     harmless_long: Option<&'static [&'static str]>,
 }
 
-/// `ipython`'s long options that take the next word as their value.
+/// Lists `ipython`'s long options that take the next word as their value.
 pub(super) const IPYTHON_VALUES: [&str; 13] = [
     "profile",
     "profile-dir",
@@ -130,7 +130,7 @@ pub(super) const IPYTHON_VALUES: [&str; 13] = [
     "cache-size",
 ];
 
-/// `ipython`'s long options that run nothing.
+/// Lists `ipython`'s long options that run nothing.
 ///
 /// They are its flags, and the ones that take a value ([`IPYTHON_VALUES`]).
 pub(super) const IPYTHON_HARMLESS: [&str; 46] = [
