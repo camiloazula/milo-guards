@@ -78,39 +78,7 @@ impl Split {
         }
         let mut copies = Vec::new();
         for group in &held.groups {
-            // What reading the command again costs is in the words it comes
-            // to once the values are split. So what a line may spend on it is
-            // counted in those before any copy is made.
-            let readings = group.iter().fold(1_usize, |count, binding| {
-                count.saturating_mul(binding.words.len())
-            });
-            // Each is read split at the default `IFS` and at the ones the
-            // line sets.
-            let readings = readings.saturating_mul(
-                group
-                    .first()
-                    .map_or(1, |binding| binding.ifs.texts.len() + 1),
-            );
-            // The bytes are counted before the words: a long value that a command
-            // uses many times is copied, and read for its words, in full for
-            // each use.
-            let bytes = unit.args.iter().fold(0_usize, |count, arg| {
-                count.saturating_add(crate::variable_values::most_bytes(arg, group, readings))
-            });
-            self.work.valued_bytes = self.work.valued_bytes.saturating_add(bytes);
-            if self.work.valued_bytes > MOST_VALUED_BYTES {
-                self.too_many_values(Some(unit.program.text()));
-                return Vec::new();
-            }
-            let posix = unit.shell == Shell::Posix;
-            let words = unit.args.iter().fold(1_usize, |count, arg| {
-                count.saturating_add(crate::variable_values::most_words(arg, group, posix))
-            });
-            self.work.valued_words = self
-                .work
-                .valued_words
-                .saturating_add(readings.saturating_mul(words));
-            if self.work.valued_words > MOST_VALUED_WORK {
+            if !self.spend_on_values(unit, group) {
                 self.too_many_values(Some(unit.program.text()));
                 return Vec::new();
             }
@@ -124,6 +92,43 @@ impl Split {
             return Vec::new();
         }
         copies
+    }
+
+    /// Count what reading `unit` again with the values of `group` costs,
+    /// and say whether the line may still spend it.
+    fn spend_on_values(&mut self, unit: &Unit, group: &[Binding]) -> bool {
+        // What reading the command again costs is in the words it comes
+        // to once the values are split. So what a line may spend on it is
+        // counted in those before any copy is made.
+        let readings = group.iter().fold(1_usize, |count, binding| {
+            count.saturating_mul(binding.words.len())
+        });
+        // Each is read split at the default `IFS` and at the ones the
+        // line sets.
+        let readings = readings.saturating_mul(
+            group
+                .first()
+                .map_or(1, |binding| binding.ifs.texts.len() + 1),
+        );
+        // The bytes are counted before the words: a long value that a command
+        // uses many times is copied, and read for its words, in full for
+        // each use.
+        let bytes = unit.args.iter().fold(0_usize, |count, arg| {
+            count.saturating_add(crate::variable_values::most_bytes(arg, group, readings))
+        });
+        self.work.valued_bytes = self.work.valued_bytes.saturating_add(bytes);
+        if self.work.valued_bytes > MOST_VALUED_BYTES {
+            return false;
+        }
+        let posix = unit.shell == Shell::Posix;
+        let words = unit.args.iter().fold(1_usize, |count, arg| {
+            count.saturating_add(crate::variable_values::most_words(arg, group, posix))
+        });
+        self.work.valued_words = self
+            .work
+            .valued_words
+            .saturating_add(readings.saturating_mul(words));
+        self.work.valued_words <= MOST_VALUED_WORK
     }
 
     /// Note that the line gives its commands more readings with the values of

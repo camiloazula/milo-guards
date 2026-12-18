@@ -61,7 +61,6 @@ impl Split {
     /// says whether the `cd` may not have run, so the line may still be where
     /// it was.
     pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, ran: CdRan) {
-        let unsure = ran == CdRan::Maybe;
         self.cds.count();
         self.note_moved();
         self.cds.relative += usize::from(!whole_path(target, shell));
@@ -77,7 +76,7 @@ impl Split {
             .iter()
             .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
-        if unsure {
+        if ran == CdRan::Maybe {
             elsewhere.push(self.locations.dir.clone());
             elsewhere.extend(self.locations.elsewhere.iter().cloned());
         }
@@ -92,7 +91,7 @@ impl Split {
             .map(|from| Some(Rc::new(self.moved_to(from.as_deref(), target, shell))))
             .collect();
         let mut added = Vec::new();
-        if unsure {
+        if ran == CdRan::Maybe {
             stayed.extend(self.locations.stayed.iter().cloned());
         } else if !steps_up(target, shell) {
             added = std::iter::once(self.locations.dir.clone())
