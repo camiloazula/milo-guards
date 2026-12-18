@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::parse_budget::{Arg, Budget};
-use crate::ruby_perl_shared::ScriptReader;
+use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{environment, Parts, Reading};
 
 use super::node_kinds;
@@ -212,14 +212,13 @@ impl Reader<'_, '_> {
         Parts::whole(text)
     }
 
-    pub(super) fn path_of(&mut self, node: Node<'_>, read: bool) -> Arg {
+    pub(super) fn path_of(&mut self, node: Node<'_>, taken: TakenBy) -> Arg {
         if node.kind() == node_kinds::SPLAT_ARGUMENT {
             return Arg::Unknown(crate::shorten(self.text(node)));
         }
-        if read {
-            self.read_arg(node)
-        } else {
-            self.arg(node)
+        match taken {
+            TakenBy::Read => self.read_arg(node),
+            TakenBy::Change => self.arg(node),
         }
     }
 }
@@ -294,7 +293,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
 
     /// Each path `node` names: the elements of an array (`%w[a b]` too), or
     /// the one path.
-    fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
+    fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING_ARRAY {
             let mut cursor = node.walk();
             let words: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -319,9 +318,9 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
             let elements: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
             return elements
                 .into_iter()
-                .map(|element| self.path_of(element, read))
+                .map(|element| self.path_of(element, taken))
                 .collect();
         }
-        vec![self.path_of(node, read)]
+        vec![self.path_of(node, taken)]
     }
 }

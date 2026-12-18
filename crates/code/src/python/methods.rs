@@ -13,6 +13,15 @@ use super::tables::{
 use super::walk::opens_for_writing;
 use super::Reader;
 
+/// What a node added to `sys.path` holds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Entries {
+    /// One entry (`append(p)`, `insert(0, p)`).
+    One,
+    /// A list or tuple of entries (`extend([p])`, `sys.path = [p]`).
+    List,
+}
+
 impl Reader<'_> {
     /// A call the reader has no row for: not a delete, a write, a read or a
     /// command it follows. It may read, write or delete a file, or run
@@ -155,22 +164,27 @@ impl Reader<'_> {
         let Some(node) = args.get(at, &["path", "object", "iterable"]) else {
             return false;
         };
-        self.entries_stay(node, name.ends_with("extend"))
+        let entries = if name.ends_with("extend") {
+            Entries::List
+        } else {
+            Entries::One
+        };
+        self.entries_stay(node, entries)
     }
 
-    /// [`Self::path_entries_stay`] for the node that holds the entries: one,
-    /// or a list of them.
-    pub(super) fn entries_stay(&mut self, node: Node<'_>, list: bool) -> bool {
-        let items: Vec<Node<'_>> = if list {
-            if !matches!(node.kind(), node_kinds::LIST | node_kinds::TUPLE) {
-                return false;
+    /// [`Self::path_entries_stay`] for the node that holds the entries.
+    pub(super) fn entries_stay(&mut self, node: Node<'_>, entries: Entries) -> bool {
+        let items: Vec<Node<'_>> = match entries {
+            Entries::List => {
+                if !matches!(node.kind(), node_kinds::LIST | node_kinds::TUPLE) {
+                    return false;
+                }
+                let mut cursor = node.walk();
+                node.named_children(&mut cursor)
+                    .filter(|item| item.kind() != node_kinds::COMMENT)
+                    .collect()
             }
-            let mut cursor = node.walk();
-            node.named_children(&mut cursor)
-                .filter(|item| item.kind() != node_kinds::COMMENT)
-                .collect()
-        } else {
-            vec![node]
+            Entries::One => vec![node],
         };
         items.into_iter().all(|item| {
             self.value(item, 0)

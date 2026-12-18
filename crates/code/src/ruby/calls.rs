@@ -3,11 +3,12 @@
 use tree_sitter::Node;
 
 use crate::parse_budget::Arg;
-use crate::ruby_perl_shared::ScriptReader;
+use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{kill, named_path, Act};
 
 use super::known::{known, Known, Owner};
 use super::node_kinds;
+use super::opens::Opener;
 use super::strings::arguments;
 use super::tables::{
     is_fileutils, EVALS, INDIRECT, INDIRECT_RECEIVERS, LOADS, READS_ENVIRONMENT, TRAP_WORDS,
@@ -120,21 +121,21 @@ impl Reader<'_, '_> {
             }
             Known::Delete => {
                 for arg in args {
-                    for path in self.paths(*arg, false) {
+                    for path in self.paths(*arg, TakenBy::Change) {
                         self.act(Act::Remove(path));
                     }
                 }
             }
-            Known::Remove => self.each(args, 0, false, Act::Remove),
+            Known::Remove => self.each(args, 0, TakenBy::Change, Act::Remove),
             Known::Write => {
                 if !self.piped(call, args, owner.is_io()) && !self.command_path(call, args) {
-                    self.each(args, 0, false, Act::Write);
+                    self.each(args, 0, TakenBy::Change, Act::Write);
                 }
             }
             Known::Read => self.read_file(call, owner, args),
-            Known::Open => self.open(call, args, false),
-            Known::OpenUrl => self.open(call, args, true),
-            Known::Make => self.each(args, 0, false, Act::Write),
+            Known::Open => self.open(call, args, Opener::File),
+            Known::OpenUrl => self.open(call, args, Opener::KernelOrUri),
+            Known::Make => self.each(args, 0, TakenBy::Change, Act::Write),
             Known::Copy => self.copy_files(name, args),
             Known::CopyStream => self.copy_stream(args),
             Known::Move => self.move_files(args),
@@ -149,7 +150,7 @@ impl Reader<'_, '_> {
             Known::Chmod => self.chmod_files(args),
             Known::Chown => {
                 for arg in args.iter().skip(2) {
-                    for path in self.paths(*arg, false) {
+                    for path in self.paths(*arg, TakenBy::Change) {
                         self.act(Act::Chown(path));
                     }
                 }
@@ -202,9 +203,9 @@ impl Reader<'_, '_> {
             return;
         }
         if self.opens_for_write(args) {
-            self.each(args, 0, false, Act::Write);
+            self.each(args, 0, TakenBy::Change, Act::Write);
         } else {
-            self.each(args, 0, true, Act::Read);
+            self.each(args, 0, TakenBy::Read, Act::Read);
         }
     }
 
@@ -212,7 +213,7 @@ impl Reader<'_, '_> {
     fn copy_files(&mut self, name: &str, args: &[Node<'_>]) {
         let tree = matches!(name, "cp_r" | "copy_entry" | "cp_lr");
         if let Some(from) = args.first() {
-            for source in self.paths(*from, true) {
+            for source in self.paths(*from, TakenBy::Read) {
                 self.act(if tree {
                     Act::ReadTree(source)
                 } else {
@@ -220,7 +221,7 @@ impl Reader<'_, '_> {
                 });
             }
         }
-        self.each(args, 1, false, Act::Write);
+        self.each(args, 1, TakenBy::Change, Act::Write);
     }
 
     /// `IO.copy_stream(src, dst)`. Only paths: an `IO` given is no file the
@@ -241,7 +242,7 @@ impl Reader<'_, '_> {
     fn move_files(&mut self, args: &[Node<'_>]) {
         if let (Some(from), Some(to)) = (args.first(), args.get(1)) {
             let target = self.arg(*to);
-            for source in self.paths(*from, false) {
+            for source in self.paths(*from, TakenBy::Change) {
                 self.act(Act::Move {
                     from: source,
                     to: target.clone(),
@@ -254,7 +255,7 @@ impl Reader<'_, '_> {
     fn link_files(&mut self, args: &[Node<'_>]) {
         if let (Some(targets), Some(link)) = (args.first(), args.get(1)) {
             let link = self.arg(*link);
-            for target in self.paths(*targets, false) {
+            for target in self.paths(*targets, TakenBy::Change) {
                 self.act(Act::Link {
                     target,
                     link: link.clone(),
@@ -268,7 +269,7 @@ impl Reader<'_, '_> {
         if let Some(given) = args.first() {
             let given_mode = self.mode_of(*given);
             for arg in args.iter().skip(1) {
-                for path in self.paths(*arg, false) {
+                for path in self.paths(*arg, TakenBy::Change) {
                     self.act(Act::Chmod {
                         path,
                         mode: given_mode.clone(),

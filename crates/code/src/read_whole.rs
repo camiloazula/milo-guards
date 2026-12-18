@@ -53,6 +53,15 @@ use self::python::python;
 #[cfg(feature = "ruby")]
 use self::ruby::ruby;
 
+/// The Python that code is for: Python 2 has fewer modules built in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PythonVersion {
+    /// Python 2.
+    Two,
+    /// Python 3.
+    Three,
+}
+
 /// Whether `code` is read whole: nothing in it is outside the subset above.
 ///
 /// It is `None` when it is not. When it is, it is `Some(true)` if the code
@@ -64,7 +73,7 @@ pub(super) fn reads_whole(language: Language, code: &str, budget: &Budget) -> Op
         return None;
     }
     match language {
-        Language::Python => python(code, false, budget),
+        Language::Python => python(code, PythonVersion::Three, budget),
         Language::JavaScript => javascript(code, budget).then_some(false),
         #[cfg(feature = "ruby")]
         Language::Ruby => ruby(code, budget).then_some(false),
@@ -82,7 +91,7 @@ pub(super) fn reads_whole_python2(code: &str, budget: &Budget) -> Option<bool> {
     if has_odd_character(code) {
         return None;
     }
-    python(code, true, budget)
+    python(code, PythonVersion::Two, budget)
 }
 
 /// Whether a node with `above` over it is within [`MAX_TREE_DEPTH`].

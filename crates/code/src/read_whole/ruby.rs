@@ -156,13 +156,15 @@ pub(super) fn ruby_file_call(call: Node<'_>, code: &str) -> bool {
     })
 }
 
-/// Whether `Math.name`, or `Math::name` (`constant`), is a member Ruby code
-/// may use.
+/// Whether `Math::name` is a constant Ruby code may use.
 #[cfg(feature = "ruby")]
-pub(super) fn ruby_math(name: &str, constant: bool) -> bool {
-    if constant {
-        return matches!(name, "PI" | "E");
-    }
+pub(super) fn ruby_math_constant(name: &str) -> bool {
+    matches!(name, "PI" | "E")
+}
+
+/// Whether `Math.name` is a method Ruby code may call.
+#[cfg(feature = "ruby")]
+pub(super) fn ruby_math_method(name: &str) -> bool {
     matches!(
         name,
         "sqrt"
@@ -248,22 +250,22 @@ pub(super) fn ruby_escape(escape: &str) -> bool {
     let Some(rest) = escape.strip_prefix('\\') else {
         return false;
     };
-    let digits = |digits: &str, most: usize, radix: u32, exactly: bool| {
-        !digits.is_empty()
-            && digits.len() <= most
-            && (!exactly || digits.len() == most)
-            && digits.chars().all(|c| c.is_digit(radix))
+    let up_to = |digits: &str, most: usize, radix: u32| {
+        !digits.is_empty() && digits.len() <= most && digits.chars().all(|c| c.is_digit(radix))
+    };
+    let exactly = |digits: &str, count: usize, radix: u32| {
+        digits.len() == count && digits.chars().all(|c| c.is_digit(radix))
     };
     match rest {
         "n" | "t" | "s" | "r" | "e" | "a" | "b" | "f" | "v" | "\\" | "\"" | "'" | "#" | "\n"
         | "\r" => true,
         _ => {
             if let Some(hex) = rest.strip_prefix('x') {
-                digits(hex, 2, 16, false)
+                up_to(hex, 2, 16)
             } else if let Some(hex) = rest.strip_prefix('u') {
-                digits(hex, 4, 16, true)
+                exactly(hex, 4, 16)
             } else {
-                digits(rest, 3, 8, false)
+                up_to(rest, 3, 8)
             }
         }
     }
@@ -367,7 +369,7 @@ pub(super) fn ruby_node(
                 .is_some_and(|scope| text(scope, code) == "Math")
                 && node
                     .child_by_field_name("name")
-                    .is_some_and(|name| ruby_math(text(name, code), true))
+                    .is_some_and(|name| ruby_math_constant(text(name, code)))
         }
         node_kinds::CALL => ruby_call(node, code, assigned),
         _ => false,
@@ -466,7 +468,7 @@ fn ruby_call(
     match node.child_by_field_name("receiver") {
         None => RUBY_CALLS.contains(&name) && !assigned.contains_key(name),
         Some(receiver) if receiver.kind() == node_kinds::CONSTANT => match text(receiver, code) {
-            "Math" => ruby_math(name, false),
+            "Math" => ruby_math_method(name),
             // The files it opens are the reader's acts. The path must be
             // written whole and be no command. Ruby 2.5 and before, and
             // JRuby, run `File.read('|cmd')`. The mode must only read.

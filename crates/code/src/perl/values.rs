@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::parse_budget::{Arg, Budget};
-use crate::ruby_perl_shared::ScriptReader;
+use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{environment, Parts, Reading};
 
 use super::node_kinds;
@@ -250,7 +250,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
 
     /// Each path `node` names: the words of `qw()`, the elements of an array
     /// written out, or the one path.
-    fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
+    fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg> {
         match node.kind() {
             node_kinds::QUOTED_WORD_LIST => {
                 let content = node
@@ -277,11 +277,11 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                         node_kinds::ANONYMOUS_ARRAY_EXPRESSION => {
                             vec![Arg::Unknown(crate::shorten(self.text(element)))]
                         }
-                        _ => self.paths(element, read),
+                        _ => self.paths(element, taken),
                     })
                     .collect()
             }
-            _ if read => vec![self.read_arg(node)],
+            _ if taken == TakenBy::Read => vec![self.read_arg(node)],
             _ => vec![self.arg(node)],
         }
     }

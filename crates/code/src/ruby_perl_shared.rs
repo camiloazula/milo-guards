@@ -6,6 +6,15 @@ use tree_sitter::Node;
 use crate::parse_budget::{self, Arg, Budget, MAX_TREE_DEPTH};
 use crate::{path, read_path, Act, Parts, Reading};
 
+/// How an act takes the paths of its argument.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TakenBy {
+    /// A read: a path whose start alone is known is the folder it starts.
+    Read,
+    /// A delete or a write: a path is known whole or not at all.
+    Change,
+}
+
 /// A reader of a language that builds the paths of its arguments from the
 /// strings it finds in them, and calls them as written.
 pub(crate) trait ScriptReader<'s> {
@@ -25,8 +34,8 @@ pub(crate) trait ScriptReader<'s> {
     fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts;
 
     /// Each path `node` names: the elements of a list, or the one path. The
-    /// paths of a `read` are folders when only their start is known.
-    fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg>;
+    /// paths a read takes are folders when only their start is known.
+    fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg>;
 
     /// The text of `node` in the code.
     fn text(&self, node: Node<'_>) -> &'s str {
@@ -67,11 +76,11 @@ pub(crate) trait ScriptReader<'s> {
     }
 
     /// The paths from the argument `at` on, each made into an act.
-    fn each(&mut self, args: &[Node<'_>], at: usize, read: bool, act: fn(Arg) -> Act) {
+    fn each(&mut self, args: &[Node<'_>], at: usize, taken: TakenBy, act: fn(Arg) -> Act) {
         let Some(arg) = args.get(at) else {
             return;
         };
-        for path in self.paths(*arg, read) {
+        for path in self.paths(*arg, taken) {
             self.act(act(path));
         }
     }
