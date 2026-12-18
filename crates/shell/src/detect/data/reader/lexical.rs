@@ -126,9 +126,10 @@ pub(super) fn psql_variable_end(chars: &[char], at: usize) -> usize {
     end
 }
 
-/// The index after the block comment that starts at `at`. It is `None` when the
-/// comment is never closed. It is also `None` when whether it nests is not
-/// known and it holds a second `/*`.
+/// The index after the block comment that starts at `at`.
+///
+/// It is `None` when the comment is never closed. It is also `None` when
+/// whether it nests is not known and it holds a second `/*`.
 pub(super) fn block_comment(chars: &[char], at: usize, nesting: Nesting) -> Option<usize> {
     let mut depth = 1usize;
     let mut i = at + 2;
@@ -186,6 +187,7 @@ pub(super) fn line(chars: &[char], at: usize) -> (String, usize) {
 }
 
 /// The `psql` backslash command that starts at `at`, and the index after it.
+///
 /// It ends at the end of its line, or at the next backslash outside a quote,
 /// which starts the next command (or is `\\`, and the SQL goes on).
 pub(super) fn psql_command(chars: &[char], at: usize) -> (String, usize) {

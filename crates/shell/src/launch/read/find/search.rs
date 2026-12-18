@@ -40,8 +40,7 @@ use crate::Shell;
 /// Such an expression is taken to reach everything.
 const MAX_NESTING: usize = 64;
 
-/// The most bytes of name patterns, and of path patterns, read in one
-/// expression.
+/// The most bytes read of name patterns, and of path patterns, per expression.
 ///
 /// Each pattern is asked of every name `.git` holds. Past this, the expression
 /// is not read.
@@ -143,11 +142,13 @@ enum Subject<'a> {
 /// One part of the expression.
 #[derive(Debug)]
 enum Node {
-    /// A test whose answer does not depend on the folder searched. It holds an
-    /// answer for each place, in the order of [`SearchTarget::index`]. A file
-    /// by its name gets the answer of an ordinary entry.
+    /// A test whose answer does not depend on the folder searched.
+    ///
+    /// It holds an answer for each place, in the order of
+    /// [`SearchTarget::index`]. A file by its name gets the answer of an
+    /// ordinary entry.
     Fixed([Tri; PLACES]),
-    /// `-name` and its kin. It holds:
+    /// A `-name` test or one of its kin, which holds:
     ///
     /// - the answer for each place (as [`Node::Fixed`])
     /// - the pattern as written, and as `find`'s matching reads it
@@ -162,9 +163,8 @@ enum Node {
     },
     /// `-path` and its kin: the pattern, as written and as read.
     ///
-    /// It holds the pattern as written, and as `find`'s matching reads it
-    /// (`None` when it is not read). It also says whether it compares without
-    /// case.
+    /// The pattern as `find`'s matching reads it is `None` when it is not read.
+    /// It also says whether it compares without case.
     Path {
         raw: Option<String>,
         read: Option<String>,
@@ -223,8 +223,7 @@ pub(super) struct Search {
 }
 
 impl Search {
-    /// Reads `expression`, the arguments of `find` after the folders it
-    /// searches.
+    /// Reads `expression`, `find`'s arguments after the folders it searches.
     pub(super) fn read(expression: &[Arg]) -> Self {
         let mut parser = FindParser {
             args: expression,
@@ -262,8 +261,7 @@ impl Search {
         if self.whole {
             return vec![FolderReach::Whole; starts.len()];
         }
-        // Without a path test, read or not, every folder gets the same
-        // answer.
+        // Without a path test, read or not, all folders answer the same.
         if !self
             .nodes
             .iter()
@@ -470,9 +468,10 @@ impl Search {
     }
 }
 
-/// The ways a search of `start` spells the path of `.git` inside it. GNU find
-/// drops the trailing `/` of a folder (`./` gives `./.git`). BSD and macOS find
-/// keep it (`.//.git`).
+/// The ways a search of `start` spells the path of `.git` inside it.
+///
+/// GNU find drops the trailing `/` of a folder (`./` gives `./.git`). BSD and
+/// macOS find keep it (`.//.git`).
 fn git_spellings(start: &str) -> Vec<String> {
     let trimmed = start.trim_end_matches('/');
     let mut spellings = vec![format!("{trimmed}/.git")];
@@ -981,6 +980,7 @@ enum Tested {
 }
 
 /// A `-type` test of the kinds in `kinds` (GNU find takes a list, `-type f,d`).
+///
 /// In a repository's own checkout, `.git` is a folder. In a linked worktree or
 /// a submodule it is a file, or a link.
 fn type_test(kinds: &str) -> Node {

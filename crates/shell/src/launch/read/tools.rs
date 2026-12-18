@@ -63,10 +63,12 @@ const FLOCK_OPTIONS: Getopt = Getopt {
 const FLOCK_UNKNOWNS: usize = 2;
 
 /// `flock [OPTIONS] FILE COMMAND…` runs the command after the lock file with
-/// its own words. With `flock [OPTIONS] FILE -c LINE` (or `-c LINE` among the
-/// options), it hands a line to a shell. A `-c` is flock's only among its own
-/// options and straight after the file. In the command's words it is the
-/// command's (`flock f python3 -c …`, `flock f git -c a=b push`).
+/// its own words.
+///
+/// With `flock [OPTIONS] FILE -c LINE` (or `-c LINE` among the options), it
+/// hands a line to a shell. A `-c` is flock's only among its own options and
+/// straight after the file. In the command's words it is the command's (`flock
+/// f python3 -c …`, `flock f git -c a=b push`).
 ///
 /// A dynamic word where the lock file would stand (`flock $OPTS f -c …`) may be
 /// any of these. It may be the lock file, any options (a flag, an option and
@@ -194,6 +196,7 @@ pub(super) fn chronic(args: &[Arg]) -> Launch {
 }
 
 /// `launchctl asuser UID cmd…` and `launchctl bsexec PID cmd…` run a program.
+///
 /// With `launchctl submit … -- cmd…` it starts one as a job. There `-p` names
 /// the program, whose arguments follow the `--`, its own name first.
 pub(super) fn launchctl(unit: &Unit) -> Launch {

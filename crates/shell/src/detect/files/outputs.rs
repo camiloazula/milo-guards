@@ -209,9 +209,10 @@ const AWS_OUTFILES: [(&str, &str); 15] = [
 ];
 
 /// The file a command of the AWS command line writes what it gets into
-/// ([`AWS_OUTFILES`]). It is its last operand. When an option the guard does
-/// not know may have taken a word as its value, it is every operand after the
-/// command.
+/// ([`AWS_OUTFILES`]).
+///
+/// It is its last operand. When an option the guard does not know may have
+/// taken a word as its value, it is every operand after the command.
 pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
     if key != "aws" {
         return Vec::new();

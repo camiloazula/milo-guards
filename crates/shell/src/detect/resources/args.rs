@@ -8,15 +8,18 @@ use crate::path::brace_list;
 use crate::unit::{may_split, Arg, Split, Unit};
 use crate::Shell;
 
-/// Whether an argument is an option: it starts with `-` and is more than
-/// that. Read from what is written, so `--namespace=$NS` is one too.
+/// Whether an argument is an option: it starts with `-` and is more than that.
+///
+/// Read from what is written, so `--namespace=$NS` is one too.
 fn is_option(arg: &Arg) -> bool {
     let text = written(arg);
     text.len() > 1 && text.starts_with('-')
 }
 
-/// The first word that is not an option, with what follows it. An option
-/// listed in `values` takes the next word as its value; `--` ends options.
+/// The first word that is not an option, with what follows it.
+///
+/// An option listed in `values` takes the next word as its value; `--` ends
+/// options.
 pub(crate) fn command<'a>(args: &'a [Arg], values: &[&str]) -> Option<(&'a Arg, &'a [Arg])> {
     let mut at = 0;
     while let Some(arg) = args.get(at) {

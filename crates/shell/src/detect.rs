@@ -88,9 +88,10 @@ struct Checker<'a> {
     /// Every file the line writes, by [`ShellResolver::file_key`]: redirects,
     /// downloads, copies, `tee`, `dd`.
     written: HashSet<String>,
-    /// Whether the line writes a file it cannot place. Its target is dynamic,
-    /// or comes after a `cd` to a dynamic place. Such a file has no key, but
-    /// may be a script the line runs.
+    /// Whether the line writes a file it cannot place.
+    ///
+    /// Its target is dynamic, or comes after a `cd` to a dynamic place. Such a
+    /// file has no key, but may be a script the line runs.
     unplaced_write: bool,
     /// The file name part of each pattern the line writes by (`*.ps1`).
     ///
@@ -349,7 +350,7 @@ impl Checker<'_> {
         self.judge_unit_as_read(at, unit, runs);
     }
 
-    /// [`Self::judge_unit_with_views`] of `unit` as it is read, not as a view of it.
+    /// Runs [`Self::judge_unit_with_views`] for `unit` as it is read, not a view of it.
     fn judge_unit_as_read(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         let outer = self.current;
         if self.idents.is_some() {

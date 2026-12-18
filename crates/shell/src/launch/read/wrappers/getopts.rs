@@ -24,9 +24,10 @@ pub(crate) enum Takes {
     Nothing,
 }
 
-/// `env`'s options (GNU coreutils, and BSD's `-C` and `-S`). BSD's `-P
-/// altpath` and FreeBSD's `-L` and `-U user[/class]` also take a value; they
-/// have no long form, so they stand under names no long option has.
+/// `env`'s options (GNU coreutils, and BSD's `-C` and `-S`).
+///
+/// BSD's `-P altpath` and FreeBSD's `-L` and `-U user[/class]` also take a
+/// value; they have no long form, so they stand under names no long option has.
 pub(super) const ENV_OPTIONS: Getopt = Getopt {
     short: &[
         ('a', "argv0"),

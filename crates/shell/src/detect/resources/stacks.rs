@@ -97,9 +97,10 @@ fn replaces(args: &[Arg]) -> bool {
     })
 }
 
-/// A command whose next word says what it does (`terraform state rm`). One of
-/// `names` destroys what follows it, and another known word is safe. A dynamic
-/// word may be any of them.
+/// A command whose next word says what it does (`terraform state rm`).
+///
+/// One of `names` destroys what follows it, and another known word is safe. A
+/// dynamic word may be any of them.
 pub(super) fn sub<'a>(
     rest: &'a [Arg],
     values: &[&str],

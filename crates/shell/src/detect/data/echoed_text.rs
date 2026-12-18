@@ -28,8 +28,10 @@ pub(super) struct Said {
     pub(super) runs: bool,
 }
 
-/// What a shell decodes where shells differ. A line is read as every one of
-/// them says it: it is not known which shell runs the line.
+/// What a shell decodes where shells differ.
+///
+/// A line is read as every one of them says it: it is not known which shell
+/// runs the line.
 #[derive(Clone, Copy)]
 pub(super) struct Quirks {
     /// `\xHH`: dash leaves it as written.
@@ -229,8 +231,9 @@ pub(super) enum Printed {
     Over,
 }
 
-/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it. It
-/// reads the format's escapes, and fills `%s`, `%b`, `%d` and `%%` from the
+/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it.
+///
+/// It reads the format's escapes, and fills `%s`, `%b`, `%d` and `%%` from the
 /// arguments. The format is used again while arguments are left. It stops as
 /// soon as it prints more than `left`, the text the stage may still say.
 fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
@@ -321,8 +324,10 @@ fn echo_option(text: &str) -> bool {
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| matches!(c, 'n' | 'e' | 'E')))
 }
 
-/// What a piped `echo` says. A POSIX `echo` may decode escapes (`sh`, `zsh`,
-/// `echo -e`), so the text is read as written and as each shell decodes it.
+/// What a piped `echo` says.
+///
+/// A POSIX `echo` may decode escapes (`sh`, `zsh`, `echo -e`), so the text is
+/// read as written and as each shell decodes it.
 pub(super) fn echo_said(unit: &Unit) -> Said {
     let mut newline = true;
     let mut rest = unit.args.as_slice();
@@ -437,9 +442,10 @@ fn printf_format<'a>(rest: &mut std::slice::Iter<'a, Arg>) -> Option<&'a Arg> {
     None
 }
 
-/// What a piped `Write-Output` says: its words, as written. PowerShell sends
-/// each argument to a program as a line of its own, and `cmd`'s `echo` says
-/// them with a space between.
+/// What a piped `Write-Output` says: its words, as written.
+///
+/// PowerShell sends each argument to a program as a line of its own, and
+/// `cmd`'s `echo` says them with a space between.
 pub(super) fn output_said(unit: &Unit) -> Said {
     let words: Vec<&Arg> = unit.args.iter().collect();
     let separator = if unit.shell == Shell::PowerShell {

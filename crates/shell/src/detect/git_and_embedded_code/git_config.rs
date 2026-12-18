@@ -161,9 +161,10 @@ impl Checker<'_> {
         }
     }
 
-    /// The files `git -c include.path=…` reads config from. The same holds for
-    /// `includeIf.<condition>.path`, in any case, and for both given through
-    /// the environment.
+    /// The files `git -c include.path=…` reads config from.
+    ///
+    /// The same holds for `includeIf.<condition>.path`, in any case, and for
+    /// both given through the environment.
     ///
     /// Git reads a file outside the workspace as it reads its own config, which
     /// can run a command (`core.fsmonitor`, `core.pager`, an alias). A relative
@@ -503,9 +504,11 @@ fn add_config_pairs(
 
 /// What the line gives `GIT_TEMPLATE_DIR` where git runs.
 struct TemplateVariable<'a> {
-    /// Each value the line may have given it, the newest first. It goes back to
-    /// the newest value the line surely gives. A value in a branch, a subshell,
-    /// after `||`, or a command's own, does not hide the one before it.
+    /// Each value the line may have given it, the newest first.
+    ///
+    /// It goes back to the newest value the line surely gives. A value in a
+    /// branch, a subshell, after `||`, or a command's own, does not hide the
+    /// one before it.
     pub(super) values: Vec<&'a Arg>,
     /// Whether no value is sure, so the variable may be unset.
     unset: bool,
@@ -514,9 +517,11 @@ struct TemplateVariable<'a> {
 }
 
 /// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init` of
-/// `unit`. They are read as `GIT_SSH_COMMAND`'s are: every one the line may
-/// have given, and one that surely follows hides those before it. At most
-/// [`MOST_PAIRS`] are read.
+/// `unit`.
+///
+/// They are read as `GIT_SSH_COMMAND`'s are: every one the line may have given,
+/// and one that surely follows hides those before it. At most [`MOST_PAIRS`]
+/// are read.
 fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
     let mut found = TemplateVariable {
         values: Vec::new(),

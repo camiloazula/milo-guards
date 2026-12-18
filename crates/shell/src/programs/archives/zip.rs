@@ -82,9 +82,11 @@ pub(crate) struct Zip {
     /// The files it adds: see [`zip`].
     pub(crate) members: Vec<Arg>,
     /// Whether it matches its names in every folder below the working
-    /// directory. With `-R` (`--recurse-patterns`) it does for every name, and
-    /// with `-r` (`--recurse-paths`) for a pattern. A dynamic argument may also
-    /// ask it to.
+    /// directory.
+    ///
+    /// With `-R` (`--recurse-patterns`) it does for every name, and with `-r`
+    /// (`--recurse-paths`) for a pattern. A dynamic argument may also ask it
+    /// to.
     pub(crate) recurses: Recursion,
     /// The commands `-TT` (`--unzip-command`) gives it to test the archive.
     pub(crate) commands: Vec<Arg>,

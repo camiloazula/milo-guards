@@ -155,8 +155,10 @@ fn is_letter(name: &str) -> bool {
     chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.next().is_none()
 }
 
-/// Read what `text` starts from. The drive is read first; then a first part
-/// holding a wildcard is a pattern, not a `~`, so it is left as written.
+/// Read what `text` starts from.
+///
+/// The drive is read first; then a first part holding a wildcard is a pattern,
+/// not a `~`, so it is left as written.
 fn start(text: &str, shell: Shell) -> PathStart<'_> {
     let separators = flavour(shell).separators();
     if let Some((name, rest)) = qualifier(text, shell) {

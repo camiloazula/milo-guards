@@ -57,8 +57,9 @@ type FishOption = (char, &'static str, Takes);
 /// What a command line says of the options in `spec`.
 #[derive(Default)]
 struct Read<'a> {
-    /// The long names of the options given, each once or more, in order. A
-    /// dynamic option is `"?"`.
+    /// The long names of the options given, each once or more, in order.
+    ///
+    /// A dynamic option is `"?"`.
     flags: Vec<&'static str>,
     /// Those of them given by their long name (`--save`).
     longs: Vec<&'static str>,
@@ -100,8 +101,9 @@ fn long_of(spec: &[FishOption], name: &str) -> Option<FishOption> {
     starts.next().is_none().then_some(*first)
 }
 
-/// `args` read by `spec`, with options where `places` says. An option `spec`
-/// does not hold is skipped, and a dynamic word is an operand.
+/// `args` read by `spec`, with options where `places` says.
+///
+/// An option `spec` does not hold is skipped, and a dynamic word is an operand.
 fn read<'a>(args: &'a [Arg], spec: &[FishOption], places: OptionPlaces) -> Read<'a> {
     let mut found = Read::default();
     let mut iter = args.iter();
@@ -262,6 +264,7 @@ pub(in crate::launch) fn written(
 }
 
 /// A universal variable is set or erased: `set -U NAME …`, `set -Ue NAME`.
+///
 /// With no name `set -U` lists them, and `-q`, `-S`, `-n` and `-h` read.
 fn set(args: &[Arg]) -> Vec<Arg> {
     let read = read(args, &SET, OptionPlaces::BeforeOperands);
@@ -323,9 +326,10 @@ fn add_path(args: &[Arg]) -> Vec<Arg> {
 }
 
 /// `fish_config prompt save` writes the prompt functions, `fish_config theme
-/// save` the colours as universal variables. Any other subcommand does not. A
-/// dynamic subcommand may be a `save`, and a dynamic first word may be either
-/// (`fish_config $sub save`).
+/// save` the colours as universal variables.
+///
+/// Any other subcommand does not. A dynamic subcommand may be a `save`, and a
+/// dynamic first word may be either (`fish_config $sub save`).
 fn config(args: &[Arg]) -> Vec<Arg> {
     let saves = match args.get(1) {
         Some(Arg::Known(word)) => word == "save",
@@ -403,8 +407,9 @@ fn names(operands: &[&Arg]) -> Vec<Option<String>> {
         .collect()
 }
 
-/// The name `alias` defines: `NAME=BODY` or `NAME BODY`. An alias with no
-/// body, or with more words than that, defines none in fish.
+/// The name `alias` defines: `NAME=BODY` or `NAME BODY`.
+///
+/// An alias with no body, or with more words than that, defines none in fish.
 fn alias_names(operands: &[&Arg]) -> Vec<Option<String>> {
     match operands {
         [first] => match first.known() {

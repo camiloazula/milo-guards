@@ -433,8 +433,10 @@ struct MountWalk<'a> {
 
 impl MountWalk<'_> {
     /// Reads the long option `long` (its `--` taken off) of the word `arg` at
-    /// `at`. Gives where the next option stands, or none when the options are
-    /// read to their end.
+    /// `at`.
+    ///
+    /// Gives where the next option stands, or none when the options are read to
+    /// their end.
     fn long_option(
         &mut self,
         at: usize,
@@ -584,8 +586,10 @@ fn reach(name: &str, value: &Arg) -> Option<&'static str> {
 }
 
 /// The capabilities that give a container a way to the machine (`CAP_` taken
-/// off). They are all of them, and those over the system, its modules, its
-/// processes, its devices and its files' permissions.
+/// off).
+///
+/// They are all of them, and those over the system, its modules, its processes,
+/// its devices and its files' permissions.
 const REACHING_CAPABILITIES: &[&str] = &[
     "ALL",
     "SYS_ADMIN",

@@ -126,9 +126,11 @@ fn yarn_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     })
 }
 
-/// Where the program of `bun x` is. It is `x` after bun's options, which may
-/// take a value (`bun --cwd DIR x`). Or it is the first word with no dash, as
-/// bun finds its subcommand (`bun -F x echo` runs `bunx echo`).
+/// Where the program of `bun x` is.
+///
+/// It is `x` after bun's options, which may take a value (`bun --cwd DIR x`).
+/// Or it is the first word with no dash, as bun finds its subcommand (`bun -F x
+/// echo` runs `bunx echo`).
 fn bun_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     locate(
         args,
@@ -185,9 +187,10 @@ fn hatch_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     })
 }
 
-/// Where the program of `pixi run CMD` and `pixi exec CMD` is. The second
-/// installs the packages its `-s` names (or the command's) and runs the
-/// command, as `uvx` does.
+/// Where the program of `pixi run CMD` and `pixi exec CMD` is.
+///
+/// The second installs the packages its `-s` names (or the command's) and runs
+/// the command, as `uvx` does.
 fn pixi_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     let values = packages::run_values("pixi").unwrap_or_default();
     locate(
@@ -204,10 +207,11 @@ fn pixi_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     })
 }
 
-/// Where the program of `bundle exec CMD` (`bundler` too) is. It runs CMD
-/// with the gems of the bundle set up (its `RUBYOPT`, its `PATH`), past the
-/// version `RubyGems` lets a gem's program be started at (`bundle _2.4.0_
-/// exec`).
+/// Where the program of `bundle exec CMD` (`bundler` too) is.
+///
+/// It runs CMD with the gems of the bundle set up (its `RUBYOPT`, its `PATH`),
+/// past the version `RubyGems` lets a gem's program be started at (`bundle
+/// _2.4.0_ exec`).
 fn bundle_located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)> {
     let values = packages::run_values(key).unwrap_or_default();
     let skip = usize::from(
@@ -224,6 +228,7 @@ fn bundle_located(key: &str, args: &[Arg]) -> Option<(usize, Option<usize>)> {
 }
 
 /// Where the program of `asdf exec CMD`, and of `asdf env PLUGIN CMD`, is.
+///
 /// The second runs CMD with the plugin's environment.
 fn asdf_located(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     locate(
@@ -420,15 +425,18 @@ pub(super) fn pnpm_direct(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     (!PNPM_COMMANDS.contains(&name)).then_some((at, Some(at)))
 }
 
-/// `yarn NAME args` where NAME is no command of yarn. It runs the script NAME
-/// of the project, or the program of that name the project has (`yarn rimraf
-/// dist`, `yarn cdk destroy`). It is read as that program.
+/// `yarn NAME args` where NAME is no command of yarn.
+///
+/// It runs the script NAME of the project, or the program of that name the
+/// project has (`yarn rimraf dist`, `yarn cdk destroy`). It is read as that
+/// program.
 pub(super) fn direct(args: &[Arg], opts: RunnerOptions) -> Option<(usize, Option<usize>)> {
     let at = opts.after(args)?;
     yarn_program(args, at).then_some((at, Some(at)))
 }
 
 /// Whether the word at `at`, after `yarn` or `yarn run`, is read as a program.
+///
 /// It is when it is no command of yarn, and words follow it (`yarn cdk
 /// destroy`) or it is a delete tool (`yarn rimraf`). A name alone (`yarn
 /// format`, `yarn shutdown`) runs the project's script by that name first. That

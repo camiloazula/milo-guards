@@ -10,9 +10,10 @@ use crate::Shell;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Access {
     /// Writes a file by its file system path: a redirect, `Out-File`,
-    /// `Tee-Object -FilePath`, `Invoke-WebRequest -OutFile`. These fail in a
-    /// PowerShell provider that is not the file system, so a device name
-    /// there is never a harmful one.
+    /// `Tee-Object -FilePath`, `Invoke-WebRequest -OutFile`.
+    ///
+    /// These fail in a PowerShell provider that is not the file system, so a
+    /// device name there is never a harmful one.
     Content,
     /// Reaches the item itself, in whatever provider the folder is.
     ///

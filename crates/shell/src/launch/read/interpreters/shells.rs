@@ -404,7 +404,9 @@ fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
 }
 
 /// `trap ACTION SIGNAL…`: the action is a script that runs later, in this
-/// shell. None of these runs anything:
+/// shell.
+///
+/// None of these runs anything:
 ///
 /// - `trap -p` and `trap -l` print
 /// - `trap - SIGNAL` puts the default back

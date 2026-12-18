@@ -102,9 +102,11 @@ pub(super) enum Launch {
     Encoded,
     /// It reads its commands from its input.
     Reads(InputReader),
-    /// It is the program the rules judge. Besides, it runs each of these
-    /// commands through `shell` (`tar --to-command`, `zip -TT`). It runs them
-    /// from a dynamic folder when `moves` (`tar -C`).
+    /// It is the program the rules judge.
+    ///
+    /// Besides, it runs each of these commands through `shell` (`tar
+    /// --to-command`, `zip -TT`). It runs them from a dynamic folder when
+    /// `moves` (`tar -C`).
     Commands {
         shell: Shell,
         commands: Vec<Arg>,
@@ -122,9 +124,10 @@ pub(super) enum Launch {
     Unread(Arg),
     /// It runs commands the grammar cannot read, said in the reason.
     Opaque(&'static str),
-    /// It is read as the inner launch says, as far as it can be. The line is
-    /// unknown for the reason: what is read is not all it says (fish syntax the
-    /// guard cannot spell as POSIX).
+    /// It is read as the inner launch says, as far as it can be.
+    ///
+    /// The line is unknown for the reason: what is read is not all it says
+    /// (fish syntax the guard cannot spell as POSIX).
     Unsure(&'static str, Box<Launch>),
     /// The line reads two ways and each is judged, so the riskier one
     /// counts.
@@ -201,10 +204,11 @@ pub(crate) fn starts_node(unit: &Unit) -> bool {
 }
 
 /// Add `units`, the readings of one command (cmd's `echo\x.exe` may run `echo`
-/// or the file). Each is judged, so the riskier one counts. Each of two or more
-/// may be the one that does not run, so each is read as a branch. So a `cd`
-/// among them may not have moved the line (`cd.\a\b.bat` moves it or runs the
-/// file).
+/// or the file).
+///
+/// Each is judged, so the riskier one counts. Each of two or more may be the
+/// one that does not run, so each is read as a branch. So a `cd` among them may
+/// not have moved the line (`cd.\a\b.bat` moves it or runs the file).
 pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
     let mut units = units.into_iter();
     let Some(mut first) = units.next() else {

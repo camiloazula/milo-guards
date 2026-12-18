@@ -17,6 +17,7 @@ pub(super) const GEM_EXEC_VALUES: &[&str] = &[
 ];
 
 /// The package runners, by the name they stand under in a unit's wrappers.
+///
 /// What a runner starts is a program, never a builtin of the shell.
 pub(crate) const RUNNERS: [&str; 35] = [
     "npx",

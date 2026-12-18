@@ -57,8 +57,10 @@ impl SqlContext {
     }
 }
 
-/// What the text of a string, read as SQL, does. A string whose backslashes
-/// escape is not read as its text says, so it is unknown.
+/// What the text of a string, read as SQL, does.
+///
+/// A string whose backslashes escape is not read as its text says, so it is
+/// unknown.
 pub(super) fn read_string(quote: &Quote, scope: SqlContext) -> SqlFindings {
     if quote.escapes && quote.body.contains('\\') {
         return SqlFindings::UNREADABLE;

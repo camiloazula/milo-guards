@@ -106,6 +106,7 @@ pub(super) struct InterpreterTable {
     /// x.php` names the script itself.
     names_script: Option<char>,
     /// The long options known to run nothing, when every other may run code.
+    ///
     /// Here `ipython` reads any `--Class.trait=value` as a setting. Some run
     /// code before the script: `--InteractiveShellApp.code_to_run`,
     /// `exec_lines`, `exec_files` and `--ext`.
@@ -410,15 +411,18 @@ pub(crate) struct InterpreterOptions {
     /// `--ext`.
     pub(crate) runs_code: bool,
     /// The files loaded before the script, code that runs as the script does.
+    ///
     /// They are the modules node and the runners built on it load (`-r`,
     /// `--require`, `--import`, `--loader`, `--experimental-loader`). They are
     /// also the files php's `-d auto_prepend_file=` and `auto_append_file=`
     /// name.
     pub(crate) preloads: Vec<Arg>,
     /// The libraries ruby's `-r` and perl's `-M` and `-m` load by name before
-    /// the script. They are looked up in [`InterpreterOptions::includes`], and by ruby as
-    /// a path when one starts with `./`. So `-r s` is `s.rb`, and `-MFoo::Bar`
-    /// is `Foo/Bar.pm`.
+    /// the script.
+    ///
+    /// They are looked up in [`InterpreterOptions::includes`], and by ruby as a
+    /// path when one starts with `./`. So `-r s` is `s.rb`, and `-MFoo::Bar` is
+    /// `Foo/Bar.pm`.
     pub(crate) requires: Vec<Arg>,
     /// The folders ruby's and perl's `-I` put first where a library is
     /// looked up.

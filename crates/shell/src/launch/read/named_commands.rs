@@ -90,9 +90,11 @@ pub(in crate::launch) struct NamedCommands {
     pub(in crate::launch) libraries: Vec<Arg>,
 }
 
-/// The most values the line may give the variables one program reads. Each is a
-/// command it may run, and a line that sets them again and again would have
-/// every value read at every program. Past it, the line is unreadable.
+/// The most values the line may give the variables one program reads.
+///
+/// Each is a command it may run, and a line that sets them again and again
+/// would have every value read at every program. Past it, the line is
+/// unreadable.
 const MOST_VALUES: usize = 64;
 
 /// The most values of the command-naming variables walked for one program.
@@ -199,9 +201,10 @@ pub(in crate::launch) fn commands(key: &str, unit: &Unit) -> NamedCommands {
     }
 }
 
-/// The commands the options of the program `key` of `unit` name. A program
-/// that hands them to a shell of its own says so in `through`. The libraries
-/// its options load go in `libraries`.
+/// The commands the options of the program `key` of `unit` name.
+///
+/// A program that hands them to a shell of its own says so in `through`. The
+/// libraries its options load go in `libraries`.
 fn option_commands(
     key: &str,
     unit: &Unit,
@@ -232,9 +235,10 @@ fn option_commands(
     }
 }
 
-/// The program name `key` stands for as [`VARIABLES`] keys it. So `sudo -e`
-/// runs the editor `sudoedit` runs. A Ruby tool that opens an editor runs the
-/// editor of Ruby's tools.
+/// The program name `key` stands for as [`VARIABLES`] keys it.
+///
+/// So `sudo -e` runs the editor `sudoedit` runs. A Ruby tool that opens an
+/// editor runs the editor of Ruby's tools.
 fn editing_key<'a>(key: &'a str, unit: &Unit) -> &'a str {
     if key == "sudo" && super::sudo::sudo_edits(&unit.args).is_some() {
         "sudoedit"

@@ -42,11 +42,13 @@ pub(super) struct DeleteVerbs {
     /// Whether a word is a delete verb, given the word before it.
     pub(super) hit: fn(Option<&str>, &str) -> bool,
     /// The prefixes of a family of delete verbs (`delete-`, as in
-    /// `delete-access-config`). A word with one is a verb only where a verb can
-    /// be. After a verb that takes operands (`deploy`, `create`), it is the
-    /// name of what that verb makes (`gcloud functions deploy delete-user`). A
-    /// word `hit` names is still read after a verb that takes operands, since
-    /// some of those verbs are also groups (`gcloud deploy targets delete`).
+    /// `delete-access-config`).
+    ///
+    /// A word with one is a verb only where a verb can be. After a verb that
+    /// takes operands (`deploy`, `create`), it is the name of what that verb
+    /// makes (`gcloud functions deploy delete-user`). A word `hit` names is
+    /// still read after a verb that takes operands, since some of those verbs
+    /// are also groups (`gcloud deploy targets delete`).
     pub(super) families: &'static [&'static str],
     /// What a prompt says the command destroys.
     pub(super) reason: &'static str,

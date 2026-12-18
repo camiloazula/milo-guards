@@ -96,9 +96,10 @@ fn landing(operands: &[SavedOperand], remote: fn(&Arg) -> bool) -> Vec<Arg> {
     places
 }
 
-/// A word of a command that is no option. Also whether an option the guard does
-/// not know the arity of comes right before it, which may have taken it as its
-/// value.
+/// A word of a command that is no option.
+///
+/// Also whether an option the guard does not know the arity of comes right
+/// before it, which may have taken it as its value.
 struct SavedOperand {
     arg: Arg,
     shifted: bool,
@@ -334,8 +335,10 @@ fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
 }
 
 /// `git config --file FILE KEY VALUE` (also `-f`) writes the file, unless it
-/// only reads. It only reads with a read option (`--get`, `--list`), the verb
-/// `get` or `list`, or no value to give a key. The repository's own config
+/// only reads.
+///
+/// It only reads with a read option (`--get`, `--list`), the verb `get` or
+/// `list`, or no value to give a key. The repository's own config
 /// (`.git/config`) is `--local`'s.
 fn config_file(rest: &[Arg]) -> Vec<Arg> {
     let rest = whole(rest, &["file", "get", "get-all", "get-regexp", "list"]);
@@ -379,6 +382,7 @@ fn config_file(rest: &[Arg]) -> Vec<Arg> {
 }
 
 /// `git clone URL DIR`: the folder, and the one `--separate-git-dir` names.
+///
 /// Every operand but the first, which is the repository, may be the folder,
 /// whatever an option the guard does not know may have taken.
 fn clone_folders(rest: &[Arg]) -> Vec<Arg> {

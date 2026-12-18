@@ -60,7 +60,7 @@ pub(crate) fn below_unknown_folder(arg: &Arg, shell: Shell, windows: bool) -> Ve
     below_unknown_folder_then(arg, None, shell, windows)
 }
 
-/// [`below_unknown_folder`] of `arg` with a relative name `then` written after.
+/// Runs [`below_unknown_folder`] for `arg` with a relative name `then` written after.
 ///
 /// The two are read as the one word `arg/then`. The name `then` is plain.
 pub(super) fn below_unknown_folder_then(

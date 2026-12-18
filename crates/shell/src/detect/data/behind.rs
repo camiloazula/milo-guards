@@ -163,10 +163,11 @@ impl Checker<'_> {
         }
     }
 
-    /// A command run in a container or on another machine, as its words. It is
-    /// read as the line would read it here: wrappers come off, and a shell's
-    /// `-c` line is split. Each database client in it is judged as running
-    /// there.
+    /// A command run in a container or on another machine, as its words.
+    ///
+    /// It is read as the line would read it here: wrappers come off, and a
+    /// shell's `-c` line is split. Each database client in it is judged as
+    /// running there.
     pub(super) fn judge_remote_command(&mut self, at: usize, words: &[Arg]) {
         let Some((program, args)) = words.split_first() else {
             return;

@@ -8,6 +8,7 @@ use crate::unit::{has_flag, operands, Arg, Unit};
 use crate::Shell;
 
 /// An rsync `host:path` operand, which is not on this machine.
+///
 /// What a copy that may come from another machine lands as on this one.
 ///
 /// It holds the names of its sources as the file system reads them: a
@@ -24,9 +25,10 @@ use crate::Shell;
 /// rule's) or not given.
 pub(super) struct Fetched {
     pub(super) sources: Vec<Arg>,
-    /// Where it lands: the last operand. When an option the guard does not know
-    /// may have taken a word as its value, it is every operand on this machine
-    /// that may be it.
+    /// Where it lands: the last operand.
+    ///
+    /// When an option the guard does not know may have taken a word as its
+    /// value, it is every operand on this machine that may be it.
     pub(super) destinations: Vec<Arg>,
     pub(super) recursive: bool,
 }
@@ -391,10 +393,11 @@ const GSUTIL_VALUED: Valued = Valued {
     after_command: Some("ajLsxz"),
 };
 
-/// The operands of a copy tool, its options and their values left out. Also
-/// whether an option the guard does not know stood where it may have taken the
-/// next word as its value. The values an option takes when it takes one at all,
-/// for the options of `aws` whose value is optional.
+/// The operands of a copy tool, its options and their values left out.
+///
+/// Also whether an option the guard does not know stood where it may have taken
+/// the next word as its value. The values an option takes when it takes one at
+/// all, for the options of `aws` whose value is optional.
 fn optional_choices(long: &str) -> Option<&'static [&'static str]> {
     match long {
         "sse" => Some(&["AES256", "aws:kms", "aws:kms:dsse"]),
@@ -705,7 +708,7 @@ fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
     }
 }
 
-/// [`fetch_args`] of `rclone`: its copy and sync verbs.
+/// Reads `rclone`'s copy and sync verbs for [`fetch_args`].
 fn rclone_args(args: &[Arg]) -> Option<FetchArgs> {
     let (all, unsure) = tool_operands(args, &RCLONE_VALUED);
     let verb = all.first()?.known()?;
@@ -724,7 +727,7 @@ fn rclone_args(args: &[Arg]) -> Option<FetchArgs> {
     })
 }
 
-/// [`fetch_args`] of `azcopy`: `copy` (`cp`) and `sync`.
+/// Reads `azcopy`'s `copy` (`cp`) and `sync` for [`fetch_args`].
 fn azcopy_args(args: &[Arg]) -> Option<FetchArgs> {
     let (all, unsure) = tool_operands(args, &AZCOPY_VALUED);
     let verb = all.first()?.known()?;

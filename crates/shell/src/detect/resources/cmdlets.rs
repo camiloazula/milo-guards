@@ -186,8 +186,10 @@ enum Cloud {
 }
 
 /// Whether a `Disable-` cmdlet's noun, after its cloud's prefix, names what
-/// keeps data. That is a key (`KMSKey`, ending in `key` or `keys`), a backup or
-/// a retention. Disabling one makes it unreadable or stops keeping it.
+/// keeps data.
+///
+/// That is a key (`KMSKey`, ending in `key` or `keys`), a backup or a
+/// retention. Disabling one makes it unreadable or stops keeping it.
 fn keeps(rest: &str) -> bool {
     rest.ends_with("key")
         || rest.ends_with("keys")

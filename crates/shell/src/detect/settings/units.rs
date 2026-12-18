@@ -5,9 +5,11 @@
 use crate::detect::processes::unit_pattern_matches;
 
 /// Units that protect the machine: stopping one turns protection off, as
-/// disabling the firewall does. The firewalls, the mandatory access control
-/// and audit daemons, and the common antivirus and endpoint daemons, with
-/// the names their units have on the usual distributions and BSDs.
+/// disabling the firewall does.
+///
+/// The firewalls, the mandatory access control and audit daemons, and the
+/// common antivirus and endpoint daemons, with the names their units have on
+/// the usual distributions and BSDs.
 pub(super) const PROTECTORS: [&str; 22] = [
     "firewalld",
     "ufw",
@@ -41,9 +43,11 @@ pub(super) const PROTECTORS: [&str; 22] = [
 pub(super) const SYSTEM_SLICES: [&str; 2] = ["-.slice", "system.slice"];
 
 /// The units the users' sessions, the virtual machines and containers, and
-/// systemd itself run in. Each kind of instance has a stand-in that a pattern
-/// is tested against (`user-0.slice`, `user@0.service`, `session-1.scope`).
-/// Stopping one ends what runs in it.
+/// systemd itself run in.
+///
+/// Each kind of instance has a stand-in that a pattern is tested against
+/// (`user-0.slice`, `user@0.service`, `session-1.scope`). Stopping one ends
+/// what runs in it.
 pub(super) const SESSION_UNITS: [&str; 7] = [
     "user.slice",
     "machine.slice",
@@ -100,9 +104,11 @@ pub(crate) fn is_init_script(text: &str) -> bool {
 }
 
 /// Whether `folder`, a path below the root, is one of System V's runlevel
-/// folders. Their links run the init scripts as the system enters or leaves a
-/// runlevel. They are `etc/rc0.d` to `etc/rc6.d` and `etc/rcS.d`, and the same
-/// under Red Hat's `etc/rc.d`.
+/// folders.
+///
+/// Their links run the init scripts as the system enters or leaves a runlevel.
+/// They are `etc/rc0.d` to `etc/rc6.d` and `etc/rcS.d`, and the same under Red
+/// Hat's `etc/rc.d`.
 pub(super) fn is_runlevel_folder(folder: &str) -> bool {
     let lower = folder.to_ascii_lowercase();
     let level = lower
@@ -193,6 +199,7 @@ pub(super) fn is_protecting_label(target: &str) -> bool {
 }
 
 /// Whether a `systemctl` target is one the system boots into for everyday work.
+///
 /// Those are the graphical and the multi-user one, and the System V runlevels
 /// that are their aliases (`runlevel2` to `runlevel4` are multi-user,
 /// `runlevel5` graphical).

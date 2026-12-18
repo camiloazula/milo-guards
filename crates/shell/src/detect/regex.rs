@@ -183,7 +183,9 @@ impl RegexParser<'_> {
     }
 
     /// A `[…]` set, whose `]` may be its first character and which may hold
-    /// `[:alpha:]`. The `[` is read.
+    /// `[:alpha:]`.
+    ///
+    /// The `[` is read.
     fn set(&mut self) -> Option<Set> {
         let mut set = Set::default();
         if self.peek() == Some('^') {
@@ -487,8 +489,9 @@ enum MatchReach {
     CommandLine,
 }
 
-/// Which of `tables` hold a name the regular expression can match. It is
-/// searched for in the name, or must match all of it when `exact`. The
+/// Which of `tables` hold a name the regular expression can match.
+///
+/// It is searched for in the name, or must match all of it when `exact`. The
 /// expression is read once for every table. An expression that cannot be read
 /// counts as matching. A `/` in it ends a folder, as a command line's program
 /// starts where its folder does. The exception is .NET's expression (`dotnet`):

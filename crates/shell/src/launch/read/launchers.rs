@@ -81,8 +81,10 @@ impl LauncherTable {
 }
 
 /// task-spooler's `tsp [OPTIONS] COMMAND…`: it queues the command and runs it
-/// later. The options `-L`, `-D`, `-W` and `-N` take a value. An option that
-/// acts on the queue (`-l`, `-t`, `-k`, …) runs no command.
+/// later.
+///
+/// The options `-L`, `-D`, `-W` and `-N` take a value. An option that acts on
+/// the queue (`-l`, `-t`, `-k`, …) runs no command.
 pub(super) fn tsp(args: &[Arg]) -> Launch {
     const ACTS: &str = "KClStcpoisrwkTuUhV";
     const TABLE: LauncherTable = LauncherTable {
@@ -428,8 +430,10 @@ pub(super) fn as_user(args: &[Arg]) -> Launch {
 }
 
 /// runit's `chpst [OPTIONS] PROGRAM…`, whose options read as `getopt` reads
-/// them. With `-C DIR` it starts the program in `DIR`. With `-/ ROOT` it starts
-/// it in a file system rooted at `ROOT`, so a path it names may be any folder.
+/// them.
+///
+/// With `-C DIR` it starts the program in `DIR`. With `-/ ROOT` it starts it in
+/// a file system rooted at `ROOT`, so a path it names may be any folder.
 pub(super) fn chpst(args: &[Arg]) -> Launch {
     const VALUED: &str = "uUbe/CnlLmdopfcrt";
     let start = after_getopt(args, VALUED, &[]);

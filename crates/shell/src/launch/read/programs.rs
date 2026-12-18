@@ -12,8 +12,10 @@ use crate::unit::{OptionArgs, OptionSpec};
 use crate::{unit, Shell};
 
 /// `aria2c`: itself alone, or with the programs its hook options run
-/// (`--on-download-complete` and the others). Each is run with the download's
-/// number and files as its arguments, which are dynamic.
+/// (`--on-download-complete` and the others).
+///
+/// Each is run with the download's number and files as its arguments, which are
+/// dynamic.
 #[inline(never)]
 /// The string of code `Invoke-Expression` runs.
 ///

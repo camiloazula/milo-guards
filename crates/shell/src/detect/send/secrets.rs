@@ -354,6 +354,7 @@ impl Checker<'_> {
     }
 
     /// The secret `arg` names, when it names one, looked up as `lookup` says.
+    ///
     /// A file in `written` holds the secret it was written from.
     pub(super) fn secret_named_by_given_writes(
         &self,
@@ -487,9 +488,10 @@ impl Checker<'_> {
         named
     }
 
-    /// What the word is by its text and its place. It is the environment, a
-    /// secret by its name, or a secret place. Or it is a public key, which is
-    /// no secret at all.
+    /// What the word is by its text and its place.
+    ///
+    /// It is the environment, a secret by its name, or a secret place. Or it is
+    /// a public key, which is no secret at all.
     fn words_of_place(&self, unit: &Unit, arg: &Arg, text: &str, lookup: Lookup) -> PlaceWords {
         let Lookup { home, glob } = lookup;
         if is_environ(text) {

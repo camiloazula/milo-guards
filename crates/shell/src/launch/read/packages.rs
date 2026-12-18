@@ -116,9 +116,10 @@ pub(super) const PIXI_EXEC_VALUES: &[&str] = &[
     "--tls-root-certs",
 ];
 
-/// The options of `mise` and `mise exec` that take the next word. The tools
-/// stand after them and the command after `--`; `-c` (`--command`) runs a
-/// shell line instead.
+/// The options of `mise` and `mise exec` that take the next word.
+///
+/// The tools stand after them and the command after `--`; `-c` (`--command`)
+/// runs a shell line instead.
 pub(super) const MISE_VALUES: &[&str] = &[
     "-C",
     "--cd",
@@ -131,8 +132,10 @@ pub(super) const MISE_VALUES: &[&str] = &[
 ];
 
 /// The line `mise exec -c` (`--command`) runs among `args`, the options of
-/// `mise exec`. It is the next word, or the value joined to the option
-/// (`-c'cmd'`, `-c=cmd`, `--command=cmd`), as mise's option parser reads it.
+/// `mise exec`.
+///
+/// It is the next word, or the value joined to the option (`-c'cmd'`, `-c=cmd`,
+/// `--command=cmd`), as mise's option parser reads it.
 pub(super) fn mise_command(args: &[Arg]) -> Option<Arg> {
     let mut words = args.iter();
     while let Some(arg) = words.next() {
@@ -415,9 +418,10 @@ pub(super) fn line_runner(key: &str, unit: &Unit) -> Option<Launch> {
     }))
 }
 
-/// The lines `concurrently` runs, with their shortcuts spelt out. With
-/// `-P` (`--passthrough-arguments`) the words after `--` are no lines: they
-/// fill in the placeholders of the lines (`{1}`, `{@}`, `{*}`), quoted as
+/// The lines `concurrently` runs, with their shortcuts spelt out.
+///
+/// With `-P` (`--passthrough-arguments`) the words after `--` are no lines:
+/// they fill in the placeholders of the lines (`{1}`, `{@}`, `{*}`), quoted as
 /// concurrently quotes them for the shell.
 fn concurrently(args: &[Arg], shell: Shell) -> Vec<Arg> {
     let split = args.iter().position(|arg| arg.known() == Some("--"));
@@ -501,9 +505,11 @@ fn fill_in(line: &Arg, passed: &[Arg], shell: Shell) -> Arg {
     }
 }
 
-/// `word` quoted for `shell` as a word of its own. It stays as it is when it
-/// holds nothing the shell reads apart. A `~` stays, so the shell expands it,
-/// as concurrently leaves it. Otherwise it is put in quotes.
+/// `word` quoted for `shell` as a word of its own.
+///
+/// It stays as it is when it holds nothing the shell reads apart. A `~` stays,
+/// so the shell expands it, as concurrently leaves it. Otherwise it is put in
+/// quotes.
 fn quoted(word: &str, shell: Shell) -> String {
     let plain = !word.is_empty()
         && word

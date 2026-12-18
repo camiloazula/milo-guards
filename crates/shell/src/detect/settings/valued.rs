@@ -132,9 +132,10 @@ const FIREWALL_CMD_VALUED: [&str; 44] = [
 ];
 
 /// Whether a `firewall-cmd` option, as written, takes the next argument as its
-/// value. It does when it is one of [`FIREWALL_CMD_VALUED`], or a prefix of
-/// one. The parser takes a prefix as that option, or refuses it when it fits
-/// two.
+/// value.
+///
+/// It does when it is one of [`FIREWALL_CMD_VALUED`], or a prefix of one. The
+/// parser takes a prefix as that option, or refuses it when it fits two.
 pub(super) fn firewall_cmd_valued(text: &str) -> bool {
     text.strip_prefix("--").is_some_and(|name| {
         FIREWALL_CMD_VALUED

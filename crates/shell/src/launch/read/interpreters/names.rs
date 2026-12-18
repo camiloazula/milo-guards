@@ -4,9 +4,10 @@
 
 use crate::unit::Arg;
 
-/// The shells the guard tells apart. Each reads its options and its script as
-/// it does. A name that stands for another shell's (`rbash`, `posh`) is read as
-/// that shell.
+/// The shells the guard tells apart.
+///
+/// Each reads its options and its script as it does. A name that stands for
+/// another shell's (`rbash`, `posh`) is read as that shell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ShellFamily {
     Sh,
@@ -197,8 +198,9 @@ pub(crate) fn is_gem(key: &str) -> bool {
 }
 
 /// Whether `key` is `JRuby` or `TruffleRuby`, or one of a version (`jruby9.4`,
-/// `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`). These read `-X` as an
-/// option of their own and not as a folder to move to.
+/// `jruby-9.4`, `truffleruby24`, `truffleruby-24.0`).
+///
+/// These read `-X` as an option of their own and not as a folder to move to.
 pub(crate) fn is_jruby(key: &str) -> bool {
     ["jruby", "truffleruby"].iter().any(|name| {
         versioned(key, name)

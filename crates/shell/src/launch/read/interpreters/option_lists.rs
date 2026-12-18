@@ -27,9 +27,10 @@ pub(crate) enum Load {
     Folder,
 }
 
-/// What `RUBYOPT`, a list of the switches Ruby takes, loads. It gives each
-/// library its `-r` and `--require` name, and each list of folders its `-I`
-/// names, as its [`Load`] and text.
+/// What `RUBYOPT`, a list of the switches Ruby takes, loads.
+///
+/// It gives each library its `-r` and `--require` name, and each list of
+/// folders its `-I` names, as its [`Load`] and text.
 ///
 /// Its switches that change nothing about what is loaded are let be (`-w`,
 /// `-v`, `-d`, `-W` and its level, `--yjit`, `--enable`, `--disable`, and the

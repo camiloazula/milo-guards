@@ -204,8 +204,10 @@ impl Checker<'_> {
     }
 }
 
-/// The functions of rundll32 known to run nothing but themselves: locking
-/// the workstation. Any other is native code the guard does not read.
+/// The functions of rundll32 known to run nothing but themselves: locking the
+/// workstation.
+///
+/// Any other is native code the guard does not read.
 fn rundll32_harmless(args: &[Arg]) -> bool {
     // PowerShell hands `user32.dll,LockWorkStation` on as two words.
     let joined = match args {

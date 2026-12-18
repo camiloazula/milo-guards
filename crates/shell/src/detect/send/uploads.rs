@@ -111,9 +111,10 @@ fn socat_files(args: &[Arg]) -> Vec<Upload> {
         .collect()
 }
 
-/// The files `mail`, `mailx`, `s-nail`, `mutt` and `neomutt` attach. They are
-/// the values of `-a`, `-A` and `--attach`, given apart or joined, up to the
-/// next option (`mutt -a f1 f2 -- to`).
+/// The files `mail`, `mailx`, `s-nail`, `mutt` and `neomutt` attach.
+///
+/// They are the values of `-a`, `-A` and `--attach`, given apart or joined, up
+/// to the next option (`mutt -a f1 f2 -- to`).
 fn attachments(args: &[Arg]) -> Vec<Upload> {
     let mut files = Vec::new();
     let mut taking = false;
@@ -173,9 +174,11 @@ pub(super) fn gist_files(args: &[Arg]) -> Option<Vec<Upload>> {
     )
 }
 
-/// The files `gh gist edit` posts. They are the files `-a` (`--add`) adds, and
-/// the local file after the gist, which replaces the file `-f` (`--filename`)
-/// names. It is `None` for any other `gh` command.
+/// The files `gh gist edit` posts.
+///
+/// They are the files `-a` (`--add`) adds, and the local file after the gist,
+/// which replaces the file `-f` (`--filename`) names. It is `None` for any
+/// other `gh` command.
 fn gist_edit_files(args: &[Arg]) -> Option<Vec<Upload>> {
     let all = operands(
         args,

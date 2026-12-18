@@ -273,10 +273,12 @@ pub(crate) fn curl_kind(option: &str) -> Option<char> {
 }
 
 /// A short option of curl with the value attached to it (`-T…`, `-sd@…`,
-/// `-Ff=@…`). It is split into the letters up to the option that reads a file
-/// (see [`curl_kind`]) and the value after it. Nothing for any other word.
-/// Nothing either for an option written with `=` after the letter, which is
-/// read at the `=`.
+/// `-Ff=@…`).
+///
+/// It is split into the letters up to the option that reads a file (see
+/// [`curl_kind`]) and the value after it. Nothing for any other word. Nothing
+/// either for an option written with `=` after the letter, which is read at the
+/// `=`.
 fn attached_short(text: &str) -> Option<(&str, &str)> {
     if text.starts_with("--") {
         return None;

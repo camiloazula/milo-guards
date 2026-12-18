@@ -1,6 +1,7 @@
-//! The rules about what a line runs. They judge a file it writes and then
-//! runs, a program it runs from outside the workspace, and the script a shell or
-//! interpreter runs.
+//! The rules about what a line runs.
+//!
+//! They judge a file it writes and then runs, a program it runs from outside
+//! the workspace, and the script a shell or interpreter runs.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -22,8 +23,10 @@ use crate::programs::downloaders::separators;
 use crate::unit::{Arg, Dir, InputReader, Scope, Split, Unit};
 use crate::{path, shell_startup, Rule, Shell};
 
-/// The script a shell or interpreter runs from a file. It is its first operand
-/// after its options and their values. It is `None` for a module (`python -m`).
+/// The script a shell or interpreter runs from a file.
+///
+/// It is its first operand after its options and their values. It is `None` for
+/// a module (`python -m`).
 fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, Arg>> {
     if is_shell(key) {
         return shell_scripts(key, args);
@@ -34,8 +37,10 @@ fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, 
     script_operand(key, args, shell).into_iter().collect()
 }
 
-/// The script an interpreter runs, or a shell's. A shell's is read by the
-/// reading that takes no word for a letter it does not know (see [`shell_scripts`]).
+/// The script an interpreter runs, or a shell's.
+///
+/// A shell's is read by the reading that takes no word for a letter it does not
+/// know (see [`shell_scripts`]).
 pub(super) fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Option<Cow<'a, Arg>> {
     if matches!(key, "source" | ".") {
         return crate::launch::sourced(args).into_iter().next();
@@ -74,12 +79,13 @@ pub(super) fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Op
     None
 }
 
-/// The script a POSIX shell runs from a file, or a `-c` path's program. That
-/// program is what a `-c` string runs when the string is a path (`bash -c /opt/x.sh`).
-/// It is the first operand after the options. A shell given `-c` runs the string,
-/// and one given `-s` reads what to run from its input. Neither runs a file. The
-/// words a cluster of flags takes are the shell's (see [`cluster`]). fish runs
-/// each command it is given.
+/// The script a POSIX shell runs from a file, or a `-c` path's program.
+///
+/// That program is what a `-c` string runs when the string is a path (`bash -c
+/// /opt/x.sh`). It is the first operand after the options. A shell given `-c`
+/// runs the string, and one given `-s` runs what it reads from its input, not a
+/// file. The words a cluster of flags takes are the shell's (see [`cluster`]).
+/// fish runs each command it is given.
 fn shell_scripts<'a>(key: &str, args: &'a [Arg]) -> Vec<Cow<'a, Arg>> {
     if ShellFamily::of(key) == Some(ShellFamily::Fish) {
         let FishCodes {
@@ -179,8 +185,9 @@ fn runs_as_script(unit: &Unit, path: &str) -> bool {
     }
 }
 
-/// The program the command line `text` starts, unquoted, when it is a path. It
-/// is the first word after any variable assignments and after any words that
+/// The program the command line `text` starts, unquoted, when it is a path.
+///
+/// It is the first word after any variable assignments and after any words that
 /// start another command (`exec`, `command`, `nohup`).
 fn command_program(text: &str) -> Option<String> {
     let mut rest = text;
@@ -211,8 +218,9 @@ fn command_program(text: &str) -> Option<String> {
     }
 }
 
-/// Whether code in a temporary folder is the line's own. A script run from
-/// outside the workspace is not.
+/// Whether code in a temporary folder is the line's own.
+///
+/// A script run from outside the workspace is not.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum TempFolders {
     /// A path in a temporary folder is not flagged.
@@ -226,12 +234,12 @@ pub(super) enum TempFolders {
 pub(super) enum PathKind {
     /// A file.
     File,
-    /// A folder given as an argument is one of the workspace. It is not one that
-    /// holds it (`..`).
+    /// A folder argument: one of the workspace, not one that holds it (`..`).
     Folder,
 }
 
 /// The script files `key` runs, and what to say of one outside the workspace.
+///
 /// The program `key` is one of PowerShell's ways to run a file.
 fn script_files(unit: &Unit, key: &str) -> (Vec<Arg>, &'static str) {
     match key {
@@ -272,8 +280,9 @@ fn script_files(unit: &Unit, key: &str) -> (Vec<Arg>, &'static str) {
     }
 }
 
-/// The folders a list names, split at `separator`. A dynamic list stands for
-/// itself.
+/// The folders a list names, split at `separator`.
+///
+/// A dynamic list stands for itself.
 fn split_list(list: Arg, separator: char) -> Vec<Arg> {
     match list.known() {
         Some(text) => text
@@ -285,9 +294,10 @@ fn split_list(list: Arg, separator: char) -> Vec<Arg> {
     }
 }
 
-/// What a script run by its path from outside the workspace is held to. It
-/// holds whether a temporary folder is outside too, what is said of the script,
-/// and what the path names.
+/// What a script run by its path from outside the workspace is held to.
+///
+/// It holds whether a temporary folder is outside too, what is said of the
+/// script, and what the path names.
 #[derive(Clone, Copy)]
 struct Outside {
     temp: TempFolders,
@@ -296,10 +306,9 @@ struct Outside {
 }
 
 impl Checker<'_> {
-    /// A shell or interpreter that runs a script the same line writes. What
-    /// that script does is not in the line.
+    /// A shell or interpreter that runs a script the same line writes.
     ///
-    /// PowerShell runs a file by `-File`. So does `pwsh` when its first word is
+    /// What that script does is not in the line. PowerShell runs a file by `-File`. So does `pwsh` when its first word is
     /// not a parameter. PowerShell also runs one by `Invoke-Command -FilePath`,
     /// and `Start-Job` and `Start-ThreadJob` take it the same way. A name with
     /// no extension may be the `.ps1` PowerShell tries first.
@@ -320,15 +329,17 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges `path`, a file or folder code is loaded from, as unseen code. The
-    /// line does not show that code. The workspace's own is the exception, and a
-    /// temporary folder does not count as the workspace's own.
+    /// Judges `path`, a file or folder code is loaded from, as unseen code.
+    ///
+    /// The line does not show that code. The workspace's own is the exception,
+    /// and a temporary folder does not count as the workspace's own.
     fn judge_loads_from(&mut self, unit: &Unit, path: &Arg, kind: PathKind) {
         self.judge_runs_outside(unit, path, TempFolders::Refused, LOADS_OUTSIDE, kind);
     }
 
-    /// The separator of a list of folders a tool takes. It is `:` for a POSIX
-    /// shell on a machine that has it, and `;` otherwise.
+    /// The separator of a list of folders a tool takes.
+    ///
+    /// It is `:` for a POSIX shell on a machine that has it, and `;` otherwise.
     fn list_separator(&self, unit: &Unit) -> char {
         if unit.shell == Shell::Posix && !self.resolver.windows_machine() {
             ':'
@@ -369,7 +380,8 @@ impl Checker<'_> {
         }
     }
 
-    /// The files and folders the tools of Ruby read code from beside the script.
+    /// The files and folders Ruby's tools read code from beside the script.
+    ///
     /// The tools are `gem`, `rake`, `rvm`, `rbenv`, `rails`, `rspec` and `rubocop`.
     fn judge_ruby_tool_loads(&mut self, unit: &Unit, key: &str) {
         // The configuration file `gem` reads first is read as `GEMRC` is.
@@ -437,7 +449,8 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges the libraries, load paths and files of rspec's and rubocop's options.
+    /// Judges the libraries, load paths and files rspec's and rubocop's options name.
+    ///
     /// They are code the guard does not read. So are the spec files rspec runs.
     /// Each counts only where it is not the workspace's own.
     fn judge_tool_option_loads(&mut self, unit: &Unit, key: &str) {
@@ -473,8 +486,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge the script files a command runs by `why`. A file may be one the line
-    /// writes, one with an executable extension, or one outside the workspace.
+    /// Judge the script files a command runs by `why`.
+    ///
+    /// A file may be one the line writes, one with an executable extension, or
+    /// one outside the workspace.
     fn judge_run_files(&mut self, unit: &Unit, files: &[Arg], why: &'static str) {
         for file in files {
             let before = self.found.len();
@@ -488,7 +503,8 @@ impl Checker<'_> {
         }
     }
 
-    /// The modules a shell or an interpreter loads first, and the scripts it runs.
+    /// The modules a shell or interpreter loads first, and the scripts it runs.
+    ///
     /// Each is judged as the line writes it or as outside the workspace.
     fn judge_run_scripts(&mut self, at: usize, unit: &Unit, key: &str) {
         // `node -r ./s.js main.js`: a module loaded before the script runs as
@@ -576,10 +592,8 @@ impl Checker<'_> {
         let index = self
             .descriptors
             .get_or_insert_with(|| descriptor_index(split));
-        // The redirect the shell uses. Of those that cover the unit, it is the
-        // one on the narrowest command or group. The shell opens a group's
-        // redirect first, then the command's own over it. Of those on the same
-        // command or group, the last wins.
+        // The shell opens a group's redirect first, then the command's own
+        // over it. So the narrowest wins, and of those on it, the last.
         let opened = index.get(&number).and_then(|all| {
             all.iter()
                 .rev()
@@ -588,10 +602,10 @@ impl Checker<'_> {
                 .min_by_key(|opening| opening.width)
         });
         // A file it opens for input; text, a copy or a close of another
-        // descriptor, or a file opened for output, is not a script that is
-        // on the line. Nor is any, when an `exec` with no command opened or
-        // closed the descriptor in the shell itself: that is what the
-        // commands after it get, whatever a group opened.
+        // descriptor, or a file opened for output, is no script on the line.
+        // Nor is any, when an `exec` with no command opened or closed the
+        // descriptor in the shell itself: that is what the commands after it
+        // get, whatever a group opened.
         let redirect = opened
             .and_then(|opening| opening.redirect)
             .map(|at| &split.redirects()[at])
@@ -626,8 +640,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges `unit` running the script `file` a redirect opens. It judges from
-    /// each folder in `from` until one of them gives a finding.
+    /// Judges `unit` running the script `file` a redirect opens.
+    ///
+    /// It judges from each folder in `from` until one of them gives a finding.
     fn judge_runs_redirected_file(&mut self, unit: &Unit, file: &Arg, from: Vec<Option<&Arg>>) {
         let before = self.found.len();
         for dir in from {
@@ -670,10 +685,11 @@ impl Checker<'_> {
         self.judge_runs_outside_from(unit, unit.scope(), script, outside);
     }
 
-    /// Runs [`Self::judge_runs_outside`] for a path read from another folder. That is
-    /// the folder `scope` says, not the one `unit` runs in. Such a path is a file a
-    /// redirect opens. The shell opens it before its command moves the line to
-    /// another folder.
+    /// Runs [`Self::judge_runs_outside`] for a path read from another folder.
+    ///
+    /// That is the folder `scope` says, not the one `unit` runs in. Such a path
+    /// is a file a redirect opens. The shell opens it before its command moves
+    /// the line to another folder.
     fn judge_runs_outside_from(
         &mut self,
         unit: &Unit,
@@ -688,8 +704,7 @@ impl Checker<'_> {
             return;
         }
         let place = self.landing_of(unit.shell, scope, script, Access::Item);
-        // A folder given as an argument is one of the workspace, not one that
-        // holds it (`..`).
+        // A folder argument is one of the workspace, not one holding it (`..`).
         let ours = matches!(
             place,
             Place::Inside
@@ -698,10 +713,9 @@ impl Checker<'_> {
                 | Place::Sensitive(_, milo_guards_core::Sensitivity::History)
         ) || (kind == PathKind::File && matches!(place, Place::Workspace { .. }))
             || (temp_ok && matches!(place, Place::Temp { .. } | Place::Unknown));
-        // A script read from the line's input is judged by the rules of the
-        // input (`runs commands read from its input`, a download piped in).
-        // Those rules do not read a library Ruby is told to load from the
-        // input.
+        // A script read from the line's input is judged by the input's rules
+        // (`runs commands read from its input`, a download piped in). They do
+        // not read a library Ruby is told to load from the input.
         let input = temp_ok
             && matches!(
                 script.known(),
@@ -714,14 +728,12 @@ impl Checker<'_> {
 
     /// A program started by a path, checked against the files the line writes.
     ///
-    /// A path (`./x.sh`, `x/run`, `/tmp/x`) runs that file as the program, as
-    /// `sh x.sh` runs it. So it is checked against the files the line writes
-    /// the same way. A bare name is looked up in `PATH`, not in the folder, so
-    /// it is not a file the line wrote.
-    ///
-    /// cmd looks in the working folder first. So a bare name there is the file
-    /// when the line writes one of that name. It is not judged when it cannot
-    /// be placed: `dir` and `echo` are programs of cmd, not files.
+    /// A path (`./x.sh`, `x/run`, `/tmp/x`) runs that file as `sh x.sh` runs
+    /// it, so it is checked the same way. A bare name is looked up in `PATH`,
+    /// not in the folder, so it is not a file the line wrote. In cmd, the
+    /// working folder comes first. There a bare name is the file, when the line
+    /// writes one of that name. It is not judged when it cannot be placed:
+    /// `dir` and `echo` are programs of cmd, not files.
     ///
     /// For a Windows shell, a name with no extension may be the file with one
     /// of the executable extensions (`a` runs `a.bat`). PowerShell also tries
@@ -729,13 +741,9 @@ impl Checker<'_> {
     ///
     /// A script the shell runs by its path, from outside the workspace, is
     /// unknown, as one `powershell -File` is given is. The same holds when
-    /// PowerShell's `&` or `.` runs it. Such a script is:
-    /// - a path to a `.ps1`, `.psm1`, `.bat` or `.cmd`, however it is run;
-    /// - a path with no extension run by `&` or `.`;
-    /// - in cmd, a path to a `.bat` or `.cmd`.
-    ///
-    /// A program (`.exe`) outside the workspace is not judged, as `/opt/x` is
-    /// not in a POSIX shell.
+    /// PowerShell's `&` or `.` runs it. The paths that are scripts are those
+    /// [`runs_as_script`] names. A program (`.exe`) outside the workspace is
+    /// not judged, as `/opt/x` is not in a POSIX shell.
     pub(super) fn judge_program_then_run(&mut self, unit: &Unit) {
         let Some(program) = unit.program.known() else {
             return;
@@ -768,9 +776,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges `script`, a name with no extension, run on a Windows shell. It may
-    /// be the file the line writes with one of the executable extensions. PowerShell
-    /// tries `.ps1` first.
+    /// Judges `script`, a name with no extension, run on a Windows shell.
+    ///
+    /// It may be the file the line writes with one of the executable
+    /// extensions. PowerShell tries `.ps1` first.
     fn judge_extension_then_run(&mut self, unit: &Unit, script: &Arg) {
         let Some(name) = script.known() else {
             return;
@@ -789,9 +798,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the line writes the file `name` names, from any folder `unit` may
-    /// run in. That is where `unit` runs, or any other folder the line may be in
-    /// then (see [`Unit::elsewhere`] and [`Unit::stayed`]).
+    /// Whether the line writes a file named `name`, from any folder `unit` may run in.
+    ///
+    /// That is where `unit` runs, or any other folder the line may be in then
+    /// (see [`Unit::elsewhere`] and [`Unit::stayed`]).
     fn writes_named_file(&self, unit: &Unit, name: &str) -> bool {
         std::iter::once(unit.dir.as_deref())
             .chain(unit.elsewhere.iter().map(Option::as_deref))
@@ -815,11 +825,9 @@ impl Checker<'_> {
 
     /// A program that starts a bash runs the file `BASH_ENV` names first.
     ///
-    /// That file runs before the bash's own script, and the line does not show
-    /// it. The unit is unknown, with the reason that the same line writes the
-    /// file when it does. Such a program is a shell, or any program that may
-    /// start one:
-    ///
+    /// The line does not show that file. The unit is unknown, with the reason
+    /// that the same line writes the file when it does. Such a program is a
+    /// shell, or any program that may start one:
     /// - `make` runs its recipes with the `SHELL` of its makefile.
     /// - A script may have a `#!/bin/bash` line.
     /// - `git` runs its hooks.
@@ -862,8 +870,7 @@ impl Checker<'_> {
             {
                 continue;
             }
-            // `BASH_ENV=/dev/stdin` is the shell's input run as a script, as
-            // `bash /dev/stdin` is.
+            // `BASH_ENV=/dev/stdin` runs the input as `bash /dev/stdin` does.
             if entry.file.known().is_some_and(is_stdin) {
                 self.judge_runs_its_input(unit, InputReader::Shell);
                 continue;
@@ -908,8 +915,7 @@ impl Checker<'_> {
     /// It says so when the line writes the script, or may. From where `unit`
     /// runs, it is also judged from every other folder the line may be in then
     /// (see [`Unit::elsewhere`] and [`Unit::stayed`]). A `cd` after the line
-    /// wrote the file may not have run, or may have failed. Either may have
-    /// left the line where the file is.
+    /// wrote the file may have failed or not run, and so left the line there.
     fn judge_runs_written(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
         let (others, stayed): (&[Dir], &[Dir]) = if dir == unit.dir.as_deref() {
             (&unit.elsewhere, &unit.stayed)
@@ -927,8 +933,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges `unit` running `script`, with the line in `dir`. It says so when
-    /// the line writes the script, or may.
+    /// Judges `unit` running `script`, with the line in `dir`.
+    ///
+    /// It says so when the line writes the script, or may.
     fn judge_runs_written_from(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
         // A script path the guard cannot place may be the one the line writes.
         // The path cannot be placed after a `cd` to somewhere unknown, or on a
@@ -956,9 +963,10 @@ impl Checker<'_> {
     }
 }
 
-/// Whether `key` is a cmdlet or a built-in command of `shell` itself. Such a
-/// command starts no shell. cmd's `start` and `call` run a program, so they are
-/// not.
+/// Whether `key` is a cmdlet or a built-in command of `shell` itself.
+///
+/// Such a command starts no shell. cmd's `start` and `call` run a program, so
+/// they are not.
 fn shell_own(shell: Shell, key: Option<&str>) -> bool {
     match shell {
         Shell::Posix => false,
@@ -971,8 +979,9 @@ fn shell_own(shell: Shell, key: Option<&str>) -> bool {
     }
 }
 
-/// The redirects that open each descriptor, by number. For each command or
-/// group and width, it holds the last one, in line order.
+/// The redirects that open each descriptor, by number.
+///
+/// For each command or group and width, it holds the last one, in line order.
 fn descriptor_index(split: &Split) -> HashMap<u64, Vec<usize>> {
     let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
     for (at, opening) in split.descriptor_openings().iter().enumerate() {

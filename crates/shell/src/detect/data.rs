@@ -173,9 +173,11 @@ impl Checker<'_> {
         }
     }
 
-    /// A statement as a reader of its text takes it. A PowerShell double-quoted
-    /// string whose expansions are dynamic is read as a template. A POSIX one
-    /// is read the same way (`psql -c "… WHERE id = $id"`).
+    /// A statement as a reader of its text takes it.
+    ///
+    /// A PowerShell double-quoted string whose expansions are dynamic is read
+    /// as a template. A POSIX one is read the same way (`psql -c "… WHERE id =
+    /// $id"`).
     fn statement_as_read(&self, unit: &Unit, statement: &Arg) -> Arg {
         match statement {
             Arg::Unknown(source) if unit.shell == Shell::PowerShell => self
@@ -186,10 +188,11 @@ impl Checker<'_> {
         }
     }
 
-    /// The arguments of a client as [`Checker::statement_as_read`] reads each. A
-    /// PowerShell double-quoted word is a template, so an option and its value
-    /// in one word is read as a POSIX shell's is (`"--execute=DROP TABLE $t"`,
-    /// `"-c$q"`).
+    /// The arguments of a client as [`Checker::statement_as_read`] reads each.
+    ///
+    /// A PowerShell double-quoted word is a template, so an option and its
+    /// value in one word is read as a POSIX shell's is (`"--execute=DROP TABLE
+    /// $t"`, `"-c$q"`).
     fn client_args_as_read(&self, unit: &Unit, args: &[Arg]) -> Vec<Arg> {
         args.iter()
             .map(|arg| self.statement_as_read(unit, arg))
@@ -223,7 +226,9 @@ impl Checker<'_> {
     }
 
     /// What the database client `key` (the program of `unit`) is given on its
-    /// command line. It is `None` for a program that is no such client.
+    /// command line.
+    ///
+    /// It is `None` for a program that is no such client.
     ///
     /// A client of a database server is judged by [`Self::judge_client_given`]. Every
     /// database on a server is risky, since the line cannot tell a scratch one
@@ -327,8 +332,10 @@ impl Checker<'_> {
     }
 
     /// Add to `statements` what the line feeds the unit at `at` (a
-    /// here-document, a here-string). Also add what the commands it runs for
-    /// are fed. Say where else its input comes from.
+    /// here-document, a here-string).
+    ///
+    /// Also add what the commands it runs for are fed. Say where else its input
+    /// comes from.
     fn add_statements_fed_to(&mut self, at: usize, statements: &mut Vec<Arg>) -> Upstream {
         statements.extend(self.split.text_fed_to(at).cloned());
         let mut up = self.input_source(at);

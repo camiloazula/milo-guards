@@ -640,8 +640,10 @@ const ARGOCD_VALUES: &[&str] = &[
     "--http-retry-max",
 ];
 
-/// Options of flux that take a value. Its `-s` is `delete --silent`, never a
-/// server, so kubectl's list is not used.
+/// Options of flux that take a value.
+///
+/// Its `-s` is `delete --silent`, never a server, so kubectl's list is not
+/// used.
 const FLUX_VALUES: &[&str] = &[
     "--context",
     "--kubeconfig",

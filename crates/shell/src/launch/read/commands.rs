@@ -37,9 +37,10 @@ pub(crate) fn coproc(words: CommandPrefixArgs<'_>) -> Launch {
     command_after(words, coproc_name(words.args), StartedBy::Other)
 }
 
-/// How many words name a `coproc` (`coproc NAME { … }`): one or none. A
-/// name stands before a group or a compound command; before a simple
-/// command the first word is the program.
+/// How many words name a `coproc` (`coproc NAME { … }`): one or none.
+///
+/// A name stands before a group or a compound command; before a simple command
+/// the first word is the program.
 pub(crate) fn coproc_name(args: &[Arg]) -> usize {
     let word = |at: usize| args.get(at).and_then(Arg::known);
     let opens = |at: usize| word(at).is_some_and(opens_group);
@@ -192,9 +193,11 @@ pub(crate) fn is_assignment(text: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// Whether `text` is a `NAME=value` assignment to fish. Its name is letters,
-/// digits and `_`, directly followed by `=`. Before a command, fish has no
-/// `NAME+=value` and no `NAME[i]=value`; such a word is the program.
+/// Whether `text` is a `NAME=value` assignment to fish.
+///
+/// Its name is letters, digits and `_`, directly followed by `=`. Before a
+/// command, fish has no `NAME+=value` and no `NAME[i]=value`; such a word is
+/// the program.
 pub(super) fn is_fish_assignment(text: &str) -> bool {
     text.split_once('=').is_some_and(|(name, _)| {
         name.chars()
@@ -361,9 +364,10 @@ impl<'a> CommandPrefixArgs<'a> {
         }
     }
 
-    /// Whether the word at `at` is one that is stepped over. That is an
-    /// assignment as written, when the word is the shell's and every wrapper in
-    /// front of it is a word of the shell too, never a program's.
+    /// Whether the word at `at` is one that is stepped over.
+    ///
+    /// That is an assignment as written, when the word is the shell's and every
+    /// wrapper in front of it is a word of the shell too, never a program's.
     fn steps_over(&self, at: usize) -> bool {
         match self.unit {
             Some(unit) => {

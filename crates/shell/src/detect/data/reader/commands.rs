@@ -185,10 +185,11 @@ fn meta_name(text: &str) -> (String, &str) {
     (format!("{prefix}{}", name.to_ascii_lowercase()), rest)
 }
 
-/// The dot commands of `sqlite3` and `duckdb` the reader has a rule for. Both
-/// shells take any start of a command's name for the command (`.sh echo hi`
-/// runs `.shell`, `.rea` is `.read`). So a name counts as every one of these it
-/// starts.
+/// The dot commands of `sqlite3` and `duckdb` the reader has a rule for.
+///
+/// Both shells take any start of a command's name for the command (`.sh echo
+/// hi` runs `.shell`, `.rea` is `.read`). So a name counts as every one of
+/// these it starts.
 const DOT_COMMANDS: [&str; 18] = [
     ".shell", ".system", ".open", ".attach", ".read", ".output", ".once", ".import", ".restore",
     ".backup", ".save", ".clone", ".cd", ".load", ".excel", ".log", ".trace", ".archive",
@@ -497,9 +498,11 @@ fn is_any_of(words: &[String], at: usize, names: &[&str]) -> bool {
     })
 }
 
-/// The index of the file `\copy … to FILE` writes. It is the word after the
-/// first `to` outside parentheses (`\copy (SELECT …) to FILE`), unless it is
-/// the client's own output or a program. A `\copy … from` writes nothing.
+/// The index of the file `\copy … to FILE` writes.
+///
+/// It is the word after the first `to` outside parentheses (`\copy (SELECT …)
+/// to FILE`), unless it is the client's own output or a program. A `\copy …
+/// from` writes nothing.
 fn copy_target(words: &[String]) -> Option<usize> {
     let mut depth = 0usize;
     for (at, word) in words.iter().enumerate() {

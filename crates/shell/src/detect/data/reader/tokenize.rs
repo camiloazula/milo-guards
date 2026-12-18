@@ -210,8 +210,9 @@ impl Tokenizer<'_> {
         Some(())
     }
 
-    /// Skip white space or a comment that starts at `c`. Whether `c` started
-    /// one, or `None` when a block comment does not end.
+    /// Skip white space or a comment that starts at `c`.
+    ///
+    /// Whether `c` started one, or `None` when a block comment does not end.
     fn comment_step(
         &mut self,
         c: char,
@@ -251,8 +252,9 @@ impl Tokenizer<'_> {
         Some(true)
     }
 
-    /// Read a quoted string, name or hole that starts at `c`. Whether `c`
-    /// started one, or `None` when it does not end.
+    /// Read a quoted string, name or hole that starts at `c`.
+    ///
+    /// Whether `c` started one, or `None` when it does not end.
     fn quote_step(&mut self, c: char) -> Option<bool> {
         let dialect = self.dialect;
         let at = self.at;
@@ -285,8 +287,9 @@ impl Tokenizer<'_> {
         Some(true)
     }
 
-    /// Read a command of a database client that starts at `c`. Whether it
-    /// did.
+    /// Read a command of a database client that starts at `c`.
+    ///
+    /// Whether it did.
     fn client_step(&mut self, c: char, next: Option<char>, starts_statement: bool) -> bool {
         let dialect = self.dialect;
         let at = self.at;
@@ -347,8 +350,10 @@ impl Tokenizer<'_> {
         true
     }
 
-    /// A block comment. A `/*!` or `/*M!` one is `MySQL`'s: the text in it
-    /// runs, so only its opening is skipped.
+    /// A block comment.
+    ///
+    /// A `/*!` or `/*M!` one is `MySQL`'s: the text in it runs, so only its
+    /// opening is skipped.
     fn block_comment(&mut self) -> Option<()> {
         let at = self.at;
         let marker = match (self.dialect, self.chars.get(at + 2), self.chars.get(at + 3)) {

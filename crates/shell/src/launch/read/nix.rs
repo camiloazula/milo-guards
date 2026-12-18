@@ -117,9 +117,10 @@ const NIX_FLAGS: &[&str] = &[
 const NIX_SHORT_VALUES: &str = "fIjkuo";
 const NIX_SHORT_FLAGS: &str = "LviK";
 
-/// The subcommands of `nix` that run a command. The old name of `develop` is
-/// `dev-shell`. The subcommand `shell` also stands after `env` (`nix env
-/// shell`, of which `nix shell` is the short form).
+/// The subcommands of `nix` that run a command.
+///
+/// The old name of `develop` is `dev-shell`. The subcommand `shell` also stands
+/// after `env` (`nix env shell`, of which `nix shell` is the short form).
 const NIX_RUNS: &[&str] = &["run", "shell", "develop", "dev-shell"];
 
 /// The words after `nix`'s subcommand that start the command it runs.

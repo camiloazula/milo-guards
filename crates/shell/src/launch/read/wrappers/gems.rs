@@ -468,11 +468,12 @@ pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
     found
 }
 
-/// Whether the library `name` may be `bundler` or one of its files. The name is
-/// compared in any case, as Ruby expands each candidate path (`.` and `..` and
-/// doubled `/` dropped, `\` as `/`). A name that still holds `..` after that
-/// may be, and so may one with a `~` past its start (a short name of Windows,
-/// `bundle~1`).
+/// Whether the library `name` may be `bundler` or one of its files.
+///
+/// The name is compared in any case, as Ruby expands each candidate path (`.`
+/// and `..` and doubled `/` dropped, `\` as `/`). A name that still holds `..`
+/// after that may be, and so may one with a `~` past its start (a short name of
+/// Windows, `bundle~1`).
 pub(super) fn names_bundler(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let mut parts: Vec<&str> = Vec::new();

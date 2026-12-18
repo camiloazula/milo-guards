@@ -95,6 +95,7 @@ pub(super) fn compress_archive(args: &[Arg]) -> Vec<Arg> {
 }
 
 /// The archive `7z a`, `u`, `d` and `rn` write: the operand after the command.
+///
 /// A dynamic command may be one of them. An argument whose readable start is
 /// `-` is a switch. With it, whether the command is dynamic.
 pub(super) fn seven_zip_written(args: &[Arg]) -> (Vec<Arg>, bool) {

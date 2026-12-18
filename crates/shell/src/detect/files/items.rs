@@ -15,10 +15,11 @@ use milo_guards_core::spelling::glob;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-/// Whether an argument is a splat (`@p`, `@args`). A splat is a hashtable of
-/// dynamic parameters, so it may bind any parameter, a path among them. The
-/// forms `@(...)`, `@{...}`, `@'...'` and `@"..."` are arrays, hashtables and
-/// strings, not splats.
+/// Whether an argument is a splat (`@p`, `@args`).
+///
+/// A splat is a hashtable of dynamic parameters, so it may bind any parameter,
+/// a path among them. The forms `@(...)`, `@{...}`, `@'...'` and `@"..."` are
+/// arrays, hashtables and strings, not splats.
 pub(super) fn is_splat(arg: &Arg) -> bool {
     matches!(arg, Arg::Unknown(text)
         if text.strip_prefix('@')
@@ -31,6 +32,7 @@ pub(crate) fn splatted(args: &[Arg]) -> bool {
 }
 
 /// The parameters of a cmdlet that writes into items or makes them, by its key.
+///
 /// The reader [`Params::cmdlet`] reads the cmdlet's arguments by these. A
 /// prefix is looked up among the cmdlet's own names (`Set-Content -Fil` is
 /// `-Filter`, as it has no `-FilePath`).

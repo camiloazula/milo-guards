@@ -267,9 +267,10 @@ fn script_to_read(
     }
 }
 
-/// What launches a script. It holds the program, the shell it runs the script
-/// in, and whether it runs it in a folder the line does not name. It also holds
-/// how deep the line is.
+/// What launches a script.
+///
+/// It holds the program, the shell it runs the script in, and whether it runs
+/// it in a folder the line does not name. It also holds how deep the line is.
 #[derive(Clone, Copy)]
 pub(super) struct Launching<'a> {
     pub(super) key: &'a str,
@@ -279,8 +280,10 @@ pub(super) struct Launching<'a> {
 }
 
 /// Add `unit`, a program that runs `script` in `shell`, and what the script
-/// runs. Examples are `bash -c '…'`, `eval '…'`, `trap '…' EXIT` and `alias
-/// x='…'`. `elsewhere` says it runs it in a folder the line does not name (`git
+/// runs.
+///
+/// Examples are `bash -c '…'`, `eval '…'`, `trap '…' EXIT` and `alias x='…'`.
+/// `elsewhere` says it runs it in a folder the line does not name (`git
 /// submodule foreach`).
 ///
 /// It reads the facts it needs off `unit`, adds `unit`, and then reads the

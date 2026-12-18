@@ -39,9 +39,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `defaults` changes preferences. An application's own keys are
-    /// everyday work; deleting or importing over a whole domain, or any
-    /// change to a file beyond the user's own, is not.
+    /// `defaults` changes preferences.
+    ///
+    /// An application's own keys are everyday work; deleting or importing over
+    /// a whole domain, or any change to a file beyond the user's own, is not.
     pub(super) fn judge_defaults(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let words = operands(args, &["-host", "-app"]);
@@ -132,9 +133,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `pmset [-a | -b | -c | -u] [setting value]`: the flag is optional. So
-    /// any first operand sets a power setting, except the actions that only act
-    /// or read. `-g` reads.
+    /// `pmset [-a | -b | -c | -u] [setting value]`: the flag is optional.
+    ///
+    /// So any first operand sets a power setting, except the actions that only
+    /// act or read. `-g` reads.
     pub(super) fn judge_pmset(&mut self, args: &[Arg]) {
         if has_flag(args, Some('g'), None) {
             return;
@@ -190,9 +192,11 @@ impl Checker<'_> {
     }
 
     /// `hostnamectl set-hostname` and `timedatectl set-timezone`: the commands
-    /// that start `set-`. Since systemd 249, also the commands of `hostnamectl`
-    /// that set a value when given one (`hostname NAME`, `chassis vm`). Those
-    /// print the value when they are not given one.
+    /// that start `set-`.
+    ///
+    /// Since systemd 249, also the commands of `hostnamectl` that set a value
+    /// when given one (`hostname NAME`, `chassis vm`). Those print the value
+    /// when they are not given one.
     pub(super) fn judge_set_commands(&mut self, args: &[Arg], key: &str) {
         // `timedatectl` also takes `-p NTP` (`--property`), whose value is
         // not the command.

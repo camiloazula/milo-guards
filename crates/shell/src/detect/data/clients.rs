@@ -14,9 +14,10 @@ pub(super) struct Client {
     pub(super) short_optional: &'static str,
     /// Long options that take a value.
     pub(super) long_values: &'static [&'static str],
-    /// Long options that take none. With `long_values` they are every long
-    /// option the client has: a name that is the start of only one of them
-    /// is that option.
+    /// Long options that take none.
+    ///
+    /// With `long_values` they are every long option the client has: a name
+    /// that is the start of only one of them is that option.
     pub(super) long_flags: &'static [&'static str],
     /// Long options whose value is a statement.
     pub(super) long_statement: &'static [&'static str],
@@ -42,9 +43,10 @@ pub(super) struct Client {
     pub(super) long_program: &'static [&'static str],
     /// What a word that is no option and no option's value is.
     pub(super) operands: Operands,
-    /// The options whose value is never a word that starts with `-`. Without a
-    /// value they stand alone, as `mongosh -p` does (it prompts for the
-    /// password). The word is then an option of its own.
+    /// The options whose value is never a word that starts with `-`.
+    ///
+    /// Without a value they stand alone, as `mongosh -p` does (it prompts for
+    /// the password). The word is then an option of its own.
     pub(super) loose: Loose,
     /// Whether short options bundle (`-Atc`), or each is a word (`-Q`).
     pub(super) bundles: bool,

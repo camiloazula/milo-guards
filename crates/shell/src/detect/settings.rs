@@ -173,9 +173,10 @@ impl Checker<'_> {
     }
 }
 
-/// The text an argument starts with that is the same however it expands. For a
-/// known argument that is all of it. For a dynamic one, it is what comes before
-/// its first expansion, quote or wildcard (`gui/` of `gui/$UID`).
+/// The text an argument starts with that is the same however it expands.
+///
+/// For a known argument that is all of it. For a dynamic one, it is what comes
+/// before its first expansion, quote or wildcard (`gui/` of `gui/$UID`).
 fn literal_start(arg: &Arg) -> &str {
     let text = match arg {
         Arg::Template { text, .. } => text.as_str(),

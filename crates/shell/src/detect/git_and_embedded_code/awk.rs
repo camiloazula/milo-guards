@@ -67,8 +67,9 @@ impl Checker<'_> {
         });
     }
 
-    /// What the options of awk give it, read as `read` holds them. The files
-    /// its `-o`, `-p` and `-d` name are written.
+    /// What the options of awk give it, read as `read` holds them.
+    ///
+    /// The files its `-o`, `-p` and `-d` name are written.
     fn awk_given<'a>(&mut self, unit: &Unit, read: &AwkOptions<'a>) -> AwkGiven<'a> {
         let mut given = AwkGiven {
             programs: Vec::new(),

@@ -24,9 +24,10 @@ use milo_guards_core::Flavour;
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-/// How `sftp` reads its options, for its `-b`. Every short option of its
-/// `getopt` string that takes a value takes the rest of the word or the next
-/// word, whatever it looks like.
+/// How `sftp` reads its options, for its `-b`.
+///
+/// Every short option of its `getopt` string that takes a value takes the rest
+/// of the word or the next word, whatever it looks like.
 const SFTP_BATCH: OptionSpec<'static> = OptionSpec::new().shorts("bBcDFiJloPRsSX");
 
 impl Checker<'_> {
@@ -267,10 +268,12 @@ impl Checker<'_> {
 }
 
 /// The files an `sftp` batch puts, each with whether it is put whole (`put
-/// -r`). They are the first operand of each `put` and `reput`, and every
-/// operand of `mput`. The second operand of `put` and `reput` is where the file
-/// lands. A line is split into words as sftp splits it, with quotes and
-/// backslashes read.
+/// -r`).
+///
+/// They are the first operand of each `put` and `reput`, and every operand of
+/// `mput`. The second operand of `put` and `reput` is where the file lands. A
+/// line is split into words as sftp splits it, with quotes and backslashes
+/// read.
 fn sftp_puts(text: &str) -> Vec<(String, bool)> {
     let mut files = Vec::new();
     for line in text.lines() {
@@ -336,10 +339,11 @@ fn sftp_words(line: &str) -> Vec<String> {
 /// An exclude list has to leave every one out.
 const SECRET_SAMPLES: [&str; 4] = [".env", ".env.local", ".envrc", "prod.env"];
 
-/// Whether a copy leaves out every file that holds secrets by its name. It does
-/// when its `--exclude` patterns together match each of [`SECRET_SAMPLES`]
-/// (`--exclude '.env*' --exclude '*.env'`). A lone `--exclude .env` still sends
-/// `.env.local` and `.envrc`.
+/// Whether a copy leaves out every file that holds secrets by its name.
+///
+/// It does when its `--exclude` patterns together match each of
+/// [`SECRET_SAMPLES`] (`--exclude '.env*' --exclude '*.env'`). A lone
+/// `--exclude .env` still sends `.env.local` and `.envrc`.
 fn leaves_out_dotenv(args: &[Arg]) -> bool {
     let mut patterns = Vec::new();
     let mut iter = args.iter();

@@ -597,9 +597,10 @@ impl Checker<'_> {
         })
     }
 
-    /// The input of the line at the unit at `at`, which reads it. It is what an
-    /// `exec` before it redirected, or what the command that runs this line in
-    /// a container or on another machine is given.
+    /// The input of the line at the unit at `at`, which reads it.
+    ///
+    /// It is what an `exec` before it redirected, or what the command that runs
+    /// this line in a container or on another machine is given.
     fn add_line_input(&mut self, at: usize, up: &mut Upstream) {
         let execs: Vec<usize> = self
             .input_redirecting_execs()

@@ -250,10 +250,12 @@ impl Checker<'_> {
     }
 
     /// `wmic process where name="node.exe" call terminate` and `wmic process
-    /// where processid=1234 delete`. They stop the processes the `where` clause
-    /// picks, judged as `taskkill` judges a name and an id. A clause that is
-    /// not one of those two comparisons (a `like`, a second condition), or no
-    /// clause, picks dynamic processes. No clause is every process.
+    /// where processid=1234 delete`.
+    ///
+    /// They stop the processes the `where` clause picks, judged as `taskkill`
+    /// judges a name and an id. A clause that is not one of those two
+    /// comparisons (a `like`, a second condition), or no clause, picks dynamic
+    /// processes. No clause is every process.
     pub(crate) fn judge_wmic_process(&mut self, args: &[Arg], shell: Shell) {
         let word = |arg: &Arg| arg.text().to_ascii_lowercase();
         if !args

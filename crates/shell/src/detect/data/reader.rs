@@ -20,10 +20,11 @@ pub(super) use redis::{redis, redis_lines, runs_script};
 use statements::statement;
 use tokenize::{tokenize, tokenize_prefix, Token};
 
-/// The SQL a client reads, with only the quoting that client has. Where the
-/// dialects differ in a way that would hide or show a statement, each one is
-/// read as itself. A construct a dialect is not known to have is not read. So
-/// what it would hide is read as code, never skipped.
+/// The SQL a client reads, with only the quoting that client has.
+///
+/// Where the dialects differ in a way that would hide or show a statement, each
+/// one is read as itself. A construct a dialect is not known to have is not
+/// read. So what it would hide is read as code, never skipped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Dialect {
     /// `psql`, with its own strings, comments and commands.
@@ -33,9 +34,10 @@ pub(super) enum Dialect {
     Postgres,
     /// `sqlite3`: backtick and `[…]` identifiers, dot commands.
     Sqlite,
-    /// `duckdb`: PostgreSQL's parser, so `$tag$` and `E'…'` strings, and
-    /// dot commands. Block comments may nest, so a comment that holds `/*` is
-    /// not read.
+    /// `duckdb`: PostgreSQL's parser, so `$tag$` and `E'…'` strings, and dot
+    /// commands.
+    ///
+    /// Block comments may nest, so a comment that holds `/*` is not read.
     DuckDb,
     /// `sqlcmd`: `[…]` identifiers and block comments that nest.
     SqlServer,
@@ -278,8 +280,10 @@ impl SqlFindings {
         self.add_acts(other.acts);
     }
 
-    /// Keep the acts of `other` beside these, each once. Past [`MAX_ACTS`]
-    /// of either, what is left is a program the line does not show.
+    /// Keep the acts of `other` beside these, each once.
+    ///
+    /// Past [`MAX_ACTS`] of either, what is left is a program the line does not
+    /// show.
     pub(super) fn add_acts(&mut self, other: Acts) {
         self.acts.moves_folder |= other.moves_folder;
         self.acts.environment |= other.environment;

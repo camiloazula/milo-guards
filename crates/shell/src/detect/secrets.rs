@@ -74,8 +74,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Reports a secret `target` reads with each set of values `bindings`
-    /// give its variables. Whether the guard could put the values in.
+    /// Reports a secret `target` reads with each set of values `bindings` give
+    /// its variables.
+    ///
+    /// Whether the guard could put the values in.
     fn judge_secret_in_substituted(
         &mut self,
         scope: &ReadOrigin<'_>,
@@ -100,8 +102,10 @@ impl Checker<'_> {
         true
     }
 
-    /// A file PowerShell is given as the program: `. FILE` dot-sources it and
-    /// `& FILE` runs it, so it reads what is in the file.
+    /// Judges a file PowerShell is given as the program, which reads it.
+    ///
+    /// `. FILE` dot-sources it and `& FILE` runs it, so it reads what is in
+    /// the file.
     pub(super) fn judge_powershell_program_secret(&mut self, unit: &Unit) {
         if unit.shell != Shell::PowerShell {
             return;

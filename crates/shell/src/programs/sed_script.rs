@@ -27,8 +27,10 @@ use std::collections::HashSet;
 use crate::arg::Arg;
 use crate::arg::OPAQUE;
 
-/// What stands for a shell expansion in a script that holds some. The text it
-/// expands to is not known, so only a place where any text may stand takes it.
+/// What stands for a shell expansion in a script that holds some.
+///
+/// The text it expands to is not known, so only a place where any text may
+/// stand takes it.
 const HOLE: char = '\u{1}';
 
 /// The delimiters of `s` and `y` that are read: any other is unusual.

@@ -118,9 +118,10 @@ fn several(arg: &Arg, unit: &Unit, split: &Split) -> bool {
         || (unit.shell != Shell::Cmd && arg.known().is_some_and(glob::has_wildcard))
 }
 
-/// `docker rm`: one named container is safe, even forced. Several forced at
-/// once, a choice made when the line runs (a wildcard, what `find` finds),
-/// every container, and a container's volumes are not.
+/// `docker rm`: one named container is safe, even forced.
+///
+/// Several forced at once, a choice made when the line runs (a wildcard, what
+/// `find` finds), every container, and a container's volumes are not.
 fn remove_containers<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a> {
     let operands = words(args, RM_VALUES);
     let target = operands.first().copied();

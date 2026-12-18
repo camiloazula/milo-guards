@@ -97,9 +97,10 @@ fn number(text: &str) -> Replicas {
     }
 }
 
-/// Whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes. That is
-/// a prefix, then only zeros and underscores. Each underscore comes after a
-/// digit or the prefix, and none is last (Go's `underscoreOK`).
+/// Whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes.
+///
+/// That is a prefix, then only zeros and underscores. Each underscore comes
+/// after a digit or the prefix, and none is last (Go's `underscoreOK`).
 fn zero_in_base_zero(digits: &str) -> bool {
     let bytes = digits.as_bytes();
     let (body, mut after_digit) = match bytes {

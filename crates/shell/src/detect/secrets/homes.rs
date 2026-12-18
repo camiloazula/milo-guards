@@ -95,8 +95,10 @@ impl Checker<'_> {
     }
 
     /// The paths in the home directory `arg` may be a name below (see
-    /// [`Self::home_path_of`]). A name only partly known in them is read as the folder
-    /// it is a name in, whatever the rest is.
+    /// [`Self::home_path_of`]).
+    ///
+    /// A name only partly known in them is read as the folder it is a name in,
+    /// whatever the rest is.
     pub(crate) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
         crate::path::below_unknown_folder(arg, shell, windows)
             .into_iter()

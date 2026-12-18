@@ -90,8 +90,9 @@ pub(super) fn fill(
     Ok(filling.line)
 }
 
-/// The words of `values`, each through `transform`, as shell words. A dynamic
-/// value is `"$1"`.
+/// The words of `values`, each through `transform`, as shell words.
+///
+/// A dynamic value is `"$1"`.
 fn job_words(values: &[&JobValue], transform: &str) -> String {
     values
         .iter()

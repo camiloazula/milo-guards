@@ -50,8 +50,10 @@ pub(crate) fn running_package(unit: &Unit, key: &str, program: usize) -> Unit {
     run
 }
 
-/// `rimraf@5` and `@scope/tool@1.2` name a package and its version: the
-/// program is the package. A path or a URL is left as it is.
+/// `rimraf@5` and `@scope/tool@1.2` name a package and its version: the program
+/// is the package.
+///
+/// A path or a URL is left as it is.
 pub(crate) fn without_version(program: &Arg) -> Arg {
     let Arg::Known(text) = program else {
         return program.clone();

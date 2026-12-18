@@ -24,7 +24,9 @@ pub(super) struct Flags {
     /// Long flags that take a value (`--glob=x` or `--glob x`).
     pub(super) long_valued: &'static [&'static str],
     /// Words with a single dash, for the programs that spell their flags so
-    /// (`find -name`). Empty for the rest, whose single dash is a bundle.
+    /// (`find -name`).
+    ///
+    /// Empty for the rest, whose single dash is a bundle.
     pub(super) words: &'static [&'static str],
 }
 
@@ -308,9 +310,10 @@ pub(super) const FIND: Flags = Flags {
     ],
 };
 
-/// Whether every flag in `args` is one `flags` lists. What is not a flag (an
-/// operand, a pattern, a value) is not judged; a flag that is only partly
-/// known is not on the list.
+/// Whether every flag in `args` is one `flags` lists.
+///
+/// What is not a flag (an operand, a pattern, a value) is not judged; a flag
+/// that is only partly known is not on the list.
 pub(super) fn only_listed(args: &[Arg], flags: &Flags) -> bool {
     for arg in args {
         let Some((head, tail)) = shape(arg) else {

@@ -257,9 +257,11 @@ fn env_escape(c: char, quoted: bool) -> Result<EnvEscape, Refused> {
     }))
 }
 
-/// Reads the `{NAME}` after a `$` in an `env -S` string from `chars`. The name
-/// starts with a letter or `_` and goes on with letters, digits and `_`, closed
-/// by `}`. Anything else `env` refuses. It gives `${NAME}` back, as written.
+/// Reads the `{NAME}` after a `$` in an `env -S` string from `chars`.
+///
+/// The name starts with a letter or `_` and goes on with letters, digits and
+/// `_`, closed by `}`. Anything else `env` refuses. It gives `${NAME}` back, as
+/// written.
 pub(super) fn variable(chars: &mut std::str::Chars<'_>) -> Result<String, Refused> {
     if chars.next() != Some('{') {
         return Err(Refused);

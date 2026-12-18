@@ -329,6 +329,7 @@ fn is_select_string_alias(unit: &Unit) -> bool {
 }
 
 /// The article before a program's name: `an aws command`, `a docker command`.
+///
 /// Programs read as letters (`sst`) count by the sound of the first one.
 fn article(program: &str) -> &'static str {
     if program.starts_with(['a', 'e', 'i', 'o', 'u'])

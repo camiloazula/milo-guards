@@ -142,9 +142,10 @@ struct ProgramCall<'a> {
 }
 
 impl<'a> ProgramCall<'a> {
-    /// Whether the line is not cmd's. The Unix tools run from a POSIX shell
-    /// or from PowerShell (which runs them on Linux and macOS), never from
-    /// cmd.
+    /// Whether the line is not cmd's.
+    ///
+    /// The Unix tools run from a POSIX shell or from PowerShell (which runs
+    /// them on Linux and macOS), never from cmd.
     fn not_cmd(&self) -> bool {
         self.unit.shell != Shell::Cmd
     }
@@ -187,9 +188,10 @@ pub(in crate::launch) fn launch(key: &str, unit: &Unit, launched: Launched) -> L
         .unwrap_or(Launch::Itself)
 }
 
-/// The families of programs that [`launch`] asks in turn. The first that knows
-/// the program answers, so a program two of them could read is read by the
-/// earlier one.
+/// The families of programs that [`launch`] asks in turn.
+///
+/// The first that knows the program answers, so a program two of them could
+/// read is read by the earlier one.
 const FAMILIES: &[fn(&ProgramCall<'_>) -> Option<Launch>] = &[
     rails_or_rake,
     options_only_wrappers,
@@ -236,8 +238,10 @@ fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
 }
 
 /// The template the variable `LOCATION` names for the arguments `rest` of
-/// `rails` or `rake`. Every value it is given may be the template, and the
-/// riskiest of them counts (a download, then any other).
+/// `rails` or `rake`.
+///
+/// Every value it is given may be the template, and the riskiest of them counts
+/// (a download, then any other).
 fn template_of_environment(unit: &Unit, rest: &[Arg]) -> Option<Launch> {
     let values = unit.argument_variables.ruby_values();
     let (over, over_other) = unit.argument_variables.ruby_overflow();
@@ -404,9 +408,10 @@ fn tool_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `alias f='cat .env'`: a call of `f` runs the value. The value is read as a
-/// script where it is defined, as a function's body is. Each `NAME=VALUE` is
-/// read apart where the script is.
+/// `alias f='cat .env'`: a call of `f` runs the value.
+///
+/// The value is read as a script where it is defined, as a function's body is.
+/// Each `NAME=VALUE` is read apart where the script is.
 ///
 /// A dynamic word (`alias x="$CMD"`) may define any alias with any value. So a
 /// later call of it runs a script the guard does not see, and the definition is
@@ -775,10 +780,11 @@ fn file_finders(call: &ProgramCall<'_>) -> Option<Launch> {
 }
 
 /// `launch`, which runs the program at `start`, started in the folder the
-/// options give. That folder is the one the last of the options `names` gives,
-/// among the wrapper's own before `start` (`sudo -D DIR`, `--chdir DIR`,
-/// `--chdir=DIR`, `-DDIR`). The options that take the next argument are
-/// `values`.
+/// options give.
+///
+/// That folder is the one the last of the options `names` gives, among the
+/// wrapper's own before `start` (`sudo -D DIR`, `--chdir DIR`, `--chdir=DIR`,
+/// `-DDIR`). The options that take the next argument are `values`.
 pub(super) fn started_in(
     args: &[Arg],
     start: Option<usize>,
@@ -801,10 +807,12 @@ pub(super) fn started_in(
 }
 
 /// The commands `su` runs, each `-c` or `--command`, wherever it stands in the
-/// options. The util-linux `su` runs the last, and each one is read so that no
-/// other can hide behind it. A word that looks like an option is not taken as
-/// the value of another one. A `--` does not end the search. Both are the more
-/// cautious reading.
+/// options.
+///
+/// The util-linux `su` runs the last, and each one is read so that no other can
+/// hide behind it. A word that looks like an option is not taken as the value
+/// of another one. A `--` does not end the search. Both are the more cautious
+/// reading.
 fn su(args: &[Arg]) -> Launch {
     let spec = OptionSpec::new()
         .shorts("c")

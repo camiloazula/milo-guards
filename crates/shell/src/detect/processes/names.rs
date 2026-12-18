@@ -109,9 +109,11 @@ pub(super) const PROTECTING_PROCESSES: [&str; 21] = [
 ];
 
 /// The command lines the protecting processes usually start with, as
-/// [`SYSTEM_COMMAND_LINES`] are for the system's. The `pkill -f` search reads
-/// these as a whole. So a pattern that runs past a daemon's name into its
-/// arguments (`'auditd '`, `'firewalld --nofork'`) stops it.
+/// [`SYSTEM_COMMAND_LINES`] are for the system's.
+///
+/// The `pkill -f` search reads these as a whole. So a pattern that runs past a
+/// daemon's name into its arguments (`'auditd '`, `'firewalld --nofork'`) stops
+/// it.
 pub(super) const PROTECTING_COMMAND_LINES: [&str; 20] = [
     "/sbin/auditd",
     "/usr/sbin/auditd",
@@ -141,9 +143,11 @@ pub(super) fn process_name(name: &str) -> String {
     lower.strip_suffix(".exe").unwrap_or(&lower).to_string()
 }
 
-/// Whether a systemd unit (`systemd-logind`, `systemd-logind.judge_service`) runs
-/// a process the system needs. The units `ssh` and `dbus` are named apart
-/// from their programs (`sshd`, `dbus-daemon`) on most distributions.
+/// Whether a systemd unit (`systemd-logind`, `systemd-logind.judge_service`)
+/// runs a process the system needs.
+///
+/// The units `ssh` and `dbus` are named apart from their programs (`sshd`,
+/// `dbus-daemon`) on most distributions.
 pub(crate) fn is_system_unit(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let unit = lower.strip_suffix(".service").unwrap_or(&lower);
@@ -198,8 +202,9 @@ fn may_match_anything(pattern: &str) -> bool {
             .any(|piece| pattern.contains(piece))
 }
 
-/// `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`. A
-/// `{` with no `}` after it is a plain character, as the shell reads it. One
+/// `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`.
+///
+/// A `{` with no `}` after it is a plain character, as the shell reads it. One
 /// whose list is not closed takes the rest of the pattern, which a `*` matches
 /// too.
 fn braces_as_stars(pattern: &str) -> String {
@@ -422,7 +427,9 @@ fn is_one_of(name: &str, processes: &[&str]) -> bool {
 /// One piece of a wildcard.
 #[derive(Clone, Copy)]
 pub(super) enum NamePiece {
-    /// `*`: any run of characters. Runs of them are one.
+    /// `*`: any run of characters.
+    ///
+    /// Runs of them are one.
     Star,
     /// `?`, or a `[…]` set, which counts as any one character.
     ///
@@ -431,7 +438,9 @@ pub(super) enum NamePiece {
     Char(char),
 }
 
-/// A wildcard as pieces. A `[` with no `]` after it is a plain character.
+/// A wildcard as pieces.
+///
+/// A `[` with no `]` after it is a plain character.
 fn wildcard_pieces(pattern: &str) -> Vec<NamePiece> {
     let chars: Vec<char> = pattern.chars().collect();
     // A `[` has a `]` after it only before the last one, so the scan for

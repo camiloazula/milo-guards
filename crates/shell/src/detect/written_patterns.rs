@@ -1,5 +1,6 @@
-//! The files the line writes, kept by name or by pattern. A script the line
-//! runs is matched against them.
+//! The files the line writes, kept by name or by pattern.
+//!
+//! A script the line runs is matched against them.
 
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;

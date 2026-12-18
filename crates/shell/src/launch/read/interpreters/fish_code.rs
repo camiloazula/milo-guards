@@ -153,9 +153,11 @@ impl FishFound {
         }
     }
 
-    /// Read a cluster of fish's short options, the word `arg` without its
-    /// dash (`letters`). The first that takes a value takes the rest of the
-    /// word, or the next word of `iter`.
+    /// Read a cluster of fish's short options, the word `arg` without its dash
+    /// (`letters`).
+    ///
+    /// The first that takes a value takes the rest of the word, or the next
+    /// word of `iter`.
     fn letters(&mut self, arg: &Arg, letters: &str, iter: &mut std::slice::Iter<'_, Arg>) {
         for (at, letter) in letters.char_indices() {
             let rest = &letters[at + letter.len_utf8()..];

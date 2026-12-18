@@ -86,16 +86,17 @@ fn copies(folders: Vec<Arg>) -> Unpack {
     }
 }
 
-/// What `cpio` is asked to do. Copy-in (`-i`, `--extract`) unpacks into the
-/// folder `-D` (`--directory`) names, or the working directory; listing (`-t`),
-/// writing to the screen (`--to-stdout`) and checking (`--only-verify-crc`)
-/// write nothing. Pass-through (`-p`) copies the files its input names into the
-/// folder of its first operand, under the one `-D` names. Copy-out (`-o`)
-/// writes the archive `-F` or `-O` (`--file`) names, or its output. A dynamic
-/// mode may be copy-in, or copy-out. GNU cpio keeps an absolute path stored in
-/// the archive unless told not to (`--no-absolute-filenames`), and
-/// `--absolute-filenames` (GNU) and `--insecure` (bsdcpio) keep the stored
-/// paths as they are.
+/// What `cpio` is asked to do.
+///
+/// Copy-in (`-i`, `--extract`) unpacks into the folder `-D` (`--directory`)
+/// names, or the working directory; listing (`-t`), writing to the screen
+/// (`--to-stdout`) and checking (`--only-verify-crc`) write nothing.
+/// Pass-through (`-p`) copies the files its input names into the folder of its
+/// first operand, under the one `-D` names. Copy-out (`-o`) writes the archive
+/// `-F` or `-O` (`--file`) names, or its output. A dynamic mode may be copy-in,
+/// or copy-out. GNU cpio keeps an absolute path stored in the archive unless
+/// told not to (`--no-absolute-filenames`), and `--absolute-filenames` (GNU)
+/// and `--insecure` (bsdcpio) keep the stored paths as they are.
 #[allow(
     clippy::struct_excessive_bools,
     reason = "each is one thing an argument of cpio may say, read in any order"
@@ -116,9 +117,10 @@ struct Cpio {
 }
 
 impl Cpio {
-    /// The long option `name`, with its value attached with `=` if any. GNU
-    /// cpio takes a unique prefix. The modes and the options that write nothing
-    /// are read only from a prefix no other option starts with.
+    /// The long option `name`, with its value attached with `=` if any.
+    ///
+    /// GNU cpio takes a unique prefix. The modes and the options that write
+    /// nothing are read only from a prefix no other option starts with.
     fn long<'a>(
         &mut self,
         name: &str,
@@ -264,8 +266,9 @@ impl Cpio {
         read
     }
 
-    /// Pass-through (`-p`): it copies into the folder its first operand
-    /// names. GNU cpio moves to `-D` first, so the folder is under it.
+    /// Pass-through (`-p`): it copies into the folder its first operand names.
+    ///
+    /// GNU cpio moves to `-D` first, so the folder is under it.
     fn pass_through(&self, shell: Shell) -> Archiving {
         let Some(target) = self.operands.first() else {
             return Archiving::default();
@@ -780,9 +783,11 @@ struct ModuleArgs {
     filtered: bool,
 }
 
-/// What `python -m zipfile` or `python -m tarfile` writes. It is the folder
-/// `unpack` reads from the module's arguments, or the archive `-c` (`--create`)
-/// makes. That archive is the word after `-c`, or attached to it.
+/// What `python -m zipfile` or `python -m tarfile` writes.
+///
+/// It is the folder `unpack` reads from the module's arguments, or the archive
+/// `-c` (`--create`) makes. That archive is the word after `-c`, or attached to
+/// it.
 fn python_module(args: &[Arg], unpack: fn(ModuleArgs) -> Option<Unpack>) -> Archiving {
     match module_args(args) {
         Ok(read) => Archiving::unpacking(unpack(read)),
@@ -875,8 +880,10 @@ enum ModuleBundle<'t> {
     Other,
 }
 
-/// What the bundle `letters` (its `-` taken off) is. A bundle that lists,
-/// tests or makes an archive is the archive it writes, if any.
+/// What the bundle `letters` (its `-` taken off) is.
+///
+/// A bundle that lists, tests or makes an archive is the archive it writes, if
+/// any.
 fn module_bundle<'t>(
     letters: &'t str,
     iter: &mut impl Iterator<Item = &'t Arg>,

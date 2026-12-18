@@ -67,7 +67,9 @@ impl SimpleWrapper {
     }
 }
 
-/// Every wrapper of the table, one entry each. No name stands in two.
+/// Every wrapper of the table, one entry each.
+///
+/// No name stands in two.
 const SIMPLE_WRAPPERS: &[SimpleWrapper] = &[
     SimpleWrapper::unix(&["doas", "pkexec"], SUDO_VALUES).in_every_shell(),
     SimpleWrapper::unix(

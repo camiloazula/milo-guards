@@ -263,9 +263,10 @@ pub(super) fn cargo_setting(key: &str) -> Option<CommandValueKind> {
     }
 }
 
-/// The words of a TOML value of a setting that names a program. A string (basic
-/// or literal, or the bare word cargo accepts) is one word. An array of strings
-/// is each of its elements.
+/// The words of a TOML value of a setting that names a program.
+///
+/// A string (basic or literal, or the bare word cargo accepts) is one word. An
+/// array of strings is each of its elements.
 pub(super) fn toml_words(value: &str) -> Vec<String> {
     let value = value.trim();
     let unquote = |text: &str| -> String {
@@ -315,9 +316,10 @@ pub(super) fn toml_words(value: &str) -> Vec<String> {
 }
 
 /// The programs `cargo` is told to run by `--config KEY=VALUE`, read as the
-/// setting is. Each is a command line that runs it with what cargo gives it
-/// (`$CARGO_ARGS`, which is dynamic). A dynamic setting (`--config "$C"`) may
-/// be any of them.
+/// setting is.
+///
+/// Each is a command line that runs it with what cargo gives it (`$CARGO_ARGS`,
+/// which is dynamic). A dynamic setting (`--config "$C"`) may be any of them.
 pub(super) fn cargo_options(args: &[Arg]) -> Vec<Arg> {
     let mut found = Vec::new();
     for setting in values_of(args, None, |text| text == "--config", "CZ", &["--color"]) {

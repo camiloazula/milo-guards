@@ -313,8 +313,10 @@ enum Target {
 }
 
 /// Where a write command's argument writes, past its `++opt` words and a `>>`,
-/// if any. A `%` (not `%:` and a modifier) is `current`, the one file the
-/// editor edits, when there is one.
+/// if any.
+///
+/// A `%` (not `%:` and a modifier) is `current`, the one file the editor edits,
+/// when there is one.
 fn write_target(argument: &str, current: Option<&str>) -> Target {
     let mut text = argument.trim();
     while let Some(option) = text.strip_prefix("++") {

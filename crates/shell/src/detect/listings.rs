@@ -28,9 +28,10 @@ fn read_listing(unit: &Unit) -> Params<'_> {
 }
 
 /// Whether a PowerShell listing hands on the hidden files and folders (`.git`)
-/// as well. It does when it is `-Force` or `-Hidden` (`-ah`), or has an
-/// `-Attributes` value that may name hidden files. Any value it cannot read
-/// may.
+/// as well.
+///
+/// It does when it is `-Force` or `-Hidden` (`-ah`), or has an `-Attributes`
+/// value that may name hidden files. Any value it cannot read may.
 pub(super) fn lists_hidden(unit: &Unit) -> bool {
     if unit.shell != Shell::PowerShell
         || !matches!(unit.key().as_deref(), Some("get-childitem" | "get-item"))
@@ -352,11 +353,12 @@ fn found_by(places: Vec<Arg>, found: path::ListingShape) -> Vec<Arg> {
 }
 
 impl Checker<'_> {
-    /// The items a PowerShell item cmdlet works on. They are its `-Path` or
-    /// `-LiteralPath`, else its first positional argument, else what the stage
-    /// before it lists. In a `ForEach-Object` block, `$_` is that too. A
-    /// listing that takes in the whole workspace hands on what is inside it, so
-    /// those are not the workspace itself.
+    /// The items a PowerShell item cmdlet works on.
+    ///
+    /// They are its `-Path` or `-LiteralPath`, else its first positional
+    /// argument, else what the stage before it lists. In a `ForEach-Object`
+    /// block, `$_` is that too. A listing that takes in the whole workspace
+    /// hands on what is inside it, so those are not the workspace itself.
     pub(super) fn item_cmdlet_targets(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
         let mut paths = params.values(&["path", "literalpath"]);
         if paths.is_empty() {

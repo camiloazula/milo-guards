@@ -360,9 +360,11 @@ const ZOPFLI: Spec = Spec {
 };
 
 /// How the compressor `key` reads its arguments, or `None` for any other
-/// program. The POSIX programs are `compress` and `uncompress`. In cmd and
-/// PowerShell, `compress` is Windows' own, which writes the file it is given
-/// second and keeps the first.
+/// program.
+///
+/// The POSIX programs are `compress` and `uncompress`. In cmd and PowerShell,
+/// `compress` is Windows' own, which writes the file it is given second and
+/// keeps the first.
 pub(super) fn spec(key: &str, shell: Shell) -> Option<Spec> {
     let decompressing = |spec: Spec| Spec {
         decompresses: true,
@@ -803,8 +805,10 @@ impl Checker<'_> {
     }
 
     /// Writes the files a compressor's `-o` and its operands name, as `run`
-    /// says. Gives whether its operands name an output, which keeps the input
-    /// for a compressor that does so (`lz4 in out`).
+    /// says.
+    ///
+    /// Gives whether its operands name an output, which keeps the input for a
+    /// compressor that does so (`lz4 in out`).
     fn judge_compressor_outputs(
         &mut self,
         unit: &Unit,

@@ -431,8 +431,9 @@ fn is_positive_expansion(text: &str) -> bool {
 }
 
 /// `chmod`/`chown` operands: the mode or owner first, the files after.
-/// Their options are a few letters (`-R`, `-f`, `-v`); a mode like `-x`
-/// is the mode, not an option.
+///
+/// Their options are a few letters (`-R`, `-f`, `-v`); a mode like `-x` is the
+/// mode, not an option.
 fn owner_and_targets(args: &[Arg]) -> (Option<&Arg>, Vec<&Arg>) {
     // `--reference=FILE` stands for the mode or owner: every operand is a
     // target.
@@ -494,9 +495,10 @@ fn is_setx_help(arg: &Arg, shell: Shell) -> bool {
     }
 }
 
-/// The file `takeown` takes ownership of: the argument right after its
-/// first `/f` or `/F`. Its switches are read whole and `--` does not end
-/// them.
+/// The file `takeown` takes ownership of: the argument right after its first
+/// `/f` or `/F`.
+///
+/// Its switches are read whole and `--` does not end them.
 fn takeown_target(args: &[Arg]) -> Option<Arg> {
     let spec = OptionSpec::new()
         .words(&["/f", "/F"])

@@ -120,7 +120,9 @@ impl Checker<'_> {
     }
 
     /// The folder git runs its programs from (`GIT_EXEC_PATH`, `git
-    /// --exec-path=…`). A bare `--exec-path` only prints it.
+    /// --exec-path=…`).
+    ///
+    /// A bare `--exec-path` only prints it.
     ///
     /// `fetch` starts `git-remote-https` and `git-upload-pack` from there. Any
     /// command git does not have is the program of its name there. A folder in

@@ -299,9 +299,10 @@ fn hand_environment(split: &mut Split, key: &str, unit: &Unit, start: usize) {
     }
 }
 
-/// What `unit` runs, after noting what it hands that program. The unit is a
-/// wrapper `key` that runs the program at `start` with the arguments after it
-/// (`sudo rm -rf x`, `env X=1 cmd`).
+/// What `unit` runs, after noting what it hands that program.
+///
+/// The unit is a wrapper `key` that runs the program at `start` with the
+/// arguments after it (`sudo rm -rf x`, `env X=1 cmd`).
 ///
 /// This is a function of its own, so that what it holds is not on the stack of
 /// [`add_launched`]. That matters in the deepest walk of a nested line.
@@ -350,10 +351,11 @@ pub(super) fn runs_after(
     unit
 }
 
-/// What `unit` runs, after noting what it hands that program. The unit is a
-/// wrapper `key` that runs the program at `start` with what it reads on its
-/// input (`xargs rm`). Each item it reads takes the place of the word
-/// `replace`. This is a function of its own, as [`runs_after`] is.
+/// What `unit` runs, after noting what it hands that program.
+///
+/// The unit is a wrapper `key` that runs the program at `start` with what it
+/// reads on its input (`xargs rm`). Each item it reads takes the place of the
+/// word `replace`. This is a function of its own, as [`runs_after`] is.
 #[inline(never)]
 pub(super) fn runs_from_input(
     split: &mut Split,

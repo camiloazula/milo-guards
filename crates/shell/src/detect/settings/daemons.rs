@@ -408,7 +408,9 @@ impl Checker<'_> {
     }
 
     /// `update-rc.d name disable|remove` takes a service out of what starts at
-    /// boot. So does the legacy `update-rc.d name stop NN runlevel... .` for a
+    /// boot.
+    ///
+    /// So does the legacy `update-rc.d name stop NN runlevel... .` for a
     /// runlevel the system runs in ([`services::legacy_stops`]).
     pub(super) fn judge_update_rc(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
@@ -462,8 +464,10 @@ impl Checker<'_> {
     }
 
     /// `launchctl bootout`, `unload`, `remove` and `disable` take a service
-    /// away from the system. The one thing read as the user's own is a
-    /// plist inside the workspace, which the workspace installed.
+    /// away from the system.
+    ///
+    /// The one thing read as the user's own is a plist inside the workspace,
+    /// which the workspace installed.
     pub(super) fn judge_launchctl(&mut self, unit: &Unit) {
         let words = operands(&unit.args, &["-S", "-D"]);
         let sub = match first_word(&words) {
@@ -615,8 +619,9 @@ impl Checker<'_> {
 }
 
 /// Whether the domain a `bootout` names, the first operand, is the system's:
-/// `system`, not `gui/501`. A dynamic one is a user's when its known start says
-/// so (`gui/$UID`).
+/// `system`, not `gui/501`.
+///
+/// A dynamic one is a user's when its known start says so (`gui/$UID`).
 fn launchctl_domain_is_system(rest: &[&Arg]) -> bool {
     rest.first().is_none_or(|domain| {
         domain.known().map_or_else(

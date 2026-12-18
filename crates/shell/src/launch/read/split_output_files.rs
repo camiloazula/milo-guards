@@ -415,8 +415,10 @@ fn split_count(key: &str, args: &[Arg]) -> Result<Option<usize>, ()> {
 }
 
 /// The most pieces `csplit` makes from its patterns: one more than the
-/// patterns. A count after one (`{N}`) repeats it N times more. It is `None`
-/// when one repeats as often as it can (`{*}`).
+/// patterns.
+///
+/// A count after one (`{N}`) repeats it N times more. It is `None` when one
+/// repeats as often as it can (`{*}`).
 pub(super) fn csplit_pieces(args: &[Arg]) -> Option<usize> {
     let mut pieces: usize = 1;
     for pattern in pieces_operands("csplit", args).into_iter().skip(1) {
@@ -490,9 +492,11 @@ pub(crate) fn pieces_names(key: &str, args: &[Arg]) -> Vec<Arg> {
 }
 
 /// `split --filter=CMD` (`--filter CMD`) runs `CMD` through the shell for each
-/// piece of its input. The piece is on the command's input, and `$FILE` is the
-/// piece's name (see [`pieces_names`]). The command is read once for each name.
-/// Without a command, it is `split` alone.
+/// piece of its input.
+///
+/// The piece is on the command's input, and `$FILE` is the piece's name (see
+/// [`pieces_names`]). The command is read once for each name. Without a
+/// command, it is `split` alone.
 pub(super) fn split_filter(args: &[Arg]) -> Launch {
     let mut names = pieces_names("split", args);
     if names.is_empty() {

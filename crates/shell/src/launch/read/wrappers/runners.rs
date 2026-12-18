@@ -275,9 +275,10 @@ fn unread_subcommand(key: &str, args: &[Arg]) -> Option<Launch> {
         .map(|word| Launch::Unread(word.clone()))
 }
 
-/// `rvm-exec [VERSION] CMD`: the Ruby to use is optional. So the first word may
-/// be the version, with the command after it, or be the command itself. Each
-/// reading is judged.
+/// `rvm-exec [VERSION] CMD`: the Ruby to use is optional.
+///
+/// So the first word may be the version, with the command after it, or be the
+/// command itself. Each reading is judged.
 fn rvm_exec(key: &str, unit: &Unit) -> Launch {
     let args = unit.args.as_slice();
     let Some(first) = after_options(args, &[]) else {
@@ -490,9 +491,10 @@ impl RunnerProgram<'_> {
             .then(|| self.in_project(Launch::Reads(InputReader::Interpreter)))
     }
 
-    /// The program the runner names, run in its place. Also each of the words
-    /// that may be the program too, where an option the runner's table does not
-    /// list may take the word after it or not.
+    /// The program the runner names, run in its place.
+    ///
+    /// Also each of the words that may be the program too, where an option the
+    /// runner's table does not list may take the word after it or not.
     fn program_launch(&self) -> Launch {
         let Some(program) = self.program else {
             return Launch::Itself;

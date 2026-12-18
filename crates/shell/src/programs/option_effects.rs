@@ -268,9 +268,10 @@ pub(super) fn given(args: &[Arg], flags: &[Flag]) -> bool {
         .any(|&(short, long)| has_flag(args, short, long))
 }
 
-/// A reader some of whose flags write or run something. A dynamic argument is
-/// judged with the places the program opens (see `effect`'s `operands`), where
-/// it is not a value or a pattern.
+/// A reader some of whose flags write or run something.
+///
+/// A dynamic argument is judged with the places the program opens (see
+/// `effect`'s `operands`), where it is not a value or a pattern.
 pub(crate) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> OptionKind {
     if given(args, writes) {
         OptionKind::Changes

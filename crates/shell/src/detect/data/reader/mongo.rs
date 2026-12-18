@@ -84,9 +84,10 @@ fn string_body(chars: &[char], at: &mut usize) -> Option<String> {
     }
 }
 
-/// The name that starts at `at`, and `at` moved past it. A name with an
-/// expansion in it is read with the expansion empty: `dropDatabase$x()` may
-/// be `dropDatabase()`.
+/// The name that starts at `at`, and `at` moved past it.
+///
+/// A name with an expansion in it is read with the expansion empty:
+/// `dropDatabase$x()` may be `dropDatabase()`.
 fn name_at(chars: &[char], at: &mut usize, holes: bool) -> String {
     let mut name = String::new();
     while let Some(&c) = chars.get(*at) {
@@ -456,9 +457,10 @@ impl Script {
             .max(at + 1)
     }
 
-    /// Whether the filter that starts at `at` picks documents. It does when it
-    /// is an object written out with a field in it (`{a: 1}`, `{"a.b": 1}`,
-    /// `{$or: […]}`).
+    /// Whether the filter that starts at `at` picks documents.
+    ///
+    /// It does when it is an object written out with a field in it (`{a: 1}`,
+    /// `{"a.b": 1}`, `{$or: […]}`).
     ///
     /// These pick every document there may be:
     ///

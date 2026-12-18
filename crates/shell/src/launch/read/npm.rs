@@ -389,8 +389,10 @@ pub(super) fn npm_word(text: &str, next: Option<&Arg>) -> WrapperWord {
     read_npm(text, next, NpmReader::Npm, "call").word
 }
 
-/// How `npm exec` reads one word `npx` hands it. It reads it the same, after
-/// `npx` has rewritten some words and taken out others.
+/// How `npm exec` reads one word `npx` hands it.
+///
+/// It reads it the same, after `npx` has rewritten some words and taken out
+/// others.
 ///
 /// - Rewritten: `-p` is `--package`, `--shell` is `--script-shell`,
 ///   `--no-install` is `--yes=false`.
@@ -636,9 +638,10 @@ fn without_negations(mut name: &str) -> (&str, bool) {
     (name, negated)
 }
 
-/// Where the program of `npx` starts in `args`. It is the first word `npm exec`
-/// leaves unread, when `npx` has put its `--` before the word its own pass
-/// takes for the program.
+/// Where the program of `npx` starts in `args`.
+///
+/// It is the first word `npm exec` leaves unread, when `npx` has put its `--`
+/// before the word its own pass takes for the program.
 pub(super) fn npx_start(args: &[Arg]) -> Option<usize> {
     let end = after_options_by(args, npx_word)?;
     Some(after_options_by(&args[..end], npx_lead_word).unwrap_or(end))

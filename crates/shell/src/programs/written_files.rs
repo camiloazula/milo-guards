@@ -346,8 +346,10 @@ fn new_item_files(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The most files `New-Item` is read to create at once. Each path is made with
-/// each name, so a line of many of both is read as one file that is not known.
+/// The most files `New-Item` is read to create at once.
+///
+/// Each path is made with each name, so a line of many of both is read as one
+/// file that is not known.
 const MAX_NEW_ITEMS: usize = 64;
 
 /// Where a `Copy-Item` or `Move-Item` to `destination` puts the item.

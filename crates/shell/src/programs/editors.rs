@@ -220,8 +220,10 @@ fn short_options<'a>(
     ControlFlow::Continue(())
 }
 
-/// Whether the one-letter option `letter`, with `rest` of its bundle after
-/// it, takes a value. A flag that sets the mode of `line` sets it here.
+/// Whether the one-letter option `letter`, with `rest` of its bundle after it,
+/// takes a value.
+///
+/// A flag that sets the mode of `line` sets it here.
 fn takes_value(line: &mut Line<'_>, letter: char, rest: &str) -> bool {
     match letter {
         'e' | 'E' => {

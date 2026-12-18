@@ -115,8 +115,10 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
 }
 
 /// Adds to `files` the files the value of one of curl's options of `kind`
-/// names. With `attached`, the value is a part of the option's word. With
-/// `globs`, curl expands `{a,b}` in an upload's name.
+/// names.
+///
+/// With `attached`, the value is a part of the option's word. With `globs`,
+/// curl expands `{a,b}` in an upload's name.
 fn curl_value(
     files: &mut Vec<Upload>,
     kind: char,
@@ -300,9 +302,10 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The wgetrc commands `wget -e` (`--execute`) runs, as wget reads them. Each
-/// is a name and its value after `=`, with white space around either taken off.
-/// The case of the name, and `_` and `-` in it, do not count (`post_file`,
+/// The wgetrc commands `wget -e` (`--execute`) runs, as wget reads them.
+///
+/// Each is a name and its value after `=`, with white space around either taken
+/// off. The case of the name, and `_` and `-` in it, do not count (`post_file`,
 /// `postFile`, `post-file` are `postfile`).
 pub(crate) fn wget_commands(args: &[Arg]) -> Vec<(String, String)> {
     let args = &crate::programs::downloaders::expanded("wget", args);

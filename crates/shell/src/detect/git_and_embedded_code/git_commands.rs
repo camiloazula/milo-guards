@@ -132,10 +132,12 @@ impl Checker<'_> {
         }
     }
 
-    /// The git subcommand at `at` in `args`, when it is written. A dynamic
-    /// subcommand may be any of them, those that throw work away among them
-    /// (`git $CMD`: `clean -fdx`, `reset --hard`, `push --force`). PowerShell's
-    /// `"$null"` is an empty string, which git refuses as a subcommand.
+    /// The git subcommand at `at` in `args`, when it is written.
+    ///
+    /// A dynamic subcommand may be any of them, those that throw work away
+    /// among them (`git $CMD`: `clean -fdx`, `reset --hard`, `push --force`).
+    /// PowerShell's `"$null"` is an empty string, which git refuses as a
+    /// subcommand.
     fn git_subcommand<'a>(&mut self, args: &'a [Arg], at: usize) -> Option<&'a str> {
         let sub = args.get(at).filter(|arg| !matches!(arg, Arg::Null))?;
         let known = sub.known();

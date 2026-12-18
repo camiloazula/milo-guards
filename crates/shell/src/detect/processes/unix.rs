@@ -208,8 +208,9 @@ const PKILL_LONGS: [LongOption; 23] = [
 ];
 
 /// The long options `name` is, written in full or as a prefix that fits.
-/// A prefix that fits several is an error to the program; it is read as all
-/// of them, so that the riskier reading counts.
+///
+/// A prefix that fits several is an error to the program; it is read as all of
+/// them, so that the riskier reading counts.
 fn matching<'l>(name: &str, longs: &'l [LongOption]) -> Vec<&'l LongOption> {
     match longs.iter().find(|full| full.name == name) {
         Some(full) => vec![full],

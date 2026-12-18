@@ -359,8 +359,9 @@ impl Seen {
     }
 }
 
-/// What a finding of `rule` says about the line's effect. No fallback arm: a
-/// new rule must be placed here.
+/// What a finding of `rule` says about the line's effect.
+///
+/// No fallback arm: a new rule must be placed here.
 fn rule_effect(rule: Rule) -> OptionKind {
     match rule {
         Rule::Delete

@@ -103,9 +103,11 @@ pub(crate) fn reads_input(arg: &Arg) -> bool {
     arg.known().is_some_and(is_stdin)
 }
 
-/// What `bun run file` and `deno run file` hand on. It is the arguments after
-/// the `run` that follows the options (`bun --hot run file`), or after deno's
-/// `watch`, which is `run --hmr`. With no `run`, it is all of them.
+/// What `bun run file` and `deno run file` hand on.
+///
+/// It is the arguments after the `run` that follows the options (`bun --hot run
+/// file`), or after deno's `watch`, which is `run --hmr`. With no `run`, it is
+/// all of them.
 pub(crate) fn after_run<'a>(key: &str, args: &'a [Arg]) -> &'a [Arg] {
     let (values, words): (&[&str], &[&str]) = if key == "bun" {
         (&BUN_VALUES, &["run"])
@@ -455,10 +457,11 @@ pub(super) fn data_url(spec: &str) -> bool {
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"))
 }
 
-/// What the modules `deno test` and `deno bench` are given do. The modules are
-/// the words that are not options, before a `--`. One deno fetches is a
-/// download, and one in a `data:` URL is not read. Files are their own
-/// business.
+/// What the modules `deno test` and `deno bench` are given do.
+///
+/// The modules are the words that are not options, before a `--`. One deno
+/// fetches is a download, and one in a `data:` URL is not read. Files are their
+/// own business.
 pub(super) fn deno_modules(args: &[Arg]) -> Launch {
     let mut words = args.iter();
     while let Some(arg) = words.next() {
@@ -561,9 +564,10 @@ pub(super) fn deno_target(unit: &Unit, at: usize) -> Launch {
     }
 }
 
-/// Whether deno fetches the module `spec` from the network. That is a URL of
-/// `http:` or `https:`, its scheme in any case as a URL parser reads it, or a
-/// package of the `jsr:` registry.
+/// Whether deno fetches the module `spec` from the network.
+///
+/// That is a URL of `http:` or `https:`, its scheme in any case as a URL parser
+/// reads it, or a package of the `jsr:` registry.
 pub(super) fn fetched(spec: &str) -> bool {
     let scheme = spec
         .split_once(':')

@@ -105,10 +105,12 @@ pub(super) fn base_name(key: &str) -> &str {
         .unwrap_or(key)
 }
 
-/// Whether `iptables` arguments name a command (`-A`, `-L`, `--flush`). The
-/// program refuses a second one, so once a command is named a dynamic argument
-/// cannot add one: without one, it may be any (`iptables $flag`). A bundle is
-/// read up to its first letter that takes a value (`-nL`, but not `-jACCEPT`).
+/// Whether `iptables` arguments name a command (`-A`, `-L`, `--flush`).
+///
+/// The program refuses a second one, so once a command is named a dynamic
+/// argument cannot add one: without one, it may be any (`iptables $flag`). A
+/// bundle is read up to its first letter that takes a value (`-nL`, but not
+/// `-jACCEPT`).
 fn names_tables_command(args: &[Arg]) -> bool {
     const COMMANDS: [&str; 13] = [
         "append",

@@ -38,9 +38,11 @@ pub(crate) struct Tar {
     /// The commands it runs through a shell (see [`commands`](super::commands)).
     pub(crate) commands: Vec<Arg>,
     /// The archives it writes: the files `-f` (`--file`) names, when the mode
-    /// writes an archive. That is a mode that makes, adds to or rewrites one
-    /// (`-c`, `-r`, `-u`, `-A`, `--delete`). It is also a dynamic mode, when no
-    /// mode letter rules that out.
+    /// writes an archive.
+    ///
+    /// That is a mode that makes, adds to or rewrites one (`-c`, `-r`, `-u`,
+    /// `-A`, `--delete`). It is also a dynamic mode, when no mode letter rules
+    /// that out.
     pub(crate) written: Vec<Arg>,
     /// Whether it writes them only with a dynamic mode.
     pub(crate) may_write: bool,
@@ -467,7 +469,9 @@ impl<'a> TarRead<'a> {
         }
     }
 
-    /// The long option `name` when it sets the mode. Whether it did.
+    /// The long option `name` when it sets the mode.
+    ///
+    /// Whether it did.
     fn long_mode(&mut self, name: &str) -> bool {
         let is = |full: &str| long_option(name, full, 3);
         if let Some(mode) = TAR_MODES

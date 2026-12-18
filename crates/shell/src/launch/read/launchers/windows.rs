@@ -204,9 +204,10 @@ const PSEXEC_FLAGS: &[&str] = &[
     "dfr",
 ];
 
-/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`. This covers
-/// Sysinternals' `PsExec` and `PsExec64`, and `PAExec`, which reads the same
-/// options and some more.
+/// `psexec [\\COMPUTER | @FILE] [OPTIONS] PROGRAM [ARGS…]`.
+///
+/// This covers Sysinternals' `PsExec` and `PsExec64`, and `PAExec`, which reads
+/// the same options and some more.
 ///
 /// It runs the program, here or on the computer it names, through a service it
 /// installs, so as an administrator. Its options start with `-` or `/` and
@@ -261,8 +262,9 @@ pub(crate) fn psexec(args: &[Arg]) -> Launch {
 }
 
 /// `gsudo [OPTIONS] COMMAND…`: it runs the command as an administrator.
-/// Its options compare without case; `-i` (`--integrity`), `-u` (`--user`),
-/// and `--loglevel` take a value.
+///
+/// Its options compare without case; `-i` (`--integrity`), `-u` (`--user`), and
+/// `--loglevel` take a value.
 pub(crate) fn gsudo(args: &[Arg]) -> Launch {
     const VALUES: &[&str] = &["-i", "--integrity", "-u", "--user", "--loglevel"];
     const FLAGS: &[&str] = &[

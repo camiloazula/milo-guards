@@ -447,8 +447,10 @@ fn note_launched(split: &mut Split, unit: &Unit, key: &str) {
 }
 
 /// Whether `launched`, the script the runner `key` of `unit` runs, is the
-/// command `npm_config_call` sets. That command runs once for each `npx`, and
-/// its readings are bounded as a line's own text is.
+/// command `npm_config_call` sets.
+///
+/// That command runs once for each `npx`, and its readings are bounded as a
+/// line's own text is.
 fn reads_unread_variable(split: &mut Split, unit: &Unit, key: &str, launched: &Launch) -> bool {
     let Launch::Script(_, script, _) = launched else {
         return false;

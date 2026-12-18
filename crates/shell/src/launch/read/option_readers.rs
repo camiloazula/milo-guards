@@ -13,8 +13,9 @@ use crate::Shell;
 pub(in crate::launch) const MULTI_CALL: [&str; 3] =
     ["xtables-nft-multi", "xtables-legacy-multi", "xtables-multi"];
 
-/// The program a multi-call firewall program runs. It also takes its own short
-/// names:
+/// The program a multi-call firewall program runs.
+///
+/// It also takes its own short names:
 ///
 /// - `main4` for `iptables`
 /// - `main6` for `ip6tables`

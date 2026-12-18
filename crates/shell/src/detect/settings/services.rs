@@ -87,9 +87,11 @@ fn sysrc_disables(word: &Arg, removes: bool) -> bool {
 /// s6 follows each with a start unless `-O`, `-o` or `-Q` says not to.
 const S6_SVC_ENDS: &str = "tkKabqhi12rl";
 
-/// Whether a signal `s6-svc -s` sends may end the process. Any it accepts may,
-/// except `CONT` and `WINCH`, given by name, with or without `SIG`, or by
-/// number (18 and 28). Signal 19, `CONT` on the BSDs, is [`pauses`].
+/// Whether a signal `s6-svc -s` sends may end the process.
+///
+/// Any it accepts may, except `CONT` and `WINCH`, given by name, with or
+/// without `SIG`, or by number (18 and 28). Signal 19, `CONT` on the BSDs, is
+/// [`pauses`].
 fn ends(signal: &str) -> bool {
     let upper = signal.to_ascii_uppercase();
     let name = upper.strip_prefix("SIG").unwrap_or(&upper);
@@ -398,9 +400,11 @@ impl Checker<'_> {
     }
 
     /// `insserv -r script` takes a script out of the boot sequence, whatever
-    /// the service. The option may be `--remove`, or a prefix of it such as
-    /// `--rem`, as `getopt_long` reads one. With `-n` (`--dryrun`) it only
-    /// shows what it would do. A dynamic option may be `-r`.
+    /// the service.
+    ///
+    /// The option may be `--remove`, or a prefix of it such as `--rem`, as
+    /// `getopt_long` reads one. With `-n` (`--dryrun`) it only shows what it
+    /// would do. A dynamic option may be `-r`.
     pub(super) fn judge_insserv(&mut self, args: &[Arg]) {
         if has_flag(args, Some('n'), Some("dryrun")) {
             return;

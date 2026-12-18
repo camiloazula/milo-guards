@@ -10,9 +10,10 @@ use crate::path::{Access, Place};
 use crate::unit::{Arg, Scope, Unit};
 use crate::{path, Rule};
 
-/// How the wildcards of a delete match. It holds whether the program matches
-/// names that start with a dot itself. When it is a search, it also holds which
-/// names of file it may act on.
+/// How the wildcards of a delete match.
+///
+/// It holds whether the program matches names that start with a dot itself.
+/// When it is a search, it also holds which names of file it may act on.
 #[derive(Clone, Copy, Default)]
 struct DeleteMatch<'a> {
     hidden: bool,

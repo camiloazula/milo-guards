@@ -627,9 +627,11 @@ pub(in crate::detect) fn netsh_opens(args: &[Arg]) -> bool {
     inbound && allows
 }
 
-/// Whether a ruleset `nft` loads adds nothing. It adds nothing when every
-/// command lists. A `#` that starts a word comments out the rest of its line,
-/// but only on a line with no quote, where it may be inside a string.
+/// Whether a ruleset `nft` loads adds nothing.
+///
+/// It adds nothing when every command lists. A `#` that starts a word comments
+/// out the rest of its line, but only on a line with no quote, where it may be
+/// inside a string.
 fn nft_lists_only(text: &str) -> bool {
     let mut stripped = String::new();
     for line in text.lines() {

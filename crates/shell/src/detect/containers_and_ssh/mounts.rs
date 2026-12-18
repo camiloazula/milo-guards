@@ -155,9 +155,10 @@ fn joined(parts: &[String], known: bool) -> Arg {
 }
 
 /// The path of this machine that the value of `-v` (`SOURCE:TARGET[:OPTIONS]`)
-/// mounts. A value with no target is a volume of the container's own, and a
-/// source that is a plain name is a named volume. A dynamic value may be any
-/// path.
+/// mounts.
+///
+/// A value with no target is a volume of the container's own, and a source that
+/// is a plain name is a named volume. A dynamic value may be any path.
 pub(super) fn volume_source(value: &Arg, folders: FolderWrites) -> Option<Arg> {
     let Some(text) = value.known() else {
         return Some(unknown_source(value, folders));
@@ -327,9 +328,10 @@ fn holds_expansion(field: &str, shell: Shell) -> bool {
     field.contains(['$', '`', '%', '!']) || (shell == Shell::PowerShell && field.contains('('))
 }
 
-/// The fields of one line of CSV, as Go's `encoding/csv` reads them. A field
-/// that starts with a quote ends at the next one that is not doubled. A quote
-/// anywhere else is kept.
+/// The fields of one line of CSV, as Go's `encoding/csv` reads them.
+///
+/// A field that starts with a quote ends at the next one that is not doubled. A
+/// quote anywhere else is kept.
 fn csv_fields(text: &str) -> Vec<String> {
     let mut fields = Vec::new();
     let mut field = String::new();
@@ -383,10 +385,11 @@ pub(super) fn unknown_source(value: &Arg, folders: FolderWrites) -> Arg {
 }
 
 impl FolderWrites {
-    /// What follows the folder the line is in, when `source` starts with it. A
-    /// POSIX shell's names are in the case they are written in. PowerShell and
-    /// cmd read them in any case, and cmd's `^` is an escape that is not there
-    /// when the line runs.
+    /// What follows the folder the line is in, when `source` starts with it.
+    ///
+    /// A POSIX shell's names are in the case they are written in. PowerShell
+    /// and cmd read them in any case, and cmd's `^` is an escape that is not
+    /// there when the line runs.
     pub(super) fn rest(self, source: &str) -> Option<String> {
         let (text, forms): (String, &[(&str, bool)]) = match self.shell {
             Shell::Posix => (

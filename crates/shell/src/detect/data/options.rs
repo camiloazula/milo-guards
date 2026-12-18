@@ -209,8 +209,9 @@ impl Client {
         }
     }
 
-    /// Takes the value of an option from the arguments after it. A loose
-    /// option takes none when the next word starts with `-`.
+    /// Takes the value of an option from the arguments after it.
+    ///
+    /// A loose option takes none when the next word starts with `-`.
     pub(super) fn value<'a>(iter: &mut std::slice::Iter<'a, Arg>, loose: bool) -> Option<&'a Arg> {
         if loose && iter.as_slice().first().is_some_and(starts_with_dash) {
             return None;
@@ -218,9 +219,11 @@ impl Client {
         iter.next()
     }
 
-    /// Takes the statement an option is given. Where a word that starts with
-    /// `-` is no value, it is read as the statement too. It is then read as the
-    /// option it may be, and neither reading hides it from the other.
+    /// Takes the statement an option is given.
+    ///
+    /// Where a word that starts with `-` is no value, it is read as the
+    /// statement too. It is then read as the option it may be, and neither
+    /// reading hides it from the other.
     fn statement_value(&self, iter: &mut std::slice::Iter<'_, Arg>, found: &mut Vec<Arg>) {
         let loose = matches!(self.loose, Loose::Every);
         match Self::value(iter, loose) {
@@ -425,9 +428,10 @@ pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
     reading
 }
 
-/// Note the command line `value` a client runs. When it is written out, that is
-/// the line. When it is not, or is `None` (the one the environment names), it
-/// is a program the line does not show.
+/// Note the command line `value` a client runs.
+///
+/// When it is written out, that is the line. When it is not, or is `None` (the
+/// one the environment names), it is a program the line does not show.
 fn run_value(acts: &mut SqlFindings, value: Option<&Arg>) {
     match value.and_then(Arg::known) {
         Some(line) if !line.trim().is_empty() => acts.run(Program::Line(line.to_string())),

@@ -639,10 +639,11 @@ fn plain(command: &[Arg], options: &ParallelOptions) -> bool {
     })
 }
 
-/// The options before the command, read as `parallel` reads them. Short letters
-/// may be bundled, and a long option may be given by an unambiguous start of
-/// its name. It is `None` for an option that changes how jobs are built, or
-/// that it does not know.
+/// The options before the command, read as `parallel` reads them.
+///
+/// Short letters may be bundled, and a long option may be given by an
+/// unambiguous start of its name. It is `None` for an option that changes how
+/// jobs are built, or that it does not know.
 fn read_options(args: &[Arg]) -> Option<ParallelOptions> {
     let mut options = ParallelOptions {
         start: args.len(),
@@ -726,8 +727,10 @@ fn read_long_option(
 }
 
 /// Read the bundle of short letters `bundle` (its text after `-`) at `at` into
-/// `options`. Move `at` past a value a letter takes as the next word. `None`
-/// for a letter `read_options` refuses.
+/// `options`.
+///
+/// Move `at` past a value a letter takes as the next word. `None` for a letter
+/// `read_options` refuses.
 fn read_short_bundle(
     options: &mut ParallelOptions,
     args: &[Arg],
@@ -800,9 +803,11 @@ fn long_name(name: &str) -> Option<&'static str> {
     }
 }
 
-/// A replacement string an option names. `None` for an empty one, which would
-/// stand everywhere. It is also `None` for one longer than [`MAX_REPLACE`],
-/// which would be looked for at every byte of the command.
+/// The replacement string an option names, or `None` when it cannot be one.
+///
+/// It is `None` for an empty one, which would stand everywhere. It is also
+/// `None` for one longer than [`MAX_REPLACE`], which would be looked for at
+/// every byte of the command.
 fn replacement(text: &str) -> Option<String> {
     (!text.is_empty() && text.len() <= MAX_REPLACE).then(|| text.to_string())
 }

@@ -90,8 +90,9 @@ struct Hit {
 /// It is kept by unit, as an index in the split.
 #[derive(Debug, Default)]
 pub(super) struct Flow {
-    /// Whether the line has a unit that can send anything. When none can,
-    /// nothing is followed and nothing is sent.
+    /// Whether the line has a unit that can send anything.
+    ///
+    /// When none can, nothing is followed and nothing is sent.
     active: bool,
     /// Whether the line wrote files from a secret further than [`MAX_PASSES`] follow.
     ///
@@ -122,8 +123,10 @@ pub(super) struct Flow {
     /// It is its own stage, or the stage of the command whose script,
     /// substitution or `-exec` it runs for.
     stage_of: Vec<Option<Stage>>,
-    /// For each pipeline, the first stage that reads a secret. A secret read
-    /// in a pipeline that runs in a stage of another counts for that stage.
+    /// For each pipeline, the first stage that reads a secret.
+    ///
+    /// A secret read in a pipeline that runs in a stage of another counts for
+    /// that stage.
     stage: HashMap<usize, (usize, Hit)>,
     /// The stage of an outer pipeline that a pipeline runs in.
     parent: HashMap<usize, Stage>,
@@ -193,9 +196,10 @@ impl Flow {
         self.stage_of.get(at).copied().flatten()
     }
 
-    /// The secret that an earlier stage of the pipeline `stage` is in reads. It
-    /// is also looked for in the pipeline that one runs in, and so on outwards.
-    /// This is what a unit at `stage` is handed.
+    /// The secret that an earlier stage of the pipeline `stage` is in reads.
+    ///
+    /// It is also looked for in the pipeline that one runs in, and so on
+    /// outwards. This is what a unit at `stage` is handed.
     fn piped(&self, mut stage: Stage) -> Option<&Hit> {
         loop {
             let read = self
@@ -368,9 +372,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Send each file `unit` uploads that is a secret. That holds in `unit` and
-    /// in each of its `copies`, with a loop's words put in. A dynamic file may
-    /// be any secret.
+    /// Send each file `unit` uploads that is a secret.
+    ///
+    /// That holds in `unit` and in each of its `copies`, with a loop's words
+    /// put in. A dynamic file may be any secret.
     fn judge_uploads_sent(&mut self, unit: &Unit, key: &str, copies: &[Unit]) {
         for (index, unit) in std::iter::once(unit).chain(copies).enumerate() {
             for file in uploads(unit, key) {
