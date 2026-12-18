@@ -6,8 +6,9 @@
 //! grammar, so a kind the grammar renames fails a test instead of matching
 //! nothing.
 
-/// Declare the kinds as constants, and keep them in lists for the test that
-/// each is a kind of the grammar.
+/// Declare the kinds as constants, and list them for the grammar test.
+///
+/// The test checks that each is a kind of the grammar.
 macro_rules! kinds {
     (named: { $($name:ident = $text:literal,)* } anonymous: { $($token:ident = $token_text:literal,)* }) => {
         $(pub(crate) const $name: &str = $text;)*
@@ -24,8 +25,10 @@ macro_rules! kinds {
 
 pub(crate) use kinds;
 
-/// Check that each of `named` is a named kind of `language`, and each of
-/// `anonymous` a kind of one of its tokens.
+/// Check that each kind is one of `language`'s.
+///
+/// Each of `named` must be a named kind, and each of `anonymous` a kind of one
+/// of its tokens.
 #[cfg(test)]
 pub(crate) fn assert_kinds_of(
     language: &tree_sitter::Language,

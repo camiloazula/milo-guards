@@ -22,8 +22,9 @@ const STAR_MODULES: [&str; 8] = [
     "fileinput",
 ];
 
-/// The names an `import *` of one of [`STAR_MODULES`] may make bare: each
-/// is kept when the module has a call of that name the reader knows.
+/// The names an `import *` of one of [`STAR_MODULES`] may make bare.
+///
+/// Each is kept when the module has a call of that name the reader knows.
 const STAR_NAMES: [&str; 46] = [
     "remove",
     "unlink",
@@ -87,8 +88,10 @@ impl<'s> Reader<'s> {
             .map_or_else(|| fresh(name), |value| rebase(value))
     }
 
-    /// Whether literal code that `exec`, `eval` or a profiler runs shares names
-    /// with this code, in a way the reader would not see.
+    /// Whether literal code that `exec`, `eval` or a profiler runs shares
+    /// names.
+    ///
+    /// It shares them with this code, in a way the reader would not see.
     ///
     /// The code runs in this code's namespace. So a name it binds is a name
     /// here (`exec("import shutil as j")`, then `j.rmtree(…)`). And a name this
@@ -149,8 +152,9 @@ impl<'s> Reader<'s> {
         parse_budget::text(&node, src)
     }
 
-    /// Note literal code `exec`, `eval` or a profiler runs, which `call` is
-    /// the call of: when it shares names with this code, the line is unread.
+    /// Note literal code `exec`, `eval` or a profiler runs, by the call `call`.
+    ///
+    /// When it shares names with this code, the line is unread.
     pub(super) fn literal_code(&mut self, text: String, call: Node<'_>) {
         if self.shares_names(&text) {
             self.shared = true;
@@ -281,7 +285,9 @@ impl<'s> Reader<'s> {
     }
 
     /// Whether `name`, a dotted name the reader found, is one it reads calls
-    /// by: a call it knows, or a module or one of its members.
+    /// by.
+    ///
+    /// That is a call it knows, or a module or one of its members.
     pub(super) fn followed(&self, name: &str) -> bool {
         let rebased = rebase(name);
         let first = rebased.split('.').next().unwrap_or(&rebased);

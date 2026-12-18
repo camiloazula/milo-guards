@@ -1,5 +1,7 @@
-//! The subset of Perl that is read whole, written as a small recursive
-//! descent over the text and not over the grammar's tree.
+//! The subset of Perl that is read whole.
+//!
+//! It is written as a small recursive descent over the text, not over the
+//! grammar's tree.
 //!
 //! Perl's lexer decides three things from the tokens before it. It decides
 //! whether `/` divides or starts a pattern, whether `<` is less-than or a
@@ -74,8 +76,9 @@ pub(super) fn accepts(code: &str) -> bool {
     parser.statements(Scope::Code).is_some() && parser.statements > 0
 }
 
-/// Whether a line of `code` starts with `=` and a letter: Perl reads the
-/// text up to a `=cut` line as a document, wherever it is.
+/// Whether a line of `code` starts with `=` and a letter.
+///
+/// Perl reads the text up to a `=cut` line as a document, wherever it is.
 fn starts_a_document(code: &str) -> bool {
     let bytes = code.as_bytes();
     bytes
@@ -85,8 +88,7 @@ fn starts_a_document(code: &str) -> bool {
         .any(|(at, _)| bytes.get(at + 1).is_some_and(u8::is_ascii_alphabetic))
 }
 
-/// The calls on the list, with no more asked of their arguments than that
-/// they are terms.
+/// The calls on the list, whose arguments need only be terms.
 ///
 /// `push`, `pop`, `shift`, `unshift`, `sort`, `keys`, `values`, `exists` and
 /// `delete` must also be given a declared name.
@@ -102,8 +104,9 @@ const SPECIAL: [&str; 9] = [
     "ENV", "INC", "SIG", "ARGV", "ARGVOUT", "STDIN", "STDOUT", "STDERR", "_",
 ];
 
-/// Words that start a quote-like operator or a special token, which are no
-/// key of a hash either.
+/// Words that start a quote-like operator or a special token.
+///
+/// They are no key of a hash either.
 const QUOTE_LIKE: [&str; 10] = ["q", "qq", "qw", "qx", "qr", "m", "s", "tr", "y", "format"];
 
 /// What the last operand was, which decides what `/` is.
@@ -157,8 +160,10 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// The position after white space only, from `from`: where a bareword
-    /// is followed by `=>` or `}` is told without comments.
+    /// The position after white space only, from `from`.
+    ///
+    /// There, whether a bareword is followed by `=>` or `}` is told without
+    /// comments.
     fn after_space(&self, from: usize) -> usize {
         let mut at = from;
         while self
@@ -217,7 +222,7 @@ impl<'a> Parser<'a> {
 
     // Statements.
 
-    /// Statements up to the end of the code, or in a block up to its `}`.
+    /// Statements up to the end of the code, or up to a block's `}`.
     fn statements(&mut self, scope: Scope) -> Done {
         loop {
             self.blank();
@@ -483,8 +488,10 @@ impl<'a> Parser<'a> {
         Some(step)
     }
 
-    /// `x`, `eq`, `ne`, `lt`, `gt`, `le`, `ge`, `cmp`, `and`, `or`, or a word
-    /// that ends the expression (`if`, `unless`).
+    /// A word operator, or a word that ends the expression.
+    ///
+    /// The operators are `x`, `eq`, `ne`, `lt`, `gt`, `le`, `ge`, `cmp`, `and`
+    /// and `or`. The ending words are `if` and `unless`.
     fn word_operator(&mut self) -> Option<Step> {
         let word = self.word()?;
         match word {
@@ -507,8 +514,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// One operand, with what comes before it (a sign, `!`, a call's name)
-    /// and the subscripts after it.
+    /// One operand, with what comes before it and the subscripts after it.
+    ///
+    /// What comes before it may be a sign, `!`, or a call's name.
     fn operand(&mut self) -> Done {
         self.enter()?;
         self.blank();
@@ -701,8 +709,9 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// What is in `[…]` or `{…}` after a name: for a hash, a plain word is
-    /// the key.
+    /// What is in `[…]` or `{…}` after a name.
+    ///
+    /// For a hash, a plain word is the key.
     fn subscript(&mut self, hash: bool, close: u8) -> Done {
         self.blank();
         if hash {
@@ -755,7 +764,7 @@ impl<'a> Parser<'a> {
             })
     }
 
-    /// A word in the place of a term: a call on the list, a key before `=>`.
+    /// A word in a term's place: a listed call, or a key before `=>`.
     fn bareword(&mut self) -> Done {
         let word = self.word()?;
         let after = self.after_space(self.i + word.len());
@@ -796,8 +805,10 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// The arguments of a call on the list, past its name `word`: with or
-    /// without parentheses, and a first argument of the kind it takes.
+    /// The arguments of a call on the list, past its name `word`.
+    ///
+    /// They may be with or without parentheses, with a first argument of the
+    /// kind it takes.
     fn listed_call(&mut self, word: &str) -> Done {
         self.blank();
         let parenthesised = self.peek() == Some(b'(');

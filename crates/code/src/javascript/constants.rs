@@ -33,13 +33,15 @@ struct ValuesSet {
 }
 
 impl Reader<'_> {
-    /// Note each string a name is set to anywhere in the code, for the reads of
-    /// files ([`Self::read_target`]): by an assignment, or by a loop over
-    /// strings written out. Every string is noted, up to a number of bytes in
-    /// all and a length for each ([`Constants`]). A name set to more, or to a
-    /// string built from one of those, is dropped. A read of it is code the
-    /// reader does not follow. A name grown in place (`k += …`) is dropped too.
-    /// Whatever else the name is set to adds none.
+    /// Note each string a name is set to anywhere in the code.
+    ///
+    /// The strings are for the reads of files ([`Self::read_target`]). A name
+    /// is set by an assignment, or by a loop over strings written out. Every
+    /// string is noted, up to a number of bytes in all and a length for each
+    /// ([`Constants`]). A name set to more, or to a string built from one of
+    /// those, is dropped. A read of it is code the reader does not follow. A
+    /// name grown in place (`k += …`) is dropped too. Whatever else the name is
+    /// set to adds none.
     pub(super) fn collect_constants(&mut self, root: Node<'_>) {
         // Every way a name is bound other than the ones read below as a
         // string it is set to: those names are not worked out whole.
@@ -172,9 +174,11 @@ impl Reader<'_> {
         set
     }
 
-    /// The names a binding pattern sets: `x`, `[x, ...y]`, `{ a: x, ...r }`,
-    /// `{ x = 1 }`, the parameters of a function. What is assigned to a
-    /// property or an element binds no name.
+    /// The names a binding pattern sets.
+    ///
+    /// Examples are `x`, `[x, ...y]`, `{ a: x, ...r }`, `{ x = 1 }`, and the
+    /// parameters of a function. What is assigned to a property or an element
+    /// binds no name.
     pub(super) fn pattern_names(&self, node: Node<'_>, out: &mut Vec<String>) {
         match node.kind() {
             node_kinds::IDENTIFIER | node_kinds::SHORTHAND_PROPERTY_IDENTIFIER_PATTERN => {
@@ -256,8 +260,9 @@ impl Reader<'_> {
         bindings
     }
 
-    /// What one node of [`Self::bindings`] binds, or nothing when it binds
-    /// no name a read can see.
+    /// What one node of [`Self::bindings`] binds.
+    ///
+    /// It binds nothing when it binds no name a read can see.
     ///
     /// It notes the methods and calls on the way, and the names bound by
     /// code a call runs. They are too deep when a name set on the global
@@ -305,8 +310,9 @@ impl Reader<'_> {
         Some(bound)
     }
 
-    /// The names a declarator binds, or nothing for `let x;`, which binds
-    /// nothing a read can see.
+    /// The names a declarator binds.
+    ///
+    /// It binds nothing for `let x;`, which binds nothing a read can see.
     fn declarator_bound(&mut self, node: Node<'_>, bound: &mut Bound) -> Option<()> {
         node.child_by_field_name("value")?;
         if let Some(name) = node.child_by_field_name("name") {
@@ -355,8 +361,9 @@ impl Reader<'_> {
             .is_some_and(|value| is_function(value.kind()));
     }
 
-    /// The name a function or class declares, noted as callable (and as a
-    /// method, for a function).
+    /// The name a function or class declares, noted as callable.
+    ///
+    /// A function's name is also noted as a method.
     fn declared_bound(&mut self, node: Node<'_>, bound: &mut Bound) {
         if let Some(name) = node.child_by_field_name("name") {
             self.pattern_names(name, &mut bound.names);
@@ -367,7 +374,9 @@ impl Reader<'_> {
         }
     }
 
-    /// Note the name of `{ run() {} }`, a class's method, or `{ run: () => 1 }`.
+    /// Note the name of an object's or a class's method.
+    ///
+    /// Examples are `{ run() {} }`, a class's method, and `{ run: () => 1 }`.
     fn note_method(&mut self, node: Node<'_>) {
         let function = node.kind() == node_kinds::METHOD_DEFINITION
             || node
@@ -384,8 +393,9 @@ impl Reader<'_> {
         }
     }
 
-    /// Add what a call binds to `bindings`, too deep when it hands the
-    /// global object over.
+    /// Add what a call binds to `bindings`.
+    ///
+    /// It is too deep when it hands the global object over.
     fn call_bindings(&mut self, node: Node<'_>, bindings: &mut Bindings) {
         self.nested_bindings(node, bindings);
         // The global object handed to a call (`Object.assign(
@@ -398,9 +408,10 @@ impl Reader<'_> {
         }
     }
 
-    /// Add to `bindings` the names bound by literal code that the call
-    /// `node` runs in this code's scope (`eval('x = 1')`), at any depth. They
-    /// are too deep when the nesting is too deep to list them.
+    /// Add the names literal `eval` code binds to `bindings`.
+    ///
+    /// The call `node` runs the code in this code's scope (`eval('x = 1')`), at
+    /// any depth. They are too deep when the nesting is too deep to list them.
     pub(super) fn nested_bindings(&mut self, node: Node<'_>, bindings: &mut Bindings) {
         let Some(text) = self.eval_text(node) else {
             return;
@@ -434,8 +445,7 @@ impl Reader<'_> {
         bindings.extend(nested);
     }
 
-    /// The string of code the call `node` runs when it is an `eval` of a
-    /// string the reader works out.
+    /// The code an `eval` call `node` runs, if the reader works the string out.
     fn eval_text(&mut self, node: Node<'_>) -> Option<String> {
         let function = node.child_by_field_name("function")?;
         let name = self.qualified(function, 0);

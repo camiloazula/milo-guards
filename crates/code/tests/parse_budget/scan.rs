@@ -1,4 +1,6 @@
-//! Code the scan of the text refuses or counts: its depth, its length, odd spaces, strings and comments.
+//! Code the scan of the text refuses or counts.
+//!
+//! It counts the depth, the length, odd spaces, strings and comments.
 
 use milo_guards_code::Language::{JavaScript, Perl, Python, Ruby};
 use milo_guards_code::{testing, Language, MAX_TREE_DEPTH};
@@ -352,8 +354,10 @@ pub(super) fn what_a_comment_holds_cancels_nothing_counted_before_it() {
     }
 }
 
-/// A literal of `count` elements made by `element`, between `open` and
-/// `close`, after `head`, and a delete of `/home/me` after it.
+/// A literal of `count` elements made by `element`, then a delete.
+///
+/// It is between `open` and `close`, after `head`. A delete of `/home/me`
+/// follows it.
 pub(super) fn literal(
     language: Language,
     open: &str,

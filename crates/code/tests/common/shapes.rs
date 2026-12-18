@@ -72,8 +72,9 @@ pub fn call(language: Language, long: usize, size: usize) -> String {
     }
 }
 
-/// Four names each set to one of two long strings, then a call with all four,
-/// repeated to fill `size` bytes.
+/// Four names, each set to one of two long strings, then a call with them.
+///
+/// The whole is repeated to fill `size` bytes.
 ///
 /// The strings are a string of 3.8 KB built by doubling, and the same with a
 /// letter after it. The call starts a program. Each call is 16 lists of 15 KB,

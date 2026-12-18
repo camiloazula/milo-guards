@@ -1,4 +1,6 @@
-//! The lists of names the Ruby reader knows: programs, file utilities and calls with no effect.
+//! The lists of names the Ruby reader knows.
+//!
+//! They are programs, file utilities and calls with no effect.
 
 /// The calls of `Kernel` and `Process` that start a program as `system`
 /// does.
@@ -64,8 +66,9 @@ pub(super) const EVALS: [&str; 4] = ["eval", "instance_eval", "class_eval", "mod
 /// The calls that load code from a file the reader does not read.
 pub(super) const LOADS: [&str; 4] = ["require", "require_relative", "load", "autoload"];
 
-/// The calls that call or define a method by a name, or reach into an
-/// object, so that what runs is no call the reader names.
+/// The calls that call or define a method by name, or reach into an object.
+///
+/// What they run is no call the reader names.
 pub(super) const INDIRECT: [&str; 18] = [
     "send",
     "__send__",
@@ -92,15 +95,18 @@ pub(super) const INDIRECT: [&str; 18] = [
 pub(super) const INDIRECT_RECEIVERS: [&str; 5] =
     ["ObjectSpace", "Fiddle", "TracePoint", "RubyVM", "DL"];
 
-/// The calls with no row that only print or stop: a path given to one is no
-/// path a file is opened at.
+/// The calls with no row that only print or stop.
+///
+/// A path given to one is no path a file is opened at.
 pub(super) const HARMLESS: [&str; 12] = [
     "puts", "print", "p", "pp", "printf", "sprintf", "format", "warn", "raise", "fail", "abort",
     "exit",
 ];
 
-/// The calls of `File`, `Dir` and `Pathname` that work out a path, or ask
-/// what is at one, and open nothing: a path given to one is no file read.
+/// The `File`, `Dir` and `Pathname` calls that work out paths and open nothing.
+///
+/// They work out a path, or ask what is at one. A path given to one is no file
+/// read.
 pub(super) const NAMES_ONLY: [&str; 27] = [
     "join",
     "expand_path",
@@ -131,8 +137,9 @@ pub(super) const NAMES_ONLY: [&str; 27] = [
     "pwd",
 ];
 
-/// The names that make a program the code starts run more than the code
-/// says: `trap` with a string runs it as code.
+/// The names that make a program the code starts run more than the code says.
+///
+/// `trap` with a string runs it as code.
 pub(super) const TRAP_WORDS: [&str; 6] = [
     "IGNORE",
     "SIG_IGN",
@@ -142,8 +149,9 @@ pub(super) const TRAP_WORDS: [&str; 6] = [
     "SYSTEM_DEFAULT",
 ];
 
-/// The most links of a chain of `Pathname` joins (`p / "a" / "b"`) the
-/// reader works out: past it, the path is one it does not know.
+/// The most links of a chain of `Pathname` joins the reader works out.
+///
+/// An example is `p / "a" / "b"`. Past it, the path is one it does not know.
 pub(super) const MAX_PATH_CHAIN: usize = 16;
 
 /// Whether `name` is a call of `FileUtils` that acts on files.

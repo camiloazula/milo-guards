@@ -11,9 +11,10 @@ use super::strings::key_name;
 use super::Reader;
 
 impl Reader<'_, '_> {
+    /// Whether `call` ran a command through a class method of `IO`.
+    ///
     /// `IO.read("|cmd")` and the other class methods of `IO` (`piped`) run a
-    /// command when the path starts with `|`; one only known when it runs
-    /// may. Whether `call` was such a run.
+    /// command when the path starts with `|`. A dynamic path may.
     pub(super) fn piped(&mut self, call: Node<'_>, args: &[Node<'_>], piped: bool) -> bool {
         if !piped {
             return false;
@@ -38,8 +39,10 @@ impl Reader<'_, '_> {
         false
     }
 
-    /// A path of `File`'s class methods that starts with `|`, which Ruby 2.5
-    /// and before, and `JRuby`, run as a command: whether `call` was such a run.
+    /// Whether `call` ran a command through a `File` class method path.
+    ///
+    /// A path of `File`'s class methods that starts with `|` runs as a command
+    /// in Ruby 2.5 and before, and in `JRuby`.
     pub(super) fn command_path(&mut self, call: Node<'_>, args: &[Node<'_>]) -> bool {
         let Some(first) = args.first() else {
             return false;
@@ -106,9 +109,10 @@ impl Reader<'_, '_> {
         self.options(given, before, environed);
     }
 
-    /// What a command a call starts is: one string is a line a shell reads,
-    /// more are a program and its arguments, the first of them an array
-    /// `[program, argv0]`.
+    /// What a command a call starts is.
+    ///
+    /// One string is a line a shell reads. More are a program and its
+    /// arguments, the first of them an array `[program, argv0]`.
     pub(super) fn command(&mut self, words: &[Node<'_>], call: Node<'_>) {
         let shown = crate::shorten(self.text(call));
         if words
@@ -145,10 +149,12 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The options of a call that starts a program, for the acts it added from
-    /// `before` on. `chdir:` runs them from that directory. A file the
-    /// program's output or input is redirected to is written or read. An
-    /// environment given makes them a program started with one.
+    /// The options of a call that starts a program.
+    ///
+    /// They apply to the acts it added from `before` on. `chdir:` runs them
+    /// from that directory. A file the program's output or input is redirected
+    /// to is written or read. An environment given makes them a program started
+    /// with one.
     pub(super) fn options(&mut self, given: &[Node<'_>], before: usize, environed: bool) {
         let mut dir = None;
         let mut redirects = Vec::new();
@@ -180,9 +186,10 @@ impl Reader<'_, '_> {
         self.reading.acts.extend(acts);
     }
 
-    /// The file an option `key` redirects to: `out: "f"`, `[:out, :err] =>
-    /// "f"`, `2 => "f"`, `out: ["f", "w"]`. It is written; for `in:` it is
-    /// read.
+    /// The file an option `key` redirects to: written, or read for `in:`.
+    ///
+    /// Examples are `out: "f"`, `[:out, :err] => "f"`, `2 => "f"` and `out:
+    /// ["f", "w"]`.
     fn redirect(&mut self, key: &str, value: Node<'_>) -> Option<Act> {
         let target = match value.kind() {
             node_kinds::STRING => Some(value),

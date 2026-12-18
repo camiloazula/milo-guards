@@ -1,6 +1,7 @@
-//! What the crate says of a module specifier and of a coding declaration
-//! outside the code it reads (the cases are in `tests/cases/modules.cases`),
-//! and the shape of an argument.
+//! What the crate says outside the code it reads, and an argument's shape.
+//!
+//! It says what it can of a module specifier and of a coding declaration. The
+//! cases are in `tests/cases/modules.cases`.
 
 use crate::common;
 

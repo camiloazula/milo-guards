@@ -14,8 +14,9 @@ pub(super) const RUBY_CALLS: [&str; 8] = [
     "puts", "print", "p", "format", "sprintf", "Integer", "Float", "String",
 ];
 
-/// The methods of a value Ruby code made (a string, a number, an array, a
-/// hash) the code may call.
+/// The methods the code may call on a value it made.
+///
+/// The value is a string, a number, an array or a hash.
 #[cfg(feature = "ruby")]
 pub(super) const RUBY_METHODS: [&str; 71] = [
     "to_s",
@@ -91,19 +92,21 @@ pub(super) const RUBY_METHODS: [&str; 71] = [
     "hex",
 ];
 
-/// The methods of `File` the code may call: the ones that read or write the
-/// one file they are given.
+/// The methods of `File` the code may call.
+///
+/// They read or write the one file they are given.
 #[cfg(feature = "ruby")]
 pub(super) const RUBY_FILE_METHODS: [&str; 5] = ["read", "readlines", "write", "exist?", "file?"];
 
-/// Whether a call of `File`'s methods names the one file it opens, and gives it
-/// options that only read.
+/// Whether a call of `File`'s methods opens one named file only to read.
+///
+/// It names the one file it opens, and gives it options that only read.
 ///
 /// The file is named by a string written whole that does not start with `|`.
 /// Written whole means no `#{` and no escape (`"\x7c"` is `|`). `read` and
 /// `readlines` take a hash of `chomp`, `encoding`, `external_encoding` and
-/// `binmode` only. Any other key may be a `mode` or `flags` that writes. A
-/// hash splat, or a hash only known when it runs, may hold them.
+/// `binmode` only. Any other key may be a `mode` or `flags` that writes. A hash
+/// splat, or a dynamic hash, may hold them.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby_file_call(call: Node<'_>, code: &str) -> bool {
     let Some(arguments) = call.child_by_field_name("arguments") else {
@@ -182,12 +185,13 @@ pub(super) fn ruby_math_method(name: &str) -> bool {
     )
 }
 
-/// Ruby code that is read whole: the same subset as Python and JavaScript,
-/// written for Ruby. Its text is ASCII, so no encoding reads it otherwise. A
-/// name is a local only past an assignment to it, as Ruby reads one; any other
-/// is a call of a method of that name. It holds no constant but `Math`, and no
-/// global or instance variable. It holds no block, and no `%` literal, heredoc,
-/// regular expression, command string or symbol with `#{…}`.
+/// Ruby code that is read whole: the Python and JavaScript subset, for Ruby.
+///
+/// Its text is ASCII, so no encoding reads it otherwise. A name is a local only
+/// past an assignment to it, as Ruby reads one. Any other is a call of a method
+/// of that name. It holds no constant but `Math`, and no global or instance
+/// variable. It holds no block, and no `%` literal, heredoc, regular
+/// expression, command string or symbol with `#{…}`.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby(code: &str, budget: &Budget) -> bool {
     if !code.is_ascii() || crate::ruby::shebang_runs_more(code) {
@@ -235,16 +239,17 @@ pub(super) fn ruby(code: &str, budget: &Budget) -> bool {
     whole
 }
 
-/// Whether an escape of a double-quoted string is one the grammar and Ruby read
-/// as long as each other. Those are a backslash and a letter of the short list
-/// (`\n`, `\s`, `\\`, `\"`, `\#`, …), and an escaped line end. They are also
-/// one to three octal digits, `\x` and one or two hex digits, and `\u` and
-/// four. The grammar reads a backslash and one character, but for the codes, so
-/// `\c`, `\C` and `\M` end where the next character does. Ruby reads each with
-/// the character after it, a quote too (`\c"`, `\C-"`, `\M-"`). So a string the
-/// grammar closes at the next quote runs on in Ruby. The code in between is
-/// part of the string to the grammar, and is run by Ruby. Any other escape
-/// (`\z`, `\8`, `\u{…}`) is left to Ruby.
+/// Whether the grammar and Ruby read an escape to the same length.
+///
+/// The escape is one of a double-quoted string. The safe ones are a backslash
+/// and a letter of the short list (`\n`, `\s`, `\\`, `\"`, `\#`, …), and an
+/// escaped line end. They are also one to three octal digits, `\x` and one or
+/// two hex digits, and `\u` and four. The grammar reads a backslash and one
+/// character, but for the codes, so `\c`, `\C` and `\M` end where the next
+/// character does. Ruby reads each with the character after it, a quote too
+/// (`\c"`, `\C-"`, `\M-"`). So a string the grammar closes at the next quote
+/// runs on in Ruby. The code in between is part of the string to the grammar,
+/// and is run by Ruby. Any other escape (`\z`, `\8`, `\u{…}`) is left to Ruby.
 #[cfg(feature = "ruby")]
 pub(super) fn ruby_escape(escape: &str) -> bool {
     let Some(rest) = escape.strip_prefix('\\') else {
@@ -405,8 +410,10 @@ fn ruby_binary_operator(operator: &str) -> bool {
     )
 }
 
-/// Whether a name is one the reading allows: a method's name, a name being
-/// assigned, or a local read after the code first sets it.
+/// Whether a name is one the reading allows.
+///
+/// That is a method's name, a name being assigned, or a local read after the
+/// code first sets it.
 #[cfg(feature = "ruby")]
 fn ruby_identifier(
     node: Node<'_>,

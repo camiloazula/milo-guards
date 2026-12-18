@@ -1,5 +1,6 @@
-//! The Ruby calls the reader has a row for: what they are, by what they are
-//! made on and what they are called.
+//! The Ruby calls the reader has a row for, and what they are.
+//!
+//! They are looked up by what they are made on and what they are called.
 
 use super::tables::{
     FILEUTILS_COPY, FILEUTILS_LINK, FILEUTILS_MAKE, FILEUTILS_REMOVE, HARMLESS, NAMES_ONLY, OPEN3,

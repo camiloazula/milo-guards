@@ -3,8 +3,10 @@
 use crate::parse_budget::Arg;
 use crate::{Act, Collapsed, Reading};
 
-/// A reader that adds the acts it finds to a [`Reading`] and keeps the paths
-/// of the words only known when the code runs in a [`Collapsed`].
+/// A reader that adds acts to a [`Reading`] and keeps collapsed paths.
+///
+/// It adds the acts it finds to the [`Reading`]. It keeps the paths of the
+/// dynamic words in a [`Collapsed`].
 pub(crate) trait ActSink {
     /// The reading the acts go to, and the paths kept as unknown.
     fn sink(&mut self) -> (&mut Reading, &mut Collapsed);
@@ -14,8 +16,7 @@ pub(crate) trait ActSink {
         self.sink().0.acts.extend(act);
     }
 
-    /// Keep the paths of the words a bound made ones only known when the
-    /// code runs (see [`Collapsed`]).
+    /// Keep the paths of the words a bound made dynamic (see [`Collapsed`]).
     fn keep_collapsed(&mut self, collapsed: Vec<Arg>) {
         let (reading, kept) = self.sink();
         for path in collapsed {

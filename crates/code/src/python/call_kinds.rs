@@ -1,4 +1,6 @@
-//! What a call to a qualified name does, and the modules and names that tell which.
+//! What a call to a qualified name does, and the modules and names behind it.
+//!
+//! The modules and names tell which call it is.
 
 use crate::file_ops::FileOp;
 
@@ -12,23 +14,27 @@ pub(super) enum Kind {
     /// The first argument is written, made or truncated.
     Write,
     Chmod,
-    /// `shutil.copymode(src, dst)` and `shutil.copystat(src, dst)`: the
-    /// permission bits of the second argument are set, as `chmod` does.
+    /// `shutil.copymode` and `shutil.copystat`: set the second argument's
+    /// permissions.
+    ///
+    /// Called as `(src, dst)`, they set the permission bits of `dst`, as
+    /// `chmod` does.
     CopyMode,
     /// `fileinput.input(files, inplace)` and `fileinput.FileInput(…)`: with
     /// `inplace` on, each file is rewritten, as `sed -i` does.
     FileInput,
     /// `os.kill(pid, sig)` and `os.killpg(pgid, sig)`.
     Kill,
-    /// `os.fchdir(fd)`: a directory only known when it runs.
+    /// `os.fchdir(fd)`: a dynamic directory.
     Fchdir,
     /// `open(path, mode)` and the calls that open a file the same way.
     Open,
     /// `os.open(path, flags)`.
     OsOpen,
-    /// `shutil.make_archive(base_name, format, root_dir, base_dir)`: the
-    /// archive is written, and what it packs (`root_dir` and `base_dir`
-    /// joined) is read, all the way down.
+    /// `shutil.make_archive(base_name, format, root_dir, base_dir)`.
+    ///
+    /// The archive is written. What it packs (`root_dir` and `base_dir` joined)
+    /// is read, all the way down.
     Archive,
     /// `linecache.getline(filename, …)`, `getlines(filename)`: the first
     /// argument is a file read.
@@ -49,7 +55,7 @@ pub(super) enum Kind {
     /// (`timeit.timeit`, `cProfile.run`).
     ///
     /// A literal is read as Python. A callable is walked where it is written.
-    /// Anything else is code only known when it runs.
+    /// Anything else is dynamic code.
     Code,
     /// `__import__` and `importlib.import_module`.
     Import,
@@ -84,15 +90,18 @@ pub(super) const MODULES: [&str; 21] = [
     "nt",
 ];
 
-/// The module a name stands for when a module holds it: `os`, and `_os` as
-/// `tempfile` and others import it.
+/// The module a name stands for when a module holds it.
+///
+/// That is `os`, and `_os` as `tempfile` and others import it.
 pub(super) fn module_named(name: &str) -> Option<&'static str> {
     let bare = name.strip_prefix('_').unwrap_or(name);
     MODULES.iter().find(|module| **module == bare).copied()
 }
 
-/// `name` with the module that really holds the call first: `shutil.os.remove`
-/// is `os.remove`, `posix.remove` is `os.remove`, `builtins.exec` is `exec`.
+/// `name` with the module that really holds the call first.
+///
+/// So `shutil.os.remove` is `os.remove`, `posix.remove` is `os.remove`, and
+/// `builtins.exec` is `exec`.
 pub(super) fn rebase(name: &str) -> String {
     let parts: Vec<&str> = name.split('.').collect();
     let start = parts

@@ -1,11 +1,14 @@
-//! The calls that act on a path or two the same way in Python and JavaScript.
+//! The calls that act on paths the same way in Python and JavaScript.
+//!
+//! Each acts on one path or two.
 
 use crate::act_sink::ActSink;
 use crate::parse_budget::Arg;
 use crate::Act;
 
-/// A call that deletes, moves, links or changes one path or two, and does
-/// nothing else with them.
+/// A call that deletes, moves, links or changes one or two paths.
+///
+/// It does nothing else with them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileOp {
     /// Deletes the first argument.

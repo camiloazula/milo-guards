@@ -1,5 +1,6 @@
-//! Reads code of another language and says what it is certain to do:
-//! [`read`] and [`understand`].
+//! Reads code of another language and says what it is certain to do.
+//!
+//! The two questions are [`read`] and [`understand`].
 //!
 //! A shell line can hand an interpreter code (`python3 -c`, `node -e`, `ruby
 //! -e`), and an agent can write a script or run a snippet directly. The code
@@ -54,7 +55,7 @@
 //! assert!(matches!(&reading.acts[..], [Act::Remove(Arg::Known(path))] if path == "/home/me"));
 //! assert_eq!(understand(Language::Python, code), Understanding::NotUnderstood);
 //!
-//! // A name only known when the code runs is an argument it does not know.
+//! // A dynamic name is an argument it does not know.
 //! let reading = read(Language::JavaScript, "require('fs').rmSync(process.argv[1])");
 //! assert!(matches!(&reading.acts[..], [Act::Remove(Arg::Unknown(_))]));
 //! ```
@@ -120,8 +121,10 @@ pub enum Act {
     Remove(Arg),
     /// Writes into a file, makes one, or truncates it.
     Write(Arg),
-    /// Reads a file (`open(path)`, `readFileSync(path)`, the source of a
-    /// copy): judged as `cat PATH` is, so a key it names is a read of one.
+    /// Reads a file: `open(path)`, `readFileSync(path)`, or the source of a
+    /// copy.
+    ///
+    /// It is judged as `cat PATH` is, so a key it names is a read of one.
     Read(Arg),
     /// Reads a folder and everything under it (`TarFile.add`, the folder
     /// `shutil.make_archive` packs).
@@ -160,8 +163,8 @@ pub enum Act {
     /// The process moves to another directory: the paths after it are read
     /// from there.
     Chdir(Arg),
-    /// What a call that starts a program does, run from the folder its `cwd`
-    /// option names.
+    /// What a call that starts a program does, run from its `cwd` option's
+    /// folder.
     ///
     /// It is judged as if the code had moved there first, and back after.
     In(Arg, Vec<Act>),
@@ -174,15 +177,19 @@ pub enum Act {
     Code(Language, String),
     /// Something the reader cannot follow, as a short piece of the code.
     Unread(String),
-    /// Code loaded from the network (`import … from 'https://…'`): it is
-    /// downloaded and run, and not read.
+    /// Code loaded from the network (`import … from 'https://…'`).
+    ///
+    /// It is downloaded and run, and not read.
     Downloaded(String),
-    /// Code loaded from a file outside the workspace (`require('/tmp/x.js')`,
-    /// `fork('../x.js')`), which is not the workspace's own and is not read.
+    /// Code loaded from a file outside the workspace.
+    ///
+    /// Examples are `require('/tmp/x.js')` and `fork('../x.js')`. It is not the
+    /// workspace's own and is not read.
     Loads(String),
-    /// A write to the environment of the process itself (`os.environ[...] =`,
-    /// `os.putenv`, `process.env.X =`): a program the code starts after it
-    /// is given the variable.
+    /// A write to the environment of the process itself.
+    ///
+    /// Examples are `os.environ[...] =`, `os.putenv` and `process.env.X =`. A
+    /// program the code starts after it is given the variable.
     Environment,
     /// What a call that starts a program does, given an environment the code
     /// sets.
@@ -208,8 +215,9 @@ impl Reading {
     }
 }
 
-/// What `ask` answers of `code`, and what its parse did, given a budget of
-/// its own.
+/// What `ask` answers of `code`, and what its parse did.
+///
+/// It is given a budget of its own.
 fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, parse_budget::Spent) {
     let budget = Budget::new(code.len());
     let answer = ask(&budget);
@@ -247,8 +255,9 @@ impl Budget {
         reading
     }
 
-    /// [`understand`] `code` in `language`, within what is left of this
-    /// budget: code whose reading is stopped is not understood.
+    /// [`understand`] `code` in `language`, within what is left of this budget.
+    ///
+    /// Code whose reading is stopped is not understood.
     #[must_use]
     pub fn understand(&self, language: Language, code: &str) -> Understanding {
         match read_whole::reads_whole(language, code, self) {
@@ -325,8 +334,9 @@ pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, parse_bud
     counted(code, |budget| budget.parses(language, code))
 }
 
-/// Whether `code` in `language` may hand a program it starts something to
-/// read on its input.
+/// Whether `code` may hand a program it starts something on its input.
+///
+/// The code is in `language`.
 ///
 /// [`read`] does not give that input with the program. In Python it is any
 /// of:
@@ -399,14 +409,16 @@ pub enum Understanding {
     /// The code does not parse, holds no statement, or has a function, a loop,
     /// a call or an import the reader has no row for.
     NotUnderstood,
-    /// The code is a few plain statements that compute, and its only acts are
-    /// the ones [`read`] gives.
+    /// The code is a few plain statements that compute.
+    ///
+    /// Its only acts are the ones [`read`] gives.
     Understood {
-        /// Whether the code may load a module, which looks in the folder the
-        /// code runs in first. All Python code may, with or without an
-        /// `import`: an uncaught exception imports `traceback`. So it is
-        /// understood only when that folder is the caller's own. JavaScript
-        /// that is understood has no import at all.
+        /// Whether the code may load a module from the folder it runs in.
+        ///
+        /// A module is looked for in that folder first. All Python code may
+        /// load one, with or without an `import`: an uncaught exception imports
+        /// `traceback`. So it is understood only when that folder is the
+        /// caller's own. JavaScript that is understood has no import at all.
         imports: bool,
     },
 }
@@ -466,8 +478,9 @@ pub fn understand_python2(code: &str) -> Understanding {
     Budget::new(code.len()).understand_python2(code)
 }
 
-/// Whether Python honours a coding declaration that decodes `code` to other
-/// text than the reader sees, when it reads the code as bytes. Python reads
+/// Whether Python may decode `code` by its coding declaration to other text.
+///
+/// Python honours the declaration when it reads the code as bytes. It reads
 /// bytes from its input, or from the bytes literal given to `exec`, `eval` or
 /// `compile`. The reader always reads the text as UTF-8. UTF-8 itself, and the
 /// ASCII-compatible encodings for a text that is all ASCII, read the same. Such
@@ -478,9 +491,10 @@ pub fn declares_other_encoding(code: &str) -> bool {
     python::declares_other_encoding(code)
 }
 
-/// The README's example, compiled and run with the doctests so it cannot
-/// drift from the code. Only rustdoc's doctest pass reads the file, so
-/// building this crate never needs the README.
+/// The README's example, compiled and run with the doctests.
+///
+/// So the example cannot drift from the code. Only rustdoc's doctest pass reads
+/// the file, so building this crate never needs the README.
 #[cfg(doctest)]
 #[allow(
     clippy::disallowed_macros,

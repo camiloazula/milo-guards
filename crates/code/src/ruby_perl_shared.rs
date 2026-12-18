@@ -1,5 +1,7 @@
-//! What the Ruby and Perl readers share: reading the text of a node, adding
-//! an act, and the paths an argument names.
+//! What the Ruby and Perl readers share.
+//!
+//! That is reading the text of a node, adding an act, and the paths an argument
+//! names.
 
 use tree_sitter::Node;
 
@@ -15,8 +17,9 @@ pub(crate) enum TakenBy {
     Change,
 }
 
-/// A reader of a language that builds the paths of its arguments from the
-/// strings it finds in them, and calls them as written.
+/// A reader that builds its arguments' paths from the strings in them.
+///
+/// It calls them as written.
 pub(crate) trait ScriptReader<'s> {
     /// The code the reader reads.
     fn src(&self) -> &'s str;
@@ -68,8 +71,9 @@ pub(crate) trait ScriptReader<'s> {
         path(parts.value(), self.text(node))
     }
 
-    /// The path `node` names, as a read takes it: a folder when only its
-    /// start is known.
+    /// The path `node` names, as a read takes it.
+    ///
+    /// It is a folder when only its start is known.
     fn read_arg(&mut self, node: Node<'_>) -> Arg {
         let parts = self.parts(node, 1);
         read_path(parts, self.text(node))

@@ -8,16 +8,20 @@ use std::collections::HashMap;
 
 use crate::parse_budget::{self, Budget};
 
-/// The names of a reader's code: what each stands for, and the dotted name of
-/// each node, found once.
+/// The names of a reader's code: what each stands for, and each node's name.
+///
+/// The dotted name of each node is found once.
 #[derive(Debug, Default)]
 pub(crate) struct NameCache {
-    /// What each name an import binds stands for: `rm` from `from os import
-    /// remove as rm` is `os.remove`.
+    /// What each name an import binds stands for.
+    ///
+    /// So `rm` from `from os import remove as rm` is `os.remove`.
     pub(crate) aliases: HashMap<String, String>,
-    /// The dotted name of each node, found once: a chain of attributes is
-    /// asked for from each node in it, and would be built again each time.
-    /// Only filled once the names an import bound are all known.
+    /// The dotted name of each node, found once.
+    ///
+    /// A chain of attributes is asked for from each node in it, and would be
+    /// built again each time. It is only filled once the names an import bound
+    /// are all known.
     names: HashMap<usize, Option<String>>,
     /// The bytes the names in `names` take (see [`parse_budget::NAMES_KEPT`]).
     kept: usize,
@@ -53,14 +57,17 @@ impl NameCache {
         self.kept = 0;
     }
 
-    /// The name kept for a node: `None` when none is, and `Some(None)` when
-    /// the node was found to have no name.
+    /// The name kept for a node.
+    ///
+    /// It is `None` when none is, and `Some(None)` when the node was found to
+    /// have no name.
     pub(crate) fn known(&self, node: usize) -> Option<&Option<String>> {
         self.names.get(&node)
     }
 
-    /// Keep the name of a node, while the names kept take no more than
-    /// [`parse_budget::NAMES_KEPT`] bytes.
+    /// Keep the name of a node, within the bytes kept names may take.
+    ///
+    /// The names kept take no more than [`parse_budget::NAMES_KEPT`] bytes.
     ///
     /// Without the bound, a name of thousands of bytes read from each of
     /// thousands of nodes would be held thousands of times. A name not kept is

@@ -1,5 +1,4 @@
-//! The raw scan of Ruby and Perl, and the reason `refusal` gives, read 256 KB
-//! in linear time.
+//! The raw scan of Ruby and Perl, and `refusal`'s reason, read 256 KB linearly.
 //!
 //! A run of embedded documents that never end, `=begin` on every line, would
 //! take seconds if each `=begin` looked for its `=end` again. The `just timing`
@@ -20,8 +19,10 @@ use std::time::{Duration, Instant};
 /// Far above what a linear read of this size takes, far below a quadratic one.
 const LIMIT: Duration = Duration::from_secs(2);
 
-/// Whether `took` is under `LIMIT`, saying on standard output how near it
-/// came, as `timing: 41.0% <the row>` (docs/maintainers.md, Timing tests).
+/// Whether `took` is under `LIMIT`, saying how near it came.
+///
+/// It says so on standard output, as `timing: 41.0% <the row>`
+/// (docs/maintainers.md, Timing tests).
 #[allow(
     clippy::disallowed_macros,
     reason = "a timing test prints each row's time, for the timing job's log"
@@ -103,8 +104,9 @@ fn perl_texts_that_stress_the_raw_scan_are_scanned_in_a_bound() {
     }
 }
 
-/// Code at the reader's length limit is read and understood in a bound, each
-/// call on a thread of 1 MiB.
+/// Code at the reader's length limit is read and understood in a bound.
+///
+/// Each call runs on a thread of 1 MiB.
 ///
 /// The shapes are the costliest measured when the limit rose from 3 KiB to 16
 /// KiB and then to 64 KiB. See "The length limit" in `docs/design/code.md`.
@@ -241,8 +243,9 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
     }
 }
 
-/// How many times plain code's read time a costly shape may take, plus a margin
-/// for a short read.
+/// How many times plain code's read time a costly shape may take.
+///
+/// A margin is added for a short read.
 ///
 /// As a ratio to plain code of the same length, a machine's speed and the load
 /// another gate puts on it cancel out. Unbounded, the shapes below take ten to
@@ -253,8 +256,9 @@ fn code_at_the_length_limit_is_read_in_a_bound() {
 const TIMES_PLAIN: u32 = 5;
 const MARGIN: Duration = Duration::from_millis(50);
 
-/// The least of three runs of `read` and of `understand` of `code`, each on
-/// a thread of 1 MiB.
+/// The least of three runs of `read` and of `understand` of `code`.
+///
+/// Each runs on a thread of 1 MiB.
 #[allow(
     clippy::disallowed_types,
     reason = "the readings run on a thread of 1 MiB, as a caller's may"
@@ -286,8 +290,9 @@ fn least_of_three(language: milo_guards_code::Language, code: &str) -> (Duration
     least
 }
 
-/// The costly shapes at the length limit (`common::shapes`) are read in a few
-/// times what plain code takes.
+/// The costly shapes at the length limit are read in a few times plain code's.
+///
+/// The shapes are `common::shapes`.
 ///
 /// They are read and understood without the time of a count that grows with the
 /// square of the code. The shapes are:
@@ -338,9 +343,9 @@ fn the_costliest_shapes_are_read_in_a_few_times_plain_code() {
     }
 }
 
-/// Whether `took` is within [`TIMES_PLAIN`] times `plain` and [`MARGIN`],
-/// saying on standard output how near it came, as `timing: 41.0% <the
-/// row>`.
+/// Whether `took` is within [`TIMES_PLAIN`] times `plain` and [`MARGIN`].
+///
+/// It says on standard output how near it came, as `timing: 41.0% <the row>`.
 #[allow(
     clippy::disallowed_macros,
     reason = "a timing test prints each row's time, for the timing job's log"

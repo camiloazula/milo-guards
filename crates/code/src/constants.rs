@@ -1,4 +1,4 @@
-//! The strings each name is set to in the code, and what a read of a name may be.
+//! The strings each name is set to, and what reading a name gives.
 
 use std::collections::{HashMap, HashSet};
 
@@ -16,15 +16,17 @@ use crate::{parse_budget, Act};
 /// from. A path is not longer than this.
 pub(crate) const MAX_STRING: usize = 4 * 1024;
 
-/// The most bytes of strings noted for all names together: past it the name
-/// that went over is dropped, not read as any string. A few times the
-/// longest code the budget was measured to, so the strings a line writes out
-/// are all noted.
+/// The most bytes of strings noted for all names together.
+///
+/// Past it, the name that went over is dropped, not read as any string. It is a
+/// few times the longest code the budget was measured to. So the strings a line
+/// writes out are all noted.
 pub(crate) const MAX_NOTED: usize = 4 * parse_budget::MEASURED_LEN;
 
-/// The most paths one piece of code reads out of names: past it the read is
-/// of code the reader does not follow. A name read with every string it holds
-/// is that many reads, and so is every use of it.
+/// The most paths one piece of code reads out of names.
+///
+/// Past it, the read is of code the reader does not follow. A name read with
+/// every string it holds is that many reads, and so is every use of it.
 pub(crate) const MAX_EXPANDED: usize = 1024;
 
 /// The strings the code sets one name to.
@@ -35,8 +37,9 @@ pub(crate) struct Noted {
     /// Folders the name stands for a path somewhere below
     /// (`for p in Path(d).glob('*')`).
     pub(super) folders: Vec<String>,
-    /// Whether the name was set to more than the reader keeps: it stands for
-    /// a string it does not know.
+    /// Whether the name was set to more than the reader keeps.
+    ///
+    /// It then stands for a string it does not know.
     pub(super) dropped: bool,
 }
 
@@ -64,7 +67,7 @@ pub(crate) enum Expansion {
     Lost,
 }
 
-/// The paths that a bound made into words only known when the code runs.
+/// The paths that a bound made into dynamic words.
 ///
 /// They are the strings a name holds past the paths read out of names
 /// ([`MAX_EXPANDED`]), or the words of a call past the bounds of its lists.
@@ -82,17 +85,20 @@ pub(crate) struct Collapsed {
     pub(super) bytes: usize,
 }
 
-/// The strings each name is set to in the code, as the reader knows them, for
-/// the reads of files. Every string is kept, up to a number of bytes in all. A
-/// name that went over it, or was set to a string longer than [`MAX_STRING`],
-/// is dropped. A read of it is code the reader does not follow.
+/// The strings each name is set to in the code, as the reader knows them.
+///
+/// They are for the reads of files. Every string is kept, up to a number of
+/// bytes in all. A name that went over it, or was set to a string longer than
+/// [`MAX_STRING`], is dropped. A read of it is code the reader does not follow.
 #[derive(Debug, Default)]
 pub(crate) struct Constants {
     pub(super) names: HashMap<String, Noted>,
     pub(super) bytes: usize,
     pub(super) expanded: usize,
-    /// Evaluations made, one for each choice of a string for each name that
-    /// holds more than one, in all.
+    /// Evaluations made in all, one per choice of string for each many-string
+    /// name.
+    ///
+    /// A choice picks one string for each name that holds more than one.
     pub(super) evaluations: usize,
     /// The names holding more than one string that the value being worked out
     /// used.
@@ -101,8 +107,10 @@ pub(crate) struct Constants {
     /// read as in this evaluation.
     pub(super) multi: Vec<String>,
     pub(super) picks: HashMap<String, usize>,
-    /// Set when what was just worked out used a string that was dropped, or
-    /// was cut at [`MAX_STRING`]: a read of it is then not read in full.
+    /// Set when what was just worked out used a dropped or cut string.
+    ///
+    /// The string was dropped, or was cut at [`MAX_STRING`]. A read of it is
+    /// then not read in full.
     pub(crate) lost: bool,
     /// The names bound in a way the reader does not work out whole. Such a name
     /// is set to a value it cannot give, unpacked, looped over, a parameter,
@@ -110,14 +118,18 @@ pub(crate) struct Constants {
     /// the name may stand for another. So a read of it is a path that is not
     /// fully known.
     pub(super) unresolved: HashSet<String>,
-    /// The names a value was worked out from in this round: one marked
-    /// unresolved after that makes the round stale.
+    /// The names a value was worked out from in this round.
+    ///
+    /// One marked unresolved after that makes the round stale.
     pub(super) consulted: HashSet<String>,
-    /// Whether a name was marked unresolved after a value was worked out from
-    /// it in this round, which makes that value stale.
+    /// Whether a name used in this round was marked unresolved afterwards.
+    ///
+    /// That makes the value worked out from it stale.
     pub(super) changed: bool,
-    /// Set when the rounds did not settle, or nested code binds names the
-    /// reader cannot list: every name is then unresolved.
+    /// Set when every name is unresolved.
+    ///
+    /// That is when the rounds did not settle, or nested code binds names the
+    /// reader cannot list.
     pub(super) everything: bool,
 }
 
@@ -126,8 +138,9 @@ pub(crate) struct Constants {
 /// marks one more name, so past this every name is taken as unresolved.
 pub(crate) const MAX_ROUNDS: usize = 6;
 
-/// The most times one value is worked out again for a choice of strings, and
-/// the most times in all for a piece of code.
+/// The most times values are worked out again for choices of strings.
+///
+/// One bound is for one value, and one is for all values of a piece of code.
 pub(crate) const MAX_CHOICES: usize = 256;
 
 pub(crate) const MAX_EVALUATIONS: usize = 64 * 1024;
@@ -153,9 +166,9 @@ impl KeptPath {
 impl Collapsed {
     /// Keep `path` as an [`Act::Opaque`] of `acts`.
     ///
-    /// A bound made `path` a word only known when the code runs. It is not
-    /// kept when it was kept already, when it is only known when the code
-    /// runs, or when it is past the bytes all paths may hold.
+    /// A bound made `path` a dynamic word. It is not kept when it was kept
+    /// already, when it is dynamic itself, or when it is past the bytes all
+    /// paths may hold.
     pub(crate) fn keep(&mut self, acts: &mut Vec<Act>, path: Arg) {
         let key = match &path {
             Arg::Known(text) => KeptPath::File(text.clone()),
@@ -170,8 +183,10 @@ impl Collapsed {
         acts.push(Act::Opaque(path));
     }
 
-    /// Keep each path `name` holds (see [`Constants::noted`]), the first time
-    /// a read of it goes past [`MAX_EXPANDED`].
+    /// Keep each path `name` holds once a read of it goes past
+    /// [`MAX_EXPANDED`].
+    ///
+    /// It keeps them the first time (see [`Constants::noted`]).
     pub(crate) fn keep_name(&mut self, acts: &mut Vec<Act>, constants: &Constants, name: &str) {
         if self.bytes >= MAX_NOTED || !self.names.insert(name.to_string()) {
             return;
@@ -212,18 +227,20 @@ impl Constants {
         noted.folders.push(folder);
     }
 
-    /// Whether `text`, a string being built where names are put back as their
-    /// strings (`on`), is longer than [`MAX_STRING`]: it is then no string the
-    /// reader knows. Asked at each step of a loop that builds one, so a
-    /// join of thousands of long names is never built.
+    /// Whether `text`, a string being built, is longer than [`MAX_STRING`].
+    ///
+    /// Names are put back as their strings while it is built (`on`). A longer
+    /// one is no string the reader knows. It is asked at each step of a loop
+    /// that builds one. So a join of thousands of long names is never built.
     pub(crate) fn over(&mut self, on: bool, text: &str) -> bool {
         let over = on && text.len() > MAX_STRING;
         self.lost |= over;
         over
     }
 
-    /// `name` is set to something the reader cannot hold: it stands for no
-    /// string, whatever else it is set to.
+    /// `name` is set to something the reader cannot hold.
+    ///
+    /// It then stands for no string, whatever else it is set to.
     pub(crate) fn drop_name(&mut self, name: &str) {
         let noted = self.names.entry(name.to_string()).or_default();
         let freed: usize = noted
@@ -239,9 +256,11 @@ impl Constants {
         };
     }
 
-    /// What `name` is, where a string is wanted from it (an operand of a
-    /// `+`, a join, a template). Sets [`Self::lost`] when it is a name that
-    /// holds strings the reader does not give.
+    /// What `name` is, where a string is wanted from it.
+    ///
+    /// A string is wanted from an operand of a `+`, a join, or a template. It
+    /// sets [`Self::lost`] when the name holds strings the reader does not
+    /// give.
     pub(crate) fn holds(&mut self, name: &str) -> Holds {
         // A name that may be another string than the ones noted is no value
         // any path worked out from it is read as.
@@ -288,14 +307,17 @@ impl Constants {
         }
     }
 
-    /// Every name is unresolved: nested code binds names that cannot be
-    /// listed, or the rounds did not settle.
+    /// Every name is unresolved.
+    ///
+    /// That is when nested code binds names that cannot be listed, or the
+    /// rounds did not settle.
     pub(crate) fn everything(&mut self) {
         self.everything = true;
     }
 
-    /// Whether the round just made worked a value out from a name that was
-    /// marked unresolved after it.
+    /// Whether the last round used a name that was marked unresolved after it.
+    ///
+    /// The round worked a value out from that name.
     pub(crate) fn stale(&self) -> bool {
         self.changed
     }
@@ -311,21 +333,25 @@ impl Constants {
         self.begin();
     }
 
-    /// Start working a value out: no name that holds more than one string is
-    /// read as any of them yet.
+    /// Start working a value out.
+    ///
+    /// No name that holds more than one string is read as any of them yet.
     pub(crate) fn begin(&mut self) {
         self.multi.clear();
         self.picks.clear();
     }
 
-    /// Whether the evaluation just made met a name that holds more than one
-    /// string and was not read as one of them: its result is not a value.
+    /// Whether the last evaluation met an unchosen name of several strings.
+    ///
+    /// The name holds more than one string, and was not read as one of them.
+    /// Its result is not a value.
     pub(crate) fn pending(&self) -> bool {
         self.multi.iter().any(|name| !self.picks.contains_key(name))
     }
 
-    /// Move to the next choice of one string for each name that holds more
-    /// than one, the last name first.
+    /// Move to the next choice of strings for the names holding several.
+    ///
+    /// The last name moves first.
     ///
     /// It is `false` when every choice has been made. It is `false` too when
     /// there are more than [`MAX_CHOICES`] of them, or the piece of code has
@@ -372,8 +398,10 @@ impl Constants {
         false
     }
 
-    /// Count `count` more paths read out of names: `false` when that is more
-    /// than a piece of code may read ([`MAX_EXPANDED`]), which they are not.
+    /// Count `count` more paths read out of names.
+    ///
+    /// It is `false` when that is more than a piece of code may read
+    /// ([`MAX_EXPANDED`]). Then they are not counted.
     pub(crate) fn spend(&mut self, count: usize) -> bool {
         if self.expanded + count > MAX_EXPANDED {
             return false;
@@ -383,8 +411,10 @@ impl Constants {
     }
 
     /// The paths the code sets `name` to, as noted, without counting them as
-    /// read: what [`Collapsed`] keeps once a read of it is past
-    /// [`MAX_EXPANDED`]. None for a name that was dropped.
+    /// read.
+    ///
+    /// That is what [`Collapsed`] keeps once a read of it is past
+    /// [`MAX_EXPANDED`]. It is none for a name that was dropped.
     pub(crate) fn noted(&self, name: &str, code: &str) -> Vec<Arg> {
         let Some(noted) = self.names.get(name).filter(|noted| !noted.dropped) else {
             return Vec::new();
@@ -439,8 +469,9 @@ impl Constants {
 pub(crate) struct Bindings {
     /// Every name the code binds.
     pub(crate) all: Vec<String>,
-    /// Those of them that are loose: not set to a string the reader can work
-    /// out whole.
+    /// Those of them that are loose.
+    ///
+    /// A loose name is not set to a string the reader can work out whole.
     pub(crate) loose: Vec<String>,
     /// Whether the code nests too deeply to list them all, or may bind any
     /// name.
@@ -471,7 +502,8 @@ impl Bindings {
 pub(crate) enum CodeScope {
     /// It is the code given to the reader.
     Top,
-    /// It is a string that `exec` or `eval` runs in the names of the code
-    /// around it. Every name it binds is loose.
+    /// A string that `exec` or `eval` runs in the names of the code around it.
+    ///
+    /// Every name it binds is loose.
     Nested,
 }

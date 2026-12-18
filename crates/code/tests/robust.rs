@@ -1,5 +1,7 @@
-//! Whatever the code, reading it ends, never panics, gives the same answer
-//! twice, and never takes code it cannot read for understood.
+//! Whatever the code, reading it ends, never panics, and is stable.
+//!
+//! It gives the same answer twice, and never takes code it cannot read for
+//! understood.
 
 mod common;
 
@@ -163,9 +165,10 @@ const RUBY: [&str; 48] = [
 /// Punctuation Ruby reads as a literal's start, beside [`PUNCTUATION`].
 const RUBY_PUNCTUATION: [&str; 6] = ["#{", "<<", "<<A", "%(", "?(", ":\""];
 
-/// Pieces of Perl syntax: sigils, the quote-like operators with their
-/// delimiters, heredocs, pod, `__END__` and the arrows and colons of its
-/// names.
+/// Pieces of Perl syntax.
+///
+/// They are sigils, the quote-like operators with their delimiters, heredocs,
+/// pod, `__END__`, and the arrows and colons of its names.
 const PERL: [&str; 56] = [
     "unlink(",
     "unlink ",
@@ -225,8 +228,10 @@ const PERL: [&str; 56] = [
     "\r",
 ];
 
-/// Pieces of Perl that join into code inside the subset now and then: a
-/// call, a string, a number, a declaration, a name, an operator, a block.
+/// Pieces of Perl that join into code inside the subset now and then.
+///
+/// They are a call, a string, a number, a declaration, a name, an operator and
+/// a block.
 const PERL_PLAIN: [&str; 40] = [
     "print ",
     "say ",
@@ -494,8 +499,10 @@ fn many_names_and_calls_end() {
     let _ = read(Perl, &perl);
 }
 
-/// Shapes of code that nest `depth` deep, each followed by a statement the
-/// reader only reads if it walks past the deep part: a write, in Python.
+/// Shapes of code nested `depth` deep, each followed by a statement.
+///
+/// The reader only reads the statement if it walks past the deep part. In
+/// Python it is a write.
 fn deep_then_write(language: Language, depth: usize) -> Vec<String> {
     match language {
         Perl => vec![
@@ -658,9 +665,10 @@ const PUNCTUATION: [&str; 36] = [
     "'''",
 ];
 
-/// `code` changed in one to six places at random: a piece put in, a
-/// character taken out or replaced, a few characters repeated, two
-/// swapped.
+/// `code` changed in one to six places at random.
+///
+/// A change puts a piece in, takes a character out or replaces it, repeats a
+/// few characters, or swaps two.
 fn mutated(random: &mut Lcg, code: &str) -> String {
     let mut chars: Vec<char> = code.chars().collect();
     for _ in 0..=random.next() % 6 {

@@ -201,8 +201,9 @@ pub(super) const METHODS_OF_TEXT: &[&str] = &[
     "exists",
 ];
 
-/// The functions and classes every script has, that only compute: calling
-/// one is not a call of a module the reader has no row for.
+/// The functions and classes every script has, that only compute.
+///
+/// Calling one is not a call of a module the reader has no row for.
 pub(super) const GLOBAL_FUNCTIONS: &[&str] = &[
     "String",
     "Number",
@@ -267,6 +268,8 @@ pub(super) const GLOBAL_FUNCTIONS: &[&str] = &[
 /// The properties of an options object whose truth means a file is written.
 pub(super) const WRITE_OPTIONS: [&str; 5] = ["write", "append", "create", "createNew", "truncate"];
 
-/// The shells whose `-c` reads a command line: another program named by
-/// `shell` is run with `-c LINE` and reads the line its own way.
+/// The shells whose `-c` reads a command line.
+///
+/// Another program named by `shell` is run with `-c LINE` and reads the line
+/// its own way.
 pub(super) const SHELLS: [&str; 6] = ["sh", "bash", "zsh", "dash", "ksh", "ash"];

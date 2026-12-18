@@ -41,8 +41,9 @@ impl Shape<'_> {
 }
 
 impl Reader<'_, '_> {
-    /// The arguments of a call node: a list or a parenthesized list
-    /// flattened, comments left out.
+    /// The arguments of a call node, flattened, comments left out.
+    ///
+    /// A list or a parenthesized list is flattened.
     pub(super) fn items<'t>(&self, node: Node<'t>) -> Vec<Node<'t>> {
         let mut found = Vec::new();
         let mut stack = vec![node];
