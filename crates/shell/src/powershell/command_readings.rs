@@ -96,18 +96,9 @@ impl Walker<'_> {
         if let Some(key) = key.as_deref() {
             self.give_defaults(key, &mut reader.args, &mut reader.shapes);
         }
-        // Whether a `ForEach-Object` calls a method that stops a process on
-        // each item (`% Kill`).
-        let stops = key.as_deref().is_some_and(|key| {
-            blocks::check(
-                self.split,
-                key,
-                &reader.args,
-                &reader.shapes,
-                unit::text(&node, self.source),
-                self.depth,
-            )
-        });
+        let stops = key
+            .as_deref()
+            .is_some_and(|key| self.stops_each(node, key, &reader));
         // Inside a `ForEach-Object` block, a command takes its place in the
         // pipeline the block is a stage of.
         let stage = stage.or(self.item);
@@ -138,6 +129,19 @@ impl Walker<'_> {
             self.stop_unit(vec![Arg::Input], Vec::new(), Vec::new(), at);
         }
         key
+    }
+
+    /// Whether a `ForEach-Object` at `node`, the program `key` read by
+    /// `reader`, calls a method that stops a process on each item (`% Kill`).
+    fn stops_each(&mut self, node: Node<'_>, key: &str, reader: &ElementReader<'_>) -> bool {
+        blocks::check(
+            self.split,
+            key,
+            &reader.args,
+            &reader.shapes,
+            unit::text(&node, self.source),
+            self.depth,
+        )
     }
 
     /// Say how the command at `node` is run.
@@ -407,78 +411,84 @@ impl Walker<'_> {
         }
         let mut node = node;
         loop {
-            let mut cursor = node.walk();
-            let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
-            let next = match (node.kind(), children.as_slice()) {
-                (node_kinds::VARIABLE, _) => {
-                    return if self.is_item(unit::text(&node, self.source)) {
-                        ItemUse::Own
-                    } else {
-                        ItemUse::Other
-                    };
-                }
-                (node_kinds::MEMBER_ACCESS, [object, member]) => {
-                    let own = object.kind() == node_kinds::VARIABLE
-                        && self.is_item(unit::text(object, self.source))
-                        && member.kind() == node_kinds::MEMBER_NAME
-                        && ["id", "name", "processname"]
-                            .iter()
-                            .any(|own| unit::text(member, self.source).eq_ignore_ascii_case(own));
-                    return if own { ItemUse::Own } else { ItemUse::Other };
-                }
-                // `"$_"` and `"$($_.Id)"`: a string that is one expansion.
-                (node_kinds::STRING_LITERAL, [literal])
-                    if literal.kind() == node_kinds::EXPANDABLE_STRING_LITERAL =>
-                {
-                    match literal
-                        .named_children(&mut literal.walk())
-                        .collect::<Vec<_>>()
-                        .as_slice()
-                    {
-                        [only]
-                            if only.start_byte() == literal.start_byte() + 1
-                                && only.end_byte() + 1 == literal.end_byte() =>
-                        {
-                            *only
-                        }
-                        _ => return ItemUse::Other,
-                    }
-                }
-                // `[int]$_.Id`: a cast of the value, which the grammar holds
-                // in an operator's layer (`-not $_.Id` is one too, and not a
-                // cast).
-                (node_kinds::EXPRESSION_WITH_UNARY_OPERATOR, [cast])
-                    if cast.kind() == node_kinds::CAST_EXPRESSION =>
-                {
-                    *cast
-                }
-                // `[int]$_.Id`: a cast of the value.
-                (node_kinds::CAST_EXPRESSION, [kind, value])
-                    if kind.kind() == node_kinds::TYPE_LITERAL =>
-                {
-                    *value
-                }
-                (
-                    node_kinds::PARENTHESIZED_EXPRESSION
-                    | node_kinds::SUB_EXPRESSION
-                    | node_kinds::ARRAY_EXPRESSION
-                    | node_kinds::STATEMENT_LIST
-                    | node_kinds::PIPELINE
-                    | node_kinds::PIPELINE_CHAIN
-                    | node_kinds::UNARY_EXPRESSION
-                    | node_kinds::ARRAY_LITERAL_EXPRESSION
-                    | node_kinds::LOGICAL_EXPRESSION
-                    | node_kinds::BITWISE_EXPRESSION
-                    | node_kinds::COMPARISON_EXPRESSION
-                    | node_kinds::ADDITIVE_EXPRESSION
-                    | node_kinds::MULTIPLICATIVE_EXPRESSION
-                    | node_kinds::FORMAT_EXPRESSION
-                    | node_kinds::RANGE_EXPRESSION,
-                    [only],
-                ) => *only,
-                _ => return ItemUse::Other,
-            };
-            node = next;
+            match self.item_step(node) {
+                Ok(inner) => node = inner,
+                Err(found) => return found,
+            }
+        }
+    }
+
+    /// The value `node` wraps, which uses `$_` as it does, or how it uses
+    /// `$_` when it wraps none (see [`Self::item_use`]).
+    fn item_step<'n>(&self, node: Node<'n>) -> Result<Node<'n>, ItemUse> {
+        let mut cursor = node.walk();
+        let children: Vec<Node<'n>> = node.named_children(&mut cursor).collect();
+        Ok(match (node.kind(), children.as_slice()) {
+            (node_kinds::VARIABLE, _) => {
+                return Err(if self.is_item(unit::text(&node, self.source)) {
+                    ItemUse::Own
+                } else {
+                    ItemUse::Other
+                });
+            }
+            (node_kinds::MEMBER_ACCESS, [object, member]) => {
+                return Err(self.member_use(*object, *member));
+            }
+            // `"$_"` and `"$($_.Id)"`: a string that is one expansion.
+            (node_kinds::STRING_LITERAL, [literal])
+                if literal.kind() == node_kinds::EXPANDABLE_STRING_LITERAL =>
+            {
+                only_expansion(*literal).ok_or(ItemUse::Other)?
+            }
+            // `[int]$_.Id`: a cast of the value, which the grammar holds
+            // in an operator's layer (`-not $_.Id` is one too, and not a
+            // cast).
+            (node_kinds::EXPRESSION_WITH_UNARY_OPERATOR, [cast])
+                if cast.kind() == node_kinds::CAST_EXPRESSION =>
+            {
+                *cast
+            }
+            // `[int]$_.Id`: a cast of the value.
+            (node_kinds::CAST_EXPRESSION, [kind, value])
+                if kind.kind() == node_kinds::TYPE_LITERAL =>
+            {
+                *value
+            }
+            (
+                node_kinds::PARENTHESIZED_EXPRESSION
+                | node_kinds::SUB_EXPRESSION
+                | node_kinds::ARRAY_EXPRESSION
+                | node_kinds::STATEMENT_LIST
+                | node_kinds::PIPELINE
+                | node_kinds::PIPELINE_CHAIN
+                | node_kinds::UNARY_EXPRESSION
+                | node_kinds::ARRAY_LITERAL_EXPRESSION
+                | node_kinds::LOGICAL_EXPRESSION
+                | node_kinds::BITWISE_EXPRESSION
+                | node_kinds::COMPARISON_EXPRESSION
+                | node_kinds::ADDITIVE_EXPRESSION
+                | node_kinds::MULTIPLICATIVE_EXPRESSION
+                | node_kinds::FORMAT_EXPRESSION
+                | node_kinds::RANGE_EXPRESSION,
+                [only],
+            ) => *only,
+            _ => return Err(ItemUse::Other),
+        })
+    }
+
+    /// How `object.member` uses `$_`: as one of the process's own members,
+    /// or as anything else.
+    fn member_use(&self, object: Node<'_>, member: Node<'_>) -> ItemUse {
+        let own = object.kind() == node_kinds::VARIABLE
+            && self.is_item(unit::text(&object, self.source))
+            && member.kind() == node_kinds::MEMBER_NAME
+            && ["id", "name", "processname"]
+                .iter()
+                .any(|own| unit::text(&member, self.source).eq_ignore_ascii_case(own));
+        if own {
+            ItemUse::Own
+        } else {
+            ItemUse::Other
         }
     }
 
@@ -507,22 +517,7 @@ impl Walker<'_> {
     /// is `-eq`, `-like` or `-match`, or their case-sensitive and
     /// -insensitive spellings.
     fn name_filter(&self, block: Node<'_>) -> Option<[Arg; 3]> {
-        // The block's one statement, through the grammar's layers.
-        let mut node = block;
-        for kind in [
-            node_kinds::SCRIPT_BLOCK_EXPRESSION,
-            node_kinds::SCRIPT_BLOCK,
-            node_kinds::SCRIPT_BLOCK_BODY,
-            node_kinds::STATEMENT_LIST,
-        ] {
-            while node.kind() != kind {
-                node = only_child(node)?;
-            }
-            node = only_child(node)?;
-        }
-        while node.kind() != node_kinds::COMPARISON_EXPRESSION {
-            node = only_child(node)?;
-        }
+        let node = only_comparison(block)?;
         let mut cursor = node.walk();
         let parts: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         let [left, operator, right] = parts.as_slice() else {
@@ -543,7 +538,25 @@ impl Walker<'_> {
         ) {
             return None;
         }
-        let mut member = *left;
+        let property = self.item_name_property(*left)?;
+        let mut value = *right;
+        while value.kind() != node_kinds::STRING_LITERAL {
+            value = only_child(value)?;
+        }
+        let Arg::Known(value) = self.expr(value) else {
+            return None;
+        };
+        Some([
+            Arg::Known(property),
+            Arg::Known(operator),
+            Arg::Known(value),
+        ])
+    }
+
+    /// The property of `$_` that `left` names, when it is the process's name
+    /// (`$_.Name`, `$PSItem.ProcessName`), in lower case.
+    fn item_name_property(&self, left: Node<'_>) -> Option<String> {
+        let mut member = left;
         while member.kind() != node_kinds::MEMBER_ACCESS {
             member = only_child(member)?;
         }
@@ -562,21 +575,7 @@ impl Walker<'_> {
             return None;
         }
         let property = unit::text(property, self.source).to_ascii_lowercase();
-        if !matches!(property.as_str(), "name" | "processname") {
-            return None;
-        }
-        let mut value = *right;
-        while value.kind() != node_kinds::STRING_LITERAL {
-            value = only_child(value)?;
-        }
-        let Arg::Known(value) = self.expr(value) else {
-            return None;
-        };
-        Some([
-            Arg::Known(property),
-            Arg::Known(operator),
-            Arg::Known(value),
-        ])
+        matches!(property.as_str(), "name" | "processname").then_some(property)
     }
 
     /// The arguments of a command as its rules read them, with no side
@@ -614,4 +613,43 @@ impl Walker<'_> {
         name.known()
             .map(|program| unit::key(program, Shell::PowerShell))
     }
+}
+
+/// The one expansion an expandable string `literal` is, with nothing around
+/// it (`"$_"`, `"$($_.Id)"`).
+fn only_expansion(literal: Node<'_>) -> Option<Node<'_>> {
+    match literal
+        .named_children(&mut literal.walk())
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [only]
+            if only.start_byte() == literal.start_byte() + 1
+                && only.end_byte() + 1 == literal.end_byte() =>
+        {
+            Some(*only)
+        }
+        _ => None,
+    }
+}
+
+/// The comparison that is the one statement of a script `block`, through the
+/// grammar's layers.
+fn only_comparison(block: Node<'_>) -> Option<Node<'_>> {
+    let mut node = block;
+    for kind in [
+        node_kinds::SCRIPT_BLOCK_EXPRESSION,
+        node_kinds::SCRIPT_BLOCK,
+        node_kinds::SCRIPT_BLOCK_BODY,
+        node_kinds::STATEMENT_LIST,
+    ] {
+        while node.kind() != kind {
+            node = only_child(node)?;
+        }
+        node = only_child(node)?;
+    }
+    while node.kind() != node_kinds::COMPARISON_EXPRESSION {
+        node = only_child(node)?;
+    }
+    Some(node)
 }
