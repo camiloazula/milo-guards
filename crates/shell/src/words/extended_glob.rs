@@ -15,7 +15,7 @@
 //!
 //! This module reads the units that turn the option on or off, or a zsh
 //! started with it. [`crate::unit::Split`] carries it to the units after.
-//! The POSIX walker reads each word again under it (see [`reading`]).
+//! The POSIX walker reads each word again under it (see [`meaning`]).
 //! `autocd` runs a command that is one word naming a folder as a `cd` to
 //! it. It is read on and off the same way (see [`AUTO_CD`]).
 
@@ -37,14 +37,14 @@ pub(crate) struct ZshOption {
     bash: Option<&'static str>,
 }
 
-/// `extendedglob`, which has no letter.
+/// Names `extendedglob`, which has no letter.
 pub(crate) const EXTENDED_GLOB: ZshOption = ZshOption {
     name: "extendedglob",
     letter: None,
     bash: None,
 };
 
-/// `autocd`, `-J`; bash's `shopt -s autocd`.
+/// Names `autocd`, `-J`, and bash's `shopt -s autocd`.
 pub(crate) const AUTO_CD: ZshOption = ZshOption {
     name: "autocd",
     letter: Some('J'),
@@ -417,7 +417,7 @@ fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
 ///   `.git`). A second such place in the word is [`ExtglobMeaning::Unknown`].
 /// - `^x` is any name but `x`, to the end of its part: read as `*`.
 /// - A group (`(a|b)`) with any of them is [`ExtglobMeaning::Unknown`].
-pub(crate) fn reading(chars: &[(char, bool)]) -> Option<ExtglobMeaning> {
+pub(crate) fn meaning(chars: &[(char, bool)]) -> Option<ExtglobMeaning> {
     read(chars, EitherReading::Allowed)
 }
 
@@ -432,7 +432,9 @@ enum EitherReading {
     Spent,
 }
 
-/// [`reading`], where `either` says whether the word may still be read as
+/// Reads `chars` as [`meaning`] does, as far as `either` allows.
+///
+/// `either` says whether the word may still be read as
 /// [`ExtglobMeaning::Either`].
 fn read(chars: &[(char, bool)], either: EitherReading) -> Option<ExtglobMeaning> {
     let elements = elements(chars);
@@ -449,7 +451,7 @@ fn read(chars: &[(char, bool)], either: EitherReading) -> Option<ExtglobMeaning>
             return Some(ExtglobMeaning::Unknown);
         }
     }
-    reading_of(word.changed, word.group, word.hidden, word.out)
+    spelling_shell_of(word.changed, word.group, word.hidden, word.out)
 }
 
 /// The character an element is, when it is one character.
@@ -464,7 +466,7 @@ struct LeftOut {
     ///
     /// Then what follows may start the name.
     now: bool,
-    /// `now` for what came before the part's last element.
+    /// Says whether `now` holds what came before the part's last element.
     before: bool,
     /// Whether the part's last element is one plain character.
     plain: bool,
@@ -653,7 +655,7 @@ impl<'a> WordRead<'a> {
 ///
 /// It is `None` when nothing in it was `changed`, and unknown when it holds a
 /// `group`.
-fn reading_of(
+fn spelling_shell_of(
     changed: bool,
     group: bool,
     hidden: Option<String>,
@@ -730,7 +732,7 @@ mod tests {
     }
 
     fn read(text: &str) -> Option<ExtglobMeaning> {
-        reading(&word(text))
+        meaning(&word(text))
     }
 
     fn pattern(text: &str) -> ExtglobMeaning {

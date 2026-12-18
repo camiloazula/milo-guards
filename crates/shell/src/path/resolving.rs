@@ -37,7 +37,7 @@ impl ShellResolver {
     }
 
     pub(super) fn resolved(&self, text: &str, shell: Shell, dots: Dots) -> Option<PathBuf> {
-        let shell = self.reading(text, shell);
+        let shell = self.spelling_shell(text, shell);
         if brace_list(text)
             || device(text, shell).is_some()
             || self.made_drive(text, shell).is_some()
@@ -77,7 +77,7 @@ impl ShellResolver {
     /// Such a file is not a device. It is unknown by itself, or by where `dir`
     /// moved to.
     pub(crate) fn unplaced(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> bool {
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         if is_device(arg, shell) {
             return false;
         }

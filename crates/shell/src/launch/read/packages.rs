@@ -445,7 +445,7 @@ fn concurrently(args: &[Arg], shell: Shell) -> Vec<Arg> {
         .collect()
 }
 
-/// `line` with its placeholders filled in from `passed`.
+/// Returns `line` with its placeholders filled in from `passed`.
 ///
 /// `{N}` is the N-th word, `{@}` each word, and `{*}` all of them as one, each
 /// quoted for `shell`. A placeholder for a word that is not there is empty. A
@@ -505,7 +505,7 @@ fn fill_in(line: &Arg, passed: &[Arg], shell: Shell) -> Arg {
     }
 }
 
-/// `word` quoted for `shell` as a word of its own.
+/// Returns `word` quoted for `shell` as a word of its own.
 ///
 /// It stays as it is when it holds nothing the shell reads apart. A `~` stays,
 /// so the shell expands it, as concurrently leaves it. Otherwise it is put in

@@ -261,21 +261,23 @@ struct ParallelOptions {
     start: usize,
     /// The string replaced by the whole value (`-I`): `{}` by default.
     replace: String,
-    /// `-q`: each word of the command is quoted, not read by the shell.
+    /// Says whether `-q` quotes each word of the command.
+    ///
+    /// Then the shell does not read the words.
     quote: bool,
     /// Several values to a job, or sources read in step.
     grouping: bool,
     /// Sources named by `-a` (`--arg-file`).
     files: usize,
-    /// `--trim`: the sides of each value whose spaces are taken off.
+    /// Holds the sides of each value whose spaces `--trim` takes off.
     ///
     /// They are `l` and `r`, or `n` for none.
     trim: String,
-    /// `--semaphore`: the command runs once, as `sem` runs it.
+    /// Says whether `--semaphore` runs the command once, as `sem` runs it.
     semaphore: bool,
 }
 
-/// `parallel`: its options, the command, and the values it runs it with.
+/// Reads `parallel`: its options, the command, and the values it runs it with.
 ///
 /// The values come after `:::`, or the files after `::::`. With neither,
 /// they come from its input. With no command, each value is a line of its
@@ -292,7 +294,7 @@ pub(super) fn parallel(args: &[Arg], input: bool) -> Launch {
     read(args, ParallelMode::Parallel { input })
 }
 
-/// `sem`, GNU parallel's `parallel --semaphore`.
+/// Reads `sem`, GNU parallel's `parallel --semaphore`.
 ///
 /// Its options are read as `parallel`'s. Then comes the command, which it runs
 /// once, with no value and without reading its input. With no command (`sem
@@ -304,13 +306,14 @@ pub(super) fn sem(args: &[Arg]) -> Launch {
 /// Which program is read: `parallel` or `sem`.
 #[derive(Clone, Copy)]
 enum ParallelMode {
-    /// `parallel`, which hands its own input to the job when it is `input`.
+    /// Marks `parallel`, which hands its own input to the job when it is
+    /// `input`.
     Parallel { input: bool },
-    /// `sem`, which runs its command once, reading no input.
+    /// Marks `sem`, which runs its command once, reading no input.
     Semaphore,
 }
 
-/// [`parallel`], or [`sem`] when `mode` says so.
+/// Reads `args` as [`parallel`] does, or as [`sem`] does when `mode` says so.
 fn read(args: &[Arg], mode: ParallelMode) -> Launch {
     let (semaphore, input) = match mode {
         ParallelMode::Parallel { input } => (false, input),

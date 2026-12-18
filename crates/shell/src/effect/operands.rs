@@ -155,7 +155,8 @@ pub(super) fn place_effect(
     kind
 }
 
-/// As [`place_kind`], asked once for each place (see [`Context::placed`]).
+/// Returns what [`place_kind`] gives, asked once for each place (see
+/// [`Context::placed`]).
 fn placed(
     context: &Context<'_>,
     shell: Shell,
@@ -177,7 +178,7 @@ fn placed(
     found
 }
 
-/// As [`place_effect`], without saying where the read lands.
+/// Returns what [`place_effect`] gives, without saying where the read lands.
 ///
 /// It gives the answer, and the place when the argument was read that far.
 pub(super) fn place_kind(

@@ -161,7 +161,7 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// `text` without quotes and with known places put in, or dynamic.
+    /// Returns `text` without quotes and with known places put in, or dynamic.
     ///
     /// It puts in the variables that name a known place.
     pub(super) fn known(&self, text: &str) -> Arg {

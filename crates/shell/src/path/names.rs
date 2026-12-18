@@ -45,7 +45,7 @@ pub(crate) fn found_in(folder: &str) -> String {
     format!("{folder}/{FOUND}")
 }
 
-/// `folder` handed on whole (see [`WHOLE`]).
+/// Returns `folder` marked as handed on whole (see [`WHOLE`]).
 pub(crate) fn whole_of(folder: &str) -> String {
     format!("{folder}/{WHOLE}")
 }

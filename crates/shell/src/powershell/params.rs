@@ -124,7 +124,7 @@ impl<'a> Params<'a> {
         Self::read_with(args, &[], &[])
     }
 
-    /// `Get-ChildItem`'s arguments.
+    /// Reads `Get-ChildItem`'s arguments.
     ///
     /// Its switch aliases are read as switches, though a prefix of a value
     /// parameter would swallow the folder for them:
@@ -265,7 +265,7 @@ impl<'a> Params<'a> {
         Self::bind(args, own, ParamValues::NotParameters)
     }
 
-    /// `Start-Process`'s arguments (see [`START_PROCESS`]).
+    /// Reads `Start-Process`'s arguments (see [`START_PROCESS`]).
     ///
     /// They are read as [`Params::cmdlet`] reads them, but a parameter that
     /// takes a value takes the next argument whatever it is. A quoted string

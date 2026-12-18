@@ -172,7 +172,9 @@ pub(crate) struct Prompt<'a> {
     pub(crate) undecoded: bool,
 }
 
-/// `text` as bash prints a prompt from it, before the expansion that finds `$(`.
+/// Reads `text` as bash prints a prompt from it.
+///
+/// This comes before the expansion that finds `$(`.
 ///
 /// The escapes are read so:
 /// - `\N`, `\NN` and `\NNN`, one to three octal digits, are the character
@@ -680,7 +682,9 @@ fn plain(value: &Arg, split: &Split) -> bool {
     true
 }
 
-/// `FUNCNAME[0]` as `FUNCNAME`: a number, `@` or `*` as the subscript.
+/// Returns `FUNCNAME[0]` as `FUNCNAME`.
+///
+/// The subscript is a number, `@` or `*`.
 ///
 /// Any other subscript is arithmetic, which can hold code.
 fn subscripted(name: &str) -> &str {
@@ -737,8 +741,7 @@ fn later_script(split: &mut Split, script: &str, depth: usize) {
 /// Past this depth the value is not read.
 const NESTING: usize = 32;
 
-/// `text` as a command that quotes the text around its code and keeps the
-/// code.
+/// Returns `text` as a command that keeps its code and quotes the rest.
 ///
 /// The answer is `None` when where a piece of code ends is not certain. A
 /// piece the guard would cut short could hide the rest of it. The code is
@@ -782,11 +785,11 @@ pub(crate) fn quote(text: &str) -> Option<String> {
 /// What closes the construct [`skip`] reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Closer {
-    /// `)` of `$(`.
+    /// Marks the `)` that closes `$(`.
     Paren,
-    /// `}` of `${`.
+    /// Marks the `}` that closes `${`.
     Brace,
-    /// `"`.
+    /// Marks the `"` that closes a double quote.
     Double,
     /// The closing backtick.
     Back,

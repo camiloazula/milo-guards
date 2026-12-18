@@ -60,9 +60,9 @@ pub(crate) const POSITIONAL: &str = "@";
 /// How an assignment gives a variable its value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AssignOp {
-    /// `name=…`: the value replaces what the variable held.
+    /// Marks `name=…`, whose value replaces what the variable held.
     Set,
-    /// `name+=…`: the value is added to what the variable held.
+    /// Marks `name+=…`, whose value is added to what the variable held.
     Append,
 }
 
@@ -800,8 +800,9 @@ pub(crate) fn arithmetic(split: &mut Split, names: &[String], site: &str, depth:
     }
 }
 
-/// `${!name}` reads the variable the value of `name` names, with its
-/// subscript read as arithmetic.
+/// Reads `${!name}`, which reads the variable that the value of `name` names.
+///
+/// Its subscript is read as arithmetic.
 pub(crate) fn indirect(split: &mut Split, name: &str, site: &str, depth: usize) {
     let Some(entry) = split.variable_values().set.get(name) else {
         return;
@@ -834,7 +835,7 @@ pub(crate) fn referenced(split: &mut Split, value: &VariableValue, depth: usize)
     }
 }
 
-/// `${name@P}` expands the value of `name` as a prompt.
+/// Reads `${name@P}`, which expands the value of `name` as a prompt.
 ///
 /// Its escapes are decoded, then its expansions and command substitutions.
 pub(crate) fn prompt(split: &mut Split, name: &str, site: &str, depth: usize) {

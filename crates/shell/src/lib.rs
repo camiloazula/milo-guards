@@ -94,7 +94,7 @@ pub use milo_guards_core::{Link, Links, Paths, Protected, ProtectedKind, Secret}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Shell {
-    /// `sh`, `bash`, `zsh` and the shells that share their syntax.
+    /// Names `sh`, `bash`, `zsh` and the shells that share their syntax.
     Posix,
     /// Windows PowerShell and PowerShell 7 (`pwsh`).
     PowerShell,

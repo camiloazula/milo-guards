@@ -41,7 +41,7 @@ pub(crate) fn parse(
     parse_reporting(split, text, language, recovery, TreeError::Report)
 }
 
-/// [`parse`] that leaves the finding for an error in the tree to its caller.
+/// Parses as [`parse`] does, but leaves an error in the tree to its caller.
 ///
 /// The caller says whether the tree is read in full another way (see
 /// [`not_read_in_full`]). Every other finding is made as `parse` makes it.

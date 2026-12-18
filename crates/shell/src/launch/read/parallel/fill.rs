@@ -251,7 +251,7 @@ fn transformed(value: &str, transform: &str) -> String {
     }
 }
 
-/// `value` without the last `.` and what follows it in its last part.
+/// Returns `value` without the last `.` and what follows it in its last part.
 fn without_extension(value: &str) -> &str {
     match value.rfind('.') {
         Some(dot) if !value[dot..].contains('/') => &value[..dot],

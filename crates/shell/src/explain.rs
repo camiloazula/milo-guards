@@ -125,7 +125,7 @@ pub struct RedirectExplanation {
     /// It is read from the folder the redirect runs from. It is `None` when the
     /// target is dynamic.
     pub resolved: Option<String>,
-    /// As [`UnitExplanation::dir`].
+    /// Gives the folder the unit runs in, as [`UnitExplanation::dir`] does.
     pub dir: Option<Arc<str>>,
     /// The findings this write produced.
     pub findings: Vec<Finding>,

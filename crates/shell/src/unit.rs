@@ -229,12 +229,14 @@ pub(crate) struct Listing {
 /// A stage between a `Get-Process` listing and the `Stop-Process` it feeds.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Between {
-    /// `Where-Object`, with its arguments.
+    /// Holds a `Where-Object`, with its arguments.
     ///
     /// A block that is a simple comparison is read into `Name -eq value`.
     Where(Vec<Arg>),
-    /// `Sort-Object`, and a `Select-Object` that only picks (see
-    /// [`Between::select`]): some of the same processes.
+    /// Holds a step that picks some of the same processes.
+    ///
+    /// It is `Sort-Object`, or a `Select-Object` that only picks (see
+    /// [`Between::select`]).
     Narrows,
     /// Anything else, which may hand on processes the listing did not.
     Other,
@@ -696,11 +698,11 @@ pub(crate) struct Write {
     pub(crate) shell: Shell,
     /// The file it writes to, as written.
     pub(crate) target: Arg,
-    /// As [`Unit::dir`].
+    /// Gives the folder the command runs in, as [`Unit::dir`] does.
     pub(crate) dir: Dir,
-    /// As [`Unit::hidden`].
+    /// Says whether a wildcard matches hidden names, as [`Unit::hidden`] does.
     pub(crate) hidden: bool,
-    /// As [`Unit::line_part`]: the command it is on.
+    /// Gives the command it is on, as [`Unit::line_part`] does.
     pub(crate) line_part: LinePart,
     /// The word of its file, when the line is read for its ranges.
     ///

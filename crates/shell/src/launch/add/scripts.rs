@@ -128,7 +128,8 @@ pub(super) fn runs_sh(key: &str) -> bool {
         )
 }
 
-/// `launched`, read both ways when it hands a `sh` a script that names `time`.
+/// Returns `launched`, read both ways when it hands a `sh` a script that names
+/// `time`.
 ///
 /// `launched` is what the program `key` does (see [`runs_sh`]). One way is as
 /// bash reads it. The other is as dash does, where `time` is the program. A
@@ -149,7 +150,7 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
             _ => false,
         }
     }
-    /// `launch` with each script it runs marked as the second reading.
+    /// Returns `launch` with each script it runs marked as the second reading.
     fn plain(launch: Launch) -> Launch {
         match launch {
             script @ (Launch::Script(..) | Launch::Elsewhere(..) | Launch::Commands { .. }) => {
@@ -487,12 +488,16 @@ fn leave_script(
 /// The shell options a shell started with them on turns on for its script.
 #[derive(Clone, Copy)]
 struct StartOptions {
-    /// `bash -O dotglob -c`, `zsh -o globdots -c`: names that start with a
-    /// dot match.
+    /// Says whether names that start with a dot match.
+    ///
+    /// That is `bash -O dotglob -c` or `zsh -o globdots -c`.
     hidden: bool,
-    /// `zsh -o extendedglob -c`: zsh's extended patterns.
+    /// Says whether zsh's extended patterns are on, as with
+    /// `zsh -o extendedglob -c`.
     extended: bool,
-    /// `zsh -o autocd -c`: a command of one word runs as a `cd` to it.
+    /// Says whether a command of one word runs as a `cd` to it.
+    ///
+    /// That is `zsh -o autocd -c`.
     autocd: bool,
 }
 

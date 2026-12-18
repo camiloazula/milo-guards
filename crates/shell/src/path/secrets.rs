@@ -44,7 +44,7 @@ impl ShellResolver {
                 return self.secret(None, &path, shell, hidden);
             }
         }
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         // Most words are a name in the workspace, which is no secret, unless
         // the caller named one there: then it is only looked up among those.
         if let Some(text) = arg
@@ -167,7 +167,7 @@ impl ShellResolver {
         if !self.named {
             return None;
         }
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         self.named_secret_of(within(dir, arg, shell).known()?, shell)
     }
 
@@ -353,12 +353,12 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         self.picks(within(dir, arg, shell).known()?, shell, hidden)
     }
 
     pub(super) fn named_secret_of(&self, text: &str, shell: Shell) -> Option<Cow<'static, str>> {
-        let shell = self.reading(text, shell);
+        let shell = self.spelling_shell(text, shell);
         if !self.named
             || brace_list(text)
             || device(text, shell).is_some()
@@ -396,7 +396,7 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        let shell = self.reading(text, shell);
+        let shell = self.spelling_shell(text, shell);
         if !glob::has_wildcard(text) || brace_list(text) {
             return None;
         }

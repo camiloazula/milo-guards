@@ -33,7 +33,7 @@ pub(in crate::launch) use variables::loaded_library;
 use variables::{cargo_target_variable, CommandValueKind, Through, VARIABLES};
 pub(crate) use variables::{command_variable, is_command_variable, loads_library};
 
-/// `launched` with `lines` run through `shell` besides.
+/// Returns `launched` with `lines` run through `shell` besides.
 pub(in crate::launch) fn besides(launched: Launch, shell: Shell, mut lines: Vec<Arg>) -> Launch {
     match launched {
         Launch::Itself => Launch::Commands {

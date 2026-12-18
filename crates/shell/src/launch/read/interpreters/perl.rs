@@ -1,4 +1,4 @@
-//! `perl -i`: the in-place edits, read like `sed -i`.
+//! Reads `perl -i`, the in-place edits, like `sed -i`.
 
 use crate::unit::Arg;
 

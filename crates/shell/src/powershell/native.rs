@@ -71,7 +71,7 @@ impl Cmd {
     }
 }
 
-/// `cmd`'s words of `text` after the arguments `before`.
+/// Returns `cmd`'s words of `text` after the arguments `before`.
 fn cmd(before: &[Arg], text: &str) -> Vec<String> {
     let mut at = before
         .iter()
@@ -218,8 +218,9 @@ pub(crate) fn argv_written(text: &str) -> Vec<(String, String)> {
     words
 }
 
-/// `cmd`'s words: white space outside double quotes splits them, and each
-/// keeps its quotes.
+/// Splits `text` into `cmd`'s words.
+///
+/// White space outside double quotes splits them, and each keeps its quotes.
 fn cmd_words(text: &str) -> Vec<String> {
     let mut words = Vec::new();
     let mut word = String::new();

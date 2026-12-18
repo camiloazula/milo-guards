@@ -1,4 +1,5 @@
-//! `sudo` and the programs read as it: `doas`, `gsudo`, `pkexec` and `run0`.
+//! Reads `sudo` and the programs read as it: `doas`, `gsudo`, `pkexec` and
+//! `run0`.
 
 use super::git::is_long as git_long;
 use super::option_readers::{after_assignments, after_options_by, runs, WrapperWord};
@@ -6,7 +7,7 @@ use super::wrappers::{getopt, in_folder, Getopt, Takes, ValuedOption};
 use crate::launch::Launch;
 use crate::unit::Arg;
 
-/// `sudo`: its options, then the command.
+/// Reads `sudo`: its options, then the command.
 ///
 /// The options are read as `getopt_long` reads them (`-nD DIR`, `--chd DIR`).
 /// `-D DIR` (`--chdir`) starts the command in `DIR`.
@@ -86,7 +87,7 @@ pub(crate) fn sudo_edits(args: &[Arg]) -> Option<&[Arg]> {
     edits.then(|| &args[start..])
 }
 
-/// `sudo`'s options (sudo.ws, `sudo --help`).
+/// Lists `sudo`'s options (sudo.ws, `sudo --help`).
 pub(super) const SUDO_OPTIONS: Getopt = Getopt {
     short: &[
         ('C', "close-from"),

@@ -126,7 +126,7 @@ pub(crate) struct ShellResolver {
     ///
     /// See [`mounts_windows`].
     mounted: bool,
-    /// The directories, kept for `effect` only (see [`ShellResolver::keep`]).
+    /// The directories, kept for `effect` only (see [`ShellResolver::keep_workspace_folders`]).
     paths: Option<Paths>,
     /// The drives the line makes with `New-PSDrive`, by lower-case name.
     ///
@@ -369,7 +369,7 @@ impl ShellResolver {
         let (Some(text), Some(paths)) = (arg.known(), self.paths.as_ref()) else {
             return false;
         };
-        let shell = self.reading(text, shell);
+        let shell = self.spelling_shell(text, shell);
         if brace_list(text) {
             return false;
         }
@@ -423,7 +423,7 @@ impl ShellResolver {
         let Some(text) = arg.known() else {
             return true;
         };
-        let shell = self.reading(text, shell);
+        let shell = self.spelling_shell(text, shell);
         if brace_list(text) {
             return true;
         }
@@ -477,7 +477,7 @@ impl ShellResolver {
     /// Git Bash, MSYS2 and Cygwin open it so, and hand it on so to a Windows
     /// program. It is read as cmd reads a path, since it is one of Windows'.
     /// Any other text is read as `shell` reads it.
-    fn reading(&self, text: &str, shell: Shell) -> Shell {
+    fn spelling_shell(&self, text: &str, shell: Shell) -> Shell {
         if shell == Shell::Posix
             && self.cwd_drive.is_some()
             && (starts_with_drive(text)
@@ -492,18 +492,18 @@ impl ShellResolver {
 
     /// The shell whose spelling `arg`, written from `dir`, is read in.
     ///
-    /// See [`reading`](Self::reading). It is the path's own shell. For a
+    /// See [`spelling_shell`](Self::spelling_shell). It is the path's own shell. For a
     /// relative path it is the folder's, which the path is joined to.
-    fn reading_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Shell {
+    fn spelling_shell_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Shell {
         let Some(text) = arg.known() else {
             return shell;
         };
-        let own = self.reading(text, shell);
+        let own = self.spelling_shell(text, shell);
         if own != shell || text.starts_with(['/', '~']) {
             return own;
         }
         dir.and_then(Arg::known)
-            .map_or(shell, |dir| self.reading(dir, shell))
+            .map_or(shell, |dir| self.spelling_shell(dir, shell))
     }
 
     /// The path `rest` names on `letter`'s drive, from the working directory.
@@ -521,7 +521,7 @@ impl ShellResolver {
     /// It is `None` when `arg` is not one definite file: a device, a wildcard,
     /// a brace list, or unknown.
     pub(crate) fn file_key(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<String> {
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         // A device is the same in any folder: read it before the join.
         if is_device(arg, shell) {
             return None;
@@ -568,7 +568,7 @@ impl ShellResolver {
         hidden: bool,
         links: Links,
     ) -> Option<Cow<'static, str>> {
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         // A plain name holds no home directory, named secrets or not.
         if dir.is_none()
             && self.clear != Clear::No

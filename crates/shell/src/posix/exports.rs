@@ -265,7 +265,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `setenv NAME VALUE` in csh and tcsh, and fish's `set`.
+    /// Reads `setenv NAME VALUE` in csh and tcsh, and fish's `set`.
     ///
     /// They are read in the commands those shells are given. The variable is
     /// exported as `export NAME=VALUE` exports it, with the same rules and
@@ -646,7 +646,10 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `builtin export PS4=…`, `command declare PS4=…`, `A=1 export PS4=…`.
+    /// Reads a declaration behind another word.
+    ///
+    /// Examples are `builtin export PS4=…`, `command declare PS4=…` and
+    /// `A=1 export PS4=…`.
     ///
     /// These are the same assignments as `export` itself makes. They stand
     /// behind the builtins that run it, or a prefix assignment. There the
@@ -683,8 +686,9 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `read NAME`, `mapfile NAME` and `printf -v NAME …`, behind `builtin`
-    /// and `command` too.
+    /// Reads `read NAME`, `mapfile NAME` and `printf -v NAME …`.
+    ///
+    /// They are read behind `builtin` and `command` too.
     ///
     /// The variable is set to what the line does not show: what is read in. Or
     /// it is set to what `printf` prints, when the guard can tell. A dynamic

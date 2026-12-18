@@ -64,7 +64,7 @@ pub(super) enum InterpreterInput {
 }
 
 impl InterpreterInput {
-    /// `Handed` when `handed`.
+    /// Returns `Handed` when `handed`.
     pub(super) fn of(handed: bool) -> Self {
         if handed {
             Self::Handed

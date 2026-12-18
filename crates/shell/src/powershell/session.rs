@@ -46,9 +46,9 @@ const PLACE_VARIABLES: [&str; 2] = ["home", "pwd"];
 /// Which of the session's own drives a PowerShell word is on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Session {
-    /// `Env:`, or the `Environment` provider.
+    /// Names `Env:`, or the `Environment` provider.
     Environment = 0,
-    /// `Variable:`, or the `Variable` provider.
+    /// Names `Variable:`, or the `Variable` provider.
     Variables = 1,
 }
 
@@ -123,14 +123,17 @@ fn reassign(split: &mut Split, drive: Session, name: &str) {
 /// [`PowerShellWalker::session_changes`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ItemChange {
-    /// `Set-Item`, `Set-Content` and `Add-Content`: the first position is
-    /// the item and the second its value.
+    /// Marks `Set-Item`, `Set-Content` and `Add-Content`.
+    ///
+    /// The first position is the item and the second its value.
     Sets,
-    /// `Rename-Item`, `Copy-Item` and `Move-Item`: every position is an
-    /// item or its new name.
+    /// Marks `Rename-Item`, `Copy-Item` and `Move-Item`.
+    ///
+    /// Every position is an item or its new name.
     Moves,
-    /// `New-Item`, `Remove-Item`, `Clear-Item` and `Clear-Content`: every
-    /// position is an item.
+    /// Marks `New-Item`, `Remove-Item`, `Clear-Item` and `Clear-Content`.
+    ///
+    /// Every position is an item.
     Other,
 }
 
@@ -435,7 +438,9 @@ impl PowerShellWalker<'_> {
         found
     }
 
-    /// [`variables::root_is`], with the variable each link starts at kept for the line.
+    /// Says whether `node` starts at `name`, as [`variables::root_is`] does.
+    ///
+    /// The variable each link starts at is kept for the line.
     ///
     /// Every call in a chain asks it of the chain before it. Walked down
     /// again at each, a chain of calls on `$PSDefaultParameterValues` took

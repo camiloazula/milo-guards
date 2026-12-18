@@ -301,7 +301,7 @@ impl ProgramEnv {
         }
     }
 
-    /// [`Self::note_ruby_pwd`] for a word of a command.
+    /// Notes a word of a command as [`Self::note_ruby_pwd`] notes a value.
     ///
     /// Examples are `env RUBYLIB=$PWD` and `export RUBYOPT=-r$PWD/x`. The
     /// `value` is as the shell reads it, and `source` as it was written. Its
@@ -602,7 +602,7 @@ impl Split {
         self.program_env.note_ruby_pwd(name, source);
     }
 
-    /// [`Split::note_ruby_pwd`] for a word of a command.
+    /// Notes a word of a command as [`Split::note_ruby_pwd`] notes a value.
     pub(crate) fn note_ruby_pwd_word(&mut self, value: &Arg, source: &str) {
         self.program_env.note_ruby_pwd_word(value, source);
     }

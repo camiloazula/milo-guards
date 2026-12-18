@@ -34,7 +34,7 @@ pub(crate) const COPY_VALUED: [&str; 8] = [
     "-S", "--suffix", "-m", "--mode", "-o", "--owner", "-g", "--group",
 ];
 
-/// `mv`/`cp`-style operands: the sources and the destination.
+/// Returns the sources and the destination of `mv`/`cp`-style operands.
 ///
 /// When given, `-t DIR` (`-tDIR`, `--target-directory[=]DIR`) names the
 /// destination. The value of an option that may split into words when it runs

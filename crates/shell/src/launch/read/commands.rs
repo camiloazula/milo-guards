@@ -361,7 +361,7 @@ impl<'a> CommandPrefixArgs<'a> {
         }
     }
 
-    /// `args`, of which nothing is known but their values.
+    /// Returns `args`, of which nothing is known but their values.
     pub(crate) fn of_values(args: &'a [Arg]) -> Self {
         Self {
             args,

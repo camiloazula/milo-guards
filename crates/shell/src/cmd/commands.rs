@@ -96,7 +96,8 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// `call.bat`, `for.exe`: the built-in cmd may read before the dot.
+    /// Notes the built-in cmd may read before the dot, as in `call.bat` and
+    /// `for.exe`.
     ///
     /// Such a `call` is read as what it runs (see [`Self::called`]). Such a
     /// `for` that cmd rejects runs nothing, so it is dropped (see

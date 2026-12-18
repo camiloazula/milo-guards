@@ -26,7 +26,8 @@ pub(super) const AWS_VAULT_LONG: &[&str] = &[
     "file-dir",
 ];
 
-/// `aws-vault exec PROFILE [--] cmd…` runs the command with the profile's keys.
+/// Reads `aws-vault exec PROFILE [--] cmd…`, which runs the command with the
+/// profile's keys.
 ///
 /// The keys are the profile's credentials. With no command it starts a shell.
 pub(crate) fn aws_vault(args: &[Arg]) -> Launch {
@@ -126,7 +127,9 @@ pub(super) const OP_LONG: &[&str] = &[
     "environment",
 ];
 
-/// `doppler run`, `infisical run` and `op run` run a command with secrets in its environment.
+/// Reads `doppler run`, `infisical run` and `op run`.
+///
+/// Each runs a command with secrets in its environment.
 ///
 /// The command is the words after their options, or after `--`, from any
 /// shell. Instead, `doppler run --command` and `infisical run --command` run
@@ -179,8 +182,9 @@ pub(crate) fn secrets_run(key: &str, unit: &Unit) -> Launch {
     runs(args, after_getopt(own, short, long).map(|at| from + at))
 }
 
-/// `direnv exec DIR cmd…` runs the command with the environment `DIR`'s
-/// `.envrc` sets.
+/// Reads `direnv exec DIR cmd…`.
+///
+/// It runs the command with the environment that `DIR`'s `.envrc` sets.
 pub(crate) fn direnv(args: &[Arg]) -> Launch {
     match args.first().and_then(Arg::known) {
         Some("exec") => runs(args, Some(2)),
@@ -188,7 +192,8 @@ pub(crate) fn direnv(args: &[Arg]) -> Launch {
     }
 }
 
-/// `dotenv` (dotenv-cli) runs a command with the variables of its files.
+/// Reads `dotenv` (dotenv-cli), which runs a command with the variables of its
+/// files.
 ///
 /// The command comes after its options (`-e FILE`, `-v NAME=value`, `-p NAME`,
 /// `-c ENV`), or after `--`.

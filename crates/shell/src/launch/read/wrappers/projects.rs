@@ -33,8 +33,10 @@ pub(crate) fn running(unit: &Unit, key: &str, program: usize) -> Unit {
     }
 }
 
-/// [`running`], where deno names the package as `npm:rimraf@5`: the
-/// program is the package.
+/// Returns what [`running`] gives where deno names the package as
+/// `npm:rimraf@5`.
+///
+/// The program is the package.
 pub(crate) fn running_package(unit: &Unit, key: &str, program: usize) -> Unit {
     let mut run = running(unit, key, program);
     if matches!(key, "deno" | "dx") {
@@ -50,8 +52,8 @@ pub(crate) fn running_package(unit: &Unit, key: &str, program: usize) -> Unit {
     run
 }
 
-/// `rimraf@5` and `@scope/tool@1.2` name a package and its version: the program
-/// is the package.
+/// Returns the package a name with a version names, such as `rimraf@5` or
+/// `@scope/tool@1.2`.
 ///
 /// A path or a URL is left as it is.
 pub(crate) fn without_version(program: &Arg) -> Arg {
@@ -137,7 +139,7 @@ pub(crate) fn ruby_moved(key: &str, unit: &Unit) -> Option<Arg> {
 /// The most `-C`, `-X` and `-x` folders of a Ruby that are placed in turn.
 pub(crate) const MOST_MOVES: usize = 32;
 
-/// `path` from the folder `moved` to, when one moved.
+/// Returns `path` from the folder `moved` to, when one moved.
 pub(super) fn joined(moved: Option<&Arg>, path: Arg, shell: Shell) -> Arg {
     match moved {
         Some(_) => crate::path::within(moved, &path, shell),
@@ -171,7 +173,8 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<CasedValue> {
     bundle_project_folder(key, unit)
 }
 
-/// [`project_folder`] for `bundle` and `bundler`, the program `key`.
+/// Returns what [`project_folder`] gives `bundle` and `bundler`, the program
+/// `key`.
 fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<CasedValue> {
     let args = unit.args.as_slice();
     // `bundle exec CMD` and every other subcommand but `version`, `help`,

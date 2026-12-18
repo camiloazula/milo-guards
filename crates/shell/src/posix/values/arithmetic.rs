@@ -8,7 +8,7 @@ use crate::posix::PosixWalker;
 use crate::{unit, variable_values, Rule};
 
 impl PosixWalker<'_> {
-    /// `$((x))` in the body of a here-document.
+    /// Reads a `$((x))` in the body of a here-document.
     ///
     /// The grammar reads it as a command substitution of a subshell. It is
     /// arithmetic, so it is read as arithmetic as well as the command the
@@ -141,7 +141,7 @@ impl PosixWalker<'_> {
             .is_some_and(|open| !open.is_named() && unit::text(&open, self.source) == "((")
     }
 
-    /// `for ((init; test; step))`: the three expressions, not the body.
+    /// Reads the three expressions of `for ((init; test; step))`, not the body.
     pub(crate) fn arithmetic_for(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let parts: Vec<Node<'_>> = node

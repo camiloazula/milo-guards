@@ -1,4 +1,4 @@
-//! `rake`, `rails` and their templates.
+//! Reads `rake`, `rails` and their templates.
 //!
 //! This file says which of their arguments run code or load the project's
 //! files.

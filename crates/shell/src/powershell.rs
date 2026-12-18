@@ -611,7 +611,7 @@ impl PowerShellWalker<'_> {
         self.split.leave_located_command();
     }
 
-    /// `trap { … }`, whose block runs later.
+    /// Reads `trap { … }`, whose block runs later.
     ///
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
@@ -716,7 +716,7 @@ impl PowerShellWalker<'_> {
         self.assigned(node, first);
     }
 
-    /// `foreach ($l in …) { … }`: the body runs once for each item.
+    /// Reads `foreach ($l in …) { … }`, whose body runs once for each item.
     ///
     /// The variable holds each item of what the collection runs prints. Each
     /// of these arms is a method of its own. So the frame of [`Self::walk`],
@@ -746,7 +746,7 @@ impl PowerShellWalker<'_> {
         self.split.leave_repeats(1);
     }
 
-    /// `switch (…) { … }`.
+    /// Reads `switch (…) { … }`.
     ///
     /// A clause runs for each item that the condition prints when it runs. Or
     /// it runs for each line of the file `-File` names (see
@@ -925,7 +925,7 @@ impl PowerShellWalker<'_> {
         Some(bare.to_string())
     }
 
-    /// `'a' -replace 'a', $b`: a replacement may be a script block.
+    /// Reads `'a' -replace 'a', $b`, whose replacement may be a script block.
     ///
     /// Since PowerShell 6, such a block runs for each match. A replacement that
     /// is not text, a number or a block written out may be a dynamic block. So

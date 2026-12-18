@@ -123,7 +123,10 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// `Set-Item env:TF_CLI_ARGS …`, `New-Item -Path Env:\TF_CLI_ARGS_apply …`.
+    /// Reads an environment item a cmdlet sets.
+    ///
+    /// Examples are `Set-Item env:TF_CLI_ARGS …` and
+    /// `New-Item -Path Env:\TF_CLI_ARGS_apply …`.
     ///
     /// These set a variable terraform reads as arguments to a value the guard
     /// does not read. So a later `terraform apply` is dynamic. The same holds
@@ -252,7 +255,9 @@ impl PowerShellWalker<'_> {
         }
     }
 
-    /// `Start-Process bash -Environment @{ BASH_ENV = 'x.sh' }` (PowerShell 7.4).
+    /// Reads the environment `Start-Process` gives (PowerShell 7.4).
+    ///
+    /// An example is `Start-Process bash -Environment @{ BASH_ENV = 'x.sh' }`.
     ///
     /// The program it starts runs with the variables of the table set. So a
     /// `BASH_ENV` or `ENV` among them names a file the shell it starts runs

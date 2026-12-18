@@ -192,7 +192,7 @@ impl PosixWalker<'_> {
     /// It is given only when that differs from the word as written.
     ///
     /// The answer is a plain pattern, two patterns that share its names, or a
-    /// dynamic place (see [`extended_glob::reading`]). It is `None` while the
+    /// dynamic place (see [`extended_glob::meaning`]). It is `None` while the
     /// option is off, and for a word the option does not change.
     pub(in crate::posix) fn zsh_reading(&self, node: Node<'_>) -> Option<Vec<Arg>> {
         if !self.split.extended_glob() {
@@ -201,7 +201,7 @@ impl PosixWalker<'_> {
         let mut chars = Vec::new();
         let mut unknown_value = false;
         self.word_chars(node, &mut chars, &mut unknown_value)?;
-        let reading = extended_glob::reading(&chars)?;
+        let reading = extended_glob::meaning(&chars)?;
         let unknown = || vec![Arg::Unknown(unit::text(&node, self.source).to_string())];
         if unknown_value {
             return Some(unknown());

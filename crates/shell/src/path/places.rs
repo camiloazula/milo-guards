@@ -23,7 +23,8 @@ impl ShellResolver {
         self.locate(scope, arg, shell, access, LocateMode::Holding)
     }
 
-    /// As [`place`](Self::place), for what a search finds (see [`FOUND`]).
+    /// Places what a search finds, as [`place`](Self::place) does (see
+    /// [`FOUND`]).
     ///
     /// Here `picks` says which names of file the search may act on. A
     /// protected file whose name it never acts on is not among what it finds
@@ -38,7 +39,7 @@ impl ShellResolver {
         self.locate(scope, arg, shell, Access::Item, LocateMode::Picked(picks))
     }
 
-    /// As [`place`](Self::place), for a path something is written into.
+    /// Places a path something is written into, as [`place`](Self::place) does.
     ///
     /// A folder that only holds a protected path is not a write of it.
     pub(crate) fn place_into(
@@ -51,8 +52,8 @@ impl ShellResolver {
         self.locate(scope, arg, shell, access, LocateMode::Into)
     }
 
-    /// As [`place`](Self::place), for what acts on the name itself (`rm`,
-    /// `unlink`, `mv`).
+    /// Places what acts on the name itself (`rm`, `unlink`, `mv`), as
+    /// [`place`](Self::place) does.
     ///
     /// A path that ends at a link the caller named is the link. That is not so
     /// when a trailing separator says to go through it.
@@ -98,7 +99,7 @@ impl ShellResolver {
         if matches!(arg, Arg::Null) {
             return Place::Null;
         }
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         // On a drive the line makes, a device name is an item's name there.
         let made = dir
             .and_then(Arg::known)
@@ -131,8 +132,9 @@ impl ShellResolver {
         self.place_found(text, shell, hidden, holding, None)
     }
 
-    /// As [`Self::place_of`], with `picks` as for
-    /// [`place_picked`](Self::place_picked).
+    /// Places what a search finds, as [`Self::place_of`] places a path.
+    ///
+    /// `picks` is as for [`place_picked`](Self::place_picked).
     pub(super) fn place_found(
         &self,
         text: &str,
@@ -183,7 +185,7 @@ impl ShellResolver {
         hidden: bool,
         holding: Hold,
     ) -> Place {
-        let shell = self.reading(text, shell);
+        let shell = self.spelling_shell(text, shell);
         if text.len() > LONGEST_PLACED {
             return self.place_spelled_now(text, shell, hidden, holding);
         }

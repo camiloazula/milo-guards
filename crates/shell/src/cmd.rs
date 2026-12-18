@@ -150,7 +150,8 @@ enum LineBreaks {
     Kept,
 }
 
-/// `text` with each `"` that a `^` escapes outside double quotes written as `x`.
+/// Returns `text` with each `"` that a `^` escapes outside double quotes
+/// written as `x`.
 ///
 /// The double quotes are in `phase`, as [`percent_expansion::read`] read
 /// them. cmd takes such a quote for a character and opens no quoted text
@@ -197,7 +198,8 @@ fn escaped_quotes_as_letters(
     parsed
 }
 
-/// `set TEMP=…`: a variable the line sets no longer names its usual place.
+/// Notes a `set TEMP=…`, after which the variable no longer names its usual
+/// place.
 fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
     let mut names = Vec::new();
     unit::for_each_node(root, |node| {
@@ -637,7 +639,8 @@ impl CmdWalker<'_> {
         self.joined_after(node, unit::text(&node, self.source), level);
     }
 
-    /// [`Self::joined_line`] for `text`, the part of `node` that cmd skips.
+    /// Reads `text`, the part of `node` that cmd skips, as
+    /// [`Self::joined_line`] does.
     ///
     /// That part is a label, a comment, or what follows the name of a `rem`
     /// command. Its name may be spelled as a word: `rem.`, `r^em`. The text

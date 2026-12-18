@@ -24,7 +24,7 @@ pub(crate) enum Takes {
     Nothing,
 }
 
-/// `env`'s options (GNU coreutils, and BSD's `-C` and `-S`).
+/// Lists `env`'s options (GNU coreutils, and BSD's `-C` and `-S`).
 ///
 /// BSD's `-P altpath` and FreeBSD's `-L` and `-U user[/class]` also take a
 /// value; they have no long form, so they stand under names no long option has.
@@ -146,7 +146,8 @@ pub(crate) fn getopt(text: &str, next: Option<&Arg>, spec: &Getopt) -> GetoptWor
     GetoptWord::FLAGS
 }
 
-/// `launch`, started in `folder` when there is one (see [`Launch::In`]).
+/// Returns `launch`, started in `folder` when there is one (see
+/// [`Launch::In`]).
 pub(crate) fn in_folder(folder: Option<Arg>, launch: Launch) -> Launch {
     match folder {
         Some(folder) => Launch::In(folder, None, Box::new(launch)),

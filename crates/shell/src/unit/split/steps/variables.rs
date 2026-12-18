@@ -34,8 +34,11 @@ impl Split {
         self.note_argument_variable_as(name, value, certainty);
     }
 
-    /// [`Self::note_argument_variable`], with `certainty` saying whether the
-    /// line surely gives the value (see `Depth::sure`).
+    /// Notes a value as [`Self::note_argument_variable`] does, with how sure
+    /// the line is to give it.
+    ///
+    /// The `certainty` says whether the line surely gives the value (see
+    /// `Depth::sure`).
     ///
     /// A value a command is handed for itself is not sure. It is not what the
     /// variable holds after the command.
@@ -128,7 +131,7 @@ impl Split {
         }
     }
 
-    /// `Depth::sure` for a value the line gives the variable `name`.
+    /// Returns `Depth::sure` for a value the line gives the variable `name`.
     ///
     /// It is not sure either when the line made `name` read-only, or gave it
     /// an attribute (see `Variables::lock`). Its assignments may then fail or
@@ -269,7 +272,8 @@ impl Split {
         }
     }
 
-    /// `ProgramEnv::environment_set` for code in a body that runs later.
+    /// Returns `ProgramEnv::environment_set` for code in a body that runs
+    /// later.
     ///
     /// Such a body is a loop, a function or a trap. It holds what the line sets
     /// anywhere in it, once the walk is over.

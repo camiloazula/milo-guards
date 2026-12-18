@@ -62,8 +62,9 @@ pub(super) fn qualifier(text: &str, shell: Shell) -> Option<(&str, &str)> {
     named(text, shell).filter(|(name, _)| !name.starts_with('$'))
 }
 
-/// [`qualifier`], and a drive named with a `$` too, which `New-PSDrive` may
-/// have made.
+/// Returns the drive name and the rest, as [`qualifier`] does.
+///
+/// It also takes a drive named with a `$`, which `New-PSDrive` may have made.
 pub(super) fn named(text: &str, shell: Shell) -> Option<(&str, &str)> {
     if shell == Shell::Posix {
         return None;

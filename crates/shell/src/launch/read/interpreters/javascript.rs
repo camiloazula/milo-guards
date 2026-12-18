@@ -1,4 +1,4 @@
-//! `bun` and `deno`: their subcommands, and the code they run.
+//! Reads `bun` and `deno`: their subcommands, and the code they run.
 //!
 //! They run code given inline, and the modules, tasks and scripts they are
 //! given.

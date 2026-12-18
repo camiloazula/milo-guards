@@ -180,7 +180,7 @@ fn home_tails(names: &[&str], separator: &str) -> Vec<String> {
     tails
 }
 
-/// `arg` as it reads when the dynamic values inside it are empty.
+/// Returns `arg` as it reads when the dynamic values inside it are empty.
 ///
 /// That is how a variable an agent's shell has not set reads. So
 /// `~/.ssh$Y/id_rsa` is `~/.ssh/id_rsa`. Each value after the start of the word
@@ -224,7 +224,7 @@ pub(crate) fn emptied(arg: &Arg, shell: Shell) -> Option<Arg> {
 /// anything before them was one. A path with more names than that holds no key.
 pub(super) const MOST_TEXT: usize = 4096;
 
-/// `text` as it is read for [`below_unknown_folder`].
+/// Returns `text` as it is read for [`below_unknown_folder`].
 ///
 /// It is read as it is, or, when it is longer than [`MOST_TEXT`], its end from
 /// a separator on. A dynamic part then stands for what was cut off, when that
@@ -245,7 +245,7 @@ pub(super) fn bounded(text: String, separators: &[char]) -> String {
     format!("{}{kept}", if hole { OPAQUE } else { "x" })
 }
 
-/// `text`, a word of cmd or PowerShell, with each variable standing as
+/// Returns `text`, a word of cmd or PowerShell, with each variable standing as
 /// [`OPAQUE`].
 ///
 /// The variables are `%NAME%`, `$name`, `$env:NAME`, `${name}` and `$(…)`.
@@ -304,7 +304,7 @@ pub(crate) fn with_holes(text: &str, shell: Shell) -> String {
     out
 }
 
-/// `~alice/.ssh/id_rsa` as the paths it can be.
+/// Returns the paths `~alice/.ssh/id_rsa` can be.
 ///
 /// The user's home directory is `/home/alice` or `/Users/alice`, and the
 /// root user's is `/root` or `/var/root`, as core reads them. The rest of

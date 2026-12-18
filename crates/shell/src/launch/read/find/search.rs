@@ -102,7 +102,7 @@ impl Tri {
 /// The places asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SearchTarget {
-    /// `.git` directly inside the folder searched, as a folder.
+    /// Marks `.git` directly inside the folder searched, as a folder.
     GitFolder,
     /// The same `.git` as a file or a link, with nothing below it.
     ///
@@ -164,7 +164,7 @@ enum Node {
         fold: bool,
         link: bool,
     },
-    /// `-path` and its kin: the pattern, as written and as read.
+    /// Holds `-path` and its kin: the pattern, as written and as read.
     ///
     /// The pattern as `find`'s matching reads it is `None` when it is not read.
     /// It also says whether it compares without case.
@@ -175,7 +175,7 @@ enum Node {
     },
     /// An action that hands on or deletes what it is run on, and its answer.
     HandOn(Tri),
-    /// `-prune`.
+    /// Marks `-prune`.
     Prune,
     Not(usize),
     All(Vec<usize>),

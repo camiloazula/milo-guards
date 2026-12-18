@@ -269,8 +269,9 @@ fn options_only_wrappers(call: &ProgramCall<'_>) -> Option<Launch> {
     SimpleWrapper::named(call.key, call.unit.shell).map(|wrapper| wrapper.launch(call.args))
 }
 
-/// `sudo` and its relatives, which start the command in a folder or as another
-/// user.
+/// Reads `sudo` and its relatives.
+///
+/// They start the command in a folder or as another user.
 ///
 /// They are read from any shell that has them.
 fn privilege(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -314,7 +315,7 @@ fn script_options(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `env`, and the words that run the program after their own options.
+/// Reads `env`, and the words that run the program after their own options.
 ///
 /// Those words are `time`, `exec` and `command`.
 fn command_words(call: &ProgramCall<'_>) -> Option<Launch> {
@@ -358,7 +359,8 @@ fn command_words(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `xargs` and `parallel`, which run a program with what their input gives.
+/// Reads `xargs` and `parallel`, which run a program with what their input
+/// gives.
 fn spawners(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
@@ -408,7 +410,7 @@ fn tool_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `alias f='cat .env'`: a call of `f` runs the value.
+/// Reads `alias f='cat .env'`, after which a call of `f` runs the value.
 ///
 /// The value is read as a script where it is defined, as a function's body is.
 /// Each `NAME=VALUE` is read apart where the script is.
@@ -434,8 +436,10 @@ fn alias_definition(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `xtables-nft-multi iptables -F` runs the firewall program it names, as
-/// busybox runs its applet.
+/// Reads a program that runs another it names, as busybox runs its applet.
+///
+/// An example is `xtables-nft-multi iptables -F`, which runs the firewall
+/// program.
 fn multi_call(call: &ProgramCall<'_>) -> Option<Launch> {
     (call.not_cmd() && MULTI_CALL.contains(&call.key)).then(|| runs(call.args, Some(0)))
 }
@@ -774,13 +778,14 @@ fn session_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `fd`, which runs a command for each file it finds.
+/// Reads `fd`, which runs a command for each file it finds.
 fn file_finders(call: &ProgramCall<'_>) -> Option<Launch> {
     matches!(call.key, "fd" | "fdfind").then(|| named_commands::fd(call.unit, call.key))
 }
 
-/// `launch`, which runs the program at `start`, started in the folder the
-/// options give.
+/// Returns `launch` started in the folder the options give.
+///
+/// It runs the program at `start`.
 ///
 /// That folder is the one the last of the options `names` gives, among the
 /// wrapper's own before `start` (`sudo -D DIR`, `--chdir DIR`, `--chdir=DIR`,

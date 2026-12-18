@@ -1,4 +1,4 @@
-//! `script`, and the files it and `strace` write their output to.
+//! Reads `script`, and the files it and `strace` write their output to.
 
 use super::{
     after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, GetoptWord, Launch, Takes,
@@ -44,7 +44,8 @@ pub(crate) fn script(args: &[Arg]) -> Launch {
     }
 }
 
-/// [`script`] with the options of `short` taking a value.
+/// Reads `script` as [`script`] does, with the options of `short` taking a
+/// value.
 pub(super) fn script_with(args: &[Arg], short: &str) -> Launch {
     if let Some(launch) =
         getopt_script(args, Some('c'), "command", short, SCRIPT_LONG, Shell::Posix)
@@ -114,8 +115,9 @@ pub(super) const SCRIPT_OPTIONS: Getopt = Getopt {
     long: SCRIPT_LONGS,
 };
 
-/// [`SCRIPT_OPTIONS`] with FreeBSD's `-F pipe`, the named pipe it also
-/// writes the session to.
+/// Lists the options of [`SCRIPT_OPTIONS`] with FreeBSD's `-F pipe`.
+///
+/// That is the named pipe it also writes the session to.
 pub(super) const SCRIPT_PIPE: Getopt = Getopt {
     short: &[
         ('c', "command"),
@@ -250,8 +252,8 @@ pub(super) fn named(read: GetoptWord, writes: &[&str]) -> (WrapperWord, Option<A
     (read.word, file)
 }
 
-/// `strace`'s option `text`, read as [`strace`] reads it, and the file it
-/// names.
+/// Reads `strace`'s option `text` as [`strace`] reads it, and returns the file
+/// it names.
 ///
 /// The file is that of `-o` (in a bundle or attached) or `--output` (or
 /// `--output=`).
@@ -328,7 +330,7 @@ pub(super) fn script_outputs(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// `script`'s option `text` read by `spec`, and the file it names.
+/// Reads `script`'s option `text` by `spec`, and returns the file it names.
 ///
 /// `--timing=FILE` (or a shorter start of it) names one too.
 pub(super) fn script_option(

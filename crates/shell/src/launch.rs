@@ -80,7 +80,7 @@ pub(super) enum Launch {
     Itself,
     /// It runs the program at `start` with the arguments after it.
     Runs(usize),
-    /// `xargs`: it runs the program at `start` with what its input gives.
+    /// Runs the program at `start` with what its input gives, as `xargs` does.
     ///
     /// The input is put where `replace` stands, or after the arguments.
     Input {

@@ -491,7 +491,7 @@ pub(crate) enum Flagged {
 }
 
 impl Flagged {
-    /// `Written` when `written`, else `Absent`.
+    /// Returns `Written` when `written`, else `Absent`.
     pub(crate) fn written(written: bool) -> Self {
         if written {
             Self::Written
@@ -534,7 +534,8 @@ pub(crate) fn operands<'a>(args: &'a [Arg], takes_value: &[&str]) -> Vec<&'a Arg
     operands_where(args, takes_value, |_| false)
 }
 
-/// As [`operands`], with some values of the options in `takes_value`.
+/// Returns the operands, as [`operands`] does, with some option values in
+/// `takes_value`.
 ///
 /// A value is among them when it may split into words when it runs.
 ///

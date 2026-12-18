@@ -419,7 +419,7 @@ pub(crate) fn script(split: &mut Split, text: &str, shell: Shell, depth: usize) 
     script_in(split, text, shell, depth, RunsIn::OwnProcess);
 }
 
-/// As [`script`], with the script run where `runs` says.
+/// Reads a script as [`script`] does, run where `runs` says.
 pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usize, runs: RunsIn) {
     let here = runs == RunsIn::ThisShell;
     if !may_read_script(split, text, shell, depth) {
@@ -502,7 +502,8 @@ fn may_read_script(split: &mut Split, text: &str, shell: Shell, depth: usize) ->
     true
 }
 
-/// `text` with each NUL written as another character of the same length.
+/// Returns `text` with each NUL written as another character of the same
+/// length.
 ///
 /// See [`parse`]. A NUL at a word's edge becomes a space, and one inside a word
 /// becomes a `,`.

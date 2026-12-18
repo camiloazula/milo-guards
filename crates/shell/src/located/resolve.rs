@@ -202,7 +202,7 @@ pub(crate) fn locate(line: &str, judged_line: &JudgedLine) -> Vec<crate::Located
     counted(line, judged_line).0
 }
 
-/// [`locate`], also returning the steps it and the walk took.
+/// Locates as [`locate`] does, and returns the steps it and the walk took.
 ///
 /// The steps are counted as [`Placing::work`] says. The test `tests/robust.rs`
 /// holds them to a bound through the `__testing` feature.
@@ -337,8 +337,9 @@ pub(super) fn held(
     (held, units + holds.len() * (4 + sorted))
 }
 
-/// `range` held inside `line` and on its character boundaries, wider where
-/// it is not.
+/// Returns `range` held inside `line` and on its character boundaries.
+///
+/// It is wider where it is not on them.
 ///
 /// A range the walk works out is on them. This keeps a slip from ever making
 /// a caller's slice panic.

@@ -36,7 +36,7 @@ impl ShellResolver {
         replaces: Replaces,
     ) -> Option<Cow<'static, str>> {
         let text = arg.known()?;
-        self.startup_of(text, self.reading(text, shell), hidden, replaces)
+        self.startup_of(text, self.spelling_shell(text, shell), hidden, replaces)
     }
 
     pub(super) fn startup_of(
@@ -97,7 +97,7 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         self.holds_protected_of(within(dir, arg, shell).known()?, shell, hidden)
     }
 
@@ -116,7 +116,7 @@ impl ShellResolver {
     /// `ShellResolver::workspace_of`). The answer is `None` when it is in none,
     /// or is dynamic.
     pub(crate) fn workspace_of(&self, dir: Option<&Arg>, arg: &Arg, shell: Shell) -> Option<Arg> {
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         let absolute = self.absolute(within(dir, arg, shell).known()?, shell)?;
         let text = absolute.to_string_lossy();
         let top = self
@@ -135,7 +135,7 @@ impl ShellResolver {
             return false;
         };
         let config = Arg::Known(".git/config".to_string());
-        let shell = self.reading_of(dir, arg, shell);
+        let shell = self.spelling_shell_of(dir, arg, shell);
         let own = within(Some(&top), &config, shell);
         match (within(dir, arg, shell).known(), own.known()) {
             (Some(text), Some(own)) => {
@@ -152,11 +152,13 @@ impl ShellResolver {
         shell: Shell,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        self.holds_protected_picked(text, self.reading(text, shell), hidden, None)
+        self.holds_protected_picked(text, self.spelling_shell(text, shell), hidden, None)
     }
 
-    /// As [`Self::holds_protected_of`], with `picks` as for
-    /// [`place_picked`](Self::place_picked).
+    /// Says whether a search's pick holds a protected path, as
+    /// [`Self::holds_protected_of`] does.
+    ///
+    /// `picks` is as for [`place_picked`](Self::place_picked).
     pub(super) fn holds_protected_picked(
         &self,
         text: &str,

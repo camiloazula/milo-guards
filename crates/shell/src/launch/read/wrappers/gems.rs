@@ -1,11 +1,12 @@
-//! `gem`, `bundle`, `rvm` and `rbenv`: the files and commands they read or run.
+//! Reads `gem`, `bundle`, `rvm` and `rbenv`: the files and commands they read
+//! or run.
 
 use super::{after_options, packages, Launch, GEM_EXEC_VALUES};
 use crate::located::Source;
 use crate::unit::{Arg, InputReader, Unit};
 use crate::Shell;
 
-/// `rvm-shell VERSION -c TEXT`: it runs TEXT in a shell.
+/// Reads `rvm-shell VERSION -c TEXT`, which runs TEXT in a shell.
 ///
 /// The Ruby that the version picks comes first on `PATH`. The `-c` may stand in
 /// a bundle of flags (`-lc`), as a shell reads it. Without one, it reads its
@@ -85,7 +86,7 @@ pub(crate) fn gem_config_files(args: &[Arg]) -> Vec<Arg> {
     found
 }
 
-/// [`gem_file`], for the arguments from the command on.
+/// Returns the file [`gem_file`] finds in the arguments from the command on.
 pub(super) fn gem_command_file(args: &[Arg]) -> Option<Arg> {
     let (rest, word) = bundle_word(args, GEM_EXEC_VALUES);
     let word = word?;
@@ -642,7 +643,8 @@ fn gem_note(unit: &Unit) -> Option<&'static str> {
         .map(|_| "runs a command of gem that the guard cannot place")
 }
 
-/// [`bundle_note`] for `bundle` and `bundler`, the program `key`.
+/// Returns the note [`bundle_note`] gives `bundle` and `bundler`, the program
+/// `key`.
 fn bundler_note(key: &str, unit: &Unit) -> Option<&'static str> {
     let values = packages::run_values(key).unwrap_or_default();
     let (rest, word) = bundle_word(&unit.args, values);

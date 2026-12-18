@@ -163,11 +163,12 @@ struct ZipTakes {
 /// Where the names `zip` works on come from, besides its operands.
 #[derive(Default)]
 struct Sources {
-    /// `-@` (`--names-stdin`): the names are read from its input.
+    /// Says whether `-@` (`--names-stdin`) reads the names from its input.
     from_input: bool,
-    /// `-u`, `-f` or `-FS`: the archive's own entries, with no names given.
+    /// Says whether `-u`, `-f` or `-FS` take the archive's own entries, with no
+    /// names given.
     listed: bool,
-    /// `-sf` (`--show-files`): it only shows what an archive holds.
+    /// Says whether `-sf` (`--show-files`) only shows what an archive holds.
     shows: bool,
 }
 

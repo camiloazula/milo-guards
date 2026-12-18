@@ -77,13 +77,13 @@ enum PercentItem {
 
 /// How cmd reads the text between two `%`, as the name of a variable.
 enum PercentName {
-    /// `%%`: no variable has no name.
+    /// Marks `%%`, since no variable has no name.
     Empty,
     /// A word with white space in it, which names no variable.
     ///
     /// Cmd leaves the text as it is.
     Not,
-    /// `%NAME%`: a value that is one or more characters of no consequence.
+    /// Marks `%NAME%`, a value of one or more characters of no consequence.
     Plain,
     /// A name with a quote, a caret or an operator in it.
     ///

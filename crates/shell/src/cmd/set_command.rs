@@ -76,7 +76,7 @@ impl CmdWalker<'_> {
             .note_variable(name, value, Names::Folded, self.depth);
     }
 
-    /// `set TF_CLI_ARGS=-destroy`, `set "TF_CLI_ARGS_apply=-destroy"`.
+    /// Reads `set TF_CLI_ARGS=-destroy` and `set "TF_CLI_ARGS_apply=-destroy"`.
     ///
     /// Terraform reads the value as arguments of its command, in any later
     /// command that runs it. That is as `zip` reads `ZIPOPT` (and `ZIP`) as
@@ -259,8 +259,9 @@ struct SetTarget {
     terraform: Option<String>,
     /// A file a bash the line starts runs first.
     startup: bool,
-    /// `set "BASH_FUNC_f%%=() { … }"`: a function a bash the line starts
-    /// defines.
+    /// Says whether `set "BASH_FUNC_f%%=() { … }"` defines a function.
+    ///
+    /// The function is for a bash the line starts.
     function: bool,
 }
 

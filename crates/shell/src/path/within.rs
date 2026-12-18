@@ -8,7 +8,7 @@ use super::{drive_of, found_below, found_in, is_letter, qualifier, start, whole_
 use crate::arg::Arg;
 use crate::Shell;
 
-/// `path` as seen from `dir`, where an earlier `cd` moved.
+/// Returns `path` as seen from `dir`, where an earlier `cd` moved.
 ///
 /// A relative path is joined to `dir`. It is unknown when `dir` is.
 pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
