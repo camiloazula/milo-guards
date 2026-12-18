@@ -59,31 +59,9 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         ..
     } = joined;
     let (text, near, open) = (text.as_str(), *near, *open);
-    // The grammar ends such a here-document at the near line, where the shell
-    // does not: what the program reads is not what the guard reads.
-    if near {
-        split.problem(
-            Rule::Unreadable,
-            "has a here-document line that is only near its delimiter",
-            None,
-        );
-    }
-    let language = tree_sitter_bash::LANGUAGE.into();
-    let Some(tree) = unit::parse(split, text, &language, unit::Recovery::Counted) else {
+    let Some(tree) = parse_joined(split, text, near, open, depth) else {
         return;
     };
-    split.note_grammar(depth, &tree);
-    split.placing.text_read(!tree.root_node().has_error());
-    // The grammar may read quotes that never close, and then says so. If it
-    // does not, the scan above has misread the text. Then what follows its
-    // stopping place was not joined.
-    if open && !tree.root_node().has_error() {
-        split.problem(
-            Rule::Unreadable,
-            "has quotes or a substitution that never close",
-            None,
-        );
-    }
     let mut walker = Walker::new(text, marks, depth, split);
     // One walk of the tree finds the variables the line sets and the values
     // it gives them.
@@ -122,6 +100,41 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
         .split
         .definitions
         .note_last_read(walker.last_command.clone());
+}
+
+/// The tree of `text`, a line with its backslash-newlines joined, read
+/// `depth` shells deep. `near` and `open` are as [`Joined`] says.
+fn parse_joined(
+    split: &mut Split,
+    text: &str,
+    near: bool,
+    open: bool,
+    depth: usize,
+) -> Option<tree_sitter::Tree> {
+    // The grammar ends such a here-document at the near line, where the shell
+    // does not: what the program reads is not what the guard reads.
+    if near {
+        split.problem(
+            Rule::Unreadable,
+            "has a here-document line that is only near its delimiter",
+            None,
+        );
+    }
+    let language = tree_sitter_bash::LANGUAGE.into();
+    let tree = unit::parse(split, text, &language, unit::Recovery::Counted)?;
+    split.note_grammar(depth, &tree);
+    split.placing.text_read(!tree.root_node().has_error());
+    // The grammar may read quotes that never close, and then says so. If it
+    // does not, the scan above has misread the text. Then what follows its
+    // stopping place was not joined.
+    if open && !tree.root_node().has_error() {
+        split.problem(
+            Rule::Unreadable,
+            "has quotes or a substitution that never close",
+            None,
+        );
+    }
+    Some(tree)
 }
 
 /// What stands for a program's input when it is a process substitution
