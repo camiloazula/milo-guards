@@ -143,8 +143,8 @@ pub fn device(text: &str, flavour: Flavour) -> Option<Place> {
 }
 
 /// The parts of a Windows spelling of a device, split at `/` and never
-/// normalised (`rest` is the text after its first `/`, lower case): `None`
-/// when one is empty, `.` or `..`.
+/// normalised. `rest` is the text after its first `/`, in lower case. It is
+/// `None` when a part is empty, `.` or `..`.
 fn windows_device_parts(rest: &str) -> Option<Vec<String>> {
     let plain: Vec<&str> = rest.split('/').collect();
     if plain.iter().any(|part| matches!(*part, "" | "." | "..")) {

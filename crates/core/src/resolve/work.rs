@@ -85,7 +85,7 @@ impl Resolver {
         let mut picks = Vec::new();
         for text in spellings {
             let before = resolver.budget.left();
-            picks.push(resolver.picks_secret(Spelling::Plain(text), flavour, false));
+            picks.push(resolver.picks_secret_dotglob(Spelling::Plain(text), flavour, Dotglob::Off));
             work.push(before - resolver.budget.left());
         }
         (work, picks)

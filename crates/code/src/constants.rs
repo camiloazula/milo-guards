@@ -256,21 +256,17 @@ impl Constants {
         if let Some(string) = self.picks.get(name).and_then(|at| noted.strings.get(*at)) {
             return Holds::One(string.clone());
         }
-        match (
-            noted.dropped,
-            noted.strings.as_slice(),
-            noted.folders.as_slice(),
-        ) {
-            (true, _, _) => {
-                self.lost = true;
-                Holds::Lost
-            }
-            (false, [one], []) => Holds::One(one.clone()),
-            (false, [], [folder]) => Holds::Below(folder.clone()),
-            (false, [], []) => Holds::Nothing,
+        if noted.dropped {
+            self.lost = true;
+            return Holds::Lost;
+        }
+        match (noted.strings.as_slice(), noted.folders.as_slice()) {
+            ([one], []) => Holds::One(one.clone()),
+            ([], [folder]) => Holds::Below(folder.clone()),
+            ([], []) => Holds::Nothing,
             // More than one string: the value is worked out again for each,
             // by [`Self::advance`]; for now it is none.
-            (false, [_, _, ..], []) => {
+            ([_, _, ..], []) => {
                 if !self.multi.iter().any(|met| met == name) {
                     self.multi.push(name.to_string());
                 }

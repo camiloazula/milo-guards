@@ -206,9 +206,10 @@ impl Loc {
         let text = format!("{root}{}", self.parts.join(separator));
         // A share with nothing below it is written without a closing
         // separator; a drive and the root keep theirs.
-        match (&self.root, self.parts.is_empty()) {
-            (Root::Unc(_), true) => text.trim_end_matches('\\').to_string(),
-            _ => text,
+        if matches!(self.root, Root::Unc(_)) && self.parts.is_empty() {
+            text.trim_end_matches('\\').to_string()
+        } else {
+            text
         }
     }
 

@@ -32,13 +32,16 @@ pub(crate) fn assert_kinds_of(
     named: &[&str],
     anonymous: &[&str],
 ) {
+    // The flag tree-sitter takes for a named kind, and for a token's.
+    const NAMED: bool = true;
+    const TOKEN: bool = false;
     let missing_named: Vec<&&str> = named
         .iter()
-        .filter(|kind| language.id_for_node_kind(kind, true) == 0)
+        .filter(|kind| language.id_for_node_kind(kind, NAMED) == 0)
         .collect();
     let missing_tokens: Vec<&&str> = anonymous
         .iter()
-        .filter(|kind| language.id_for_node_kind(kind, false) == 0)
+        .filter(|kind| language.id_for_node_kind(kind, TOKEN) == 0)
         .collect();
     assert!(
         missing_named.is_empty(),

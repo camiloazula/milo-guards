@@ -203,9 +203,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// A `Pathname`'s method `name` given one argument: `rename` moves the
-    /// path `here` to it, `make_symlink` and `make_link` link `here` to it,
-    /// and `chmod` and `lchmod` give `here` it as a mode.
+    /// A `Pathname`'s method `name` given one argument, for the path `here`.
+    /// A rename moves `here` to it. A link (`make_symlink`, `make_link`)
+    /// links `here` to it. A `chmod` gives `here` it as a mode.
     fn pathname_given(&mut self, name: &str, args: &[Node<'_>], here: Arg) {
         let Some(given) = args.first() else {
             return;

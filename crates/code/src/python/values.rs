@@ -577,10 +577,12 @@ impl Reader<'_> {
             // first field.
             "format" if literal => {
                 let template = self.parts(receiver, level + 1);
-                match (template.whole, template.text.find('{')) {
-                    (true, Some(at)) => Parts::partial(template.text[..at].to_string()),
-                    (true, None) => template,
-                    (false, _) => Parts::unknown(),
+                if !template.whole {
+                    return Parts::unknown();
+                }
+                match template.text.find('{') {
+                    Some(at) => Parts::partial(template.text[..at].to_string()),
+                    None => template,
                 }
             }
             // `'/'.join(['/home/me/.ssh', name])`.
@@ -615,7 +617,7 @@ impl Reader<'_> {
             .first()
             .copied()
             .filter(|list| matches!(list.kind(), node_kinds::LIST | node_kinds::TUPLE));
-        let (true, Some(list)) = (separator.whole, list) else {
+        let Some(list) = list.filter(|_| separator.whole) else {
             return Parts::unknown();
         };
         let mut cursor = list.walk();

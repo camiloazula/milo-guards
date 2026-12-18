@@ -43,7 +43,17 @@ impl Resolver {
         flavour: Flavour,
         hidden: bool,
     ) -> Option<Cow<'static, str>> {
-        let hidden = Dotglob::from(hidden);
+        self.picks_secret_dotglob(path, flavour, Dotglob::from(hidden))
+    }
+
+    /// [`picks_secret`](Self::picks_secret), for a pattern that matches
+    /// hidden names when `hidden` is [`Dotglob::On`].
+    pub(super) fn picks_secret_dotglob(
+        &self,
+        path: Spelling<'_>,
+        flavour: Flavour,
+        hidden: Dotglob,
+    ) -> Option<Cow<'static, str>> {
         // A part that can match `..` is read as `.` and `..` too (see
         // `place_hidden`).
         self.picks_one(path, flavour, hidden).or_else(|| {
