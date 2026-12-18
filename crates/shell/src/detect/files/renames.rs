@@ -63,7 +63,7 @@ impl Checker<'_> {
         // Many items of one folder land on the same name: each is judged once.
         let mut seen = HashSet::new();
         for source in sources {
-            let (found, _) = self.pipeline_places(unit, source);
+            let found = self.pipeline_places(unit, source).places;
             for from in found {
                 let to = renamed(&from, name);
                 if seen.insert((to.known().is_some(), to.text().to_string())) {

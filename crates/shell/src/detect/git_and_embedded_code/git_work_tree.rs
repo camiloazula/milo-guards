@@ -81,8 +81,12 @@ impl Checker<'_> {
                 if moved_found {
                     return;
                 }
-                for (path, from_top) in pathspecs(sub, rest) {
-                    let path = within(Some(if from_top { &top } else { &folder }), &path, shell);
+                for spec in pathspecs(sub, rest) {
+                    let start = match spec.start {
+                        PathspecStart::Top => &top,
+                        PathspecStart::Folder => &folder,
+                    };
+                    let path = within(Some(start), &spec.reach, shell);
                     self.judge_changes_in(shell, scope, &path);
                 }
             }
@@ -253,15 +257,31 @@ fn may_be_revision(text: &str) -> bool {
         || text.split('/').any(|part| part.starts_with('.')))
 }
 
-/// The paths `git checkout` or `git restore` is given.
+/// A path `git checkout` or `git restore` is given, as the folder it reaches below.
+struct Pathspec {
+    /// The folder the path reaches below, from where it starts.
+    reach: Arg,
+    /// Where the path starts.
+    start: PathspecStart,
+}
+
+/// Where a pathspec starts.
+#[derive(Clone, Copy)]
+enum PathspecStart {
+    /// At the top of the work tree (`:/`, `:(top)`).
+    Top,
+    /// In the folder git runs in.
+    Folder,
+}
+
+/// Returns the paths `git checkout` or `git restore` is given.
 ///
-/// Each comes as the folder it reaches below, and whether it starts at the
-/// top of the work tree. The paths are what follows `--`, or every operand.
+/// The paths are what follows `--`, or every operand.
 /// A revision among them is a name that holds nothing. A pathspec with a
 /// wildcard matches at any depth below the folder it starts in, since git's
 /// `*` matches `/` too. Magic is read as the whole folder, the top of the
 /// work tree for `:/` and `:(top)`.
-fn pathspecs(sub: &str, rest: &[Arg]) -> Vec<(Arg, bool)> {
+fn pathspecs(sub: &str, rest: &[Arg]) -> Vec<Pathspec> {
     let valued: &[&str] = if sub == "checkout" {
         &["-b", "-B", "--orphan", "--conflict", "--pathspec-from-file"]
     } else {
@@ -276,10 +296,22 @@ fn pathspecs(sub: &str, rest: &[Arg]) -> Vec<(Arg, bool)> {
     paths
         .into_iter()
         .map(|path| match path.known() {
-            Some(text) if text.starts_with(":/") || top_magic(text) => (whole(), true),
-            Some(text) if text.starts_with(':') => (whole(), false),
-            Some(text) if glob::has_wildcard(text) => (Arg::Known(pattern_folder(text)), false),
-            _ => (path.clone(), false),
+            Some(text) if text.starts_with(":/") || top_magic(text) => Pathspec {
+                reach: whole(),
+                start: PathspecStart::Top,
+            },
+            Some(text) if text.starts_with(':') => Pathspec {
+                reach: whole(),
+                start: PathspecStart::Folder,
+            },
+            Some(text) if glob::has_wildcard(text) => Pathspec {
+                reach: Arg::Known(pattern_folder(text)),
+                start: PathspecStart::Folder,
+            },
+            _ => Pathspec {
+                reach: path.clone(),
+                start: PathspecStart::Folder,
+            },
         })
         .collect()
 }

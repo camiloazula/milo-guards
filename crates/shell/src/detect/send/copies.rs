@@ -74,7 +74,7 @@ impl Checker<'_> {
             }
         }
         for text in batches {
-            for (file, recursive) in sftp_puts(&text) {
+            for SftpPut { file, recursive } in sftp_puts(&text) {
                 let file = Arg::Known(file);
                 let hit = self
                     .secret_named_by(unit, &file, Lookup::FOLDER)
@@ -257,7 +257,7 @@ impl Checker<'_> {
     /// among them is sent, a folder that holds the home directory included. A
     /// dynamic list may hold any.
     fn judge_input_sources(&mut self, unit: &Unit) {
-        let (listed, _) = self.pipeline_places(unit, &Arg::Input);
+        let listed = self.pipeline_places(unit, &Arg::Input).places;
         let dotfiles = self.lists_dotfiles(unit);
         for file in &listed {
             if let Some(hit) = self.listed_secret(unit, file, Lookup::FOLDER, dotfiles) {
@@ -269,14 +269,21 @@ impl Checker<'_> {
     }
 }
 
-/// The files an `sftp` batch puts, each with whether it is put whole (`put
-/// -r`).
+/// A file an `sftp` batch puts.
+struct SftpPut {
+    /// The file, as the batch names it.
+    file: String,
+    /// Whether it is put whole, with its folders (`put -r`).
+    recursive: bool,
+}
+
+/// Returns the files an `sftp` batch puts.
 ///
 /// They are the first operand of each `put` and `reput`, and every operand of
 /// `mput`. The second operand of `put` and `reput` is where the file lands. A
 /// line is split into words as sftp splits it, with quotes and backslashes
 /// read.
-fn sftp_puts(text: &str) -> Vec<(String, bool)> {
+fn sftp_puts(text: &str) -> Vec<SftpPut> {
     let mut files = Vec::new();
     for line in text.lines() {
         let words = sftp_words(line);
@@ -287,9 +294,13 @@ fn sftp_puts(text: &str) -> Vec<(String, bool)> {
             .iter()
             .any(|word| word.starts_with('-') && word.contains(['r', 'R']));
         let operands = rest.iter().filter(|word| !word.starts_with('-'));
+        let put = |file: &String| SftpPut {
+            file: file.clone(),
+            recursive,
+        };
         match command.trim_start_matches(['-', '@']) {
-            "put" | "reput" => files.extend(operands.take(1).map(|file| (file.clone(), recursive))),
-            "mput" => files.extend(operands.map(|file| (file.clone(), recursive))),
+            "put" | "reput" => files.extend(operands.take(1).map(put)),
+            "mput" => files.extend(operands.map(put)),
             _ => {}
         }
     }

@@ -346,7 +346,7 @@ impl Checker<'_> {
             && unit.args.contains(&Arg::Input)
             && unit.wrappers.iter().any(|wrapper| wrapper == "xargs")
         {
-            let (listed, _) = self.pipeline_places(unit, &Arg::Input);
+            let listed = self.pipeline_places(unit, &Arg::Input).places;
             let dotfiles = self.lists_dotfiles(unit);
             let hit = listed
                 .iter()

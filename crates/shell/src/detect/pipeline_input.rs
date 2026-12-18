@@ -4,18 +4,28 @@ use super::listings::{listed, lists_hidden};
 use super::Checker;
 use crate::unit::{Arg, Unit};
 
+/// The places an argument stands for, and how they were listed.
+pub(super) struct PipelinePlaces {
+    /// The places: the argument itself, or what the stage before lists.
+    pub(super) places: Vec<Arg>,
+    /// Whether the listing stage had wildcards match names that start with a dot.
+    pub(super) listed_hidden: bool,
+}
+
 impl Checker<'_> {
-    /// The places `arg` stands for.
+    /// Returns the places `arg` stands for.
     ///
     /// A pipeline's input is the files the stage before it lists, when that
-    /// stage lists files the guard can place. Also whether the stage that
-    /// listed them had wildcards match hidden names. When the stage's first
-    /// unit lists, so does each other listing at that stage. That is a second
-    /// reading of it (`ls -d .gi#t` as zsh reads it with `extendedglob` on), or
-    /// another listing in its group.
-    pub(super) fn pipeline_places(&self, unit: &Unit, arg: &Arg) -> (Vec<Arg>, bool) {
+    /// stage lists files the guard can place. When the stage's first unit
+    /// lists, so does each other listing at that stage. Such a listing is a
+    /// second reading of the first (`ls -d .gi#t` as zsh reads it with
+    /// `extendedglob` on), or another listing in its group.
+    pub(super) fn pipeline_places(&self, unit: &Unit, arg: &Arg) -> PipelinePlaces {
         if *arg != Arg::Input {
-            return (vec![arg.clone()], false);
+            return PipelinePlaces {
+                places: vec![arg.clone()],
+                listed_hidden: false,
+            };
         }
         let stage = self.source_stage(unit);
         let producer = stage
@@ -24,7 +34,10 @@ impl Checker<'_> {
         let mut hidden =
             producer.is_some_and(|producer| producer.standing.hidden || lists_hidden(producer));
         let Some(mut found) = producer.and_then(listed) else {
-            return (vec![Arg::Unknown("<input>".to_string())], hidden);
+            return PipelinePlaces {
+                places: vec![Arg::Unknown("<input>".to_string())],
+                listed_hidden: hidden,
+            };
         };
         let others = stage
             .map(|stage| self.pipeline_index.units_at(stage))
@@ -38,7 +51,10 @@ impl Checker<'_> {
                 hidden |= other.standing.hidden || lists_hidden(other);
             }
         }
-        (found, hidden)
+        PipelinePlaces {
+            places: found,
+            listed_hidden: hidden,
+        }
     }
 
     /// The stage whose output `unit` is handed, as its pipeline and index.

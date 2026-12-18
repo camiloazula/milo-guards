@@ -4,6 +4,7 @@
 //! stages that list files. This also covers the hidden files and patterns they
 //! match.
 
+use super::pipeline_input::PipelinePlaces;
 use super::Checker;
 use crate::launch::find_targets;
 use crate::path::{Access, Place, WILDCARD_MATCHES_DOT};
@@ -269,22 +270,22 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     if unit.key()?.as_str() == "find" && unit.shell == Shell::Posix {
         return Some(find_targets(&unit.args));
     }
-    // What a hidden listing's filter may name, and whether it recurses.
+    // What a hidden listing's filter may name, whether it recurses, and
+    // whether a filter narrows it.
     let mut patterns: Vec<Pattern> = Vec::new();
     let mut recurses = false;
-    let (mut places, filtered): (Vec<Arg>, bool) = match unit.key()?.as_str() {
-        "ls" if unit.shell != Shell::PowerShell => (
-            operands(&unit.args, &[]).into_iter().cloned().collect(),
-            false,
-        ),
-        "dir" if unit.shell == Shell::Cmd => {
-            (plain(&unit.args).into_iter().cloned().collect(), false)
+    let mut filtered = false;
+    let mut places: Vec<Arg> = match unit.key()?.as_str() {
+        "ls" if unit.shell != Shell::PowerShell => {
+            operands(&unit.args, &[]).into_iter().cloned().collect()
         }
+        "dir" if unit.shell == Shell::Cmd => plain(&unit.args).into_iter().cloned().collect(),
         "get-childitem" | "get-item" => {
             let listing = item_listing(unit);
             patterns = listing.patterns;
             recurses = listing.recurses;
-            (listing.places, listing.filtered)
+            filtered = listing.filtered;
+            listing.places
         }
         _ => return None,
     };
@@ -401,9 +402,12 @@ impl Checker<'_> {
         if *arg != Arg::Input {
             return vec![arg.clone()];
         }
-        let (found, hidden) = self.pipeline_places(unit, arg);
+        let PipelinePlaces {
+            places: found,
+            listed_hidden,
+        } = self.pipeline_places(unit, arg);
         let scope = Scope {
-            hidden: unit.standing.hidden || hidden,
+            hidden: unit.standing.hidden || listed_hidden,
             ..unit.scope()
         };
         let item = self.is_handed_by_get_item(unit);
@@ -418,7 +422,7 @@ impl Checker<'_> {
                     )
                 {
                     Some(arg)
-                } else if hidden {
+                } else if listed_hidden {
                     Some(hidden_files_of(arg))
                 } else {
                     None
@@ -446,7 +450,7 @@ impl Checker<'_> {
     pub(super) fn handed_files(&self, unit: &Unit) -> Vec<Arg> {
         let item = self.is_handed_by_get_item(unit);
         self.pipeline_places(unit, &Arg::Input)
-            .0
+            .places
             .into_iter()
             .map(|arg| match arg {
                 Arg::Known(text)

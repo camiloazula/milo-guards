@@ -99,7 +99,7 @@ impl Checker<'_> {
         // `ls ~/.ssh | xargs cat`: the names the stage before lists.
         let listed =
             if unit.args.contains(&Arg::Input) && unit.wrappers.iter().any(|w| w == "xargs") {
-                self.pipeline_places(unit, &Arg::Input).0
+                self.pipeline_places(unit, &Arg::Input).places
             } else {
                 Vec::new()
             };

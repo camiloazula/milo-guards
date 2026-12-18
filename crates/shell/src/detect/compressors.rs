@@ -878,7 +878,7 @@ impl Checker<'_> {
             std::slice::from_ref(&run.decompress)
         };
         for input in inputs {
-            for found in self.pipeline_places(unit, input).0 {
+            for found in self.pipeline_places(unit, input).places {
                 for &decompress in modes {
                     for suffix in &suffixes {
                         let name = written_for(spec, &found, decompress, suffix.as_ref());

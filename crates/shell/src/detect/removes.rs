@@ -4,6 +4,7 @@
 
 use milo_guards_core::reasons::DELETE_INSIDE;
 
+use super::pipeline_input::PipelinePlaces;
 use super::{beyond_workspace, Checker};
 use crate::finding_message::Message;
 use crate::path::{Access, Place};
@@ -137,7 +138,10 @@ impl Checker<'_> {
     ) {
         let DeleteMatch { hidden, picks } = *matching;
         {
-            let (found, listed_hidden) = self.pipeline_places(unit, target);
+            let PipelinePlaces {
+                places: found,
+                listed_hidden,
+            } = self.pipeline_places(unit, target);
             let scope = Scope {
                 hidden: unit.standing.hidden || listed_hidden || hidden,
                 ..unit.scope()
