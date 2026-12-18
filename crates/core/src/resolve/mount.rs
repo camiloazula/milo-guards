@@ -404,7 +404,6 @@ impl Mounts {
     }
 
     /// The drive `part` names, if it is a letter at a mount.
-    /// letter.
     ///
     /// The mount is node `at`, on the root a POSIX path is read on.
     fn drive_at(&self, walk: &Walk, at: Option<usize>, part: &str) -> Option<DriveAt> {
