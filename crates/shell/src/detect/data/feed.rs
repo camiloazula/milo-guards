@@ -17,8 +17,7 @@ use crate::Shell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-/// A stage of a pipeline: the pipeline and the stage's index in it.
-pub(super) type StageKey = (usize, usize);
+pub(super) use crate::detect::pipeline_index::StageKey;
 
 /// What the line says to its clients, worked out once for each stage.
 ///
@@ -374,8 +373,8 @@ impl Checker<'_> {
     /// is also what a `cat`, `tee` or `Out-String` hands on. The second answer
     /// is whether it hands on what the line does not show: a file, or the
     /// output of a program the rule does not read.
-    fn stage_texts(&mut self, key: StageKey) -> (Vec<Arg>, bool) {
-        let producers = self.stages.get(&key).cloned().unwrap_or_default();
+    fn texts_stage_says(&mut self, key: StageKey) -> (Vec<Arg>, bool) {
+        let producers = self.pipeline_index.units_at(key).to_vec();
         // A group too large to read is not read.
         if producers.len() > MAX_PRODUCERS {
             return (vec![NOTHING_KNOWN], false);
@@ -467,7 +466,7 @@ impl Checker<'_> {
         if let Some(said) = self.data.said.get(&key) {
             return Rc::clone(said);
         }
-        let (texts, unseen) = self.stage_texts(key);
+        let (texts, unseen) = self.texts_stage_says(key);
         let said = Rc::new(texts);
         self.data.said.insert(key, Rc::clone(&said));
         if unseen {
@@ -533,7 +532,7 @@ impl Checker<'_> {
     /// The units that call the innermost function whose body holds the unit at `at`.
     ///
     /// A call hands the body its input.
-    fn body_callers(&mut self, at: usize) -> Vec<usize> {
+    fn callers_of_enclosing_body(&mut self, at: usize) -> Vec<usize> {
         let split = self.split;
         let (inside, calls) = self.data.bodies.get_or_insert_with(|| {
             let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.units().len()];
@@ -675,7 +674,7 @@ impl Checker<'_> {
                     current = command;
                     continue;
                 }
-                let callers = self.body_callers(current);
+                let callers = self.callers_of_enclosing_body(current);
                 if callers.is_empty() {
                     self.add_line_input(current, &mut up);
                 }

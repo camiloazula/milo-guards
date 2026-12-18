@@ -19,17 +19,17 @@ impl Checker<'_> {
         }
         let stage = self.source_stage(unit);
         let producer = stage
-            .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.unit(at));
+            .and_then(|stage| self.pipeline_index.first_unit_at(stage))
+            .and_then(|first| self.split.unit(first));
         let mut hidden =
             producer.is_some_and(|producer| producer.standing.hidden || lists_hidden(producer));
         let Some(mut found) = producer.and_then(listed) else {
             return (vec![Arg::Unknown("<input>".to_string())], hidden);
         };
         let others = stage
-            .and_then(|stage| self.stages.get(&stage))
-            .into_iter()
-            .flatten()
+            .map(|stage| self.pipeline_index.units_at(stage))
+            .unwrap_or_default()
+            .iter()
             .skip(1)
             .filter_map(|&at| self.split.unit(at));
         for other in others {
@@ -50,12 +50,8 @@ impl Checker<'_> {
     /// what `Get-ChildItem src` lists. `None` for a unit at no stage, or at the
     /// first.
     pub(super) fn source_stage(&self, unit: &Unit) -> Option<(usize, usize)> {
-        let stage = unit.stage.filter(|stage| stage.index > 0)?;
-        let index = self
-            .sources
-            .get(&(stage.pipeline, stage.index))
-            .copied()
-            .unwrap_or(stage.index - 1);
+        let stage = unit.stage?;
+        let index = self.pipeline_index.source_of(stage)?;
         Some((stage.pipeline, index))
     }
 }

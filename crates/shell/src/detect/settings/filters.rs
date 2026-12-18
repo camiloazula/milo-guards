@@ -5,7 +5,7 @@
 
 use super::options::{
     first_word, getopt_operands, has_long, is_option, short_options, takes_value, unknown_option,
-    ShortOptionValue, Word,
+    FirstOperand, ShortOptionValue,
 };
 use super::valued::{firewall_cmd_valued, socketfilterfw_valued, PFCTL_VALUED};
 use super::{firewall, FIREWALL_UNKNOWN};
@@ -272,7 +272,7 @@ impl Checker<'_> {
             self.add_finding(Rule::SystemSettings, "changes the firewall", None);
         } else if firewall::nft_opens(&commands) {
             self.add_finding(Rule::SystemSettings, firewall::OPENS, None);
-        } else if self.judge_nft_loads(at, unit) {
+        } else if self.nft_may_load_rules(at, unit) {
             self.add_finding(Rule::SystemSettings, firewall::REPLACES, None);
         }
     }
@@ -280,9 +280,9 @@ impl Checker<'_> {
     pub(super) fn judge_ufw(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let reason = match first_word(&words) {
-            Word::Missing => None,
-            Word::Unknown => Some("changes the firewall"),
-            Word::Is(sub) => match sub.as_str() {
+            FirstOperand::Missing => None,
+            FirstOperand::Unknown => Some("changes the firewall"),
+            FirstOperand::Is(sub) => match sub.as_str() {
                 "disable" => Some("turns the firewall off"),
                 "reset" => Some("resets the firewall's rules"),
                 // `default allow` opens incoming traffic unless it names

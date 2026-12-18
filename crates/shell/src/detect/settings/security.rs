@@ -5,10 +5,11 @@
 
 use super::options::{
     first_word, getopt_operands, getopt_walk, has_long, is_long_of, is_option, long_names,
-    short_options, takes_value, unknown_option, ShortOptionValue, Word,
+    short_options, takes_value, unknown_option, FirstOperand, ShortOptionValue,
 };
 use super::valued::{APPARMOR_LONG, APPARMOR_SHORT, AUDITCTL_VALUED, SEMANAGE_VALUED, SPCTL_LONG};
 use crate::detect::{hedged, Checker, CONTENTS};
+use crate::path::WILDCARD_MATCHES_DOT;
 use crate::unit::{has_flag, operands, Arg};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -91,9 +92,9 @@ impl Checker<'_> {
                 Some((first, _)) if recursive => first,
                 Some(_) => return false,
             };
-            leaves
-                .iter()
-                .any(|leaf| *leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, true))
+            leaves.iter().any(|leaf| {
+                *leaf == CONTENTS || glob::matches(leaf, name, Flavour::Posix, WILDCARD_MATCHES_DOT)
+            })
         });
         if lands {
             self.add_finding_once(
@@ -133,10 +134,10 @@ impl Checker<'_> {
                 .get(1)
                 .map(|arg| arg.known().map(str::to_ascii_lowercase));
             let named = match (first_word(&walk.operands), action) {
-                (Word::Is(sub), Some(action)) if sub == "kext-consent" => action
+                (FirstOperand::Is(sub), Some(action)) if sub == "kext-consent" => action
                     .is_none_or(|action| matches!(action.as_str(), "disable" | "add"))
                     .then_some("lets kernel extensions load without consent"),
-                (Word::Is(sub), Some(action)) if sub == "developer-mode" => action
+                (FirstOperand::Is(sub), Some(action)) if sub == "developer-mode" => action
                     .is_none_or(|action| action.starts_with("enable"))
                     .then_some("lets programs skip Gatekeeper"),
                 _ => None,
@@ -473,9 +474,9 @@ impl Checker<'_> {
         ];
         let words = getopt_operands(args, "", &LONGS);
         let changes = match first_word(&words) {
-            Word::Missing => false,
-            Word::Unknown => true,
-            Word::Is(command) => matches!(
+            FirstOperand::Missing => false,
+            FirstOperand::Unknown => true,
+            FirstOperand::Is(command) => matches!(
                 command.as_str(),
                 "install"
                     | "update"

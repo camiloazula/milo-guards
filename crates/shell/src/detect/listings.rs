@@ -4,11 +4,9 @@
 //! stages that list files. This also covers the hidden files and patterns they
 //! match.
 
-use std::collections::HashMap;
-
 use super::Checker;
 use crate::launch::find_targets;
-use crate::path::{Access, Place};
+use crate::path::{Access, Place, WILDCARD_MATCHES_DOT};
 use crate::powershell::Params;
 use crate::unit::{operands, plain, Arg, Between, Scope, Split, Unit};
 use crate::{path, Shell};
@@ -162,7 +160,7 @@ pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: boo
                     let names_git = if pattern.filter {
                         glob::can_match_git_folder(text)
                     } else {
-                        glob::matches(text, ".git", Flavour::Windows, true)
+                        glob::matches(text, ".git", Flavour::Windows, WILDCARD_MATCHES_DOT)
                     };
                     let reaches_below = recurses
                         && if pattern.filter {
@@ -307,7 +305,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     Some(found)
 }
 
-/// Whether the stage at `index` of `pipeline` passes on some objects unchanged.
+/// Whether the stage of `stage_units` passes on some objects unchanged.
 ///
 /// It must be one PowerShell command that hands on only some of the objects
 /// it is handed, unchanged:
@@ -316,13 +314,8 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
 /// - `Sort-Object`
 /// - a `Select-Object` that only picks (see [`Between::select`])
 /// - `Get-Unique` (see [`Checker::source_stage`])
-pub(super) fn passes_on(
-    split: &Split,
-    stages: &HashMap<(usize, usize), Vec<usize>>,
-    pipeline: usize,
-    index: usize,
-) -> bool {
-    let Some([only]) = stages.get(&(pipeline, index)).map(Vec::as_slice) else {
+pub(super) fn passes_on(split: &Split, stage_units: &[usize]) -> bool {
+    let [only] = stage_units else {
         return false;
     };
     let Some(unit) = split.unit(*only) else {
@@ -439,8 +432,8 @@ impl Checker<'_> {
     /// `Get-Item` hands on the items it names, not what is in them.
     fn is_handed_by_get_item(&self, unit: &Unit) -> bool {
         self.source_stage(unit)
-            .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.unit(at))
+            .and_then(|stage| self.pipeline_index.first_unit_at(stage))
+            .and_then(|first| self.split.unit(first))
             .and_then(Unit::key)
             .is_some_and(|key| key.as_str() == "get-item")
     }

@@ -8,7 +8,7 @@ use crate::unit::OptionValue;
 use crate::unit::{Arg, OptionArgs, OptionSpec};
 
 /// The first operand of a command.
-pub(super) enum Word {
+pub(super) enum FirstOperand {
     /// There is none.
     Missing,
     /// It is dynamic.
@@ -18,12 +18,12 @@ pub(super) enum Word {
 }
 
 /// The first of `operands`.
-pub(super) fn first_word(operands: &[&Arg]) -> Word {
+pub(super) fn first_word(operands: &[&Arg]) -> FirstOperand {
     match operands.first() {
-        None => Word::Missing,
-        Some(arg) => arg
-            .known()
-            .map_or(Word::Unknown, |text| Word::Is(text.to_ascii_lowercase())),
+        None => FirstOperand::Missing,
+        Some(arg) => arg.known().map_or(FirstOperand::Unknown, |text| {
+            FirstOperand::Is(text.to_ascii_lowercase())
+        }),
     }
 }
 

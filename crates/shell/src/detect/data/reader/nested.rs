@@ -3,7 +3,7 @@
 //! That is the body of a function, a `dblink` call and a dynamic statement.
 
 use super::deletes::STARTS_A_STATEMENT;
-use super::tokenize::{is_word, Quote, Token};
+use super::tokenize::{is_word, SqlQuoted, Token};
 use super::{read_sql, Backslash, Dialect, SqlFindings};
 
 /// How a read of SQL is placed.
@@ -61,7 +61,7 @@ impl SqlContext {
 ///
 /// A string whose backslashes escape is not read as its text says, so it is
 /// unknown.
-pub(super) fn read_string(quote: &Quote, scope: SqlContext) -> SqlFindings {
+pub(super) fn read_string(quote: &SqlQuoted, scope: SqlContext) -> SqlFindings {
     if quote.escapes && quote.body.contains('\\') {
         return SqlFindings::UNREADABLE;
     }
@@ -75,7 +75,11 @@ pub(super) fn read_string(quote: &Quote, scope: SqlContext) -> SqlFindings {
 /// Each is `[@name =] [N]'text'`, and commas separate them. The choice `run`
 /// takes the first one only, or every one. It is `None` when an argument is
 /// anything but a literal (`@sql`, `'a' + @b`).
-fn literal_args(tokens: &[Token], from: usize, run: RunStrings) -> Option<(Vec<&Quote>, usize)> {
+fn literal_args(
+    tokens: &[Token],
+    from: usize,
+    run: RunStrings,
+) -> Option<(Vec<&SqlQuoted>, usize)> {
     let mut found = Vec::new();
     let mut i = from;
     loop {
@@ -192,7 +196,7 @@ pub(super) fn creates_routine(tokens: &[Token]) -> bool {
 /// The index after them comes with them. A `TRUE` or `FALSE` (whether an
 /// error fails the call) is skipped. It is `None` when an argument is
 /// anything else, which is dynamic SQL.
-fn dblink_args(tokens: &[Token], from: usize) -> Option<(Vec<&Quote>, usize)> {
+fn dblink_args(tokens: &[Token], from: usize) -> Option<(Vec<&SqlQuoted>, usize)> {
     let mut found = Vec::new();
     let mut i = from;
     loop {

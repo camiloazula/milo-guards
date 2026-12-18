@@ -156,7 +156,7 @@ impl Checker<'_> {
                     return;
                 }
                 let split = unit::split(&line, Shell::Posix, Purpose::Judge);
-                self.judge_behind(at, &split);
+                self.judge_remote_database_clients(at, &split);
             }
             // A dynamic word is part of the code the remote shell reads.
             None => self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first()),
@@ -179,7 +179,7 @@ impl Checker<'_> {
         let mut split = unit::Split::default();
         let unit = Unit::new(Shell::Posix, program.clone(), args.to_vec(), None);
         crate::launch::add(&mut split, unit, 0);
-        self.judge_behind(at, &split);
+        self.judge_remote_database_clients(at, &split);
     }
 
     /// Judge the database clients of `split`, a line run in a container or elsewhere.
@@ -187,7 +187,7 @@ impl Checker<'_> {
     /// The unit at `at` runs the line on another machine or in a container, and
     /// hands it its input. What its grammar cannot read, or a dynamic program, is
     /// `unknown` there as it is here.
-    fn judge_behind(&mut self, at: usize, split: &unit::Split) {
+    fn judge_remote_database_clients(&mut self, at: usize, split: &unit::Split) {
         let (texts, unseen) = self.input_passed_through(at);
         let mut inner = Checker::new(split, self.resolver);
         inner.data.behind = self.data.behind + 1;

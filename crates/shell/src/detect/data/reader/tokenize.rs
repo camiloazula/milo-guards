@@ -12,7 +12,7 @@ use super::{Backslash, Dialect, Dollar};
 /// It is kept for the few places where the text of a string is read as more
 /// SQL.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Quote {
+pub(super) struct SqlQuoted {
     /// The text inside the quotes, a doubled quote made one.
     pub(super) body: String,
     /// Whether it is a `'…'` string, and not an identifier.
@@ -26,7 +26,7 @@ pub(super) enum Token {
     /// A bare word or number, in upper case.
     Word(String),
     /// A quoted string or identifier.
-    Quoted(Quote),
+    Quoted(SqlQuoted),
     /// A `$$` string, with what is inside it.
     Dollar(String),
     /// An expansion of the shell, in text that came from a double-quoted word.

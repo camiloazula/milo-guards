@@ -64,10 +64,10 @@ impl Checker<'_> {
             }
             for group in held.groups {
                 let held: Vec<&Binding> = group.iter().collect();
-                self.judge_secret_in_substituted(&scope, &read.target, &held);
+                self.judge_if_secret_in_substituted(&scope, &read.target, &held);
             }
             if enclosing.is_empty()
-                || !self.judge_secret_in_substituted(&scope, &read.target, &enclosing)
+                || !self.judge_if_secret_in_substituted(&scope, &read.target, &enclosing)
             {
                 self.judge_secret_in(&scope, &read.target, &read.target, WalkReach::default());
             }
@@ -77,8 +77,8 @@ impl Checker<'_> {
     /// Reports a secret `target` reads with each set of values `bindings` give
     /// its variables.
     ///
-    /// Whether the guard could put the values in.
-    fn judge_secret_in_substituted(
+    /// It returns whether the guard could put the values in.
+    fn judge_if_secret_in_substituted(
         &mut self,
         scope: &ReadOrigin<'_>,
         target: &Arg,
@@ -275,12 +275,12 @@ impl Checker<'_> {
                 }
             }
         }
-        if self.judge_secret_in_homes(scope, arg, written, windows) {
+        if self.judge_if_secret_in_homes(scope, arg, written, windows) {
             return;
         }
         let name = super::named_in_unknown_folder(arg);
         let arg = name.as_ref().unwrap_or(arg);
-        if self.judge_secret_in_candidates(scope, arg, written, reach) {
+        if self.judge_if_secret_in_candidates(scope, arg, written, reach) {
             return;
         }
         // A name that only partly is known, below a folder that holds keys,
@@ -297,9 +297,9 @@ impl Checker<'_> {
 
     /// Reports a secret the word names below a dynamic folder.
     ///
-    /// The folder may be the home directory or the root of the disk. This
+    /// The folder may be the home directory or the root of the disk. It
     /// returns whether it reported one.
-    fn judge_secret_in_homes(
+    fn judge_if_secret_in_homes(
         &mut self,
         scope: &ReadOrigin<'_>,
         arg: &Arg,
@@ -335,7 +335,7 @@ impl Checker<'_> {
     ///
     /// A folder it reads all the way down that holds one also counts. This
     /// returns whether it reported one.
-    fn judge_secret_in_candidates(
+    fn judge_if_secret_in_candidates(
         &mut self,
         scope: &ReadOrigin<'_>,
         arg: &Arg,
@@ -368,7 +368,8 @@ impl Checker<'_> {
             }
             // A folder read all the way down holds what is in it: the home
             // directory, a folder holding it, the root of the disk.
-            if reach.recursive && self.judge_secret_held_below(scope, candidate, written, reach) {
+            if reach.recursive && self.judge_if_secret_held_below(scope, candidate, written, reach)
+            {
                 return true;
             }
         }
@@ -393,7 +394,7 @@ impl Checker<'_> {
     ///
     /// It also reports one in its parent when the read found it. This returns
     /// whether it reported one.
-    fn judge_secret_held_below(
+    fn judge_if_secret_held_below(
         &mut self,
         scope: &ReadOrigin<'_>,
         candidate: &Arg,
@@ -435,9 +436,9 @@ impl Checker<'_> {
         let mut at = unit.stage;
         while let Some(stage) = at.filter(|stage| stage.index > 0) {
             let Some(producer) = self
-                .producers
-                .get(&(stage.pipeline, stage.index - 1))
-                .and_then(|&index| self.split.unit(index))
+                .pipeline_index
+                .first_unit_at((stage.pipeline, stage.index - 1))
+                .and_then(|index| self.split.unit(index))
             else {
                 return (Vec::new(), None);
             };

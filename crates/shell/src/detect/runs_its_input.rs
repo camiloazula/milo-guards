@@ -14,11 +14,9 @@ impl Checker<'_> {
     ///
     /// A download piped into it is a downloaded script.
     pub(super) fn judge_runs_its_input(&mut self, unit: &Unit, reads: InputReader) {
-        let downloaded = unit.stage.is_some_and(|stage| {
-            self.downloaders
-                .get(&stage.pipeline)
-                .is_some_and(|&first| first < stage.index)
-        });
+        let downloaded = unit
+            .stage
+            .is_some_and(|stage| self.pipeline_index.follows_download(stage));
         match (reads, downloaded) {
             (InputReader::Shell | InputReader::Interpreter, true) => {
                 self.add_finding(Rule::RunDownloaded, Message::run_downloaded(), None);

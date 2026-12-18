@@ -3,7 +3,7 @@
 //! The commands are `tmutil`, `defaults`, `pmset`, `networksetup`,
 //! `systemsetup` and the commands that set a name or a time zone.
 
-use super::options::{first_word, getopt_operands, unknown_option, Word};
+use super::options::{first_word, getopt_operands, unknown_option, FirstOperand};
 use crate::detect::{hedged, Checker};
 use crate::path::{Access, Place};
 use crate::unit::{has_flag, operands, Arg, Unit};
@@ -24,9 +24,9 @@ impl Checker<'_> {
     pub(super) fn judge_tmutil(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let reason = match first_word(&words) {
-            Word::Missing => None,
-            Word::Unknown => Some("changes Time Machine backups"),
-            Word::Is(sub) => match sub.as_str() {
+            FirstOperand::Missing => None,
+            FirstOperand::Unknown => Some("changes Time Machine backups"),
+            FirstOperand::Is(sub) => match sub.as_str() {
                 "delete" | "deletelocalsnapshots" | "deleteinprogress" | "thinlocalsnapshots" => {
                     Some("deletes Time Machine backups")
                 }
@@ -47,8 +47,8 @@ impl Checker<'_> {
         let args = unit.args.as_slice();
         let words = operands(args, &["-host", "-app"]);
         let verb = match first_word(&words) {
-            Word::Missing => return,
-            Word::Unknown => {
+            FirstOperand::Missing => return,
+            FirstOperand::Unknown => {
                 self.add_finding(
                     Rule::SystemSettings,
                     "changes preferences only known when it runs",
@@ -56,7 +56,7 @@ impl Checker<'_> {
                 );
                 return;
             }
-            Word::Is(verb) => verb,
+            FirstOperand::Is(verb) => verb,
         };
         if !matches!(verb.as_str(), "write" | "delete" | "import" | "rename") {
             return;
@@ -147,9 +147,9 @@ impl Checker<'_> {
             .any(|text| matches!(text, "-a" | "-b" | "-c" | "-u"));
         let sets = source
             || match first_word(&operands(args, &[])) {
-                Word::Missing => false,
-                Word::Unknown => true,
-                Word::Is(word) => !matches!(
+                FirstOperand::Missing => false,
+                FirstOperand::Unknown => true,
+                FirstOperand::Is(word) => !matches!(
                     word.as_str(),
                     "sleepnow" | "displaysleepnow" | "touch" | "noidle" | "boot"
                 ),
@@ -208,9 +208,9 @@ impl Checker<'_> {
         };
         let words = getopt_operands(args, shorts, longs);
         let sets = match first_word(&words) {
-            Word::Missing => false,
-            Word::Unknown => true,
-            Word::Is(sub) => {
+            FirstOperand::Missing => false,
+            FirstOperand::Unknown => true,
+            FirstOperand::Is(sub) => {
                 sub.starts_with("set-")
                     || (key == "hostnamectl"
                         && words.len() > 1

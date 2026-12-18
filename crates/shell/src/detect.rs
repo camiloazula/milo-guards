@@ -23,6 +23,7 @@ mod listings;
 mod loads;
 mod note_finding;
 mod patches;
+mod pipeline_index;
 mod pipeline_input;
 mod processes;
 mod regex;
@@ -41,7 +42,7 @@ mod wording;
 mod writes;
 mod written_patterns;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::finding_message::Message;
@@ -50,7 +51,6 @@ use crate::located::{Ident, Owned};
 use crate::path::{self, ShellResolver};
 use crate::programs::downloaders::{
     certutil_trusts, certutil_writes, downloads_to, formats_from_files, logged_to, separators,
-    DOWNLOADERS,
 };
 use crate::programs::written_files::{
     dd_outputs, or_here, sources_and_destination, COPY_VALUED, MAX_LANDING_BYTES,
@@ -61,14 +61,15 @@ use crate::{Finding, Rule, Shell};
 use judge::nested;
 pub(crate) use judge::{findings, Judged};
 use landings::beyond_workspace;
-use listings::{hidden_matches, listed, passes_on, Pattern};
+use listings::{hidden_matches, listed, Pattern};
+use pipeline_index::PipelineIndex;
 use runs::script_operand;
 use shell_starts::{interactive, leaves_programs, respells, starts_no_shell, WINDOWS_EXTENSIONS};
 use word_owners::{address, Current, Owners};
 pub(crate) use wording::{hedged, UNREAD_OPTION};
 use wording::{named, named_in_unknown_folder};
 use writes::CONTENTS;
-use written_patterns::WrittenPattern;
+use written_patterns::LineWrites;
 
 /// What an option list loads, or `None` when the guard cannot read it.
 ///
@@ -81,34 +82,25 @@ type Loads = Rc<Option<Vec<(Load, String)>>>;
 /// at once.
 const MOST_OPTION_VALUES: usize = 32;
 
+/// The state of one judging of a line, shared by every rule.
+///
+/// Most fields are caches, each worked out once for the line. Two groups have
+/// types of their own, whose fields only their methods reach:
+/// - [`LineWrites`] (`line_writes`) tracks the files the line writes. The
+///   `note_` methods in `detect/judge.rs` and `detect/written_patterns.rs`
+///   write it. The rule that judges a run of a written file reads it.
+/// - [`PipelineIndex`] (`pipeline_index`) indexes the stages of the line's
+///   pipelines. It is built in [`Checker::new`], and the rules that read a
+///   stage's input look up in it.
 struct Checker<'a> {
     split: &'a Split,
     resolver: &'a ShellResolver,
     found: Vec<Finding>,
-    /// Every file the line writes, by [`ShellResolver::file_key`]: redirects,
-    /// downloads, copies, `tee`, `dd`.
-    written: HashSet<String>,
-    /// Whether the line writes a file it cannot place.
+    /// Every file the line writes, by key, by pattern or by name only.
     ///
-    /// Its target is dynamic, or comes after a `cd` to a dynamic place. Such a
-    /// file has no key, but may be a script the line runs.
-    unplaced_write: bool,
-    /// The file name part of each pattern the line writes by (`*.ps1`).
-    ///
-    /// Each comes with the shell that wrote it. Every file it matches is written.
-    patterns: Vec<WrittenPattern>,
-    /// The lower-case names of files the line writes that may be in several folders.
-    ///
-    /// See [`Split::unsure_writes`]. When a `cd` before the write did not
-    /// run, the file is in a folder the walk may no longer have. So a script
-    /// of that name, in any folder, may be it.
-    unsure_names: HashSet<String>,
-    /// Whether the line writes a file that may be any file.
-    ///
-    /// It does when a write cmdlet takes a dynamic name. It also does when there
-    /// are more patterns, or longer ones, than are read
-    /// ([`written_patterns::MAX_PATTERNS`]). Any script the line runs may be it.
-    anywhere: bool,
+    /// It is the group of write tracking. A script the line runs is matched
+    /// against it.
+    line_writes: LineWrites,
     /// Whether a unit of the line runs a rails or rake template task.
     ///
     /// An example is `rails app:template`. The template is the `LOCATION` in the
@@ -123,19 +115,11 @@ struct Checker<'a> {
     /// value would otherwise read it again at every one. At most
     /// [`MOST_OPTION_VALUES`] are kept.
     option_loads: HashMap<(&'static str, String), Loads>,
-    /// For each pipeline, the first stage that downloads.
-    downloaders: HashMap<usize, usize>,
-    /// The first unit at each pipeline stage, by its index in the split.
-    producers: HashMap<(usize, usize), usize>,
-    /// Every unit at each pipeline stage, by its index in the split.
+    /// The stages of the line's pipelines, indexed once, and answers kept about them.
     ///
-    /// A stage can be a group of several units.
-    stages: HashMap<(usize, usize), Vec<usize>>,
-    /// For each pipeline stage after the first, the stage whose output it is given.
-    ///
-    /// The stage is held by its index (see [`Checker::source_stage`]). It is
-    /// worked out once for the line.
-    sources: HashMap<(usize, usize), usize>,
+    /// It is the group of pipeline caches. Each rule's question about a
+    /// pipeline is a lookup in it, not a scan of every unit.
+    pipeline_index: PipelineIndex,
     /// Whether the unit a copy reads its sources of follows the links it meets.
     ///
     /// It is worked out once for all its sources. A source is read with a scan
@@ -149,18 +133,6 @@ struct Checker<'a> {
     scans_keys: Option<bool>,
     /// What the line says to its database clients, read once for each stage.
     data: data::Cache,
-    /// The number of stages of each pipeline.
-    lengths: HashMap<usize, usize>,
-    /// The redirects on each descriptor number, by index in [`Split::descriptor_openings`].
-    ///
-    /// Each list holds the last of those on one range of units and one width
-    /// of what they are written on. It is worked out once for the line, when a
-    /// script is first read from a descriptor. So each is a lookup, not a scan
-    /// of every redirect.
-    descriptors: Option<HashMap<u64, Vec<usize>>>,
-    /// The `Get-Process` that starts a pipeline, read when a `Stop-Process`
-    /// first asks for it.
-    pipelines: HashMap<usize, Option<Rc<processes::Pipeline>>>,
     /// Where secrets are read and where they go.
     ///
     /// The rule that finds secrets sent away uses it.
@@ -196,32 +168,21 @@ struct Checker<'a> {
 }
 
 impl<'a> Checker<'a> {
-    /// A checker of `split` that has found nothing yet.
+    /// Returns a checker of `split` that has found nothing yet.
     ///
-    /// The stages of its pipelines are indexed once. Each unit's pipeline
-    /// questions are then lookups, not scans of every unit.
+    /// The stages of its pipelines are indexed once (see [`PipelineIndex`]).
     fn new(split: &'a Split, resolver: &'a ShellResolver) -> Self {
         let mut checker = Checker {
             split,
             resolver,
             found: Vec::new(),
-            written: HashSet::new(),
-            unplaced_write: false,
-            patterns: Vec::new(),
-            unsure_names: HashSet::new(),
-            anywhere: false,
+            line_writes: LineWrites::default(),
             templates: std::cell::Cell::new(None),
             option_loads: HashMap::new(),
-            downloaders: HashMap::new(),
-            producers: HashMap::new(),
-            stages: HashMap::new(),
-            sources: HashMap::new(),
+            pipeline_index: PipelineIndex::of(split),
             follows: std::cell::Cell::new(None),
             scans_keys: None,
             data: data::Cache::default(),
-            lengths: HashMap::new(),
-            descriptors: None,
-            pipelines: HashMap::new(),
             flow: send::Flow::default(),
             respelled: split.declares_unread()
                 || split.is_any_reassigned(|name| !leaves_programs(name))
@@ -236,63 +197,7 @@ impl<'a> Checker<'a> {
             checker.owners = Owners::of(split);
             checker.idents = Some(HashMap::new());
         }
-        checker.index_stages();
-        checker.link_sources();
         checker
-    }
-
-    /// Index each unit by the stage of its pipeline.
-    ///
-    /// The index holds the first downloader of each pipeline, and the first unit
-    /// and every unit of each stage. It also holds the length of each pipeline.
-    fn index_stages(&mut self) {
-        for (at, unit) in self.split.units().iter().enumerate() {
-            let Some(stage) = unit.stage else {
-                continue;
-            };
-            if unit
-                .key()
-                .is_some_and(|key| DOWNLOADERS.contains(&key.as_str()))
-            {
-                self.downloaders
-                    .entry(stage.pipeline)
-                    .and_modify(|first| *first = (*first).min(stage.index))
-                    .or_insert(stage.index);
-            }
-            self.producers
-                .entry((stage.pipeline, stage.index))
-                .or_insert(at);
-            self.stages
-                .entry((stage.pipeline, stage.index))
-                .or_default()
-                .push(at);
-            let length = self.lengths.entry(stage.pipeline).or_insert(0);
-            *length = (*length).max(stage.index + 1);
-        }
-    }
-
-    /// Note for each stage the stage whose output it is handed.
-    fn link_sources(&mut self) {
-        let Self {
-            split,
-            lengths,
-            stages,
-            sources,
-            ..
-        } = self;
-        // Each stage is handed the output of the one before, or of the one
-        // that stage is handed, when it only passes on some of it.
-        for (&pipeline, &length) in lengths.iter() {
-            for index in 1..length {
-                let before = index - 1;
-                let source = if before > 0 && passes_on(split, stages, pipeline, before) {
-                    sources.get(&(pipeline, before)).copied().unwrap_or(before)
-                } else {
-                    before
-                };
-                sources.insert((pipeline, index), source);
-            }
-        }
     }
 }
 

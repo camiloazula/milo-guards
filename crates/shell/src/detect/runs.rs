@@ -3,166 +3,26 @@
 //! They judge a file it writes and then runs, a program it runs from outside
 //! the workspace, and the script a shell or interpreter runs.
 
-use std::borrow::Cow;
-use std::collections::HashMap;
-
 use milo_guards_core::reasons::UNSEEN_SCRIPT;
 
 use super::loads::{preloaded, ruby_path, LOADS_OUTSIDE, SCRIPT_OUTSIDE};
 use super::{interactive, settings, starts_no_shell, Checker, WINDOWS_EXTENSIONS};
 use crate::finding_message::Message;
 use crate::launch::{
-    after_run, cluster, fish_codes, is_interpreter, is_ruby, is_shell, is_stdin,
-    loads_ruby_libraries, long_option, options, own_args, powershell_file, single_dash, uv_script,
-    Dashed, FishCodes, ShellFamily, BUN_VALUES, DENO_VALUES,
+    is_interpreter, is_ruby, is_shell, is_stdin, loads_ruby_libraries, options, own_args,
+    powershell_file,
 };
 use crate::path::{Access, Place};
 use crate::powershell::Params;
 use crate::programs::builtins::STARTS_NOTHING;
 use crate::programs::downloaders::separators;
-use crate::unit::{Arg, Dir, InputReader, Scope, Split, Unit};
+use crate::unit::{Arg, Dir, InputReader, Scope, Unit};
 use crate::{path, shell_startup, Rule, Shell};
 
-/// The script a shell or interpreter runs from a file.
-///
-/// It is its first operand after its options and their values. It is `None` for
-/// a module (`python -m`).
-fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, Arg>> {
-    if is_shell(key) {
-        return shell_scripts(key, args);
-    }
-    if matches!(key, "source" | ".") {
-        return crate::launch::sourced(args);
-    }
-    script_operand(key, args, shell).into_iter().collect()
-}
+mod script_operands;
 
-/// The script an interpreter runs, or a shell's.
-///
-/// A shell's is read by the reading that takes no word for a letter it does not
-/// know (see [`shell_scripts`]).
-pub(super) fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Option<Cow<'a, Arg>> {
-    if matches!(key, "source" | ".") {
-        return crate::launch::sourced(args).into_iter().next();
-    }
-    // `uv run file.py` runs Python on the file.
-    if key == "uv" {
-        return uv_script(args, shell).map(Cow::Borrowed);
-    }
-    if is_shell(key) {
-        return shell_scripts(key, args).into_iter().next();
-    }
-    // `bun run file` and `deno run file` run the file after the subcommand,
-    // which may stand after options (`bun --hot run file`).
-    let values: &[&str] = match key {
-        "bun" => &BUN_VALUES,
-        "deno" => &DENO_VALUES,
-        // An interpreter's script is read with its own table of options.
-        _ => {
-            let args = own_args(key, args);
-            return options(key, args).script.map(|at| Cow::Borrowed(&args[at]));
-        }
-    };
-    let args = after_run(key, args);
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.known() {
-            Some("-m") => return None,
-            Some("--") => return iter.next().map(Cow::Borrowed),
-            Some(text) if values.contains(&text) => {
-                iter.next();
-            }
-            Some(text) if text.len() > 1 && (text.starts_with('-') || text.starts_with('+')) => {}
-            _ => return Some(Cow::Borrowed(arg)),
-        }
-    }
-    None
-}
-
-/// The script a POSIX shell runs from a file, or a `-c` path's program.
-///
-/// That program is what a `-c` string runs when the string is a path (`bash -c
-/// /opt/x.sh`). It is the first operand after the options. A shell given `-c`
-/// runs the string, and one given `-s` runs what it reads from its input, not a
-/// file. The words a cluster of flags takes are the shell's (see [`cluster`]).
-/// fish runs each command it is given.
-fn shell_scripts<'a>(key: &str, args: &'a [Arg]) -> Vec<Cow<'a, Arg>> {
-    if ShellFamily::of(key) == Some(ShellFamily::Fish) {
-        let FishCodes {
-            codes, commands, ..
-        } = fish_codes(args);
-        if !codes.is_empty() {
-            let mut scripts: Vec<Cow<'a, Arg>> = codes
-                .iter()
-                .filter_map(|(code, _)| code.known().and_then(command_program))
-                .map(|program| Cow::Owned(Arg::Known(program)))
-                .collect();
-            // With no `-c`, fish runs what it is handed besides.
-            if commands == 0 {
-                scripts.extend(shell_script(key, args));
-            }
-            return scripts;
-        }
-    }
-    shell_script(key, args).into_iter().collect()
-}
-
-fn shell_script<'a>(key: &str, args: &'a [Arg]) -> Option<Cow<'a, Arg>> {
-    let (mut command, mut input) = (false, false);
-    // Whether every word so far is a long option (see `dashed_options`).
-    let mut leading = true;
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let spelled;
-        let dashed = match arg.known() {
-            Some(text) if leading => single_dash(key, text),
-            _ => Dashed::No,
-        };
-        let text = match (arg.known(), dashed) {
-            (_, Dashed::Long(long)) => {
-                spelled = long;
-                Some(spelled.as_str())
-            }
-            // The word may be a flag or an option: no script is named.
-            (_, Dashed::Either) => return None,
-            (text, Dashed::No) => text,
-        };
-        leading &= text.is_some_and(|text| text.starts_with("--"));
-        let operand = match text {
-            Some("--") => iter.next(),
-            Some(text) if text.starts_with("--") => {
-                if long_option(key, text).skip {
-                    iter.next();
-                }
-                continue;
-            }
-            Some(text) if text.len() > 1 && (text.starts_with('-') || text.starts_with('+')) => {
-                let flags = cluster(key, text);
-                command |= text[1..].contains('c');
-                input |= text[1..].contains('s');
-                for _ in 0..flags.taken {
-                    iter.next();
-                }
-                continue;
-            }
-            _ => Some(arg),
-        };
-        let operand = operand?;
-        return if input {
-            None
-        } else if command {
-            // The string runs as a command line: a program it starts by a
-            // path is a script outside the workspace as one it is given is.
-            operand
-                .known()
-                .and_then(command_program)
-                .map(|program| Cow::Owned(Arg::Known(program)))
-        } else {
-            Some(Cow::Borrowed(operand))
-        };
-    }
-    None
-}
+pub(super) use script_operands::script_operand;
+use script_operands::script_operands;
 
 /// Whether `path`, a program a unit runs by its path, is a script.
 ///
@@ -182,39 +42,6 @@ fn runs_as_script(unit: &Unit, path: &str) -> bool {
             .iter()
             .any(|script| extension.eq_ignore_ascii_case(script)),
         None => unit.form.called,
-    }
-}
-
-/// The program the command line `text` starts, unquoted, when it is a path.
-///
-/// It is the first word after any variable assignments and after any words that
-/// start another command (`exec`, `command`, `nohup`).
-fn command_program(text: &str) -> Option<String> {
-    let mut rest = text;
-    loop {
-        rest = rest.trim_start();
-        let first = rest.chars().next()?;
-        let (word, after) = if matches!(first, '"' | '\'') {
-            let inner = &rest[1..];
-            let end = inner.find(first)?;
-            (inner[..end].to_string(), &inner[end + 1..])
-        } else {
-            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-            (rest[..end].to_string(), &rest[end..])
-        };
-        let assignment = word.split_once('=').is_some_and(|(name, _)| {
-            !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-        });
-        if assignment
-            || matches!(
-                word.as_str(),
-                "exec" | "command" | "builtin" | "nohup" | "time"
-            )
-        {
-            rest = after;
-            continue;
-        }
-        return word.contains('/').then_some(word);
     }
 }
 
@@ -589,18 +416,15 @@ impl Checker<'_> {
         reads: InputReader,
     ) {
         let split = self.split;
-        let index = self
-            .descriptors
-            .get_or_insert_with(|| descriptor_index(split));
+        let on_descriptor = self.pipeline_index.redirects_on_descriptor(split, number);
         // The shell opens a group's redirect first, then the command's own
         // over it. So the narrowest wins, and of those on it, the last.
-        let opened = index.get(&number).and_then(|all| {
-            all.iter()
-                .rev()
-                .map(|at| &split.descriptor_openings()[*at])
-                .filter(|opening| opening.units.contains(&at))
-                .min_by_key(|opening| opening.width)
-        });
+        let opened = on_descriptor
+            .iter()
+            .rev()
+            .map(|opening| &split.descriptor_openings()[*opening])
+            .filter(|opening| opening.units.contains(&at))
+            .min_by_key(|opening| opening.width);
         // A file it opens for input; text, a copy or a close of another
         // descriptor, or a file opened for output, is no script on the line.
         // Nor is any, when an `exec` with no command opened or closed the
@@ -811,7 +635,7 @@ impl Checker<'_> {
                     || self
                         .resolver
                         .file_key(dir, &Arg::Known(name.to_string()), unit.shell)
-                        .is_some_and(|wanted| self.written.contains(&wanted))
+                        .is_some_and(|wanted| self.line_writes.writes_key(&wanted))
             })
     }
 
@@ -941,7 +765,7 @@ impl Checker<'_> {
         // The path cannot be placed after a `cd` to somewhere unknown, or on a
         // drive whose current folder is unknown. A line that writes nothing has
         // no script it could be.
-        if (!self.written.is_empty() || self.unplaced_write)
+        if self.line_writes.may_hold_unplaced_script()
             && path::within(dir, script, unit.shell).is_unknown()
         {
             self.add_finding(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
@@ -957,7 +781,7 @@ impl Checker<'_> {
         let Some(wanted) = self.resolver.file_key(dir, script, unit.shell) else {
             return;
         };
-        if self.written.contains(&wanted) {
+        if self.line_writes.writes_key(&wanted) {
             self.add_run_written_finding(script);
         }
     }
@@ -977,23 +801,4 @@ fn shell_own(shell: Shell, key: Option<&str>) -> bool {
             key.is_some_and(|key| !matches!(key, "start" | "call") && crate::cmd::is_built_in(key))
         }
     }
-}
-
-/// The redirects that open each descriptor, by number.
-///
-/// For each command or group and width, it holds the last one, in line order.
-fn descriptor_index(split: &Split) -> HashMap<u64, Vec<usize>> {
-    let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
-    for (at, opening) in split.descriptor_openings().iter().enumerate() {
-        last.entry(opening.number)
-            .or_default()
-            .insert((opening.units.start, opening.units.end, opening.width), at);
-    }
-    last.into_iter()
-        .map(|(number, ranges)| {
-            let mut all: Vec<usize> = ranges.into_values().collect();
-            all.sort_unstable();
-            (number, all)
-        })
-        .collect()
 }

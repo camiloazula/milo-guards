@@ -184,7 +184,7 @@ impl Checker<'_> {
             ),
             // Below a dynamic folder, a key or a startup file of the home
             // directory, which that folder may be, is named.
-            Place::Unknown if self.judge_write_in_home(shell, scope, target) => {}
+            Place::Unknown if self.judge_if_write_in_home(shell, scope, target) => {}
             Place::Unknown => self.add_finding(
                 Rule::Overwrite,
                 format!("{verb} {what} only known when it runs"),

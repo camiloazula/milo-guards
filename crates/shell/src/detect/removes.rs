@@ -147,14 +147,24 @@ impl Checker<'_> {
                     None => self.landing_of(unit.shell, scope, &arg, Access::Item),
                 };
                 match place {
-                    place if place.harmless() => {}
+                    Place::Inside
+                    | Place::Temp { exact: false }
+                    | Place::Null
+                    | Place::Session(_) => {}
                     Place::Registry => {
                         self.add_finding(Rule::SystemSettings, "changes the registry", Some(&arg));
                     }
                     Place::Disk => {
                         self.add_finding(Rule::WipeDisk, format!("{verb} a disk"), Some(&arg));
                     }
-                    place => {
+                    place @ (Place::Temp { exact: true }
+                    | Place::Workspace { .. }
+                    | Place::Home { .. }
+                    | Place::Top(_)
+                    | Place::Sensitive(..)
+                    | Place::Protected(_)
+                    | Place::Outside
+                    | Place::Unknown) => {
                         let reason = format!("{verb} {}", place.words());
                         let said = if beyond_workspace(place) {
                             Message::instead(reason, DELETE_INSIDE)
@@ -203,11 +213,19 @@ impl Checker<'_> {
                 self.landing_of(unit.shell, scope, source, Access::Item)
             };
             match place {
-                place if place.harmless() => {}
+                Place::Inside | Place::Temp { exact: false } | Place::Null | Place::Session(_) => {}
                 Place::Registry => {
                     self.add_finding(Rule::SystemSettings, "changes the registry", Some(source));
                 }
-                place => self.add_finding(
+                place @ (Place::Temp { exact: true }
+                | Place::Workspace { .. }
+                | Place::Home { .. }
+                | Place::Top(_)
+                | Place::Sensitive(..)
+                | Place::Protected(_)
+                | Place::Disk
+                | Place::Outside
+                | Place::Unknown) => self.add_finding(
                     Rule::Delete,
                     format!("{verb} {}", place.words()),
                     Some(source),

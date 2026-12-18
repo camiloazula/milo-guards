@@ -29,7 +29,7 @@ impl Checker<'_> {
     /// the home directory, which the folder may be. The finding says so, in
     /// the words of the place, as a read of the key does. The answer is
     /// whether it found one. A name that is no such file (`of=$X/out`) is not.
-    pub(super) fn judge_write_in_home(
+    pub(super) fn judge_if_write_in_home(
         &mut self,
         shell: Shell,
         scope: Scope<'_>,
@@ -290,7 +290,7 @@ impl Checker<'_> {
             "curl" | "wget" => self.judge_downloader_files(unit, key),
             // The pieces `split` and `csplit` cut a file into are written
             // by the prefix and a suffix.
-            "split" | "csplit" if shell == Shell::Posix => self.judge_split(unit, key),
+            "split" | "csplit" if shell == Shell::Posix => self.judge_file_splitters(unit, key),
             "certutil" => {
                 for file in certutil_writes(args) {
                     self.judge_content_write(shell, unit.scope(), &file, "writes to");

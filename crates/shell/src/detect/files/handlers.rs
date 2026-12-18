@@ -661,7 +661,7 @@ impl Checker<'_> {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         for file in dd_outputs(args, shell) {
-            if self.judge_write_in_home(shell, unit.scope(), &file) {
+            if self.judge_if_write_in_home(shell, unit.scope(), &file) {
                 continue;
             }
             let place = self.write_landing_of(shell, unit.scope(), &file, Access::Content);
@@ -738,7 +738,7 @@ impl Checker<'_> {
     ///
     /// The pieces `split` and `csplit` cut a file into are written
     /// by the prefix and a suffix.
-    pub(super) fn judge_split(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_file_splitters(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
         for name in crate::launch::pieces_names(key, args) {

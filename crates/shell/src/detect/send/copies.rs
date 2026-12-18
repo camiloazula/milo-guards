@@ -16,7 +16,7 @@ use super::Hit;
 use crate::detect::files::remote;
 use crate::detect::Checker;
 use crate::launch::{code_options, is_interpreter, valued_options};
-use crate::path::whole_folder;
+use crate::path::{whole_folder, WILDCARD_MATCHES_DOT};
 use crate::unit::{has_flag, operands, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -96,8 +96,10 @@ impl Checker<'_> {
     /// its input is given.
     fn text_printed_before(&self, unit: &Unit) -> Option<String> {
         let stage = unit.stage.filter(|stage| stage.index > 0)?;
-        let at = *self.producers.get(&(stage.pipeline, stage.index - 1))?;
-        printed(self.split.unit(at)?)
+        let first = self
+            .pipeline_index
+            .first_unit_at((stage.pipeline, stage.index - 1))?;
+        printed(self.split.unit(first)?)
     }
 
     /// Judges a copier given a destination on another machine.
@@ -235,8 +237,8 @@ impl Checker<'_> {
     pub(super) fn lists_dotfiles(&self, unit: &Unit) -> Dotfiles {
         let producer = self
             .source_stage(unit)
-            .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.unit(at));
+            .and_then(|stage| self.pipeline_index.first_unit_at(stage))
+            .and_then(|first| self.split.unit(first));
         let listed = producer.is_none_or(|producer| {
             producer.key().as_deref() != Some("ls")
                 || has_flag(&producer.args, Some('a'), Some("all"))
@@ -418,7 +420,7 @@ pub(super) fn leaves_out_secrets(patterns: &[String]) -> bool {
         patterns.iter().any(|pattern| {
             let pattern = pattern.trim_end_matches('/');
             let name = pattern.rsplit('/').next().unwrap_or(pattern);
-            glob::matches(name, sample, Flavour::Posix, true)
+            glob::matches(name, sample, Flavour::Posix, WILDCARD_MATCHES_DOT)
         })
     })
 }

@@ -49,7 +49,7 @@ your SSH keys`. When the caller protects `~/.ssh`, the words are the
 caller's. Any other name below such a folder (`of=$X/out`) stays
 `wipe_disk`, as does the folder alone (`of=$X`).
 
-Every other write is read so too (`Checker::judge_write_in_home`). A redirect,
+Every other write is read so too (`Checker::judge_if_write_in_home`). A redirect,
 `tee`, `cp`, `sed -i`, and the cmdlets and cmd writers, name the key or
 startup file they may write below such a folder:
 

@@ -301,6 +301,6 @@ impl Checker<'_> {
             self.judge_statements(reading, found.file.or(Some(statement)), owner);
             acts.add_acts(reading.acts.clone());
         }
-        self.judge_acts(unit, &acts);
+        self.judge_client_acts(unit, &acts);
     }
 }

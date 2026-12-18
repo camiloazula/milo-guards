@@ -25,6 +25,7 @@ use crate::Rule;
 
 mod archives;
 mod cloud_uploads;
+mod copied_secrets;
 mod copies;
 mod echo;
 mod secrets;
@@ -33,6 +34,7 @@ mod trace;
 mod uploads;
 mod web;
 
+use copied_secrets::LineCopies;
 use tables::NETWORK;
 use trace::is_parameter;
 pub(super) use uploads::native_web;
@@ -226,7 +228,7 @@ impl Checker<'_> {
         if !self.can_send() {
             return Flow::default();
         }
-        let (copies, unlisted) = self.all_copies();
+        let LineCopies { copies, unlisted } = self.all_copies();
         let mut written = self.writes_with_copied_secrets(&copies, HashMap::new());
         let mut flow = self.trace_secrets_once(written.clone());
         for pass in 1..=MAX_PASSES {

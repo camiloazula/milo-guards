@@ -385,7 +385,7 @@ impl Checker<'_> {
                 self.judge_statements(&reading, Some(statement), DatabaseOwner::Other);
                 acts.add_acts(reading.acts);
             }
-            self.judge_acts(unit, &acts);
+            self.judge_client_acts(unit, &acts);
             return;
         }
         let up = self.add_statements_fed_to(at, &mut statements);
@@ -401,8 +401,8 @@ impl Checker<'_> {
                 DatabaseOwner::Other,
             );
         }
-        self.judge_stages(unit, &up.stages, language, &mut acts);
-        self.judge_acts(unit, &acts);
+        self.judge_client_input_stages(unit, &up.stages, language, &mut acts);
+        self.judge_client_acts(unit, &acts);
     }
 
     /// Judges what the stages before a client, at `stages`, feed it.
@@ -413,7 +413,7 @@ impl Checker<'_> {
     /// What the stage before it says is judged once: every client of the same
     /// language finds the same. What it writes and runs is judged where each
     /// client runs.
-    fn judge_stages(
+    fn judge_client_input_stages(
         &mut self,
         unit: &Unit,
         stages: &[StageKey],
@@ -449,7 +449,7 @@ impl Checker<'_> {
     /// program is read as a line of its own (see [`Self::judge_client_program`]). A file
     /// a client in a container or on another machine writes is not on this
     /// machine. But a database it replaces there is not the agent's own.
-    fn judge_acts(&mut self, unit: &Unit, acts: &SqlFindings) {
+    fn judge_client_acts(&mut self, unit: &Unit, acts: &SqlFindings) {
         if acts.program {
             self.add_finding(Rule::Unknown, PROGRAM, Some(&unit.program));
         }
@@ -543,7 +543,7 @@ impl Checker<'_> {
             return;
         }
         if !self.data.nest.take_gathered(program.text().len()) {
-            self.anywhere = true;
+            self.line_writes.note_any_file();
             return;
         }
         let split = program_split(program);

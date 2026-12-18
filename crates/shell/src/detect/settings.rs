@@ -61,7 +61,7 @@ impl Checker<'_> {
             "nvram" => self.judge_nvram(args),
             name if TABLES.contains(&name) => self.judge_iptables(args),
             name if is_restore(name) => {
-                if self.judge_restore_loads(at, unit) {
+                if self.restore_may_load_rules(at, unit) {
                     self.add_finding(Rule::SystemSettings, firewall::REPLACES, None);
                 }
             }

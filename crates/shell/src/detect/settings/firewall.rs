@@ -678,7 +678,7 @@ fn reads_only_input(unit: &Unit) -> bool {
 
 /// What a load reads.
 #[derive(Clone, Copy, PartialEq)]
-enum Source {
+enum LoadSource {
     /// Nothing is loaded.
     Nothing,
     /// The program's input.
@@ -687,7 +687,7 @@ enum Source {
     File,
 }
 
-impl Source {
+impl LoadSource {
     /// The source of a load from `file`, after loads from `self`.
     ///
     /// A file outweighs the input.
@@ -732,7 +732,7 @@ impl Checker<'_> {
             texts.push(text.known()?.to_string());
         }
         if let Some(key) = feeding(unit) {
-            let producers = self.stages.get(&key).cloned().unwrap_or_default();
+            let producers = self.pipeline_index.units_at(key).to_vec();
             for producer in producers {
                 let unit = self.split.unit(producer)?;
                 let says = match unit.key().as_deref() {
@@ -765,28 +765,28 @@ impl Checker<'_> {
         &mut self,
         at: usize,
         unit: &Unit,
-        source: Source,
+        source: LoadSource,
         adds_nothing: fn(&str) -> bool,
     ) -> bool {
         match source {
-            Source::Nothing => false,
-            Source::File => true,
-            Source::Input => self
+            LoadSource::Nothing => false,
+            LoadSource::File => true,
+            LoadSource::Input => self
                 .input_texts(at, unit)
                 .is_none_or(|texts| !texts.iter().all(|text| adds_nothing(text))),
         }
     }
 
-    /// Judges `nft -f FILE` and `nft -i`, which load a ruleset.
+    /// Returns whether `nft -f FILE` or `nft -i` may load rules that add to the firewall.
     ///
-    /// They load it from a file or the input. `-c` only checks it.
-    pub(super) fn judge_nft_loads(&mut self, at: usize, unit: &Unit) -> bool {
+    /// They load a ruleset from a file or the input. `-c` only checks it.
+    pub(super) fn nft_may_load_rules(&mut self, at: usize, unit: &Unit) -> bool {
         let args = unit.args.as_slice();
         let shorts = short_options(args, "fIDd");
         if shorts.iter().any(|(letter, _)| *letter == 'c') || has_long(args, "check", 2) {
             return false;
         }
-        let mut source = Source::Nothing;
+        let mut source = LoadSource::Nothing;
         for (letter, given) in &shorts {
             source = match (letter, given) {
                 ('f', ShortOptionValue::Attached(file)) => source.and(&FirewallValue::Is(file)),
@@ -818,11 +818,11 @@ impl Checker<'_> {
         self.loads_may_add_rules(at, unit, source, nft_lists_only)
     }
 
-    /// Judges `iptables-restore` and its kin, which load a ruleset.
+    /// Returns whether `iptables-restore` or its kin may load rules that add to the firewall.
     ///
     /// They load the ruleset in a file operand, or else their input. `-t` only
     /// tests it, and `-h` and `-V` print its help and version.
-    pub(super) fn judge_restore_loads(&mut self, at: usize, unit: &Unit) -> bool {
+    pub(super) fn restore_may_load_rules(&mut self, at: usize, unit: &Unit) -> bool {
         let args = unit.args.as_slice();
         let loads_nothing = short_options(args, "TWM")
             .iter()
@@ -835,9 +835,9 @@ impl Checker<'_> {
         }
         let files = getopt_operands(args, "TWM", &["table", "wait-interval", "modprobe"]);
         let source = if files.iter().all(|file| file.known().is_some_and(is_stdin)) {
-            Source::Input
+            LoadSource::Input
         } else {
-            Source::File
+            LoadSource::File
         };
         self.loads_may_add_rules(at, unit, source, restore_adds_nothing)
     }

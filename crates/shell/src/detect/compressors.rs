@@ -748,7 +748,7 @@ impl Checker<'_> {
         let before = self.found.len();
         self.judge_compressor_writes(unit, &spec, &mut run);
         if run.nothing {
-            self.hedge_findings_since(before);
+            self.hedge_as_unseen_option_since(before);
         }
     }
 
@@ -757,7 +757,7 @@ impl Checker<'_> {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
-        let kept = self.judge_compressor_outputs(unit, spec, run);
+        let kept = self.judge_if_compressor_outputs(unit, spec, run);
         if run.screen && run.outputs.is_empty() {
             return;
         }
@@ -769,7 +769,7 @@ impl Checker<'_> {
                 &Arg::Unknown("<a file named by an option>".to_string()),
                 "writes to",
             );
-            self.hedge_findings_since(before);
+            self.hedge_as_unseen_option_since(before);
         }
         let inputs: Vec<Arg> = run
             .operands
@@ -804,12 +804,12 @@ impl Checker<'_> {
         }
     }
 
-    /// Writes the files a compressor's `-o` and its operands name, as `run`
-    /// says.
+    /// Judges the writes of the files a compressor's `-o` and its operands name.
     ///
-    /// Gives whether its operands name an output, which keeps the input for a
+    /// `run` says how the compressor reads them. It returns whether its
+    /// operands name an output. Such an output keeps the input for a
     /// compressor that does so (`lz4 in out`).
-    fn judge_compressor_outputs(
+    fn judge_if_compressor_outputs(
         &mut self,
         unit: &Unit,
         spec: &Spec,

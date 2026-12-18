@@ -2,7 +2,7 @@
 //!
 //! That is a shell expansion, a quoted string, a comment or a client command.
 
-use super::tokenize::Quote;
+use super::tokenize::SqlQuoted;
 use super::Nesting;
 
 /// Where a shell expansion that starts at `at` in `chars` ends, if one does.
@@ -158,7 +158,12 @@ pub(super) fn block_comment(chars: &[char], at: usize, nesting: Nesting) -> Opti
 /// The quoted text that runs from its opening quote at `at` to `end`.
 ///
 /// `end` is the index after its closing quote.
-pub(super) fn quote_of(chars: &[char], at: usize, end: usize, backslash: QuotedBackslash) -> Quote {
+pub(super) fn quote_of(
+    chars: &[char],
+    at: usize,
+    end: usize,
+    backslash: QuotedBackslash,
+) -> SqlQuoted {
     let open = chars.get(at).copied().unwrap_or('\'');
     let close = if open == '[' { ']' } else { open };
     let inner: String = chars
@@ -166,7 +171,7 @@ pub(super) fn quote_of(chars: &[char], at: usize, end: usize, backslash: QuotedB
         .unwrap_or_default()
         .iter()
         .collect();
-    Quote {
+    SqlQuoted {
         body: inner.replace(&format!("{close}{close}"), &close.to_string()),
         string: open == '\'',
         escapes: backslash == QuotedBackslash::Escapes,

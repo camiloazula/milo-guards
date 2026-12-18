@@ -3,7 +3,7 @@
 
 use super::options::{
     first_word, getopt_operands, getopt_walk, has_long, is_option, may_be_option, short_options,
-    Word,
+    FirstOperand,
 };
 use super::units::{
     disables, holds_sessions, holds_system, is_everyday_target, is_pattern, is_protecting_label,
@@ -63,13 +63,13 @@ impl Checker<'_> {
         let words = walk.operands;
         let units = words.get(1..).unwrap_or_default();
         match first_word(&words) {
-            Word::Missing => {}
-            Word::Unknown => self.add_finding(
+            FirstOperand::Missing => {}
+            FirstOperand::Unknown => self.add_finding(
                 Rule::SystemSettings,
                 "changes a system service only known when it runs",
                 None,
             ),
-            Word::Is(sub) => match sub.as_str() {
+            FirstOperand::Is(sub) => match sub.as_str() {
                 "disable" | "mask" => self.add_finding(
                     Rule::SystemSettings,
                     if sub == "mask" {
@@ -397,9 +397,9 @@ impl Checker<'_> {
     pub(super) fn judge_rc_update(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         match first_word(&words) {
-            Word::Missing => {}
-            Word::Unknown => self.judge_disable_service(words.get(1).copied()),
-            Word::Is(verb) => {
+            FirstOperand::Missing => {}
+            FirstOperand::Unknown => self.judge_disable_service(words.get(1).copied()),
+            FirstOperand::Is(verb) => {
                 if matches!(verb.as_str(), "del" | "delete") {
                     self.judge_disable_service(words.get(1).copied());
                 }
@@ -471,9 +471,9 @@ impl Checker<'_> {
     pub(super) fn judge_launchctl(&mut self, unit: &Unit) {
         let words = operands(&unit.args, &["-S", "-D"]);
         let sub = match first_word(&words) {
-            Word::Missing => return,
-            Word::Is(sub) => sub,
-            Word::Unknown => {
+            FirstOperand::Missing => return,
+            FirstOperand::Is(sub) => sub,
+            FirstOperand::Unknown => {
                 self.add_finding(
                     Rule::SystemSettings,
                     "changes a system service only known when it runs",
@@ -493,7 +493,7 @@ impl Checker<'_> {
             self.judge_launchctl_stops(rest);
             return;
         }
-        if self.judge_launchctl_defaults(&sub, rest) {
+        if self.judge_if_launchctl_defaults(&sub, rest) {
             return;
         }
         let Some(paths) = self.launchctl_paths(unit, &sub, rest) else {
@@ -561,11 +561,11 @@ impl Checker<'_> {
         Some(paths)
     }
 
-    /// Judge a `launchctl` command `sub` that sets launchd's start settings.
+    /// Judges a `launchctl` command `sub` if it sets launchd's start settings.
     ///
     /// Those settings are what launchd starts every service or process with. It
-    /// is `false` when `sub` is no such command.
-    fn judge_launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
+    /// returns whether `sub` is such a command.
+    fn judge_if_launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
         // `config system|user KEY VALUE` sets what launchd starts every
         // service with, for good.
         if sub == "config" {

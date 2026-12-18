@@ -8,7 +8,9 @@
 //! service ([`Checker::judge_disable_service`]).
 
 use super::literal_start;
-use super::options::{first_word, getopt_walk, has_long, short_options, ShortOptionValue, Word};
+use super::options::{
+    first_word, getopt_walk, has_long, short_options, FirstOperand, ShortOptionValue,
+};
 use crate::detect::Checker;
 use crate::path::Access;
 use crate::unit::{has_flag, operands, Arg, Unit};
@@ -167,12 +169,12 @@ impl Checker<'_> {
         let words = operands(args, &[]);
         let rest = words.get(1..).unwrap_or_default();
         let command = match first_word(&words) {
-            Word::Missing => return,
-            Word::Unknown => {
+            FirstOperand::Missing => return,
+            FirstOperand::Unknown => {
                 self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
-            Word::Is(command) => command,
+            FirstOperand::Is(command) => command,
         };
         match command.as_str() {
             "stop" => {
@@ -301,9 +303,9 @@ impl Checker<'_> {
         }
         let down = walk.unknown || letters.iter().any(|letter| matches!(letter, 'd' | 'D'));
         let stops = match first_word(&walk.operands) {
-            Word::Missing => return,
-            Word::Unknown => true,
-            Word::Is(command) => match command.as_str() {
+            FirstOperand::Missing => return,
+            FirstOperand::Unknown => true,
+            FirstOperand::Is(command) => match command.as_str() {
                 "change" => down,
                 "stop" => true,
                 "start" => false,
@@ -367,12 +369,12 @@ impl Checker<'_> {
         let words = operands(args, &DINITCTL_VALUED);
         let rest = words.get(1..).unwrap_or_default();
         let command = match first_word(&words) {
-            Word::Missing => return,
-            Word::Unknown => {
+            FirstOperand::Missing => return,
+            FirstOperand::Unknown => {
                 self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
-            Word::Is(command) => command,
+            FirstOperand::Is(command) => command,
         };
         match command.as_str() {
             "stop" | "release" => {
@@ -426,8 +428,8 @@ impl Checker<'_> {
     pub(super) fn judge_brew_services(&mut self, args: &[Arg]) {
         let words = operands(args, &["--file", "--sudo-service-user", "--max-wait"]);
         match first_word(&words) {
-            Word::Is(sub) if sub == "services" => {}
-            Word::Unknown => {
+            FirstOperand::Is(sub) if sub == "services" => {}
+            FirstOperand::Unknown => {
                 self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
@@ -435,9 +437,9 @@ impl Checker<'_> {
         }
         let rest = &words[1..];
         let stops = match first_word(rest) {
-            Word::Missing => false,
-            Word::Unknown => true,
-            Word::Is(command) => matches!(command.as_str(), "stop" | "kill"),
+            FirstOperand::Missing => false,
+            FirstOperand::Unknown => true,
+            FirstOperand::Is(command) => matches!(command.as_str(), "stop" | "kill"),
         };
         if !stops {
             return;

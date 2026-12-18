@@ -23,7 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The names that may repeat within a crate: the crate, the name, and why.
-const ALLOWED: [(&str, &str, &str); 6] = [
+const ALLOWED: [(&str, &str, &str); 3] = [
     (
         "code",
         "Flow",
@@ -38,21 +38,6 @@ const ALLOWED: [(&str, &str, &str); 6] = [
         "code",
         "Raw",
         "both are in the frozen lexers of `pre_parse_scan/`",
-    ),
-    (
-        "shell",
-        "Quote",
-        "one is in the frozen `posix/line_continuations.rs`, the other in a `detect/` reader",
-    ),
-    (
-        "shell",
-        "Word",
-        "one is in the frozen `posix/line_continuations.rs`, the other in a `detect/` table",
-    ),
-    (
-        "shell",
-        "Source",
-        "`located::Source` is named across the crate; the other is private to a `detect/` file",
     ),
 ];
 

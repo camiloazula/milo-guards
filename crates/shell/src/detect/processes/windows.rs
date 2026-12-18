@@ -188,7 +188,7 @@ impl Checker<'_> {
         let Some(stage) = unit.stage.filter(|stage| stage.index > 0) else {
             return;
         };
-        if !self.judge_before(stage) {
+        if !self.judge_if_get_process_starts(stage) {
             self.add_finding(
                 Rule::StopUnknown,
                 "stops processes only known when it runs",
@@ -217,7 +217,7 @@ impl Checker<'_> {
             );
         }
         for listing in &unit.listings {
-            self.judge_listing(&listing.args, &listing.between);
+            self.judge_get_process_listing(&listing.args, &listing.between);
         }
         // What is left is a process picked by an id, and it is judged as
         // `taskkill /PID` is. An id written out is a process the agent
@@ -236,7 +236,7 @@ impl Checker<'_> {
             let judged = unit
                 .stage
                 .filter(|stage| stage.index > 0)
-                .is_some_and(|stage| self.judge_before(stage));
+                .is_some_and(|stage| self.judge_if_get_process_starts(stage));
             // The item of a block that does not follow a `Get-Process`
             // is not a process the guard can name.
             if !judged {
@@ -385,16 +385,16 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge the `Get-Process` that starts the pipeline a stage is in.
+    /// Judges the `Get-Process` that starts the pipeline a stage is in, if one does.
     ///
-    /// What stands between it and the stage is judged with it. This is false
-    /// when the pipeline does not start with one.
-    fn judge_before(&mut self, stage: crate::unit::Stage) -> bool {
+    /// What stands between it and the stage is judged with it. It returns
+    /// whether the pipeline starts with a `Get-Process`.
+    fn judge_if_get_process_starts(&mut self, stage: crate::unit::Stage) -> bool {
         let Some(pipeline) = self.process_pipeline(stage.pipeline) else {
             return false;
         };
         let before = stage.index.saturating_sub(1).min(pipeline.between.len());
-        self.judge_listing(&pipeline.args, &pipeline.between[..before]);
+        self.judge_get_process_listing(&pipeline.args, &pipeline.between[..before]);
         true
     }
 
@@ -403,15 +403,15 @@ impl Checker<'_> {
     /// It comes with what each later stage does to what it lists. It is worked
     /// out once for the whole pipeline, so a long one is read in linear time.
     fn process_pipeline(&mut self, id: usize) -> Option<Rc<Pipeline>> {
-        if let Some(known) = self.pipelines.get(&id) {
-            return known.clone();
+        if let Some(known) = self.pipeline_index.kept_get_process(id) {
+            return known;
         }
         let at = |index: usize| {
-            self.producers
-                .get(&(id, index))
-                .and_then(|&at| self.split.unit(at))
+            self.pipeline_index
+                .first_unit_at((id, index))
+                .and_then(|first| self.split.unit(first))
         };
-        let stages = self.lengths.get(&id).copied().unwrap_or(0);
+        let stages = self.pipeline_index.length(id);
         let pipeline = at(0)
             .filter(|first| first.key().as_deref() == Some("get-process"))
             .map(|first| {
@@ -422,13 +422,14 @@ impl Checker<'_> {
                         .collect(),
                 })
             });
-        self.pipelines.insert(id, pipeline.clone());
+        self.pipeline_index.keep_get_process(id, pipeline.clone());
         pipeline
     }
 
-    /// Judge what `Get-Process` lists, narrowed by the stages after it, as
-    /// a `Stop-Process` stops it.
-    fn judge_listing(&mut self, listing: &[Arg], between: &[Between]) {
+    /// Judges what `Get-Process` lists, as a `Stop-Process` after it stops it.
+    ///
+    /// The stages between the two may narrow what is listed.
+    fn judge_get_process_listing(&mut self, listing: &[Arg], between: &[Between]) {
         // A stage that may hand on processes the listing did not.
         if between.iter().any(|stage| matches!(stage, Between::Other)) {
             self.add_finding(
