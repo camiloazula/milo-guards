@@ -61,7 +61,7 @@ pub(super) fn end_word(
     Ok(Ended::Nothing)
 }
 
-/// Spell the `end` at `start` in `out` as a closing `}`.
+/// Spells the `end` at `start` in `out` as a closing `}`.
 ///
 /// It closes the last of the `groups` open. An empty block is no group:
 /// [`Fail::Blocks`].
@@ -78,7 +78,7 @@ fn close_block(out: &mut String, start: usize, groups: &mut usize) -> Result<(),
     Ok(())
 }
 
-/// Fail when the command word `word`, ended at `by`, is an unsure keyword.
+/// Fails when the command word `word`, ended at `by`, is an unsure keyword.
 ///
 /// That is a `begin` or an `end` the grammar may not read as fish does.
 fn unsure_keyword(

@@ -45,12 +45,12 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
         Vec::new()
     };
     split.begin_located_text(text, &[(&joined.text, edits)]);
-    read(split, &joined, depth);
+    read_joined(split, &joined, depth);
     split.end_located_text();
 }
 
-/// Read `joined`, a line with its backslash-newlines joined, into `split`.
-fn read(split: &mut Split, joined: &Joined, depth: usize) {
+/// Reads `joined`, a line with its backslash-newlines joined, into `split`.
+fn read_joined(split: &mut Split, joined: &Joined, depth: usize) {
     let Some(tree) = parse_joined(split, joined, depth) else {
         return;
     };
@@ -179,7 +179,7 @@ struct PosixWalker<'a> {
     sets: std::collections::HashMap<usize, Vec<(String, crate::variable_values::VariableValue)>>,
     /// The functions the line defines, as the tree is read before the walk.
     functions: std::collections::HashSet<String>,
-    /// The assignments in `(( ))` of each chain read whole, by node id.
+    /// The assignments in `(( ))` of each whole chain, by node id.
     ///
     /// Each comes with whether the chain gives `GLOBIGNORE` a value (see
     /// [`PosixWalker::assigns_in_chain`]).
@@ -393,7 +393,7 @@ fn gap_has_escaped_blank(gap: &str) -> bool {
 }
 
 impl PosixWalker<'_> {
-    /// Keep the word at `range`, read as `arg`, for the ranges of findings.
+    /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
     /// The ranges are those of the line's findings (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
@@ -424,7 +424,7 @@ impl PosixWalker<'_> {
         self.walk_in(node, stage, level, Job::Foreground);
     }
 
-    /// Walk `node`, run as `job` says.
+    /// Walks `node`, run as `job` says.
     fn walk_in(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize, job: Job) {
         if !self.enter(node, level, job) {
             return;
@@ -453,7 +453,7 @@ impl PosixWalker<'_> {
         self.leave(node, job);
     }
 
-    /// Check `node` at `level` before the walk reads it.
+    /// Checks `node` at `level` before the walk reads it.
     ///
     /// The answer is `false` when the walk is not to read it, being too deep,
     /// or read here whole. This is kept out of `node`, which the walk recurses
@@ -482,7 +482,7 @@ impl PosixWalker<'_> {
         true
     }
 
-    /// Begin the body of a zsh `repeat N` that stood alone, at `node`.
+    /// Begins the body of a zsh `repeat N` that stood alone, at `node`.
     ///
     /// `node` is the statement after it, which zsh reads past the separators
     /// (`repeat 3; do …; done`, `repeat 3` and a group or a command on the
@@ -632,7 +632,7 @@ impl PosixWalker<'_> {
         self.lost = outer_lost;
     }
 
-    /// Note a function definition before its body is read.
+    /// Notes a function definition before its body is read.
     ///
     /// The note holds its name, where the line is, and how many `cd`s were
     /// read. This is kept out of `node`, which the walk recurses through.
@@ -743,7 +743,7 @@ impl PosixWalker<'_> {
         next
     }
 
-    /// Bind a `for` over words written out, with no expansion in the list.
+    /// Binds a `for` over words written out, with no expansion in the list.
     ///
     /// Its body must not set the variable or define a function. The function
     /// `effect` and the rule about reading a key read each body unit and each

@@ -14,7 +14,7 @@ use crate::unit::{Arg, Split};
 
 /// The steps that place launched code and findings, which need `output`.
 impl Split {
-    /// Say that the code about to be read is what `source` says.
+    /// Says that the code about to be read is what `source` says.
     ///
     /// `source` says it of the unit at `unit`.
     ///
@@ -23,7 +23,7 @@ impl Split {
         self.placing.launch(self.output.unit(unit), source);
     }
 
-    /// Say that the script about to be read is part of an argument.
+    /// Says that the script about to be read is part of an argument.
     ///
     /// It is part of an argument of the unit at `unit`.
     ///
@@ -33,7 +33,7 @@ impl Split {
         self.placing.launch_at(self.output.unit(unit), arg, byte);
     }
 
-    /// Note where the finding about to be added to [`Split::findings`] was found.
+    /// Notes where the finding about to be added to [`Split::findings`] was found.
     ///
     /// It also notes where the finding's target is, when the target is a
     /// part of the text being read.
@@ -42,7 +42,7 @@ impl Split {
             .place_finding(self.output.findings().len(), target);
     }
 
-    /// Note where the finding about to be added to [`Split::unread_findings`] was found.
+    /// Notes where the finding about to be added to [`Split::unread_findings`] was found.
     ///
     /// It is at the word that holds the code.
     pub(crate) fn place_unread(&mut self) {
@@ -52,7 +52,7 @@ impl Split {
 
 /// What the rest of the crate may read and change of the group `placing`.
 impl Split {
-    /// Begin reading the text a grammar is handed, made from `text` in `steps`.
+    /// Begins reading the text a grammar is handed, made from `text` in `steps`.
     pub(crate) fn begin_located_text(&mut self, text: &str, steps: &[(&str, Vec<Edit>)]) {
         self.placing.begin_text(text, steps);
     }
@@ -62,7 +62,7 @@ impl Split {
         self.placing.end_text();
     }
 
-    /// Begin reading inline code the unit being launched hands its interpreter.
+    /// Begins reading inline code the unit being launched hands its interpreter.
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code reads code")
@@ -71,7 +71,7 @@ impl Split {
         self.placing.enter_code();
     }
 
-    /// Begin reading, for its ranges, a command at `range` of the text being read.
+    /// Begins reading, for its ranges, a command at `range` of the text being read.
     pub(crate) fn enter_located_command(&mut self, range: Range<usize>) {
         self.placing.enter_command(range);
     }
@@ -81,7 +81,7 @@ impl Split {
         self.placing.is_some()
     }
 
-    /// Keep the word at `range` of `source` when the line is read for ranges.
+    /// Keeps the word at `range` of `source` when the line is read for ranges.
     pub(crate) fn keep_word_spot(
         &mut self,
         source: &str,
@@ -97,7 +97,7 @@ impl Split {
         self.placing.launch_done();
     }
 
-    /// Finish reading the inline code [`Split::enter_located_code`] began.
+    /// Finishes reading the inline code [`Split::enter_located_code`] began.
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code reads code")
@@ -111,7 +111,7 @@ impl Split {
         self.placing.leave_command();
     }
 
-    /// Say whether the grammar read the text being read in full (see [`Text::broken`]).
+    /// Says whether the grammar read the text being read in full (see [`Text::broken`]).
     pub(crate) fn located_text_read(&mut self, in_full: bool) {
         self.placing.text_read(in_full);
     }

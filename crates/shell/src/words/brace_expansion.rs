@@ -19,6 +19,7 @@
 
 use crate::arg::Arg;
 use crate::unit::Split;
+use crate::words::QuotedChar;
 
 mod ansi_c_strings;
 mod lists;
@@ -100,7 +101,7 @@ struct Room {
 }
 
 impl Room {
-    /// Spend a word of `word`'s length; `None` when there is not the room.
+    /// Spends a word of `word`'s length; `None` when there is not the room.
     fn take(&mut self, word: &str) -> Option<()> {
         self.words = self.words.checked_sub(1)?;
         self.bytes = self.bytes.checked_sub(word.len())?;
@@ -142,7 +143,10 @@ fn spell_as(source: &str, split: &mut Split, spelled: SpellAs) -> BraceSpelling 
         return BraceSpelling::Unknown;
     };
     let chars = &scanned.chars;
-    let lists = chars.iter().filter(|(c, bare)| *bare && *c == '{').count();
+    let lists = chars
+        .iter()
+        .filter(|ch| ch.bare && ch.character == '{')
+        .count();
     if lists == 0 {
         return BraceSpelling::Plain;
     }
@@ -182,7 +186,7 @@ fn spell_as(source: &str, split: &mut Split, spelled: SpellAs) -> BraceSpelling 
 ///
 /// The word is its `chars`, with `lists` lists. It spends at most `full` room.
 fn alone_spelling(
-    chars: &[(char, bool)],
+    chars: &[QuotedChar],
     lists: usize,
     full: Room,
     split: &mut Split,
@@ -250,25 +254,27 @@ fn may_list(text: &str) -> bool {
 /// None of the braces makes a list or a sequence. The forms are zsh's with
 /// `BRACE_CCL` (`{a-z}`) and ksh93's (`{1..3%d}`). They are not modelled, so
 /// a word with one is not read.
-fn unformed(chars: &[(char, bool)]) -> bool {
+fn unformed(chars: &[QuotedChar]) -> bool {
     let mut at = 0;
     while let Some(open) = chars
         .get(at..)
-        .and_then(|rest| rest.iter().position(|&(c, bare)| bare && c == '{'))
+        .and_then(|rest| rest.iter().position(|ch| ch.bare && ch.character == '{'))
         .map(|found| found + at)
     {
         let rest = chars.get(open + 1..).unwrap_or_default();
         if let Some(close) = rest
             .iter()
-            .position(|&(c, bare)| bare && (c == '}' || c == '{'))
+            .position(|ch| ch.bare && (ch.character == '}' || ch.character == '{'))
         {
-            if rest.get(close).is_some_and(|&(c, _)| c == '}') {
+            if rest.get(close).is_some_and(|ch| ch.character == '}') {
                 let inner = rest.get(..close).unwrap_or_default();
-                let range = inner
-                    .windows(3)
-                    .any(|w| w[1] == ('-', true) && w[0].0 != '-' && w[2].0 != '-');
-                let formatted = inner.iter().any(|&(c, bare)| bare && c == '%')
-                    && inner.windows(2).any(|w| w[0].0 == '.' && w[1].0 == '.');
+                let range = inner.windows(3).any(|w| {
+                    w[1] == QuotedChar::bare('-') && w[0].character != '-' && w[2].character != '-'
+                });
+                let formatted = inner.iter().any(|ch| ch.bare && ch.character == '%')
+                    && inner
+                        .windows(2)
+                        .any(|w| w[0].character == '.' && w[1].character == '.');
                 if range || formatted {
                     return true;
                 }
@@ -281,7 +287,7 @@ fn unformed(chars: &[(char, bool)]) -> bool {
 
 /// A word read into characters, each with whether it is bare: not quoted or escaped.
 struct Scanned {
-    chars: Vec<(char, bool)>,
+    chars: Vec<QuotedChar>,
     /// It holds an ANSI-C string (`$'…'`), a value known when the line is
     /// read.
     ansi: bool,
@@ -316,7 +322,7 @@ enum ScanFor {
     Path,
 }
 
-/// Read `source` as the shell reads a word, for what `scan_for` says.
+/// Reads `source` as the shell reads a word, for what `scan_for` says.
 ///
 /// Quotes and escapes are taken off as the shell takes them. An ANSI-C
 /// string, and the places a few variables name, are read as their values.
@@ -325,7 +331,7 @@ enum ScanFor {
 fn scan(source: &str, split: &Split, scan_for: ScanFor) -> Option<Scanned> {
     let spelling = scan_for == ScanFor::Words;
     // Each character, and whether it is bare.
-    let mut chars: Vec<(char, bool)> = Vec::with_capacity(source.len());
+    let mut chars: Vec<QuotedChar> = Vec::with_capacity(source.len());
     let mut quote: Option<char> = None;
     let mut opened = 0;
     let (mut ansi, mut opaque) = (false, false);
@@ -336,24 +342,24 @@ fn scan(source: &str, split: &Split, scan_for: ScanFor) -> Option<Scanned> {
             (None, '$') if iter.peek() == Some(&'\'') => {
                 iter.next();
                 ansi = true;
-                quoted_prefix |= !chars.iter().any(|(c, bare)| *c == '/' && *bare);
+                quoted_prefix |= !chars.iter().any(|ch| ch.character == '/' && ch.bare);
                 ansi_c_chars(&mut iter, &mut chars, spelling)?;
             }
             // `$HOME`, `$PWD` and `$TMPDIR` are the places the guard names,
             // as in a plain word, unless the line sets them.
             (None | Some('"'), '$') => opaque |= !expansion(&mut iter, &mut chars, split, spelling),
             (None, '\'' | '"') => {
-                quoted_prefix |= !chars.iter().any(|(c, bare)| *c == '/' && *bare);
+                quoted_prefix |= !chars.iter().any(|ch| ch.character == '/' && ch.bare);
                 quote = Some(c);
                 opened = chars.len();
             }
             (Some(open), c) if c == open => {
                 quote = None;
                 if spelling && chars.len() == opened {
-                    chars.push((EMPTY, false));
+                    chars.push(QuotedChar::quoted(EMPTY));
                 }
             }
-            (Some('\''), c) => chars.push((c, false)),
+            (Some('\''), c) => chars.push(QuotedChar::quoted(c)),
             (_, '`') => {
                 opaque = true;
                 hole(&mut chars, backquoted(&mut iter), spelling);
@@ -361,14 +367,14 @@ fn scan(source: &str, split: &Split, scan_for: ScanFor) -> Option<Scanned> {
             // `<(cmd)` and `>(cmd)` are the command's, not the word's.
             (None, '<' | '>') if iter.peek() == Some(&'(') => {
                 opaque = true;
-                let mut region = vec![(c, false)];
+                let mut region = vec![QuotedChar::quoted(c)];
                 skip_balanced(&mut iter, &mut region, '(', ')');
                 hole(&mut chars, region, spelling);
             }
-            (None, '\\') => chars.push((iter.next()?, false)),
+            (None, '\\') => chars.push(QuotedChar::quoted(iter.next()?)),
             (Some(_), '\\') => chars.extend(double_quoted_escape(iter.next()?)),
-            (Some(_), c) => chars.push((c, false)),
-            (None, c) => chars.push((c, true)),
+            (Some(_), c) => chars.push(QuotedChar::quoted(c)),
+            (None, c) => chars.push(QuotedChar::bare(c)),
         }
     }
     Some(Scanned {
@@ -379,33 +385,33 @@ fn scan(source: &str, split: &Split, scan_for: ScanFor) -> Option<Scanned> {
     })
 }
 
-/// Put the ANSI-C string after `$'` in `iter` in `chars`, decoded.
+/// Puts the ANSI-C string after `$'` in `iter` in `chars`, decoded.
 ///
 /// A `~` it starts a word with is no home, so it is read as `./~`. `None` when
 /// the string does not close.
 fn ansi_c_chars(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
-    chars: &mut Vec<(char, bool)>,
+    chars: &mut Vec<QuotedChar>,
     spelling: bool,
 ) -> Option<()> {
     let decoded = ansi_c(iter)?;
     if chars.is_empty() && decoded.first() == Some(&'~') {
-        chars.extend([('.', false), ('/', false)]);
+        chars.extend([QuotedChar::quoted('.'), QuotedChar::quoted('/')]);
     }
     if spelling && decoded.is_empty() {
-        chars.push((EMPTY, false));
+        chars.push(QuotedChar::quoted(EMPTY));
     }
-    chars.extend(decoded.into_iter().map(|c| (c, false)));
+    chars.extend(decoded.into_iter().map(QuotedChar::quoted));
     Some(())
 }
 
-/// Put the expansion after a `$` in `iter` in `chars`.
+/// Puts the expansion after a `$` in `iter` in `chars`.
 ///
 /// It puts the value of a place the guard names, or else a [`hole`]. It returns
 /// whether it was such a place.
 fn expansion(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
-    chars: &mut Vec<(char, bool)>,
+    chars: &mut Vec<QuotedChar>,
     split: &Split,
     spelling: bool,
 ) -> bool {
@@ -413,10 +419,10 @@ fn expansion(
     let value = variable_name(&mut probe).and_then(|name| known_variable(&name, split));
     if let Some(value) = value {
         *iter = probe;
-        chars.extend(value.chars().map(|c| (c, false)));
+        chars.extend(value.chars().map(QuotedChar::quoted));
         return true;
     }
-    let mut region = vec![('$', false)];
+    let mut region = vec![QuotedChar::quoted('$')];
     skip_expansion(iter, &mut region);
     hole(chars, region, spelling);
     false
@@ -426,20 +432,20 @@ fn expansion(
 ///
 /// The backslash escapes only `"`, `\`, `$` and a backquote, and is kept before
 /// any other.
-fn double_quoted_escape(next: char) -> impl Iterator<Item = (char, bool)> {
+fn double_quoted_escape(next: char) -> impl Iterator<Item = QuotedChar> {
     let kept = !matches!(next, '"' | '\\' | '$' | '`');
-    kept.then_some(('\\', false))
+    kept.then_some(QuotedChar::quoted('\\'))
         .into_iter()
-        .chain([(next, false)])
+        .chain([QuotedChar::quoted(next)])
 }
 
 /// The characters of a `` `…` `` substitution, up to its closing backquote.
 ///
 /// The reading starts after its opening backquote.
-fn backquoted(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Vec<(char, bool)> {
-    let mut region = vec![('`', false)];
+fn backquoted(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Vec<QuotedChar> {
+    let mut region = vec![QuotedChar::quoted('`')];
     for next in iter.by_ref() {
-        region.push((next, false));
+        region.push(QuotedChar::quoted(next));
         if next == '`' {
             break;
         }
@@ -447,64 +453,64 @@ fn backquoted(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Vec<(char,
     region
 }
 
-/// Put the expansion `region` in `chars`.
+/// Puts the expansion `region` in `chars`.
 ///
 /// It is put as it is written. For a word that is spelled out, it is one
 /// character that says whether it runs a command.
-fn hole(chars: &mut Vec<(char, bool)>, region: Vec<(char, bool)>, spelling: bool) {
+fn hole(chars: &mut Vec<QuotedChar>, region: Vec<QuotedChar>, spelling: bool) {
     if !spelling {
         chars.extend(region);
         return;
     }
-    let text: String = region.iter().map(|(c, _)| c).collect();
+    let text: String = region.iter().map(|ch| ch.character).collect();
     let runs = text.contains("$(") || text.contains(['`', '<', '>']);
-    chars.push((if runs { HOLE_RUNS } else { HOLE }, false));
+    chars.push(QuotedChar::quoted(if runs { HOLE_RUNS } else { HOLE }));
 }
 
-/// Take the rest of an expansion after a `$` into `chars`.
+/// Takes the rest of an expansion after a `$` into `chars`.
 ///
 /// The `$` has been read off `iter`. The rest is `${…}` or `$(…)` up to its
 /// end, or a name or a one-character parameter. None of it is bare.
 fn skip_expansion(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
-    chars: &mut Vec<(char, bool)>,
+    chars: &mut Vec<QuotedChar>,
 ) {
     match iter.peek() {
         Some('{') => skip_balanced(iter, chars, '{', '}'),
         Some('(') => skip_balanced(iter, chars, '(', ')'),
         Some(c) if c.is_ascii_alphanumeric() || *c == '_' => {
             while let Some(c) = iter.next_if(|c| c.is_ascii_alphanumeric() || *c == '_') {
-                chars.push((c, false));
+                chars.push(QuotedChar::quoted(c));
             }
         }
         Some(c) if matches!(c, '@' | '*' | '#' | '?' | '-' | '$' | '!') => {
-            chars.push((*c, false));
+            chars.push(QuotedChar::quoted(*c));
             iter.next();
         }
         _ => {}
     }
 }
 
-/// Take the group `iter` is at, from `open` up to its `close`, into `chars`.
+/// Takes the group `iter` is at, from `open` up to its `close`, into `chars`.
 ///
 /// Nested groups of the same two characters, quoted text and escapes are read
 /// as they stand, none of it bare. If it does not close, all the rest is taken.
 fn skip_balanced(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
-    chars: &mut Vec<(char, bool)>,
+    chars: &mut Vec<QuotedChar>,
     open: char,
     close: char,
 ) {
     let mut depth = 0_usize;
     let mut quote: Option<char> = None;
     while let Some(c) = iter.next() {
-        chars.push((c, false));
+        chars.push(QuotedChar::quoted(c));
         match (quote, c) {
             (Some('\''), '\'') | (Some('"'), '"') => quote = None,
             (Some('\''), _) => {}
             (_, '\\') => {
                 if let Some(next) = iter.next() {
-                    chars.push((next, false));
+                    chars.push(QuotedChar::quoted(next));
                 }
             }
             (None, '\'' | '"') => quote = Some(c),
@@ -541,19 +547,23 @@ pub(crate) fn braces(source: &str, split: &Split) -> Option<Vec<Arg>> {
     // first slash it reads as one. Otherwise the `~` is a plain character, a
     // name in the folder the line is in.
     let chars = &mut scanned.chars;
-    if chars.first() == Some(&('~', true)) {
+    if chars.first() == Some(&QuotedChar::bare('~')) {
         let prefix = chars
             .iter()
-            .position(|(c, bare)| *c == '/' && *bare)
+            .position(|ch| ch.character == '/' && ch.bare)
             .unwrap_or(chars.len());
-        if scanned.quoted_prefix || chars[..prefix].iter().any(|(_, bare)| !bare) {
-            chars.splice(0..0, [('.', false), ('/', false)]);
+        if scanned.quoted_prefix || chars[..prefix].iter().any(|ch| !ch.bare) {
+            chars.splice(0..0, [QuotedChar::quoted('.'), QuotedChar::quoted('/')]);
         }
     }
     let spelled = spelled_out(&scanned.chars).or_else(|| {
-        scanned
-            .ansi
-            .then(|| vec![scanned.chars.iter().map(|(c, _)| c).collect::<String>()])
+        scanned.ansi.then(|| {
+            vec![scanned
+                .chars
+                .iter()
+                .map(|ch| ch.character)
+                .collect::<String>()]
+        })
     });
     spelled.map(|found| found.into_iter().map(Arg::Known).collect())
 }

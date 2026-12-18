@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use super::Map;
 use crate::unit::Arg;
+use crate::Covers;
 
 /// A word the walk read for a program, an argument or a redirect's file.
 #[derive(Debug, Clone)]
@@ -135,8 +136,9 @@ pub(crate) struct Here {
     ///
     /// This is set when the target is a part of that text, the `Some(text)` of
     /// the source a grammar read. It is found by where it is in memory. It
-    /// holds the range, and whether it is the line's bytes there.
-    pub(crate) target_range: Option<(Range<usize>, bool)>,
+    /// holds the range, and what that range covers: the target when it is the
+    /// line's bytes there, else a part of the line.
+    pub(crate) target_range: Option<(Range<usize>, Covers)>,
 }
 
 /// Where a unit or a redirect was read, when the line is read for ranges.

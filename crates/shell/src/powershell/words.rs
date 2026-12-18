@@ -9,7 +9,7 @@ use super::quoting::variable_word;
 use super::session::place_variable;
 use super::PowerShellWalker;
 use crate::powershell::node_kinds;
-use crate::unit::{self, Arg, Split};
+use crate::unit::{self, Arg, Split, StringTemplate};
 use crate::words::source_text;
 
 /// The one named child of `node`, when it has just one.
@@ -19,7 +19,7 @@ pub(super) fn only_child(node: Node<'_>) -> Option<Node<'_>> {
         .flatten()
 }
 
-/// Bind the argument after a colon parameter (`-Name:value`) to that parameter.
+/// Binds the argument after a colon parameter (`-Name:value`) to that parameter.
 ///
 /// A colon right after a parameter binds the next argument to it, and the
 /// parameter ends in `:`.
@@ -153,7 +153,7 @@ fn quoted_parameter(source: &str) -> Option<Parameter> {
     })
 }
 
-/// Read a single-quoted string of a parameter word into `text`.
+/// Reads a single-quoted string of a parameter word into `text`.
 ///
 /// Reading starts after its opening quote. The answer is whether it holds a `$`
 /// or a backtick. It is `None` when the string is never closed.
@@ -177,7 +177,7 @@ fn read_single_quoted(
     }
 }
 
-/// Read a double-quoted string of a parameter word, after its opening
+/// Reads a double-quoted string of a parameter word, after its opening
 /// quote, into `text`.
 ///
 /// Each expansion is written as `${}`. What each `` `u{…} `` made goes in
@@ -692,7 +692,7 @@ impl PowerShellWalker<'_> {
     /// `None` when it holds anything else. It is `None` too when it holds a
     /// `$` or backtick of its own (an escaped `` `$ ``, a lone `$`). A reader
     /// of the text would take those for an expansion.
-    fn template(&self, literal: Node<'_>) -> Option<(String, bool)> {
+    fn template(&self, literal: Node<'_>) -> Option<StringTemplate> {
         let here = literal.kind() == node_kinds::EXPANDABLE_HERE_STRING_LITERAL;
         let quotes = if here { 2 } else { 1 };
         let start = literal.start_byte() + quotes;
@@ -734,7 +734,7 @@ impl PowerShellWalker<'_> {
         } else {
             text
         };
-        Some((text, runs))
+        Some(StringTemplate { text, runs })
     }
 
     /// A word after `--%` with each `%NAME%` in it put in.

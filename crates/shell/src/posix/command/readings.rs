@@ -18,7 +18,7 @@ use crate::words::extended_glob::{self, ExtglobMeaning};
 use crate::Shell;
 
 impl PosixWalker<'_> {
-    /// Add the unit that `parts` make, with its readings by zsh and brace
+    /// Adds the unit that `parts` make, with its readings by zsh and brace
     /// lists.
     pub(super) fn add_command(&mut self, parts: CommandParts) {
         let CommandParts {
@@ -99,7 +99,7 @@ impl PosixWalker<'_> {
         other
     }
 
-    /// Add `unit`, and the readings of it that zsh's `extendedglob` makes.
+    /// Adds `unit`, and the readings of it that zsh's `extendedglob` makes.
     ///
     /// With the option on, zsh may read some words another way (`readings`).
     /// The unit with those words is a second reading. A word that reads as two
@@ -149,7 +149,7 @@ impl PosixWalker<'_> {
         self.add_spelled(spelled);
     }
 
-    /// Add `unit`, a command as the line writes it.
+    /// Adds `unit`, a command as the line writes it.
     ///
     /// It is not a reading of the words a brace list makes, whatever it is
     /// added inside.
@@ -159,7 +159,7 @@ impl PosixWalker<'_> {
         });
     }
 
-    /// Add `unit`, a command read with the values of its variables (see
+    /// Adds `unit`, a command read with the values of its variables (see
     /// [`Split::valued_units`](crate::unit::Split::valued_units)).
     ///
     /// It is read as a brace-list reading is: what it would change twice is
@@ -172,7 +172,7 @@ impl PosixWalker<'_> {
         self.split.back_to_valued(valued);
     }
 
-    /// Add `unit`, if there is one.
+    /// Adds `unit`, if there is one.
     ///
     /// The `unit` is the command read with the words its brace lists make.
     ///

@@ -125,7 +125,7 @@ impl CmdWalker<'_> {
         inputs
     }
 
-    /// Split again what follows a `set` value where cmd ends it.
+    /// Splits again what follows a `set` value where cmd ends it.
     ///
     /// The grammar reads `set X=1 && del y` as one assignment whose value is
     /// everything after `=`. Cmd ends the value at an unquoted `&` or `|`,
@@ -142,7 +142,7 @@ impl CmdWalker<'_> {
                 if text[at..].starts_with('|') && !text[at..].starts_with("||")
         );
         self.split.enter_subshells(usize::from(piped));
-        self.tf_cli_args(node);
+        self.read_tf_cli_args(node);
         self.split.leave_subshells(usize::from(piped));
         let at = match scan {
             CommandTextScan::Found(at) => Some(at),

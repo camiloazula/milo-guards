@@ -118,7 +118,7 @@ impl Aliases {
         self.set.is_empty()
     }
 
-    /// Note that the line sets `name` to stand for `stands`.
+    /// Notes that the line sets `name` to stand for `stands`.
     pub(super) fn set(&mut self, name: &str, stands: Stands) -> AliasSet {
         let name = name.to_ascii_lowercase();
         if self
@@ -190,7 +190,7 @@ impl Aliases {
         self.readings > MAX_READINGS
     }
 
-    /// Count one more reading of a command.
+    /// Counts one more reading of a command.
     ///
     /// The answer is `None` while the line is within [`MAX_READINGS`], and
     /// `Some(first)` past it. The flag `first` is true the first time, so the

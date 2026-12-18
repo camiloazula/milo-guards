@@ -66,7 +66,16 @@ pub(crate) struct PowerShellState {
     /// that holds a `$` or a backtick that is no expansion, since a reader of
     /// the text would take it for one. It is noted while a string is read, as
     /// `splitting` is.
-    pub(in crate::unit) templates: RefCell<HashMap<String, Option<(String, bool)>>>,
+    pub(in crate::unit) templates: RefCell<HashMap<String, Option<StringTemplate>>>,
+}
+
+/// The text of a PowerShell double-quoted string, with each expansion as `${}`.
+#[derive(Debug, Clone)]
+pub(crate) struct StringTemplate {
+    /// The text, with each variable and subexpression standing as `${}`.
+    pub(crate) text: String,
+    /// Whether one of its expansions is a subexpression (`$(…)`), which runs a command.
+    pub(crate) runs: bool,
 }
 
 impl PowerShellState {
@@ -100,7 +109,7 @@ impl PowerShellState {
         self.sets_defaults
     }
 
-    /// Note that the line sets `$PSDefaultParameterValues`, or may, when
+    /// Notes that the line sets `$PSDefaultParameterValues`, or may, when
     /// `sets` is true.
     pub(in crate::unit) fn note_sets_defaults(&mut self, sets: bool) {
         self.sets_defaults |= sets;
@@ -111,7 +120,7 @@ impl PowerShellState {
         &self.drives
     }
 
-    /// Note the characters a backtick `u{…}` made in a PowerShell string.
+    /// Notes the characters a backtick `u{…}` made in a PowerShell string.
     ///
     /// These are characters PowerShell reads as more than a character when the
     /// text runs as code.
@@ -124,12 +133,12 @@ impl PowerShellState {
         }
     }
 
-    /// Note the text the PowerShell double-quoted string `source` holds.
+    /// Notes the text the PowerShell double-quoted string `source` holds.
     ///
     /// Its expansions stand as `${}`. The note also says whether one of them
     /// runs a command (`$(…)`). It is `None` when the string cannot be read
     /// so.
-    pub(in crate::unit) fn note_template(&self, source: &str, text: Option<(String, bool)>) {
+    pub(in crate::unit) fn note_template(&self, source: &str, text: Option<StringTemplate>) {
         self.templates
             .borrow_mut()
             .entry(source.to_string())
@@ -144,7 +153,8 @@ impl PowerShellState {
     /// where a statement starts, a dynamic statement. It is `None` when
     /// `source` is no such string.
     pub(in crate::unit) fn template(&self, source: &str) -> Option<Arg> {
-        let (text, runs) = self.templates.borrow().get(source).cloned().flatten()?;
+        let StringTemplate { text, runs } =
+            self.templates.borrow().get(source).cloned().flatten()?;
         Some(Arg::Template {
             text,
             source: source.into(),
@@ -163,7 +173,7 @@ impl PowerShellState {
         !splitting.is_empty() && script.chars().any(|c| splitting.contains(&c))
     }
 
-    /// Note that a step came before that the line may or may not take.
+    /// Notes that a step came before that the line may or may not take.
     ///
     /// A function or an alias that stands in for a location cmdlet is such a
     /// step. No location stack can be read after it.
@@ -172,7 +182,7 @@ impl PowerShellState {
         self.stacks.lost = true;
     }
 
-    /// Start a runspace of its own, whose location stacks are empty.
+    /// Starts a runspace of its own, whose location stacks are empty.
     ///
     /// Examples are a thread job's and a `-Parallel` block's. It gives back
     /// the line's stacks, to put back with [`Self::restore_locations`] once
@@ -181,7 +191,7 @@ impl PowerShellState {
         std::mem::take(&mut self.stacks)
     }
 
-    /// Put back the line's location stacks, from [`Self::take_locations`].
+    /// Puts back the line's location stacks, from [`Self::take_locations`].
     pub(in crate::unit) fn restore_locations(&mut self, locations: LocationStacks) {
         self.stacks = locations;
     }
@@ -189,23 +199,23 @@ impl PowerShellState {
 
 /// What the rest of the crate may read and change of the group `powershell`.
 impl Split {
-    /// Note that a step came before that the line may or may not take.
+    /// Notes that a step came before that the line may or may not take.
     pub(crate) fn lose_location_stacks(&mut self) {
         self.powershell.lose_locations();
     }
 
-    /// Note that the line sets `$PSDefaultParameterValues`, or may, when `sets` is true.
+    /// Notes that the line sets `$PSDefaultParameterValues`, or may, when `sets` is true.
     pub(crate) fn note_sets_defaults(&mut self, sets: bool) {
         self.powershell.note_sets_defaults(sets);
     }
 
-    /// Note the characters a backtick `u{…}` made that PowerShell code splits.
+    /// Notes the characters a backtick `u{…}` made that PowerShell code splits.
     pub(crate) fn note_splitting(&self, made: &[char]) {
         self.powershell.note_splitting(made);
     }
 
-    /// Note the text the PowerShell double-quoted string `source` holds.
-    pub(crate) fn note_template(&self, source: &str, text: Option<(String, bool)>) {
+    /// Notes the text the PowerShell double-quoted string `source` holds.
+    pub(crate) fn note_template(&self, source: &str, text: Option<StringTemplate>) {
         self.powershell.note_template(source, text);
     }
 
@@ -239,7 +249,7 @@ impl Split {
         self.powershell.template(source)
     }
 
-    /// Put back the line's location stacks, from [`Split::take_location_stacks`].
+    /// Puts back the line's location stacks, from [`Split::take_location_stacks`].
     pub(crate) fn restore_location_stacks(&mut self, locations: LocationStacks) {
         self.powershell.restore_locations(locations);
     }
@@ -249,7 +259,7 @@ impl Split {
         self.powershell.sets_defaults()
     }
 
-    /// Start a runspace of its own, whose location stacks are empty.
+    /// Starts a runspace of its own, whose location stacks are empty.
     pub(crate) fn take_location_stacks(&mut self) -> LocationStacks {
         self.powershell.take_locations()
     }

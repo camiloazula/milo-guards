@@ -12,7 +12,7 @@ use crate::unit::Arg;
 use crate::{inline_code, Finding, Rule, Shell};
 
 impl Split {
-    /// Note that code is given to an interpreter and not read whole.
+    /// Notes that code is given to an interpreter and not read whole.
     ///
     /// The guard does not read that code whole. The line is `unknown` unless it
     /// has a finding of its own.
@@ -33,7 +33,7 @@ impl Split {
         }
     }
 
-    /// Note inline Python read whole that imports a module.
+    /// Notes inline Python read whole that imports a module.
     ///
     /// The code runs from the folder the line has moved to (see
     /// [`Output::importing`]).
@@ -57,7 +57,7 @@ impl Split {
         });
     }
 
-    /// Note inline code read whole that imports nothing, in a body that runs
+    /// Notes inline code read whole that imports nothing, in a body that runs
     /// later.
     ///
     /// Such a body is a loop, a function or a trap. Whether the code is read
@@ -86,7 +86,7 @@ impl Split {
         });
     }
 
-    /// Note a project a runner sets up from its file in `folder`.
+    /// Notes a project a runner sets up from its file in `folder`.
     ///
     /// The runner runs the project's code.
     ///
@@ -121,7 +121,7 @@ impl Split {
         });
     }
 
-    /// Settle the values of Ruby tools' variables that hold the line's folder.
+    /// Settles the values of Ruby tools' variables that hold the line's folder.
     ///
     /// This runs after the whole line is read. Such a value is dynamic if the
     /// line moves its folder anywhere. That may be before it or after it, in a

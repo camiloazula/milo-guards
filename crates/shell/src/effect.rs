@@ -145,7 +145,7 @@ pub(crate) fn rank(effect: Effect) -> u8 {
 /// `judge` uses the same `split` and `findings`. So the two answers cannot
 /// disagree about what the units are.
 pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) -> Effect {
-    read(split, findings, resolver, Gather::EffectOnly).effect
+    read_line(split, findings, resolver, Gather::EffectOnly).effect
 }
 
 /// The places a line that only reads reads, and how each is read.
@@ -160,7 +160,7 @@ pub(crate) fn paths(
     findings: &[Finding],
     resolver: &ShellResolver,
 ) -> Option<Vec<ReadPath>> {
-    let reads = read(split, findings, resolver, Gather::Paths);
+    let reads = read_line(split, findings, resolver, Gather::Paths);
     matches!(reads.effect, Effect::ReadsOnly(_))
         .then(|| paths::resolve(&reads.landed, &reads.followed, resolver))
 }
@@ -176,7 +176,7 @@ struct LineReading {
     followed: BTreeSet<(usize, usize)>,
 }
 
-/// What [`read`] gathers besides the line's effect.
+/// What [`read_line`] gathers besides the line's effect.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Gather {
     /// Nothing: the effect is all that is asked for.
@@ -185,8 +185,8 @@ enum Gather {
     Paths,
 }
 
-/// Read the line once: its effect, and the paths when `gather` asks.
-fn read(
+/// Reads the line once: its effect, and the paths when `gather` asks.
+fn read_line(
     split: &Split,
     findings: &[Finding],
     resolver: &ShellResolver,
@@ -231,7 +231,7 @@ fn read(
     }
 }
 
-/// Add the effect of each finding's rule.
+/// Adds the effect of each finding's rule.
 fn add_findings(seen: &mut Seen, findings: &[Finding]) {
     for finding in findings {
         // A finding only an option the line does not show turns on is not
@@ -244,7 +244,7 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
     }
 }
 
-/// Add what the line does that is read but not a unit.
+/// Adds what the line does that is read but not a unit.
 ///
 /// That is the variables it sets, its loops and its redirects.
 fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
@@ -281,7 +281,7 @@ fn first_at_each_stage(units: &[Unit]) -> HashMap<(usize, usize), &Unit> {
     producers
 }
 
-/// Add the effect of each unit, read from each folder it may run in.
+/// Adds the effect of each unit, read from each folder it may run in.
 ///
 /// A loop's words are read in place of its variable.
 fn add_unit_effects(seen: &mut Seen, split: &Split, context: &Context<'_>) {
@@ -514,13 +514,13 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
     let own = if let Some(target) = moves_to(unit) {
         // Going into a folder is a read of it: `cd ~` leaves the workspace
         // for whatever follows, a line of its own or the caller's next one.
-        let at = path::within(unit.dir.as_deref(), &target, unit.shell);
+        let entered = path::within(unit.dir.as_deref(), &target, unit.shell);
         let scope = Scope {
             dir: unit.dir.as_deref(),
             hidden: unit.standing.hidden,
         };
         let place = operands::entered(context, unit.shell, scope, &target);
-        context.land(unit.shell, None, &at, place.clone(), Manner::default());
+        context.land(unit.shell, None, &entered, place.clone(), Manner::default());
         if matches!(place, Place::Unknown) {
             OptionKind::Unknown
         } else {

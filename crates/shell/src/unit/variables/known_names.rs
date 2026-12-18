@@ -11,7 +11,7 @@ use crate::unit::Arg;
 /// Whether terraform reads the variable `name` as arguments to its command.
 ///
 /// That is `TF_CLI_ARGS`, and `TF_CLI_ARGS_<command>` for one command.
-pub(crate) fn tf_cli_args(name: &str) -> bool {
+pub(crate) fn is_tf_cli_args(name: &str) -> bool {
     name == "TF_CLI_ARGS" || name.starts_with("TF_CLI_ARGS_")
 }
 
@@ -79,7 +79,7 @@ pub(crate) fn git_config_variable(name: &str) -> bool {
 /// - the files and folders of config, [`SETTINGS_VARIABLES`];
 /// - the variables Ruby's tools read for every program: the loaders
 ///   ([`ruby_loader`]), `BUNDLE_GEMFILE` and `LOCATION`;
-/// - terraform's [`tf_cli_args`] and npm's [`npm_call`];
+/// - terraform's [`is_tf_cli_args`] and npm's [`npm_call`];
 /// - the editor, pager and shell `psql` runs ([`PSQL_PROGRAMS`]);
 /// - the config git reads from its environment ([`git_config_variable`]);
 /// - the folder git copies into a repository it makes (`GIT_TEMPLATE_DIR`);
@@ -93,7 +93,7 @@ pub(crate) fn read_as_arguments(name: &str) -> bool {
         || name.eq_ignore_ascii_case("BUNDLE_GEMFILE")
         || name.eq_ignore_ascii_case("LOCATION")
         || ruby_loader(name, Names::Folded).is_some()
-        || tf_cli_args(name)
+        || is_tf_cli_args(name)
         || npm_call(name)
         || PSQL_PROGRAMS.contains(&name)
         || git_config_variable(name)

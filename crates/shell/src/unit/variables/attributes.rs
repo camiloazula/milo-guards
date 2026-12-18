@@ -21,7 +21,7 @@ pub(crate) struct NodeOptions {
 }
 
 impl NodeOptions {
-    /// Note one more value.
+    /// Notes one more value.
     ///
     /// A dynamic value is not noted right after another one. What reads the
     /// values asks only whether any is unknown. Noting each would grow the list

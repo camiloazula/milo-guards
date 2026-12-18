@@ -61,7 +61,7 @@ impl ReadingShell {
         self.plain
     }
 
-    /// Note that the next script a `sh` reads is the second reading of it.
+    /// Notes that the next script a `sh` reads is the second reading of it.
     pub(in crate::unit) fn note_second_reading(&mut self) {
         self.plain_reading = true;
     }
@@ -73,7 +73,7 @@ impl ReadingShell {
         std::mem::take(&mut self.plain_reading)
     }
 
-    /// Read the commands of a shell named on the line.
+    /// Reads the commands of a shell named on the line.
     ///
     /// The `family` is set when it is csh, tcsh or fish, and `None` for the
     /// others.
@@ -82,18 +82,18 @@ impl ReadingShell {
         self.other = family != Some(ShellFamily::Fish);
     }
 
-    /// Read the commands of the user's own shell, which may be any.
+    /// Reads the commands of the user's own shell, which may be any.
     pub(crate) fn read_users_shell(&mut self) {
         self.family = None;
         self.other = false;
     }
 
-    /// Note whether the commands being read are of a shell with no `time` word.
+    /// Notes whether the commands being read are of a shell with no `time` word.
     pub(crate) fn set_no_time_word(&mut self, plain: bool) {
         self.plain = plain;
     }
 
-    /// Put back what `outer` knew of the shell.
+    /// Puts back what `outer` knew of the shell.
     ///
     /// This is done after a script of another shell is read.
     ///
@@ -132,7 +132,7 @@ impl Split {
         self.reading_shell.has_no_time_word()
     }
 
-    /// Note that the next script a `sh` reads is the second reading of it.
+    /// Notes that the next script a `sh` reads is the second reading of it.
     pub(crate) fn note_second_reading(&mut self) {
         self.reading_shell.note_second_reading();
     }
@@ -157,7 +157,7 @@ impl Split {
         self.reading_shell.is_known_not_fish()
     }
 
-    /// Put back what `outer` knew of the shell, after another shell's script.
+    /// Puts back what `outer` knew of the shell, after another shell's script.
     pub(crate) fn restore_reading_shell(&mut self, outer: ReadingShell) {
         self.reading_shell.restore(outer);
     }

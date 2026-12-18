@@ -66,7 +66,7 @@ impl PosixWalker<'_> {
         extended_glob::assigns(option, name, &values)
     }
 
-    /// Note an exported `NODE_OPTIONS` whose value is not read.
+    /// Notes an exported `NODE_OPTIONS` whose value is not read.
     ///
     /// One is `export "NODE_OPTIONS=x"`, since a quoted assignment is a string.
     /// Another is `export NODE_OPTIONS` of a value the line set another way.
@@ -82,7 +82,7 @@ impl PosixWalker<'_> {
         self.exported_word(&word, source);
     }
 
-    /// Note the value `value` of the variable `name` that `export` or the
+    /// Notes the value `value` of the variable `name` that `export` or the
     /// like gives.
     ///
     /// The value is written `source`. The answer is whether it is one of the
@@ -135,7 +135,7 @@ impl PosixWalker<'_> {
         false
     }
 
-    /// Note the word `word`, written as `source`, that an `export` or the like
+    /// Notes the word `word`, written as `source`, that an `export` or the like
     /// gets.
     ///
     /// See [`Self::exported_options`].
@@ -149,7 +149,7 @@ impl PosixWalker<'_> {
         self.exported_environment(word, source);
     }
 
-    /// Note `word`, written as `source`, if it names a variable read as
+    /// Notes `word`, written as `source`, if it names a variable read as
     /// arguments.
     ///
     /// The answer is whether it is a bare name of a variable a program reads as
@@ -173,7 +173,7 @@ impl PosixWalker<'_> {
         false
     }
 
-    /// Note the assignment the word `word`, written as `source`, makes.
+    /// Notes the assignment the word `word`, written as `source`, makes.
     ///
     /// It makes one when it has a `=`. The answer is whether that is all it
     /// does.
@@ -220,7 +220,7 @@ impl PosixWalker<'_> {
         false
     }
 
-    /// Note what the word `word`, written as `source`, hands the line's
+    /// Notes what the word `word`, written as `source`, hands the line's
     /// programs.
     ///
     /// It hands it to the programs the line starts, in their environment.
@@ -370,7 +370,7 @@ impl PosixWalker<'_> {
         Some((at, op))
     }
 
-    /// Read a csh or tcsh `set` of `NAME=VALUE` or `NAME = VALUE`.
+    /// Reads a csh or tcsh `set` of `NAME=VALUE` or `NAME = VALUE`.
     ///
     /// One `set` may hold several of them.
     ///
@@ -414,7 +414,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read `NAME VALUE…` of a `setenv`, or a `set` assignment read as one.
+    /// Reads `NAME VALUE…` of a `setenv`, or a `set` assignment read as one.
     ///
     /// See [`Self::foreign_export`].
     fn exported_pair(&mut self, name: &Arg, values: &[Arg], op: AssignOp) {
@@ -490,7 +490,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Keep the value `assignment` gives its variable, for the ranges of
+    /// Keeps the value `assignment` gives its variable, for the ranges of
     /// findings.
     ///
     /// The ranges are those of the line's findings (see [`crate::located`]).
@@ -504,7 +504,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note the value `assignment` gives one of the variables listed below.
+    /// Notes the value `assignment` gives one of the variables listed below.
     ///
     /// The variables are `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT`, `ZIP`,
     /// `TF_CLI_ARGS`, `TF_CLI_ARGS_<command>` and `npm_config_call`.
@@ -564,7 +564,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note a `value` `assignment` gives `name`, a variable a program reads as
+    /// Notes a `value` `assignment` gives `name`, a variable a program reads as
     /// arguments (see [`Self::node_options`]).
     ///
     /// A variable the line made read-only (`locked`) keeps what it held.
@@ -611,7 +611,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note a value `assignment` gives `NODE_OPTIONS`.
+    /// Notes a value `assignment` gives `NODE_OPTIONS`.
     ///
     /// `NODE_OPTIONS+=…` adds to the value the line gave it, which may make
     /// an option of the two (`--req` and `uire`).
@@ -633,7 +633,7 @@ impl PosixWalker<'_> {
         self.split.add_node_option(value);
     }
 
-    /// Note a value given `ZIPOPT` or `ZIP`.
+    /// Notes a value given `ZIPOPT` or `ZIP`.
     ///
     /// With `appends`, it is added to the value the line gave it with `+=`.
     /// The `certainty` says whether the value surely takes the place of the
@@ -742,7 +742,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read `printf -v NAME FORMAT …`, which sets the variable to what it
+    /// Reads `printf -v NAME FORMAT …`, which sets the variable to what it
     /// prints.
     ///
     /// The guard notes the value when it can tell.
@@ -762,7 +762,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Set each variable the options `sets` of a builtin name to a dynamic
+    /// Sets each variable the options `sets` of a builtin name to a dynamic
     /// value.
     ///
     /// See [`option_variables`].
@@ -786,7 +786,7 @@ impl PosixWalker<'_> {
         self.set_by_reading(&name, Arg::Unknown(word.text().to_string()));
     }
 
-    /// Read `let WORD`, which reads `WORD` as `(( WORD ))` does.
+    /// Reads `let WORD`, which reads `WORD` as `(( WORD ))` does.
     ///
     /// What it assigns is read there. A word that is no arithmetic, which `let`
     /// refuses, sets nothing. A dynamic word may assign any variable.
@@ -816,7 +816,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note that the variable `word` names is set to `value` by a builtin.
+    /// Notes that the variable `word` names is set to `value` by a builtin.
     pub(super) fn set_by_reading(&mut self, word: &Arg, value: Arg) {
         let Some(text) = word.known() else {
             self.split.problem(
@@ -843,7 +843,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read the `NAME=value` words of `words` as assignments.
+    /// Reads the `NAME=value` words of `words` as assignments.
     ///
     /// They are read for a variable the shell runs later.
     pub(super) fn startup_words(&mut self, words: &[Arg], written: shell_startup::AssignmentForm) {
@@ -853,7 +853,7 @@ impl PosixWalker<'_> {
                     value = Arg::Unknown(word.text().to_string());
                 }
                 if let Some(file) =
-                    shell_startup::read(self.split, &name, &value, self.depth, written)
+                    shell_startup::read_assignment(self.split, &name, &value, self.depth, written)
                 {
                     self.split.add_startup(file);
                 }
@@ -861,7 +861,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read the assignment `node` for a variable the shell runs later.
+    /// Reads the assignment `node` for a variable the shell runs later.
     ///
     /// See [`startup`]. The answer is the file it names when it is `BASH_ENV`.
     pub(super) fn startup(&mut self, node: Node<'_>) -> Option<shell_startup::Startup> {
@@ -884,7 +884,7 @@ impl PosixWalker<'_> {
         if appends && unit::names_one_path(name) {
             value = Arg::Unknown(text.to_string());
         }
-        shell_startup::read(self.split, name, &value, self.depth, how)
+        shell_startup::read_assignment(self.split, name, &value, self.depth, how)
     }
 }
 

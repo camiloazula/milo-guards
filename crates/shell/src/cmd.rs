@@ -47,7 +47,7 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
     if split.is_locating() {
         split.begin_located_text(text, &[(&ended, ended_at(text, &ended))]);
     }
-    read(split, &ended, depth);
+    read_cmd_text(split, &ended, depth);
     split.end_located_text();
 }
 
@@ -63,8 +63,8 @@ fn ended_at(text: &str, ended: &str) -> Vec<crate::located::Edit> {
     }
 }
 
-/// Read `text`, a cmd line that ends with a line break, into `split`.
-fn read(split: &mut Split, text: &str, depth: usize) {
+/// Reads `text`, a cmd line that ends with a line break, into `split`.
+fn read_cmd_text(split: &mut Split, text: &str, depth: usize) {
     let language = tree_sitter_batch::LANGUAGE.into();
     // cmd reads `^"` outside quotes as a quote character that opens no
     // quoted text. The grammar reads it as a quote that does. So
@@ -78,7 +78,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     } else {
         CmdVariables::Undefined
     };
-    let phase = percent_expansion::read(text, &[], variables);
+    let phase = percent_expansion::read_pairs(text, &[], variables);
     let itself = match (dynamic, phase.extensions) {
         (false, _) => Itself::Undefined,
         (true, false) => Itself::Defined,
@@ -116,7 +116,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     );
 }
 
-/// Say what a first phase read of the text leaves open.
+/// Says what a first phase read of the text leaves open.
 ///
 /// Two things are left open:
 /// - a `%…%` whose value is dynamic. It may bring a quote or an operator in, or
@@ -153,7 +153,7 @@ enum LineBreaks {
 /// Returns `text` with each `"` that a `^` escapes outside double quotes
 /// written as `x`.
 ///
-/// The double quotes are in `phase`, as [`percent_expansion::read`] read
+/// The double quotes are in `phase`, as [`percent_expansion::read_pairs`] read
 /// them. cmd takes such a quote for a character and opens no quoted text
 /// with it. So the `&`, `|` and redirects after it still split the line.
 ///
@@ -292,7 +292,7 @@ struct CmdWalker<'a> {
 }
 
 impl CmdWalker<'_> {
-    /// Run `body` with `count` more branches the line may not take.
+    /// Runs `body` with `count` more branches the line may not take.
     fn with_branches<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
         self.split.enter_branches(count);
         let result = body(self);
@@ -510,7 +510,7 @@ impl CmdWalker<'_> {
         self.open_loop(node);
     }
 
-    /// Note that the `for` loop `node` has been read as far as the grammar
+    /// Notes that the `for` loop `node` has been read as far as the grammar
     /// goes.
     ///
     /// cmd reads the whole rest of the statement after `do` as its command,
@@ -521,32 +521,32 @@ impl CmdWalker<'_> {
     /// with that statement.
     fn open_loop(&mut self, node: Node<'_>) {
         let mut end = None;
-        let mut at = node;
-        while let Some(parent) = at.parent().filter(|parent| {
+        let mut outermost = node;
+        while let Some(parent) = outermost.parent().filter(|parent| {
             matches!(
                 parent.kind(),
                 node_kinds::COMMAND_SEP | node_kinds::COND_EXEC
             )
         }) {
             end = Some(parent.id());
-            at = parent;
+            outermost = parent;
         }
         match end {
             Some(end) => self.loops.push(Some(end)),
-            None if self.tail && at.end_byte() + 1 >= self.source.len() => {
+            None if self.tail && outermost.end_byte() + 1 >= self.source.len() => {
                 self.loops.push(None);
             }
             None => self.end_loop(),
         }
     }
 
-    /// Note that a `for` loop's command has been read to its end.
+    /// Notes that a `for` loop's command has been read to its end.
     fn end_loop(&mut self) {
         self.split.end_body(None);
         self.split.leave_repeats(1);
     }
 
-    /// End every loop still open once the line is read.
+    /// Ends every loop still open once the line is read.
     fn close_loops(&mut self) {
         while self.loops.pop().is_some() {
             self.end_loop();
@@ -601,7 +601,7 @@ impl CmdWalker<'_> {
         self.block_head = outer;
     }
 
-    /// Read a label, `:name`, or a `::` comment.
+    /// Reads a label, `:name`, or a `::` comment.
     ///
     /// The grammar reads either to the line's end.
     ///
@@ -625,7 +625,7 @@ impl CmdWalker<'_> {
         }
     }
 
-    /// Read a label or a comment that a `^` joins to the next line.
+    /// Reads a label or a comment that a `^` joins to the next line.
     ///
     /// The `^` comes before a line break.
     ///
@@ -671,7 +671,7 @@ impl CmdWalker<'_> {
             }
         }
         let rest = format!("{rest}\n");
-        let phase = percent_expansion::read(&rest, &[], self.itself.defined());
+        let phase = percent_expansion::read_pairs(&rest, &[], self.itself.defined());
         let reread = Reread {
             text: &rest,
             written: None,
@@ -728,7 +728,7 @@ impl CmdWalker<'_> {
         self.blocks > 0 && !first && holds_more(unit::text(&node, self.source))
     }
 
-    /// Read a comment the grammar reads.
+    /// Reads a comment the grammar reads.
     ///
     /// The guard trusts only two kinds, both of which cmd skips:
     /// - the `rem` command spelled `rem` or `@rem`, in any case, then a
@@ -786,7 +786,7 @@ impl CmdWalker<'_> {
         match vbs_read(text) {
             Some(again) => {
                 let again = format!("{again}\n");
-                let phase = percent_expansion::read(&again, &[], self.itself.defined());
+                let phase = percent_expansion::read_pairs(&again, &[], self.itself.defined());
                 let reread = Reread {
                     text: &again,
                     written: None,

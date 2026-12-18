@@ -10,7 +10,7 @@ use crate::variable_values::VariableValue;
 use crate::{unit, variable_values, Rule};
 
 impl PosixWalker<'_> {
-    /// Find the places `node` reads a value again as code, before the walk
+    /// Finds the places `node` reads a value again as code, before the walk
     /// reads it.
     ///
     /// The answer is `true` when `node` was read here whole, and the walk is to
@@ -139,7 +139,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read `text`, an expression as the line writes it, as arithmetic.
+    /// Reads `text`, an expression as the line writes it, as arithmetic.
     ///
     /// The text has its quotes and expansions and all. Plain text is read as
     /// the code it holds and the variables it names. Text that expands reads
@@ -161,7 +161,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read the subscript of `name` as arithmetic.
+    /// Reads the subscript of `name` as arithmetic.
     ///
     /// The `name` is a variable named by a word a builtin reads it from (`read
     /// 'a[i]'`, `unset 'a[i]'`, `[[ -v a[i] ]]`).

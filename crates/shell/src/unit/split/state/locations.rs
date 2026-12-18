@@ -160,7 +160,7 @@ impl Locations {
         LoopEnd { new, from, unknown }
     }
 
-    /// Note where the line ends: every folder it may be in then.
+    /// Notes where the line ends: every folder it may be in then.
     ///
     /// This is done once the line itself is read, and before the walk puts it
     /// back where it began (see [`Locations::at_end`]).
@@ -172,7 +172,7 @@ impl Locations {
             .collect();
     }
 
-    /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it.
+    /// Notes a `PS4` or `BASH_ENV` value written with `$PWD` in it.
     ///
     /// The shell expands it again where it runs, not where it is written.
     pub(in crate::unit) fn pwd_used(&mut self, value: &str) {
@@ -181,7 +181,7 @@ impl Locations {
         }
     }
 
-    /// Say the line may also be in each of `folders` (see
+    /// Says the line may also be in each of `folders` (see
     /// [`Locations::elsewhere`]).
     ///
     /// Each is kept once, and not where the walk has the line. More than
@@ -241,7 +241,7 @@ impl Locations {
         self.wrapped_from.len()
     }
 
-    /// Note that a statement begins, or that one that negates what it runs ends.
+    /// Notes that a statement begins, or that one that negates what it runs ends.
     ///
     /// A negating statement is one like `! cd s` or `-not (Set-Location s)`.
     /// The right side of an `&&` after the statement runs when it succeeded.
@@ -299,12 +299,12 @@ impl Split {
         self.locations.physical()
     }
 
-    /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it.
+    /// Notes a `PS4` or `BASH_ENV` value written with `$PWD` in it.
     pub(crate) fn note_pwd_used(&mut self, value: &str) {
         self.locations.pwd_used(value);
     }
 
-    /// Note that a statement begins, or that one that negates what it runs ends.
+    /// Notes that a statement begins, or that one that negates what it runs ends.
     pub(crate) fn note_statement(&mut self) {
         self.locations.statement();
     }

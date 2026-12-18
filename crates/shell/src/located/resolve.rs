@@ -158,9 +158,8 @@ pub(super) fn resolve(
     let Some(here) = here else {
         return (0..line.len(), Covers::Line);
     };
-    if let (Some((range, whole)), Some(_)) = (&here.target_range, target) {
-        let covers = if *whole { Covers::Target } else { Covers::Part };
-        return (range.clone(), covers);
+    if let (Some((range, covers)), Some(_)) = (&here.target_range, target) {
+        return (range.clone(), *covers);
     }
     match here.kind {
         WordKind::Line => (0..line.len(), Covers::Line),

@@ -7,8 +7,8 @@ use crate::detect::Checker;
 use crate::launch::{git_long, Unread};
 use crate::path::within;
 use crate::unit::{
-    self, may_split, operands, unknown_start, Arg, Unit, GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS,
-    GIT_TEMPLATE_DIR,
+    self, may_split, operands, unknown_start, Arg, GivenValue, Unit, GIT_CONFIG_COUNT,
+    GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR,
 };
 use crate::{Rule, Shell};
 use std::collections::BTreeMap;
@@ -389,7 +389,7 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
 /// They are by the variable's name.
 fn held_config_values(unit: &Unit) -> BTreeMap<&str, HeldConfig<'_>> {
     let mut held: BTreeMap<&str, HeldConfig<'_>> = BTreeMap::new();
-    for (name, value, sure) in unit.argument_variables.git_config_newest_sure_first() {
+    for GivenValue { name, value, sure } in unit.argument_variables.git_config_newest_sure_first() {
         let held = held.entry(name.as_str()).or_default();
         if held.sure || held.past {
             continue;
@@ -527,10 +527,10 @@ fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
         unset: true,
         past: false,
     };
-    for (_, value, sure) in unit
+    for GivenValue { value, sure, .. } in unit
         .argument_variables
         .newest_sure_first()
-        .filter(|(name, _, _)| *name == GIT_TEMPLATE_DIR)
+        .filter(|given| given.name == GIT_TEMPLATE_DIR)
     {
         if found.values.len() == MOST_PAIRS {
             found.past = true;

@@ -130,7 +130,7 @@ impl Work {
         (self.lexed_bytes, self.parsed_bytes)
     }
 
-    /// Count one more fork of the line into two readings.
+    /// Counts one more fork of the line into two readings.
     ///
     /// It returns `false` once `most` forks have been made, and then the line
     /// is not read any further.
@@ -139,7 +139,7 @@ impl Work {
         self.forks <= most
     }
 
-    /// Count `count` more commands given to a fish.
+    /// Counts `count` more commands given to a fish.
     ///
     /// It returns `false` once `most` have been, and then the line is not read
     /// any further.
@@ -188,32 +188,32 @@ impl Work {
         self.alone_words
     }
 
-    /// Start counting the words a new command's brace lists spell out.
+    /// Starts counting the words a new command's brace lists spell out.
     ///
     /// An earlier command cannot use up what it may spell.
     pub(in crate::unit) fn start_command_words(&mut self) {
         self.spelled_words = 0;
     }
 
-    /// Count `bytes` and `words` more that brace lists were spelled out into.
+    /// Counts `bytes` and `words` more that brace lists were spelled out into.
     pub(in crate::unit) fn count_spelled(&mut self, bytes: usize, words: usize) {
         self.spelled_bytes += bytes;
         self.spelled_words += words;
     }
 
-    /// Count `words` more, of `bytes`, that lists read as each element alone
+    /// Counts `words` more, of `bytes`, that lists read as each element alone
     /// made.
     pub(in crate::unit) fn count_alone(&mut self, words: usize, bytes: usize) {
         self.alone_words += words;
         self.spelled_bytes += bytes;
     }
 
-    /// Count the line as having spelled out all `most` bytes it may.
+    /// Counts the line as having spelled out all `most` bytes it may.
     pub(in crate::unit) fn use_up_spelled(&mut self, most: usize) {
         self.spelled_bytes = most;
     }
 
-    /// Count `bytes` more of work `find -exec` is read to do.
+    /// Counts `bytes` more of work `find -exec` is read to do.
     ///
     /// It returns `false` once past `most`, and then the line is not read any
     /// further.
@@ -228,7 +228,7 @@ impl Work {
         self.defaults_given
     }
 
-    /// Count `count` more arguments default parameter values gave; `false`
+    /// Counts `count` more arguments default parameter values gave; `false`
     /// once past `most`.
     pub(in crate::unit) fn count_defaults_given(&mut self, count: usize, most: usize) -> bool {
         self.defaults_given += count;
@@ -243,32 +243,32 @@ impl Split {
         self.work.alone_words()
     }
 
-    /// Count `words` more, of `bytes`, that lists read as each element alone made.
+    /// Counts `words` more, of `bytes`, that lists read as each element alone made.
     pub(crate) fn count_alone(&mut self, words: usize, bytes: usize) {
         self.work.count_alone(words, bytes);
     }
 
-    /// Count `count` more arguments default parameter values gave; `false` once past `most`.
+    /// Counts `count` more arguments default parameter values gave; `false` once past `most`.
     pub(crate) fn count_defaults_given(&mut self, count: usize, most: usize) -> bool {
         self.work.count_defaults_given(count, most)
     }
 
-    /// Count `bytes` more of `find -exec` work; `false` once past `most`.
+    /// Counts `bytes` more of `find -exec` work; `false` once past `most`.
     pub(crate) fn count_find_work(&mut self, bytes: usize, most: usize) -> bool {
         self.work.count_find_work(bytes, most)
     }
 
-    /// Count `count` more commands given to a fish; `false` once past `most`.
+    /// Counts `count` more commands given to a fish; `false` once past `most`.
     pub(crate) fn count_fish_codes(&mut self, count: usize, most: usize) -> bool {
         self.work.count_fish_codes(count, most)
     }
 
-    /// Count one more fork of the line into two readings; `false` once past `most`.
+    /// Counts one more fork of the line into two readings; `false` once past `most`.
     pub(crate) fn count_fork(&mut self, most: usize) -> bool {
         self.work.fork(most)
     }
 
-    /// Count `bytes` and `words` more that brace lists were spelled out into.
+    /// Counts `bytes` and `words` more that brace lists were spelled out into.
     pub(crate) fn count_spelled(&mut self, bytes: usize, words: usize) {
         self.work.count_spelled(bytes, words);
     }
@@ -311,12 +311,12 @@ impl Split {
         self.work.spelled_words()
     }
 
-    /// Start counting the words a new command's brace lists spell out.
+    /// Starts counting the words a new command's brace lists spell out.
     pub(crate) fn start_command_words(&mut self) {
         self.work.start_command_words();
     }
 
-    /// Count the line as having spelled out all `most` bytes it may.
+    /// Counts the line as having spelled out all `most` bytes it may.
     pub(crate) fn use_up_spelled(&mut self, most: usize) {
         self.work.use_up_spelled(most);
     }

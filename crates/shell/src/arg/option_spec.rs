@@ -347,7 +347,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
 
     /// The value of the first of `words` given as an option.
     ///
-    /// The option is read whole as written (`/F`). Its value is the word after
+    /// The option is matched exactly as written (`/F`). Its value is the word after
     /// it.
     pub(crate) fn first_word_value(&self, words: &[&str]) -> Option<Arg> {
         self.items.iter().find_map(|item| match item {

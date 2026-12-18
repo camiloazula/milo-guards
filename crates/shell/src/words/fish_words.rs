@@ -84,12 +84,12 @@ enum FishFrame {
     ///
     /// A substitution has:
     /// - the place of its `$(` in the text spelled so far;
-    /// - where its commands' last separator is, and whether it is a plain `|`;
+    /// - where its commands' last separator is, and which separator it is;
     /// - how many blocks of `begin;` are open in it;
     /// - the word it is in the middle of, in the commands around it.
     Code {
         open: Option<usize>,
-        last: Option<(usize, bool)>,
+        last: Option<(usize, Separator)>,
         groups: usize,
         outer: Option<FishWords>,
     },
@@ -226,7 +226,7 @@ impl Separator {
     }
 }
 
-/// Spell `code` the POSIX way, with its blocks of `begin;` as `blocks` says.
+/// Spells `code` the POSIX way, with its blocks of `begin;` as `blocks` says.
 fn scan(code: &str, blocks: BlockSpelling) -> Result<String, Fail> {
     Speller::new(code, blocks).run()
 }
@@ -394,12 +394,12 @@ impl<'a> Speller<'a> {
         Ok(())
     }
 
-    /// Record where the last stage of the innermost frame's commands ends.
+    /// Records where the last stage of the innermost frame's commands ends.
     ///
     /// It also records what `separator` ends it.
     fn set_last(&mut self, at: usize, separator: Separator) {
         if let Some(FishFrame::Code { last, .. }) = self.frames.last_mut() {
-            *last = Some((at, separator == Separator::PlainPipe));
+            *last = Some((at, separator));
         }
     }
 
@@ -497,7 +497,7 @@ impl<'a> Speller<'a> {
     }
 }
 
-/// Push `frame` on the scan, unless it is nested too deep.
+/// Pushes `frame` on the scan, unless it is nested too deep.
 fn nest(frames: &mut Vec<FishFrame>, frame: FishFrame) -> Result<(), Fail> {
     if frames.len() >= MAX_NESTING {
         return Err(Fail::Unsure);
@@ -536,10 +536,10 @@ fn open(frames: &mut Vec<FishFrame>, out: &mut String, words: &mut FishWords) ->
 fn close(
     out: &mut String,
     at: usize,
-    last: Option<(usize, bool)>,
+    last: Option<(usize, Separator)>,
     among_commands: bool,
 ) -> Option<()> {
-    if let Some((pipe, true)) = last {
+    if let Some((pipe, Separator::PlainPipe)) = last {
         let stage = out.get(pipe + 1..).map(str::trim)?;
         let is_psub = stage
             .split_whitespace()

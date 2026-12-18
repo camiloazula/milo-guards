@@ -207,7 +207,7 @@ impl<'a> ZipReader<'a> {
         }
     }
 
-    /// Read every argument, an option or an operand.
+    /// Reads every argument, an option or an operand.
     fn read(&mut self) {
         while let Some(arg) = self.args.next() {
             let option = arg

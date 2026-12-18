@@ -114,7 +114,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Take off `nodes` the assignments that follow a word the grammar cut.
+    /// Takes off `nodes` the assignments that follow a word the grammar cut.
     ///
     /// The walk does not read them as assignments, so it notes the line as
     /// unknown.
@@ -135,7 +135,7 @@ impl PosixWalker<'_> {
         nodes.drain(..skipped);
     }
 
-    /// Take off `nodes` the words that are redirects, not arguments.
+    /// Takes off `nodes` the words that are redirects, not arguments.
     ///
     /// Note the downloads among the words left.
     pub(super) fn drop_redirect_words(&mut self, node: Node<'_>, nodes: &mut Vec<Node<'_>>) {
@@ -198,7 +198,7 @@ impl PosixWalker<'_> {
         Some(input)
     }
 
-    /// Note what `program` with `args` writes to the environment of later
+    /// Notes what `program` with `args` writes to the environment of later
     /// shells.
     ///
     /// Those are the shells the line starts later.
@@ -242,7 +242,7 @@ impl PosixWalker<'_> {
         files
     }
 
-    /// Note what the `assignments` in front of `program` set for the command.
+    /// Notes what the `assignments` in front of `program` set for the command.
     ///
     /// The `args` are the command's arguments.
     pub(super) fn enter_assignments(
@@ -283,7 +283,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Add the values of `assignments` that outlive a special builtin in a
+    /// Adds the values of `assignments` that outlive a special builtin in a
     /// POSIX shell.
     ///
     /// Each is one more value the variable may hold for the rest of the line.

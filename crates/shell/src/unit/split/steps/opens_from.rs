@@ -12,6 +12,16 @@ use crate::unit::split::{Moved, Split};
 use crate::unit::walk_types::{OpensFrom, Start, Went};
 use crate::Rule;
 
+/// A folder a redirect opens its file from (see [`Split::redirect_dirs`]).
+pub(super) struct RedirectDir {
+    /// The folder.
+    pub(super) dir: Dir,
+    /// Whether it is one of the other folders the line may be in.
+    ///
+    /// Those are the folders [`crate::unit::Unit::others`] holds.
+    pub(super) in_other_folder: bool,
+}
+
 /// Whether what is read from where a command starts holds anything that
 /// runs (see [`Split::enter_start`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -264,7 +274,7 @@ impl Split {
         mover
     }
 
-    /// Read what comes next from where the line was before `units` moved it.
+    /// Reads what comes next from where the line was before `units` moved it.
     ///
     /// That is before the first of `units` that moves the line, until
     /// [`Self::leave_start`]. The shell expands a command's words,
@@ -313,7 +323,7 @@ impl Split {
         self.cds.entered_starts.push(moved);
     }
 
-    /// Put the line back where the command the last [`Self::enter_start`] read
+    /// Puts the line back where the command the last [`Self::enter_start`] read
     /// from moved it to.
     ///
     /// When what was read in between moved the line itself (see
@@ -325,7 +335,7 @@ impl Split {
         }
     }
 
-    /// Read what comes next from the folders `from` names, until [`Self::leave_from`].
+    /// Reads what comes next from the folders `from` names, until [`Self::leave_from`].
     ///
     /// A redirect read now opens its file from them (see
     /// [`Self::redirect_dirs`]). The shell expands a here-string or a
@@ -375,7 +385,7 @@ impl Split {
         self.cds.entered_starts.push(Some(moved));
     }
 
-    /// Put the line back where it was before the last [`Self::enter_from`].
+    /// Puts the line back where it was before the last [`Self::enter_from`].
     ///
     /// What was read in between is a POSIX substitution, which runs in a
     /// subshell of its own and moves no later command.
@@ -390,7 +400,7 @@ impl Split {
         }
     }
 
-    /// End the last [`Self::enter_start`] as [`Self::leave_start`] does, or step out.
+    /// Ends the last [`Self::enter_start`] as [`Self::leave_start`] does, or steps out.
     ///
     /// What was read in between may have moved the line itself. Then the
     /// line is left where that left it. The answer is the command that moves
@@ -412,7 +422,7 @@ impl Split {
         None
     }
 
-    /// Move the line on from where it is by `mover`.
+    /// Moves the line on from where it is by `mover`.
     ///
     /// The function [`Self::step_out`] gave `mover` back. The move may fail and
     /// leave the line there.
@@ -448,7 +458,7 @@ impl Split {
     /// starts. The other folders the line may be in then come after those
     /// (see [`Unit::others`]). Each is marked with whether it is one of
     /// these others.
-    pub(super) fn redirect_dirs(&self) -> Vec<(Dir, bool)> {
+    pub(super) fn redirect_dirs(&self) -> Vec<RedirectDir> {
         let (dirs, also) = match &self.redirections.opens_from {
             OpensFrom::Line => (vec![self.locations.dir.clone()], self.locations.others()),
             OpensFrom::Start(start) => (vec![start.dir.clone()], start.others.clone()),
@@ -470,10 +480,19 @@ impl Split {
                 Vec::new(),
             ),
         };
-        let mut placed: Vec<(Dir, bool)> = dirs.into_iter().map(|dir| (dir, false)).collect();
+        let mut placed: Vec<RedirectDir> = dirs
+            .into_iter()
+            .map(|dir| RedirectDir {
+                dir,
+                in_other_folder: false,
+            })
+            .collect();
         for dir in also {
-            if !placed.iter().any(|(known, _)| *known == dir) {
-                placed.push((dir, true));
+            if !placed.iter().any(|known| known.dir == dir) {
+                placed.push(RedirectDir {
+                    dir,
+                    in_other_folder: true,
+                });
             }
         }
         placed

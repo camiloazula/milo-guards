@@ -8,7 +8,7 @@ use crate::unit::Unit;
 use crate::{Finding, Rule, Shell};
 
 impl Split {
-    /// Note a word the guard reads as two.
+    /// Notes a word the guard reads as two.
     ///
     /// That is one the grammar cut apart at an escaped blank. It is said once
     /// for the line.
@@ -97,7 +97,7 @@ impl Split {
         copies
     }
 
-    /// Count what reading `unit` again with the values of `group` costs.
+    /// Counts what reading `unit` again with the values of `group` costs.
     ///
     /// It says whether the line may still spend it.
     fn spend_on_values(&mut self, unit: &Unit, group: &[Binding]) -> bool {
@@ -135,7 +135,7 @@ impl Split {
         self.work.valued_words <= MOST_VALUED_WORK
     }
 
-    /// Note that the line gives its commands too many valued readings.
+    /// Notes that the line gives its commands too many valued readings.
     ///
     /// That is more readings with the values of their variables than the guard
     /// makes. It is noted once for the line.
@@ -149,7 +149,7 @@ impl Split {
         }
     }
 
-    /// Note a word the guard does not spell out.
+    /// Notes a word the guard does not spell out.
     ///
     /// That is a brace list it cannot read, or one in a command it reads as
     /// written only. It is said once for the line.
@@ -163,7 +163,7 @@ impl Split {
         }
     }
 
-    /// Note a finding of `rule` about `target`, as [`Message`] says it.
+    /// Notes a finding of `rule` about `target`, as [`Message`] says it.
     pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Message>, target: Option<&str>) {
         self.place_finding(target);
         self.output
@@ -171,7 +171,7 @@ impl Split {
             .push(said.into().finding(rule, target.map(str::to_string)));
     }
 
-    /// Add `finding` to what splitting found, placed where the walk is.
+    /// Adds `finding` to what splitting found, placed where the walk is.
     #[cfg_attr(
         not(feature = "inline"),
         allow(

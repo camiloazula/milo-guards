@@ -51,13 +51,13 @@ pub(crate) use parsing::Parsed;
 pub(crate) use parsing::{not_read_in_full, parse, parse_unreported};
 pub(crate) use split::{
     ActionCopied, Appended, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
-    OpensBefore, ReadingShell, RepeatBody, SavedLocation, Split, StartRead,
+    OpensBefore, ReadingShell, RepeatBody, SavedLocation, Split, StartRead, StringTemplate,
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,
     manager_sources, names_on, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,
-    ruby_loader, written_from_pwd, ArgumentVariables, Attributes, VariablesMark, GIT_CONFIG_COUNT,
-    GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR, MOST_SETTINGS_VALUES, PSQL_PROGRAMS,
+    ruby_loader, written_from_pwd, ArgumentVariables, Attributes, GivenValue, VariablesMark,
+    GIT_CONFIG_COUNT, GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR, MOST_SETTINGS_VALUES, PSQL_PROGRAMS,
     SETTINGS_VARIABLES, VERSION_MANAGER,
 };
 use walk_types::referenced_in;
@@ -524,7 +524,7 @@ struct FunctionNames {
 }
 
 impl FunctionNames {
-    /// Note that the function `name` is `at` in [`Definitions::reaching`].
+    /// Notes that the function `name` is `at` in [`Definitions::reaching`].
     ///
     /// When `replaces`, the definition surely runs in the line's own shell, so
     /// it takes the place of the earlier functions of the same name; otherwise
@@ -542,7 +542,7 @@ impl FunctionNames {
         lower.push(at);
     }
 
-    /// Note that the unit `unit` is the one at `at`.
+    /// Notes that the unit `unit` is the one at `at`.
     ///
     /// It gives the functions the unit may call, each once and in the order
     /// they were added.

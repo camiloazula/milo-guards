@@ -26,7 +26,7 @@ use crate::programs::zip_env_options::Names;
 use crate::unit::{Arg, Certainty, InputReader, RepeatBody, RunsIn, Split, Unit};
 use crate::{inline_code, shell_startup, unit, Rule, Shell};
 
-/// Add `unit`, which reads two ways, once for each.
+/// Adds `unit`, which reads two ways, once for each.
 ///
 /// The two ways are `first` and `second`. Each is added with `left` wrappers
 /// still to come off, as each may be the one that runs.
@@ -54,7 +54,7 @@ pub(super) fn add_either_readings(
     add_launched(split, unit, depth, left, Some(second));
 }
 
-/// Add `unit`, a program that only runs itself, with what it opens or reads
+/// Adds `unit`, a program that only runs itself, with what it opens or reads
 /// besides:
 ///
 /// - the groups a `coproc` or `repeat` opens
@@ -135,7 +135,7 @@ pub(super) struct GivenCommands {
     pub(super) moves: bool,
 }
 
-/// Add `unit`, the archiver `key`, and the commands it is `given` to run
+/// Adds `unit`, the archiver `key`, and the commands it is `given` to run
 /// besides.
 pub(super) fn add_commands(
     split: &mut Split,
@@ -161,7 +161,7 @@ pub(super) fn add_commands(
     }
 }
 
-/// Add `unit`, the program `key` that runs `code` given inline in
+/// Adds `unit`, the program `key` that runs `code` given inline in
 /// `language`.
 pub(super) fn add_inline(
     split: &mut Split,
@@ -185,7 +185,7 @@ pub(super) fn add_inline(
     split.launch_done();
 }
 
-/// Add `unit`, the program `key` that runs the code it reads from its input.
+/// Adds `unit`, the program `key` that runs the code it reads from its input.
 pub(super) fn add_reading(
     split: &mut Split,
     mut unit: Unit,
@@ -241,7 +241,7 @@ pub(super) fn unknown_assignment(split: &mut Split, own: &[Arg]) {
     }
 }
 
-/// Note the groups and the `repeat` body that a wrapper opens.
+/// Notes the groups and the `repeat` body that a wrapper opens.
 ///
 /// The wrapper is `key` of `unit`, with its own words `own`.
 fn open_groups(split: &mut Split, unit: &Unit, key: &str, own: &[Arg]) {
@@ -277,7 +277,7 @@ fn open_groups(split: &mut Split, unit: &Unit, key: &str, own: &[Arg]) {
     }
 }
 
-/// Note the environment the wrapper `key` of `unit` hands the program.
+/// Notes the environment the wrapper `key` of `unit` hands the program.
 ///
 /// The program is at `start`. It notes whether the wrapper sets one, and the
 /// values of `NODE_OPTIONS`, `PYTHONPATH`, `ZIPOPT` and `ZIP` it gives.
@@ -324,7 +324,7 @@ pub(super) fn runs_after(
             split.forget_variable(name.as_deref(), Certainty::Sure);
         }
     }
-    for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
+    for (name, value) in wrappers::tf_cli_args_values(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
         split.note_argument_variable_as(name, value, Certainty::Unsure);
     }
@@ -371,7 +371,7 @@ pub(super) fn runs_from_input(
         }
     }
     hand_environment(split, &key, &unit, start);
-    for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
+    for (name, value) in wrappers::tf_cli_args_values(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
         split.note_argument_variable_as(name, value, Certainty::Unsure);
     }
@@ -380,7 +380,7 @@ pub(super) fn runs_from_input(
     unit
 }
 
-/// Add what a wrapper writes its own output to (see [`tools::outputs`]).
+/// Adds what a wrapper writes its own output to (see [`tools::outputs`]).
 ///
 /// A file is written as a redirect writes it, from where the wrapper runs. A
 /// command it pipes the output to is a script of its own for a POSIX shell.
@@ -402,7 +402,7 @@ pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::ScriptOut
     }
 }
 
-/// Handle a dynamic script.
+/// Handles a dynamic script.
 ///
 /// It is a download when it is a process substitution that downloads (`bash
 /// <(curl …)`). Otherwise it is not read.
@@ -414,7 +414,7 @@ pub(super) fn unread_script(split: &mut Split, script: &Arg) {
     }
 }
 
-/// Add `unit`, an archiver, and each command it is `given` to run, nested.
+/// Adds `unit`, an archiver, and each command it is `given` to run, nested.
 ///
 /// Each command is nested under the archiver.
 ///
@@ -463,7 +463,7 @@ pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, 
     }
 }
 
-/// Say what the options of the wrapper `key` do.
+/// Says what the options of the wrapper `key` do.
 ///
 /// They are the arguments before the program at `start`. `time -o FILE` writes,
 /// and an option the guard does not know is not read. This is for `effect`

@@ -78,7 +78,7 @@ enum Arrow {
     Unclear,
 }
 
-/// Find the first `>` of a word that is outside its quotes.
+/// Finds the first `>` of a word that is outside its quotes.
 ///
 /// PowerShell reads one inside a closed `'...'` or `"..."` as text.
 fn first_arrow(text: &str) -> Arrow {
@@ -108,7 +108,7 @@ fn first_arrow(text: &str) -> Arrow {
     }
 }
 
-/// Read the redirect in the text of a bare word.
+/// Reads the redirect in the text of a bare word.
 pub(super) fn bare_redirect(text: &str) -> Bare<'_> {
     if !text.contains('>') {
         return Bare::Plain;
@@ -217,7 +217,7 @@ impl<'a> PowerShellWalker<'a> {
         }
     }
 
-    /// Read a part of a command that is a redirect, or a redirect's file.
+    /// Reads a part of a command that is a redirect, or a redirect's file.
     ///
     /// The file is the one a redirect is followed by. The redirect is placed
     /// where the parts before it moved the line.
@@ -269,7 +269,7 @@ impl<'a> PowerShellWalker<'a> {
         self.moved_on(state);
     }
 
-    /// Read the rest from where the line went, once the command's parts moved
+    /// Reads the rest from where the line went, once the command's parts moved
     /// it.
     ///
     /// The command moves it on from there once all is read (see

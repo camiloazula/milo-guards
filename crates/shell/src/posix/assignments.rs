@@ -75,7 +75,7 @@ pub(super) fn assigned_names<'t>(
     }
 }
 
-/// Read the declaration words the grammar does not take for an assignment.
+/// Reads the declaration words the grammar does not take for an assignment.
 ///
 /// The declaration is `export`, `declare` or the like, and the words are
 /// read as written:
@@ -314,7 +314,7 @@ struct DeclarationOptions {
     at: usize,
 }
 
-/// Read the options of a declaration given `words`, up to its names.
+/// Reads the options of a declaration given `words`, up to its names.
 fn declaration_options(words: &[Arg]) -> DeclarationOptions {
     let mut flags = String::new();
     let mut unflags = String::new();
@@ -502,8 +502,7 @@ fn printf_text(format: &str, words: &[&str]) -> Option<String> {
     if format.contains('\\') {
         return None;
     }
-    // Each part of the format: its text and whether a word follows it.
-    let mut parts: Vec<(String, bool)> = Vec::new();
+    let mut parts: Vec<FormatPart> = Vec::new();
     let mut text = String::new();
     let mut chars = format.chars();
     while let Some(c) = chars.next() {
@@ -513,12 +512,18 @@ fn printf_text(format: &str, words: &[&str]) -> Option<String> {
         }
         match chars.next() {
             Some('%') => text.push('%'),
-            Some('s') => parts.push((std::mem::take(&mut text), true)),
+            Some('s') => parts.push(FormatPart {
+                text: std::mem::take(&mut text),
+                word_follows: true,
+            }),
             _ => return None,
         }
     }
-    parts.push((text, false));
-    let slots = parts.iter().filter(|(_, word)| *word).count();
+    parts.push(FormatPart {
+        text,
+        word_follows: false,
+    });
+    let slots = parts.iter().filter(|part| part.word_follows).count();
     let passes = if slots == 0 {
         1
     } else {
@@ -530,15 +535,23 @@ fn printf_text(format: &str, words: &[&str]) -> Option<String> {
     let mut out = String::new();
     let mut next = 0;
     for _ in 0..passes {
-        for (text, word) in &parts {
-            out.push_str(text);
-            if *word {
+        for part in &parts {
+            out.push_str(&part.text);
+            if part.word_follows {
                 out.push_str(words.get(next).copied().unwrap_or_default());
                 next += 1;
             }
         }
     }
     Some(out)
+}
+
+/// One part of a `printf` format: its text, and whether a word follows it.
+struct FormatPart {
+    /// The text up to the next `%s`, or to the end.
+    text: String,
+    /// Whether a `%s` ends it, which a word takes the place of.
+    word_follows: bool,
 }
 
 /// Whether `node` is a `[[ … ]]` numeric comparison with an operand that

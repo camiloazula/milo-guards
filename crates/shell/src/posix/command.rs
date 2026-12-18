@@ -68,7 +68,7 @@ mod readings;
 use parts::{argument_nodes, variable_assignments};
 
 impl PosixWalker<'_> {
-    /// Read the command at `node` into the units it runs, and add them.
+    /// Reads the command at `node` into the units it runs, and adds them.
     pub(super) fn command(&mut self, node: Node<'_>, stage: Option<Stage>) {
         let Some(name) = node.child_by_field_name("name") else {
             return;
@@ -143,7 +143,7 @@ impl PosixWalker<'_> {
         prefixed
     }
 
-    /// Read a command node, and walk what it holds.
+    /// Reads a command node, and walks what it holds.
     ///
     /// What its substitutions run is handed to the command. A redirect in front
     /// of it (`< f cat`) feeds it. The shell expands words and redirects before
@@ -208,7 +208,7 @@ impl PosixWalker<'_> {
         self.split.leave_located_command();
     }
 
-    /// Begin reading the command at `node`, for the ranges of the line's
+    /// Begins reading the command at `node`, for the ranges of the line's
     /// findings.
     ///
     /// A command with redirects is its whole statement, the redirects and the
@@ -226,7 +226,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read `name=value`: what runs in the value is what the variable holds.
+    /// Reads `name=value`: what runs in the value is what the variable holds.
     pub(super) fn assigned(&mut self, node: Node<'_>, level: usize) {
         let first = self.split.next_unit();
         self.children(node, None, level);
@@ -242,7 +242,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read an `export` or `declare` statement as a program the line runs.
+    /// Reads an `export` or `declare` statement as a program the line runs.
     ///
     /// `export -p` and `declare -x` print the environment, as any program may.
     pub(super) fn declaration(&mut self, node: Node<'_>, stage: Option<Stage>) {
@@ -264,7 +264,7 @@ impl PosixWalker<'_> {
             .push(Unit::new(Shell::Posix, program, args, stage));
     }
 
-    /// Read `$(<file)` as `cat file`: both print the file.
+    /// Reads `$(<file)` as `cat file`: both print the file.
     #[inline(never)]
     pub(super) fn substituted(&mut self, node: Node<'_>) {
         if node.kind() != node_kinds::COMMAND_SUBSTITUTION {

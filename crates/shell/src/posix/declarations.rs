@@ -87,7 +87,7 @@ impl PosixWalker<'_> {
         effects_of_declaration(unit::text(&keyword, self.source), &words)
     }
 
-    /// Note what a declaration does to the variables it names, before it is
+    /// Notes what a declaration does to the variables it names, before it is
     /// read.
     ///
     /// That is the attributes that change the values it gives.
@@ -100,7 +100,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note what a declaration does to the variables it names, once it is
+    /// Notes what a declaration does to the variables it names, once it is
     /// read.
     ///
     /// It notes what makes the assignments after it fail. It also notes what
@@ -122,7 +122,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note the value `value` that an assignment gives the nameref `name`.
+    /// Notes the value `value` that an assignment gives the nameref `name`.
     ///
     /// A plain name makes it another name for that variable, as `declare -n
     /// NAME=target` does (see [`Self::refer`]).
@@ -143,7 +143,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note a variable `declare -n` makes another name stand for.
+    /// Notes a variable `declare -n` makes another name stand for.
     ///
     /// It is assigned through the name, which the guard does not follow. So
     /// what it holds is one more dynamic value. The `target` is `None` for a
@@ -236,7 +236,7 @@ impl PosixWalker<'_> {
 }
 
 impl PosixWalker<'_> {
-    /// Set the variable `operand` to a dynamic value.
+    /// Sets the variable `operand` to a dynamic value.
     ///
     /// The `operand` is the left side of an arithmetic assignment, or the
     /// operand of one that counts. One spelled with an expansion may be any

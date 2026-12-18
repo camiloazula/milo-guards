@@ -6,7 +6,7 @@ use std::rc::Rc;
 use super::known_names::{git_config_variable, SETTINGS_VARIABLES};
 use super::pwd::written_from_pwd;
 use super::ruby::matters_to_ruby;
-use crate::unit::Arg;
+use crate::unit::{Arg, Certainty};
 
 /// What the lists of the variables a program reads held at one point.
 ///
@@ -33,8 +33,8 @@ pub(crate) struct RubyOverflow {
 /// What a script run in this shell set (see `ProgramEnv::carry_since`).
 #[derive(Debug, Default)]
 pub(in crate::unit) struct Carried {
-    /// Each value with whether the line surely gave it.
-    pub(in crate::unit) variables: Vec<(String, Arg, bool)>,
+    /// Each value with its name and whether the line surely gave it.
+    pub(in crate::unit) variables: Vec<(String, Arg, Certainty)>,
     /// Whether the script set more of the values Ruby's tools read than are
     /// noted ([`ArgumentVariables::ruby_overflow`]).
     pub(in crate::unit) overflow: RubyOverflow,
@@ -65,6 +65,17 @@ impl Carried {
 /// work grow with the square of the line.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ArgumentVariables(Option<Rc<ArgumentVariable>>);
+
+/// One value of [`ArgumentVariables`], as its readers see it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GivenValue<'a> {
+    /// The variable's name.
+    pub(crate) name: &'a String,
+    /// The value the line gave it.
+    pub(crate) value: &'a Arg,
+    /// Whether the line surely gave the variable the value.
+    pub(crate) sure: bool,
+}
 
 /// One value of [`ArgumentVariables`], with the values noted before it.
 #[derive(Debug)]
@@ -130,6 +141,15 @@ pub(in crate::unit) const OVERFLOW_MAIN: u8 = 1;
 pub(in crate::unit) const OVERFLOW_OTHER: u8 = 2;
 
 impl ArgumentVariable {
+    /// Returns the value as its readers see it.
+    fn given(&self) -> GivenValue<'_> {
+        GivenValue {
+            name: &self.name,
+            value: &self.value,
+            sure: self.sure,
+        }
+    }
+
     /// Whether the value is one of [`SETTINGS_VARIABLES`].
     fn is_settings(&self) -> bool {
         SETTINGS_VARIABLES.contains(&self.name.as_str())
@@ -148,7 +168,7 @@ impl ArgumentVariable {
 }
 
 impl Drop for ArgumentVariable {
-    /// Drop the values before this one in a loop, never by recursion.
+    /// Drops the values before this one in a loop, never by recursion.
     ///
     /// The list may be as long as the line has assignments.
     fn drop(&mut self) {
@@ -190,9 +210,11 @@ impl ArgumentVariables {
         self.0.as_ref().map_or(0, |value| value.len)
     }
 
-    /// Note one more value, after the others. `sure` says whether the line
-    /// surely gives it.
-    pub(in crate::unit) fn push(&mut self, name: String, value: Arg, sure: bool) {
+    /// Notes one more value, after the others.
+    ///
+    /// The `certainty` says whether the line surely gives it.
+    pub(in crate::unit) fn push(&mut self, name: String, value: Arg, certainty: Certainty) {
+        let sure = certainty.is_sure();
         let before = self.0.take();
         let len = before.as_ref().map_or(0, |value| value.len) + 1;
         let ruby_before = match &before {
@@ -238,13 +260,13 @@ impl ArgumentVariables {
         }));
     }
 
-    /// Mark that from here on the line set more Ruby tool values than are
+    /// Marks that from here on the line set more Ruby tool values than are
     /// noted.
     ///
     /// These are values of the variables Ruby's tools read ([`OVERFLOW_MAIN`],
     /// [`OVERFLOW_OTHER`]).
     pub(in crate::unit) fn mark_ruby_overflow(&mut self, bits: u8) {
-        self.push(String::new(), Arg::Known(String::new()), false);
+        self.push(String::new(), Arg::Known(String::new()), Certainty::Unsure);
         if let Some(last) = self.0.as_mut().and_then(Rc::get_mut) {
             last.overflow |= bits;
         }
@@ -260,7 +282,7 @@ impl ArgumentVariables {
         }
     }
 
-    /// Keep the first `len` values.
+    /// Keeps the first `len` values.
     pub(in crate::unit) fn truncate(&mut self, len: usize) {
         while self.len() > len {
             self.0 = self.0.as_ref().and_then(|value| value.before.clone());
@@ -270,15 +292,15 @@ impl ArgumentVariables {
     /// Each value with its name, the last noted first.
     pub(crate) fn newest_first(&self) -> impl Iterator<Item = (&String, &Arg)> {
         self.newest_sure_first()
-            .map(|(name, value, _)| (name, value))
+            .map(|given| (given.name, given.value))
     }
 
     /// Each value with its name and whether the line surely gave it.
     ///
     /// The last noted comes first.
-    pub(crate) fn newest_sure_first(&self) -> impl Iterator<Item = (&String, &Arg, bool)> {
+    pub(crate) fn newest_sure_first(&self) -> impl Iterator<Item = GivenValue<'_>> {
         std::iter::successors(self.0.as_deref(), |value| value.before.as_deref())
-            .map(|value| (&value.name, &value.value, value.sure))
+            .map(ArgumentVariable::given)
     }
 
     /// Each value as [`Self::newest_sure_first`] gives it, with its overflow
@@ -354,9 +376,7 @@ impl ArgumentVariables {
     /// [`Self::newest_sure_first`] gives them (see [`git_config_variable`]).
     ///
     /// Only those values are followed.
-    pub(crate) fn git_config_newest_sure_first(
-        &self,
-    ) -> impl Iterator<Item = (&String, &Arg, bool)> {
+    pub(crate) fn git_config_newest_sure_first(&self) -> impl Iterator<Item = GivenValue<'_>> {
         let first = self.0.as_deref().and_then(|last| {
             if last.is_git_config() {
                 Some(last)
@@ -365,7 +385,7 @@ impl ArgumentVariables {
             }
         });
         std::iter::successors(first, |value| value.git_config_before.as_deref())
-            .map(|value| (&value.name, &value.value, value.sure))
+            .map(ArgumentVariable::given)
     }
 
     /// The last `most` values of [`SETTINGS_VARIABLES`], in the order given.

@@ -343,7 +343,7 @@ impl Search {
         }
     }
 
-    /// Walk the expression for `place`, below a folder.
+    /// Walks the expression for `place`, below a folder.
     ///
     /// The folder's `.git` is spelled in each of `git`.
     fn walk(&self, place: Subject<'_>, git: Option<&[String]>) -> ExpressionFound {

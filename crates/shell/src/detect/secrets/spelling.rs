@@ -7,6 +7,7 @@ use crate::effect::operands as table;
 use crate::powershell::Params;
 use crate::unit::{Arg, Split, Unit};
 use crate::words::brace_expansion::{braces, spelled_out};
+use crate::words::QuotedChar;
 use crate::Shell;
 use std::borrow::Cow;
 
@@ -175,7 +176,7 @@ pub(crate) fn brace_words(arg: &Arg, split: &Split) -> Option<Vec<Arg>> {
 /// `text` is a word whose quotes are off. A brace in it is read as a bare one,
 /// as the shell reads `{a,b}`.
 pub(super) fn words(text: &str) -> Option<Vec<Arg>> {
-    let chars: Vec<(char, bool)> = text.chars().map(|c| (c, true)).collect();
+    let chars: Vec<QuotedChar> = text.chars().map(QuotedChar::bare).collect();
     spelled_out(&chars).map(|found| found.into_iter().map(Arg::Known).collect())
 }
 

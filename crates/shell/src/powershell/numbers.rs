@@ -53,7 +53,7 @@ struct NumberScan<'a> {
 }
 
 impl NumberScan<'_> {
-    /// Read code from `at`, as far as `depth` says.
+    /// Reads code from `at`, as far as `depth` says.
     ///
     /// At `depth` 0 it reads to the end of the line. Deeper, in a subexpression
     /// of a double-quoted string, it reads to the `)` that closes it. The
@@ -127,7 +127,7 @@ impl NumberScan<'_> {
         (depth == 0).then_some(at)
     }
 
-    /// Read the double-quoted string that starts at `at`.
+    /// Reads the double-quoted string that starts at `at`.
     ///
     /// Its subexpressions are read as code. The answer is where it ends, past
     /// its closing quote.

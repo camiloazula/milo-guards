@@ -276,7 +276,7 @@ impl Joiner {
         )
     }
 
-    /// Open `sub` at the current quoting.
+    /// Opens `sub` at the current quoting.
     fn open_sub(&mut self, sub: Sub) {
         self.subs.push(Open {
             sub,
@@ -316,7 +316,7 @@ impl Joiner {
         true
     }
 
-    /// Read `c`, a character outside single quotes.
+    /// Reads `c`, a character outside single quotes.
     fn step(&mut self, c: char) {
         let in_brace = self.in_brace();
         let in_double = self.quote == Quote::Double;

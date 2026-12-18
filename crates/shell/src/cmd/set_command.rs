@@ -12,7 +12,7 @@ use crate::unit::{Arg, Certainty};
 use crate::{shell_startup, unit};
 
 impl CmdWalker<'_> {
-    /// Read `call set NAME=value`, which sets the variable as `set` does.
+    /// Reads `call set NAME=value`, which sets the variable as `set` does.
     ///
     /// The `call` runs the line it is given in this cmd. So `call call set` is
     /// two of them, and the carets are taken off as for `set`. The text `raw`
@@ -85,7 +85,7 @@ impl CmdWalker<'_> {
     /// The value ends at an unquoted `&` or `|`. It is dynamic when it has a
     /// switch: `set /p` reads it from the input. So is a variable cmd expands
     /// later (`!X!`). A `set /a` gives a number, which holds no flag.
-    pub(super) fn tf_cli_args(&mut self, node: Node<'_>) {
+    pub(super) fn read_tf_cli_args(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let mut children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         // `set /p NAME=prompt`: the grammar holds the name a level down.
@@ -216,7 +216,7 @@ impl CmdWalker<'_> {
         value.map_or_else(|| Arg::Unknown(source.to_string()), Arg::Known)
     }
 
-    /// Give the variable `target` names its value, where the line's state
+    /// Gives the variable `target` names its value, where the line's state
     /// keeps it.
     fn store(&mut self, target: &SetTarget, written_name: &str, source: &str, value: Arg) {
         // `set BASH_ENV=x.sh`: a bash the line starts runs the file first.

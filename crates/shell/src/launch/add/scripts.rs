@@ -171,7 +171,7 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
     }
 }
 
-/// Add `unit`, read with its `time` as the program.
+/// Adds `unit`, read with its `time` as the program.
 ///
 /// It is read as `script` says it runs (a script a `sh` is given). This is the
 /// second reading of [`both_readings`]. It leaves the `left` wrappers the walk
@@ -209,7 +209,7 @@ pub(super) fn time_is_program(key: &str, outer: bool, reading: ScriptReading) ->
     }
 }
 
-/// Start reading the commands the program `key` runs.
+/// Starts reading the commands the program `key` runs.
 ///
 /// It gives back what the shell read before was, to put back once they are
 /// read. What csh, tcsh and fish are given is read with the POSIX grammar, and
@@ -280,7 +280,7 @@ pub(super) struct Launching<'a> {
     pub(super) depth: usize,
 }
 
-/// Add `unit`, a program that runs `script` in `shell`, and what the script
+/// Adds `unit`, a program that runs `script` in `shell`, and what the script
 /// runs.
 ///
 /// Examples are `bash -c '…'`, `eval '…'`, `trap '…' EXIT` and `alias x='…'`.
@@ -393,7 +393,7 @@ struct BeforeScript {
     variables: Option<VariablesMark>,
 }
 
-/// Set the line up to read the script that `run` runs.
+/// Sets the line up to read the script that `run` runs.
 ///
 /// It gives back what to put back once the script is read.
 fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
@@ -443,7 +443,7 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     }
 }
 
-/// Put back what [`enter_script`] changed, once the script `run` runs is
+/// Puts back what [`enter_script`] changed, once the script `run` runs is
 /// read.
 ///
 /// The script's units, from `shell_at + 1` on, nest under the shell at

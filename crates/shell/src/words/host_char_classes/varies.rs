@@ -50,7 +50,7 @@ pub(super) struct Frame {
     pub(super) arith: bool,
 }
 
-/// Start reading `kind` inside what the stack holds.
+/// Starts reading `kind` inside what the stack holds.
 pub(super) fn open(stack: &mut Vec<Frame>, kind: Posix) {
     let arith = matches!(kind, Posix::Arith | Posix::Group | Posix::Bracket)
         || stack.last().is_some_and(|frame| frame.arith);
@@ -227,7 +227,7 @@ impl VariesScan {
         }
     }
 
-    /// Read the line of a here-document's body that starts here, if any.
+    /// Reads the line of a here-document's body that starts here, if any.
     ///
     /// It says whether the whole line is done with.
     fn body_line(&mut self) -> bool {
@@ -288,7 +288,7 @@ impl VariesScan {
         }
     }
 
-    /// Start reading the body of the next here-document waiting, if any.
+    /// Starts reading the body of the next here-document waiting, if any.
     fn start_next_body(&mut self) {
         if let Some(next) = self.waiting.pop_front() {
             push_body(&mut self.stack, &next);
@@ -296,7 +296,7 @@ impl VariesScan {
         }
     }
 
-    /// Read a character of double-quoted text or of an unquoted here-document.
+    /// Reads a character of double-quoted text or of an unquoted here-document.
     ///
     /// The here-document is read in its body. It says whether a word starts
     /// after the character.
@@ -342,7 +342,7 @@ impl VariesScan {
         starts
     }
 
-    /// Read a character where commands, arithmetic or a parameter are read.
+    /// Reads a character where commands, arithmetic or a parameter are read.
     ///
     /// It says whether a word starts after it.
     fn code(&mut self, c: char, context: Posix) -> Result<bool, Stop> {
@@ -481,7 +481,7 @@ impl VariesScan {
         Ok(())
     }
 
-    /// Read a `<<` that starts at the position.
+    /// Reads a `<<` that starts at the position.
     ///
     /// It is a here-string, a shift, or a here-document to come.
     fn shift_or_here(&mut self, context: Posix, arith: bool) -> Result<(), Stop> {
@@ -558,7 +558,7 @@ pub(super) fn keyword(chars: &[char], at: usize) -> bool {
     )
 }
 
-/// Start reading the body of a here-document.
+/// Starts reading the body of a here-document.
 ///
 /// It is read as double quotes read text when its delimiter was not quoted, and
 /// as plain text when it was.

@@ -78,7 +78,23 @@ pub(super) struct LineVariables {
     /// What [`LineVariables::reaches_session`] found from each link of a chain.
     ///
     /// It is kept by node id and whether the links above it were obscure.
-    reached: std::cell::RefCell<HashMap<(usize, bool), bool>>,
+    reached: std::cell::RefCell<HashMap<ChainLink, bool>>,
+}
+
+/// One link of a chain that [`LineVariables::reaches_session`] reads.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ChainLink {
+    /// The id of the link's node.
+    node: usize,
+    /// Whether the links above it were obscure.
+    obscure: bool,
+}
+
+/// A node [`LineVariables::run`] has yet to visit.
+struct Unvisited<'t> {
+    node: Node<'t>,
+    /// Whether it is on the left of an assignment or declares a parameter.
+    set: bool,
 }
 
 /// A splat the line makes: `@p`.
@@ -145,13 +161,16 @@ impl<'s> VariableScan<'s> {
         }
     }
 
-    /// Visit every node under `root`.
+    /// Visits every node under `root`.
     ///
     /// Each is visited with whether it is on the left of an assignment or
     /// declares a parameter.
     fn run(&mut self, root: Node<'_>) {
-        let mut stack: Vec<(Node<'_>, bool)> = vec![(root, false)];
-        while let Some((node, set)) = stack.pop() {
+        let mut stack = vec![Unvisited {
+            node: root,
+            set: false,
+        }];
+        while let Some(Unvisited { node, set }) = stack.pop() {
             let set = set
                 || matches!(
                     node.kind(),
@@ -160,7 +179,7 @@ impl<'s> VariableScan<'s> {
             self.node(node, set);
             let mut cursor = node.walk();
             for child in node.children(&mut cursor) {
-                stack.push((child, set));
+                stack.push(Unvisited { node: child, set });
             }
         }
     }
@@ -243,7 +262,7 @@ impl<'s> VariableScan<'s> {
         *at = (*at).max(node.start_byte());
     }
 
-    /// Read an assignment.
+    /// Reads an assignment.
     ///
     /// It notes a variable the line may set once, and what it makes reach the
     /// session.
@@ -264,7 +283,7 @@ impl<'s> VariableScan<'s> {
         }
     }
 
-    /// Read a command.
+    /// Reads a command.
     ///
     /// It notes whether it sets variables, or runs code the guard does not
     /// read, or calls a method of each item.
@@ -362,7 +381,7 @@ impl<'s> VariableScan<'s> {
 }
 
 impl LineVariables {
-    /// Read the variables the line under `root` sets.
+    /// Reads the variables the line under `root` sets.
     pub(super) fn read(root: Node<'_>, source: &str) -> Self {
         // A line with no variable sets none.
         if !source_text::slice(source, root.byte_range()).contains('$') {
@@ -452,10 +471,14 @@ impl LineVariables {
         let mut passed = Vec::new();
         let found = 'found: {
             for _ in 0..unit::MAX_TREE_DEPTH {
-                if let Some(&known) = self.reached.borrow().get(&(node.id(), obscure)) {
+                let link = ChainLink {
+                    node: node.id(),
+                    obscure,
+                };
+                if let Some(&known) = self.reached.borrow().get(&link) {
                     break 'found known;
                 }
-                passed.push((node.id(), obscure));
+                passed.push(link);
                 match node.kind() {
                     node_kinds::MEMBER_ACCESS | node_kinds::INVOKATION_EXPRESSION => {
                         let name =
@@ -530,14 +553,13 @@ pub(super) fn root_is(node: Node<'_>, source: &str, name: &str) -> bool {
 ///
 /// It is the quick look of [`root_is`], before the chain is walked.
 pub(super) fn starts_as(node: Node<'_>, source: &str, name: &str) -> bool {
-    leading(unit::text(&node, source)).is_some_and(|(leading, _)| leading == name)
+    leading(unit::text(&node, source)).is_some_and(|leading| leading == name)
 }
 
 /// The variable the text of a chain starts with, as [`normal`] names it.
 ///
-/// It comes with whether it is written with a scope. It is only a quick look,
-/// which [`root`] makes sure of.
-fn leading(text: &str) -> Option<(String, bool)> {
+/// It is only a quick look, which [`root`] makes sure of.
+fn leading(text: &str) -> Option<String> {
     let rest = text
         .trim_start_matches(['(', ' ', '\t'])
         .strip_prefix('$')?;
@@ -550,7 +572,7 @@ fn leading(text: &str) -> Option<(String, bool)> {
             .unwrap_or(rest.len());
         rest.get(..end)?
     };
-    Some((normal(name), name.contains(':')))
+    Some(normal(name))
 }
 
 /// The variable a chain of members, items and calls starts at, as

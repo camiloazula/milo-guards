@@ -92,7 +92,7 @@ impl DeclaredAttributes {
 }
 
 impl PosixWalker<'_> {
-    /// Note the value `node` gives a variable, if it gives one.
+    /// Notes the value `node` gives a variable, if it gives one.
     ///
     /// Values come from:
     /// - an assignment, also after `declare` and the like, and `+=`;
@@ -130,7 +130,7 @@ impl PosixWalker<'_> {
         self.split.variable_values_mut().settle();
     }
 
-    /// Note that `node` gives `name` the value `value`.
+    /// Notes that `node` gives `name` the value `value`.
     ///
     /// It is kept for every read of `name`. When `name` has the integer
     /// attribute or is a reference, it is also kept for the walk to read
@@ -238,7 +238,7 @@ impl PosixWalker<'_> {
             .collect()
     }
 
-    /// Note that `node`, a word that gives `name` its `value`, is made of other variables.
+    /// Notes that `node`, a word that gives `name` its `value`, is made of other variables.
     ///
     /// That is when `value` is dynamic because it expands them (`y=$x`,
     /// `z="$y/id_rsa"`). A command that expands `name` is read with the values
@@ -481,7 +481,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note the attributes of the variables a declaration names.
+    /// Notes the attributes of the variables a declaration names.
     ///
     /// Examples are `declare -i n`, `local -A m` and `declare -n r=…`. It also
     /// notes a quoted assignment (`export "x=…"`), which the grammar reads as a
@@ -511,7 +511,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Give `name` the attributes `attributes` say.
+    /// Gives `name` the attributes `attributes` say.
     fn attribute(&mut self, name: &str, attributes: DeclaredAttributes) {
         if attributes.integer {
             self.split.variable_values_mut().integer(name);
@@ -524,7 +524,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Read a word that `declare` reads but the grammar does not see as an
+    /// Reads a word that `declare` reads but the grammar does not see as an
     /// assignment.
     ///
     /// That is `"x=…"`, or every word of a `declare` behind `builtin` or
@@ -619,7 +619,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note a command that sets variables.
+    /// Notes a command that sets variables.
     ///
     /// - `read x` and the other [`SETTERS`] give a dynamic value;
     /// - `declare` behind `builtin` or `command` declares as `declare` does;
@@ -697,7 +697,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note the word of an expansion that has an alternative value.
+    /// Notes the word of an expansion that has an alternative value.
     ///
     /// The expansions `${x:-w}`, `${x-w}`, `${x:=w}`, `${x=w}`, `${x:+w}` and
     /// `${x+w}` come to `w` where the variable has no value (or has one). In an
@@ -734,7 +734,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Note that `${x:=v}` and `${x=v}` set `x` to `v` when it has no value.
+    /// Notes that `${x:=v}` and `${x=v}` set `x` to `v` when it has no value.
     ///
     /// The `v` is a word written out plainly, or a dynamic value.
     fn note_default(&mut self, node: Node<'_>) {

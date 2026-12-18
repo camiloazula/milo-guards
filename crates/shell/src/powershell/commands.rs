@@ -153,7 +153,7 @@ impl PowerShellWalker<'_> {
             || self.variables.held(node, self.source) == Some(variables::PowerShellHeld::Block)
     }
 
-    /// Note what each of `names` holds.
+    /// Notes what each of `names` holds.
     ///
     /// It holds what the units from `first` on print, and what the variables
     /// `uses` hold.
@@ -198,7 +198,7 @@ impl PowerShellWalker<'_> {
         names
     }
 
-    /// Note what the variables a command sets hold.
+    /// Notes what the variables a command sets hold.
     ///
     /// The command is the unit at `at`.
     ///

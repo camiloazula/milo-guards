@@ -303,7 +303,10 @@ fn of_unit<'a>(
             .args
             .iter()
             .map(|arg| {
-                let option = !ended && arg.known().is_some_and(|text| is_option(text, unit.shell));
+                let option = !ended
+                    && arg
+                        .known()
+                        .is_some_and(|text| is_option_or_switch(text, unit.shell));
                 ended |= unit.shell == Shell::Posix && arg.known() == Some("--");
                 (arg, option)
             })
@@ -368,7 +371,7 @@ fn folder(dir: Option<&Rc<Arg>>, folders: &mut ExplainedFolders) -> Option<Arc<s
 /// Whether `text` is an option, which is not read as a path.
 ///
 /// Options are `-rf` and `--force`, and for PowerShell and cmd `/s`.
-fn is_option(text: &str, shell: Shell) -> bool {
+fn is_option_or_switch(text: &str, shell: Shell) -> bool {
     (text.len() > 1 && text.starts_with('-')) || (shell != Shell::Posix && unit::is_switch(text))
 }
 

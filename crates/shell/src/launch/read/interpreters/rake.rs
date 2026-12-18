@@ -183,7 +183,7 @@ pub(crate) struct RakeOptions {
     pub(crate) variables: Vec<(String, Arg)>,
 }
 
-/// Read the options of rake in `args`, as `OptionParser` reads them.
+/// Reads the options of rake in `args`, as `OptionParser` reads them.
 ///
 /// - A short one is read in a bundle (`-qe CODE`). When it needs a value
 ///   (`e`, `p`, `E`, `I`, `R`, `r`), it takes the rest of its word, or the
@@ -251,7 +251,7 @@ impl RakeReading<'_> {
         }
     }
 
-    /// Note each `NAME=VALUE` after a `--` that rake sets in its environment.
+    /// Notes each `NAME=VALUE` after a `--` that rake sets in its environment.
     ///
     /// After a `--` there are no more options, but rake still sets these.
     fn set_variables_after_dashes(&mut self) {
@@ -269,7 +269,7 @@ impl RakeReading<'_> {
         }
     }
 
-    /// Read the long option `long`, the word without its `--`: whether it
+    /// Reads the long option `long`, the word without its `--`: whether it
     /// could be placed.
     fn long_option(&mut self, long: &str) -> bool {
         let (name, value) = long
@@ -306,7 +306,7 @@ impl RakeReading<'_> {
         true
     }
 
-    /// Read the letters of the bundle of short options `bundle`: whether they
+    /// Reads the letters of the bundle of short options `bundle`: whether they
     /// could be placed.
     fn bundle(&mut self, bundle: &str) -> bool {
         for (at, letter) in bundle.char_indices() {

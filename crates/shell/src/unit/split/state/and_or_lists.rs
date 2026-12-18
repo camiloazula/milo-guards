@@ -78,7 +78,7 @@ pub(crate) struct Lists {
 }
 
 impl Lists {
-    /// Say whether the next list read is a list itself.
+    /// Says whether the next list read is a list itself.
     ///
     /// That list is the left side of the one being read (`a && b && c` is
     /// `(a && b) && c`). It is then part of the same chain, whose commands
@@ -87,7 +87,7 @@ impl Lists {
         self.joins = head;
     }
 
-    /// Say that the next list read is not a list itself.
+    /// Says that the next list read is not a list itself.
     ///
     /// It does what [`Self::list_head`] would do with `false`.
     pub(in crate::unit) fn no_list_head(&mut self) {
@@ -97,12 +97,12 @@ impl Lists {
 
 /// What the rest of the crate may read and change of the group `lists`.
 impl Split {
-    /// Say that the next list read is not a list itself.
+    /// Says that the next list read is not a list itself.
     pub(crate) fn no_list_head(&mut self) {
         self.lists.no_list_head();
     }
 
-    /// Say whether the next list read is a list itself.
+    /// Says whether the next list read is a list itself.
     pub(crate) fn set_list_head(&mut self, head: bool) {
         self.lists.list_head(head);
     }

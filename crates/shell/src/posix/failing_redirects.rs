@@ -121,7 +121,7 @@ impl PosixWalker<'_> {
             || self.dashes(redirect).is_none()
     }
 
-    /// Note a redirect, or words after its file, that cannot be read.
+    /// Notes a redirect, or words after its file, that cannot be read.
     ///
     /// The redirect is one [`PosixWalker::unreadable_number`] refuses. The words
     /// are those after the file of `redirect` that are no command's arguments
@@ -216,7 +216,7 @@ impl PosixWalker<'_> {
         found
     }
 
-    /// Take the descriptor numbers the grammar left as arguments off `nodes`.
+    /// Takes the descriptor numbers the grammar left as arguments off `nodes`.
     ///
     /// The `nodes` are the arguments of `command`. The numbers are written
     /// right against a redirect of the command, as `0` in `bash 0<<< "cmd"`

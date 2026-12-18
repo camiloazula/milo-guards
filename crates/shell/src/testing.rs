@@ -92,7 +92,7 @@ impl Grammar {
     }
 }
 
-/// Read `line` as [`crate::judge`] does, and say how the grammar read the line itself.
+/// Reads `line` as [`crate::judge`] does, and says how the grammar read the line itself.
 ///
 /// That is the first parse of the text at depth 0 in the line's first read,
 /// never a script nested in it. It comes after the guard's own preparation
@@ -115,7 +115,7 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
     }
 }
 
-/// Read `line` as [`crate::judge`] does, and say what its grammars' lexers
+/// Reads `line` as [`crate::judge`] does, and says what its grammars' lexers
 /// were handed for it.
 ///
 /// The count is of the line's last read. A line read again, as a PowerShell
@@ -155,7 +155,7 @@ pub struct Ranges {
     pub parsed: usize,
 }
 
-/// Read `line` as [`crate::locate`] does, and say the work it took.
+/// Reads `line` as [`crate::locate`] does, and says the work it took.
 #[must_use]
 pub fn ranges(line: &str, shell: Shell, paths: &Paths) -> Ranges {
     let judged_line = JudgedLine::new(line, shell, paths, Purpose::Locate);

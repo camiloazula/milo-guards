@@ -203,7 +203,7 @@ pub(crate) fn starts_node(unit: &Unit) -> bool {
         )
 }
 
-/// Add `units`, the readings of one command (cmd's `echo\x.exe` may run `echo`
+/// Adds `units`, the readings of one command (cmd's `echo\x.exe` may run `echo`
 /// or the file).
 ///
 /// Each is judged, so the riskier one counts. Each of two or more may be the
@@ -237,7 +237,7 @@ pub(crate) fn add_readings(split: &mut Split, units: Vec<Unit>, depth: usize) {
     split.leave_branches(1);
 }
 
-/// Add `unit`, and each of `others` as another reading of it.
+/// Adds `unit`, and each of `others` as another reading of it.
 ///
 /// Each other reading is the same command with its words read as zsh reads them
 /// with `extendedglob` on. Each is judged, so the riskier counts. Each is a

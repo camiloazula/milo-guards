@@ -134,7 +134,7 @@ fn compare(a: &Path, b: &Path) -> Ordering {
         .then_with(|| a_parts.cmp(b_parts))
 }
 
-/// Hash `path` by its parts, so two paths [`compare`] calls the same hash
+/// Hashes `path` by its parts, so two paths [`compare`] calls the same hash
 /// the same.
 fn hash_parts<H: Hasher>(path: &Path, state: &mut H) {
     let text = path.to_string_lossy();
@@ -220,7 +220,7 @@ pub(super) struct Landed {
     pub(super) stage: Option<Stage>,
 }
 
-/// Make what was recorded the answer.
+/// Makes what was recorded the answer.
 ///
 /// The answer holds absolute paths, sorted, each once. A walk whose names a
 /// later stage opens is made a following one. A path that is the root of a walk

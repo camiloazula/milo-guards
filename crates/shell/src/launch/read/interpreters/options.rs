@@ -440,7 +440,7 @@ pub(crate) struct InterpreterOptions {
 }
 
 impl InterpreterOptions {
-    /// Note the value of the short option `letter` of `key`, when it matters.
+    /// Notes the value of the short option `letter` of `key`, when it matters.
     ///
     /// It matters when it loads code before the script or names where a library
     /// is looked up. The option is one that takes a value ([`valued_options`]).
@@ -457,7 +457,7 @@ impl InterpreterOptions {
         }
     }
 
-    /// Read php's `-d NAME=VALUE` for the files it runs around the script.
+    /// Reads php's `-d NAME=VALUE` for the files it runs around the script.
     ///
     /// `auto_prepend_file` and `auto_append_file` name a file php runs before
     /// and after the script.
@@ -474,7 +474,7 @@ impl InterpreterOptions {
     }
 }
 
-/// Read the options of the interpreter `key`.
+/// Reads the options of the interpreter `key`.
 ///
 /// They are its own arguments (see [`own_args`]), up to the script, the module,
 /// or the code it is given.
@@ -532,7 +532,7 @@ impl<'a> InterpreterOptionReader<'a> {
         }
     }
 
-    /// Read the word `arg`, at `self.at`, and move on to the next.
+    /// Reads the word `arg`, at `self.at`, and moves on to the next.
     fn word(&mut self, arg: &Arg) -> Step {
         let Some(text) = arg.known() else {
             self.found.script = Some(self.at);
@@ -577,7 +577,7 @@ impl<'a> InterpreterOptionReader<'a> {
         })
     }
 
-    /// Read the long option `long`, the word without its `--`.
+    /// Reads the long option `long`, the word without its `--`.
     fn long_option(&mut self, long: &str) -> Step {
         let (name, value) = long
             .split_once('=')
@@ -631,7 +631,7 @@ impl<'a> InterpreterOptionReader<'a> {
         loads_ruby_libraries(self.key) && name == "require"
     }
 
-    /// Skip the words that a long option taking a list owns.
+    /// Skips the words that a long option taking a list owns.
     ///
     /// They are every word after it that is not an option. A dynamic word may
     /// be an option, and stands where the script is.
@@ -646,7 +646,7 @@ impl<'a> InterpreterOptionReader<'a> {
         }
     }
 
-    /// Read the long option `name`, which takes the next word, and skip that
+    /// Reads the long option `name`, which takes the next word, and skips that
     /// word.
     ///
     /// It gives `Stop` for php's `--file`, whose value is the script.
@@ -672,7 +672,7 @@ impl<'a> InterpreterOptionReader<'a> {
         Step::Next
     }
 
-    /// Read the letters of the bundle of short options `bundle` (`-xec`).
+    /// Reads the letters of the bundle of short options `bundle` (`-xec`).
     fn short_bundle(&mut self, bundle: &str) -> Step {
         let mut skip = 0;
         let mut next = 0;
@@ -714,7 +714,7 @@ impl<'a> InterpreterOptionReader<'a> {
         Step::Next
     }
 
-    /// Note what the ruby option `letter`, followed by `rest` in its word,
+    /// Notes what the ruby option `letter`, followed by `rest` in its word,
     /// loads or moves.
     fn ruby_letter(&mut self, letter: char, rest: &str) {
         let found = &mut self.found;
@@ -740,7 +740,7 @@ impl<'a> InterpreterOptionReader<'a> {
         }
     }
 
-    /// Read the short option `letter` that names the script.
+    /// Reads the short option `letter` that names the script.
     ///
     /// For python's `-m`, it names the module. `rest` follows it in its word.
     fn names_script(&mut self, letter: char, rest: &str) {
@@ -759,7 +759,7 @@ impl<'a> InterpreterOptionReader<'a> {
         }
     }
 
-    /// Read the short option `letter` that takes a value.
+    /// Reads the short option `letter` that takes a value.
     ///
     /// The value is `rest`, which follows it in its word, or else the next
     /// word. It gives how many words it skipped.

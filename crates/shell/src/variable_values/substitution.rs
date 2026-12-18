@@ -78,7 +78,7 @@ fn copy_with(unit: &Unit, args: Vec<Arg>) -> Unit {
     }
 }
 
-/// Step `chosen` on to the next combination of the words of `enclosing`.
+/// Steps `chosen` on to the next combination of the words of `enclosing`.
 ///
 /// It steps as an odometer does. It returns `false` when it has gone round to
 /// the first again.

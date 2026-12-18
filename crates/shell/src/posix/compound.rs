@@ -122,7 +122,7 @@ impl PosixWalker<'_> {
         self.split.leave_branches(1);
     }
 
-    /// Note what the words of a `for` or a `case` at `node` change.
+    /// Notes what the words of a `for` or a `case` at `node` change.
     ///
     /// They change what follows. Words the grammar cut make the line read two
     /// ways. A loop variable may hide files, and a qualifier may let a wildcard
