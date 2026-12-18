@@ -53,7 +53,7 @@ pub(crate) use split::{
 };
 pub(crate) use variables::{
     argument_variable, from_pwd, literal_settings_tilde, manager_home, manager_reads,
-    manager_sources, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,
+    manager_sources, names_on, names_one_path, npm_call, pwd_prints_the_folder, read_as_arguments,
     ruby_loader, written_from_pwd, ArgumentVariables, Attributes, VariablesMark, GIT_CONFIG_COUNT,
     GIT_CONFIG_PARAMETERS, GIT_TEMPLATE_DIR, MOST_SETTINGS_VALUES, PSQL_PROGRAMS,
     SETTINGS_VARIABLES, VERSION_MANAGER,

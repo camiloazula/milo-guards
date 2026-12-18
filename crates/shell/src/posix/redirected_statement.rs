@@ -210,7 +210,7 @@ impl Walker<'_> {
         let mut inside = Vec::new();
         let first = self.split.output.next_unit();
         self.with_start(&mover, StartRead::MayRun, |walker| {
-            walker.heredoc_backticks(heredoc)
+            walker.heredoc_backticks(heredoc);
         });
         inside.push(first..self.split.output.next_unit());
         let mut cursor = heredoc.walk();

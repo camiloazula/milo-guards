@@ -264,12 +264,7 @@ impl Checker<'_> {
     ) {
         let separator = if windows { ';' } else { ':' };
         let rake = crate::launch::runs_rake(key, &unit.args);
-        let names = if windows {
-            crate::programs::zip_env_options::Names::Folded
-        } else {
-            crate::programs::zip_env_options::Names::Exact
-        };
-        let Some(loader) = crate::unit::ruby_loader(name, names) else {
+        let Some(loader) = crate::unit::ruby_loader(name, crate::unit::names_on(windows)) else {
             return;
         };
         // `TEST` and `SPEC` name what rake's test tasks run, and are read by

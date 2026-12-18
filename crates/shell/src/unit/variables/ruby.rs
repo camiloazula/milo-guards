@@ -14,6 +14,16 @@ pub(crate) fn matters_to_ruby(name: &str) -> bool {
         || name.eq_ignore_ascii_case("LOCATION")
 }
 
+/// How a machine compares the names of variables: in any case on Windows
+/// (`windows`), as written elsewhere.
+pub(crate) fn names_on(windows: bool) -> Names {
+    if windows {
+        Names::Folded
+    } else {
+        Names::Exact
+    }
+}
+
 /// The loader that `name` is, if it is a variable Ruby, its tools or Perl load
 /// code through.
 ///
