@@ -546,10 +546,12 @@ pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     }
     let sources = operands
         .iter()
-        .map(|source| match source.known().filter(|_| elsewhere(source)) {
-            Some(text) => Arg::Known(remote_path(text, url).to_string()),
-            None => source.clone(),
-        })
+        .map(
+            |source| match source.known().filter(|_| elsewhere(source)) {
+                Some(text) => Arg::Known(remote_path(text, url).to_string()),
+                None => source.clone(),
+            },
+        )
         .collect();
     Some(Fetched {
         sources,

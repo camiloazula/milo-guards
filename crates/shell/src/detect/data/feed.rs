@@ -3,9 +3,8 @@
 
 use super::clients::ClientLanguage;
 use super::echoed_text::{
-    Said,
-    echo_said, output_said, printf_said, together, unique, MAX_PRODUCERS, NOTHING_KNOWN, READINGS,
-    TEXT_LIMIT,
+    echo_said, output_said, printf_said, together, unique, Said, MAX_PRODUCERS, NOTHING_KNOWN,
+    READINGS, TEXT_LIMIT,
 };
 use super::options::read_text;
 use super::reader::{Program, SqlFindings};
@@ -328,13 +327,14 @@ fn said_texts(said: &[Said]) -> Vec<Arg> {
         found.extend(unique(each.texts.iter()).into_iter().cloned());
     }
     if said.len() > 1 {
-        let whole: Vec<Arg> = (0..READINGS)
-            .map(|reading| {
-                together(said.iter().filter_map(|each| {
-                    each.texts.get(reading).map(|text| (text, each.newline))
-                }))
-            })
-            .collect();
+        let whole: Vec<Arg> =
+            (0..READINGS)
+                .map(|reading| {
+                    together(said.iter().filter_map(|each| {
+                        each.texts.get(reading).map(|text| (text, each.newline))
+                    }))
+                })
+                .collect();
         found.extend(unique(whole.iter()).into_iter().cloned());
     }
     found

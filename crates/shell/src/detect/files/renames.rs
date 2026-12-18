@@ -78,35 +78,11 @@ impl Checker<'_> {
     /// Both leave the new name of each file, in its own folder, unknown. What
     /// is renamed away is judged as `mv` judges it.
     pub(super) fn rename_files(&mut self, unit: &Unit, tool: RenameTool) {
-        const KNOWN: [&str; 6] = [
-            "--verbose",
-            "--no-act",
-            "--no-overwrite",
-            "--symlink",
-            "--interactive",
-            "--all",
-        ];
-        let mut all = false;
-        let mut unread = false;
-        let mut operands: Vec<&Arg> = Vec::new();
-        let mut options = true;
-        for arg in &unit.args {
-            let Some(text) = arg.known().filter(|_| options) else {
-                operands.push(arg);
-                continue;
-            };
-            if text == "--" {
-                options = false;
-            } else if let Some(long) = text.strip_prefix("--") {
-                unread |= !KNOWN.contains(&text) || long.contains('=');
-                all |= text == "--all";
-            } else if let Some(bundle) = text.strip_prefix('-').filter(|b| !b.is_empty()) {
-                unread |= !bundle.chars().all(|c| "vnosia".contains(c));
-                all |= bundle.contains('a');
-            } else {
-                operands.push(arg);
-            }
-        }
+        let RenameArgs {
+            all,
+            unread,
+            operands,
+        } = RenameArgs::read(&unit.args);
         // An expression is perl's: it takes the place of `FROM TO`, so there
         // are fewer than three operands, or the first is not plain text.
         let code = tool == RenameTool::Perl
@@ -176,4 +152,53 @@ fn renamed(from: &Arg, name: &Arg) -> Arg {
     };
     let folder = from.rfind(['/', '\\']).map_or("", |at| &from[..=at]);
     Arg::Known(format!("{folder}{name}"))
+}
+
+/// What the arguments of util-linux's `rename` say.
+struct RenameArgs<'a> {
+    /// `-a` (`--all`): every `FROM` in a name becomes `TO`.
+    all: bool,
+    /// An option the guard does not read.
+    unread: bool,
+    /// The words that are no option: `FROM`, `TO` and the files.
+    operands: Vec<&'a Arg>,
+}
+
+impl<'a> RenameArgs<'a> {
+    fn read(args: &'a [Arg]) -> Self {
+        const KNOWN: [&str; 6] = [
+            "--verbose",
+            "--no-act",
+            "--no-overwrite",
+            "--symlink",
+            "--interactive",
+            "--all",
+        ];
+        let mut all = false;
+        let mut unread = false;
+        let mut operands: Vec<&Arg> = Vec::new();
+        let mut options = true;
+        for arg in args {
+            let Some(text) = arg.known().filter(|_| options) else {
+                operands.push(arg);
+                continue;
+            };
+            if text == "--" {
+                options = false;
+            } else if let Some(long) = text.strip_prefix("--") {
+                unread |= !KNOWN.contains(&text) || long.contains('=');
+                all |= text == "--all";
+            } else if let Some(bundle) = text.strip_prefix('-').filter(|b| !b.is_empty()) {
+                unread |= !bundle.chars().all(|c| "vnosia".contains(c));
+                all |= bundle.contains('a');
+            } else {
+                operands.push(arg);
+            }
+        }
+        Self {
+            all,
+            unread,
+            operands,
+        }
+    }
 }

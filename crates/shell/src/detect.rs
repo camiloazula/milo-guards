@@ -237,18 +237,15 @@ impl<'a> Checker<'a> {
                 .key()
                 .is_some_and(|key| DOWNLOADERS.contains(&key.as_str()))
             {
-                self
-                    .downloaders
+                self.downloaders
                     .entry(stage.pipeline)
                     .and_modify(|first| *first = (*first).min(stage.index))
                     .or_insert(stage.index);
             }
-            self
-                .producers
+            self.producers
                 .entry((stage.pipeline, stage.index))
                 .or_insert(at);
-            self
-                .stages
+            self.stages
                 .entry((stage.pipeline, stage.index))
                 .or_default()
                 .push(at);

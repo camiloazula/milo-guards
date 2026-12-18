@@ -270,7 +270,9 @@ fn ex_writes(text: &str, nesting: ExNesting, current: Option<&str>) -> Option<Wr
 /// read.
 fn ex_command(rest: &str) -> Option<(Ex, &str)> {
     let length = match rest.as_bytes()[0] {
-        byte if byte.is_ascii_alphabetic() => rest.bytes().take_while(u8::is_ascii_alphabetic).count(),
+        byte if byte.is_ascii_alphabetic() => {
+            rest.bytes().take_while(u8::is_ascii_alphabetic).count()
+        }
         b'&' if rest.starts_with("&&") => 2,
         b'&' | b'~' | b'#' | b'=' => 1,
         byte @ (b'<' | b'>') => rest.bytes().take_while(|&b| b == byte).count(),

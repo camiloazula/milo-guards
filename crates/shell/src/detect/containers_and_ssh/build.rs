@@ -282,7 +282,13 @@ fn long_sent(unit: &Unit, options: &[Arg], at: usize, long: &str, sent: &mut Vec
 /// Adds to `sent` what the bundle of short options `bundle` (its `-` taken
 /// off), the word at `at` of `options`, sends. Gives how many words after it
 /// its value took.
-fn bundle_sent(unit: &Unit, options: &[Arg], at: usize, bundle: &str, sent: &mut Vec<Sent>) -> usize {
+fn bundle_sent(
+    unit: &Unit,
+    options: &[Arg],
+    at: usize,
+    bundle: &str,
+    sent: &mut Vec<Sent>,
+) -> usize {
     // `-v` first, as the mounts read a cluster: its value is theirs.
     let valued = bundle
         .char_indices()

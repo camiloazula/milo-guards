@@ -157,7 +157,12 @@ fn escape(
 
 /// EscapeReads up to `most` digits in `radix` from the front of `ahead`, after
 /// `value`, the digits already read. Gives the value and how many it read.
-fn digits(ahead: &mut std::str::Chars<'_>, radix: u32, most: usize, mut value: u32) -> (u32, usize) {
+fn digits(
+    ahead: &mut std::str::Chars<'_>,
+    radix: u32,
+    most: usize,
+    mut value: u32,
+) -> (u32, usize) {
     let mut count = 0;
     while count < most {
         let Some(digit) = ahead.clone().next().and_then(|d| d.to_digit(radix)) else {

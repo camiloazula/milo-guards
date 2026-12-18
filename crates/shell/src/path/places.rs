@@ -298,7 +298,13 @@ impl ShellResolver {
     }
 
     /// Where core places `spelling`, read as `holding` says.
-    fn place_held(&self, spelling: Spelling<'_>, flavour: Flavour, hidden: bool, holding: Hold) -> Place {
+    fn place_held(
+        &self,
+        spelling: Spelling<'_>,
+        flavour: Flavour,
+        hidden: bool,
+        holding: Hold,
+    ) -> Place {
         match holding {
             Hold::Whole => self.core.place_hidden(spelling, flavour, hidden),
             Hold::Into => self.core.place_into(spelling, flavour, hidden),
@@ -331,9 +337,11 @@ impl ShellResolver {
             Flavour::Posix
         };
         user_homes(text, homes_flavour).map_or(Place::Unknown, |homes| {
-            milo_guards_core::Resolver::most_serious_beyond(homes.iter().map(|home| {
-                self.place_held(Spelling::Plain(home), homes_flavour, hidden, holding)
-            }))
+            milo_guards_core::Resolver::most_serious_beyond(
+                homes.iter().map(|home| {
+                    self.place_held(Spelling::Plain(home), homes_flavour, hidden, holding)
+                }),
+            )
         })
     }
 }
