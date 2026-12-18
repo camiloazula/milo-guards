@@ -211,8 +211,8 @@ crates depend on each other and how that is enforced is in
   crate's count only goes down.
 - **One idea per sentence, 30 words at most.**
   `tools/repo-check/tests/comment_style.rs` counts the sentences over 30
-  words in each crate, and a crate's count only goes down. Only the frozen
-  lexers still hold any. A sentence with a second "which", a nested parenthesis, or
+  words in each crate, and a crate's count only goes down. Every crate's
+  count is now 0. A sentence with a second "which", a nested parenthesis, or
   a colon followed by a list cut by semicolons is two sentences or a list.
 - **Three or more parallel cases are a list**, one case per line, each with
   its example in backticks.
