@@ -295,13 +295,41 @@ For that comparison the `..` of the list are applied, as `effect` applies them.
 | `how` | Which reads | What the caller checks on disk |
 | --- | --- | --- |
 | `Exact` | A file operand, a `<` source, a folder a lister lists, a `cd` target, a path `git` takes. | Canonicalize the path, which follows each link before the `..` after it: when it does not exist, canonicalize its nearest existing ancestor and put the rest of the names back. |
-| `Glob(rest)` | A pattern the shell expands: `path` is the fixed folder it expands in and `rest` what follows it, as written (`src/*/x.rs` is `src` and `*/x.rs`; `*.rs` is the working folder and `*.rs`; `.a*/x` is the working folder and `.a*/x`, the leading dot kept; `C:\*` is `C:\` and `*`). A `for` over a pattern is the same, and so is a pathspec `git` expands. | Expand `path` + separator + `rest` on disk the way the shell does (a wildcard may match a leading dot: match it, to be safe), and canonicalize the folder and every match. The expansion crosses links, so a link shows in a match. |
-| `Tree { follows_links: false }` | A folder walked by one of the readers known to stay out of links, given only flags its own list says do not change that: `grep -r` (not `-R`, `-S`), `rg` and `fd` (not `-L`, `--follow`), `find` (not `-L`, `-follow`, `-xtype`, `-exec`, `-ok`), `ls -R` and `du` (not `-L`, `-H`, `--dereference`), and the repository `git` reads (not `--no-index`). `find -H` and `grep -O` follow only the folder named on the command line, which is the root: they stay here. | Canonicalize the root. That is the whole check: such a reader does not cross a link it meets below it. |
-| `Tree { follows_links: true }` | A folder walked by a reader that opens what it finds through links: `grep -R` and `grep -rS`, `rg -L` and `--follow`, `fd -L`, `find -L`, `-follow` and `-exec`, `ls -RL`, `du -L`, `diff -r`, and any reader the guard does not know to stay out of links (every PowerShell and cmd walk included). It fails closed: a walker on the list that is given any flag its list does not name, an abbreviation of a flag included (`ls -R --recurs`), follows. Also the folder of a lister whose names a later stage opens: `ls src \| xargs cat`, `git ls-files \| xargs cat`, `find src -print0 \| xargs -0 grep x`, `Get-ChildItem \| Get-Content`. | A link anywhere below the root can lead out, which only walking the folder shows. A caller may simply treat the line as reading beyond the workspace, or walk the folder and canonicalize every entry. |
+| `Glob(rest)` | A pattern the shell expands: `path` is the fixed folder it expands in, and `rest` what follows it, as written (examples below). A `for` over a pattern is the same, and so is a pathspec `git` expands. | Expand `path` + separator + `rest` on disk the way the shell does (a wildcard may match a leading dot: match it, to be safe), and canonicalize the folder and every match. The expansion crosses links, so a link shows in a match. |
+| `Tree { follows_links: false }` | A folder walked by one of the readers known to stay out of links, given only flags its own list says do not change that (the list is below). | Canonicalize the root. Nothing more is needed: such a reader does not cross a link it meets below it. |
+| `Tree { follows_links: true }` | A folder walked by a reader that opens what it finds through links, and the folder of a lister whose names a later stage opens (the lists are below). | A link anywhere below the root can lead out, which only walking the folder shows. A caller may simply treat the line as reading beyond the workspace, or walk the folder and canonicalize every entry. |
+
+A `Glob` splits a pattern so:
+- `src/*/x.rs` is `src` and `*/x.rs`;
+- `*.rs` is the working folder and `*.rs`;
+- `.a*/x` is the working folder and `.a*/x`, the leading dot kept;
+- `C:\*` is `C:\` and `*`.
+
+The readers known to stay out of links, each with the flags that make it follow:
+- `grep -r` (not `-R`, `-S`);
+- `rg` and `fd` (not `-L`, `--follow`);
+- `find` (not `-L`, `-follow`, `-xtype`, `-exec`, `-ok`);
+- `ls -R` and `du` (not `-L`, `-H`, `--dereference`);
+- the repository `git` reads (not `--no-index`).
+
+`find -H` and `grep -O` follow only the folder named on the command line, which is the root.
+So they stay out of links too.
+
+The readers that follow links:
+- `grep -R` and `grep -rS`, `rg -L` and `--follow`, `fd -L`;
+- `find -L`, `-follow` and `-exec`, `ls -RL`, `du -L`, `diff -r`;
+- any reader the guard does not know to stay out of links, every PowerShell and cmd walk included.
+
+The list fails closed.
+A walker on the first list follows when it is given any flag its list does not name.
+An abbreviation of a flag counts too (`ls -R --recurs`).
+
+The listers whose names a later stage opens include `ls src | xargs cat` and `git ls-files | xargs cat`.
+They include `find src -print0 | xargs -0 grep x` and `Get-ChildItem | Get-Content` too.
 
 Where the same place is read in more than one way, the entry that asks the most is kept.
 A walk that follows links wins over a walk that does not, and either wins over an exact path.
-A pattern whose matches are walked through links, or whose listing is handed on, is the walk from its folder.
+A pattern whose matches are walked through links, or whose listing goes to a later stage, is the walk from its folder.
 
 A caller treats the line as reading beyond the workspace when anything these checks find leaves it.
 It compares with the workspace folders after canonicalizing them too.

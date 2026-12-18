@@ -668,8 +668,9 @@ impl Paths {
     /// mounts and Windows home.
     ///
     /// It is `None` unless both links and one of those are named. Otherwise
-    /// it would be these directories or [`as_spelled`](Self::as_spelled). A guard judges on it too, so a link
-    /// never takes away what a mount says.
+    /// it would be these directories or [`as_spelled`](Self::as_spelled). A
+    /// guard judges on it too, so a link never hides a finding that a mount
+    /// brings.
     #[must_use]
     pub fn mounts_alone(&self) -> Option<Self> {
         (!self.links.is_empty() && (!self.drive_mounts.is_empty() || self.windows_home.is_some()))

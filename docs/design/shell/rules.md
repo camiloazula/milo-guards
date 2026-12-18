@@ -22,17 +22,41 @@ It never reads the raw text.
 
 | Wire name | What it finds |
 | --- | --- |
-| `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, or a dynamic path, also what a search finds in a folder that holds a protected path (`find . -name x -delete`), by Sysinternals' `sdelete` and `sdelete64` of the operands that are no option (`-s`, `-r`, `-q`, `-a`, `-p PASSES`, and the same with a `/`), judged as `Remove-Item -Recurse` judges them; archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). |
+| `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, or a dynamic path; archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). More below the table. |
 | `wipe_disk` | Formats, repartitions or writes over a disk, or over its free space (`cipher /w:C:\`, `sdelete -z C:`, `-c`), "wipes the free space of a disk"; `dd` writes to a dynamic file ([below](unknown-values.md#dynamic-values)). |
-| `overwrite` | Writes into a file beyond the workspace, or a sensitive or protected one, or one a tool runs on its own, also through a database client (`\o`, `.output`, `COPY … TO`); unpacks an archive into such a folder (or copies files into one, `cpio -p`, `pax -rw`, `ditto`), or to the absolute paths stored in it (`tar -xP`, `cpio --absolute-filenames`, `jar xP`, `unrar -ep3`, and by default GNU `cpio -i`, `pax -r` and `python -m tarfile -e` without `--filter`) or renamed as it runs (`pax -s`); writes an archive or a compressed file to such a file (`tar -cf ~/.bashrc src`, `gzip -d ~/.bashrc.gz`); applies a patch, checks out paths, moves a branch, copies recursively or unpacks in a folder that holds a protected path, the workspace itself included (`git apply p.diff`, `git pull`, `cp -r tmpl/. .`). |
+| `overwrite` | Writes into a file beyond the workspace, or a sensitive or protected one, or one a tool runs on its own; unpacks an archive into such a folder; writes an archive or a compressed file to such a file; changes files in a folder that holds a protected path. More below the table. |
 | `git_discard` | Throws away work git cannot give back: uncommitted changes, untracked files, stashes, unmerged branches, tags deleted or moved, a submodule's changes. |
 | `git_remote` | Rewrites or deletes branches on a remote. |
 | `git_history` | Rewrites the repository's history, or what git keeps to recover it. |
 | `permissions` | Changes permissions or ownership beyond the workspace or of a protected file, or opens files to everyone. |
-| `system_settings` | Changes how the system runs: the registry, boot settings, restore points, accounts, the firewall, antivirus, script policy, scheduled tasks and jobs, whose action runs later (`schtasks /create`, `/change`, `/run` and `/delete`, with `-` for `/` too, `Register-ScheduledTask`, `Set-ScheduledTask`, `Register-ScheduledJob`, `Set-ScheduledJob`, whatever the action), and services on Windows (`sc create`, `config` and `delete`, `sc.exe` in PowerShell, where `sc` is `Set-Content`, and `New-Service`, "creates a system service"); on macOS and Linux also security switches, the kernel's settings, the boot loader, services the system runs, Time Machine backups and machine-wide preferences ([below](machine-settings.md#machine-settings-on-macos-and-linux)). |
+| `system_settings` | Changes how the system runs: the registry, boot settings, restore points, accounts, the firewall, antivirus, script policy, scheduled tasks and jobs, and services on Windows; on macOS and Linux also security switches, the kernel's settings, the boot loader, services the system runs, Time Machine backups and machine-wide preferences ([below](machine-settings.md#machine-settings-on-macos-and-linux)). More below the table. |
 | `read_secret` | Reads a key or a credential: a file a program opens, or a `<` redirect, that lands on a place core marks as holding one (a secret the caller names among them); also a disk, and what the kernel serves. See [Reading a key](secrets.md#reading-a-key). |
 | `elevated` | Runs as root or administrator. |
 | `run_downloaded` | Runs a script it downloads, through a pipe, `Invoke-Expression`, or code built from it (`[scriptblock]::Create((iwr …))`). |
+
+More of the `delete` row:
+- A delete of what a search finds in a folder that holds a protected path counts too (`find . -name x -delete`).
+- Sysinternals' `sdelete` and `sdelete64` delete their operands that are no option.
+  The options are `-s`, `-r`, `-q`, `-a`, `-p PASSES`, and the same with a `/`.
+  Such a delete is judged as `Remove-Item -Recurse` judges it.
+
+More of the `overwrite` row:
+- A write through a database client counts too (`\o`, `.output`, `COPY … TO`).
+- Copying files into such a folder counts as unpacking (`cpio -p`, `pax -rw`, `ditto`).
+- So does unpacking to the absolute paths stored in an archive: `tar -xP`, `cpio --absolute-filenames`, `jar xP`, `unrar -ep3`.
+  GNU `cpio -i`, `pax -r` and `python -m tarfile -e` without `--filter` do so by default.
+- So does unpacking to paths renamed as it runs (`pax -s`).
+- An archive or a compressed file written to such a file: `tar -cf ~/.bashrc src`, `gzip -d ~/.bashrc.gz`.
+- A folder that holds a protected path, the workspace itself included, is changed by a patch, a checkout of paths or a move of a branch.
+  A recursive copy or an unpack into it changes it too.
+  Examples are `git apply p.diff`, `git pull` and `cp -r tmpl/. .`.
+
+More of the `system_settings` row:
+- A scheduled task or job is a setting, since its action runs later.
+  `schtasks /create`, `/change`, `/run` and `/delete` change one, with `-` for `/` too.
+  So do `Register-ScheduledTask`, `Set-ScheduledTask`, `Register-ScheduledJob` and `Set-ScheduledJob`, whatever the action.
+- A service on Windows is one too: `sc create`, `config` and `delete`, and `New-Service` ("creates a system service").
+  In PowerShell the program is `sc.exe`, since `sc` is `Set-Content` there.
 | `run_input` | Runs commands read from its input (a pipe, a here-document), which the line does not show. |
 | `stop_system` | Shuts the computer down, restarts it, or stops every process, or one the system needs: a stop whose target the guard reads for sure. |
 | `stop_unknown` | Stops processes the guard cannot name for sure: an id or a dynamic name, a listing, a substitution, a filter or an object it does not follow. It may be any process, the system's included. |
@@ -59,12 +83,18 @@ A rule states it beside its reason, in one place: `Message` in `src/finding_mess
 | What is found | `instead` |
 | --- | --- |
 | `git reset --hard`; a `checkout`, `restore` or `switch` that throws changes to files away | "stash the changes first (`git stash`)" |
-| `git clean` that deletes | "list what would go first (`git clean -n`)", with the `-d`, `-x` and `-X` it is given after the `n`: `git clean -fdx` gives `git clean -ndx`. Where the dry run cannot be spelled from the line, because git's own options move it to another repository (`-C`, `--git-dir`, `--work-tree`) or an argument before `--` is dynamic (`git clean $OPTS`, `-fdx"$X"`), it is said in words: "list what would go first with `git clean -n` and the same options". The advice never quotes the line |
+| `git clean` that deletes | "list what would go first (`git clean -n`)", with the `-d`, `-x` and `-X` it is given after the `n`: `git clean -fdx` gives `git clean -ndx` (more below the table) |
 | `git branch -D` | "use `git branch -d`, which keeps a branch that is not merged" |
 | `git push` that forces (`-f`, `--force`, a `+` refspec), with no lease written and nothing that deletes (`--delete`, `--mirror`, `--prune`, a `:` refspec) | "use `git push --force-with-lease`" |
 | a delete of a place beyond the workspace: the home directory, a top-level or system folder, a folder holding the workspace, anywhere else outside it | "delete inside the workspace, or ask the user" |
 | a downloaded script run (`curl … \| sh`, `bash <(curl …)`, `iwr … \| iex`) | "download the script to a file and read it first" |
 | inline code that runs code it downloads | "download the code to a file and read it first" |
+
+Sometimes the dry run of `git clean` cannot be spelled from the line.
+Options of git itself may move it to another repository (`-C`, `--git-dir`, `--work-tree`).
+Or an argument before `--` may be dynamic (`git clean $OPTS`, `-fdx"$X"`).
+Then the advice is said in words: "list what would go first with `git clean -n` and the same options".
+The advice never quotes the line.
 
 Everything else has none:
 

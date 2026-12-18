@@ -98,15 +98,28 @@ beside it.
 
 | Wire name | What it finds | The shell guard's name |
 | --- | --- | --- |
-| `delete` | A delete or a move of a path beyond the workspace, the workspace itself, a folder holding it, a key, a startup file, the repository's history, a protected path, or a dynamic path: `deletes your home directory`, `moves your SSH keys`, `deletes the agent's settings`. Beyond the workspace it says what to do instead: `delete inside the workspace, or ask the user`. | the same |
+| `delete` | A delete or a move of a path beyond the workspace, the workspace itself, a folder holding it, a key, a startup file, the repository's history, a protected path, or a dynamic path (`deletes your home directory`). Beyond the workspace it says what to do instead (see below the table). | the same |
 | `wipe_disk` | A write over a disk (`writes over a disk`), or a delete of one. | the same |
-| `overwrite` | A write to, a make of or a link to a file beyond the workspace, a key, a startup file, a file a tool runs on its own (`.envrc`, `.vscode/tasks.json`, a CI workflow), the repository's history, a protected path, or a dynamic file: `writes to a file outside the workspace`, `writes to a shell startup file`, `links to your SSH keys`. A move into a folder also writes the name it lands at there. | the same |
+| `overwrite` | A write to, a make of or a link to a file beyond the workspace, a key, a startup file, a file a tool runs on its own, the repository's history, a protected path, or a dynamic file (see below the table). | the same |
 | `permissions` | A change of the permissions or the owner of a path beyond the workspace or a sensitive one (`changes permissions of your SSH keys`), or a mode that opens a file to everyone (`lets everyone change it`). | the same |
 | `read_secret` | A read of a key or a credential: a place core marks `Secret`, a secret the caller names (in the caller's words), a disk, what the kernel serves, another user's keys (`~alice/.ssh/id_rsa`), or the home directory read all the way down (`reads your SSH keys`, `reads the project's environment file`). | the same |
 | `run_downloaded` | Code that runs code it downloads (`import('https://…')`): `runs code it downloads`, with what to do instead. | the same |
 | `run_program` | Code that starts a program (`runs a program`: `subprocess.run([…])`, `child_process.spawn`, `os.kill`) or runs a command in a shell (`runs a command in a shell`: `os.system`, `child_process.exec`). | none: see below |
 | `unknown` | Code the guard does not read: what the reader does not follow (`eval` of a name, code loaded from outside the workspace, a path handed to a call it has no row for), a path, a program or a dynamic directory, a read of a path that cannot be placed, code that declares another encoding, and code not read whole. | the same |
 | `unreadable` | Code longer than `MAX_LEN` (64 KiB, the reader's limit), nested deeper than the reader walks, running code inside code deeper than `MAX_DEPTH` (8) or more than the nested budget, that does not parse, or that the reader stops on, past the work its grammar may do for it. | the same |
+
+More of the `delete` and `overwrite` rows:
+- A `delete` finding says, for example, `deletes your home directory`,
+  `moves your SSH keys` or `deletes the agent's settings`.
+- Beyond the workspace, a `delete` finding says what to do instead:
+  `delete inside the workspace, or ask the user`.
+- A file a tool runs on its own is, for example, `.envrc`,
+  `.vscode/tasks.json` or a CI workflow.
+- An `overwrite` finding says, for example:
+  - `writes to a file outside the workspace`;
+  - `writes to a shell startup file`;
+  - `links to your SSH keys`.
+- A move into a folder also writes the name it lands at there.
 
 The `Rule` enum is exhaustive, with `Rule::ALL`, an inherent `name` and core's
 `RuleName`, as every guard's.

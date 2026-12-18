@@ -124,7 +124,8 @@ crates depend on each other and how that is enforced is in
     `judge_address`.
   - Any other function carries a plain `#[must_use]`.
   - The lints `clippy::must_use_candidate` and `return_self_not_must_use`
-    are on, and deny a public function without it.
+    warn on a public function without it. The gate runs clippy with
+    `-D warnings`, so the warning fails it.
   - The types (`Assessment` and the other answers) are `#[must_use]`
     already.
 - **Reasons are a few plain words a permission prompt can show**, such as
@@ -281,7 +282,8 @@ crates depend on each other and how that is enforced is in
   counts the sentences over 30 words in each design page and each top-level
   page, and a page's count only goes down. It counts compressed sentences
   the same way. A design page over 800 lines starts with a "Read this
-  first" section, and the test checks that too.
+  first" section, and the test checks that too. No table cell holds more
+  than 60 words: a longer one is prose below its table.
 
 ## Words
 

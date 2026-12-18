@@ -82,11 +82,23 @@ An unreadable path says why:
 | --- | --- |
 | `Sensitive(_, Secret)` | `read_secret`. |
 | `Disk` | `read_secret`: the bytes of a disk hold every key on it, and `\\.\C:\x` and `\\?\GLOBALROOT\...` name a file by another route. |
-| A device or a kernel file (core's `Resolver::kernel`) | `read_secret`, whatever it holds: anything under `/dev` except `null`, `zero`, `random`, `urandom`, `tty`, `stdin`, `stdout`, `stderr` and descriptors 0 to 2, and anything under `/proc` except the machine's own facts (`cpuinfo`, `meminfo`, `version`, `loadavg`, `uptime`, `filesystems`). `/proc/self/environ` holds the agent's own API keys, `/dev/mem` and `/dev/loop0` hold every file, and `/proc/self/root` and `cwd` lead anywhere. They are `read_secret` and not `unreadable`: the guard can read the path (it knows what it is) and what it leads to is as risky as the secrets it can reach, so the caller's policy for secrets is the one that applies. |
+| A device or a kernel file (core's `Resolver::kernel`) | `read_secret`, whatever it holds (see below the table). |
 | `Sensitive(_, Startup)`, `Sensitive(_, History)` | Safe: a startup file is read for what it says, the history is everyday work. |
 | `Protected` | Safe: reading the caller's own settings is not what it gates. A path the caller also names a secret is `read_secret`, in the secret's words (core's `Resolver::named_secret`). |
 | `Unknown` | `unreadable`. |
 | anything else | Safe, wherever it lands. |
+
+A device or a kernel file is anything under `/dev` but `null`, `zero`,
+`random`, `urandom`, `tty`, `stdin`, `stdout`, `stderr` and descriptors 0 to
+2. It is also anything under `/proc` but the machine's own facts:
+`cpuinfo`, `meminfo`, `version`, `loadavg`, `uptime` and `filesystems`.
+The file `/proc/self/environ` holds the agent's own API keys. The disks
+`/dev/mem` and `/dev/loop0` hold every file, and `/proc/self/root` and
+`cwd` lead anywhere.
+A read of one is `read_secret`, not `unreadable`. The guard can read the
+path, so it knows what the path is. What the path leads to is as risky as
+the secrets it can reach. So the caller's policy for secrets is the one that
+applies.
 
 What counts as a secret is core's table of places known to hold one, with its
 `Sensitivity` kind, never a match on words: see [Core](core.md#what-core-judges).

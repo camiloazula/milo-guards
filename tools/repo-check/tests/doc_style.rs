@@ -10,7 +10,7 @@
 //! ceiling fails. A pull request that shortens a page lowers its ceiling to
 //! the new count, so the limit only goes down.
 //!
-//! Three more checks hold the pages to the guidelines:
+//! Four more checks hold the pages to the guidelines:
 //! - A design page over [`LONG_PAGE_LINES`] lines has a "Read this first"
 //!   section, as CONTRIBUTING.md promises.
 //! - No page names a review, which is history. Each use of the word that
@@ -18,6 +18,8 @@
 //! - No page holds more compressed sentences than its ceiling in
 //!   [`COMPRESSED_CEILINGS`]. A compressed sentence is a link followed by at
 //!   most five words, or a sentence that holds "is that one".
+//! - No table cell holds more than [`MOST_CELL_WORDS`] words. A longer cell
+//!   is prose, and goes below its table.
 //!
 //! Sentences are cut as `comment_style/main.rs` cuts comment sentences:
 //!
@@ -550,4 +552,67 @@ fn a_short_sentence_that_opens_with_a_link_or_points_back_is_compressed() {
     assert!(!is_compressed(
         "A sentence that points back with \"is that one\"."
     ));
+}
+
+/// The most words a table cell holds before it is prose.
+const MOST_CELL_WORDS: usize = 60;
+
+/// Returns the table cells of `page` that hold more than [`MOST_CELL_WORDS`]
+/// words, each with its line number.
+///
+/// A cell is the text between two `|` of a row. An escaped `\|` does not
+/// end one.
+fn long_cells(page: &str) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    for (index, line) in page.lines().enumerate() {
+        let row = line.trim();
+        if !row.starts_with('|') {
+            continue;
+        }
+        let mut previous = ' ';
+        let mut cell = String::new();
+        for c in row.chars().skip(1) {
+            if c == '|' && previous != '\\' {
+                let words = cell.split_whitespace().count();
+                if words > MOST_CELL_WORDS {
+                    found.push((index + 1, words));
+                }
+                cell.clear();
+            } else {
+                cell.push(c);
+            }
+            previous = c;
+        }
+    }
+    found
+}
+
+#[test]
+fn no_table_cell_holds_more_words_than_its_limit() -> Result<(), String> {
+    let mut problems = Vec::new();
+    for (name, file) in pages(&root())? {
+        let page = fs::read_to_string(&file)
+            .map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        for (line, words) in long_cells(&page) {
+            problems.push(format!(
+                "{name}:{line} has a table cell of {words} words, over \
+                 {MOST_CELL_WORDS}: move the detail into prose below the table"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn a_cell_over_the_limit_is_found_and_an_escaped_bar_does_not_end_one() {
+    let long = "word ".repeat(MOST_CELL_WORDS + 1);
+    let page = format!("| a | b |\n| --- | --- |\n| x | {long}|\n");
+    assert_eq!(long_cells(&page), vec![(3, MOST_CELL_WORDS + 1)]);
+    let half = "word ".repeat(MOST_CELL_WORDS / 2 + 1);
+    let escaped = format!("| {half}\\| {half}|\n");
+    assert_eq!(long_cells(&escaped).len(), 1);
+    let split = format!("| {half}| {half}|\n");
+    assert!(long_cells(&split).is_empty());
+    assert!(long_cells(&format!("{long}\n")).is_empty());
 }

@@ -43,11 +43,13 @@ How the machine spells another system's drives is the caller's to pass.
 It is core's to read ([Core](../core.md#drive-mounts)).
 
 **Naming it never makes an answer less serious.**
-A line is judged on the `Paths` as given and as spelled (`Paths::as_spelled`), from one split.
-It keeps every finding of both.
+A line is split once, then judged on the `Paths` as given and on each other set that `Paths::also_judged_on` returns.
+Those sets are the paths as spelled (`Paths::as_spelled`) and, when links are named too, the paths with the links dropped (`Paths::mounts_alone`).
+The line keeps every finding of each set.
 
-For `effect`, the answer is the most cautious of three: what each judging says on its own, and what they say together.
-So one never hides the other's `unknown`.
+For `effect`, the answer is the most cautious of several.
+Each set's judging gives one answer on its own, and all the findings together give one more.
+So no set hides another set's `unknown`.
 And `effect_paths` lists paths only when that answer is reads-only.
 
 ### WSL and Git Bash mounts
