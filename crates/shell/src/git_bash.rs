@@ -68,6 +68,15 @@ pub(crate) fn slashed(text: &str) -> bool {
     text.len() > 1 && text.starts_with('/') && !text.starts_with("//") && !text.starts_with("/\\")
 }
 
+/// Whether a Windows program takes `-` for the `/` that starts an option.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OptionSign {
+    /// It takes either, as `robocopy -E` does: a switch becomes `/`.
+    Either,
+    /// It takes the sign written.
+    AsWritten,
+}
+
 /// The units cmd's rules read in place of `unit`, a POSIX command that runs a Windows program.
 ///
 /// The first has the words as the program is given them. When `raw` holds
@@ -83,13 +92,17 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver
     let Some(key) = unit.key() else {
         return Vec::new();
     };
-    let dashed = DASHED.contains(&key.as_str());
+    let sign = if DASHED.contains(&key.as_str()) {
+        OptionSign::Either
+    } else {
+        OptionSign::AsWritten
+    };
     let mut view = unit.clone();
     view.shell = Shell::Cmd;
     for arg in &mut view.args {
         if let Some(read) = arg
             .known()
-            .and_then(|text| tilde(text, resolver).or_else(|| reading(text, dashed)))
+            .and_then(|text| tilde(text, resolver).or_else(|| reading(text, sign)))
         {
             *arg = read;
         }
@@ -98,7 +111,7 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver
         .dir
         .as_deref()
         .and_then(Arg::known)
-        .and_then(|text| tilde(text, resolver).or_else(|| reading(text, false)))
+        .and_then(|text| tilde(text, resolver).or_else(|| reading(text, OptionSign::AsWritten)))
     {
         view.dir = Some(std::rc::Rc::new(read));
     }
@@ -140,7 +153,7 @@ pub(crate) fn switches(unit: &Unit) -> Option<Unit> {
         if let Some(word) = arg.known().and_then(|text| {
             drive(text)
                 .or_else(|| crate::posix::msys_switch(text))
-                .or_else(|| switch_value(text, false))
+                .or_else(|| switch_value(text, OptionSign::AsWritten))
         }) {
             *arg = Arg::Known(word);
             changed = true;
@@ -229,7 +242,7 @@ fn tilde(text: &str, resolver: &ShellResolver) -> Option<Arg> {
 /// The word `text` as the program is given it, when that is not the text:
 /// `None` when it is. The home directory, `~`, is the same word to cmd's
 /// rules (they read `%USERPROFILE%` as it).
-fn reading(text: &str, dashed: bool) -> Option<Arg> {
+fn reading(text: &str, sign: OptionSign) -> Option<Arg> {
     // The shell spells a brace list out into words: one only the line's other
     // reading, with those words, knows.
     if crate::path::brace_expansion(text) {
@@ -243,10 +256,10 @@ fn reading(text: &str, dashed: bool) -> Option<Arg> {
     if let Some(switch) = crate::posix::msys_switch(text) {
         return Some(Arg::Known(switch));
     }
-    if let Some(valued) = switch_value(text, dashed) {
+    if let Some(valued) = switch_value(text, sign) {
         return Some(Arg::Known(valued));
     }
-    if dashed {
+    if sign == OptionSign::Either {
         return slashed_option(text).map(Arg::Known);
     }
     None
@@ -293,7 +306,7 @@ pub(crate) fn dashes(unit: &Unit) -> Option<Unit> {
 /// Examples are `-d:/c/Users/me`, `/f:/cygdrive/c/x` and `/LOG+:/c/x`. The
 /// value becomes `C:/…`. The switch becomes `/` where the program takes
 /// either.
-fn switch_value(text: &str, dashed: bool) -> Option<String> {
+fn switch_value(text: &str, sign: OptionSign) -> Option<String> {
     let (head, value) = text.split_once(':')?;
     let name = head.strip_prefix(['-', '/'])?;
     // A switch that appends to its file ends in a `+` (`/LOG+:`, `/UNILOG+:`).
@@ -302,8 +315,11 @@ fn switch_value(text: &str, dashed: bool) -> Option<String> {
         return None;
     }
     let path = drive(value)?;
-    let sign = if dashed { '/' } else { head.chars().next()? };
-    Some(format!("{sign}{name}:{path}"))
+    let written = match sign {
+        OptionSign::Either => '/',
+        OptionSign::AsWritten => head.chars().next()?,
+    };
+    Some(format!("{written}{name}:{path}"))
 }
 
 /// The path Git Bash hands a Windows program for a word `text` written with one `/`.
@@ -419,19 +435,19 @@ mod tests {
     #[test]
     fn the_value_of_a_switch_is_a_drive_path() {
         assert_eq!(
-            switch_value("-d:/c/Users/me", true),
+            switch_value("-d:/c/Users/me", OptionSign::Either),
             Some("/d:C:/Users/me".to_string())
         );
         assert_eq!(
-            switch_value("/d:/c/Users/me", false),
+            switch_value("/d:/c/Users/me", OptionSign::AsWritten),
             Some("/d:C:/Users/me".to_string())
         );
         assert_eq!(
-            switch_value("-d:/c/Users/me", false),
+            switch_value("-d:/c/Users/me", OptionSign::AsWritten),
             Some("-d:C:/Users/me".to_string())
         );
         assert_eq!(
-            switch_value("-f:/cygdrive/c/x", true),
+            switch_value("-f:/cygdrive/c/x", OptionSign::Either),
             Some("/f:C:/x".to_string())
         );
         for text in [
@@ -443,29 +459,32 @@ mod tests {
             "d:/c/x",
             "-d",
         ] {
-            assert_eq!(switch_value(text, true), None, "{text}");
+            assert_eq!(switch_value(text, OptionSign::Either), None, "{text}");
         }
     }
 
     #[test]
     fn a_brace_list_is_only_known_when_it_runs() {
         assert_eq!(
-            reading("{C:/Windows/x,y}", true),
+            reading("{C:/Windows/x,y}", OptionSign::Either),
             Some(Arg::Unknown("{C:/Windows/x,y}".to_string()))
         );
-        assert_eq!(reading("{a}", true), None);
+        assert_eq!(reading("{a}", OptionSign::Either), None);
     }
 
     #[test]
     fn a_dash_is_a_slash_only_where_the_program_takes_it() {
-        assert_eq!(reading("-E", true), Some(Arg::Known("/E".to_string())));
         assert_eq!(
-            reading("-exclude:x", true),
+            reading("-E", OptionSign::Either),
+            Some(Arg::Known("/E".to_string()))
+        );
+        assert_eq!(
+            reading("-exclude:x", OptionSign::Either),
             Some(Arg::Known("/exclude:x".to_string()))
         );
-        assert_eq!(reading("-E", false), None);
+        assert_eq!(reading("-E", OptionSign::AsWritten), None);
         for text in ["-", "--", "--help", "-1", "src"] {
-            assert_eq!(reading(text, true), None, "{text}");
+            assert_eq!(reading(text, OptionSign::Either), None, "{text}");
         }
     }
 }

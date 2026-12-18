@@ -70,7 +70,7 @@ impl Split {
                 // own, and behind zsh's `noglob` bash runs nothing.
                 let certain = dotglob::in_shell(&unit.wrappers, flag) && unit.stage.is_none();
                 match on {
-                    Some(true) => self.options.set_flag(flag, true),
+                    Some(true) => self.options.turn_flag_on(flag),
                     Some(false) => self.show(flag, certain),
                     None => {}
                 }

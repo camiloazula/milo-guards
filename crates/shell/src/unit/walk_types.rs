@@ -97,6 +97,19 @@ pub(super) enum Went {
 }
 
 impl OpensFrom {
+    /// The folder `dir` a unit starts in, with `others` the line may be in.
+    /// No `cd` that may not have run left it there.
+    pub(super) fn sure_start(dir: Dir, others: Vec<Dir>) -> Self {
+        Self::Start(Box::new(Start {
+            dir,
+            others,
+            unsure: false,
+            went: Went::Here,
+        }))
+    }
+
+    /// As [`Self::sure_start`]. `unsure` says a `cd` that may not have run is
+    /// among what left the line there.
     pub(super) fn start(dir: Dir, others: Vec<Dir>, unsure: bool) -> Self {
         Self::Start(Box::new(Start {
             dir,

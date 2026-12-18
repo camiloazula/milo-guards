@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use super::{unquoted, unquoted_any, Scan, Walker};
 use crate::cmd::node_kinds;
-use crate::unit::Arg;
+use crate::unit::{Arg, RunsIn};
 use crate::{path, unit, Rule, Shell};
 
 impl Walker<'_> {
@@ -171,7 +171,12 @@ impl Walker<'_> {
                 let or = text[at..].starts_with("||");
                 let piped = !or && text[at..].starts_with('|');
                 self.split.depth.enter_branches(usize::from(or));
-                unit::script_in(self.split, rest, Shell::Cmd, self.depth + 1, !piped);
+                let runs = if piped {
+                    RunsIn::OwnProcess
+                } else {
+                    RunsIn::ThisShell
+                };
+                unit::script_in(self.split, rest, Shell::Cmd, self.depth + 1, runs);
                 self.split.depth.leave_branches(usize::from(or));
             }
         }

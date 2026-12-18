@@ -297,8 +297,8 @@ impl Walker<'_> {
         level: usize,
         own: Range<usize>,
     ) {
-        let by_folder = self.opens_by_folder(redirect);
-        let from = self.split.starts_in(own, by_folder);
+        let naming = self.file_naming(redirect);
+        let from = self.split.starts_in(own, naming);
         self.walk_redirect_from(redirect, stage, level, from);
     }
 
@@ -423,10 +423,7 @@ impl Walker<'_> {
                     self.walk_redirect_from(*child, stage, level, from.clone());
                 }
                 _ => {
-                    let background = children
-                        .get(at + 1)
-                        .is_some_and(|next| next.kind() == node_kinds::AMPERSAND);
-                    self.walk_in(*child, stage, level + 1, background);
+                    self.walk_in(*child, stage, level + 1, super::Job::at(&children, at));
                 }
             }
         }

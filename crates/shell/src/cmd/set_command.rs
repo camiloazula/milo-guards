@@ -56,14 +56,14 @@ impl Walker<'_> {
         let Some((name, value)) = text.trim().split_once('=') else {
             // `call set /p NAME` and the like: the name may be any.
             self.split
-                .note_variable("TF_CLI_ARGS", unknown.clone(), true, self.depth);
+                .note_variable("TF_CLI_ARGS", unknown.clone(), Names::Folded, self.depth);
             shell_startup::environment(self.split, None, unknown, self.depth);
             return;
         };
         let (name, value) = (name.trim(), value.trim());
         if name.contains(['%', '!']) {
             self.split
-                .note_variable("TF_CLI_ARGS", unknown.clone(), true, self.depth);
+                .note_variable("TF_CLI_ARGS", unknown.clone(), Names::Folded, self.depth);
             shell_startup::environment(self.split, None, unknown, self.depth);
             return;
         }
@@ -72,7 +72,8 @@ impl Walker<'_> {
         } else {
             Arg::Known(value.to_string())
         };
-        self.split.note_variable(name, value, true, self.depth);
+        self.split
+            .note_variable(name, value, Names::Folded, self.depth);
     }
 
     /// `set TF_CLI_ARGS=-destroy`, `set "TF_CLI_ARGS_apply=-destroy"`.
@@ -268,7 +269,7 @@ impl Target {
             node_options: name.eq_ignore_ascii_case("NODE_OPTIONS"),
             terraform: unit::argument_variable(name),
             startup: shell_startup::named_file(name),
-            function: shell_startup::function_variable(name, true),
+            function: shell_startup::function_variable(name, Names::Folded),
         };
         let read = zip
             || target.node_options

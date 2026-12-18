@@ -15,7 +15,7 @@ use crate::launch::{self, ShellFamily};
 use crate::posix::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
-use crate::unit::{self, Added, Arg};
+use crate::unit::{self, Added, Arg, RunsIn};
 use crate::words::dotglob;
 use crate::words::extended_glob;
 use crate::{Rule, Shell};
@@ -754,7 +754,13 @@ impl Walker<'_> {
                     unit::parse_unreported(self.split, &script, &language, unit::Recovery::Counted)
                         .is_some_and(|tree| !tree.root_node().has_error());
                 if sound {
-                    unit::script_in(self.split, &script, Shell::Posix, self.depth + 1, true);
+                    unit::script_in(
+                        self.split,
+                        &script,
+                        Shell::Posix,
+                        self.depth + 1,
+                        RunsIn::ThisShell,
+                    );
                 }
             }
             _ => self.split.problem(
@@ -785,7 +791,9 @@ impl Walker<'_> {
         // [`shell_startup::read_into`]).
         if !shell_startup::named_file(name) {
             self.with_branches(usize::from(element), |walker| {
-                walker.split.note_variable(name, value, false, walker.depth);
+                walker
+                    .split
+                    .note_variable(name, value, Names::Exact, walker.depth);
             });
         }
     }

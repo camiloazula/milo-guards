@@ -9,7 +9,8 @@ use std::rc::Rc;
 use crate::unit::cd_target::{add_folder, same_folder, spread, Dir, AGAIN};
 use crate::unit::limits::MAX_ELSEWHERE;
 use crate::unit::split::{
-    Began, Body, BodyStart, FunctionRun, Later, RedirectRead, RepeatBody, Repeating, Repeats, Split,
+    ActionCopied, Began, Body, BodyStart, FunctionRun, Later, RedirectRead, RepeatBody, Repeating,
+    Repeats, Split,
 };
 use crate::unit::variables::RubyValue;
 use crate::unit::{key, Arg, Write};
@@ -559,7 +560,7 @@ impl Split {
     /// relative paths land is not known. [`Split::settle_later`] says so
     /// once the line is read. A `cd` in the action itself may run before any
     /// of the line, so the rest of the line is read from somewhere unknown.
-    pub(crate) fn end_later(&mut self, began: Began, inherited: bool) {
+    pub(crate) fn end_later(&mut self, began: Began, copied: ActionCopied) {
         self.bodies.ever_later = true;
         if self.cds.all != began.moved {
             self.locations.dir = Some(Rc::new(Arg::Unknown(
@@ -579,7 +580,7 @@ impl Split {
             importing: began.importing..self.output.importing.len(),
             moves: self.cds.in_shell,
             moved: self.cds.all,
-            inherited,
+            inherited: copied == ActionCopied::BySubshells,
             own: self.program_env.ruby_values_since(began.variables),
             after: self.program_env.argument_variables.len(),
         });

@@ -155,18 +155,19 @@ impl ShellOptions {
         self.hidden = hidden;
     }
 
-    pub(in crate::unit::split) fn set_flag(&mut self, flag: Flag, on: bool) {
+    /// Turn the option of `flag` on for the rest of the shell.
+    pub(in crate::unit::split) fn turn_flag_on(&mut self, flag: Flag) {
         match flag {
-            Flag::Bash => self.hidden.bash = on,
-            Flag::Zsh => self.hidden.zsh = on,
+            Flag::Bash => self.hidden.bash = true,
+            Flag::Zsh => self.hidden.zsh = true,
         }
-        self.dotglob.ever |= on;
+        self.dotglob.ever = true;
     }
 
     /// Turn bash's option on for the rest of the shell: `GLOBIGNORE`,
     /// `BASHOPTS`.
     pub(crate) fn hide(&mut self) {
-        self.set_flag(Flag::Bash, true);
+        self.turn_flag_on(Flag::Bash);
     }
 
     /// Turn the option on for a script started with it, which is not this
@@ -204,6 +205,17 @@ impl ShellOptions {
     /// `GLOBIGNORE=x f` in front of its call does.
     pub(crate) fn hide_functions(&mut self) {
         self.dotglob.ever = true;
+    }
+
+    /// Whether the command being added hands the option on, for
+    /// [`Self::unscope_hidden`] to put back.
+    pub(crate) fn hidden_scope(&self) -> bool {
+        self.dotglob.scoped
+    }
+
+    /// Say the command being added hands the option on.
+    pub(crate) fn hand_on_hidden(&mut self) {
+        self.dotglob.scoped = true;
     }
 
     /// Say the command being added hands the option on when `on`, and say

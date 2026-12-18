@@ -7,6 +7,7 @@ use super::assignments::{
 };
 use super::Walker;
 use crate::posix::node_kinds;
+use crate::programs::zip_env_options::Names;
 use crate::unit::{Arg, Stage};
 use crate::words::brace_expansion::BraceSpelling;
 use crate::words::dotglob::Flag;
@@ -16,7 +17,7 @@ impl Walker<'_> {
     /// `unset`, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn unset_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.program_env.note_assigned(true);
+        self.split.program_env.note_assignment();
         let mut cursor = node.walk();
         let names: Vec<&str> = node
             .named_children(&mut cursor)
@@ -146,7 +147,9 @@ impl Walker<'_> {
             Some(name) if !shell_startup::named_file(name) => {
                 let value = Arg::Unknown(format!("{name} through a reference"));
                 self.with_branches(1, |walker| {
-                    walker.split.note_variable(name, value, false, walker.depth);
+                    walker
+                        .split
+                        .note_variable(name, value, Names::Exact, walker.depth);
                 });
             }
             Some(_) => {}

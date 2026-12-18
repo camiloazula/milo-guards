@@ -9,7 +9,7 @@ use super::lists::{last_simple, list_ids, piped_heredoc, plain};
 
 use super::{Tail, Walker};
 use crate::posix::node_kinds;
-use crate::unit::{OpensBefore, OpensFrom, RedirectForm, Split, Stage};
+use crate::unit::{FileNaming, OpensBefore, OpensFrom, RedirectForm, Split, Stage};
 
 /// What the body of a redirected statement is, as far as its redirects go.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -82,11 +82,11 @@ impl RedirectedRun<'_> {
     /// pipeline or negation. For a group, a loop or a branch, it is the folder
     /// the line is in before any of it runs. A call to a function that moves
     /// the line matters only to a redirect that names a file by folder
-    /// (`by_folder`).
-    fn opens_from(&self, split: &mut Split, by_folder: bool) -> OpensFrom {
+    /// (`naming`).
+    fn opens_from(&self, split: &mut Split, naming: FileNaming) -> OpensFrom {
         match self.body {
-            Body::Command => split.starts_in(self.own.clone(), by_folder),
-            Body::LastOfChain => split.starts_in(self.placed.clone(), by_folder),
+            Body::Command => split.starts_in(self.own.clone(), naming),
+            Body::LastOfChain => split.starts_in(self.placed.clone(), naming),
             Body::Compound => match &self.tail {
                 // The last command of a list: after the earlier ones.
                 Some(tail) => split.opens_before(
@@ -97,7 +97,7 @@ impl RedirectedRun<'_> {
                         moved_before: tail.moved,
                         moves_before: tail.moves,
                     },
-                    by_folder,
+                    naming,
                 ),
                 None => split.opens_before(
                     OpensBefore {
@@ -107,7 +107,7 @@ impl RedirectedRun<'_> {
                         moved_before: self.moved_before,
                         moves_before: self.moves_before,
                     },
-                    by_folder,
+                    naming,
                 ),
             },
         }
@@ -247,9 +247,13 @@ impl Walker<'_> {
             part.kind(),
             node_kinds::FILE_REDIRECT | node_kinds::HEREDOC_REDIRECT
         );
-        let by_folder = redirects && self.opens_by_folder(part);
+        let naming = if redirects {
+            self.file_naming(part)
+        } else {
+            FileNaming::Fixed
+        };
         let opens = if redirects {
-            run.opens_from(self.split, by_folder)
+            run.opens_from(self.split, naming)
         } else {
             OpensFrom::Line
         };
@@ -265,7 +269,7 @@ impl Walker<'_> {
                 part.kind(),
                 node_kinds::HERESTRING_REDIRECT | node_kinds::HEREDOC_REDIRECT
             ))
-        .then(|| run.opens_from(self.split, true));
+        .then(|| run.opens_from(self.split, FileNaming::ByFolder));
         self.with_expansion_from(expanded.as_ref(), &mover, plain(part), |walker| {
             if part.kind() == node_kinds::FILE_REDIRECT {
                 walker.walk_redirect_from(part, stage, level, opens);

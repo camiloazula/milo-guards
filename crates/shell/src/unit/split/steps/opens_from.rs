@@ -10,6 +10,17 @@ use crate::unit::split::{Moved, Split};
 use crate::unit::walk_types::{OpensFrom, Start, Went};
 use crate::Rule;
 
+/// How a redirect names its file, which says whether a function's `cd`
+/// places it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FileNaming {
+    /// By the folder it is opened from (`> out.txt`).
+    ByFolder,
+    /// Not by folder (`2>&1`, `> /dev/null`). The folder of a call to a
+    /// function that moves the line does not place it.
+    Fixed,
+}
+
 /// What [`Split::opens_before`] places a redirect from.
 ///
 /// - The folder the body starts in.
@@ -116,12 +127,12 @@ impl Split {
     /// `moved_before` is how many `cd`s had been read when the statement
     /// began. `moves_before` is how many this shell had run. The body moves
     /// the line only if it ran one that a subshell did not give back.
-    /// `by_folder` is as for [`Self::starts_in`].
+    /// `naming` says how the redirect names its file.
     ///
     /// When the body holds a `cd` that may not have run, the redirect still
     /// opens from where it started. A later run of a file it wrote is also
     /// judged from where the line began (see [`Locations::elsewhere`]).
-    pub(crate) fn opens_before(&mut self, before: OpensBefore, by_folder: bool) -> OpensFrom {
+    pub(crate) fn opens_before(&mut self, before: OpensBefore, naming: FileNaming) -> OpensFrom {
         let OpensBefore {
             start,
             stays,
@@ -130,7 +141,7 @@ impl Split {
             moves_before,
         } = before;
         let moved = self.cds.in_shell != moves_before;
-        let mut dirs = if by_folder {
+        let mut dirs = if naming == FileNaming::ByFolder {
             self.function_starts(units, moved_before)
         } else {
             Vec::new()
@@ -158,16 +169,16 @@ impl Split {
     /// in (`cd`, `pushd`, `Set-Location`). The shell opens them before it
     /// runs. When no unit moves the line, they open where the line is.
     ///
-    /// `by_folder` says the redirect names a file by the folder it is opened
-    /// from. One that does not (`2>&1`, `> /dev/null`) is not placed from the
-    /// folder of a call to a function that moves the line.
-    pub(crate) fn starts_in(&mut self, units: Range<usize>, by_folder: bool) -> OpensFrom {
+    /// `naming` says how the redirect names its file. One not named by folder
+    /// (`2>&1`, `> /dev/null`) is not placed from the folder of a call to a
+    /// function that moves the line.
+    pub(crate) fn starts_in(&mut self, units: Range<usize>, naming: FileNaming) -> OpensFrom {
         let key = (units.start, units.end);
         let mover = self.mover(units);
         let Some((index, unit)) =
             mover.and_then(|index| self.output.units.get(index).map(|unit| (index, unit)))
         else {
-            let starts = if by_folder {
+            let starts = if naming == FileNaming::ByFolder {
                 self.function_starts(key.0..key.1, self.cds.all)
             } else {
                 Vec::new()
@@ -201,7 +212,7 @@ impl Split {
                 .map_or(Went::Here, |moved| Went::To(moved.dir.clone()));
             OpensFrom::both(unit.dir.clone(), unit.others(), went)
         } else {
-            OpensFrom::start(unit.dir.clone(), unit.others(), false)
+            OpensFrom::sure_start(unit.dir.clone(), unit.others())
         }
     }
 
@@ -454,7 +465,7 @@ impl Split {
                 Went::Here,
             )
         } else {
-            OpensFrom::start(self.locations.dir.clone(), self.locations.others(), false)
+            OpensFrom::sure_start(self.locations.dir.clone(), self.locations.others())
         }
     }
 }

@@ -10,7 +10,7 @@ use super::{
 };
 use crate::powershell::node_kinds;
 use crate::programs::downloaders::DOWNLOADERS;
-use crate::unit::{Arg, Stage};
+use crate::unit::{Arg, RunsIn, Stage};
 use crate::{unit, Shell};
 
 impl Walker<'_> {
@@ -274,7 +274,7 @@ impl Walker<'_> {
             &command,
             Shell::PowerShell,
             self.depth + 1,
-            true,
+            RunsIn::ThisShell,
         );
     }
 }

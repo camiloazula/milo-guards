@@ -139,7 +139,7 @@ fn read_program(
     }
     // `env GLOBIGNORE=x bash -c '…'` hands the option to what it runs.
     if unit.args.iter().any(dotglob::assigns_hiding) {
-        split.options.scope_hidden(true);
+        split.options.hand_on_hidden();
     }
     let (mut unit, key) = named_program(split, unit)?;
     // `ruby -C DIR x.rb` runs the script in another folder.

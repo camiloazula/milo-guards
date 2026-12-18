@@ -25,7 +25,7 @@ mod work_counts;
 mod zsh_repeat;
 
 pub(crate) use and_or_lists::{Link, List, Lists};
-pub(crate) use body_records::{Began, Bodies, Body, BodyStart, FunctionRun, Later};
+pub(crate) use body_records::{ActionCopied, Began, Bodies, Body, BodyStart, FunctionRun, Later};
 pub(crate) use cds::Cds;
 pub(crate) use cmd_state::CmdState;
 pub(crate) use definitions::Definitions;

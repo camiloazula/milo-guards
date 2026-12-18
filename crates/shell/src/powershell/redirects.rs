@@ -8,7 +8,7 @@ use tree_sitter::Node;
 use super::words::unescape;
 use super::{is_script_block, Walker};
 use crate::powershell::node_kinds;
-use crate::unit::{self, Arg, OpensFrom};
+use crate::unit::{self, Arg, FileNaming, OpensFrom};
 use crate::{Rule, Shell};
 
 /// Where the redirects of one command are opened from (see
@@ -202,7 +202,8 @@ impl Walker<'_> {
         } else if state.moved {
             OpensFrom::Line
         } else {
-            self.split.starts_in(state.own.clone(), true)
+            self.split
+                .starts_in(state.own.clone(), FileNaming::ByFolder)
         };
         let outer = self.split.redirections.open_from(from);
         match bare {

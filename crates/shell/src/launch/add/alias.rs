@@ -3,7 +3,7 @@
 use super::wrapper_loop::add_launched;
 use crate::launch::read::alias_words::{aliases, fish_aliases};
 use crate::launch::MAX_FORKS;
-use crate::unit::{Split, Unit};
+use crate::unit::{RunsIn, Split, Unit};
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::fish_words, Rule, Shell};
 
@@ -64,7 +64,7 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
         if let Some((at, offset)) = within {
             split.launch_at(shell_at, at, offset);
         }
-        unit::script_in(split, &value, shell, depth + 1, true);
+        unit::script_in(split, &value, shell, depth + 1, RunsIn::ThisShell);
         split.placing.launch_done();
         let command = split.definitions.take_last_read();
         split.alias_command(&name, command, replaces);

@@ -134,7 +134,7 @@ pub(super) enum Launch {
 }
 
 pub(crate) fn add(split: &mut Split, unit: Unit, depth: usize) {
-    let outer = split.options.scope_hidden(false);
+    let outer = split.options.hidden_scope();
     // What a wrapper in front of the program sets is the program's only,
     // and so is the folder it starts the program in.
     let values = split.program_env.variables_mark();

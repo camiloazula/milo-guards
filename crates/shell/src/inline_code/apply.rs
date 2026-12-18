@@ -84,7 +84,7 @@ pub(crate) fn apply_all(
         let source = code.sources.get(at).copied().unwrap_or_default();
         split.launch(unit, source);
         match piece {
-            Arg::Known(text) => apply(split, language, text, depth, false),
+            Arg::Known(text) => apply(split, language, text, depth, CodeStart::Placed),
             other => split.problem(
                 Rule::Unknown,
                 "runs code only known when it runs",
@@ -140,16 +140,26 @@ pub(crate) fn apply_input(split: &mut Split, language: Language, code: &str, dep
     if language == Language::Python && reader::declares_other_encoding(code) {
         split.problem(Rule::Unknown, UNREAD, Some(&shorten(code)));
     }
-    apply(split, language, code, depth, false);
+    apply(split, language, code, depth, CodeStart::Placed);
+}
+
+/// Whether inline code starts in a directory the reader can place.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CodeStart {
+    /// Where the line is, or a folder the code names.
+    Placed,
+    /// A directory only known when it runs, after a `chdir` the reader
+    /// cannot place.
+    Unplaced,
 }
 
 /// Read `code` in `language`, run `depth` levels deep, and add what it does
 /// to the split.
 ///
-/// The flag `unplaced` is whether the code starts in a directory only known
-/// when it runs. Then it is a piece of nested code run after a `chdir` the
-/// reader cannot place.
-fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplaced: bool) {
+/// `start` says whether the code starts in a directory only known when it
+/// runs. Then it is a piece of nested code run after a `chdir` the reader
+/// cannot place.
+fn apply(split: &mut Split, language: Language, code: &str, depth: usize, start: CodeStart) {
     if !unit::within_limits(split, code, depth) {
         return;
     }
@@ -159,12 +169,12 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplac
     }
     // What the code does is placed at the word that holds it.
     split.placing.enter_code();
-    read_code(split, language, code, depth, unplaced);
+    read_code(split, language, code, depth, start);
     split.placing.leave_code();
 }
 
 /// [`apply`], once the code is let be read.
-fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, unplaced: bool) {
+fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, start: CodeStart) {
     let reading = budget(split, code).read(language, code);
     if reading.deep {
         split.problem(Rule::Unreadable, TOO_DEEP, None);
@@ -174,7 +184,7 @@ fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, un
     let places = places(budget(split, code), &reading.acts, depth);
     if places.len() == 1 {
         for act in reading.acts {
-            perform(split, act, depth, unplaced);
+            perform(split, act, depth, start);
         }
     } else {
         // The code can be in any of these places when it runs an act:
@@ -188,7 +198,7 @@ fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, un
         for act in reading.acts {
             if matches!(act, Act::Chdir(_)) {
                 // Only where it goes is read here; the places hold the rest.
-                perform(split, act, depth, unplaced);
+                perform(split, act, depth, start);
                 split.restore_dir(outer.clone());
                 continue;
             }
@@ -196,8 +206,8 @@ fn read_code(split: &mut Split, language: Language, code: &str, depth: usize, un
                 for dir in place {
                     run(split, "cd", vec![flag("--"), dir.clone()], depth);
                 }
-                let unplaced = after(unplaced, place);
-                perform(split, act.clone(), depth, unplaced);
+                let start = after(start, place);
+                perform(split, act.clone(), depth, start);
                 split.restore_dir(outer.clone());
             }
         }
@@ -313,18 +323,17 @@ fn built(targets: usize) {
 /// Add what one act does to the split, as the shell command that does the
 /// same.
 ///
-/// The flag `unplaced` is whether the code is in a directory only known when
-/// it runs. A path that counts from there, and a program or script run from
+/// `start` says whether the code is in a directory only known when it runs. A path that counts from there, and a program or script run from
 /// there, is only known when it runs too. So each is `unknown`. A delete or a
 /// write is judged as the shell judges one from such a place. A path of its
 /// own that is absolute or in the home directory is judged as it is
 /// anywhere.
-fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
+fn perform(split: &mut Split, act: Act, depth: usize, start: CodeStart) {
     match act {
         Act::Remove(path) => run(split, "rm", vec![flag("-rf"), flag("--"), arg(path)], depth),
         Act::Write(path) => split.write(Shell::Posix, arg(path)),
-        Act::Read(path) => read_file(split, arg(path), depth, unplaced),
-        Act::ReadTree(path) => read_tree(split, arg(path), depth, unplaced),
+        Act::Read(path) => read_file(split, arg(path), depth, start),
+        Act::ReadTree(path) => read_tree(split, arg(path), depth, start),
         Act::Opaque(path) => opened(
             split,
             "cat",
@@ -357,10 +366,10 @@ fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
             depth,
         ),
         Act::Chdir(path) => run(split, "cd", vec![flag("--"), arg(path)], depth),
-        Act::In(dir, acts) => in_directory(split, arg(dir), acts, depth, unplaced),
-        Act::Script(script) => run_script(split, arg(script), depth, unplaced),
-        Act::Program(words) => run_program(split, words, depth, unplaced),
-        Act::Code(language, text) => apply(split, language, &text, depth + 1, unplaced),
+        Act::In(dir, acts) => in_directory(split, arg(dir), acts, depth, start),
+        Act::Script(script) => run_script(split, arg(script), depth, start),
+        Act::Program(words) => run_program(split, words, depth, start),
+        Act::Code(language, text) => apply(split, language, &text, depth + 1, start),
         Act::Unread(code) => split.problem(Rule::Unknown, UNREAD, Some(&code)),
         Act::Downloaded(code) => {
             split.problem(Rule::RunDownloaded, Message::downloaded_code(), Some(&code));
@@ -371,15 +380,15 @@ fn perform(split: &mut Split, act: Act, depth: usize, unplaced: bool) {
         Act::Started(acts) => {
             split.problem(Rule::Unknown, ENVIRONED, None);
             for act in acts {
-                perform(split, act, depth, unplaced);
+                perform(split, act, depth, start);
             }
         }
     }
 }
 
 /// Add the read of the file `path` as `cat` does it.
-fn read_file(split: &mut Split, path: Arg, depth: usize, unplaced: bool) {
-    let doubt = read_doubt(&path, unplaced);
+fn read_file(split: &mut Split, path: Arg, depth: usize, start: CodeStart) {
+    let doubt = read_doubt(&path, start);
     if let Some(literal) = literal_tilde(&path) {
         opened(split, "cat", vec![flag("--")], literal, None, depth);
     }
@@ -387,8 +396,8 @@ fn read_file(split: &mut Split, path: Arg, depth: usize, unplaced: bool) {
 }
 
 /// Add the read of every file under `path` as `grep -r` does it.
-fn read_tree(split: &mut Split, path: Arg, depth: usize, unplaced: bool) {
-    let doubt = read_doubt(&path, unplaced);
+fn read_tree(split: &mut Split, path: Arg, depth: usize, start: CodeStart) {
+    let doubt = read_doubt(&path, start);
     let args = vec![flag("-r"), flag("--"), Arg::Known("x".to_string())];
     if let Some(literal) = literal_tilde(&path) {
         opened(split, "grep", args.clone(), literal, None, depth);
@@ -397,31 +406,31 @@ fn read_tree(split: &mut Split, path: Arg, depth: usize, unplaced: bool) {
 }
 
 /// Add the acts that run in the directory `dir`, as a `cd` to it and back.
-fn in_directory(split: &mut Split, dir: Arg, acts: Vec<Act>, depth: usize, unplaced: bool) {
+fn in_directory(split: &mut Split, dir: Arg, acts: Vec<Act>, depth: usize, start: CodeStart) {
     let outer = split.dir_snapshot();
-    let unplaced = after(unplaced, std::slice::from_ref(&dir));
+    let start = after(start, std::slice::from_ref(&dir));
     run(split, "cd", vec![flag("--"), dir], depth);
     for act in acts {
-        perform(split, act, depth, unplaced);
+        perform(split, act, depth, start);
     }
     split.restore_dir(outer);
 }
 
 /// Add the run of `script` by a shell, as `sh -c` does it.
-fn run_script(split: &mut Split, script: Arg, depth: usize, unplaced: bool) {
-    if unplaced {
+fn run_script(split: &mut Split, script: Arg, depth: usize, start: CodeStart) {
+    if start == CodeStart::Unplaced {
         split.problem(Rule::Unknown, UNPLACED_RUN, Some(script.text()));
     }
     run(split, "sh", vec![flag("-c"), script], depth);
 }
 
 /// Add the start of a program with its arguments, `words`.
-fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, unplaced: bool) {
+fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, start: CodeStart) {
     let mut words: Vec<Arg> = words.into_iter().map(arg).collect();
     if words.is_empty() {
         return;
     }
-    if unplaced {
+    if start == CodeStart::Unplaced {
         let shown = words.iter().map(Arg::text).collect::<Vec<_>>().join(" ");
         split.problem(Rule::Unknown, UNPLACED_RUN, Some(&shown));
     }
@@ -459,25 +468,19 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, unplace
 /// Whether the code is still in an unknown directory after the `cd`s of
 /// `dirs`.
 ///
-/// The start was in one (`unplaced`) or was not.
+/// The start was in one ([`CodeStart::Unplaced`]) or was not.
 ///
 /// - An absolute folder places it.
 /// - One below where it was, or above it (`..`), keeps it where it was.
 /// - One only known when it runs leaves it unplaced.
-fn after(unplaced: bool, dirs: &[Arg]) -> bool {
-    dirs.iter().fold(unplaced, |state, dir| match dir.known() {
-        Some(text) if text.starts_with(['/', '~']) => false,
+fn after(start: CodeStart, dirs: &[Arg]) -> CodeStart {
+    dirs.iter().fold(start, |state, dir| match dir.known() {
+        Some(text) if text.starts_with(['/', '~']) => CodeStart::Placed,
         Some(_) => state,
-        None => true,
+        None => CodeStart::Unplaced,
     })
 }
 
-/// Why a read of `path` is `unknown`, if it is.
-///
-/// The path may be only known when the code runs, or known in part. Or it
-/// counts from a folder only known when it runs (`unplaced`). A path of the
-/// home directory, or an absolute one, is the same wherever the code is. So
-/// is a key it names, which the unit finds and says as `read_secret`.
 /// A path the code reads that starts with `~` is also the name in the working
 /// directory. Python and JavaScript do not expand a `~`, so `open('~/x')`
 /// opens `./~/x`. The path is read as the home directory's too
@@ -487,10 +490,18 @@ fn literal_tilde(path: &Arg) -> Option<Arg> {
     Some(Arg::Known(format!("./{text}")))
 }
 
-fn read_doubt(path: &Arg, unplaced: bool) -> Option<&'static str> {
+/// Why a read of `path` is `unknown`, if it is.
+///
+/// The path may be only known when the code runs, or known in part. Or it
+/// counts from a folder only known when it runs ([`CodeStart::Unplaced`]). A path of the
+/// home directory, or an absolute one, is the same wherever the code is. So
+/// is a key it names, which the unit finds and says as `read_secret`.
+fn read_doubt(path: &Arg, start: CodeStart) -> Option<&'static str> {
     match path.known() {
         None => Some(PARTIAL),
-        Some(text) if unplaced && !text.starts_with(['/', '~']) => Some(UNPLACED_READ),
+        Some(text) if start == CodeStart::Unplaced && !text.starts_with(['/', '~']) => {
+            Some(UNPLACED_READ)
+        }
         Some(_) => None,
     }
 }

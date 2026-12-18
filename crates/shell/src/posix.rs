@@ -249,6 +249,35 @@ impl<'a> Walker<'a> {
 /// A redirect on a list that ends in a group, a loop, a branch or a
 /// subshell is opened by the shell after the commands before it ran. So it
 /// opens from where they left the line.
+/// Whether a statement runs in this shell or in the background.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Job {
+    /// It runs in this shell, so a change it makes reaches the rest of the line.
+    Foreground,
+    /// It is followed by `&`. It runs in a subshell, so a change it makes is
+    /// not certain to reach the rest of the line.
+    Background,
+}
+
+impl Job {
+    /// The job of the statement at `at` among the children `all`.
+    fn at(all: &[Node<'_>], at: usize) -> Self {
+        if all
+            .get(at + 1)
+            .is_some_and(|next| next.kind() == node_kinds::AMPERSAND)
+        {
+            Self::Background
+        } else {
+            Self::Foreground
+        }
+    }
+
+    /// How many branches the job opens: one when it runs in the background.
+    fn branches(self) -> usize {
+        usize::from(self == Self::Background)
+    }
+}
+
 struct Tail {
     here: OpensFrom,
     /// Where the line is then, for a last command that does not move it.
@@ -359,14 +388,12 @@ impl Walker<'_> {
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.walk_in(node, stage, level, false);
+        self.walk_in(node, stage, level, Job::Foreground);
     }
 
-    /// Walk `node`; `background` says it is followed by `&`, so it runs in a
-    /// subshell and a change it makes is not certain to reach the rest of the
-    /// line.
-    fn walk_in(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize, background: bool) {
-        if !self.enter(node, level, background) {
+    /// Walk `node`, run as `job` says.
+    fn walk_in(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize, job: Job) {
+        if !self.enter(node, level, job) {
             return;
         }
         if node.kind() == node_kinds::REDIRECTED_STATEMENT {
@@ -390,14 +417,14 @@ impl Walker<'_> {
         let above = self.split.depth.enter_tree_level(level);
         self.node(node, stage, level);
         self.split.depth.back_to_tree_level(above);
-        self.leave(node, background);
+        self.leave(node, job);
     }
 
     /// Before the walk reads `node`, at `level`: `false` when it is not to
     /// read it, being too deep, or read here whole. Kept out of `node`, which
     /// the walk recurses through, and whose frame is the deepest nesting's.
     #[inline(never)]
-    fn enter(&mut self, node: Node<'_>, level: usize, background: bool) -> bool {
+    fn enter(&mut self, node: Node<'_>, level: usize, job: Job) -> bool {
         if self.split.depth.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return false;
@@ -405,7 +432,7 @@ impl Walker<'_> {
         if self.reads_again(node) {
             return false;
         }
-        self.split.depth.enter_branches(usize::from(background));
+        self.split.depth.enter_branches(job.branches());
         if STATEMENTS.contains(&node.kind()) {
             self.split.locations.statement();
             if std::mem::take(&mut self.awaiting) {
@@ -458,7 +485,7 @@ impl Walker<'_> {
 
     /// After the walk read `node`, which [`Walker::enter`] let it read.
     #[inline(never)]
-    fn leave(&mut self, node: Node<'_>, background: bool) {
+    fn leave(&mut self, node: Node<'_>, job: Job) {
         if self.contexts.last().is_some_and(|(id, _)| *id == node.id()) {
             if let Some((_, chain)) = self.contexts.pop() {
                 self.chain = chain;
@@ -471,7 +498,7 @@ impl Walker<'_> {
         if node.kind() == node_kinds::NEGATED_COMMAND {
             self.split.locations.statement();
         }
-        self.split.depth.leave_branches(usize::from(background));
+        self.split.depth.leave_branches(job.branches());
     }
 
     fn node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -486,7 +513,7 @@ impl Walker<'_> {
             // `GLOBIGNORE=x` on a line of its own, or after `export`: the
             // shell has it from here on.
             node_kinds::VARIABLE_ASSIGNMENT => {
-                self.split.program_env.note_assigned(true);
+                self.split.program_env.note_assignment();
                 self.assignment(node);
                 self.assigned(node, level);
             }
@@ -627,10 +654,7 @@ impl Walker<'_> {
                     self.walk_heredoc(*child, stage, level, Some(from.clone()));
                 }
                 _ => {
-                    let background = all
-                        .get(at + 1)
-                        .is_some_and(|next| next.kind() == node_kinds::AMPERSAND);
-                    self.walk_in(*child, stage, level + 1, background);
+                    self.walk_in(*child, stage, level + 1, Job::at(&all, at));
                 }
             }
         }
@@ -727,10 +751,7 @@ impl Walker<'_> {
         let all: Vec<Node<'_>> = node.children(&mut cursor).collect();
         for (at, child) in all.iter().enumerate() {
             if child.is_named() {
-                let background = all
-                    .get(at + 1)
-                    .is_some_and(|next| next.kind() == node_kinds::AMPERSAND);
-                self.walk_in(*child, stage, level + 1, background);
+                self.walk_in(*child, stage, level + 1, Job::at(&all, at));
             }
             if Some(child.id()) == last {
                 end = self.split.output.next_unit();
@@ -751,10 +772,7 @@ impl Walker<'_> {
         let all: Vec<Node<'_>> = node.children(&mut cursor).collect();
         for (at, child) in all.iter().enumerate() {
             if child.is_named() {
-                let background = all
-                    .get(at + 1)
-                    .is_some_and(|next| next.kind() == node_kinds::AMPERSAND);
-                self.walk_in(*child, stage, level + 1, background);
+                self.walk_in(*child, stage, level + 1, Job::at(&all, at));
             }
         }
     }

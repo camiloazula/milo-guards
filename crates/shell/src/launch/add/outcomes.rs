@@ -23,7 +23,7 @@ use crate::launch::read::wrappers;
 use crate::launch::{Launch, MAX_FORKS};
 use crate::programs::builtins::STARTS_NOTHING;
 use crate::programs::zip_env_options::Names;
-use crate::unit::{Arg, InputReader, RepeatBody, Split, Unit};
+use crate::unit::{Arg, InputReader, RepeatBody, RunsIn, Split, Unit};
 use crate::{inline_code, shell_startup, unit, Rule, Shell};
 
 /// Add `unit`, which reads two ways (`first` and `second`), once for each
@@ -120,7 +120,7 @@ pub(super) fn replaced(split: &mut Split, unit: &Unit, key: &str, replacement: U
     if key == "start-process" {
         if let Some(file) = wrappers::standard_input(unit) {
             let at = split.output.next_unit();
-            split.redirect(at..at + 1, file, true);
+            split.redirect_input(at..at + 1, file);
         }
     }
     replacement
@@ -158,7 +158,7 @@ pub(super) fn add_commands(
     if let Some(file) = input {
         let end = split.output.next_unit();
         if start < end {
-            split.redirect(start..end, file, true);
+            split.redirect_input(start..end, file);
         }
     }
 }
@@ -363,7 +363,7 @@ pub(super) fn runs_from_input(
         if let Some(file) = wrappers::arg_file(unit.args.get(..start).unwrap_or_default()) {
             let at = split.output.next_unit();
             split.read(unit.shell, file.clone());
-            split.redirect(at..at + 1, file, true);
+            split.redirect_input(at..at + 1, file);
         }
     }
     split
@@ -406,7 +406,7 @@ pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::ScriptOut
             // Placed at the command: what it pipes to is no argument of
             // its own.
             split.placing.launch_done();
-            unit::script_in(split, &command, Shell::Posix, depth + 1, false);
+            unit::script_in(split, &command, Shell::Posix, depth + 1, RunsIn::OwnProcess);
         }
         tools::ScriptOutput::Command(command) => split.problem(
             Rule::Unknown,
@@ -465,7 +465,7 @@ pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, 
         // Placed at the command: the archiver's arguments say what it
         // runs, not where in them it is.
         split.placing.launch_done();
-        unit::script_in(split, &text, shell, depth + 1, false);
+        unit::script_in(split, &text, shell, depth + 1, RunsIn::OwnProcess);
         if let Some(place) = outer_dir {
             split.restore_dir(place);
         }

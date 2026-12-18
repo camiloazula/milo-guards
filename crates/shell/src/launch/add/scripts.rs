@@ -17,7 +17,8 @@ use crate::launch::read::option_readers::runs_users_shell;
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{
-    Arg, Began, Hidden, InputReader, ReadingShell, SavedLocation, Split, Stage, Unit, VariablesMark,
+    ActionCopied, Arg, Began, Hidden, InputReader, ReadingShell, RunsIn, SavedLocation, Split,
+    Stage, Unit, VariablesMark,
 };
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
@@ -305,7 +306,7 @@ pub(super) fn add_script(
         define_aliases(split, shell_at, shell, depth);
     } else {
         split.launch(shell_at, source_of);
-        unit::script_in(split, &text, shell, depth + 1, run.here());
+        unit::script_in(split, &text, shell, depth + 1, run.runs_in());
         split.placing.launch_done();
     }
     leave_script(split, &run, outer, shell_at, written.as_deref());
@@ -321,8 +322,8 @@ struct ScriptRun<'a> {
     /// A shell handed a file or a pipe on its input hands it on to what its
     /// script runs (`cmd /c python < x.py`).
     hands_input: bool,
-    /// A `trap` whose action a subshell may copy (see [`trap_inherited`]).
-    inherited: bool,
+    /// Whether a subshell may copy a `trap`'s action (see [`trap_inherited`]).
+    inherited: ActionCopied,
     /// It runs the script once for each item it reads (see
     /// [`runs_per_item`]).
     per_item: bool,
@@ -338,20 +339,28 @@ impl<'a> ScriptRun<'a> {
             launching,
             starts: StartOptions::of(unit, key, launching.shell),
             hands_input: key != "trap" && fed(unit),
-            inherited: key == "trap" && trap_inherited(&unit.args),
+            inherited: if key == "trap" && trap_inherited(&unit.args) {
+                ActionCopied::BySubshells
+            } else {
+                ActionCopied::NotCopied
+            },
             per_item: runs_per_item(unit, key),
             stage: unit.stage,
         }
     }
 
-    /// Whether it runs the script in this shell, so that a `cd` in it moves
+    /// Where it runs the script: in this shell, a `cd` in it moves
     /// the rest of the line.
     ///
     /// `eval` does. In a pipeline only zsh's last stage does, but as for a
     /// `cd` the guard counts any stage. PowerShell's `Invoke-Expression` runs
     /// its string in the session, which has one location.
-    fn here(&self) -> bool {
-        matches!(self.launching.key, "eval" | "invoke-expression")
+    fn runs_in(&self) -> RunsIn {
+        if matches!(self.launching.key, "eval" | "invoke-expression") {
+            RunsIn::ThisShell
+        } else {
+            RunsIn::OwnProcess
+        }
     }
 }
 
@@ -409,7 +418,8 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
         split.move_unknown("the folder it runs in");
     }
     let reading_shell = enter_shell(&mut split.reading_shell, run.launching.key);
-    let variables = run.here().then(|| split.program_env.variables_mark());
+    let variables =
+        (run.runs_in() == RunsIn::ThisShell).then(|| split.program_env.variables_mark());
     BeforeScript {
         hidden,
         autocd,

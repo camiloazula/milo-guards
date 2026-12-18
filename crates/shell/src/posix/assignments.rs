@@ -5,6 +5,7 @@
 use tree_sitter::Node;
 
 use crate::posix::node_kinds;
+use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
 use crate::unit::{self, Arg, Attributes, Split};
 
@@ -437,7 +438,7 @@ pub(super) fn printf_option_unknown(words: &[Arg]) -> Option<&Arg> {
 fn reads_variable(name: &str) -> bool {
     let name = name.split('[').next().unwrap_or(name);
     shell_startup::named_file(name)
-        || shell_startup::function_variable(name, false)
+        || shell_startup::function_variable(name, Names::Exact)
         || matches!(name, "NODE_OPTIONS" | "PYTHONPATH" | "ZIPOPT" | "ZIP")
         || unit::read_as_arguments(name)
 }

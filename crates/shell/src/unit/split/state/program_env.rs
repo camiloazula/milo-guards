@@ -207,11 +207,18 @@ impl ProgramEnv {
         self.own_environments > 0 || self.assigned_earlier || self.sets_environment
     }
 
-    /// Note that a part of the line assigns, reads into or unsets a variable
-    /// (`assigned`), for what comes after it and for code that runs later.
+    /// Note that a part of the line assigns, reads into or unsets a variable,
+    /// for what comes after it and for code that runs later.
+    pub(crate) fn note_assignment(&mut self) {
+        self.assigned_earlier = true;
+        self.assigned_anywhere = true;
+    }
+
+    /// Note an assignment as [`Self::note_assignment`] does, when `assigned`.
     pub(crate) fn note_assigned(&mut self, assigned: bool) {
-        self.assigned_earlier |= assigned;
-        self.assigned_anywhere |= assigned;
+        if assigned {
+            self.note_assignment();
+        }
     }
 
     /// The values of the variables Ruby loads code through that the line

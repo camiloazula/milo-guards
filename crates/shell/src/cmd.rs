@@ -7,7 +7,7 @@ use tree_sitter::Node;
 
 use milo_guards_core::reasons::TOO_DEEP;
 
-use crate::unit::{self, Arg, OpensFrom, Split, Stage};
+use crate::unit::{self, Arg, FileNaming, OpensFrom, Split, Stage};
 use crate::words::source_text;
 use crate::Rule;
 
@@ -80,7 +80,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
         (true, false) => Itself::Defined,
         (true, true) => Itself::BothWays,
     };
-    let parsed = escaped_quotes_as_letters(text, &phase, true);
+    let parsed = escaped_quotes_as_letters(text, &phase, LineBreaks::Joined);
     let Some(tree) = unit::parse(split, &parsed, &language, unit::Recovery::Cheap) else {
         return;
     };
@@ -137,6 +137,15 @@ fn phase_problems(split: &mut Split, phase: &percent_expansion::Phase) {
     }
 }
 
+/// What [`escaped_quotes_as_letters`] does with a line break a caret joins.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineBreaks {
+    /// It is written as a space, so the statement goes on.
+    Joined,
+    /// It stays a line break.
+    Kept,
+}
+
 /// `text` with each `"` that a `^` escapes outside double quotes written as `x`.
 ///
 /// The double quotes are in `phase`, as [`percent_expansion::read`] read
@@ -153,14 +162,24 @@ fn phase_problems(split: &mut Split, phase: &percent_expansion::Phase) {
 /// The line break a caret joins is written as a space. The grammar reads
 /// that as a statement that goes on. It would end one at a line break, and
 /// a word that ends in the caret before it. The words are read from the
-/// text as written, where cmd joins them (see [`touches`]). When `join` is
-/// false, the line breaks stay. Every byte stays where it was.
-fn escaped_quotes_as_letters(text: &str, phase: &percent_expansion::Phase, join: bool) -> String {
+/// text as written, where cmd joins them (see [`touches`]). `breaks` says
+/// whether the line breaks are joined or stay. Every byte stays where it was.
+fn escaped_quotes_as_letters(
+    text: &str,
+    phase: &percent_expansion::Phase,
+    breaks: LineBreaks,
+) -> String {
     let mut changed: Vec<(usize, char)> = phase
         .escaped
         .iter()
         .map(|at| (*at, 'x'))
-        .chain(phase.joined.iter().filter(|_| join).map(|at| (*at, ' ')))
+        .chain(
+            phase
+                .joined
+                .iter()
+                .filter(|_| breaks == LineBreaks::Joined)
+                .map(|at| (*at, ' ')),
+        )
         .collect();
     changed.sort_unstable();
     let mut parsed = String::with_capacity(text.len());
@@ -390,7 +409,7 @@ impl Walker<'_> {
                     .lists
                     .list_head(child.kind() == node_kinds::COND_EXEC);
                 self.walk(child, stage, level + 1);
-                self.split.lists.list_head(false);
+                self.split.lists.no_list_head();
             }
             at += 1;
         }
@@ -436,9 +455,9 @@ impl Walker<'_> {
         // The shell opens a redirect before the command runs, so a
         // command that moves the line (`cd sub > f`) is redirected
         // from the folder it starts in.
-        let from = own
-            .clone()
-            .map_or(OpensFrom::Line, |own| self.split.starts_in(own, true));
+        let from = own.clone().map_or(OpensFrom::Line, |own| {
+            self.split.starts_in(own, FileNaming::ByFolder)
+        });
         let before = self.split.redirections.open_from(from);
         for child in children
             .iter()
@@ -449,7 +468,7 @@ impl Walker<'_> {
         self.split.redirections.open_from(before);
         if let Some(own) = own {
             for (target, file) in inputs {
-                self.split.redirect_at(own.clone(), target, true, file);
+                self.split.redirect_input_at(own.clone(), target, file);
             }
         }
         self.split.placing.leave_command();

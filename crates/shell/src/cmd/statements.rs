@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     assigned, ended_at, escaped_quotes_as_letters, find_unquoted, parts, percent_expansion,
-    phase_problems, span, unescape, Itself, Walker, DELIMITERS,
+    phase_problems, span, unescape, Itself, LineBreaks, Walker, DELIMITERS,
 };
 use crate::cmd::node_kinds;
 use crate::unit;
@@ -176,7 +176,7 @@ impl Walker<'_> {
         level: usize,
     ) {
         if error && !phase.joined.is_empty() {
-            let apart = escaped_quotes_as_letters(text, phase, false);
+            let apart = escaped_quotes_as_letters(text, phase, LineBreaks::Kept);
             let reread = Reread {
                 text: &apart,
                 written: None,
@@ -216,7 +216,7 @@ impl Walker<'_> {
     ) {
         let Reread { text, phase, .. } = *reread;
         let language = tree_sitter_batch::LANGUAGE.into();
-        let parsed = phase.map(|phase| escaped_quotes_as_letters(text, phase, true));
+        let parsed = phase.map(|phase| escaped_quotes_as_letters(text, phase, LineBreaks::Joined));
         let parsed = parsed.as_deref().unwrap_or(text);
         if let Some(tree) = unit::parse(self.split, parsed, &language, unit::Recovery::Cheap) {
             self.split.placing.text_read(!tree.root_node().has_error());

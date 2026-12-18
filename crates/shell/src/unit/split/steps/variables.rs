@@ -73,11 +73,11 @@ impl Split {
     ///
     /// The guard keeps it for the file a shell runs first, `NODE_OPTIONS`,
     /// `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the variables of
-    /// [`read_as_arguments`]. With `fold` the name is read in any case, as a
-    /// Windows shell reads the names of variables.
-    pub(crate) fn note_variable(&mut self, name: &str, value: Arg, fold: bool, depth: usize) {
+    /// [`read_as_arguments`]. The name is compared as `names` says: a Windows
+    /// shell reads the names of variables in any case.
+    pub(crate) fn note_variable(&mut self, name: &str, value: Arg, names: Names, depth: usize) {
         let is = |full: &str| {
-            if fold {
+            if names == Names::Folded {
                 name.eq_ignore_ascii_case(full)
             } else {
                 name == full
@@ -85,15 +85,15 @@ impl Split {
         };
         if is("BASH_ENV") || is(shell_startup::SH_ENV) {
             shell_startup::environment(self, Some(name), value, depth);
-        } else if shell_startup::function_variable(name, fold) {
-            shell_startup::function(self, name, &value, depth, fold);
+        } else if shell_startup::function_variable(name, names) {
+            shell_startup::function(self, name, &value, depth, names);
         } else if is("NODE_OPTIONS") {
             self.program_env.node_options.push(value);
         } else if is("PYTHONPATH") {
             self.program_env.python_path.push(value);
         } else {
             let sure = self.sure_named(name);
-            let argument = if fold {
+            let argument = if names == Names::Folded {
                 argument_variable(name)
             } else {
                 read_as_arguments(name).then(|| name.to_string())
@@ -106,12 +106,7 @@ impl Split {
                 _ => value,
             };
             for value in self.variables.attributed(name, value, &source) {
-                if self.program_env.zip_env.set(
-                    name,
-                    &value,
-                    if fold { Names::Folded } else { Names::Exact },
-                    sure,
-                ) {
+                if self.program_env.zip_env.set(name, &value, names, sure) {
                     continue;
                 }
                 if let Some(name) = &argument {
@@ -318,7 +313,7 @@ impl Split {
             if self.definitions.defines_function(word)
                 || (*word == "eval" && !self.definitions.functions.is_empty())
             {
-                self.program_env.note_assigned(true);
+                self.program_env.note_assignment();
             }
             self.definitions.prefix_words.push((*word).to_string());
         }

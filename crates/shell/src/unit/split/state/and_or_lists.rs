@@ -82,4 +82,10 @@ impl Lists {
     pub(crate) fn list_head(&mut self, head: bool) {
         self.joins = head;
     }
+
+    /// Say that the next list read is not a list itself, as
+    /// [`Self::list_head`] would with `false`.
+    pub(crate) fn no_list_head(&mut self) {
+        self.joins = false;
+    }
 }

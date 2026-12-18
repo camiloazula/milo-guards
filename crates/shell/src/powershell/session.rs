@@ -220,7 +220,7 @@ impl Walker<'_> {
         let startup = shell_startup::named_file(name);
         // `${env:BASH_FUNC_f%%} = '() { … }'`: a function a bash the line
         // starts defines.
-        let function = shell_startup::function_variable(name, true);
+        let function = shell_startup::function_variable(name, Names::Folded);
         if !zip && !node_options && terraform.is_none() && !startup && !function {
             return;
         }
@@ -407,7 +407,8 @@ impl Walker<'_> {
         // defines, of a body the guard does not read (a wildcard may match
         // the name of one).
         if startup
-            && (shell_startup::function_variable(name, true) || (pattern && is("BASH_FUNC_f%%")))
+            && (shell_startup::function_variable(name, Names::Folded)
+                || (pattern && is("BASH_FUNC_f%%")))
         {
             let name = if pattern { "BASH_FUNC_f%%" } else { name };
             shell_startup::environment(self.split, Some(name), value.clone(), self.depth);
@@ -505,7 +506,7 @@ impl Walker<'_> {
                 Some(name) if !starts_node && name.eq_ignore_ascii_case("NODE_OPTIONS") => {}
                 Some(name) if !shell_startup::named_file(name) => {
                     self.split
-                        .note_variable(name, value.clone(), true, self.depth);
+                        .note_variable(name, value.clone(), Names::Folded, self.depth);
                 }
                 Some(_) => {}
                 None => self.env_name_unread("", NameKnown::OnlyWhenRun, &value, Shells::Left),

@@ -394,14 +394,25 @@ pub(crate) fn read_variable_command(split: &mut Split, cost: usize) -> bool {
     true
 }
 
-/// Split `text`, run by `shell`, `depth` shells deep, into `split`.
-pub(crate) fn script(split: &mut Split, text: &str, shell: Shell, depth: usize) {
-    script_in(split, text, shell, depth, false);
+/// Where a script runs, which says whether what it does to the line stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RunsIn {
+    /// In this shell, as `eval`'s script does: what it does to the working
+    /// directory stays.
+    ThisShell,
+    /// In a process of its own: its `cd`, functions and location stacks are
+    /// its own.
+    OwnProcess,
 }
 
-/// As [`script`]; `here` says the script runs in this shell, as `eval`'s
-/// does, so what it does to the working directory stays.
-pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usize, here: bool) {
+/// Split `text`, run by `shell`, `depth` shells deep, into `split`.
+pub(crate) fn script(split: &mut Split, text: &str, shell: Shell, depth: usize) {
+    script_in(split, text, shell, depth, RunsIn::OwnProcess);
+}
+
+/// As [`script`], with the script run where `runs` says.
+pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usize, runs: RunsIn) {
+    let here = runs == RunsIn::ThisShell;
     if !within_limits(split, text, depth) {
         return;
     }

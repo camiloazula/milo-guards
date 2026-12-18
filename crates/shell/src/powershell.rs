@@ -50,7 +50,7 @@ pub(crate) use aliases::Aliases;
 pub(crate) use defaults::Defaults;
 
 use crate::finding_message::Message;
-use crate::unit::{self, Arg, Split, Stage, Unit};
+use crate::unit::{self, ActionCopied, Arg, Split, Stage, Unit};
 use crate::{Rule, Shell};
 
 use self::operators::refused_input;
@@ -562,7 +562,7 @@ impl Walker<'_> {
             self.split.powershell.restore_locations(stacks);
         }
         if let Some(began) = later {
-            self.split.end_later(began, false);
+            self.split.end_later(began, ActionCopied::NotCopied);
         }
         self.item = outer;
         if each {
@@ -590,7 +590,7 @@ impl Walker<'_> {
     fn trap_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         let began = self.split.begin_later();
         self.children(node, stage, level);
-        self.split.end_later(began, false);
+        self.split.end_later(began, ActionCopied::NotCopied);
     }
 
     /// A loop, or a function, which runs what it holds again. An arm of
@@ -639,7 +639,7 @@ impl Walker<'_> {
             (blocks::sets_hook(node, self.source) || defaults).then(|| self.split.begin_later());
         self.children(node, stage, level);
         if let Some(began) = later {
-            self.split.end_later(began, false);
+            self.split.end_later(began, ActionCopied::NotCopied);
         }
         // What the call's object and arguments run is handed to the
         // sender it stands for.
@@ -676,7 +676,7 @@ impl Walker<'_> {
         let first = self.split.output.next_unit();
         self.children(node, stage, level);
         if let Some(began) = later {
-            self.split.end_later(began, false);
+            self.split.end_later(began, ActionCopied::NotCopied);
         }
         // `$k = Get-Content .env`: what the variables the left side
         // names hold.

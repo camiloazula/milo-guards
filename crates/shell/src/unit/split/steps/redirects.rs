@@ -27,23 +27,24 @@ impl Split {
         }
     }
 
-    /// Note that the file `target` is redirected onto `units`.
-    pub(crate) fn redirect(&mut self, units: Range<usize>, target: Arg, input: bool) {
-        self.redirect_at(units, target, input, None);
+    /// Note that `units` read their input from the file `target`.
+    pub(crate) fn redirect_input(&mut self, units: Range<usize>, target: Arg) {
+        self.redirect_input_at(units, target, None);
     }
 
-    /// [`Self::redirect`], of a file the walk kept as `spot`.
-    pub(crate) fn redirect_at(
+    /// [`Self::redirect_input`], of a file the walk kept as `spot`.
+    pub(crate) fn redirect_input_at(
         &mut self,
         units: Range<usize>,
         target: Arg,
-        input: bool,
         spot: Option<usize>,
     ) {
+        let input = true;
         self.redirect_on(units, target, input, spot, RedirectForm::default());
     }
 
-    /// [`Self::redirect_at`], of a redirect written as `written` says (on the
+    /// Note that the file `target` is redirected onto `units`, as their input
+    /// when `input`, of a redirect written as `written` says (on the
     /// descriptor `3` in `3< file`).
     pub(crate) fn redirect_on(
         &mut self,
