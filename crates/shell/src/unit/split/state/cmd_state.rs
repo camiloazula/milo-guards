@@ -86,33 +86,32 @@ impl CmdState {
             // name.
             if text.starts_with(r"\\") || text.starts_with("//") {
                 self.change_drive(None);
-            } else if let Some(there) = named {
+            } else if let DriveNamed::Named(there) = named {
                 self.change_drive(there);
             }
             return Some(target);
         }
         match named {
             // Only the drive's own working directory is shown: nothing moves.
-            Some(Some(_)) if text.len() == 2 => None,
-            None => Some(target),
-            Some(there) if there.is_some() && there == self.current => Some(target),
-            Some(_) if self.current.is_some() && !self.guess => None,
-            Some(_) => Some(Arg::Unknown(text.to_string())),
+            DriveNamed::Named(Some(_)) if text.len() == 2 => None,
+            DriveNamed::Unnamed => Some(target),
+            DriveNamed::Named(there) if there.is_some() && there == self.current => Some(target),
+            DriveNamed::Named(_) if self.current.is_some() && !self.guess => None,
+            DriveNamed::Named(_) => Some(Arg::Unknown(text.to_string())),
         }
     }
 
     /// The drive a path `text` names: its own letter, or home's for `~`.
-    /// `None` when it names none, `Some(None)` when it names one not known.
-    fn drive_named(&self, text: &str) -> Option<Option<char>> {
+    fn drive_named(&self, text: &str) -> DriveNamed {
         if let Some(letter) = crate::path::drive_of(text) {
-            Some(Some(letter))
+            DriveNamed::Named(Some(letter))
         } else if text
             .strip_prefix('~')
             .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
         {
-            Some(self.home)
+            DriveNamed::Named(self.home)
         } else {
-            None
+            DriveNamed::Unnamed
         }
     }
 
@@ -122,6 +121,14 @@ impl CmdState {
         self.guess = !(to.is_some() && to == self.current && !self.guess);
         self.current = to;
     }
+}
+
+/// The drive a path names, by [`CmdState::drive_named`].
+enum DriveNamed {
+    /// It names none.
+    Unnamed,
+    /// It names this drive, `None` when the drive is not known.
+    Named(Option<char>),
 }
 
 /// Whether `arg` is `/d` written together with a path (`/dD:\x`).

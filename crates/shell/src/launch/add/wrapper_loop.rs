@@ -56,7 +56,6 @@ pub(in crate::launch) fn add_launched(
             return;
         };
         unit = read;
-        let elsewhere = matches!(launched, Launch::Elsewhere(..));
         match launched {
             // A wrapper: the command it runs is read next.
             Launch::Runs(start) => unit = runs_after(split, unit, key, start, depth),
@@ -64,53 +63,7 @@ pub(in crate::launch) fn add_launched(
                 unit = runs_from_input(split, unit, key, start, replace);
             }
             Launch::Replace(replacement) => unit = replaced(split, &unit, &key, *replacement),
-            // The unit is read again, with the launch this one holds.
-            Launch::In(folder, shell, inner) => {
-                split.start_in(&folder, shell.unwrap_or(unit.shell));
-                return add_launched(split, unit, depth, left, Some(*inner));
-            }
-            Launch::Unsure(reason, inner) => {
-                split.problem(Rule::Unknown, reason, Some(unit.program.text()));
-                return add_launched(split, unit, depth, left, Some(*inner));
-            }
-            Launch::Plain(inner) => return add_plain(split, unit, depth, left, *inner),
-            Launch::Either(first, second) => {
-                return add_either_readings(split, unit, depth, left, (*first, *second));
-            }
-            // The program runs code the guard reads in its own grammar.
-            Launch::Script(shell, script, source) | Launch::Elsewhere(shell, script, source) => {
-                let launching = Launching {
-                    key: &key,
-                    shell,
-                    elsewhere,
-                    depth,
-                };
-                return add_script(split, unit, launching, (script, source));
-            }
-            Launch::Commands {
-                shell,
-                commands,
-                moves,
-            } => {
-                let given = GivenCommands {
-                    shell,
-                    commands,
-                    moves,
-                };
-                return add_commands(split, unit, &key, given, depth);
-            }
-            Launch::Inline(language, code) => {
-                return add_inline(split, unit, &key, language, &code, depth);
-            }
-            Launch::Reads(reads) => return add_reading(split, unit, &key, reads, depth),
-            // The program runs nothing more, or nothing the guard can read.
-            Launch::Itself => return add_itself(split, unit, &key, depth),
-            Launch::Encoded => return add_unjudged(split, unit, Rule::Unknown, ENCODED_SCRIPT),
-            Launch::Downloaded => {
-                return add_unjudged(split, unit, Rule::RunDownloaded, Message::run_downloaded());
-            }
-            Launch::Unread(script) => return add_unread(split, unit, &script),
-            Launch::Opaque(reason) => return add_flagged(split, unit, Rule::Unreadable, reason),
+            last => return add_last(split, unit, &key, last, depth, left),
         }
     }
     add_unjudged(
@@ -119,6 +72,64 @@ pub(in crate::launch) fn add_launched(
         Rule::Unreadable,
         "wraps a program in too many others to read",
     );
+}
+
+/// Add `unit`, whose program `key` launches `launched`, which is no wrapper:
+/// what it runs is read in its own way. At most `left` wrappers may still
+/// come off what it runs.
+fn add_last(split: &mut Split, unit: Unit, key: &str, launched: Launch, depth: usize, left: usize) {
+    let elsewhere = matches!(launched, Launch::Elsewhere(..));
+    match launched {
+        // The unit is read again, with the launch this one holds.
+        Launch::In(folder, shell, inner) => {
+            split.start_in(&folder, shell.unwrap_or(unit.shell));
+            add_launched(split, unit, depth, left, Some(*inner));
+        }
+        Launch::Unsure(reason, inner) => {
+            split.problem(Rule::Unknown, reason, Some(unit.program.text()));
+            add_launched(split, unit, depth, left, Some(*inner));
+        }
+        Launch::Plain(inner) => add_plain(split, unit, depth, left, *inner),
+        Launch::Either(first, second) => {
+            add_either_readings(split, unit, depth, left, (*first, *second));
+        }
+        // The program runs code the guard reads in its own grammar.
+        Launch::Script(shell, script, source) | Launch::Elsewhere(shell, script, source) => {
+            let launching = Launching {
+                key,
+                shell,
+                elsewhere,
+                depth,
+            };
+            add_script(split, unit, launching, (script, source));
+        }
+        Launch::Commands {
+            shell,
+            commands,
+            moves,
+        } => {
+            let given = GivenCommands {
+                shell,
+                commands,
+                moves,
+            };
+            add_commands(split, unit, key, given, depth);
+        }
+        Launch::Inline(language, code) => {
+            add_inline(split, unit, key, language, &code, depth);
+        }
+        Launch::Reads(reads) => add_reading(split, unit, key, reads, depth),
+        // The program runs nothing more, or nothing the guard can read.
+        Launch::Itself => add_itself(split, unit, key, depth),
+        Launch::Encoded => add_unjudged(split, unit, Rule::Unknown, ENCODED_SCRIPT),
+        Launch::Downloaded => {
+            add_unjudged(split, unit, Rule::RunDownloaded, Message::run_downloaded());
+        }
+        Launch::Unread(script) => add_unread(split, unit, &script),
+        Launch::Opaque(reason) => add_flagged(split, unit, Rule::Unreadable, reason),
+        // A wrapper is read by the loop in [`add_launched`], never here.
+        Launch::Runs(_) | Launch::Input { .. } | Launch::Replace(_) => {}
+    }
 }
 
 /// What the program of `unit` runs, when `unit` is read one more time:

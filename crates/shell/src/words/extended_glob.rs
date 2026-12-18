@@ -446,6 +446,30 @@ fn single(chars: &[(char, bool)], (start, end): (usize, usize)) -> Option<(char,
     (end == start + 1).then(|| chars[start])
 }
 
+/// What of the part [`WordRead`] reads can be left out.
+#[derive(Clone, Copy)]
+struct Open {
+    /// Whether what the part holds so far can be left out (`x#`, `x#y#`).
+    /// Then what follows may start the name.
+    now: bool,
+    /// `now` for what came before the part's last element.
+    before: bool,
+    /// Whether the part's last element is one plain character.
+    plain: bool,
+}
+
+impl Open {
+    /// The part has one more element, which cannot be left out. It is one
+    /// `plain` character or not.
+    fn next(&mut self, plain: bool) {
+        *self = Open {
+            now: false,
+            before: self.now,
+            plain,
+        };
+    }
+}
+
 /// A word that cannot be read: [`ExtglobMeaning::Unknown`].
 struct Unreadable;
 
@@ -458,7 +482,7 @@ struct WordRead<'a> {
     /// The next element to read in `kept`.
     at: usize,
     /// Whether the word may still be read as [`ExtglobMeaning::Either`].
-    may_split: bool,
+    either: EitherReading,
     /// Whether anything read changes the word.
     changed: bool,
     /// Whether the word holds a group.
@@ -471,13 +495,8 @@ struct WordRead<'a> {
     last: Option<usize>,
     /// Whether a `^` has taken the rest of the part.
     negated: bool,
-    /// Whether what the part holds so far can be left out (`x#`, `x#y#`).
-    /// Then what follows may start the name.
-    open: bool,
-    /// `open` for what came before the part's last element.
-    open_before: bool,
-    /// Whether the part's last element is one plain character.
-    plain: bool,
+    /// What of the part can be left out.
+    open: Open,
     /// Where the part starts in `chars`.
     part_chars: usize,
     /// The reading of the word with the names that start with a dot, once it
@@ -497,16 +516,18 @@ impl<'a> WordRead<'a> {
             chars,
             kept,
             at: 0,
-            may_split: either == EitherReading::Allowed,
+            either,
             changed,
             group: false,
             out: String::with_capacity(chars.len()),
             part: 0,
             last: None,
             negated: false,
-            open: true,
-            open_before: true,
-            plain: false,
+            open: Open {
+                now: true,
+                before: true,
+                plain: false,
+            },
             part_chars: 0,
             hidden: None,
         }
@@ -525,20 +546,20 @@ impl<'a> WordRead<'a> {
             Some(('^', true)) => {
                 self.changed = true;
                 self.negated = true;
-                self.open = false;
+                self.open.now = false;
                 end_part_with_star(&mut self.out, self.part);
             }
             Some(('(' | ')' | '|', true)) => {
                 self.group = true;
                 self.last = Some(self.out.len());
                 self.out.push_str(&text);
-                (self.open_before, self.open, self.plain) = (self.open, false, false);
+                self.open.next(false);
             }
             other => {
                 self.last = Some(self.out.len());
                 self.out.push_str(&text);
                 let wild = matches!(other, None | Some(('*' | '?', true)));
-                (self.open_before, self.open, self.plain) = (self.open, false, !wild);
+                self.open.next(!wild);
             }
         }
         Ok(())
@@ -550,7 +571,7 @@ impl<'a> WordRead<'a> {
         self.part = self.out.len();
         self.last = None;
         self.negated = false;
-        self.open = true;
+        self.open.now = true;
         self.part_chars = element.1;
     }
 
@@ -570,8 +591,8 @@ impl<'a> WordRead<'a> {
             self.at += 1;
         }
         // `x#.git`: the `x` may be left out, and the dot then starts the name.
-        self.open = !twice && self.open_before && self.plain;
-        if self.open && self.next_is(|(c, _)| c == '.') {
+        self.open.now = !twice && self.open.before && self.open.plain;
+        if self.open.now && self.next_is(|(c, _)| c == '.') {
             self.split_at_dot(self.kept[self.at].0)?;
         }
         Ok(())
@@ -588,10 +609,10 @@ impl<'a> WordRead<'a> {
     /// Reads the word a second time with what can be left out left out, up to
     /// the `dot` that then starts the name.
     fn split_at_dot(&mut self, dot: usize) -> Result<(), Unreadable> {
-        if !self.may_split {
+        if self.either == EitherReading::Spent {
             return Err(Unreadable);
         }
-        self.may_split = false;
+        self.either = EitherReading::Spent;
         // The word with what can be left out left out: its names that start
         // with a dot.
         let text = dotted_names(self.chars, self.part_chars, dot).ok_or(Unreadable)?;

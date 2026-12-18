@@ -289,7 +289,7 @@ fn hand_environment(split: &mut Split, key: &str, unit: &Unit, start: usize) {
         .program_env
         .enter_own_environments(usize::from(sets_environment(
             key,
-            &unit,
+            unit,
             start,
             split.reading_shell.family(),
         )));
