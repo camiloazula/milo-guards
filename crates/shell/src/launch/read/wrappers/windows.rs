@@ -225,47 +225,68 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
             }
         }
         let name = name.trim_end_matches(':').to_ascii_lowercase();
-        if name.is_empty() {
-            return Entry::Launch(Launch::Reads(InputReader::Shell));
-        }
-        if matches!(name.as_str(), "help" | "h" | "?") {
-            return Entry::Launch(Launch::Itself);
-        }
-        // `-Version 2` picks the engine and the command after it still runs;
-        // `-Version` alone prints the version.
-        if name == "v" || (name.len() >= 2 && "version".starts_with(&name)) {
-            let value = args
-                .get(at + 1)
-                .and_then(Arg::known)
-                .is_some_and(|next| !next.starts_with(['-', '/']));
-            if !value {
-                return Entry::Launch(Launch::Itself);
-            }
-            at += 2;
-        } else if matches!(name.as_str(), "ex" | "ep")
-            || (name.len() >= 3 && "executionpolicy".starts_with(&name))
-        {
-            at += 2;
-        } else if name == "e"
-            || name == "ec"
-            || (name.len() >= 2 && "encodedcommand".starts_with(&name))
-        {
-            return Entry::Launch(Launch::Encoded);
-        } else if "command".starts_with(&name) {
-            return command_entry(&args[at + 1..]);
-        } else if "file".starts_with(&name) {
-            return file_entry(args.get(at + 1), moved);
-        } else if working_directory(&name) || takes_a_value(&name) {
-            if working_directory(&name) {
+        match parameter(args, at, &name, moved) {
+            Parameter::Skip(taken) => at += taken,
+            Parameter::Folder(named) => {
                 moved = true;
-                *folder = args.get(at + 1).cloned();
+                *folder = named;
+                at += 2;
             }
-            at += 2;
-        } else {
-            at += 1;
+            Parameter::Entry(entry) => return entry,
         }
     }
     Entry::Launch(Launch::Reads(InputReader::Shell))
+}
+
+/// What [`powershell_entry_in`] does with one of PowerShell's parameters.
+enum Parameter<'a> {
+    /// Skip this many words, the parameter's and its value's.
+    Skip(usize),
+    /// `-WorkingDirectory`, with the folder it names: skip it and its value.
+    Folder(Option<Arg>),
+    /// The parameter says what PowerShell runs.
+    Entry(Entry<'a>),
+}
+
+/// Read the parameter `name` (lower case, its dashes off) at `at` in `args`.
+/// `moved` says whether `-WorkingDirectory` has moved the folder a file is
+/// read from.
+fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> Parameter<'a> {
+    if name.is_empty() {
+        return Parameter::Entry(Entry::Launch(Launch::Reads(InputReader::Shell)));
+    }
+    if matches!(name, "help" | "h" | "?") {
+        return Parameter::Entry(Entry::Launch(Launch::Itself));
+    }
+    // `-Version 2` picks the engine and the command after it still runs;
+    // `-Version` alone prints the version.
+    if name == "v" || (name.len() >= 2 && "version".starts_with(name)) {
+        let value = args
+            .get(at + 1)
+            .and_then(Arg::known)
+            .is_some_and(|next| !next.starts_with(['-', '/']));
+        return if value {
+            Parameter::Skip(2)
+        } else {
+            Parameter::Entry(Entry::Launch(Launch::Itself))
+        };
+    }
+    if matches!(name, "ex" | "ep") || (name.len() >= 3 && "executionpolicy".starts_with(name)) {
+        Parameter::Skip(2)
+    } else if name == "e" || name == "ec" || (name.len() >= 2 && "encodedcommand".starts_with(name))
+    {
+        Parameter::Entry(Entry::Launch(Launch::Encoded))
+    } else if "command".starts_with(name) {
+        Parameter::Entry(command_entry(&args[at + 1..]))
+    } else if "file".starts_with(name) {
+        Parameter::Entry(file_entry(args.get(at + 1), moved))
+    } else if working_directory(name) {
+        Parameter::Folder(args.get(at + 1).cloned())
+    } else if takes_a_value(name) {
+        Parameter::Skip(2)
+    } else {
+        Parameter::Skip(1)
+    }
 }
 
 /// What PowerShell runs for `-Command` and the words `rest` after it.
@@ -350,30 +371,11 @@ pub(crate) fn start_process(unit: &Unit) -> Launch {
     let Some(program) = program else {
         return Launch::Itself;
     };
-    // The arguments are joined into one command line, which the program
-    // splits by its own rules: a run of strings known now is split as one.
-    let key = program
-        .known()
-        .map(|program| unit::key(program, Shell::PowerShell))
-        .unwrap_or_default();
-    let mut args = Vec::new();
-    let mut line: Vec<&str> = Vec::new();
-    for arg in params
+    let given = params
         .values(&["argumentlist"])
         .into_iter()
-        .chain(positional.copied())
-    {
-        if let Arg::Known(text) = arg {
-            line.push(text);
-            continue;
-        }
-        let words = native::words(&key, &args, &line.join(" "));
-        args.extend(words.into_iter().map(Arg::Known));
-        line.clear();
-        args.push(arg.clone());
-    }
-    let words = native::words(&key, &args, &line.join(" "));
-    args.extend(words.into_iter().map(Arg::Known));
+        .chain(positional.copied());
+    let args = program_args(program, given);
     let mut wrappers = unit.wrappers.clone();
     wrappers.push("start-process".to_string());
     if params.values(&["verb"]).iter().any(|verb| {
@@ -399,6 +401,33 @@ pub(crate) fn start_process(unit: &Unit) -> Launch {
         ..Unit::new(unit.shell, program.clone(), args, unit.stage)
     }));
     in_folder(folder, launch)
+}
+
+/// The arguments `Start-Process` hands `program`, from the words it is
+/// `given`.
+///
+/// The arguments are joined into one command line, which the program
+/// splits by its own rules: a run of strings known now is split as one.
+fn program_args<'a>(program: &Arg, given: impl Iterator<Item = &'a Arg>) -> Vec<Arg> {
+    let key = program
+        .known()
+        .map(|program| unit::key(program, Shell::PowerShell))
+        .unwrap_or_default();
+    let mut args = Vec::new();
+    let mut line: Vec<&str> = Vec::new();
+    for arg in given {
+        if let Arg::Known(text) = arg {
+            line.push(text);
+            continue;
+        }
+        let words = native::words(&key, &args, &line.join(" "));
+        args.extend(words.into_iter().map(Arg::Known));
+        line.clear();
+        args.push(arg.clone());
+    }
+    let words = native::words(&key, &args, &line.join(" "));
+    args.extend(words.into_iter().map(Arg::Known));
+    args
 }
 
 /// The file `Start-Process -RedirectStandardInput` (or `-RSI`, or a start
