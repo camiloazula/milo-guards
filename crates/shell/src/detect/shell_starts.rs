@@ -166,7 +166,7 @@ pub(super) fn respells(unit: &Unit) -> bool {
 /// It must be in a POSIX shell and named by a bare name. It may be run
 /// directly or through wrappers that start it directly ([`EXEC_WRAPPERS`]).
 /// The line must not change which program the name runs (see
-/// [`super::Checker::respelled`]).
+/// [`super::Checker::may_change_programs`]).
 pub(super) fn starts_no_shell(unit: &Unit) -> bool {
     unit.shell == Shell::Posix
         && unit

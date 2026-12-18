@@ -247,10 +247,13 @@ impl Checker<'_> {
         // With no command on the line it runs the commands of its input.
         let mut unseen = operands.is_empty() && up.unseen;
         for key in up.stages {
-            for said in self.stage_readings(key, ClientLanguage::Redis).iter() {
-                reading.merge(said.clone());
+            for findings in self
+                .stage_output_findings(key, ClientLanguage::Redis)
+                .iter()
+            {
+                reading.merge(findings.clone());
             }
-            unseen |= operands.is_empty() && self.stage_hands_on_unseen(key);
+            unseen |= operands.is_empty() && self.stage_prints_unseen_text(key);
         }
         // `--eval FILE` runs the script of a file.
         let mut iter = args.iter();
@@ -267,11 +270,11 @@ impl Checker<'_> {
 
     /// Returns whether the line lists keys in Redis, worked out once for the line.
     fn line_scans_keys(&mut self) -> bool {
-        if let Some(scans) = self.scans_keys {
+        if let Some(scans) = self.lists_redis_keys {
             return scans;
         }
         let scans = self.scans_keys();
-        self.scans_keys = Some(scans);
+        self.lists_redis_keys = Some(scans);
         scans
     }
 

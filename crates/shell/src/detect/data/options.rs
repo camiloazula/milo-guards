@@ -189,14 +189,15 @@ impl Client {
     /// written, `_` is read as `-`.
     fn resolve(&self, name: &str) -> Option<&'static str> {
         // `mysql --init_command` is `--init-command`.
-        self.resolve_spelled(name).or_else(|| {
+        self.resolve_as_written(name).or_else(|| {
             name.contains('_')
-                .then(|| self.resolve_spelled(&name.replace('_', "-")))
+                .then(|| self.resolve_as_written(&name.replace('_', "-")))
                 .flatten()
         })
     }
 
-    fn resolve_spelled(&self, name: &str) -> Option<&'static str> {
+    /// Returns the long option `name` names as written, whole or as a unique abbreviation.
+    fn resolve_as_written(&self, name: &str) -> Option<&'static str> {
         let all = || self.long_values.iter().chain(self.long_flags).copied();
         if let Some(option) = all().find(|option| *option == name) {
             return Some(option);

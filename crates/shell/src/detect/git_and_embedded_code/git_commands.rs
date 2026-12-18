@@ -22,7 +22,7 @@ enum UnknownWords {
 }
 
 impl Checker<'_> {
-    /// git's commands that throw work away.
+    /// Judges the git commands that throw work away.
     ///
     /// A dynamic argument may be the option that makes one do so (`git push $F
     /// origin main`, `git push "-$F" origin main`, see [`may_be_option`]). It
@@ -78,14 +78,14 @@ impl Checker<'_> {
                 text == "-C" || text.starts_with("--git-dir") || text.starts_with("--work-tree")
             }),
         };
-        if let Some((rule, said)) = command.judge(UnknownWords::Operands) {
-            self.add_finding(rule, said, repository);
-        } else if let Some((rule, said)) = command.judge(UnknownWords::MayBeOptions) {
-            let said = Message {
-                reason: hedged(&said.reason),
-                ..said
+        if let Some((rule, message)) = command.judge(UnknownWords::Operands) {
+            self.add_finding(rule, message, repository);
+        } else if let Some((rule, message)) = command.judge(UnknownWords::MayBeOptions) {
+            let message = Message {
+                reason: hedged(&message.reason),
+                ..message
             };
-            self.add_finding(rule, said, repository);
+            self.add_finding(rule, message, repository);
         }
     }
 

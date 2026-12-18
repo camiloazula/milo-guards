@@ -9,7 +9,7 @@ use super::{Arg, Owned, Split};
 /// The unit is the one [`Checker::judge_unit_with_views`] is judging. It may
 /// be a copy of the one at `at`, run from another folder.
 #[derive(Clone, Copy)]
-pub(super) struct Current {
+pub(super) struct CurrentUnit {
     pub(super) args: usize,
     pub(super) len: usize,
     pub(super) program: usize,
@@ -95,7 +95,7 @@ impl Owners {
     }
 }
 
-impl Current {
+impl CurrentUnit {
     pub(super) fn ident(self, address: usize) -> Option<Owned> {
         if address == self.program {
             return Some(Owned::Program(self.at));

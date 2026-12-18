@@ -137,12 +137,12 @@ impl Checker<'_> {
             _ => true,
         });
         if let Some(&(_, target)) = outside {
-            let said = if sub == "clone" {
+            let reason = if sub == "clone" {
                 "runs a command through a template's hooks"
             } else {
                 "installs a template's hooks"
             };
-            self.add_finding(Rule::Unknown, said, target);
+            self.add_finding(Rule::Unknown, reason, target);
         }
     }
 

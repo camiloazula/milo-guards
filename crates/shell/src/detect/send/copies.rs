@@ -166,7 +166,7 @@ impl Checker<'_> {
     /// - the workspace, when `whole` copies a folder that holds it
     /// - a secret a search found
     fn judge_copied_sources_sent(&mut self, unit: &Unit, sources: &[Cow<'_, Arg>], whole: bool) {
-        self.follows.set(Some(
+        self.copy_follows_links.set(Some(
             unit.key()
                 .is_some_and(|key| crate::effect::follows_links(unit, &key)),
         ));
@@ -182,7 +182,7 @@ impl Checker<'_> {
                 self.say_secret_sent(&hit);
             }
         }
-        self.follows.set(None);
+        self.copy_follows_links.set(None);
     }
 
     /// Returns the secret a name the stage before `unit` lists is.
@@ -236,7 +236,7 @@ impl Checker<'_> {
     /// Every listing does but `ls` without `-a` or `-A`.
     pub(super) fn lists_dotfiles(&self, unit: &Unit) -> Dotfiles {
         let producer = self
-            .source_stage(unit)
+            .feeding_stage(unit)
             .and_then(|stage| self.pipeline_index.first_unit_at(stage))
             .and_then(|first| self.split.unit(first));
         let listed = producer.is_none_or(|producer| {

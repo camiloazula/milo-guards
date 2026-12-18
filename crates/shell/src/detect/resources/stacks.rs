@@ -135,7 +135,7 @@ pub(super) fn or_else<'a>(said: Say<'a>, next: impl FnOnce() -> Say<'a>) -> Say<
     }
 }
 
-/// terragrunt: terraform's commands, also run over every module.
+/// Returns what terragrunt does: terraform's commands, also run over every module.
 ///
 /// Examples are `run-all destroy`, `run --all -- state rm x` and the old
 /// `destroy-all`. `run-all`, `run` and `exec` come before the command. The

@@ -110,11 +110,11 @@ pub(super) const JOINED_VERBS: [&str; 6] = [
     "throws",
 ];
 
-/// Returns `reason`, a finding's, said as what a program may do.
+/// Returns a finding's `reason`, reworded as what a program may do.
 ///
-/// It is said so when only an option the line does not show turns it on. So
-/// `deletes a tag` becomes `may delete a tag with an option only known when
-/// it runs`.
+/// A reason is reworded so when only an option the line does not show turns
+/// it on. So `deletes a tag` becomes `may delete a tag with an option only
+/// known when it runs`.
 pub(crate) fn hedged(reason: &str) -> String {
     if reason.ends_with(UNREAD_OPTION) {
         return reason.to_string();

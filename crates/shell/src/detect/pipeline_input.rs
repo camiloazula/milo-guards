@@ -27,7 +27,7 @@ impl Checker<'_> {
                 listed_hidden: false,
             };
         }
-        let stage = self.source_stage(unit);
+        let stage = self.feeding_stage(unit);
         let producer = stage
             .and_then(|stage| self.pipeline_index.first_unit_at(stage))
             .and_then(|first| self.split.unit(first));
@@ -65,7 +65,7 @@ impl Checker<'_> {
     /// `Get-ChildItem src | Where-Object { … } | Remove-Item` deletes some of
     /// what `Get-ChildItem src` lists. `None` for a unit at no stage, or at the
     /// first.
-    pub(super) fn source_stage(&self, unit: &Unit) -> Option<(usize, usize)> {
+    pub(super) fn feeding_stage(&self, unit: &Unit) -> Option<(usize, usize)> {
         let stage = unit.stage?;
         let index = self.pipeline_index.source_of(stage)?;
         Some((stage.pipeline, index))

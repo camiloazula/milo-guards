@@ -155,7 +155,7 @@ pub(super) fn legacy_stops(words: &[&Arg]) -> bool {
 }
 
 impl Checker<'_> {
-    /// OpenBSD's `rcctl [-df] command daemon...`.
+    /// Judges OpenBSD's `rcctl [-df] command daemon...`.
     ///
     /// - `stop` stops each daemon.
     /// - `disable` and `set daemon status off` take it out of what starts at

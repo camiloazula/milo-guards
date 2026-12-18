@@ -2,7 +2,9 @@
 //!
 //! They are for the programs that delete, move, copy, link and write files.
 
-use super::cmd_commands::{builtin, folder_of, sdelete, valued, written, ROBOCOPY_LOGS};
+use super::cmd_commands::{
+    builtin, folder_of, is_switch_with_value, sdelete, written, ROBOCOPY_LOGS,
+};
 use super::copy_tools::{fetched, leaves};
 use super::copy_tools::{remote, rsync_operands};
 use super::items::{
@@ -88,7 +90,7 @@ impl Checker<'_> {
         }
     }
 
-    /// cmd's `del` and `erase`: delete the files named.
+    /// Judges cmd's `del` and `erase`, which delete the files named.
     pub(super) fn judge_cmd_del(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let targets = builtin(key, args);
@@ -209,7 +211,7 @@ impl Checker<'_> {
         }
     }
 
-    /// cmd's `copy`, `xcopy` and `move`: write where each source lands.
+    /// Judges cmd's `copy`, `xcopy` and `move`, which write where each source lands.
     pub(super) fn judge_cmd_copy(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -217,7 +219,7 @@ impl Checker<'_> {
         // which it reads: no operand.
         let kept = args
             .iter()
-            .filter(|arg| key != "xcopy" || !valued(arg, &["exclude"]));
+            .filter(|arg| key != "xcopy" || !is_switch_with_value(arg, &["exclude"]));
         let operands = builtin(key, kept);
         let mut operands: Vec<&Arg> = operands.iter().map(AsRef::as_ref).collect();
         if key == "move" && operands.len() >= 2 {
@@ -282,7 +284,7 @@ impl Checker<'_> {
         self.judge_robocopy_files(unit);
         // A job file holds folders and switches of its own, which the
         // guard never sees.
-        if let Some(job) = args.iter().find(|arg| valued(arg, &["job"])) {
+        if let Some(job) = args.iter().find(|arg| is_switch_with_value(arg, &["job"])) {
             self.add_finding(
                 Rule::Unknown,
                 "copies by a job file the guard does not read",
@@ -291,7 +293,10 @@ impl Checker<'_> {
         }
         let operands: Vec<&Arg> = plain(args)
             .into_iter()
-            .filter(|arg| !valued(arg, &ROBOCOPY_LOGS) && !valued(arg, &["save", "job"]))
+            .filter(|arg| {
+                !is_switch_with_value(arg, &ROBOCOPY_LOGS)
+                    && !is_switch_with_value(arg, &["save", "job"])
+            })
             .collect();
         if let Some(destination) = operands.get(1) {
             let flagged = Flagged::written(has_switch(args, "mir") || has_switch(args, "purge"))
