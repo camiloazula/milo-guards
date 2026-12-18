@@ -141,17 +141,26 @@ pub(crate) fn in_folder(folder: Option<Arg>, launch: Launch) -> Launch {
     }
 }
 
+/// How a short option of [`folder_option`] may be given its value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShortValue {
+    /// As the next word only: `-C DIR`.
+    NextWord,
+    /// As the next word, or joined to it: `-C DIR` and `-CDIR`.
+    JoinedToo,
+}
+
 /// The folder the last of the options `names` gives among `args`.
 ///
 /// `args` are a wrapper's own options before what it runs. Each other
 /// option is read as `read` says (see [`Word`]). The forms are `--dir DIR`
 /// and `--dir=DIR` for a long name, `-C DIR` for a short one, and also
-/// `-CDIR` when `joined`. The words that do not start with a dash (a
+/// `-CDIR` when `short` says so. The words that do not start with a dash (a
 /// subcommand, `exec`) are passed over.
 pub(crate) fn folder_option(
     args: &[Arg],
     names: &[&str],
-    joined: bool,
+    short: ShortValue,
     read: impl Fn(&str, Option<&Arg>) -> Word,
 ) -> Option<Arg> {
     let mut folder = None;
@@ -172,7 +181,7 @@ pub(crate) fn folder_option(
         let attached = names.iter().find_map(|name| {
             if name.starts_with("--") {
                 text.strip_prefix(name)?.strip_prefix('=')
-            } else if joined && name.len() == 2 {
+            } else if short == ShortValue::JoinedToo && name.len() == 2 {
                 text.strip_prefix(name).filter(|rest| !rest.is_empty())
             } else {
                 None

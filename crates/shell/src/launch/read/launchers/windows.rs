@@ -4,7 +4,7 @@
 //! and `mshta`.
 
 use super::{
-    after_known, folder_option, in_folder, join, running, runs, Launch, Table, Word,
+    after_known, folder_option, in_folder, join, running, runs, Launch, ShortValue, Table, Word,
     UNKNOWN_OPTION, UNKNOWN_WORD,
 };
 use crate::located::Source;
@@ -141,13 +141,18 @@ pub(crate) fn wt(unit: &Unit) -> Launch {
             let mut run = running(unit, "wt", start + program);
             run.args.truncate(end - start - program - 1);
             let own = &segment[..program];
-            let folder = folder_option(own, &["-d", "--startingDirectory"], false, |text, _| {
-                if WT_PANE.read(text) == Some(2) {
-                    Word::Value
-                } else {
-                    Word::Flag
-                }
-            });
+            let folder = folder_option(
+                own,
+                &["-d", "--startingDirectory"],
+                ShortValue::NextWord,
+                |text, _| {
+                    if WT_PANE.read(text) == Some(2) {
+                        Word::Value
+                    } else {
+                        Word::Flag
+                    }
+                },
+            );
             readings.push(in_folder(folder, Launch::Replace(Box::new(run))));
             // Each command is one more reading: past the forks a line may make
             // it is unreadable whatever follows, so no more are built.

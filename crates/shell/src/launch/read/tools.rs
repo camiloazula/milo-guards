@@ -11,7 +11,9 @@ use super::option_readers::{
     after_assignments, after_getopt, after_options, after_options_by, getopt_script,
     getopt_subcommand, getopt_word, join, runs, shell_word, shell_words, Word,
 };
-use super::wrappers::{folder_option, getopt, running, Getopt, GetoptWord, ValuedOption};
+use super::wrappers::{
+    folder_option, getopt, running, Getopt, GetoptWord, ShortValue, ValuedOption,
+};
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{Arg, Unit};

@@ -16,6 +16,7 @@ use super::scripts::{add_plain, add_script, both_readings, fish_launch, Launchin
 use crate::finding_message::Message;
 use crate::launch::read::commands::{
     assigned_before, command_after, fed, keeps_its_words, runs_variable, starts_command, Operands,
+    StartedBy,
 };
 use crate::launch::read::families::{launch, Launched};
 use crate::launch::read::fish_files;
@@ -160,7 +161,7 @@ fn read_program(
         *given = Some(command_after(
             Operands::of(&unit, split.reading_shell.is_fish()),
             0,
-            true,
+            StartedBy::Repeat,
         ));
     }
     if first_reading && gives_fish_too_many_commands(split, &unit, &key) {

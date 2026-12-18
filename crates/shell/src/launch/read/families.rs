@@ -6,7 +6,7 @@
 
 use super::alias_words::{aliases, unread_alias};
 use super::commands::{
-    command_after, coproc, is_stdin, opens_group, sourced, Operands, BODY, COMPOUND,
+    command_after, coproc, is_stdin, opens_group, sourced, Operands, StartedBy, BODY, COMPOUND,
 };
 use super::git;
 use super::interpreters;
@@ -30,7 +30,7 @@ use super::tools;
 use super::wrappers;
 use super::wrappers::{
     cmd, env, folder_option, getopt, in_folder, powershell, rsh, runner, start, start_process,
-    tmux, xargs,
+    tmux, xargs, ShortValue,
 };
 use crate::launch::Launch;
 use crate::located::Source;
@@ -305,7 +305,9 @@ fn command_words(call: &Call<'_>) -> Option<Launch> {
                 getopt(text, next, &tools::TIME_OPTIONS).word
             });
             match start {
-                Some(start) if call.posix() => command_after(call.operands(), start, false),
+                Some(start) if call.posix() => {
+                    command_after(call.operands(), start, StartedBy::Other)
+                }
                 start => runs(args, start),
             }
         }
@@ -430,7 +432,7 @@ fn command_starts(call: &Call<'_>) -> Option<Launch> {
         // named `--`). A POSIX program of one of these names is rare enough to
         // read the same way. In zsh, `nocorrect` is part of the command, which
         // takes its assignments after it too (`nocorrect NAME=v cmd`).
-        "nocorrect" => command_after(call.operands(), 0, false),
+        "nocorrect" => command_after(call.operands(), 0, StartedBy::Other),
         "noglob" | "-" => runs(args, Some(0)),
         // `coproc` starts a command in the background. A simple command
         // takes no name (`coproc NAME cmd` runs a program called `NAME`),
@@ -442,11 +444,13 @@ fn command_starts(call: &Call<'_>) -> Option<Launch> {
         // starts a command of its own (`time`, `!`, `coproc`, zsh's
         // `repeat`). There `{` and `!` are programs, and the command after
         // them is what runs (`! { cmd; }`).
-        key if key == "!" || opens_group(key) => command_after(call.operands(), 0, false),
+        key if key == "!" || opens_group(key) => {
+            command_after(call.operands(), 0, StartedBy::Other)
+        }
         // zsh's `repeat N` runs the command or group after the count N
         // times, or the list between `do` and `done`.
         "repeat" => match args.first() {
-            Some(_) => command_after(call.operands(), 1, true),
+            Some(_) => command_after(call.operands(), 1, StartedBy::Repeat),
             None => Launch::Itself,
         },
         // A loop, a conditional or a function the grammar cut into pieces
@@ -753,7 +757,7 @@ pub(super) fn started_in(
         return launch;
     };
     let own = args.get(..start).unwrap_or_default();
-    let folder = folder_option(own, names, true, |text, _| {
+    let folder = folder_option(own, names, ShortValue::JoinedToo, |text, _| {
         if values.contains(&text) {
             Word::Value
         } else {

@@ -10,7 +10,7 @@ use super::alias::define_aliases;
 use super::outcomes::unread_script;
 use super::wrapper_loop::add_launched;
 use crate::launch::read::alias_words::{fish_aliases, unread_alias};
-use crate::launch::read::commands::{command_after, fed, is_stdin, Operands};
+use crate::launch::read::commands::{command_after, fed, is_stdin, Operands, StartedBy};
 use crate::launch::read::interpreters;
 use crate::launch::read::interpreters::{is_shell, trap_inherited, ShellFamily};
 use crate::launch::read::option_readers::runs_users_shell;
@@ -51,7 +51,7 @@ pub(super) fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
         // fish takes `NAME=value` words before the command after each of
         // them, as bash does after `time`.
         "begin" | "and" | "or" | "not" if !args.is_empty() => {
-            command_after(Operands::of(unit, true), 0, false)
+            command_after(Operands::of_fish(unit), 0, StartedBy::Other)
         }
         "eval" | "trap" => match launched {
             Launch::Script(Shell::Posix, Arg::Known(text), source) => {

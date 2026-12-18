@@ -2,7 +2,8 @@
 
 use super::{
     bundle_command, bundle_word, folder_option, gem_file, gemfile_folder, locate, located,
-    packages, rake_values, requires_bundler, uv_run, variable_values, Opts, Word, UV_VALUES,
+    packages, rake_values, requires_bundler, uv_run, variable_values, Opts, ShortValue, Word,
+    UV_VALUES,
 };
 use crate::unit::{Arg, ArgMarks, Unit};
 use crate::Shell;
@@ -185,7 +186,12 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         match word.and_then(Arg::known).and_then(bundle_command) {
             Some("version" | "help" | "config") => return Vec::new(),
             Some("init") => {
-                let gemspec = folder_option(args, &["--gemspec"], false, value_words(values_list));
+                let gemspec = folder_option(
+                    args,
+                    &["--gemspec"],
+                    ShortValue::NextWord,
+                    value_words(values_list),
+                );
                 return gemspec
                     .map(|gemspec| (gemfile_folder(&gemspec), false))
                     .into_iter()
@@ -194,7 +200,12 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
             _ => args,
         }
     };
-    if let Some(gemfile) = folder_option(own, &["--gemfile"], false, value_words(values_list)) {
+    if let Some(gemfile) = folder_option(
+        own,
+        &["--gemfile"],
+        ShortValue::NextWord,
+        value_words(values_list),
+    ) {
         return vec![(gemfile_folder(&gemfile), false)];
     }
     let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
@@ -257,8 +268,18 @@ fn uv_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
     let runs = locate(args, &[(Opts::List(&[]), &["run"])], Opts::List(UV_VALUES))
         .or_else(|| uv_run(args))
         .is_some();
-    let directory = folder_option(own, &["--directory"], false, value_words(UV_VALUES));
-    let project = folder_option(own, &["--project"], false, value_words(UV_VALUES));
+    let directory = folder_option(
+        own,
+        &["--directory"],
+        ShortValue::NextWord,
+        value_words(UV_VALUES),
+    );
+    let project = folder_option(
+        own,
+        &["--project"],
+        ShortValue::NextWord,
+        value_words(UV_VALUES),
+    );
     let folder = match (directory, project) {
         (Some(directory), Some(project)) => {
             Some(crate::path::within(Some(&directory), &project, unit.shell))
