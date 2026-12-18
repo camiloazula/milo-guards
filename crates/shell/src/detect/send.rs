@@ -25,6 +25,7 @@ use crate::Rule;
 
 mod archives;
 mod cloud_uploads;
+mod copied_secrets;
 mod copies;
 mod echo;
 mod secrets;
@@ -33,6 +34,7 @@ mod trace;
 mod uploads;
 mod web;
 
+use copied_secrets::LineCopies;
 use tables::NETWORK;
 use trace::is_parameter;
 pub(super) use uploads::native_web;
@@ -196,7 +198,7 @@ impl Flow {
         self.stage_of.get(at).copied().flatten()
     }
 
-    /// The secret that an earlier stage of the pipeline `stage` is in reads.
+    /// Returns the secret that an earlier stage of the pipeline `stage` is in reads.
     ///
     /// It is also looked for in the pipeline that one runs in, and so on
     /// outwards. This is what a unit at `stage` is handed.
@@ -215,7 +217,7 @@ impl Flow {
 }
 
 impl Checker<'_> {
-    /// Follow every secret the line reads, to the units that read or are handed one.
+    /// Follows every secret the line reads, to the units that read or are handed one.
     ///
     /// A file the line writes from a secret holds it too. What it copies,
     /// links or packs from one is found from the copies the line makes, to
@@ -226,7 +228,7 @@ impl Checker<'_> {
         if !self.can_send() {
             return Flow::default();
         }
-        let (copies, unlisted) = self.all_copies();
+        let LineCopies { copies, unlisted } = self.all_copies();
         let mut written = self.writes_with_copied_secrets(&copies, HashMap::new());
         let mut flow = self.trace_secrets_once(written.clone());
         for pass in 1..=MAX_PASSES {
@@ -262,7 +264,7 @@ impl Checker<'_> {
         );
     }
 
-    /// Say what the line's flow comes to when it gave up.
+    /// Says what the line's flow comes to when it gave up.
     ///
     /// The finding is the line's, whichever unit says it first.
     fn say_flow_limits(&mut self) {
@@ -279,7 +281,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Send a file named with a value that may be empty when it runs.
+    /// Judges a file named by a value that may be empty, as a secret sent.
     fn judge_emptied_names_sent(&mut self, unit: &Unit, key: &str) {
         if let Some(emptied) = Self::unit_with_empty_values_dropped(unit) {
             for file in uploads(&emptied, key) {
@@ -297,7 +299,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Sending a secret:
+    /// Judges a secret sent away.
+    ///
+    /// The ways it is sent are:
     ///
     /// - an upload that names a file
     /// - a copy to another machine
@@ -344,7 +348,7 @@ impl Checker<'_> {
             && unit.args.contains(&Arg::Input)
             && unit.wrappers.iter().any(|wrapper| wrapper == "xargs")
         {
-            let (listed, _) = self.pipeline_places(unit, &Arg::Input);
+            let listed = self.pipeline_places(unit, &Arg::Input).places;
             let dotfiles = self.lists_dotfiles(unit);
             let hit = listed
                 .iter()
@@ -372,7 +376,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Send each file `unit` uploads that is a secret.
+    /// Judges each file `unit` uploads, as a secret sent when it is one.
     ///
     /// That holds in `unit` and in each of its `copies`, with a loop's words
     /// put in. A dynamic file may be any secret.
@@ -409,7 +413,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Send what `unit` is handed on its input, when it sends its input.
+    /// Judges what `unit` is handed on its input, as sent when it sends its input.
     fn judge_input_sent(&mut self, at: usize, unit: &Unit, key: &str, to_network: bool) {
         let network = NETWORK.contains(&key);
         let sink =

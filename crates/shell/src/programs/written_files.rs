@@ -34,7 +34,7 @@ pub(crate) const COPY_VALUED: [&str; 8] = [
     "-S", "--suffix", "-m", "--mode", "-o", "--owner", "-g", "--group",
 ];
 
-/// `mv`/`cp`-style operands: the sources and the destination.
+/// Returns the sources and the destination of `mv`/`cp`-style operands.
 ///
 /// When given, `-t DIR` (`-tDIR`, `--target-directory[=]DIR`) names the
 /// destination. The value of an option that may split into words when it runs
@@ -127,18 +127,38 @@ fn unread_target(arg: &Arg, shell: Shell) -> Option<Arg> {
 /// reads it from [`written_with`]. That makes a later run of any file risky,
 /// wherever the line may be.
 pub(crate) fn written_by(unit: &Unit) -> Vec<Arg> {
-    written_with(unit, None).0
+    written_with(unit, None).files
 }
 
-/// [`written_by`], with `handed`, which gives what the stage before hands on.
+/// The files a unit writes, and whether it may write others it does not name.
+pub(crate) struct WrittenFiles {
+    /// The files the unit names.
+    pub(crate) files: Vec<Arg>,
+    /// Whether it may also write a file it does not name.
+    ///
+    /// Examples are an item handed on that the guard cannot name, or a copy
+    /// into a folder whose paths are too long to read.
+    pub(crate) unnamed: bool,
+}
+
+impl WrittenFiles {
+    /// Returns the files `files`, with no file written that they do not name.
+    fn named(files: Vec<Arg>) -> Self {
+        Self {
+            files,
+            unnamed: false,
+        }
+    }
+}
+
+/// Returns what [`written_by`] reads, with what the stage before hands on.
 ///
-/// The stage before hands it to `unit`. A `Copy-Item` or `Move-Item` given no
-/// path copies those items. Without `handed`, the items are dynamic. It also
-/// gives whether it writes a file it does not name: an item handed on that the
-/// guard cannot name.
-pub(crate) fn written_with(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> (Vec<Arg>, bool) {
+/// `handed` gives what the stage before hands to `unit`. A `Copy-Item` or
+/// `Move-Item` given no path copies those items. Without `handed`, the items
+/// are dynamic.
+pub(crate) fn written_with(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> WrittenFiles {
     let Some(key) = unit.key() else {
-        return (Vec::new(), false);
+        return WrittenFiles::named(Vec::new());
     };
     if matches!(key.as_str(), "copy-item" | "move-item") {
         return copy_written(unit, handed);
@@ -160,7 +180,7 @@ pub(crate) fn written_with(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -
         "cp" | "install" | "mv" | "ln" if unit.shell != Shell::PowerShell => {
             let (sources, destination) = sources_and_destination(args, &COPY_VALUED, unit.shell);
             return destination.map_or_else(
-                || (Vec::new(), false),
+                || WrittenFiles::named(Vec::new()),
                 |destination| into_folder(&destination, &sources),
             );
         }
@@ -172,12 +192,12 @@ pub(crate) fn written_with(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -
         "dd" => dd_outputs(args, unit.shell),
         _ => Vec::new(),
     };
-    (written, false)
+    WrittenFiles::named(written)
 }
 
-/// The files a `Copy-Item` or `Move-Item` writes, as [`written_with`] reads
-/// them.
-fn copy_written(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> (Vec<Arg>, bool) {
+/// Returns the files a `Copy-Item` or `Move-Item` writes, as [`written_with`]
+/// reads them.
+fn copy_written(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> WrittenFiles {
     let params = Params::read(&unit.args);
     let mut sources = named_lists(unit, &params, &["path", "literalpath"]);
     // A list is one position (`Copy-Item a.ps1,b.ps1`).
@@ -207,11 +227,14 @@ fn copy_written(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> (Vec<Arg>
         .or_else(|| positional.next().and_then(|list| list.first().copied()))
         .or_else(|| (!sources.is_empty()).then_some(&here));
     let unnamed = piped.iter().any(|item| item.known().is_none());
-    let (written, unlisted) = destination.map_or_else(
-        || (Vec::new(), false),
+    let written = destination.map_or_else(
+        || WrittenFiles::named(Vec::new()),
         |destination| into_folder(&or_here(destination), &sources),
     );
-    (written, unnamed || unlisted)
+    WrittenFiles {
+        files: written.files,
+        unnamed: unnamed || written.unnamed,
+    }
 }
 
 /// The files `dd` writes.
@@ -363,14 +386,14 @@ pub(crate) fn or_here(destination: &Arg) -> Arg {
     }
 }
 
-/// What a copy to `destination` writes.
+/// Returns what a copy to `destination` writes.
 ///
 /// It writes the destination itself or, as a folder, each source's name inside
-/// it. Each name counts once, since a name given twice is the one file. It also
-/// gives whether it writes files it does not name. That happens when the names,
-/// with the folder in front of each, are more than [`landings_in_bound`] reads.
-/// Then it may write any file of the folder.
-fn into_folder(destination: &Arg, sources: &[&Arg]) -> (Vec<Arg>, bool) {
+/// it. Each name counts once, since a name given twice is the one file. When
+/// the names, with the folder in front of each, are more than
+/// [`landings_in_bound`] reads, it may write any file of the folder. Then the
+/// answer says it writes files it does not name.
+fn into_folder(destination: &Arg, sources: &[&Arg]) -> WrittenFiles {
     let mut written = vec![destination.clone()];
     if let Arg::Known(folder) = destination {
         let folder = folder.trim_end_matches(['/', '\\']);
@@ -386,13 +409,16 @@ fn into_folder(destination: &Arg, sources: &[&Arg]) -> (Vec<Arg>, bool) {
             .filter(|name| seen.insert(*name))
             .collect();
         if !landings_in_bound(folder, &names) {
-            return (written, true);
+            return WrittenFiles {
+                files: written,
+                unnamed: true,
+            };
         }
         for name in names {
             written.push(Arg::Known(format!("{folder}/{name}")));
         }
     }
-    (written, false)
+    WrittenFiles::named(written)
 }
 
 /// Whether the landing paths of `names` in `folder` fit the byte bound.

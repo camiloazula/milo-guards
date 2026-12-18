@@ -29,7 +29,7 @@ pub(super) struct WalkReach {
     pub(super) follows: bool,
 }
 
-/// Whether the program reads every folder below the ones it is given:
+/// Returns whether the program reads every folder below the ones it is given:
 ///
 /// - `grep -r`, `rg`, `cp -r`, `rsync -a`, `tar`, `zip -r`, `diff -r`
 /// - in cmd, `findstr /s`, `xcopy /s`, `robocopy /s`
@@ -63,7 +63,7 @@ pub(super) fn recursive(unit: &Unit, key: &str) -> bool {
     }
 }
 
-/// Whether a `findstr` argument is the switch `s`, which searches every folder below.
+/// Returns whether a `findstr` argument is the switch `s`, which searches every folder below.
 ///
 /// The switch may stand alone or run on to others (`/sI`, `-s`, `/s/b`). It
 /// may start with `/` or `-`.
@@ -77,7 +77,7 @@ fn findstr_recursive(args: &[Arg]) -> bool {
     })
 }
 
-/// Whether a listing goes through every folder below the places it is given.
+/// Returns whether a listing goes through every folder below the places it is given.
 ///
 /// - `Some(true)` when what it hands on is entries of those folders, as
 ///   `find` does. The folder it started from is the place's parent.

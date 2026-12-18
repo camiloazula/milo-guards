@@ -33,13 +33,13 @@ pub(crate) struct Binding {
 pub(crate) struct RedirectRead {
     pub(crate) shell: Shell,
     pub(crate) target: Arg,
-    /// As [`Unit::dir`].
+    /// Gives the folder the write runs in, as [`Unit::dir`] does.
     pub(crate) dir: Dir,
-    /// As [`Unit::hidden`].
+    /// Says whether a wildcard matches hidden names, as [`Unit::hidden`] does.
     pub(crate) hidden: bool,
-    /// As [`Write::line_part`].
+    /// Gives where the write is in the line, as [`Write::line_part`] does.
     pub(crate) place: LinePart,
-    /// As [`Write::spot`].
+    /// Gives the word of the write's target, as [`Write::spot`] does.
     pub(crate) spot: Option<usize>,
 }
 
@@ -53,7 +53,7 @@ pub(crate) struct Importing {
     pub(crate) runs: InlineCodeRuns,
     /// What it comes to when that folder is not the workspace's.
     pub(crate) finding: Finding,
-    /// As [`Unit::line_part`]: the code.
+    /// Gives where the code is in the line, as [`Unit::line_part`] does.
     pub(crate) place: LinePart,
     /// The shell the folder is written for.
     pub(crate) shell: Shell,

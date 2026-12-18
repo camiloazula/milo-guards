@@ -15,7 +15,8 @@ where
     source.get(range).unwrap_or_default()
 }
 
-/// `text` as a program receives it when `escape` keeps the next character.
+/// Returns `text` as a program receives it when `escape` keeps the next
+/// character.
 ///
 /// An example is `\rm`, which is `rm`. A trailing `escape` is dropped.
 pub(crate) fn unescape_with(text: &str, escape: char) -> String {

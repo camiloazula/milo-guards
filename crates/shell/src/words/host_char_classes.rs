@@ -66,7 +66,7 @@ pub(crate) use self::varies::{posix_varies, Varies};
 /// The character is one a scanner may read by the host's library.
 pub(crate) const VARIES: &str = "holds a character that some systems read as a space or a letter";
 
-/// `text` as the bash grammar is handed it.
+/// Returns `text` as the bash grammar is handed it.
 ///
 /// Each character past ASCII is written as `_` once for each byte it has.
 /// Where a name ends, it is written as a character that is no name's, of
@@ -82,7 +82,8 @@ pub(crate) fn posix_stand_in(text: &str) -> Cow<'_, str> {
     stand_in(text, Blanks::StoodIn)
 }
 
-/// `text` as [`posix_stand_in`] writes it, but with each blank as ASCII spaces.
+/// Returns `text` as [`posix_stand_in`] writes it, with each blank as ASCII
+/// spaces.
 ///
 /// A blank is written as an ASCII space once for each byte it has. This is
 /// the reading of a text whose here-document's delimiter holds a character

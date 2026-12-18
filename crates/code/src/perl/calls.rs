@@ -71,11 +71,13 @@ impl PerlReader<'_, '_> {
             "chdir" => self.chdir(args),
             "system" | "exec" => self.spawn(call),
             "readpipe" => self.readpipe(args),
-            "open2" | "open3" => self.open_pipes(call, base == "open2"),
+            "open2" => self.open_pipes(call, 2),
+            "open3" => self.open_pipes(call, 3),
             "kill" => self.kill_pids(args),
             "delete" => self.delete(args),
             "eval" | "do" => {}
-            list if LISTS.contains(&list) => self.list_dir(args, list == "opendir"),
+            "opendir" => self.list_dir(args, 1),
+            list if LISTS.contains(&list) => self.list_dir(args, 0),
             _ if bare
                 && (PURE.contains(&base) || POSIX_PURE.contains(&base) || is_file_test(base)) => {}
             _ if !bare && call.qualified() == Some("POSIX") && POSIX_PURE.contains(&base) => {}
@@ -85,7 +87,7 @@ impl PerlReader<'_, '_> {
         Handled::Yes
     }
 
-    /// `unlink`: every argument is removed, and `$_` when there are none.
+    /// Notes what `unlink` removes: every argument, or `$_` when there is none.
     fn unlink(&mut self, args: &[Node<'_>]) {
         if args.is_empty() {
             self.act(Act::Remove(Arg::Unknown(TOPIC.to_string())));
@@ -95,7 +97,9 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `rmdir` and `mkdir`: the first argument only, and `$_` when there is none.
+    /// Notes `act` on the first argument only, or on `$_` when there is none.
+    ///
+    /// The calls are `rmdir` and `mkdir`.
     fn act_on_first(&mut self, args: &[Node<'_>], act: fn(Arg) -> Act) {
         if args.is_empty() {
             self.act(act(Arg::Unknown(TOPIC.to_string())));
@@ -103,7 +107,7 @@ impl PerlReader<'_, '_> {
         self.each(&args[..args.len().min(1)], 0, TakenBy::Change, act);
     }
 
-    /// `truncate` and `utime`: the file at `at` is written.
+    /// Notes a write of the file at `at`, for `truncate` and `utime`.
     ///
     /// With [`Written::AllFiles`] the files after it are written too.
     fn write_at(&mut self, args: &[Node<'_>], at: usize, written: Written) {
@@ -127,7 +131,9 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `rename FROM, TO`: each source moves to the target; a handle is no file.
+    /// Notes a move of each source to the target, for `rename FROM, TO`.
+    ///
+    /// A handle is no file, so a call given one moves nothing.
     fn move_files(&mut self, args: &[Node<'_>]) {
         if let (Some(from), Some(to)) = (args.first(), args.get(1)) {
             if !self.handle(*from) && !self.handle(*to) {
@@ -142,7 +148,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `link` and `symlink`: the first argument is the target.
+    /// Notes a link, for `link` and `symlink`: the first argument is the target.
     fn link_files(&mut self, args: &[Node<'_>]) {
         if let (Some(target), Some(link)) = (args.first(), args.get(1)) {
             let target = self.arg(*target);
@@ -151,7 +157,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `chmod MODE, FILES`.
+    /// Notes a mode change of each file, for `chmod MODE, FILES`.
     fn chmod_files(&mut self, args: &[Node<'_>]) {
         if let Some(given) = args.first() {
             let given_mode = self.mode_of(*given);
@@ -166,7 +172,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `chown USER, GROUP, FILES`.
+    /// Notes an owner change of each file, for `chown USER, GROUP, FILES`.
     fn chown_files(&mut self, args: &[Node<'_>]) {
         for arg in args.iter().skip(2) {
             for path in self.paths(*arg, TakenBy::Change) {
@@ -175,7 +181,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `chdir`: to the given directory, or home when there is none.
+    /// Notes a `chdir` to the given directory, or home when there is none.
     fn chdir(&mut self, args: &[Node<'_>]) {
         let to = match args.first() {
             Some(dir) => self.arg(*dir),
@@ -184,7 +190,7 @@ impl PerlReader<'_, '_> {
         self.act(Act::Chdir(to));
     }
 
-    /// `readpipe`: the command is a script, `$_` when there is none.
+    /// Notes the script `readpipe` runs: its command, or `$_` when there is none.
     fn readpipe(&mut self, args: &[Node<'_>]) {
         let script = match args.first() {
             Some(command) => self.arg(*command),
@@ -193,14 +199,15 @@ impl PerlReader<'_, '_> {
         self.act(Act::Script(script));
     }
 
-    /// `open2` and `open3`: the command follows two or three handles.
-    fn open_pipes(&mut self, call: &Shape<'_>, two: bool) {
-        let handles = if two { 2 } else { 3 };
+    /// Notes the command `open2` or `open3` runs, after its two or three handles.
+    fn open_pipes(&mut self, call: &Shape<'_>, handles: usize) {
         let words: Vec<Node<'_>> = call.args.iter().skip(handles).copied().collect();
         self.command(&words, call.node);
     }
 
-    /// `kill SIGNAL, PIDS`: signal zero only tests that a process exists.
+    /// Notes a kill of each process, for `kill SIGNAL, PIDS`.
+    ///
+    /// Signal zero only tests that a process exists, so it notes nothing.
     fn kill_pids(&mut self, args: &[Node<'_>]) {
         let signal_zero = args
             .first()
@@ -215,18 +222,19 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `delete $ENV{...}` changes the environment.
+    /// Notes a change of the environment, for `delete $ENV{...}`.
     fn delete(&mut self, args: &[Node<'_>]) {
         if args.first().is_some_and(|first| self.is_env(*first)) {
             self.act(Act::Environment);
         }
     }
 
-    /// Read `opendir` and `glob`: a literal path is one the code lists.
+    /// Reads `opendir` and `glob`: a literal path is one the code lists.
     ///
-    /// The `opendir` call takes it after its handle.
-    fn list_dir(&mut self, args: &[Node<'_>], after_handle: bool) {
-        if let Some(arg) = args.get(usize::from(after_handle)) {
+    /// The path is the argument at `path_arg`: `opendir` takes it after its
+    /// handle.
+    fn list_dir(&mut self, args: &[Node<'_>], path_arg: usize) {
+        if let Some(arg) = args.get(path_arg) {
             let parts = self.parts(*arg, 1);
             let found = parts.value().as_deref().and_then(named_path);
             if let Some(found) = found {
@@ -280,8 +288,9 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// `copy(FROM, TO)`: the source is read, the target is written; a handle
-    /// is no file.
+    /// Notes a read of the source and a write of the target, for `copy(FROM, TO)`.
+    ///
+    /// A handle is no file, so it notes nothing for one.
     pub(super) fn copy(&mut self, args: &[Node<'_>]) {
         if let Some(from) = args.first().filter(|from| !self.handle(**from)) {
             for source in self.paths(*from, TakenBy::Read) {

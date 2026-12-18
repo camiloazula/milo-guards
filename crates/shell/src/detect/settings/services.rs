@@ -8,7 +8,9 @@
 //! service ([`Checker::judge_disable_service`]).
 
 use super::literal_start;
-use super::options::{first_word, getopt_walk, has_long, short_options, ShortOptionValue, Word};
+use super::options::{
+    first_word, getopt_walk, has_long, short_options, FirstOperand, ShortOptionValue,
+};
 use crate::detect::Checker;
 use crate::path::Access;
 use crate::unit::{has_flag, operands, Arg, Unit};
@@ -38,7 +40,7 @@ const S6_RC_VALUED: &str = "vntl";
 /// The options of `dinitctl` that take the next word as their value.
 const DINITCTL_VALUED: [&str; 5] = ["-p", "--socket-path", "-d", "--services-dir", "--from"];
 
-/// Whether an `rc.conf` value turns a service on.
+/// Returns whether an `rc.conf` value turns a service on.
 ///
 /// `rc.subr` reads `YES`, `TRUE`, `ON` and `1`, without case, as on. It reads
 /// anything else as off.
@@ -48,13 +50,12 @@ fn is_yes(value: &str) -> bool {
         .any(|yes| yes.eq_ignore_ascii_case(value))
 }
 
-/// Whether an `rc.conf` variable is the one that starts a service at boot
-/// (`sshd_enable`).
+/// Returns whether an `rc.conf` variable is the one that starts a service at boot (`sshd_enable`).
 fn is_enable(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with("_enable")
 }
 
-/// Whether a word of `sysrc` takes a service out of what starts at boot.
+/// Returns whether a word of `sysrc` takes a service out of what starts at boot.
 ///
 /// It does when it:
 /// - sets a `NAME_enable` to a value that is not on ([`is_yes`]);
@@ -87,7 +88,7 @@ fn sysrc_disables(word: &Arg, removes: bool) -> bool {
 /// s6 follows each with a start unless `-O`, `-o` or `-Q` says not to.
 const S6_SVC_ENDS: &str = "tkKabqhi12rl";
 
-/// Whether a signal `s6-svc -s` sends may end the process.
+/// Returns whether a signal `s6-svc -s` sends may end the process.
 ///
 /// Any it accepts may, except `CONT` and `WINCH`, given by name, with or
 /// without `SIG`, or by number (18 and 28). Signal 19, `CONT` on the BSDs, is
@@ -98,7 +99,7 @@ fn ends(signal: &str) -> bool {
     !matches!(name, "CONT" | "WINCH" | "18" | "28")
 }
 
-/// Whether a signal `s6-svc -s` sends pauses the service.
+/// Returns whether a signal `s6-svc -s` sends pauses the service.
 ///
 /// That is `STOP`, with or without `SIG`. It is also its number on Linux (19)
 /// and on the BSDs and macOS (17).
@@ -108,7 +109,7 @@ fn pauses(signal: &str) -> bool {
     matches!(name, "STOP" | "19" | "17")
 }
 
-/// Whether legacy `update-rc.d` arguments stop the service in a live runlevel.
+/// Returns whether legacy `update-rc.d` arguments stop the service in a live runlevel.
 ///
 /// The arguments are `update-rc.d name start|stop NN runlevel... .`. The live
 /// runlevels are `2` to `5`, and `S`, the one it boots through. A group that
@@ -167,12 +168,12 @@ impl Checker<'_> {
         let words = operands(args, &[]);
         let rest = words.get(1..).unwrap_or_default();
         let command = match first_word(&words) {
-            Word::Missing => return,
-            Word::Unknown => {
+            FirstOperand::Missing => return,
+            FirstOperand::Unknown => {
                 self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
-            Word::Is(command) => command,
+            FirstOperand::Is(command) => command,
         };
         match command.as_str() {
             "stop" => {
@@ -205,7 +206,8 @@ impl Checker<'_> {
         }
     }
 
-    /// `sysrc [options] name[[+|-]=value]...`, FreeBSD's, sets the variables of `rc.conf`.
+    /// Judges FreeBSD's `sysrc [options] name[[+|-]=value]...`, which sets the variables of
+    /// `rc.conf`.
     ///
     /// A word that takes a service out of what starts at boot
     /// ([`sysrc_disables`]) is a disable of it. `-c` only checks whether a
@@ -249,7 +251,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `s6-svc [options] servicedir...`: what it does to each service.
+    /// Judges what `s6-svc [options] servicedir...` does to each service.
     ///
     /// `-d` and `-D` take each service down. Pausing with `-p` or `-P` (or `-s
     /// STOP`) freezes it. The options `-u`, `-r`, `-o` and the signals that end
@@ -283,7 +285,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `s6-rc [options] command [service...]`: what it takes down.
+    /// Judges what `s6-rc [options] command [service...]` takes down.
     ///
     /// `change` with `-d` or `-D` (`-u` is its default) and `stop` take each
     /// service down. Under `-a` they take down every service that is up. The
@@ -301,9 +303,9 @@ impl Checker<'_> {
         }
         let down = walk.unknown || letters.iter().any(|letter| matches!(letter, 'd' | 'D'));
         let stops = match first_word(&walk.operands) {
-            Word::Missing => return,
-            Word::Unknown => true,
-            Word::Is(command) => match command.as_str() {
+            FirstOperand::Missing => return,
+            FirstOperand::Unknown => true,
+            FirstOperand::Is(command) => match command.as_str() {
                 "change" => down,
                 "stop" => true,
                 "start" => false,
@@ -328,7 +330,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `dinitctl [options] command [service...]`: what it stops.
+    /// Judges what `dinitctl [options] command [service...]` stops.
     ///
     /// - `stop` and `release` stop each service.
     /// - `signal SIGNAL service` sends one to it, as `systemctl kill` does.
@@ -367,12 +369,12 @@ impl Checker<'_> {
         let words = operands(args, &DINITCTL_VALUED);
         let rest = words.get(1..).unwrap_or_default();
         let command = match first_word(&words) {
-            Word::Missing => return,
-            Word::Unknown => {
+            FirstOperand::Missing => return,
+            FirstOperand::Unknown => {
                 self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
-            Word::Is(command) => command,
+            FirstOperand::Is(command) => command,
         };
         match command.as_str() {
             "stop" | "release" => {
@@ -399,8 +401,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `insserv -r script` takes a script out of the boot sequence, whatever
-    /// the service.
+    /// Judges `insserv -r script`, which takes a script out of the boot sequence.
+    ///
+    /// It does so whatever the service.
     ///
     /// The option may be `--remove`, or a prefix of it such as `--rem`, as
     /// `getopt_long` reads one. With `-n` (`--dryrun`) it only shows what it
@@ -426,8 +429,8 @@ impl Checker<'_> {
     pub(super) fn judge_brew_services(&mut self, args: &[Arg]) {
         let words = operands(args, &["--file", "--sudo-service-user", "--max-wait"]);
         match first_word(&words) {
-            Word::Is(sub) if sub == "services" => {}
-            Word::Unknown => {
+            FirstOperand::Is(sub) if sub == "services" => {}
+            FirstOperand::Unknown => {
                 self.add_finding(Rule::SystemSettings, UNKNOWN_VERB, None);
                 return;
             }
@@ -435,9 +438,9 @@ impl Checker<'_> {
         }
         let rest = &words[1..];
         let stops = match first_word(rest) {
-            Word::Missing => false,
-            Word::Unknown => true,
-            Word::Is(command) => matches!(command.as_str(), "stop" | "kill"),
+            FirstOperand::Missing => false,
+            FirstOperand::Unknown => true,
+            FirstOperand::Is(command) => matches!(command.as_str(), "stop" | "kill"),
         };
         if !stops {
             return;

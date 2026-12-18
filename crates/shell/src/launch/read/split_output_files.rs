@@ -279,7 +279,12 @@ pub(super) fn piece_suffixes(
     }
     let (hex, from) = (numbering.hex, numbering.from);
     let numbered = csplit || numbering.numbered;
-    let alphabet = alphabet(numbered, hex && !csplit);
+    let digits = numbered.then_some(if hex && !csplit {
+        Digits::Hex
+    } else {
+        Digits::Decimal
+    });
+    let alphabet = alphabet(digits);
     let radix = alphabet.len();
     let room = radix.checked_pow(length).unwrap_or(usize::MAX);
     let width = usize::try_from(length).unwrap_or(2);
@@ -328,13 +333,12 @@ fn suffix_length(key: &str, args: &[Arg], short: &str, long: &str) -> u32 {
 
 /// The characters a piece's suffix is made of.
 ///
-/// They are letters, or digits when the pieces are `numbered` (hex digits when
-/// `hex`).
-fn alphabet(numbered: bool, hex: bool) -> Vec<char> {
-    match (numbered, hex) {
-        (true, false) => ('0'..='9').collect(),
-        (true, true) => ('0'..='9').chain('a'..='f').collect(),
-        (false, _) => ('a'..='z').collect(),
+/// They are the `digits` the pieces are numbered in, or letters without them.
+fn alphabet(digits: Option<Digits>) -> Vec<char> {
+    match digits {
+        Some(Digits::Decimal) => ('0'..='9').collect(),
+        Some(Digits::Hex) => ('0'..='9').chain('a'..='f').collect(),
+        None => ('a'..='z').collect(),
     }
 }
 
@@ -491,8 +495,10 @@ pub(crate) fn pieces_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     names
 }
 
-/// `split --filter=CMD` (`--filter CMD`) runs `CMD` through the shell for each
-/// piece of its input.
+/// Reads `split --filter=CMD`, which runs `CMD` through the shell for each
+/// piece.
+///
+/// `--filter CMD` is the same, and each piece is a piece of its input.
 ///
 /// The piece is on the command's input, and `$FILE` is the piece's name (see
 /// [`pieces_names`]). The command is read once for each name. Without a
@@ -568,9 +574,10 @@ fn filter_commands(args: &[Arg]) -> Vec<Arg> {
 /// The digits an option says the names of the pieces are written in.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Digits {
-    /// `-d`, `--numeric-suffixes`: the digits 0 to 9.
+    /// Marks `-d` and `--numeric-suffixes`, which use the digits 0 to 9.
     Decimal,
-    /// `-x`, `--hex-suffixes`: the digits 0 to 9 and `a` to `f`.
+    /// Marks `-x` and `--hex-suffixes`, which use the digits 0 to 9 and `a` to
+    /// `f`.
     Hex,
 }
 

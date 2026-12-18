@@ -82,11 +82,12 @@ pub(super) fn generic(key: &str, args: &[Arg]) -> Launch {
     generic_script(key, args, &mut None)
 }
 
-/// [`generic`], and the script it is given (the word after its options) in
+/// Reads a shell as [`generic`] does, and puts the script it is given in
 /// `script`.
+///
+/// The script is the word after its options.
 pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) -> Launch {
-    let mut command = false;
-    let mut stdin = false;
+    let mut flags = ShellFlags::default();
     // Whether every word so far is a long option. Bash reads one with a single
     // dash only in the run of them that starts its arguments. It reads any
     // other `-word` as a cluster of flags.
@@ -104,9 +105,9 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
         match text {
             "--" => break,
             // `bash --version` prints and runs nothing.
-            "--version" | "--help" if !command && !stdin => return Launch::Itself,
+            "--version" | "--help" if !flags.command && !flags.stdin => return Launch::Itself,
             "-" => {
-                stdin = true;
+                flags.stdin = true;
                 break;
             }
             text if text.starts_with("--") => {
@@ -119,26 +120,26 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
                 }
             }
             text if (text.starts_with('-') || text.starts_with('+')) && text.len() > 1 => {
-                let flags = cluster(key, text);
-                if flags.unknown {
+                let options = cluster(key, text);
+                if options.unknown {
                     return Launch::Unread(arg.clone());
                 }
                 if text[1..].contains('c') {
-                    command = true;
+                    flags.command = true;
                 }
                 if text[1..].contains('s') {
-                    stdin = true;
+                    flags.stdin = true;
                 }
-                for _ in 0..flags.taken {
+                for _ in 0..options.taken {
                     iter.next();
                 }
             }
-            _ => return script_launch(arg, command, stdin, script),
+            _ => return script_launch(arg, flags, script),
         }
     }
-    match (command, iter.next()) {
+    match (flags.command, iter.next()) {
         (true, None) => Launch::Itself,
-        (_, Some(operand)) => script_launch(operand, command, stdin, script),
+        (_, Some(operand)) => script_launch(operand, flags, script),
         (false, None) => Launch::Reads(InputReader::Shell),
     }
 }
@@ -160,19 +161,28 @@ fn spelled<'t>(key: &str, text: &'t str, leading: bool) -> Option<Cow<'t, str>> 
     }
 }
 
+/// What a POSIX shell is told so far by its options.
+#[derive(Clone, Copy, Default)]
+struct ShellFlags {
+    /// A `-c` was read: the first word after the options is the command.
+    command: bool,
+    /// The shell reads its commands from its input (`-s` or `-`).
+    stdin: bool,
+}
+
 /// What a shell does with the first word after its options, `operand`.
 ///
 /// After a `-c` it is the command. Otherwise it is the script, which goes in
 /// `script`, unless the shell reads its input (`-s`, `-`, `/dev/stdin`). A
 /// dynamic script is judged as a command.
-fn script_launch(operand: &Arg, command: bool, stdin: bool, script: &mut Option<Arg>) -> Launch {
+fn script_launch(operand: &Arg, flags: ShellFlags, script: &mut Option<Arg>) -> Launch {
     match operand {
-        _ if command => Launch::Script(Shell::Posix, operand.clone(), Source::arg(operand)),
-        Arg::Known(text) if !stdin && !is_stdin(text) => {
+        _ if flags.command => Launch::Script(Shell::Posix, operand.clone(), Source::arg(operand)),
+        Arg::Known(text) if !flags.stdin && !is_stdin(text) => {
             *script = Some(operand.clone());
             Launch::Itself
         }
-        operand if !stdin && operand.known().is_none() => {
+        operand if !flags.stdin && operand.known().is_none() => {
             Launch::Script(Shell::Posix, operand.clone(), Source::arg(operand))
         }
         _ => Launch::Reads(InputReader::Shell),
@@ -259,8 +269,7 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
             CshStep::Launch(launch) => return launch,
         }
     }
-    let reads_input = flags.stdin || !operand;
-    csh_launch(codes, flags.command, reads_input)
+    csh_launch(codes, &flags, operand)
 }
 
 /// What csh and tcsh are told so far by their options.
@@ -383,11 +392,12 @@ fn csh_cluster(
 
 /// What csh runs once its words are read.
 ///
-/// It runs its `codes`, the script, or itself. `reads_input` says it reads the
-/// commands from its input.
-fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
+/// It runs its `codes`, the script, or itself. It reads the commands from its
+/// input when `flags` say so, or when no `operand` was read.
+fn csh_launch(mut codes: Vec<Arg>, flags: &CshFlags, operand: bool) -> Launch {
+    let reads_input = flags.stdin || !operand;
     match codes.len() {
-        0 if command => Launch::Itself,
+        0 if flags.command => Launch::Itself,
         0 if reads_input => Launch::Reads(InputReader::Shell),
         0 => Launch::Itself,
         1 => {
@@ -403,8 +413,8 @@ fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
     }
 }
 
-/// `trap ACTION SIGNAL…`: the action is a script that runs later, in this
-/// shell.
+/// Reads `trap ACTION SIGNAL…`, whose action is a script that runs later in
+/// this shell.
 ///
 /// None of these runs anything:
 ///

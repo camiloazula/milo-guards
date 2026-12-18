@@ -1,4 +1,4 @@
-//! `ssh` and its relatives: what their options and settings name.
+//! Reads `ssh` and its relatives: what their options and settings name.
 //!
 //! Their options and configuration settings may name commands and files.
 

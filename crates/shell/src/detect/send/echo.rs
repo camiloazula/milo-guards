@@ -4,7 +4,7 @@
 
 use crate::unit::{Arg, Unit};
 
-/// What `echo` or `printf` prints, when its words are known.
+/// Returns what `echo` or `printf` prints, when its words are known.
 ///
 /// For `echo` it is the words without its options (`-n`, `-e`). For
 /// `printf` it is the format applied to its arguments
@@ -38,7 +38,7 @@ pub(super) fn printed(unit: &Unit) -> Option<String> {
     Some(unescape_c(&text))
 }
 
-/// `printf`'s output for a known format and values.
+/// Returns what `printf` prints for a known format and values.
 ///
 /// Each conversion takes the next value, and `%%` is a `%`. The format is
 /// used again while values are left. A value is printed as written, whatever
@@ -76,7 +76,7 @@ fn printf(format: &str, values: &[&str]) -> String {
     out
 }
 
-/// The escapes `echo -e`, `printf` and an ANSI-C string read.
+/// Returns the escapes `echo -e`, `printf` and an ANSI-C string read.
 ///
 /// They are `\n`, `\t`, `\\`, `\'` and `\"`. Any other is kept as written.
 fn unescape_c(text: &str) -> String {
@@ -101,7 +101,7 @@ fn unescape_c(text: &str) -> String {
     out
 }
 
-/// The text of an ANSI-C string written as a whole word, its escapes read.
+/// Returns the text of an ANSI-C string written as a whole word, its escapes read.
 ///
 /// An example is `$'cd x\nput .env'`.
 pub(super) fn ansi_c(text: &str) -> Option<String> {

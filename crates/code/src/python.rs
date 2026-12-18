@@ -189,7 +189,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as Python, within what is left of `budget`.
+/// Parses `code` as Python, within what is left of `budget`.
 ///
 /// Some code is not read: code whose brackets nest deeper than
 /// [`MAX_TREE_DEPTH`], or with more than [`pre_parse_scan::MAX_ODD_SPACES`]
@@ -219,7 +219,7 @@ pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     })
 }
 
-/// `code` with CRLF and a lone CR read as a newline, as Python itself does.
+/// Returns `code` with CRLF and a lone CR made newlines, as Python reads them.
 pub(crate) fn translate_newlines(code: &str) -> String {
     code.replace("\r\n", "\n").replace('\r', "\n")
 }

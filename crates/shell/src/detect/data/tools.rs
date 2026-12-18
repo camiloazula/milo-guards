@@ -7,7 +7,7 @@ use super::options::{read_text, ClientStatements};
 use super::reader;
 use super::reader::SqlFindings;
 use super::DatabaseOwner;
-use crate::detect::Checker;
+use crate::detect::{Checker, OptionArity};
 use crate::unit::Arg;
 use crate::{Rule, Shell};
 
@@ -50,7 +50,7 @@ const REDIS_VALUES: &[&str] = &[
     "--intrinsic-latency",
 ];
 
-/// The operands of `redis-cli [options] COMMAND [ARGUMENT…]`.
+/// Returns the operands of `redis-cli [options] COMMAND [ARGUMENT…]`.
 ///
 /// `--cluster call HOST:PORT COMMAND…` runs the command on every node of a
 /// cluster.
@@ -76,83 +76,83 @@ fn redis_operands(args: &[Arg]) -> Vec<&Arg> {
     operands
 }
 
-/// Whether the line asks a tool for its help, and runs nothing else.
+/// Returns whether the line asks a tool for its help, and runs nothing else.
 pub(super) fn asks_help(args: &[Arg]) -> bool {
     args.iter()
         .filter_map(Arg::known)
         .any(|text| matches!(text, "--help" | "-h"))
 }
 
-/// The parameters of `Invoke-Sqlcmd`, with whether each takes a value.
+/// The parameters of `Invoke-Sqlcmd`, each with whether it takes a value.
 ///
 /// `Invoke-Sqlcmd` is the `SqlServer` module's. The list also has the common
 /// parameters. A switch read as taking a value would hide the query after it.
-const INVOKE_SQLCMD: &[(&str, bool)] = &[
-    ("query", true),
-    ("inputfile", true),
-    ("serverinstance", true),
-    ("database", true),
-    ("username", true),
-    ("password", true),
-    ("credential", true),
-    ("accesstoken", true),
-    ("connectionstring", true),
-    ("connectiontimeout", true),
-    ("querytimeout", true),
-    ("variable", true),
-    ("applicationintent", true),
-    ("applicationname", true),
-    ("encrypt", true),
-    ("errorlevel", true),
-    ("severitylevel", true),
-    ("failoverpartner", true),
-    ("hostnameincertificate", true),
-    ("maxbinarylength", true),
-    ("maxcharlength", true),
-    ("newpassword", true),
-    ("outputas", true),
-    ("as", true),
-    ("outputsqlerrors", true),
-    ("statisticsvariable", true),
-    ("abortonerror", false),
-    ("dedicatedadministratorconnection", false),
-    ("disablecommands", false),
-    ("disablevariables", false),
-    ("encryptconnection", false),
-    ("ignoreprovidercontext", false),
-    ("includesqlusererrors", false),
-    ("keepnullcharsinresults", false),
-    ("multisubnetfailover", false),
-    ("suppressprovidercontextwarning", false),
-    ("trustservercertificate", false),
-    ("verbose", false),
-    ("vb", false),
-    ("debug", false),
-    ("db", false),
-    ("erroraction", true),
-    ("ea", true),
-    ("warningaction", true),
-    ("wa", true),
-    ("informationaction", true),
-    ("infa", true),
-    ("ia", true),
-    ("progressaction", true),
-    ("proga", true),
-    ("errorvariable", true),
-    ("ev", true),
-    ("warningvariable", true),
-    ("wv", true),
-    ("informationvariable", true),
-    ("iv", true),
-    ("outvariable", true),
-    ("ov", true),
-    ("outbuffer", true),
-    ("ob", true),
-    ("pipelinevariable", true),
-    ("pv", true),
+const INVOKE_SQLCMD: &[(&str, OptionArity)] = &[
+    ("query", OptionArity::Valued),
+    ("inputfile", OptionArity::Valued),
+    ("serverinstance", OptionArity::Valued),
+    ("database", OptionArity::Valued),
+    ("username", OptionArity::Valued),
+    ("password", OptionArity::Valued),
+    ("credential", OptionArity::Valued),
+    ("accesstoken", OptionArity::Valued),
+    ("connectionstring", OptionArity::Valued),
+    ("connectiontimeout", OptionArity::Valued),
+    ("querytimeout", OptionArity::Valued),
+    ("variable", OptionArity::Valued),
+    ("applicationintent", OptionArity::Valued),
+    ("applicationname", OptionArity::Valued),
+    ("encrypt", OptionArity::Valued),
+    ("errorlevel", OptionArity::Valued),
+    ("severitylevel", OptionArity::Valued),
+    ("failoverpartner", OptionArity::Valued),
+    ("hostnameincertificate", OptionArity::Valued),
+    ("maxbinarylength", OptionArity::Valued),
+    ("maxcharlength", OptionArity::Valued),
+    ("newpassword", OptionArity::Valued),
+    ("outputas", OptionArity::Valued),
+    ("as", OptionArity::Valued),
+    ("outputsqlerrors", OptionArity::Valued),
+    ("statisticsvariable", OptionArity::Valued),
+    ("abortonerror", OptionArity::Flag),
+    ("dedicatedadministratorconnection", OptionArity::Flag),
+    ("disablecommands", OptionArity::Flag),
+    ("disablevariables", OptionArity::Flag),
+    ("encryptconnection", OptionArity::Flag),
+    ("ignoreprovidercontext", OptionArity::Flag),
+    ("includesqlusererrors", OptionArity::Flag),
+    ("keepnullcharsinresults", OptionArity::Flag),
+    ("multisubnetfailover", OptionArity::Flag),
+    ("suppressprovidercontextwarning", OptionArity::Flag),
+    ("trustservercertificate", OptionArity::Flag),
+    ("verbose", OptionArity::Flag),
+    ("vb", OptionArity::Flag),
+    ("debug", OptionArity::Flag),
+    ("db", OptionArity::Flag),
+    ("erroraction", OptionArity::Valued),
+    ("ea", OptionArity::Valued),
+    ("warningaction", OptionArity::Valued),
+    ("wa", OptionArity::Valued),
+    ("informationaction", OptionArity::Valued),
+    ("infa", OptionArity::Valued),
+    ("ia", OptionArity::Valued),
+    ("progressaction", OptionArity::Valued),
+    ("proga", OptionArity::Valued),
+    ("errorvariable", OptionArity::Valued),
+    ("ev", OptionArity::Valued),
+    ("warningvariable", OptionArity::Valued),
+    ("wv", OptionArity::Valued),
+    ("informationvariable", OptionArity::Valued),
+    ("iv", OptionArity::Valued),
+    ("outvariable", OptionArity::Valued),
+    ("ov", OptionArity::Valued),
+    ("outbuffer", OptionArity::Valued),
+    ("ob", OptionArity::Valued),
+    ("pipelinevariable", OptionArity::Valued),
+    ("pv", OptionArity::Valued),
 ];
 
-/// The queries an `Invoke-Sqlcmd` line gives:
+/// Returns the queries an `Invoke-Sqlcmd` line gives:
 ///
 /// - the value of `-Query`
 /// - every argument no parameter takes, since the query is its first positional
@@ -190,7 +190,7 @@ pub(super) fn invoke_sqlcmd_queries(args: &[Arg]) -> ClientStatements {
         match named {
             Some(("query", _)) => found.extend(iter.next().cloned()),
             Some(("inputfile", _)) => given.files.extend(iter.next().cloned()),
-            Some((_, true)) => {
+            Some((_, OptionArity::Valued)) => {
                 iter.next();
             }
             // `-Name:value` takes the value whatever the name is.
@@ -265,7 +265,7 @@ impl Checker<'_> {
         self.judge_statements(&reading, target, DatabaseOwner::Other);
     }
 
-    /// Whether the line lists keys in Redis, worked out once for the line.
+    /// Returns whether the line lists keys in Redis, worked out once for the line.
     fn line_scans_keys(&mut self) -> bool {
         if let Some(scans) = self.scans_keys {
             return scans;
@@ -275,8 +275,7 @@ impl Checker<'_> {
         scans
     }
 
-    /// Whether the line lists keys in Redis: `redis-cli --scan`, `keys` or
-    /// `scan`.
+    /// Returns whether the line lists keys in Redis: `redis-cli --scan`, `keys` or `scan`.
     fn scans_keys(&self) -> bool {
         self.split.units().iter().any(|unit| {
             matches!(
@@ -295,7 +294,7 @@ impl Checker<'_> {
         })
     }
 
-    /// `mysqladmin drop DATABASE`.
+    /// Judges `mysqladmin drop DATABASE`.
     pub(super) fn judge_mysqladmin(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut commands = Vec::new();

@@ -5,8 +5,8 @@
 
 use super::clients::ClientLanguage;
 use super::echoed_text::{
-    echo_said, output_said, printf_said, together, unique, Said, MAX_PRODUCERS, NOTHING_KNOWN,
-    READINGS, TEXT_LIMIT,
+    echo_said, output_said, printf_said, together, unique, Said, SaidText, MAX_PRODUCERS,
+    NOTHING_KNOWN, READINGS, TEXT_LIMIT,
 };
 use super::options::read_text;
 use super::reader::{Program, SqlFindings};
@@ -17,8 +17,7 @@ use crate::Shell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-/// A stage of a pipeline: the pipeline and the stage's index in it.
-pub(super) type StageKey = (usize, usize);
+pub(super) use crate::detect::pipeline_index::StageKey;
 
 /// What the line says to its clients, worked out once for each stage.
 ///
@@ -108,7 +107,7 @@ pub(crate) struct Nest {
 }
 
 impl Nest {
-    /// One level deeper, on the same budget.
+    /// Returns one level deeper, on the same budget.
     pub(super) fn deeper(&self) -> Self {
         Self {
             depth: self.depth + 1,
@@ -117,14 +116,14 @@ impl Nest {
         }
     }
 
-    /// Whether a program of `len` bytes may be read.
+    /// Returns whether a program of `len` bytes may be read.
     ///
     /// When it may, its length is taken from the budget.
     pub(super) fn take(&self, len: usize) -> bool {
         self.take_from(&self.used, len)
     }
 
-    /// Whether a program of `len` bytes may be read for the files it writes.
+    /// Returns whether a program of `len` bytes may be read for the files it writes.
     ///
     /// When it may, its length is taken from that budget.
     pub(super) fn take_gathered(&self, len: usize) -> bool {
@@ -143,7 +142,7 @@ impl Nest {
     }
 }
 
-/// The stage whose output is the input of `unit`.
+/// Returns the stage whose output is the input of `unit`.
 pub(crate) fn feeding(unit: &Unit) -> Option<StageKey> {
     let stage = unit.stage.filter(|stage| stage.index > 0)?;
     Some((stage.pipeline, stage.index - 1))
@@ -162,7 +161,9 @@ pub(super) type StageReading = (Rc<Vec<Arg>>, Rc<Vec<SqlFindings>>);
 /// given what the line does not show.
 #[derive(Default)]
 pub(super) struct Input {
+    /// The texts the line shows the command is given.
     pub(super) texts: Vec<Arg>,
+    /// Whether the command is also given what the line does not show.
     pub(super) unseen: bool,
 }
 
@@ -180,7 +181,7 @@ pub(super) struct Upstream {
     pub(super) unseen: bool,
 }
 
-/// Whether `target` is the null device, which holds nothing.
+/// Returns whether `target` is the null device, which holds nothing.
 ///
 /// `target` is the file of a redirect or an option given in `shell`. The name
 /// `nul` is the null device on Windows only. On POSIX it is a file like any
@@ -195,7 +196,7 @@ fn null_device(target: &Arg, shell: Shell) -> bool {
     }
 }
 
-/// Whether a file a client runs statements from in `shell` is a real file.
+/// Returns whether a file a client runs statements from in `shell` is a real file.
 ///
 /// It is not when it is the client's own input (`-f -`), which is read as its
 /// input. It is not either when it is the null device.
@@ -203,7 +204,7 @@ pub(super) fn runs_file(file: &Arg, shell: Shell) -> bool {
     !(null_device(file, shell) || is_stdin(file))
 }
 
-/// Whether `arg` names the standard input.
+/// Returns whether `arg` names the standard input.
 pub(super) fn is_stdin(arg: &Arg) -> bool {
     matches!(
         arg.known(),
@@ -229,7 +230,7 @@ enum Producer {
     Unseen,
 }
 
-/// What the program `unit` of a stage does with the text after it.
+/// Returns what the program `unit` of a stage does with the text after it.
 fn stage_kind(unit: &Unit) -> Producer {
     let Some(key) = unit.key() else {
         return Producer::Unseen;
@@ -278,7 +279,7 @@ fn stage_kind(unit: &Unit) -> Producer {
     }
 }
 
-/// Whether a `ForEach-Object` hands on each item as it is.
+/// Returns whether a `ForEach-Object` hands on each item as it is.
 ///
 /// It does when its one argument is the block `{ $_ }`.
 fn hands_on_item(unit: &Unit) -> bool {
@@ -300,7 +301,7 @@ struct CatReads {
     files: bool,
 }
 
-/// What a POSIX `cat` reads.
+/// Returns what a POSIX `cat` reads.
 ///
 /// It reads its input when it has no file operand, or has `-` or `/dev/stdin`
 /// among its operands. Its options do not change that, and none of them takes a
@@ -332,7 +333,7 @@ fn cat_reads(unit: &Unit) -> CatReads {
     }
 }
 
-/// What `unit`, a program of a stage that says text, says.
+/// Returns what `unit`, a program of a stage that says text, says.
 ///
 /// It is read as far as `left` of the stage's text allows.
 fn producer_said(unit: &Unit, left: usize) -> Said {
@@ -343,7 +344,7 @@ fn producer_said(unit: &Unit, left: usize) -> Said {
     }
 }
 
-/// The texts the programs of a stage say, each alone and all together.
+/// Returns the texts the programs of a stage say, each alone and all together.
 ///
 /// What they say one after the other can be a statement that none says alone,
 /// in each reading the same way.
@@ -353,32 +354,37 @@ fn said_texts(said: &[Said]) -> Vec<Arg> {
         found.extend(unique(each.texts.iter()).into_iter().cloned());
     }
     if said.len() > 1 {
-        let whole: Vec<Arg> =
-            (0..READINGS)
-                .map(|reading| {
-                    together(said.iter().filter_map(|each| {
-                        each.texts.get(reading).map(|text| (text, each.newline))
-                    }))
-                })
-                .collect();
+        let whole: Vec<Arg> = (0..READINGS)
+            .map(|reading| {
+                together(said.iter().filter_map(|each| {
+                    each.texts.get(reading).map(|text| SaidText {
+                        text,
+                        newline: each.newline,
+                    })
+                }))
+            })
+            .collect();
         found.extend(unique(whole.iter()).into_iter().cloned());
     }
     found
 }
 
 impl Checker<'_> {
-    /// The text a stage says to the stage after it.
+    /// Returns the text a stage says to the stage after it.
     ///
     /// It is what the `echo`, `printf` and `Write-Output` of every program of
     /// the stage say (`{ echo 'BEGIN;'; echo 'DELETE FROM t;'; } | psql`). It
-    /// is also what a `cat`, `tee` or `Out-String` hands on. The second answer
-    /// is whether it hands on what the line does not show: a file, or the
-    /// output of a program the rule does not read.
-    fn stage_texts(&mut self, key: StageKey) -> (Vec<Arg>, bool) {
-        let producers = self.stages.get(&key).cloned().unwrap_or_default();
+    /// is also what a `cat`, `tee` or `Out-String` hands on. The stage may also
+    /// hand on what the line does not show: a file, or the output of a program
+    /// the rule does not read.
+    fn texts_stage_says(&mut self, key: StageKey) -> Input {
+        let producers = self.pipeline_index.units_at(key).to_vec();
         // A group too large to read is not read.
         if producers.len() > MAX_PRODUCERS {
-            return (vec![NOTHING_KNOWN], false);
+            return Input {
+                texts: vec![NOTHING_KNOWN],
+                unseen: false,
+            };
         }
         let mut found = Vec::new();
         let mut said = Vec::new();
@@ -403,9 +409,9 @@ impl Checker<'_> {
                 Producer::Passes { changes, files } => {
                     passes += 1;
                     unseen |= changes || files;
-                    let (texts, hidden) = self.input_passed_through(producer);
-                    found.extend(texts);
-                    unseen |= hidden;
+                    let passed = self.input_passed_through(producer);
+                    found.extend(passed.texts);
+                    unseen |= passed.unseen;
                     continue;
                 }
             }
@@ -432,18 +438,20 @@ impl Checker<'_> {
         if over || said.iter().any(|each| each.runs) {
             found.push(NOTHING_KNOWN);
         }
-        if over {
-            return (found, unseen);
+        if !over {
+            found.extend(said_texts(&said));
         }
-        found.extend(said_texts(&said));
-        (found, unseen)
+        Input {
+            texts: found,
+            unseen,
+        }
     }
 
-    /// What a program that hands on its input (`cat`, `tee`) is given.
+    /// Returns what a program that hands on its input (`cat`, `tee`) is given.
     ///
-    /// It is the text fed to it, and what the stage before it says. This also
-    /// gives whether that is more than the line shows.
-    pub(super) fn input_passed_through(&mut self, producer: usize) -> (Vec<Arg>, bool) {
+    /// It is the text fed to it, and what the stage before it says. That may be
+    /// more than the line shows.
+    pub(super) fn input_passed_through(&mut self, producer: usize) -> Input {
         let mut texts: Vec<Arg> = self.split.text_fed_to(producer).cloned().collect();
         let up = self.input_source(producer);
         texts.extend(up.texts);
@@ -459,15 +467,15 @@ impl Checker<'_> {
                 texts.extend(said.iter().cloned());
             }
         }
-        (texts, unseen)
+        Input { texts, unseen }
     }
 
-    /// What the stage `key` says, worked out once.
+    /// Returns what the stage `key` says, worked out once.
     pub(crate) fn stage_output(&mut self, key: StageKey) -> Rc<Vec<Arg>> {
         if let Some(said) = self.data.said.get(&key) {
             return Rc::clone(said);
         }
-        let (texts, unseen) = self.stage_texts(key);
+        let Input { texts, unseen } = self.texts_stage_says(key);
         let said = Rc::new(texts);
         self.data.said.insert(key, Rc::clone(&said));
         if unseen {
@@ -476,13 +484,13 @@ impl Checker<'_> {
         said
     }
 
-    /// Whether the stage `key` hands on what the line does not show.
+    /// Returns whether the stage `key` hands on what the line does not show.
     pub(super) fn stage_hands_on_unseen(&mut self, key: StageKey) -> bool {
         self.stage_output(key);
         self.data.unseen.contains(&key)
     }
 
-    /// The innermost command the unit at `at` runs for.
+    /// Returns the innermost command the unit at `at` runs for.
     ///
     /// Examples are the `sh` of `sh -c psql` and the command of a substitution.
     /// The unit is handed that command's input.
@@ -508,7 +516,7 @@ impl Checker<'_> {
         outer.get(at).copied().flatten()
     }
 
-    /// Whether a file is redirected onto the input of the unit at `at`.
+    /// Returns whether a file is redirected onto the input of the unit at `at`.
     fn is_fed_a_file(&mut self, at: usize) -> bool {
         let split = self.split;
         let fed = self.data.files_in.get_or_insert_with(|| {
@@ -530,10 +538,10 @@ impl Checker<'_> {
         fed.get(at).copied().unwrap_or_default()
     }
 
-    /// The units that call the innermost function whose body holds the unit at `at`.
+    /// Returns the units that call the innermost function whose body holds the unit at `at`.
     ///
     /// A call hands the body its input.
-    fn body_callers(&mut self, at: usize) -> Vec<usize> {
+    fn callers_of_enclosing_body(&mut self, at: usize) -> Vec<usize> {
         let split = self.split;
         let (inside, calls) = self.data.bodies.get_or_insert_with(|| {
             let mut inside: Vec<Option<(usize, usize)>> = vec![None; split.units().len()];
@@ -573,7 +581,7 @@ impl Checker<'_> {
             .unwrap_or_default()
     }
 
-    /// The `exec`s with no program that redirect the shell's own input.
+    /// Returns the `exec`s with no program that redirect the shell's own input.
     ///
     /// Examples are `exec < f` and `exec <<EOF`. A unit that runs after one
     /// reads that input.
@@ -618,7 +626,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Where the input of the unit at `at` comes from.
+    /// Returns where the input of the unit at `at` comes from.
     ///
     /// It is one of these, in order:
     /// - the stage before it;
@@ -675,7 +683,7 @@ impl Checker<'_> {
                     current = command;
                     continue;
                 }
-                let callers = self.body_callers(current);
+                let callers = self.callers_of_enclosing_body(current);
                 if callers.is_empty() {
                     self.add_line_input(current, &mut up);
                 }
@@ -690,7 +698,7 @@ impl Checker<'_> {
         up
     }
 
-    /// What each text the stage `key` says does when read in `language`.
+    /// Returns what each text the stage `key` says does when read in `language`.
     ///
     /// It is worked out once.
     pub(super) fn stage_readings(

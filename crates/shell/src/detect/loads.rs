@@ -17,7 +17,7 @@ use crate::launch::{
 use crate::unit::{Arg, Unit};
 use crate::{path, Rule, Shell};
 
-/// The files the interpreter `key` loads before its script.
+/// Returns the files the interpreter `key` loads before its script.
 ///
 /// These are:
 /// - node's (and `tsx`'s and `ts-node`'s) `-r`, `--require`, `--import`,
@@ -55,7 +55,7 @@ pub(super) fn preloaded(key: &str, args: &[Arg], shell: Shell, semicolon: bool) 
     found
 }
 
-/// The files ruby's `-r` and perl's `-M` may load:
+/// Returns the files ruby's `-r` and perl's `-M` may load:
 ///
 /// - the library looked up in each `-I` folder, with its extension (`-r s` is
 ///   `s.rb`, `-MFoo::Bar=x` is `Foo/Bar.pm`)
@@ -113,7 +113,7 @@ fn libraries(key: &str, read: &InterpreterOptions, shell: Shell, semicolon: bool
 /// A lookup is a `-r` times a `-I`.
 const MOST_LOOKUPS: usize = 256;
 
-/// The folders of the `-I`s of ruby and its kin.
+/// Returns the folders of the `-I`s of ruby and its kin.
 ///
 /// Each value is a list of them (`-Ilib:test`, `;` on Windows). Perl's is
 /// one.
@@ -161,7 +161,7 @@ pub(super) const SCRIPT_OUTSIDE: &str = "runs a script outside the workspace";
 /// what is there.
 const MANAGER_OUTSIDE: &str = "runs a program a version manager takes from outside the workspace";
 
-/// Whether the template `location` is fetched from the network.
+/// Returns whether the template `location` is fetched from the network.
 ///
 /// It is when it is a URL of `http:` or `https:`, its scheme in any case.
 fn is_fetched(location: &str) -> bool {
@@ -170,7 +170,7 @@ fn is_fetched(location: &str) -> bool {
         .is_some_and(|(scheme, _)| matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https"))
 }
 
-/// Whether `name`, a library of Ruby, is a path.
+/// Returns whether `name`, a library of Ruby, is a path.
 ///
 /// Ruby's `require` expands a `~` and reads an absolute name as it is. A path
 /// is rooted, home-relative or `./`-relative, has a drive or is a share. It
@@ -211,8 +211,8 @@ impl Checker<'_> {
         // as written.
         let windows = unit.shell != Shell::Posix || self.resolver.windows_machine();
         // Each is read for every unit: at most as many as a line notes.
-        let (over, over_other) = unit.argument_variables.ruby_overflow();
-        if over || (over_other && windows) {
+        let overflow = unit.argument_variables.ruby_overflow();
+        if overflow.same_case || (overflow.other_case && windows) {
             self.add_finding(Rule::Unknown, LOADS_THROUGH, None);
         }
         for (name, value) in unit.argument_variables.ruby_values() {
@@ -228,7 +228,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether a unit of the line runs a template task, found once.
+    /// Returns whether a unit of the line runs a template task, found once.
     ///
     /// It is asked only of a call to a function.
     fn has_templates(&self) -> bool {
@@ -463,7 +463,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `path` is or is in the manager's default programs folder.
+    /// Returns whether `path` is or is in the manager's default programs folder.
     ///
     /// `path` is the value of the version manager's variable `name`. The default
     /// folder is where the manager keeps its programs (`$HOME/.pyenv`).

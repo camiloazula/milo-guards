@@ -393,11 +393,9 @@ const GSUTIL_VALUED: Valued = Valued {
     after_command: Some("ajLsxz"),
 };
 
-/// The operands of a copy tool, its options and their values left out.
+/// Returns the values an option of `aws` takes, when its value is optional.
 ///
-/// Also whether an option the guard does not know stood where it may have taken
-/// the next word as its value. The values an option takes when it takes one at
-/// all, for the options of `aws` whose value is optional.
+/// It takes one of them when it takes a value at all.
 fn optional_choices(long: &str) -> Option<&'static [&'static str]> {
     match long {
         "sse" => Some(&["AES256", "aws:kms", "aws:kms:dsse"]),
@@ -407,7 +405,18 @@ fn optional_choices(long: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-pub(super) fn tool_operands(args: &[Arg], valued: &Valued) -> (Vec<Arg>, bool) {
+/// The operands of a copy tool, and whether an option may have taken one.
+pub(super) struct ToolOperands {
+    /// The operands, its options and their values left out.
+    pub(super) operands: Vec<Arg>,
+    /// Whether an option the guard does not know may have taken the next word.
+    ///
+    /// Such an option stood where it may have taken that word as its value.
+    pub(super) unsure: bool,
+}
+
+/// Returns the operands of a copy tool, its options and their values left out.
+pub(super) fn tool_operands(args: &[Arg], valued: &Valued) -> ToolOperands {
     let mut operands = Vec::new();
     let mut unsure = false;
     let mut iter = args.iter().peekable();
@@ -431,7 +440,7 @@ pub(super) fn tool_operands(args: &[Arg], valued: &Valued) -> (Vec<Arg>, bool) {
         }
         operands.push(arg.clone());
     }
-    (operands, unsure)
+    ToolOperands { operands, unsure }
 }
 
 /// The words after a transfer tool's argument, still to read.
@@ -504,14 +513,14 @@ fn skip_bundle_value(
         && next_is_no_option(iter)
 }
 
-/// Whether the next word is none, or does not start with `-`.
+/// Returns whether the next word is none, or does not start with `-`.
 fn next_is_no_option(iter: &mut ToolWords<'_>) -> bool {
     iter.peek()
         .and_then(|next| next.known())
         .is_none_or(|next| !next.starts_with('-'))
 }
 
-/// What the transfer tool `key` copies down to this machine.
+/// Returns what the transfer tool `key` copies down to this machine.
 ///
 /// It is none when the command is no such copy.
 pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
@@ -574,7 +583,7 @@ pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     })
 }
 
-/// The path on the other machine that the remote operand `text` names.
+/// Returns the path on the other machine that the remote operand `text` names.
 ///
 /// For a `url` it is the key from its bucket's root (`s3://bucket/key`).
 /// Otherwise it is what follows the host (`host:path`).
@@ -595,7 +604,7 @@ pub(crate) fn remote(arg: &Arg) -> bool {
     })
 }
 
-/// The name each source lands as inside a folder it is copied into.
+/// Returns the name each source lands as inside a folder it is copied into.
 ///
 /// That is its last part.
 ///
@@ -638,7 +647,7 @@ pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
         .collect()
 }
 
-/// What rsync is given to copy and where.
+/// Returns what rsync is given to copy and where.
 ///
 /// That is the operands, not the values of its options that take one.
 pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
@@ -673,13 +682,13 @@ pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
     )
 }
 
-/// The operands the transfer tool `key` is given, and what its line says of them.
+/// Returns the operands the transfer tool `key` is given, and what its line says.
 ///
 /// It is none when the command is no copy of files.
 fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
     match key {
         "scp" => {
-            let (operands, unsure) = tool_operands(args, &SCP_VALUED);
+            let ToolOperands { operands, unsure } = tool_operands(args, &SCP_VALUED);
             Some(FetchArgs {
                 operands,
                 unsure,
@@ -688,7 +697,7 @@ fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
             })
         }
         "sftp" => {
-            let (operands, unsure) = tool_operands(args, &SFTP_VALUED);
+            let ToolOperands { operands, unsure } = tool_operands(args, &SFTP_VALUED);
             // `sftp host:file [local]`: with no local name the file lands in
             // the working directory under its own.
             if operands.len() < 2 {
@@ -710,7 +719,10 @@ fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
 
 /// Reads `rclone`'s copy and sync verbs for [`fetch_args`].
 fn rclone_args(args: &[Arg]) -> Option<FetchArgs> {
-    let (all, unsure) = tool_operands(args, &RCLONE_VALUED);
+    let ToolOperands {
+        operands: all,
+        unsure,
+    } = tool_operands(args, &RCLONE_VALUED);
     let verb = all.first()?.known()?;
     if !matches!(
         verb,
@@ -729,7 +741,10 @@ fn rclone_args(args: &[Arg]) -> Option<FetchArgs> {
 
 /// Reads `azcopy`'s `copy` (`cp`) and `sync` for [`fetch_args`].
 fn azcopy_args(args: &[Arg]) -> Option<FetchArgs> {
-    let (all, unsure) = tool_operands(args, &AZCOPY_VALUED);
+    let ToolOperands {
+        operands: all,
+        unsure,
+    } = tool_operands(args, &AZCOPY_VALUED);
     let verb = all.first()?.known()?;
     if !matches!(verb, "copy" | "cp" | "sync") {
         return None;
@@ -753,7 +768,10 @@ fn cloud_copy_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
         "gcloud" => &GCLOUD_VALUED,
         _ => &GSUTIL_VALUED,
     };
-    let (all, unsure) = tool_operands(args, valued);
+    let ToolOperands {
+        operands: all,
+        unsure,
+    } = tool_operands(args, valued);
     // gcloud's release track stands before its group.
     let track = crate::programs::cloud_copies::gcloud_track(key, all.first().and_then(Arg::known));
     let rest = match (key, all.get(track)?.known()?) {

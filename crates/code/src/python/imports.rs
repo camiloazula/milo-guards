@@ -152,7 +152,7 @@ impl<'s> PythonReader<'s> {
         parse_budget::text(&node, src)
     }
 
-    /// Note literal code `exec`, `eval` or a profiler runs, by the call `call`.
+    /// Notes literal code `exec`, `eval` or a profiler runs, by the call `call`.
     ///
     /// When it shares names with this code, the line is unread.
     pub(super) fn literal_code(&mut self, text: String, call: Node<'_>) {
@@ -192,7 +192,7 @@ impl<'s> PythonReader<'s> {
         }
     }
 
-    /// Bind the name an assignment or a walrus gives a module or a call.
+    /// Binds the name an assignment or a walrus gives a module or a call.
     fn bind_assigned(&mut self, node: Node<'_>) {
         let (left, right) = if node.kind() == node_kinds::ASSIGNMENT {
             (
@@ -214,7 +214,7 @@ impl<'s> PythonReader<'s> {
         }
     }
 
-    /// Bind the names an `import` statement gives its modules.
+    /// Binds the names an `import` statement gives its modules.
     fn bind_imported(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         for name in node.children_by_field_name("name", &mut cursor) {
@@ -236,7 +236,7 @@ impl<'s> PythonReader<'s> {
         }
     }
 
-    /// Bind the names a `from … import` statement gives what it imports.
+    /// Binds the names a `from … import` statement gives what it imports.
     fn bind_imported_from(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let Some(module) = node.child_by_field_name("module_name") else {
@@ -269,17 +269,17 @@ impl<'s> PythonReader<'s> {
         }
     }
 
-    /// Record that `name` stands for `value`.
+    /// Records that `name` stands for `value`.
     ///
     /// A name is one thing in the reader's table wherever and however often it
     /// is written. A name may be bound again to something else (`import os`,
     /// then `if 0: import json as os`; a binding in a function that is never
     /// called). When either of the two is one the reader looks for, it cannot
-    /// follow the name, and the line is unread.
-    pub(super) fn bind(&mut self, name: &str, value: String, at: Node<'_>) {
+    /// follow the name, and `node`, where it is bound, is unread.
+    pub(super) fn bind(&mut self, name: &str, value: String, node: Node<'_>) {
         if let Some(before) = self.cache.aliases.get(name) {
             if *before != value && (self.followed(before) || self.followed(&value)) {
-                self.reading.unread(self.text(at));
+                self.reading.unread(self.text(node));
             }
         }
         self.cache.alias(name.to_string(), value);
@@ -301,7 +301,7 @@ impl<'s> PythonReader<'s> {
             || rebased.starts_with("pathlib.")
     }
 
-    /// `from os import *` makes every name in `os` a bare one.
+    /// Notes that `from os import *` makes every name in `os` a bare one.
     pub(super) fn star_import(&mut self, module: &str) {
         if !STAR_MODULES.contains(&module) {
             return;

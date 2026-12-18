@@ -84,7 +84,7 @@ fn a_link_no_path_goes_through_changes_no_answer() {
                 if plain != through {
                     wrong.push(format!(
                         "{}: {question} is {plain} without the link, {through} with it",
-                        case.at
+                        case.origin
                     ));
                 }
             }

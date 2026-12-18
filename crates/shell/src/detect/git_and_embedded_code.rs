@@ -15,7 +15,7 @@ mod git_repository;
 mod git_work_tree;
 
 impl Checker<'_> {
-    /// Git, and code run through awk, expect, `AppleScript` or .NET.
+    /// Judges git, and code run through awk, expect, `AppleScript` or .NET.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn judge_git_and_embedded_code(&mut self, unit: &Unit, key: &str) {
         let shell = unit.shell;
@@ -204,8 +204,7 @@ impl Checker<'_> {
     }
 }
 
-/// The functions of rundll32 known to run nothing but themselves: locking the
-/// workstation.
+/// Returns the functions of rundll32 known to run nothing but themselves: locking the workstation.
 ///
 /// Any other is native code the guard does not read.
 fn rundll32_harmless(args: &[Arg]) -> bool {
@@ -230,7 +229,7 @@ fn rundll32_harmless(args: &[Arg]) -> bool {
         })
 }
 
-/// Whether `fc` is given `-l` before any operand.
+/// Returns whether `fc` is given `-l` before any operand.
 ///
 /// `-l` lists the history and runs nothing. It counts in a bundle too
 /// (`-ln`).

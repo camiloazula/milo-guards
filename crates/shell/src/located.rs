@@ -147,9 +147,9 @@ impl Placing {
         let Some(top) = self.texts.last() else {
             return Map::exact(len, 0);
         };
-        let at = text.as_ptr() as usize;
-        if top.len > 0 && at >= top.at && at + len <= top.at + top.len {
-            let map = top.map.slice(at - top.at, len);
+        let address = text.as_ptr() as usize;
+        if top.len > 0 && address >= top.address && address + len <= top.address + top.len {
+            let map = top.map.slice(address - top.address, len);
             self.work += 1 + map.pieces.len();
             return map;
         }
@@ -188,7 +188,7 @@ impl Placing {
         let (map, work) = match (from, &launcher.from) {
             (Some((at, offset)), _) => {
                 let spot = spots.get(at)?;
-                let same = spot.reading.get(offset..offset + len) == Some(text);
+                let same = spot.read_as.get(offset..offset + len) == Some(text);
                 let map = match spot.value {
                     Some(value) if spot.whole && same => Map::exact(len, value + offset),
                     _ => Map::whole(len, spot.range.clone()),
@@ -339,11 +339,11 @@ mod tests {
     fn words_joined_are_each_placed_as_a_whole_at_their_word() {
         // `eval rm '~'`: `rm ~`, the `~` from the word `'~'` at 8..11.
         let words = [("rm".to_string(), None), ("~".to_string(), None)];
-        let spot = |range: Range<usize>, reading: &str| Spot {
+        let spot = |range: Range<usize>, read_as: &str| Spot {
             range,
             whole: true,
             value: None,
-            reading: reading.to_string(),
+            read_as: read_as.to_string(),
         };
         let (rm, home) = (spot(5..7, "rm"), spot(8..11, "~"));
         let joined = Map::joined(&words, &[&rm, &home]);
@@ -381,17 +381,18 @@ mod tests {
         let Some(value) = args[0].known() else {
             unreachable!("a known argument");
         };
-        let Uncompared(Some(Cut::Arg { at, offset })) = Source::part(&args[0], &value[7..]) else {
+        let Uncompared(Some(Cut::Arg { address, byte })) = Source::part(&args[0], &value[7..])
+        else {
             unreachable!("a part of the argument");
         };
-        assert_eq!((Source::index(at, &args), offset), (Some(0), 7));
+        assert_eq!((Source::index(address, &args), byte), (Some(0), 7));
         // The same text elsewhere is no part of it.
         assert!(Source::part(&args[0], "rm").0.is_none());
-        let Uncompared(Some(Cut::Arg { at, .. })) = Source::arg(&args[1]) else {
+        let Uncompared(Some(Cut::Arg { address, .. })) = Source::arg(&args[1]) else {
             unreachable!("an argument");
         };
-        assert_eq!(Source::index(at, &args), Some(1));
-        assert_eq!(Source::index(at, &args[..1]), None);
+        assert_eq!(Source::index(address, &args), Some(1));
+        assert_eq!(Source::index(address, &args[..1]), None);
         assert!(Source::joined(&[]).0.is_none());
     }
 
@@ -417,11 +418,11 @@ mod tests {
 
     #[test]
     fn words_out_of_step_with_the_arguments_are_no_word_of_them() {
-        let spot = |reading: &str| Spot {
+        let spot = |read_as: &str| Spot {
             range: 0..1,
             whole: true,
             value: None,
-            reading: reading.to_string(),
+            read_as: read_as.to_string(),
         };
         let spots = [spot("a"), spot("b")];
         let words = Words {

@@ -33,12 +33,20 @@ impl Checker<'_> {
                 }
             }
             match self.landing_of(unit.shell, unit.scope(), target, Access::Item) {
-                place if place.harmless() => {}
+                Place::Inside | Place::Temp { exact: false } | Place::Null | Place::Session(_) => {}
                 Place::Workspace { exact: true } => {}
                 Place::Registry => {
                     self.add_finding(Rule::SystemSettings, "changes the registry", Some(target));
                 }
-                place => self.add_finding(
+                place @ (Place::Temp { exact: true }
+                | Place::Workspace { exact: false }
+                | Place::Home { .. }
+                | Place::Top(_)
+                | Place::Sensitive(..)
+                | Place::Protected(_)
+                | Place::Disk
+                | Place::Outside
+                | Place::Unknown) => self.add_finding(
                     Rule::Permissions,
                     format!("{verb} {}", place.words()),
                     Some(target),
@@ -57,7 +65,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `icacls` and `cacls`: change who may use a path, and open it to everyone.
+    /// Judges `icacls` and `cacls`, which change who may use a path.
+    ///
+    /// They may also open it to everyone.
     pub(super) fn judge_icacls(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         if let Some(target) = plain(args).first() {
@@ -75,7 +85,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `Set-Acl`: change who may use the items it names.
+    /// Judges `Set-Acl`, which changes who may use the items it names.
     pub(super) fn judge_set_acl(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         // `-InputObject` is the item itself, given as an object:
@@ -90,7 +100,7 @@ impl Checker<'_> {
         );
     }
 
-    /// `shutdown` and the commands that stop or restart the computer.
+    /// Judges `shutdown` and the commands that stop or restart the computer.
     pub(super) fn judge_shutdown(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let cancels = args.iter().filter_map(Arg::known).any(|text| {
@@ -108,7 +118,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `systemctl` given a command that stops or restarts the computer.
+    /// Judges `systemctl` given a command that stops or restarts the computer.
     pub(super) fn judge_systemctl_power(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let sub = operands(args, &[])
@@ -127,7 +137,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `init` and `telinit`: stop or restart the computer by a runlevel.
+    /// Judges `init` and `telinit`, which stop or restart the computer by a runlevel.
     pub(super) fn judge_init_runlevel(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         if args
@@ -142,7 +152,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `reg`: change the registry.
+    /// Judges `reg`, which changes the registry.
     pub(super) fn judge_reg(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let first = plain(args).first().copied();
@@ -161,7 +171,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `bcdedit`: change the boot configuration, unless it only reads it.
+    /// Judges `bcdedit`, which changes the boot configuration unless it only reads it.
     pub(super) fn judge_bcdedit(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let reads = args.iter().all(|arg| {
@@ -181,7 +191,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `vssadmin`, `wbadmin` and `wmic`: delete shadow copies and backups.
+    /// Judges `vssadmin`, `wbadmin` and `wmic`, which delete shadow copies and backups.
     pub(super) fn judge_recovery_tools(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -214,7 +224,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `net`: change user accounts, groups or shares.
+    /// Judges `net`, which changes user accounts, groups or shares.
     pub(super) fn judge_net(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let words = lower_words(args);
@@ -234,7 +244,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `netsh`: replace the firewall policy or open the firewall.
+    /// Judges `netsh`, which replaces the firewall policy or opens the firewall.
     pub(super) fn judge_netsh(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let words = lower_words(args);
@@ -253,7 +263,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `sc`: change a system service.
+    /// Judges `sc`, which changes a system service.
     ///
     /// In PowerShell `sc` is `Set-Content`, so the key is the program
     /// only for `sc.exe`.
@@ -272,7 +282,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `cipher`: overwrite the free space of a volume.
+    /// Judges `cipher`, which overwrites the free space of a volume.
     ///
     /// `/w` overwrites the free space of the volume the folder it
     /// names is on.
@@ -289,7 +299,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `schtasks`: create, change, run or delete a scheduled task.
+    /// Judges `schtasks`, which creates, changes, runs or deletes a scheduled task.
     pub(super) fn judge_schtasks(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         // The verbs of `schtasks` that change, run or remove a task
@@ -307,7 +317,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Adding a member to a local group changes user accounts.
+    /// Judges adding a member to a local group, which changes user accounts.
     pub(super) fn judge_local_group_member(&mut self, _unit: &Unit) {
         self.add_finding(
             Rule::SystemSettings,
@@ -316,7 +326,7 @@ impl Checker<'_> {
         );
     }
 
-    /// `crontab`: delete or replace the scheduled jobs.
+    /// Judges `crontab`, which deletes or replaces the scheduled jobs.
     pub(super) fn judge_crontab(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         if has_flag(args, Some('r'), Some("remove")) {

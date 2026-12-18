@@ -13,10 +13,10 @@ use super::tables::BUILTIN_CLASSES;
 use super::PythonReader;
 
 impl PythonReader<'_> {
-    /// A call that starts a program with an `env` the code sets is `unknown`.
+    /// Wraps the acts of a call given an `env` in an [`Act::Started`].
     ///
-    /// It is not when the environment is written out whole: every name and
-    /// value known, and no name the shell side judges.
+    /// They are not wrapped when the environment is written out whole: every
+    /// name and value known, and no name the shell side judges.
     pub(super) fn environed(&mut self, args: &PythonArgs<'_>, before: usize) {
         let Some(node) = args
             .keywords

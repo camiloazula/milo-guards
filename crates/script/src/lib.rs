@@ -279,7 +279,7 @@ pub fn target_shell(paths: &Paths) -> TargetShell {
 /// Longer code is [`Rule::Unreadable`], `is too long to read`.
 pub const MAX_LEN: usize = milo_guards_code::MAX_LEN;
 
-/// Judge `code`, written in `language`, run from the working directory of
+/// Judges `code`, written in `language`, run from the working directory of
 /// `paths`.
 ///
 /// The directories in `paths` say where each path lands.

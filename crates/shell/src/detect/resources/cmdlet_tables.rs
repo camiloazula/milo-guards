@@ -820,7 +820,7 @@ pub(super) const NOT_CLOUD_NOUNS: &[&str] = &[
 mod tests {
     use super::{AWS_DESTROYS, AZURE_KEEPS, ENTRA_KEEPS};
 
-    /// [`AWS_DESTROYS`] is sorted with one row to a key.
+    /// Checks that [`AWS_DESTROYS`] is sorted with one row to a key.
     ///
     /// It is searched by halves, so it must be sorted. Each key is a lower-case
     /// `verb-noun` key, as a cmdlet's is.

@@ -7,7 +7,7 @@ use std::borrow::Cow;
 
 use super::{path, Arg, Shell, Unit};
 
-/// The word `arg` with each unknown folder taken off the front of a written name.
+/// Returns `arg` with each unknown folder taken off the front of a written name.
 ///
 /// The folder is dynamic (`"$PWD/.env"` after a `cd` to a name that may hold
 /// code, `"$x/.env"`). The result is the name, as the rules that follow a
@@ -64,7 +64,7 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     Some(Arg::Known(name))
 }
 
-/// `unit` with its words read by the name they end in.
+/// Returns `unit` with its words read by the name they end in.
 ///
 /// This is for the rules that follow a secret (`secret_unit_reads`,
 /// `judge_secrets_sent`, `judge_secrets`). So `curl -T "$PWD/.env"` sends `.env` from
@@ -110,7 +110,7 @@ pub(super) const JOINED_VERBS: [&str; 6] = [
     "throws",
 ];
 
-/// `reason`, a finding's, said as what a program may do.
+/// Returns `reason`, a finding's, said as what a program may do.
 ///
 /// It is said so when only an option the line does not show turns it on. So
 /// `deletes a tag` becomes `may delete a tag with an option only known when
@@ -139,7 +139,7 @@ pub(crate) fn hedged(reason: &str) -> String {
     out
 }
 
-/// A verb of the third person in its plain form.
+/// Returns a verb of the third person in its plain form.
 ///
 /// So `deletes` is `delete`, `pushes` is `push` and `empties` is `empty`.
 pub(super) fn plain_verb(word: &str) -> Cow<'_, str> {

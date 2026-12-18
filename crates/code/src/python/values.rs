@@ -28,9 +28,10 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `node`, the argument or object of a file method, as the paths to read.
+    /// Returns the paths that `node` names, as a file method reads them.
     ///
-    /// See [`Self::read_target`].
+    /// The node is the argument or the object of the method. See
+    /// [`Self::read_target`].
     pub(super) fn read_arg(&mut self, node: Node<'_>) -> Vec<Arg> {
         self.read_nodes(&[node])
     }
@@ -240,8 +241,9 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `__import__('os')` is `os`, `getattr(os, 'remove')` is `os.remove`:
-    /// with a literal name they are the name.
+    /// Returns the name a lookup call with a literal name stands for.
+    ///
+    /// So `__import__('os')` is `os`, and `getattr(os, 'remove')` is `os.remove`.
     pub(super) fn qualified_call(&mut self, call: Node<'_>, level: usize) -> Option<String> {
         let function = call.child_by_field_name("function")?;
         let name = self.qualified(function, level + 1)?;
@@ -426,7 +428,7 @@ impl PythonReader<'_> {
         Parts::whole(text)
     }
 
-    /// `first`, then each of `nodes`, joined as `os.path.join` does.
+    /// Joins `first` and each of `nodes` as `os.path.join` does.
     ///
     /// The start is what is known when one of them is dynamic.
     pub(super) fn joined(&mut self, first: String, nodes: &[Node<'_>], level: usize) -> Parts {
@@ -615,7 +617,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `path.with_name(name)`: the parent of `receiver`, then the name.
+    /// Returns the path `receiver.with_name(name)` gives: its parent, then the name.
     fn parts_of_with_name(
         &mut self,
         receiver: Node<'_>,
@@ -638,7 +640,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `separator.join([a, b])` over a list or tuple written out.
+    /// Returns the text `separator.join([a, b])` gives, for a list or tuple written out.
     fn parts_of_join(&mut self, receiver: Node<'_>, args: &PythonArgs<'_>, level: usize) -> Parts {
         let separator = self.parts(receiver, level + 1);
         let list = args
@@ -699,7 +701,7 @@ impl PythonReader<'_> {
     }
 }
 
-/// `os.path.expandvars` over a text.
+/// Returns `text` as `os.path.expandvars` expands it.
 ///
 /// `$HOME` becomes `~`, and a text with any other variable is not worked out.
 fn expand_vars(text: &str) -> Option<String> {

@@ -80,8 +80,16 @@ const MAX_WALK: usize = 256;
 /// The most containers and remote shells a client is read behind.
 const MAX_BEHIND: usize = 8;
 
+/// A file a database client writes on this machine.
+pub(super) struct ClientWrite {
+    /// The file, as the client names it.
+    pub(super) file: Arg,
+    /// Whether the client first moved to a folder the line does not say (`\cd`).
+    pub(super) after_unseen_cd: bool,
+}
+
 impl Checker<'_> {
-    /// Database clients and the tools that drop a database.
+    /// Judges database clients and the tools that drop a database.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn judge_databases(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
@@ -173,7 +181,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A statement as a reader of its text takes it.
+    /// Returns a statement as a reader of its text takes it.
     ///
     /// A PowerShell double-quoted string whose expansions are dynamic is read
     /// as a template. A POSIX one is read the same way (`psql -c "… WHERE id =
@@ -188,7 +196,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The arguments of a client as [`Checker::statement_as_read`] reads each.
+    /// Returns the arguments of a client as [`Checker::statement_as_read`] reads each.
     ///
     /// A PowerShell double-quoted word is a template, so an option and its
     /// value in one word is read as a POSIX shell's is (`"--execute=DROP TABLE
@@ -199,7 +207,7 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// Say what a client's statements do to a database of `owner`.
+    /// Says what a client's statements do to a database of `owner`.
     fn judge_statements(
         &mut self,
         reading: &SqlFindings,
@@ -225,8 +233,7 @@ impl Checker<'_> {
         }
     }
 
-    /// What the database client `key` (the program of `unit`) is given on its
-    /// command line.
+    /// Returns what the database client `key`, the program of `unit`, gets on its command line.
     ///
     /// It is `None` for a program that is no such client.
     ///
@@ -263,18 +270,17 @@ impl Checker<'_> {
         Some(asked)
     }
 
-    /// The files the database client of the unit at `at` writes on this machine.
+    /// Returns the files the database client of the unit at `at` writes on this machine.
     ///
     /// They are written beside its database, and are kept for a script the line
     /// then runs. They are those its options name (`psql -o`, `mysql --tee`),
     /// and those its statements do (`\o`, `.output`, `.backup`). The statements
-    /// are the same ones [`Self::judge_databases`] judges. Each file comes with
-    /// whether the client first moved to a folder the line does not say
-    /// (`\cd`). That puts every file its statements write in a dynamic place.
-    /// What the programs it runs write is noted as the line's own
+    /// are the same ones [`Self::judge_databases`] judges. A client may first
+    /// move to a folder the line does not say (`\cd`). That puts every file its
+    /// statements write in a dynamic place. What the programs it runs write is noted as the line's own
     /// ([`Self::note_client_program_writes`]). A client in a container or on another
     /// machine writes nothing here.
-    pub(super) fn files_client_writes(&mut self, at: usize, unit: &Unit) -> Vec<(Arg, bool)> {
+    pub(super) fn files_client_writes(&mut self, at: usize, unit: &Unit) -> Vec<ClientWrite> {
         if self.data.behind > 0 {
             return Vec::new();
         }
@@ -286,7 +292,10 @@ impl Checker<'_> {
             Some(Asked::Server(given, language)) => {
                 given_programs(&mut acts, unit, &given.programs, language);
                 let exits = given.exits && !given.files.iter().any(is_stdin);
-                let outputs = given.outputs.into_iter().map(|file| (file, false));
+                let outputs = given.outputs.into_iter().map(|file| ClientWrite {
+                    file,
+                    after_unseen_cd: false,
+                });
                 (given.statements, outputs.collect(), exits, language)
             }
             Some(Asked::Embedded(found, dialect)) => (
@@ -326,12 +335,15 @@ impl Checker<'_> {
             } else {
                 written.name
             };
-            (Arg::Known(name), moved)
+            ClientWrite {
+                file: Arg::Known(name),
+                after_unseen_cd: moved,
+            }
         }));
         files
     }
 
-    /// Add to `statements` what the line feeds the unit at `at` (a
+    /// Adds to `statements` what the line feeds the unit at `at` (a
     /// here-document, a here-string).
     ///
     /// Also add what the commands it runs for are fed. Say where else its input
@@ -343,10 +355,10 @@ impl Checker<'_> {
         up
     }
 
-    /// What a client of a database server is given.
+    /// Judges what a client of a database server is given.
     ///
-    /// Its statements are written in `language`. This also gives what it reads
-    /// from its input.
+    /// Its statements are written in `language`. What it reads from its input
+    /// counts as given too.
     fn judge_client_given(
         &mut self,
         at: usize,
@@ -385,7 +397,7 @@ impl Checker<'_> {
                 self.judge_statements(&reading, Some(statement), DatabaseOwner::Other);
                 acts.add_acts(reading.acts);
             }
-            self.judge_acts(unit, &acts);
+            self.judge_client_acts(unit, &acts);
             return;
         }
         let up = self.add_statements_fed_to(at, &mut statements);
@@ -401,8 +413,8 @@ impl Checker<'_> {
                 DatabaseOwner::Other,
             );
         }
-        self.judge_stages(unit, &up.stages, language, &mut acts);
-        self.judge_acts(unit, &acts);
+        self.judge_client_input_stages(unit, &up.stages, language, &mut acts);
+        self.judge_client_acts(unit, &acts);
     }
 
     /// Judges what the stages before a client, at `stages`, feed it.
@@ -413,7 +425,7 @@ impl Checker<'_> {
     /// What the stage before it says is judged once: every client of the same
     /// language finds the same. What it writes and runs is judged where each
     /// client runs.
-    fn judge_stages(
+    fn judge_client_input_stages(
         &mut self,
         unit: &Unit,
         stages: &[StageKey],
@@ -442,14 +454,14 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge what a client's statements write and run beside the database.
+    /// Judges what a client's statements write and run beside the database.
     ///
     /// They are gathered in `acts`. Each file is a write, judged as any write
     /// from where the client runs: after a `\cd`, from a dynamic folder. Each
     /// program is read as a line of its own (see [`Self::judge_client_program`]). A file
     /// a client in a container or on another machine writes is not on this
     /// machine. But a database it replaces there is not the agent's own.
-    fn judge_acts(&mut self, unit: &Unit, acts: &SqlFindings) {
+    fn judge_client_acts(&mut self, unit: &Unit, acts: &SqlFindings) {
         if acts.program {
             self.add_finding(Rule::Unknown, PROGRAM, Some(&unit.program));
         }
@@ -515,7 +527,7 @@ impl Checker<'_> {
         self.found.extend(found);
     }
 
-    /// Whether a program a client runs is read as a line of its own.
+    /// Returns whether a program a client runs is read as a line of its own.
     ///
     /// The client is that of `unit`, and the program runs after what its
     /// statements do (`acts`). See [`Self::judge_client_program`].
@@ -528,7 +540,7 @@ impl Checker<'_> {
             && !acts.environment
     }
 
-    /// Note the files a program the client of `unit` runs writes.
+    /// Notes the files a program the client of `unit` runs writes.
     ///
     /// They are noted as files the line writes.
     ///
@@ -543,7 +555,7 @@ impl Checker<'_> {
             return;
         }
         if !self.data.nest.take_gathered(program.text().len()) {
-            self.anywhere = true;
+            self.line_writes.note_any_file();
             return;
         }
         let split = program_split(program);
@@ -554,7 +566,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether `arg` is a word that starts with `-`.
+/// Returns whether `arg` is a word that starts with `-`.
 fn is_option(arg: &Arg) -> bool {
     arg.known()
         .is_some_and(|text| text.starts_with('-') && text.len() > 1)

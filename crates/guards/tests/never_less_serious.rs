@@ -336,7 +336,7 @@ fn file_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
         let path = record.text.clone().unwrap_or_default();
         compared += 1;
         wrong.extend(compare(
-            &format!("{}: {kind} {path}", record.at),
+            &format!("{}: {kind} {path}", record.origin),
             &|paths| rules(&file::judge(access, &path, paths)),
             windows,
         ));
@@ -363,12 +363,12 @@ fn shell_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
         let line = record.text.clone().unwrap_or_default();
         compared += 1;
         wrong.extend(compare(
-            &format!("{}: {line}", record.at),
+            &format!("{}: {line}", record.origin),
             &|paths| shell_answer(&line, shell, paths),
             windows,
         ));
         wrong.extend(located_apart(
-            &format!("{}: {line}", record.at),
+            &format!("{}: {line}", record.origin),
             &line,
             shell,
             windows,
@@ -396,7 +396,7 @@ fn script_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
         let code = record.text.clone().unwrap_or_default();
         compared += 1;
         wrong.extend(compare(
-            &format!("{}: {code}", record.at),
+            &format!("{}: {code}", record.origin),
             &|paths| rules(&script::judge(language, &code, paths)),
             windows,
         ));
@@ -424,7 +424,7 @@ fn url_cases(cases: Vec<format::Record>, wrong: &mut Vec<String>) -> usize {
             matches!(record.words.first(), Some(Word::Bare(first)) if first == "@windows");
         compared += 1;
         wrong.extend(compare(
-            &format!("{}: {text}", record.at),
+            &format!("{}: {text}", record.origin),
             &|paths| {
                 let found = url::judge(&text, paths);
                 let mut answer = rules(&found);

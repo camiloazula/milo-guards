@@ -16,7 +16,7 @@ pub(super) struct Archive {
     pub(super) leaves_out: bool,
 }
 
-/// The archive `unit` writes, when it is `tar` creating one or `zip`.
+/// Returns the archive `unit` writes, when it is `tar` creating one or `zip`.
 pub(super) fn archive(unit: &Unit, key: &str) -> Option<Archive> {
     match key {
         "tar" | "bsdtar" | "gtar" => tar_archive(&unit.args),
@@ -25,7 +25,7 @@ pub(super) fn archive(unit: &Unit, key: &str) -> Option<Archive> {
     }
 }
 
-/// `tar`'s archive, read from its options in any of their forms:
+/// Returns the archive of `tar`, read from its options in any of their forms:
 ///
 /// - a first word of letters with no dash (`tar czf x.tgz .`)
 /// - a bundle (`-czf`)
@@ -186,8 +186,9 @@ impl TarReading {
     }
 }
 
-/// `zip`'s archive: its first operand, with `.zip` added when it has no
-/// extension.
+/// Returns the archive of `zip`: its first operand.
+///
+/// `.zip` is added when it has no extension.
 ///
 /// Then the files after it, recursed into with `-r`. `-x` names patterns to
 /// leave out, up to the next option.
@@ -253,7 +254,7 @@ fn zip_archive(args: &[Arg]) -> Option<Archive> {
     })
 }
 
-/// What `tar` packs from a folder `-C` moved it to, joined to that folder.
+/// Returns what `tar` packs from a folder `-C` moved it to, joined to that folder.
 ///
 /// `-C` is `--directory`. For example, `tar czf - -C ~ .ssh` packs `~/.ssh`.
 pub(super) fn tar_members(args: &[Arg]) -> Vec<Arg> {

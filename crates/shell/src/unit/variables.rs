@@ -19,7 +19,7 @@ mod pwd;
 mod ruby;
 
 pub(in crate::unit) use argument_variables::{unread, Carried, OVERFLOW_MAIN, OVERFLOW_OTHER};
-pub(crate) use argument_variables::{ArgumentVariables, VariablesMark};
+pub(crate) use argument_variables::{ArgumentVariables, RubyOverflow, VariablesMark};
 pub(crate) use attributes::{Attributes, NodeOptions};
 pub(crate) use known_names::{
     argument_variable, holds_command_line, literal_settings_tilde, names_one_path, npm_call,

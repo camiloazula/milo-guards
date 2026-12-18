@@ -62,8 +62,9 @@ impl Resolver {
         self.holds_where(path, flavour, hidden, None)
     }
 
-    /// As [`holds_protected`](Self::holds_protected), for the files a search
-    /// picks by name below `path`.
+    /// Answers [`holds_protected`](Self::holds_protected) for the files a search picks below `path`.
+    ///
+    /// The search picks them by name.
     ///
     /// Some protected files below `path` (not `path` itself) are not counted.
     /// Those are files whose name `acts_on` says the search never acts on. A

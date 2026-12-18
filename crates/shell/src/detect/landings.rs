@@ -10,7 +10,7 @@ use crate::path::{self, Access, Place, Replaces};
 use crate::unit::{Arg, Importing, Scope};
 use crate::{Rule, Shell};
 
-/// Whether `place` is beyond the workspace.
+/// Returns whether `place` is beyond the workspace.
 ///
 /// That is the home directory, a top-level or system folder, a folder holding
 /// the workspace, or anywhere else outside it. It is not the workspace
@@ -24,7 +24,7 @@ pub(super) fn beyond_workspace(place: Place) -> bool {
 }
 
 impl Checker<'_> {
-    /// Whether inline Python that imports runs in a workspace folder.
+    /// Returns whether inline Python that imports runs in a workspace folder.
     ///
     /// The folder is the one the line had moved to, or the working directory when
     /// it had not. Code in a function body or a loop runs again after any `cd` of
@@ -62,7 +62,7 @@ impl Checker<'_> {
         )
     }
 
-    /// Where `arg` lands, run from `dir` where a `cd` moved.
+    /// Returns where `arg` lands, run from `dir` where a `cd` moved.
     pub(super) fn landing_of(
         &self,
         shell: Shell,
@@ -73,7 +73,7 @@ impl Checker<'_> {
         self.resolver.place(scope, arg, shell, access)
     }
 
-    /// The caller's words for a protected path reachable from `folder`.
+    /// Returns the caller's words for a protected path reachable from `folder`.
     ///
     /// The program picks the files it changes in `folder` itself: the files a
     /// patch names, an archive holds, a recursive copy brings. The path is one
@@ -114,14 +114,25 @@ impl Checker<'_> {
     pub(super) fn judge_changes_in(&mut self, shell: Shell, scope: Scope<'_>, folder: &Arg) {
         let words = match self.landing_of(shell, scope, folder, Access::Item) {
             Place::Unknown => self.resolver.any_protected(),
-            _ => self.protected_words_in(shell, scope, folder),
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Protected(_)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside => self.protected_words_in(shell, scope, folder),
         };
         if let Some(words) = words {
             self.add_finding_once(Rule::Overwrite, format!("may change {words}"), folder);
         }
     }
 
-    /// As [`Self::landing_of`], for a path something is written into.
+    /// Returns where a path something is written into lands, as [`Self::landing_of`] does.
     pub(super) fn write_landing_of(
         &self,
         shell: Shell,
@@ -132,7 +143,7 @@ impl Checker<'_> {
         self.resolver.place_into(scope, arg, shell, access)
     }
 
-    /// The words of the startup file a write to `arg` lands on, if any.
+    /// Returns the words of the startup file a write to `arg` lands on, if any.
     ///
     /// A tool runs that file on its own. The write runs from `dir`, where a
     /// `cd` moved. With `below`, it is also a file that a recursive copy to

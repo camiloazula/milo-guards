@@ -39,11 +39,13 @@ pub(crate) struct Trimmed<'a> {
 /// What the operator does with what its pattern matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Op {
-    /// `%` and `%%`: take the shortest, or longest, match off the end.
+    /// Marks `%` and `%%`, which take the shortest, or longest, match off the
+    /// end.
     Suffix { longest: bool },
-    /// `#` and `##`: take the shortest, or longest, match off the start.
+    /// Marks `#` and `##`, which take the shortest, or longest, match off the
+    /// start.
     Prefix { longest: bool },
-    /// `/`, `//`, `/#` and `/%`: put the word in place of a match.
+    /// Marks `/`, `//`, `/#` and `/%`, which put the word in place of a match.
     ///
     /// The match is the longest one, the first one or each one. It is anywhere,
     /// or only at the start or the end.
@@ -182,11 +184,11 @@ impl Trimmed<'_> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PatternPart {
     Char(char),
-    /// `?`.
+    /// Matches one character, as `?` does.
     One,
-    /// `*`.
+    /// Matches any characters, as `*` does.
     Any,
-    /// `[…]`: a set of characters.
+    /// Matches a set of characters, as `[…]` does.
     Set {
         /// The ranges it holds, low and high.
         ranges: Vec<(char, char)>,

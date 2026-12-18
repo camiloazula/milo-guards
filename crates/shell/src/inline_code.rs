@@ -212,7 +212,9 @@ fn is_plain(key: &str, args: &[Arg]) -> bool {
         && flag.known().is_some_and(|flag| flags.contains(&flag))
 }
 
-/// `python -c CODE`, also in a bundle (`-Sc`) and with the code attached (`-cCODE`).
+/// Returns the code of `python -c CODE`.
+///
+/// It is found in a bundle too (`-Sc`), and with the code attached (`-cCODE`).
 ///
 /// Options that take a value are skipped. The first `-c` ends the options,
 /// so there is one piece of code. A `-i`, alone or in a bundle before the
@@ -434,7 +436,7 @@ fn perl_options(args: &[Arg]) -> Option<Vec<InlinePiece>> {
     Some(pieces)
 }
 
-/// `perl -e CODE`, read with [`perl_options`].
+/// Returns the code of `perl -e CODE`, read with [`perl_options`].
 ///
 /// Perl joins the pieces of several `-e` with a line's end into one script, so
 /// they are read as one.
@@ -465,7 +467,7 @@ pub(crate) fn perl_reads_input(args: &[Arg]) -> bool {
     perl_options(args).is_some()
 }
 
-/// `ruby -e CODE`, read with [`ruby_options`].
+/// Returns the code of `ruby -e CODE`, read with [`ruby_options`].
 ///
 /// Ruby joins the pieces of several `-e` with a line's end into one script, so
 /// they are read as one.
@@ -529,7 +531,9 @@ const NODE_VALUES: [&str; 7] = [
     "env-file",
 ];
 
-/// `node -e CODE`, `-p`, `--eval`, `--print` (and `--eval=CODE`), `-pe`.
+/// Returns the code of `node -e CODE` and its other spellings.
+///
+/// Those are `-p`, `--eval`, `--print`, `--eval=CODE` and `-pe`.
 ///
 /// The options that take a value are skipped. The same options carry code
 /// for bun, which also takes `--cwd DIR`. Every `-e` and `-p` has code of
@@ -598,9 +602,11 @@ fn script_code(args: &[Arg], node: bool) -> Option<Code> {
 /// How node takes the word after an option as its code.
 #[derive(Clone, Copy)]
 enum CodeAfter {
-    /// `-e CODE`, whatever the code starts with.
+    /// Marks `-e CODE`, whatever the code starts with.
     Eval,
-    /// `-p CODE`, but `-p -e CODE` is a flag and then the next option.
+    /// Marks `-p CODE`.
+    ///
+    /// But `-p -e CODE` is a flag and then the next option.
     Print,
 }
 
@@ -793,7 +799,7 @@ pub(crate) fn path_loads_foreign_code(values: &[Arg]) -> bool {
     })
 }
 
-/// `deno eval [OPTIONS] CODE [ARGS]`.
+/// Returns the code of `deno eval [OPTIONS] CODE [ARGS]`.
 ///
 /// Every word after `eval` that is not an option is read as code, and so is
 /// all that follows `--`. Only the first is the code. The rest are the

@@ -722,7 +722,7 @@ impl<'a> Comparison<'a> {
         match known {
             Some(at) => {
                 let entry = &self.entries[at];
-                let _ = writeln!(out, "  known ({}): {}", entry.at, entry.reason);
+                let _ = writeln!(out, "  known ({}): {}", entry.origin, entry.reason);
             }
             None if from_cases && !private => {
                 let _ = writeln!(out, "  NEW");
@@ -781,7 +781,7 @@ impl<'a> Comparison<'a> {
                 let _ = writeln!(
                     report,
                     "{}: {} {} | {}",
-                    entry.at,
+                    entry.origin,
                     entry.shell.name(),
                     entry.kind.name(),
                     cases::encode(&entry.line)

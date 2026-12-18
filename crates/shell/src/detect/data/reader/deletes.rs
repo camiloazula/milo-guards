@@ -57,7 +57,7 @@ const DROPS_NO_DATA: [&str; 3] = ["NOT", "DEFAULT", "CONSTRAINT"];
 /// not reserved, so `ALTER TABLE t DROP identity` drops a column of that name.
 const DROPS_NO_DATA_OF_A_COLUMN: [&str; 2] = ["IDENTITY", "EXPRESSION"];
 
-/// Whether each `DELETE` or `UPDATE` of `tokens` has a `WHERE` that picks rows.
+/// Returns whether each `DELETE` or `UPDATE` of `tokens` has a `WHERE` that picks rows.
 ///
 /// The answers are at the verb's index. A `WHERE` that picks all of them
 /// (`WHERE 1`, `WHERE TRUE`, `WHERE 1 = 1`) does not count. A verb's `WHERE`
@@ -105,8 +105,7 @@ pub(super) fn wheres(tokens: &[Token]) -> Vec<bool> {
     found
 }
 
-/// Whether the condition that starts `tokens` is one that is true for every
-/// row.
+/// Returns whether the condition that starts `tokens` is one that is true for every row.
 fn picks_all(tokens: &[Token]) -> bool {
     // No condition that picks all rows has more than three parts, so a
     // fourth is enough to say it is not one.
@@ -133,7 +132,7 @@ fn picks_all(tokens: &[Token]) -> bool {
     )
 }
 
-/// Whether the statement is a `MERGE`, possibly after a `WITH`.
+/// Returns whether the statement is a `MERGE`, possibly after a `WITH`.
 pub(super) fn is_merge(tokens: &[Token]) -> bool {
     match tokens.first() {
         Some(Token::Word(first)) if first == "MERGE" => true,
@@ -156,7 +155,7 @@ pub(super) fn is_merge(tokens: &[Token]) -> bool {
     }
 }
 
-/// Whether the `THEN` before a verb ends a `WHEN [NOT] MATCHED …` clause.
+/// Returns whether the `THEN` before a verb ends a `WHEN [NOT] MATCHED …` clause.
 ///
 /// `when` is where the last `WHEN` before it is. Only there is `THEN DELETE`
 /// or `THEN UPDATE` part of a `MERGE`, which picks its rows with its `ON`.
@@ -168,7 +167,7 @@ pub(super) fn in_matched_clause(tokens: &[Token], when: Option<usize>) -> bool {
         || (is_word(tokens.get(when + 1), "NOT") && is_word(tokens.get(when + 2), "MATCHED"))
 }
 
-/// Whether the `DROP` at `at` takes away something other than data:
+/// Returns whether the `DROP` at `at` takes away something other than data:
 ///
 /// - `DROP NOT NULL`, `DROP DEFAULT`, `DROP CONSTRAINT`
 /// - `ALTER [COLUMN] c DROP IDENTITY` and `DROP EXPRESSION`
@@ -185,7 +184,7 @@ pub(super) fn drops_no_data(tokens: &[Token], at: usize, dialect: Dialect) -> bo
             && alters_a_column(tokens, at))
 }
 
-/// Whether what is before the `DROP` at `at` is `ALTER [COLUMN] name`.
+/// Returns whether what is before the `DROP` at `at` is `ALTER [COLUMN] name`.
 ///
 /// The statement then changes one column and does not drop it.
 fn alters_a_column(tokens: &[Token], at: usize) -> bool {
@@ -200,7 +199,7 @@ fn alters_a_column(tokens: &[Token], at: usize) -> bool {
             || (is_word(before(2), "COLUMN") && is_word(before(3), "ALTER")))
 }
 
-/// Whether the `DELETE` or `UPDATE` at `at` is part of another statement.
+/// Returns whether the `DELETE` or `UPDATE` at `at` is part of another statement.
 ///
 /// It is then not a statement of its own. Examples are a foreign key's
 /// `ON DELETE CASCADE` and a temporary table's `ON COMMIT DELETE ROWS`.

@@ -17,7 +17,7 @@ pub(super) enum Replicas {
 }
 
 impl Replicas {
-    /// The riskier of two counts: a zero, then a dynamic one.
+    /// Returns the riskier of two counts: a zero, then a dynamic one.
     fn or(self, other: Self) -> Self {
         match (self, other) {
             (Self::Zero, _) | (_, Self::Zero) => Self::Zero,
@@ -27,7 +27,7 @@ impl Replicas {
     }
 }
 
-/// The last count the line gives the option `name`.
+/// Returns the last count the line gives the option `name`.
 ///
 /// Examples are `--replicas 0`, `--replicas=0`, and for a short one `-N0`
 /// too. It is read before `--`, from the arguments that are not another
@@ -74,7 +74,7 @@ fn count(value: Option<&Arg>) -> Replicas {
     }
 }
 
-/// What a count written out says.
+/// Returns what a count written out says.
 ///
 /// kubectl reads it as Go's `strconv.ParseInt` with base 0 does: a sign,
 /// then `0x`, `0o` or `0b`, or a leading `0` for octal, with `_` between
@@ -97,7 +97,7 @@ fn number(text: &str) -> Replicas {
     }
 }
 
-/// Whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes.
+/// Returns whether `digits` (no sign) is a zero that `ParseInt(…, 0, …)` takes.
 ///
 /// That is a prefix, then only zeros and underscores. Each underscore comes
 /// after a digit or the prefix, and none is last (Go's `underscoreOK`).
@@ -168,7 +168,7 @@ const SCALES: &[(&str, &[&str], &[&str])] = &[
     ),
 ];
 
-/// A count of zero, or a dynamic one, given to a [`SCALES`] command of `key`.
+/// Returns a count of zero, or a dynamic one, given to a [`SCALES`] command.
 ///
 /// A release track of gcloud in front of a command changes nothing here.
 pub(super) fn scaled<'a>(key: &str, args: &'a [Arg], values: &[&str]) -> Say<'a> {
@@ -265,7 +265,7 @@ pub(super) fn heroku_scale<'a>(args: &'a [Arg], values: &[&str]) -> Say<'a> {
     said_of(found, None)
 }
 
-/// What a count a scale command is given says.
+/// Returns what a count a scale command is given says.
 fn said_of(found: Replicas, target: Option<&Arg>) -> Say<'_> {
     match found {
         Replicas::Zero => Destroys(SCALES_TO_NOTHING, target),

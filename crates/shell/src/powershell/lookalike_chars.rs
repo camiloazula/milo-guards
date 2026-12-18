@@ -9,7 +9,8 @@
 
 use std::borrow::Cow;
 
-/// `text` with each character PowerShell reads as another written as that one.
+/// Returns `text` with each character PowerShell reads as another written as
+/// that one.
 ///
 /// A character is changed only where PowerShell reads it so. Outside a
 /// string:

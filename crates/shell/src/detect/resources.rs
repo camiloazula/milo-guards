@@ -61,7 +61,7 @@ enum Say<'a> {
 
 use Say::{Destroys, May, Safe, Unread};
 
-/// What an option that destroys says, by how it is given.
+/// Returns what an option that destroys says, by how it is given.
 ///
 /// It is `Destroys` for an option written out, and `May` for one a dynamic
 /// argument may be. It is `Safe` without it.
@@ -74,7 +74,7 @@ fn destroys<'a>(flagged: Flagged, reason: &'static str, target: Option<&'a Arg>)
 }
 
 impl Say<'_> {
-    /// What `self` says, or what `next` says when that is more.
+    /// Returns what `self` says, or what `next` says when that is more.
     ///
     /// A line that destroys outweighs a dynamic one, and a dynamic one outweighs
     /// a safe one.
@@ -95,7 +95,7 @@ impl Say<'_> {
 }
 
 impl Checker<'_> {
-    /// Containers, clusters, infrastructure stacks and cloud resources.
+    /// Judges containers, clusters, infrastructure stacks and cloud resources.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn judge_resources(&mut self, unit: &Unit, key: &str) {
         if unit.shell == Shell::PowerShell && !has_extension(unit) {
@@ -317,7 +317,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the unit is PowerShell's `sls`, the alias of `Select-String`.
+/// Returns whether the unit is PowerShell's `sls`, the alias of `Select-String`.
 ///
 /// It must be written bare: any case, no extension and no path.
 fn is_select_string_alias(unit: &Unit) -> bool {
@@ -328,7 +328,7 @@ fn is_select_string_alias(unit: &Unit) -> bool {
             .is_some_and(|program| program.eq_ignore_ascii_case("sls"))
 }
 
-/// The article before a program's name: `an aws command`, `a docker command`.
+/// Returns the article before a program's name: `an aws command`, `a docker command`.
 ///
 /// Programs read as letters (`sst`) count by the sound of the first one.
 fn article(program: &str) -> &'static str {
@@ -341,7 +341,7 @@ fn article(program: &str) -> &'static str {
     }
 }
 
-/// The program that a front end, a renamed build or a copy is read as.
+/// Returns the program a front end, a renamed build or a copy is read as.
 ///
 /// A renamed build is a build of another name, and a copy is a second copy.
 ///

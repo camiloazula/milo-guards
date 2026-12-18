@@ -47,8 +47,8 @@ pub use device::{device, network, parts};
 pub(crate) use matching::MOST_CLIMBING;
 use matching::{fold, is_globstar, same_fold, same_name};
 pub use windows::verbatim;
-pub(crate) use windows::windows_name;
 use windows::{short_name, windows_root};
+pub(crate) use windows::{windows_name, WhichPart};
 
 /// What macOS links to the root: see [`Loc::firm`].
 const MAC_LINKS: [&[&str]; 3] = [
@@ -227,12 +227,12 @@ impl Loc {
         joined
     }
 
-    /// Apply `rest`, split at the separators of `flavour`, to this location.
+    /// Applies `rest`, split at the separators of `flavour`, to this location.
     fn walk(self, rest: &str, flavour: Flavour) -> Self {
         self.walk_dots(rest, flavour, Dots::Applied)
     }
 
-    /// Apply `rest` like [`walk`](Self::walk), but with [`Dots::Kept`] a
+    /// Applies `rest` like [`walk`](Self::walk), but with [`Dots::Kept`] a
     /// `..` is not applied.
     ///
     /// The `..` stays in the parts where it was written. What it names depends
@@ -242,7 +242,7 @@ impl Loc {
         let names: Vec<&str> = rest.split(flavour.separators()).collect();
         for (at, part) in names.iter().enumerate() {
             let part = if flavour == Flavour::Windows {
-                windows_name(part, at + 1 == names.len())
+                windows_name(part, WhichPart::of_index(at, names.len()))
             } else {
                 part
             };

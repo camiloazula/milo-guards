@@ -119,21 +119,21 @@ fn a_home_is_a_macs_under_users_or_as_the_root_users_is() {
 
 #[test]
 fn a_windows_part_loses_the_dots_and_spaces_windows_drops() {
-    for (part, last, name) in [
-        ("", true, ""),
-        (".", true, "."),
-        ("..", false, ".."),
-        (".git.", true, ".git"),
-        (".git. .", true, ".git"),
-        (".git ", true, ".git"),
-        ("...", true, ""),
-        ("...", false, "..."),
-        (".git.", false, ".git"),
-        (".git..", false, ".git."),
-        ("a.b", false, "a.b"),
-        ("a", false, "a"),
+    for (part, which, name) in [
+        ("", WhichPart::Last, ""),
+        (".", WhichPart::Last, "."),
+        ("..", WhichPart::Earlier, ".."),
+        (".git.", WhichPart::Last, ".git"),
+        (".git. .", WhichPart::Last, ".git"),
+        (".git ", WhichPart::Last, ".git"),
+        ("...", WhichPart::Last, ""),
+        ("...", WhichPart::Earlier, "..."),
+        (".git.", WhichPart::Earlier, ".git"),
+        (".git..", WhichPart::Earlier, ".git."),
+        ("a.b", WhichPart::Earlier, "a.b"),
+        ("a", WhichPart::Earlier, "a"),
     ] {
-        assert_eq!(windows_name(part, last), name, "{part:?} {last}");
+        assert_eq!(windows_name(part, which), name, "{part:?} {which:?}");
     }
 }
 

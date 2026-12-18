@@ -253,7 +253,9 @@ impl<'a> Lines<'a> {
     }
 }
 
-/// `Name: value`: a name of letters, digits and dashes, and a colon.
+/// Says whether `content` is an armour header, `Name: value`.
+///
+/// The name is of letters, digits and dashes, and a colon follows it.
 fn is_armour(content: &[u8]) -> bool {
     let name = content
         .iter()

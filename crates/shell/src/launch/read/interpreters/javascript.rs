@@ -1,11 +1,11 @@
-//! `bun` and `deno`: their subcommands, and the code they run.
+//! Reads `bun` and `deno`: their subcommands, and the code they run.
 //!
 //! They run code given inline, and the modules, tasks and scripts they are
 //! given.
 
 use super::{
     after_options, after_options_by, is_stdin, join, runner, runner_in, running, running_package,
-    Launch, WrapperWord, DELETERS,
+    InterpreterInput, Launch, WrapperWord, DELETERS,
 };
 use crate::located::Source;
 use crate::unit::{Arg, InputReader, Unit};
@@ -153,7 +153,7 @@ pub(super) fn bun_inline(text: &str) -> bool {
 /// - `bun x` is a package runner.
 /// - `bun exec` runs its arguments as a shell script.
 /// - A file or a subcommand is its own business.
-pub(crate) fn bun(unit: &Unit, input: bool) -> Launch {
+pub(crate) fn bun(unit: &Unit, input: InterpreterInput) -> Launch {
     let evals = unit.args.iter().filter_map(Arg::known).any(bun_evals);
     // `bun run -e CODE` is `bun -e CODE`: the code is read without the
     // subcommand in front of it. Bun's `run` loads `.env` first, so the code is
@@ -176,7 +176,7 @@ pub(crate) fn bun(unit: &Unit, input: bool) -> Launch {
         ),
         launch => launch,
     };
-    only_runs(unit, evals || input, launch)
+    only_runs(unit, evals || input == InterpreterInput::Handed, launch)
 }
 
 /// A `bun` or `deno` line that reads inline code runs the code the guard reads.
@@ -199,8 +199,8 @@ pub(super) fn with_code(key: &str, args: &[Arg], launch: Launch) -> Launch {
 /// It reads its input under a POSIX shell. Under cmd and PowerShell it does
 /// only when it is handed one (`input`): something piped into it or a file
 /// redirected onto it.
-pub(super) fn repl(unit: &Unit, input: bool) -> Launch {
-    if unit.shell == Shell::Posix || input {
+pub(super) fn repl(unit: &Unit, input: InterpreterInput) -> Launch {
+    if unit.shell == Shell::Posix || input == InterpreterInput::Handed {
         Launch::Reads(InputReader::Interpreter)
     } else {
         Launch::Itself
@@ -252,7 +252,7 @@ pub(super) fn bun_evals(text: &str) -> bool {
 /// What `bun` runs, by the guard's options and bun's own subcommand.
 ///
 /// The subcommand is the first word that does not start with a dash.
-pub(super) fn bun_launch(unit: &Unit, input: bool) -> Launch {
+pub(super) fn bun_launch(unit: &Unit, input: InterpreterInput) -> Launch {
     let args = unit.args.as_slice();
     let first = after_options(args, &BUN_VALUES);
     let before = args.get(..first.unwrap_or(args.len())).unwrap_or_default();
@@ -284,7 +284,7 @@ pub(super) fn bun_launch(unit: &Unit, input: bool) -> Launch {
 }
 
 /// What the subcommand of `bun` at `first` does.
-pub(super) fn bun_subcommand(unit: &Unit, first: usize, input: bool) -> Launch {
+pub(super) fn bun_subcommand(unit: &Unit, first: usize, input: InterpreterInput) -> Launch {
     let args = unit.args.as_slice();
     // `bun "$F"`: a dynamic script, or subcommand.
     let Some(word) = args[first].known() else {
@@ -365,15 +365,15 @@ pub(super) fn is_file(arg: &Arg, shell: Shell) -> bool {
 ///   `run` (`deno npm:pkg`).
 /// - `deno x` is a package runner.
 /// - A file or another subcommand is its own business.
-pub(crate) fn deno(unit: &Unit, input: bool) -> Launch {
+pub(crate) fn deno(unit: &Unit, input: InterpreterInput) -> Launch {
     only_runs(
         unit,
-        input,
+        input == InterpreterInput::Handed,
         with_code("deno", &unit.args, deno_launch(unit, input)),
     )
 }
 
-pub(super) fn deno_launch(unit: &Unit, input: bool) -> Launch {
+pub(super) fn deno_launch(unit: &Unit, input: InterpreterInput) -> Launch {
     let args = unit.args.as_slice();
     let Some(first) = after_options(args, &DENO_VALUES) else {
         if let Some(launch) = deno_loads(args) {

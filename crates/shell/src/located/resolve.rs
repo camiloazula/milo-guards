@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use super::{Here, Placing, Spot, WordKind};
 use crate::unit::Split;
-use crate::{Finding, Reading};
+use crate::{Finding, JudgedLine};
 
 /// An argument of the split, by its place.
 ///
@@ -103,8 +103,8 @@ pub enum Covers {
 pub(super) struct Locating<'a> {
     /// The line as the caller gave it.
     pub(super) line: &'a str,
-    /// The reading of the line.
-    pub(super) reading: &'a Reading,
+    /// The line, split and judged.
+    pub(super) judged_line: &'a JudgedLine,
     /// Where each word and part of the line is.
     pub(super) placing: &'a Placing,
     /// For each unit, the part that holds its redirects (see [`held`]).
@@ -123,11 +123,11 @@ pub(super) fn resolve(
 ) -> (Range<usize>, Covers) {
     let Locating {
         line,
-        reading,
+        judged_line,
         placing,
         held,
     } = locating;
-    let split = &reading.split;
+    let split = &judged_line.split;
     let spots = &placing.spots;
     let target = finding.target.as_deref();
     // The word the rule judged, while it is in step with what it read.
@@ -148,7 +148,7 @@ pub(super) fn resolve(
     if let (Some(spot), Some(target)) = (spot.and_then(|at| spots.get(at)), target) {
         // The word itself, when it is the target as written; else the word
         // that holds it.
-        let covers = if is && spot.whole && spot.reading == target {
+        let covers = if is && spot.whole && spot.read_as == target {
             Covers::Target
         } else {
             Covers::Part
@@ -194,30 +194,30 @@ fn owned_spot(split: &Split, spots: &[Spot], owned: Owned) -> Option<usize> {
             (redirect.spot?, redirect.target.text())
         }
     };
-    (spots.get(spot)?.reading == text).then_some(spot)
+    (spots.get(spot)?.read_as == text).then_some(spot)
 }
 
 /// Each finding of `reading`, with its range in `line`.
-pub(crate) fn locate(line: &str, reading: &Reading) -> Vec<crate::Located> {
-    counted(line, reading).0
+pub(crate) fn locate(line: &str, judged_line: &JudgedLine) -> Vec<crate::Located> {
+    counted(line, judged_line).0
 }
 
-/// [`locate`], also returning the steps it and the walk took.
+/// Locates as [`locate`] does, and returns the steps it and the walk took.
 ///
 /// The steps are counted as [`Placing::work`] says. The test `tests/robust.rs`
 /// holds them to a bound through the `__testing` feature.
-pub(crate) fn counted(line: &str, reading: &Reading) -> (Vec<crate::Located>, usize) {
-    let found = &reading.judged.found;
-    let Some(placing) = reading.split.placing() else {
+pub(crate) fn counted(line: &str, judged_line: &JudgedLine) -> (Vec<crate::Located>, usize) {
+    let found = &judged_line.judged.found;
+    let Some(placing) = judged_line.split.placing() else {
         return (whole_line(line, found), 0);
     };
-    let split = &reading.split;
-    let origins = &reading.judged.origins;
-    let idents = &reading.judged.idents;
+    let split = &judged_line.split;
+    let origins = &judged_line.judged.origins;
+    let idents = &judged_line.judged.idents;
     let (held, swept) = held(split.units().len(), &placing.holds);
     let locating = Locating {
         line,
-        reading,
+        judged_line,
         placing,
         held: &held,
     };
@@ -337,8 +337,9 @@ pub(super) fn held(
     (held, units + holds.len() * (4 + sorted))
 }
 
-/// `range` held inside `line` and on its character boundaries, wider where
-/// it is not.
+/// Returns `range` held inside `line` and on its character boundaries.
+///
+/// It is wider where it is not on them.
 ///
 /// A range the walk works out is on them. This keeps a slip from ever making
 /// a caller's slice panic.

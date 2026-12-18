@@ -33,7 +33,7 @@ mod atool;
 
 use atool::atool;
 
-/// Where the archiver `key` writes.
+/// Returns where the archiver `key` writes.
 ///
 /// That is the folder it unpacks into, if it does, and the archives it writes.
 pub(super) fn archiving(key: &str, args: &[Arg], shell: Shell) -> Archiving {
@@ -44,11 +44,11 @@ pub(super) fn archiving(key: &str, args: &[Arg], shell: Shell) -> Archiving {
         "unrar" => Archiving::unpacking(rar(args)),
         // WinRAR.exe takes the commands and switches of `rar`.
         "rar" | "winrar" => {
-            let (written, may_write) = rar_written(args);
+            let written = rar_written(args);
             Archiving {
                 unpack: rar(args),
-                written,
-                may_write,
+                written: written.archives,
+                may_write: written.by_dynamic_command,
                 ..Archiving::default()
             }
         }
@@ -72,13 +72,12 @@ pub(super) fn archiving(key: &str, args: &[Arg], shell: Shell) -> Archiving {
     }
 }
 
-/// The working directory, as a folder.
+/// Returns the working directory, as a folder.
 fn here() -> Arg {
     Arg::Known(".".to_string())
 }
 
-/// An unpack that copies files into `folders` rather than out of an
-/// archive.
+/// Returns an unpack that copies files into `folders` rather than out of an archive.
 fn copies(folders: Vec<Arg>) -> Unpack {
     Unpack {
         verb: "copies into",
@@ -233,7 +232,7 @@ fn cpio(args: &[Arg], shell: Shell, key: &str) -> Archiving {
 }
 
 impl Cpio {
-    /// What the arguments of `cpio` say.
+    /// Returns what the arguments of `cpio` say.
     fn read(args: &[Arg]) -> Self {
         let mut read = Self::default();
         let mut iter = args.iter();
@@ -266,7 +265,7 @@ impl Cpio {
         read
     }
 
-    /// Pass-through (`-p`): it copies into the folder its first operand names.
+    /// Returns what the pass-through mode (`-p`) writes: the folder its first operand names.
     ///
     /// GNU cpio moves to `-D` first, so the folder is under it.
     fn pass_through(&self, shell: Shell) -> Archiving {
@@ -285,7 +284,7 @@ impl Cpio {
     }
 }
 
-/// The folder `ditto -x` unpacks into: its last operand, after the archives.
+/// Returns the folder `ditto -x` unpacks into: its last operand, after the archives.
 ///
 /// With neither `-x` nor `-c`, `ditto` copies its sources into the last
 /// operand, which is judged as the destination of `cp`. `ditto -c` writes the
@@ -334,7 +333,7 @@ fn ditto(args: &[Arg]) -> Archiving {
     }))
 }
 
-/// What `pax` is asked to do.
+/// Returns what `pax` is asked to do.
 ///
 /// - `-r` unpacks into the working directory, and restores a stored absolute
 ///   path as it is.
@@ -400,11 +399,11 @@ fn pax(args: &[Arg]) -> Archiving {
     reason = "each is one thing an argument of pax may say, read in any order"
 )]
 struct Pax<'a> {
-    /// `-r`.
+    /// Says whether `-r` is given.
     reads: bool,
-    /// `-w`.
+    /// Says whether `-w` is given.
     writes: bool,
-    /// `-s`, which renames each path by a rule.
+    /// Says whether `-s` is given, which renames each path by a rule.
     renames: bool,
     /// A dynamic argument, which may be a mode.
     unknown: bool,
@@ -462,7 +461,7 @@ impl<'a> Pax<'a> {
     }
 }
 
-/// The folders `unrar`, `rar` and `WinRAR.exe` unpack into with `x` and `e`.
+/// Returns the folders `unrar`, `rar` and `WinRAR.exe` unpack into with `x` and `e`.
 ///
 /// An operand after the archive's name that ends with a separator is the
 /// folder. Any other may be a folder that exists, which the line does not show,
@@ -527,7 +526,7 @@ fn rar(args: &[Arg]) -> Option<Unpack> {
     Some(Unpack::filling(folders).absolute(absolute))
 }
 
-/// The folder `unar` unpacks into.
+/// Returns the folder `unar` unpacks into.
 ///
 /// It is the value of `-o` (`-output-directory`), or the working directory. `-o
 /// -` writes to the screen. Its options take one dash or two. A dynamic word
@@ -595,7 +594,7 @@ fn unar(args: &[Arg], shell: Shell) -> Option<Unpack> {
     Some(Unpack::filling(folders))
 }
 
-/// What `jar` is asked to do.
+/// Returns what `jar` is asked to do.
 ///
 /// - `x` (`-x`, `--extract`) unpacks into the working directory, and into
 ///   the folder `-C` (`--dir`) names. A JDK from 21 on unpacks into that
@@ -684,15 +683,15 @@ const JAR_LONG_VALUES: [&str; 9] = [
 /// The modes a `jar` line names.
 #[derive(Default)]
 struct JarModes {
-    /// `x`: it unpacks.
+    /// Says whether `x` is given, so it unpacks.
     extract: bool,
     /// Any other mode: it lists, creates or updates.
     other_mode: bool,
-    /// `c` or `u`: it writes the archive.
+    /// Says whether `c` or `u` is given, so it writes the archive.
     writes: bool,
 }
 
-/// Read one long option of `jar`, `long` after its `--` (`text` whole).
+/// Reads one long option of `jar`, `long` after its `--` (`text` whole).
 ///
 /// Its value is taken from `iter` when it is not attached.
 fn jar_long_option(
@@ -731,7 +730,7 @@ fn jar_long_option(
     }
 }
 
-/// Read a bundle of `jar`'s letters, each value taken from `iter`.
+/// Reads a bundle of `jar`'s letters, each value taken from `iter`.
 fn jar_letters(
     letters: &str,
     iter: &mut std::iter::Enumerate<std::slice::Iter<'_, Arg>>,
@@ -765,12 +764,8 @@ fn jar_letters(
 /// - a single-dash word is a bundle of letters (`-ve` is `-v -e`);
 /// - the rest of the word after `-e` is the archive (`-ea.tar`).
 struct ModuleArgs {
-    /// What `-e` or `--extract` is given.
-    ///
-    /// First comes the archive attached to it, if any (`--extract=a.tar`,
-    /// `-ea.tar`). Then comes every word up to the next option. It is `None`
-    /// without `-e`.
-    extract: Option<(bool, Vec<Arg>)>,
+    /// What `-e` or `--extract` is given, or `None` without `-e`.
+    extract: Option<ModuleExtract>,
     /// Whether a dynamic word stands where `-e` may be.
     unknown: bool,
     /// Whether the `--filter` of `tarfile` keeps the stored paths as they are.
@@ -783,7 +778,15 @@ struct ModuleArgs {
     filtered: bool,
 }
 
-/// What `python -m zipfile` or `python -m tarfile` writes.
+/// What the `-e` or `--extract` of `python -m zipfile` or `tarfile` is given.
+struct ModuleExtract {
+    /// Whether the archive is attached to the option (`--extract=a.tar`, `-ea.tar`).
+    attached: bool,
+    /// The attached archive, if any, then every word up to the next option.
+    values: Vec<Arg>,
+}
+
+/// Returns what `python -m zipfile` or `python -m tarfile` writes.
 ///
 /// It is the folder `unpack` reads from the module's arguments, or the archive
 /// `-c` (`--create`) makes. That archive is the word after `-c`, or attached to
@@ -795,7 +798,7 @@ fn python_module(args: &[Arg], unpack: fn(ModuleArgs) -> Option<Unpack>) -> Arch
     }
 }
 
-/// Read the module's arguments.
+/// Reads the module's arguments.
 ///
 /// For a listing, a test or an archive it makes, the error holds the archive
 /// it writes, if any. Those are `-l`, `-t`, `-c`, `--list`, `--test` and
@@ -839,7 +842,10 @@ fn module_args(args: &[Arg]) -> Result<ModuleArgs, Vec<Arg>> {
             {
                 values.push(next.clone());
             }
-            read.extract = Some((attached.is_some(), values));
+            read.extract = Some(ModuleExtract {
+                attached: attached.is_some(),
+                values,
+            });
         } else if module_long(text, "create") {
             return Err(created_archive(
                 text.split_once('=').map(|(_, value)| value),
@@ -856,13 +862,13 @@ fn module_args(args: &[Arg]) -> Result<ModuleArgs, Vec<Arg>> {
     Ok(read)
 }
 
-/// Whether `text` is the long option `full` of a module, or a prefix of it.
+/// Returns whether `text` is the module's long option `full`, or a prefix of it.
 fn module_long(text: &str, full: &str) -> bool {
     text.strip_prefix("--")
         .is_some_and(|name| long_option(name.split('=').next().unwrap_or(name), full, 1))
 }
 
-/// The archive `-c` makes: the rest of its word, or the next one.
+/// Returns the archive `-c` makes: the rest of its word, or the next one.
 fn created_archive(rest: Option<&str>, next: Option<&Arg>) -> Vec<Arg> {
     match rest.filter(|rest| !rest.is_empty()) {
         Some(rest) => vec![Arg::Known(rest.to_string())],
@@ -874,13 +880,13 @@ fn created_archive(rest: Option<&str>, next: Option<&Arg>) -> Vec<Arg> {
 ///
 /// It is read when the bundle neither lists, tests nor makes an archive.
 enum ModuleBundle<'t> {
-    /// `-e`, and the value attached to it, if any.
+    /// Holds `-e`, and the value attached to it, if any.
     Extract(Option<&'t str>),
     /// Any other.
     Other,
 }
 
-/// What the bundle `letters` (its `-` taken off) is.
+/// Returns what the bundle `letters` (its `-` taken off) is.
 ///
 /// A bundle that lists, tests or makes an archive is the archive it writes, if
 /// any.
@@ -904,7 +910,7 @@ fn module_bundle<'t>(
 }
 
 impl ModuleArgs {
-    /// `--filter`, its value attached to `text` or the next word.
+    /// Reads `--filter`, with its value attached to `text` or in the next word.
     fn filter<'a>(&mut self, text: &str, iter: &mut impl Iterator<Item = &'a Arg>) {
         self.filtered = true;
         let filter = match text.split_once('=') {
@@ -919,13 +925,13 @@ impl ModuleArgs {
     }
 }
 
-/// The folder `python -m zipfile -e ARCHIVE FOLDER` (`--extract`) unpacks into.
+/// Returns the folder `python -m zipfile -e ARCHIVE FOLDER` (`--extract`) unpacks into.
 ///
 /// It is every word after the archive. A dynamic mode may be `-e`, into a
 /// dynamic folder.
 fn zipfile(read: ModuleArgs) -> Option<Unpack> {
     match read.extract {
-        Some((_, values)) => {
+        Some(ModuleExtract { values, .. }) => {
             let folders = values.get(1..).unwrap_or_default().to_vec();
             (!folders.is_empty()).then(|| Unpack::filling(folders))
         }
@@ -935,7 +941,7 @@ fn zipfile(read: ModuleArgs) -> Option<Unpack> {
     }
 }
 
-/// The folder `python -m tarfile -e ARCHIVE [FOLDER]` (`--extract`) unpacks into.
+/// Returns the folder `python -m tarfile -e ARCHIVE [FOLDER]` (`--extract`) unpacks into.
 ///
 /// It is the one named, or the working directory. A value attached to the option
 /// (`--extract=a.tar`, `-ea.tar`) is the archive. Then argparse takes no other, so
@@ -945,12 +951,18 @@ fn zipfile(read: ModuleArgs) -> Option<Unpack> {
 /// absolute path. A dynamic mode may be `-e`.
 fn tarfile(read: ModuleArgs) -> Option<Unpack> {
     let folders = match read.extract {
-        Some((true, values)) => {
+        Some(ModuleExtract {
+            attached: true,
+            values,
+        }) => {
             let mut folders = vec![here()];
             folders.extend(values.into_iter().skip(1));
             folders
         }
-        Some((false, values)) => match values.as_slice() {
+        Some(ModuleExtract {
+            attached: false,
+            values,
+        }) => match values.as_slice() {
             [] => return None,
             [_] => vec![here()],
             [_, folders @ ..] => folders.to_vec(),

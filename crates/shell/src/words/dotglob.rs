@@ -41,7 +41,7 @@ impl Change {
         Self { bash, zsh }
     }
 
-    /// `zsh_on` for zsh's flag.
+    /// Returns a change that sets zsh's flag, as `zsh_on` says.
     const fn zsh(on: bool) -> Self {
         Self::new(None, Some(on))
     }
@@ -59,7 +59,7 @@ impl Change {
     }
 }
 
-/// `change` with one more result folded in.
+/// Returns `change` with one more result folded in.
 fn fold(change: Option<Change>, one: Change) -> Change {
     change.map_or(one, |change| change.and(one))
 }
@@ -336,7 +336,9 @@ pub(crate) fn starts_with(args: &[Arg]) -> bool {
     false
 }
 
-/// `shopt -s dotglob` turns bash's flag on, `shopt -u dotglob` off.
+/// Reads `shopt -s dotglob` and `shopt -u dotglob`.
+///
+/// They turn bash's flag on and off.
 ///
 /// A dynamic argument counts as both on.
 fn shopt(args: &[Arg]) -> Option<Change> {
@@ -404,7 +406,9 @@ fn options(args: &[Arg], turn: Turn) -> Option<Change> {
     change
 }
 
-/// `set -o globdots` turns zsh's flag on, and `set +o globdots` off.
+/// Reads `set -o globdots` and `set +o globdots`.
+///
+/// They turn zsh's flag on and off.
 ///
 /// `set -4` and `set +4` do likewise. The option name is the argument after a
 /// bundle holding `o` (`-o`, `-eo`).
@@ -638,7 +642,7 @@ mod tests {
         }
     }
 
-    /// `noglob`, `nocorrect` and `-` run the builtin in zsh only.
+    /// Checks that `noglob`, `nocorrect` and `-` run the builtin in zsh only.
     ///
     /// In bash the command after them is not found, so the builtin never runs.
     #[test]
@@ -667,8 +671,9 @@ mod tests {
         }
     }
 
-    /// `nocorrect` counts only in front: alone, or after a leading `time` or
-    /// `nocorrect`.
+    /// Checks that `nocorrect` counts only in front.
+    ///
+    /// That is alone, or after a leading `time` or `nocorrect`.
     ///
     /// After `noglob`, `-` or `builtin` zsh fails to find it.
     #[test]

@@ -16,7 +16,7 @@ pub(crate) struct Ancestor<'t> {
     pub(crate) field: Option<&'static str>,
 }
 
-/// Visit every node under `root`, in the order the code reads.
+/// Visits every node under `root`, in the order the code reads.
 ///
 /// The walk has no recursion, so a deep tree cannot overflow the stack. The
 /// callback `visit` is given the node, the field it fills in its parent, and

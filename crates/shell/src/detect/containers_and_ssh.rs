@@ -216,7 +216,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Where `path` lands when it is not the agent's own.
+    /// Returns where `path` lands when it is not the agent's own.
     ///
     /// The agent's own is the workspace and what is in it, and a plainly named
     /// folder in a temporary one. The temporary folder itself holds what other
@@ -231,7 +231,7 @@ impl Checker<'_> {
         (!own).then_some(place)
     }
 
-    /// What a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`).
+    /// Returns what a container is given by `--device` (`/dev/sda:/dev/xvda:rwm`).
     ///
     /// It is said for a disk of this machine and for a device that shows its
     /// memory. It is also said for a dynamic device.
@@ -261,7 +261,7 @@ impl Checker<'_> {
         }
     }
 
-    /// How the line writes the folder it is in (see [`FolderWrites`]).
+    /// Returns how the line writes the folder it is in (see [`FolderWrites`]).
     fn own_folder_writes(&self, shell: Shell) -> FolderWrites {
         let moved = !self.split.pwd_is_plain();
         let (variable, command) = match shell {
@@ -318,7 +318,7 @@ impl Checker<'_> {
     }
 }
 
-/// The arguments after `run` or `create` of a container program's line.
+/// Returns the arguments after `run` or `create` of a container program's line.
 ///
 /// They are its options, then the image and the command. This covers
 /// `docker run`, `docker container create`, `docker compose run` and the
@@ -354,7 +354,7 @@ fn run_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     }
 }
 
-/// What the options of a `run` give to mount, read as pflag reads them.
+/// Returns what the options of a `run` give to mount, read as pflag reads them.
 ///
 /// `options` start after the command and are the unit's own words. They run
 /// up to the image, which is the first word that is no option. The value of
@@ -367,12 +367,21 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
         unit,
         options,
         given: Vec::new(),
-        // Where the options are read from, and whether `--rootfs` came before.
-        ahead: vec![(0, false)],
+        ahead: vec![ReadFrom {
+            at: 0,
+            after_rootfs: false,
+        }],
     };
     let mut seen = HashSet::new();
-    while let Some((mut at, mut rootfs)) = walk.ahead.pop() {
-        while seen.insert((at, rootfs)) {
+    while let Some(ReadFrom {
+        mut at,
+        after_rootfs: mut rootfs,
+    }) = walk.ahead.pop()
+    {
+        while seen.insert(ReadFrom {
+            at,
+            after_rootfs: rootfs,
+        }) {
             let Some(arg) = options.get(at) else { break };
             // The option the word is, as it is written. A dynamic word may
             // still be one word: an option with an expansion in quotes in it
@@ -428,7 +437,17 @@ struct MountWalk<'a> {
     unit: &'a Unit,
     options: &'a [Arg],
     given: Vec<MountOption>,
-    ahead: Vec<(usize, bool)>,
+    /// The places the options are still to be read from.
+    ahead: Vec<ReadFrom>,
+}
+
+/// A place the options of a `run` are read from.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ReadFrom {
+    /// The index of the word to read next.
+    at: usize,
+    /// Whether `--rootfs` came before it.
+    after_rootfs: bool,
 }
 
 impl MountWalk<'_> {
@@ -475,7 +494,10 @@ impl MountWalk<'_> {
             return Some(at + 1);
         }
         if attached.is_none() && RUN_EITHER.contains(&name) {
-            self.ahead.push((at + 1, *rootfs));
+            self.ahead.push(ReadFrom {
+                at: at + 1,
+                after_rootfs: *rootfs,
+            });
         }
         let (value, used) = value_of(unit, options, at, attached.map(str::to_string));
         match (name, value) {
@@ -529,7 +551,7 @@ impl MountWalk<'_> {
     }
 }
 
-/// How an option of `run` lets the container reach this machine with no path.
+/// Returns how an option of `run` lets the container reach this machine with no path.
 ///
 /// The option, with the value it is given, does one of these:
 /// - it shares a namespace of the machine (`--pid host`, and the network,

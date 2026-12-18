@@ -3,7 +3,7 @@
 //! The files are the `STARTUP` list.
 
 use super::matching::{fold, pattern_matches, picks, picks_from_each, same_name, Reach};
-use super::{Flavour, Loc};
+use super::{Flavour, Loc, Writes};
 use crate::spelling::glob::Dotglob;
 
 /// What a reason calls a file a tool runs on its own.
@@ -176,16 +176,17 @@ pub(super) fn bare(part: &str) -> bool {
 /// For a pattern, `folder` is the folder before its first wildcard part,
 /// and `tail` the pattern's parts from there. It is on the list when one
 /// of its places is among its names, or a pattern can pick one below it.
-/// The flag `below` asks for more: that a write can replace anything
-/// below the path. Then a path that ends in the first names of a place
+/// A `writes` of [`Writes::Below`] asks for more: that a write can replace
+/// anything below the path. Then a path that ends in the first names of a place
 /// holds it.
 pub(super) fn runs_on_its_own(
     folder: &Loc,
     tail: Option<&[String]>,
     flavour: Flavour,
     hidden: Dotglob,
-    below: bool,
+    writes: Writes,
 ) -> bool {
+    let below = writes == Writes::Below;
     let windows = folder.windows();
     let names = &folder.parts;
     // A name that ends like a workspace file: among the names, or what a

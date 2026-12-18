@@ -110,11 +110,14 @@ pub(super) fn cloud_cmdlet(
         ("disable", Entra) => "disables a key in Microsoft Entra or Microsoft 365",
         ("stop", Aws) if noun == "ec2instance" => {
             return Some(match terminates(args) {
-                (Flagged::Absent, false) if defaults => (
+                Terminate {
+                    flagged: Flagged::Absent,
+                    named: false,
+                } if defaults => (
                     Flagged::Written,
                     "may terminate EC2 instances with a default parameter value the line sets",
                 ),
-                (flagged, _) => (flagged, "terminates EC2 instances"),
+                Terminate { flagged, .. } => (flagged, "terminates EC2 instances"),
             });
         }
         _ => return None,
@@ -185,8 +188,7 @@ enum Cloud {
     Entra,
 }
 
-/// Whether a `Disable-` cmdlet's noun, after its cloud's prefix, names what
-/// keeps data.
+/// Returns whether a `Disable-` cmdlet's noun, after its cloud's prefix, names what keeps data.
 ///
 /// That is a key (`KMSKey`, ending in `key` or `keys`), a backup or a
 /// retention. Disabling one makes it unreadable or stops keeping it.
@@ -198,12 +200,21 @@ fn keeps(rest: &str) -> bool {
 }
 
 /// Whether `Stop-EC2Instance` terminates, and whether its switch is named.
+struct Terminate {
+    /// Whether the `-Terminate` switch is on, or may be.
+    flagged: Flagged,
+    /// Whether the switch is named at all.
+    ///
+    /// A default parameter value for the switch does not change a switch that
+    /// is named.
+    named: bool,
+}
+
+/// Returns whether `Stop-EC2Instance` terminates, and whether its switch is named.
 ///
 /// It terminates when its `-Terminate` switch is written, or may be. The
 /// switch is read by any prefix of its name in any case (`-Term`). None of
-/// the cmdlet's other parameters starts with a `t`. The second answer is
-/// whether the switch is named at all, which a default parameter value for
-/// it then does not change.
+/// the cmdlet's other parameters starts with a `t`.
 ///
 /// A value bound with a colon says which: `$false` or `0` is off, `$true` or
 /// `1` on, and a dynamic one may be either. A splat (`@p`) may hold the switch.
@@ -214,7 +225,7 @@ fn keeps(rest: &str) -> bool {
 /// binds a default parameter value, which the caller reads (see
 /// [`cloud_cmdlet`]). It also binds the properties of the objects piped to
 /// it, which the guard does not read.
-fn terminates(args: &[Arg]) -> (Flagged, bool) {
+fn terminates(args: &[Arg]) -> Terminate {
     let mut unread = crate::detect::files::splatted(args);
     let mut named = false;
     let mut iter = args.iter();
@@ -237,19 +248,30 @@ fn terminates(args: &[Arg]) -> (Flagged, bool) {
         }
         named = true;
         let Some(value) = value else {
-            return (Flagged::Written, true);
+            return Terminate {
+                flagged: Flagged::Written,
+                named: true,
+            };
         };
         let value = value.text().to_ascii_lowercase();
         match value.as_str() {
-            "$true" | "1" => return (Flagged::Written, true),
+            "$true" | "1" => {
+                return Terminate {
+                    flagged: Flagged::Written,
+                    named: true,
+                }
+            }
             "$false" | "0" => {}
             _ => unread = true,
         }
     }
-    (Flagged::Absent.or_unread(unread), named)
+    Terminate {
+        flagged: Flagged::Absent.or_unread(unread),
+        named,
+    }
 }
 
-/// Whether the unit's program has a `.` in it.
+/// Returns whether the unit's program has a `.` in it.
 ///
 /// The `.` is looked for after its folder or module qualifier
 /// (`clear-cache.cmd`, `Remove-Old.ps1`). Such a program is a program or

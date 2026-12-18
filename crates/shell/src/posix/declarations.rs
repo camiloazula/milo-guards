@@ -16,7 +16,7 @@ use crate::words::dotglob::DotglobOption;
 use crate::{shell_startup, unit, words::brace_expansion, words::dotglob};
 
 impl PosixWalker<'_> {
-    /// `unset`, kept out of `node`, which the walk recurses through.
+    /// Reads `unset`, kept out of `node`, which the walk recurses through.
     #[inline(never)]
     pub(super) fn unset_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.split.note_assignment();
@@ -50,8 +50,9 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `export`, `declare` and their kind, kept out of `node`, which the walk
-    /// recurses through.
+    /// Reads `export`, `declare` and their kind, kept out of `node`.
+    ///
+    /// The walk recurses through `node`.
     #[inline(never)]
     pub(super) fn declaration_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // What it gives a variable is not surely what the variable holds
@@ -162,7 +163,8 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `unset` and `export -n` take the variable out (see `Split::forget_variable`).
+    /// Takes the variable out, as `unset` and `export -n` do (see
+    /// `Split::forget_variable`).
     pub(super) fn forget(&mut self, name: Option<&str>) {
         self.split.forget_variable(name, Certainty::Unsure);
     }

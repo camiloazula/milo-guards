@@ -168,12 +168,18 @@ pub(crate) fn first_string<'tree>(children: &[Node<'tree>]) -> Option<Node<'tree
     }
 }
 
-/// One link of a chain of members, items and calls, `node`, unwrapped.
-///
-/// The answer says whether it names a hook as text itself (see
-/// `PowerShellWalker::names_hook` in `powershell.rs`). It also gives the object it is
-/// reached from, the next link, when the chain goes on.
-pub(crate) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> (bool, Option<Node<'tree>>) {
+/// What one link of a chain of members, items and calls says of a hook.
+pub(crate) enum HookLink<'tree> {
+    /// The link names a hook as text itself (see `PowerShellWalker::names_hook`).
+    NamesHook,
+    /// The link names none, and the chain goes on to the object before it.
+    Next(Node<'tree>),
+    /// The link names none, and the chain ends.
+    End,
+}
+
+/// Reads one link of a chain of members, items and calls, `node`, unwrapped.
+pub(crate) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> HookLink<'tree> {
     match node.kind() {
         node_kinds::ELEMENT_ACCESS | node_kinds::INVOKATION_EXPRESSION => {
             let mut cursor = node.walk();
@@ -189,13 +195,14 @@ pub(crate) fn hook_link<'tree>(node: Node<'tree>, source: &str) -> (bool, Option
                 parts.into_iter().any(|part| hook_text(part, source))
             });
             if named {
-                return (true, None);
+                return HookLink::NamesHook;
             }
         }
         node_kinds::MEMBER_ACCESS | node_kinds::PARENTHESIZED_EXPRESSION => {}
-        _ => return (false, None),
+        _ => return HookLink::End,
     }
-    (false, node.named_child(0).map(unwrap))
+    node.named_child(0)
+        .map_or(HookLink::End, |object| HookLink::Next(unwrap(object)))
 }
 
 /// Whether an expression is text that names a hook (`'CommandNotFoundAction'`).

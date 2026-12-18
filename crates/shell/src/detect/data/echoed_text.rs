@@ -34,7 +34,7 @@ pub(super) struct Said {
 /// runs the line.
 #[derive(Clone, Copy)]
 pub(super) struct Quirks {
-    /// `\xHH`: dash leaves it as written.
+    /// Says whether `\xHH` is decoded, which dash leaves as written.
     hex: bool,
     /// Whether it leaves `\NNN` with no 0 in front as written.
     ///
@@ -88,7 +88,7 @@ enum EscapeReads {
     /// In it `\NNN` is one to three octal digits, with a 0 in front counting as
     /// one. An escape it does not know is not read.
     Format,
-    /// `echo -e` and the `%b` of `printf`.
+    /// Marks `echo -e` and the `%b` of `printf`.
     ///
     /// In them `\0NNN` is a 0 and up to three octal digits, and `\c` ends the
     /// output. What is not an escape stays as written.
@@ -99,7 +99,7 @@ enum EscapeReads {
 enum Escape {
     /// Decoded, and put on the output.
     Decoded,
-    /// `\c`: the output ends.
+    /// Marks `\c`, after which the output ends.
     Ends,
     /// Not decoded here: the backslash stays as written.
     Literal,
@@ -194,17 +194,29 @@ fn digits(
     (value, count)
 }
 
-/// What `echo -e` prints for `text` in `shell`.
+/// What `echo -e` prints, and whether a `\c` ended it.
+struct Echoed {
+    /// The text printed.
+    text: String,
+    /// Whether a `\c` ended the output, so nothing after it is printed.
+    ended: bool,
+}
+
+/// Returns what `echo -e` prints for `text` in `shell`.
 ///
 /// Its escapes are decoded, and what is not an escape is left as written.
-/// This also gives whether a `\c` ended it.
-fn echoed(text: &str, shell: Quirks) -> (String, bool) {
+fn echoed(text: &str, shell: Quirks) -> Echoed {
     let mut out = String::new();
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
         if c == '\\' {
             match escape(&mut chars, &mut out, EscapeReads::Echo, shell) {
-                Escape::Ends => return (out, true),
+                Escape::Ends => {
+                    return Echoed {
+                        text: out,
+                        ended: true,
+                    }
+                }
                 Escape::Decoded => {}
                 Escape::Literal | Escape::Unknown => out.push('\\'),
             }
@@ -212,7 +224,10 @@ fn echoed(text: &str, shell: Quirks) -> (String, bool) {
             out.push(c);
         }
     }
-    (out, false)
+    Echoed {
+        text: out,
+        ended: false,
+    }
 }
 
 /// The longest text `printf` is read to print.
@@ -231,7 +246,7 @@ pub(super) enum Printed {
     Over,
 }
 
-/// What `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it.
+/// Returns what `printf FORMAT ARGUMENT…` prints in `shell`, as `printf` reads it.
 ///
 /// It reads the format's escapes, and fills `%s`, `%b`, `%d` and `%%` from the
 /// arguments. The format is used again while arguments are left. It stops as
@@ -262,9 +277,9 @@ fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
                         }
                         'b' => {
                             used += 1;
-                            let (text, ended) = echoed(arg.unwrap_or_default(), shell);
-                            out.push_str(&text);
-                            if ended {
+                            let echo = echoed(arg.unwrap_or_default(), shell);
+                            out.push_str(&echo.text);
+                            if echo.ended {
                                 return fit(out, left);
                             }
                         }
@@ -290,7 +305,7 @@ fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
     fit(out, left)
 }
 
-/// `out` as what `printf` printed, when it is within the limits.
+/// Returns `out` as what `printf` printed, when it is within the limits.
 fn fit(out: String, left: usize) -> Printed {
     if out.len() > PRINTED_LIMIT {
         Printed::Unknown
@@ -301,30 +316,41 @@ fn fit(out: String, left: usize) -> Printed {
     }
 }
 
-/// The text of `args` joined by `separator`, and whether it has expansions.
-///
-/// It is `None` when a word is dynamic.
-fn joined(args: &[&Arg], separator: char) -> Option<(String, bool)> {
-    let mut text = String::new();
-    let mut holes = false;
-    for (at, arg) in args.iter().enumerate() {
-        let (word, hole) = statement_text(arg)?;
-        holes |= hole;
-        if at > 0 {
-            text.push(separator);
-        }
-        text.push_str(word);
-    }
-    Some((text, holes))
+/// The text of several words joined, and whether any has expansions.
+struct JoinedWords {
+    /// The words' texts, joined.
+    text: String,
+    /// Whether a word has expansions in it.
+    has_expansions: bool,
 }
 
-/// Whether `text` is an option of `echo`: `-n`, `-e`, `-E`, alone or bundled.
+/// Returns the text of `args` joined by `separator`, and whether it has expansions.
+///
+/// It is `None` when a word is dynamic.
+fn joined(args: &[&Arg], separator: char) -> Option<JoinedWords> {
+    let mut text = String::new();
+    let mut has_expansions = false;
+    for (index, arg) in args.iter().enumerate() {
+        let word = statement_text(arg)?;
+        has_expansions |= word.has_expansions;
+        if index > 0 {
+            text.push(separator);
+        }
+        text.push_str(word.text);
+    }
+    Some(JoinedWords {
+        text,
+        has_expansions,
+    })
+}
+
+/// Returns whether `text` is an option of `echo`: `-n`, `-e`, `-E`, alone or bundled.
 fn echo_option(text: &str) -> bool {
     text.strip_prefix('-')
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| matches!(c, 'n' | 'e' | 'E')))
 }
 
-/// What a piped `echo` says.
+/// Returns what a piped `echo` says.
 ///
 /// A POSIX `echo` may decode escapes (`sh`, `zsh`, `echo -e`), so the text is
 /// read as written and as each shell decodes it.
@@ -341,7 +367,11 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
         }
     }
     let words: Vec<&Arg> = rest.iter().collect();
-    let Some((text, holes)) = joined(&words, ' ') else {
+    let Some(JoinedWords {
+        text,
+        has_expansions,
+    }) = joined(&words, ' ')
+    else {
         return Said {
             texts: [NOTHING_KNOWN; READINGS],
             newline,
@@ -351,12 +381,12 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
     };
     let runs_any = rest.iter().any(runs);
     let holes = Holes {
-        present: holes,
+        present: has_expansions,
         runs: runs_any,
     };
     let written = attached(&text, holes);
     let decoded = |shell: Option<&Quirks>| match shell {
-        Some(shell) if unit.shell == Shell::Posix => attached(&echoed(&text, *shell).0, holes),
+        Some(shell) if unit.shell == Shell::Posix => attached(&echoed(&text, *shell).text, holes),
         _ => written.clone(),
     };
     Said {
@@ -372,7 +402,7 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
     }
 }
 
-/// What a piped `printf` says.
+/// Returns what a piped `printf` says.
 ///
 /// It is its format filled from its arguments, as far as `left` of the
 /// stage's text allows.
@@ -382,13 +412,14 @@ pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
     let rest: Vec<&Arg> = rest.collect();
     let mut over = false;
     let said = format.and_then(|format| {
-        let (format, holes) = statement_text(format)?;
+        let format = statement_text(format)?;
         let mut args = Vec::new();
-        let mut holey = holes;
+        let mut holey = format.has_expansions;
+        let format = format.text;
         for arg in &rest {
-            let (word, hole) = statement_text(arg)?;
-            holey |= hole;
-            args.push(word);
+            let word = statement_text(arg)?;
+            holey |= word.has_expansions;
+            args.push(word.text);
         }
         // Every shell's reading of it, or none when one cannot be read.
         let mut texts = Vec::new();
@@ -424,7 +455,7 @@ pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
     }
 }
 
-/// The format of a `printf` given the arguments `rest`.
+/// Returns the format of a `printf` given the arguments `rest`.
 ///
 /// `rest` is left at the first argument after the format. `-v NAME` and any
 /// other option come before it.
@@ -442,7 +473,7 @@ fn printf_format<'a>(rest: &mut std::slice::Iter<'a, Arg>) -> Option<&'a Arg> {
     None
 }
 
-/// What a piped `Write-Output` says: its words, as written.
+/// Returns what a piped `Write-Output` says: its words, as written.
 ///
 /// PowerShell sends each argument to a program as a line of its own, and
 /// `cmd`'s `echo` says them with a space between.
@@ -453,11 +484,11 @@ pub(super) fn output_said(unit: &Unit) -> Said {
     } else {
         ' '
     };
-    let said = joined(&words, separator).map_or(NOTHING_KNOWN, |(text, holes)| {
+    let said = joined(&words, separator).map_or(NOTHING_KNOWN, |joined| {
         attached(
-            &text,
+            &joined.text,
             Holes {
-                present: holes,
+                present: joined.has_expansions,
                 runs: false,
             },
         )
@@ -470,18 +501,26 @@ pub(super) fn output_said(unit: &Unit) -> Said {
     }
 }
 
-/// What several programs said one after the other, as one statement text.
+/// One program's text, as [`together`] joins it to the next.
+pub(super) struct SaidText<'a> {
+    /// The text the program said.
+    pub(super) text: &'a Arg,
+    /// Whether the program ended it with a newline.
+    pub(super) newline: bool,
+}
+
+/// Returns what several programs said one after the other, as one statement text.
 ///
-/// An example is `echo -n DR; echo -n OP TABLE t`, which says `DROP TABLE t`.
-pub(super) fn together<'a>(said: impl Iterator<Item = (&'a Arg, bool)>) -> Arg {
+/// For example, `echo -n DR; echo -n OP TABLE t` says `DROP TABLE t`.
+pub(super) fn together<'a>(said: impl Iterator<Item = SaidText<'a>>) -> Arg {
     let mut text = String::new();
     let mut holes = false;
-    for (arg, newline) in said {
-        let Some((word, hole)) = statement_text(arg) else {
+    for SaidText { text: arg, newline } in said {
+        let Some(word) = statement_text(arg) else {
             return NOTHING_KNOWN;
         };
-        holes |= hole;
-        text.push_str(word);
+        holes |= word.has_expansions;
+        text.push_str(word.text);
         if newline {
             text.push('\n');
         }
@@ -495,7 +534,7 @@ pub(super) fn together<'a>(said: impl Iterator<Item = (&'a Arg, bool)>) -> Arg {
     )
 }
 
-/// `texts` without one that is the same as an earlier one.
+/// Returns `texts` without any that is the same as an earlier one.
 pub(super) fn unique<'a>(texts: impl Iterator<Item = &'a Arg>) -> Vec<&'a Arg> {
     let mut found: Vec<&Arg> = Vec::new();
     for text in texts {

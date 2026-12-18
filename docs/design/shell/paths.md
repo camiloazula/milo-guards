@@ -70,16 +70,16 @@ Without a mount or a Windows home, every line is judged as it was.
 
 A Windows machine is one whose working directory is on a drive.
 There, a POSIX word that starts with a drive and a separator is the Windows path, mount or none.
-That is how Git Bash, MSYS2 and Cygwin open it and hand it on.
+Git Bash, MSYS2 and Cygwin open such a word as that path, and hand it on so.
 So `rm -rf C:/Users/me` deletes the home directory, and `cat 'C:\Users\me\.ssh\id_rsa'` reads a key.
-So does the inline code of such a line (`python3 -c "open(r'C:\Users\me\.ssh\id_rsa')"`).
+The inline code of such a line reads it the same way (`python3 -c "open(r'C:\Users\me\.ssh\id_rsa')"`).
 On a POSIX machine the word is a relative name, as it was.
 
 ### Words that start with `//`
 
 Git Bash hands a word that is `//` and a name to a Windows program with one `/` off.
 So `cmd //c` is `cmd /c`.
-So is every other program's `//X` switch its `/X`, for every program whose switches the guard reads.
+Likewise, every other program's `//X` switch is its `/X`, for every program whose switches the guard reads.
 A share (`//server/share`) stays a share.
 
 A word `//C:/x` is the drive's `C:/x`.
@@ -204,14 +204,14 @@ A `cd` goes by the text, unless `-P` (or `set -o physical`) says otherwise.
 A path after it is opened by the system, which climbs from where a link points.
 So each place the `cd` may leave the shell is read with each reading of the path from there.
 So `cd p/lnk/../.. && cat p/lnk/../id_rsa` reads the key through `p/lnk`.
-The same holds after `pushd`, in a subshell, after `cd -L`, and from a working directory that is itself through a link.
+A path is read the same way after `pushd`, in a subshell, after `cd -L`, and from a working directory that is itself through a link.
 
 A pattern that can pick a link is read through it, and through the links past it (`cat */*/id_rsa`).
 
 ### Tools that follow links inside a folder
 
-A folder read, sent or changed whole holds what a link below it lands on.
-That holds only for a tool that follows the links it meets:
+A folder read, sent or changed whole holds what a link below it lands on, when the tool follows the links it meets.
+These tools follow them:
 
 - `grep -R`, `find -L`, `cp -L`;
 - `rsync -L`, `-k`, `-K` and `--copy-unsafe-links`;
@@ -229,7 +229,7 @@ So `rm -rf .venv` with a link in it to `/usr/bin/python3` deletes the link.
 ### Deleting or moving a link
 
 POSIX `rm`, `unlink` and `mv`, and cmd's `rd`, act on the link when the path is itself a link (`rm .venv/bin/python`).
-That holds unless a trailing `/` goes through it.
+A trailing `/` makes them go through the link instead.
 A pattern they are given reads the links it can pick as names.
 
 Every other delete or move of a link goes through it:
@@ -243,7 +243,7 @@ Every other delete or move of a link goes through it:
 ### Links that cannot be followed
 
 A read or a send of a path through more links than any system follows is `unknown`.
-So is one through a link that cannot be read or placed.
+A read or a send through a link that cannot be read or placed is `unknown` too.
 The reason is `reads a path only known when it runs`.
 
 A brace in a link's name is that name when a word spells it (`cat '{a,b}/x'`).
@@ -272,16 +272,15 @@ So a script, a delete or a write under it is beyond the workspace.
 And a key or a startup file in it is read as one.
 
 The caller's own home directory spelled with its name is `~`.
-That is `~me` for `/home/me`, without regard to case on a Mac and on Windows.
+For `/home/me`, `~me` is `~`, without regard to case on a Mac and on Windows.
 So a path of the workspace under it is the workspace.
 
 A line that only reads another user's home is still `unknown` for `effect`, which cannot name it as a path.
-An `of=` of `dd` that names it is `wipe_disk`, as a dynamic one is.
-That is because a system may keep a user's home in `/dev`.
+An `of=` of `dd` that names it is `wipe_disk`, as a dynamic one is, since a system may keep a user's home in `/dev`.
 
 A `~` the shell leaves as it is before a user's name is a name in the working directory, as `./~user` is.
-That is `\~user`, `~"user"` and `~'user'`.
-It is no home at all.
+The shell leaves it so in `\~user`, `~"user"` and `~'user'`.
+Such a `~` names no home at all.
 
 ### Directory stack entries
 
@@ -289,12 +288,12 @@ It is no home at all.
 They are dynamic folders, and may be the home directory.
 So a key or a credential under one is read as one, in a read and in a send.
 
-So is one that follows a dynamic folder of any other kind.
+A key or a credential that follows a dynamic folder of any other kind is read as one too.
 The folder may be the home directory, or one that holds it or sits below it.
 See [Keys below a dynamic folder](secrets.md#keys-below-a-folder-only-known-when-it-runs).
 
-`~+` is `$PWD`, and read as `$PWD` is.
-That is the working directory, so `cat ~+/../../.ssh/id_rsa` reads the home directory's key.
+`~+` is `$PWD`, the working directory, and is read as `$PWD` is.
+So `cat ~+/../../.ssh/id_rsa` reads the home directory's key.
 After a `cd` the guard cannot follow, it is a dynamic folder.
 
 ### A `~` the shell leaves as it is
@@ -322,12 +321,12 @@ A line with a here-string, or with a subexpression in a string, is read as writt
 
 The first reading's error is not a finding in one case.
 That second reading must have no error, and every word it quoted must be an argument of a command.
-That is a string that is a whole word of the `command_elements`, as `Get-Content "$HOME/x"` is.
+An argument is a string that is a whole word of the `command_elements`, as `Get-Content "$HOME/x"` is.
 So `Get-Content $HOME/notes.txt` is as `safe` as the quoted word is.
 And what the rules find in the paths is all the line says.
 
-Otherwise the line stays `unreadable`, as it ever was.
-That holds for these:
+Otherwise the line stays `unreadable`, as the first reading found it.
+It stays so for these:
 
 - a word that is not an argument: the first word of a command, `$x = $HOME/foo`, `($HOME/a)`, `@($HOME/a)`;
 - a member access or an index after the variable (`$a[0]\x`), which the scan does not quote;
@@ -342,7 +341,7 @@ A native program's option may have such a word as its attached value.
 Examples are `wget.exe --post-file=$HOME\.ssh\id_rsa` and `-x=$PWD\.env`.
 The grammar reads it whole as one bare word.
 The guard reads it as that option with the place spelled out (`--post-file=~\.ssh\id_rsa`).
-That is because PowerShell expands the variable in a bare word, and the program reads what follows the `=` as a path.
+PowerShell expands the variable in a bare word, and the program reads what follows the `=` as a path.
 
 Only this form is read so:
 
@@ -351,8 +350,7 @@ Only this form is read so:
 
 The variable may name no place, or the line may set it.
 Then the value is a path under a dynamic folder.
-The rules that follow a secret read it by the name it ends in.
-That is as they read `$d/.env` in a POSIX shell.
+The rules that follow a secret read it by the name it ends in, as they read `$d/.env` in a POSIX shell.
 So `--post-file=$d\.ssh\id_rsa` may send `~\.ssh\id_rsa`.
 Any other bare word with a variable in it stays dynamic.
 
@@ -366,7 +364,7 @@ A PowerShell drive is a name and a colon (`HKLM:`, `my_drive:`), not a name that
 So `$env:X` in single quotes is a variable's name written out, not a variable.
 It is the file `$env:X` of the folder the line is in.
 So `git archive '--output=$env:X' HEAD` is safe, as `--output='$X'` is.
-That holds unless a drive of that name was made with `New-PSDrive`.
+A drive of that name made with `New-PSDrive` is the exception.
 A disk's drive is one letter (`C:\x`, `c:x`).
 
 ### The registry, `Env:` and `Variable:`
@@ -399,8 +397,9 @@ Examples:
 - `cd Env:; Set-Item TEMP ~`;
 - `Get-ChildItem Env:TE* | Remove-Item`.
 
-On such a line, `$env:TEMP`, `$HOME` and the others it may change no longer name their place.
-That holds here, and in a cmd the line starts (`%TEMP%`, `%CD%`), as after `$env:TEMP = …`.
+On such a line, `$env:TEMP`, `$HOME` and the other variables it may change no longer name their usual place.
+The same is true in a cmd that the line starts (`%TEMP%`, `%CD%`).
+It is as after `$env:TEMP = …`.
 
 Each word is read as the walk reads it (`` Env`:TEMP ``, a here-string, an alias the line sets):
 
@@ -481,7 +480,7 @@ Examples are `Rename-Item src\a.rs $name` and `-NewName { $_.Name + 'x' }`.
 With no path, the four that act on an item work on what the stage before lists, or on `$_`.
 There is one exception.
 A listing of the whole workspace by `Get-ChildItem`, `ls` or `dir` is its contents, not the workspace itself.
-So is a `Get-Item` pattern such as `Get-Item *`.
+A `Get-Item` pattern such as `Get-Item *` is its contents too.
 But `Get-Item .` or `Get-Item D:\ws2` hands on that folder, as written.
 
 ### Which words are the item
@@ -490,22 +489,19 @@ But `Get-Item .` or `Get-Item D:\ws2` hands on that folder, as written.
 So each `-Path`/`-LiteralPath` value and each positional is judged (`Clear-Item src\a, HKCU:\Software\y`, `Set-Item src\a, HKLM:\x`).
 
 `Rename-Item`'s `-Path` and `-LiteralPath` take one string, so a list there makes the command fail.
-Every positional is judged all the same.
-That is because the guard cannot tell which is the item when a bare `-n`, a `--` or a splat hides it.
+Every positional is judged all the same, because the guard cannot tell which is the item when a bare `-n`, a `--` or a splat hides it.
 An example is `Rename-Item y @p`, where `@p` may hold `-Path`.
 
-The value of `Set-Item` and the new name of `Rename-Item` are judged as places too.
-That is since one that is a place of its own makes the command fail.
+The value of `Set-Item` and the new name of `Rename-Item` are judged as places too, since one that is a place of its own makes the command fail.
 The one exception is a new name made at run time after the first positional (`Rename-Item src\a.rs $name`).
 It is not judged as an item; it is still an `overwrite`, as above.
-That holds unless one of those leaves it unclear (`Rename-Item -n y HKCU:\Software\x`).
+A bare `-n`, a `--` or a splat that leaves the item unclear ends the exception (`Rename-Item -n y HKCU:\Software\x`).
 
 `-PSPath` and `-LP` are `-LiteralPath`.
 So `Rename-Item y -PSPath $p` renames `$p`.
 And `Clear-ItemProperty y -PSPath HKCU:\Software\x` is the registry.
 
-`Move-Item` judges every source.
-That is each `-Path`/`-LiteralPath` value, and every positional but the destination.
+`Move-Item` judges every source: each `-Path`/`-LiteralPath` value, and every positional but the destination.
 The destination is `-Destination`, or else the last positional (`Move-Item -Path src\a,C:\Windows\x -Destination src\d`).
 
 `New-Item` judges every positional when no `-Path` is named.
@@ -514,7 +510,7 @@ Only `-Path` is positional, so an extra one only makes the command fail.
 
 The `-ItemProperty` cmdlets judge their first positional and every known one.
 They judge every positional when the path is unclear.
-That is when a bare parameter that may take a value (`-n`), a `--` or a splat leaves it so (`Clear-ItemProperty -n a HKCU:\Software\x`).
+A bare parameter that may take a value (`-n`), a `--` or a splat makes it unclear (`Clear-ItemProperty -n a HKCU:\Software\x`).
 A `--` is never a path.
 
 ### Splats
@@ -522,8 +518,7 @@ A `--` is never a path.
 A splat is `@` and a variable name (`@p`, `@args`).
 `@(...)` and `@{...}` are not one.
 
-Some splats bind their parameters, and are read as them written out.
-That is a splat of a table the line holds for certain (see [What cannot be read is risky](unknown-values.md#what-cannot-be-read-is-risky)).
+A splat of a table the line holds for certain binds its parameters, and is read as them written out (see [What cannot be read is risky](unknown-values.md#what-cannot-be-read-is-risky)).
 The line must write the table out like this:
 
 - a name for each key;

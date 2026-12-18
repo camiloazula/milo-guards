@@ -39,7 +39,7 @@ pub struct Work {
     pub reader: Option<milo_guards_code::testing::Work>,
 }
 
-/// Judge `code` as [`crate::judge`] does, and say what it cost.
+/// Judges `code` as [`crate::judge`] does, and say what it cost.
 #[must_use]
 pub fn work(language: Language, code: &str, paths: &Paths) -> Work {
     let outcome = crate::judge::judge(language, code, paths);

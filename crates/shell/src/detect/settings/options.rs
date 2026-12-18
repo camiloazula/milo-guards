@@ -8,7 +8,7 @@ use crate::unit::OptionValue;
 use crate::unit::{Arg, OptionArgs, OptionSpec};
 
 /// The first operand of a command.
-pub(super) enum Word {
+pub(super) enum FirstOperand {
     /// There is none.
     Missing,
     /// It is dynamic.
@@ -17,18 +17,17 @@ pub(super) enum Word {
     Is(String),
 }
 
-/// The first of `operands`.
-pub(super) fn first_word(operands: &[&Arg]) -> Word {
+/// Returns the first of `operands`.
+pub(super) fn first_word(operands: &[&Arg]) -> FirstOperand {
     match operands.first() {
-        None => Word::Missing,
-        Some(arg) => arg
-            .known()
-            .map_or(Word::Unknown, |text| Word::Is(text.to_ascii_lowercase())),
+        None => FirstOperand::Missing,
+        Some(arg) => arg.known().map_or(FirstOperand::Unknown, |text| {
+            FirstOperand::Is(text.to_ascii_lowercase())
+        }),
     }
 }
 
-/// The long options of `args` as written, without their `=value`, up to
-/// `--`.
+/// Returns the long options of `args` as written, without their `=value`, up to `--`.
 pub(super) fn long_names(args: &[Arg]) -> impl Iterator<Item = &str> {
     args.iter()
         .filter_map(Arg::known)
@@ -37,7 +36,7 @@ pub(super) fn long_names(args: &[Arg]) -> impl Iterator<Item = &str> {
         .map(|name| name.split('=').next().unwrap_or(name))
 }
 
-/// Whether `name`, a long option as written, is `full` or a prefix of it.
+/// Returns whether `name`, a long option as written, is `full` or a prefix of it.
 ///
 /// The prefix has at least `least` letters. Programs that read their options
 /// with `getopt_long` take a unique prefix.
@@ -45,7 +44,7 @@ pub(super) fn is_option(name: &str, full: &str, least: usize) -> bool {
     name.len() >= least && full.starts_with(name)
 }
 
-/// Whether `text`, an argument as written, is the long option `full`.
+/// Returns whether `text`, an argument as written, is the long option `full`.
 ///
 /// A prefix of it of at least `least` letters counts too, with or without
 /// its `=value`.
@@ -55,7 +54,7 @@ pub(super) fn is_long_of(text: &str, full: &str, least: usize) -> bool {
         .is_some_and(|name| is_option(name, full, least))
 }
 
-/// Whether `args` give the long option `full`.
+/// Returns whether `args` give the long option `full`.
 ///
 /// A prefix of it of at least `least` letters counts too.
 pub(super) fn has_long(args: &[Arg], full: &str, least: usize) -> bool {
@@ -128,7 +127,7 @@ pub(super) fn getopt_walk<'a>(args: &'a [Arg], shorts: &str, longs: &[&str]) -> 
     }
 }
 
-/// Whether `text`, an option as written, takes the next argument as its value.
+/// Returns whether `text`, an option as written, takes the next argument as its value.
 ///
 /// This is for a program that reads its options with `getopt_long`. It does
 /// for a long one in `longs`, or a prefix of it, without `=`. It does for a
@@ -145,7 +144,7 @@ pub(super) fn takes_value(text: &str, shorts: &str, longs: &[&str]) -> bool {
     }
 }
 
-/// Whether `args` hold a dynamic argument that may be an option.
+/// Returns whether `args` hold a dynamic argument that may be an option.
 ///
 /// Such an argument stands before `--` and is not the value of the option
 /// before it. Its known start is empty or a `-` ([`may_be_option`]). `valued`
@@ -171,7 +170,7 @@ pub(super) fn unknown_option(args: &[Arg], valued: impl Fn(&str) -> bool) -> boo
     false
 }
 
-/// Whether a dynamic argument may be an option.
+/// Returns whether a dynamic argument may be an option.
 ///
 /// It may when what it starts with for certain is nothing, or a `-`
 /// (`app-$name` is not one). What a pipeline hands on (`xargs`) may be
@@ -181,8 +180,7 @@ pub(super) fn may_be_option(arg: &Arg) -> bool {
     matches!(arg, Arg::Input) || start.is_empty() || start.starts_with('-')
 }
 
-/// The arguments that are not options, for a program that reads them with
-/// `getopt_long`.
+/// Returns the arguments that are not options, for a program that reads them with `getopt_long`.
 pub(super) fn getopt_operands<'a>(args: &'a [Arg], shorts: &str, longs: &[&str]) -> Vec<&'a Arg> {
     getopt_walk(args, shorts, longs).operands
 }

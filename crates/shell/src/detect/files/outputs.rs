@@ -3,13 +3,13 @@
 //! The variable names the program's settings. The programs are the AWS command
 //! line, curl, wget and git.
 
-use super::copy_tools::{tool_operands, AWS_VALUED};
+use super::copy_tools::{tool_operands, ToolOperands, AWS_VALUED};
 use crate::detect::Checker;
 use crate::path::{self, Access, Place, Scope};
 use crate::unit::{option_values, Arg, Unit};
 use crate::Shell;
 
-/// Whether git reads `value` from a place it moved to.
+/// Returns whether git reads `value` from a place it moved to.
 ///
 /// The line does not show that place.
 ///
@@ -23,7 +23,7 @@ fn git_unplaced(value: &Arg) -> bool {
 }
 
 impl Checker<'_> {
-    /// The value of a variable the line sets for `key` that names its settings.
+    /// Returns the value of a variable the line sets for `key` that names its settings.
     ///
     /// The variable names the options file it reads, or the folder it looks for
     /// one in (see [`settings_variable`]).
@@ -85,7 +85,7 @@ impl Checker<'_> {
         settings_variable(key, unit, windows, &at_home, &ours)
     }
 
-    /// Whether `value`, given to git as `name`, is the workspace's own or empty.
+    /// Returns whether `value`, given to git as `name`, is the workspace's own or empty.
     ///
     /// The value is a file of config, a folder git looks for one in, or the
     /// places it runs programs from. What git reads from the workspace is the
@@ -127,7 +127,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `text`, given to git as `name`, is where the user's config lives.
+    /// Returns whether `text`, given to git as `name`, is where the user's config lives.
     ///
     /// That is where git reads the user's own config from when it is not
     /// given:
@@ -153,7 +153,7 @@ impl Checker<'_> {
             .any(|default| self.resolver.absolute(default, shell).as_ref() == Some(&path))
     }
 
-    /// Whether `value` is the working folder, spelled `$PWD` or `$(pwd)`.
+    /// Returns whether `value` is the working folder, spelled `$PWD` or `$(pwd)`.
     ///
     /// Those are the command's own spellings (see [`crate::unit::from_pwd`]). The
     /// shell expands it to the folder the command runs in before git moves
@@ -208,8 +208,7 @@ const AWS_OUTFILES: [(&str, &str); 15] = [
     ("lexv2-runtime", "recognize-utterance"),
 ];
 
-/// The file a command of the AWS command line writes what it gets into
-/// ([`AWS_OUTFILES`]).
+/// Returns the file an AWS command writes what it gets into ([`AWS_OUTFILES`]).
 ///
 /// It is its last operand. When an option the guard does not know may have
 /// taken a word as its value, it is every operand after the command.
@@ -217,7 +216,10 @@ pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
     if key != "aws" {
         return Vec::new();
     }
-    let (all, unsure) = tool_operands(args, &AWS_VALUED);
+    let ToolOperands {
+        operands: all,
+        unsure,
+    } = tool_operands(args, &AWS_VALUED);
     let (Some(service), Some(name)) = (
         all.first().and_then(Arg::known),
         all.get(1).and_then(Arg::known),
@@ -235,7 +237,7 @@ pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The value of a variable naming the options file `key` reads, or its folder.
+/// Returns the value of a variable naming the options file `key` reads, or its folder.
 ///
 /// This is when the line sets the variable for the program. The variables
 /// are:
@@ -312,7 +314,7 @@ fn settings_variable(
         .map(|(_, value)| value.clone())
 }
 
-/// A wgetrc command `wget -e` runs that the guard does not read.
+/// Returns a wgetrc command `wget -e` runs that the guard does not read.
 ///
 /// That is any command but these:
 /// - a send of a file it reads (`post_file`, `body_file`);

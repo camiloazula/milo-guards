@@ -14,6 +14,7 @@ mod arg_marks;
 mod cd_target;
 mod driver;
 mod limits;
+mod parsing;
 mod split;
 mod unit_facts;
 mod variables;
@@ -36,18 +37,18 @@ pub(crate) use cd_target::{moves_to, Dir};
 use cd_target::{others, same_folder, Folders};
 #[cfg(feature = "inline")]
 pub(crate) use driver::within_limits;
-#[cfg(feature = "__testing")]
-pub(crate) use driver::Parsed;
 pub(crate) use driver::{
-    for_each_node, for_each_node_until, not_read_in_full, parse, parse_unreported, read_again,
-    read_from_variable, read_variable_command, script, script_in, split, split_on, text, Host,
-    RunsIn,
+    for_each_node, for_each_node_until, read_again, read_from_variable, read_variable_command,
+    script, script_in, split, split_on, text, Host, RunsIn,
 };
 #[cfg(feature = "inline")]
 pub(crate) use limits::MAX_LEVELS_ABOVE_CODE;
 pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_DEPTH};
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
+#[cfg(feature = "__testing")]
+pub(crate) use parsing::Parsed;
+pub(crate) use parsing::{not_read_in_full, parse, parse_unreported};
 pub(crate) use split::{
     ActionCopied, Appended, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
     OpensBefore, ReadingShell, RepeatBody, SavedLocation, Split, StartRead,
@@ -61,8 +62,8 @@ pub(crate) use variables::{
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Certainty, Defining, Hidden, NestedUnits, OpensFrom, RedirectForm,
-    WordSpan,
+    referenced, AliasCommands, Certainty, Defining, Hidden, NestedUnits, OpensFrom, RedirectFlow,
+    RedirectForm, WordSpan,
 };
 
 /// Where a unit sits in a pipeline.
@@ -228,12 +229,14 @@ pub(crate) struct Listing {
 /// A stage between a `Get-Process` listing and the `Stop-Process` it feeds.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Between {
-    /// `Where-Object`, with its arguments.
+    /// Holds a `Where-Object`, with its arguments.
     ///
     /// A block that is a simple comparison is read into `Name -eq value`.
     Where(Vec<Arg>),
-    /// `Sort-Object`, and a `Select-Object` that only picks (see
-    /// [`Between::select`]): some of the same processes.
+    /// Holds a step that picks some of the same processes.
+    ///
+    /// It is `Sort-Object`, or a `Select-Object` that only picks (see
+    /// [`Between::select`]).
     Narrows,
     /// Anything else, which may hand on processes the listing did not.
     Other,
@@ -695,11 +698,11 @@ pub(crate) struct Write {
     pub(crate) shell: Shell,
     /// The file it writes to, as written.
     pub(crate) target: Arg,
-    /// As [`Unit::dir`].
+    /// Gives the folder the command runs in, as [`Unit::dir`] does.
     pub(crate) dir: Dir,
-    /// As [`Unit::hidden`].
+    /// Says whether a wildcard matches hidden names, as [`Unit::hidden`] does.
     pub(crate) hidden: bool,
-    /// As [`Unit::line_part`]: the command it is on.
+    /// Gives the command it is on, as [`Unit::line_part`] does.
     pub(crate) line_part: LinePart,
     /// The word of its file, when the line is read for its ranges.
     ///

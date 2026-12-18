@@ -207,7 +207,8 @@ pub(crate) fn is_submodule(sub: &str) -> bool {
     matches!(sub, "submodule" | "submodule--helper")
 }
 
-/// `git submodule foreach`: git runs its command in each submodule, with a shell.
+/// Reads `git submodule foreach`, which runs its command in each submodule with
+/// a shell.
 ///
 /// One argument is a shell line (`git submodule foreach 'rm -rf ~'`). With
 /// several, the first is put in a shell line as written, and the others are
@@ -263,7 +264,7 @@ pub(super) fn launch(args: &[Arg]) -> Launch {
     }
 }
 
-/// `text` in single quotes, as one word of a POSIX shell line.
+/// Returns `text` in single quotes, as one word of a POSIX shell line.
 fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }

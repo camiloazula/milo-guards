@@ -212,7 +212,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a git config `key=value` makes git run a command.
+/// Returns whether a git config `key=value` makes git run a command.
 ///
 /// That is an alias body starting `!`, or a key whose value git executes.
 pub(super) fn config_executes(config: &str) -> bool {
@@ -226,7 +226,7 @@ pub(super) fn config_executes(config: &str) -> bool {
     EXEC_CONFIG_KEYS.contains(&key.as_str())
 }
 
-/// Whether `text` is an option of `git config` that sets no key.
+/// Returns whether `text` is an option of `git config` that sets no key.
 ///
 /// Such an option reads or unsets.
 fn is_config_reader(text: &str) -> bool {
@@ -347,7 +347,7 @@ pub(super) struct HeldConfig<'a> {
     past: bool,
 }
 
-/// Read what the line sets of the variables git takes config from.
+/// Reads what the line sets of the variables git takes config from.
 ///
 /// This is for the git `unit` runs. The variables are:
 /// - `GIT_CONFIG_PARAMETERS`, as git writes it for `-c`;
@@ -384,7 +384,7 @@ pub(super) fn environment_config(unit: &Unit) -> Environment {
     found
 }
 
-/// The values the line may have given each of git's config variables.
+/// Returns the values the line may have given each of git's config variables.
 ///
 /// They are by the variable's name.
 fn held_config_values(unit: &Unit) -> BTreeMap<&str, HeldConfig<'_>> {
@@ -406,7 +406,7 @@ fn held_config_values(unit: &Unit) -> BTreeMap<&str, HeldConfig<'_>> {
     held
 }
 
-/// Note `arg` as config the line gives that is not read.
+/// Notes `arg` as config the line gives that is not read.
 ///
 /// It is not noted when one is noted already.
 fn note_unread(found: &mut Environment, arg: &Arg) {
@@ -415,7 +415,7 @@ fn note_unread(found: &mut Environment, arg: &Arg) {
     }
 }
 
-/// The indices of the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs to read.
+/// Returns the indices of the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs to read.
 ///
 /// They are those below `GIT_CONFIG_COUNT`, or every pair the line sets when
 /// it sets no count.
@@ -454,7 +454,7 @@ fn config_pair_indices(
     indices
 }
 
-/// Add the config of each key and value pair at `indices`, at most
+/// Adds the config of each key and value pair at `indices`, at most
 /// [`MOST_PAIRS`] pairs.
 ///
 /// Each key may go with each value; none the line gives is the key or value
@@ -516,8 +516,7 @@ struct TemplateVariable<'a> {
     past: bool,
 }
 
-/// The values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init` of
-/// `unit`.
+/// Returns the values `GIT_TEMPLATE_DIR` may hold for the `git clone` or `git init` of `unit`.
 ///
 /// They are read as `GIT_SSH_COMMAND`'s are: every one the line may have given,
 /// and one that surely follows hides those before it. At most [`MOST_PAIRS`]
@@ -582,7 +581,7 @@ fn template_option(args: &[Arg]) -> Option<(Arg, Option<&Arg>)> {
     found
 }
 
-/// The value of an `init.templateDir` setting, as `-c` takes it.
+/// Returns the value of an `init.templateDir` setting, as `-c` takes it.
 ///
 /// The setting is `key=value`, with the key in any case.
 fn template_config(config: &str) -> Option<&str> {
@@ -592,7 +591,7 @@ fn template_config(config: &str) -> Option<&str> {
         .then_some(value)
 }
 
-/// How many pairs `GIT_CONFIG_COUNT` says git reads.
+/// Returns how many pairs `GIT_CONFIG_COUNT` says git reads.
 ///
 /// It is a number in decimal, and none for an empty value. It is `None` for
 /// one git refuses.
@@ -606,7 +605,7 @@ fn pair_count(text: &str) -> Option<usize> {
     text.parse().ok()
 }
 
-/// The settings `GIT_CONFIG_PARAMETERS` holds, as git writes them.
+/// Returns the settings `GIT_CONFIG_PARAMETERS` holds, as git writes them.
 ///
 /// Each is a single-quoted `'key=value'`, or `'key'='value'`, set apart by
 /// spaces. A quote inside is written `'\''`, and `!` as `'\!'`. `None` for
@@ -655,7 +654,7 @@ fn quoted(text: &str) -> Option<(String, &str)> {
     }
 }
 
-/// Whether a dynamic setting surely sets a key git never runs.
+/// Returns whether a dynamic setting surely sets a key git never runs.
 ///
 /// Such a key is one whose value git never runs, reads a file from or takes
 /// a command from (see [`harmless_key`]). Two things must hold:
@@ -680,7 +679,7 @@ pub(super) fn harmless_setting(setting: &Unread<'_>, shell: Shell) -> bool {
         .is_some_and(|(key, _)| harmless_key(&key.to_ascii_lowercase()))
 }
 
-/// Whether `key`, in lower case, has a value git only records or shows.
+/// Returns whether `key`, in lower case, has a value git only records or shows.
 ///
 /// See [`HARMLESS_KEYS`] and [`HARMLESS_SECTIONS`].
 fn harmless_key(key: &str) -> bool {

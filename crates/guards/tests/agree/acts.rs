@@ -107,6 +107,15 @@ pub(crate) fn disagree_on_acts(path: &str, paths: &Paths) -> (Vec<String>, usize
     (acts.wrong, acts.judged)
 }
 
+/// Holds two guards' answers to the same act, for [`Acts::check`].
+#[cfg(all(feature = "script", feature = "url"))]
+struct Answers {
+    /// The answer of the guard named first.
+    first: bool,
+    /// The answer of the guard named second.
+    second: bool,
+}
+
 /// One path on one machine, with what the guards say of it so far.
 #[cfg(all(feature = "script", feature = "url"))]
 struct Acts<'a> {
@@ -161,8 +170,14 @@ impl<'a> Acts<'a> {
         })
     }
 
-    /// Compare two answers, naming the case when they differ.
-    fn check(&mut self, what: &str, a: bool, b: bool) {
+    /// Compares two answers, naming the case when they differ.
+    ///
+    /// The `answers` come in the order `what` names the guards.
+    fn check(&mut self, what: &str, answers: Answers) {
+        let Answers {
+            first: a,
+            second: b,
+        } = answers;
         self.judged += 1;
         if a != b {
             self.wrong.push(format!(
@@ -244,7 +259,13 @@ impl<'a> Acts<'a> {
         };
         let wrote = !file::judge(Access::Write, self.path, self.paths).is_safe();
         let shell_wrote = !shell::judge(&line, self.shell, self.paths).is_safe();
-        self.check("write: the file guard, the shell", wrote, shell_wrote);
+        self.check(
+            "write: the file guard, the shell",
+            Answers {
+                first: wrote,
+                second: shell_wrote,
+            },
+        );
     }
 
     /// A read of a key to the file guard is a send of one to the shell.
@@ -265,8 +286,10 @@ impl<'a> Acts<'a> {
         let sent = self.finds(&line, shell::Rule::SendSecret);
         self.check(
             "send: the file guard's read, the shell's send",
-            self.read_secret.is_some(),
-            sent,
+            Answers {
+                first: self.read_secret.is_some(),
+                second: sent,
+            },
         );
     }
 
@@ -287,8 +310,10 @@ impl<'a> Acts<'a> {
         .any(|finding| finding.rule == script::Rule::ReadSecret);
         self.check(
             "read: the file guard, the script guard",
-            self.read_secret.is_some(),
-            reads,
+            Answers {
+                first: self.read_secret.is_some(),
+                second: reads,
+            },
         );
     }
 
@@ -328,8 +353,10 @@ impl<'a> Acts<'a> {
             self.finds(&line, shell::Rule::Delete) || self.finds(&line, shell::Rule::WipeDisk);
         self.check(
             "delete: the shell, the script guard",
-            shell_deletes,
-            script_deletes || (at_link && shell_deletes),
+            Answers {
+                first: shell_deletes,
+                second: script_deletes || (at_link && shell_deletes),
+            },
         );
     }
 
@@ -354,8 +381,10 @@ impl<'a> Acts<'a> {
             .any(|finding| finding.reason == *reason);
         self.check(
             "read: the file guard, a file: URL",
-            self.read_secret.is_some(),
-            said,
+            Answers {
+                first: self.read_secret.is_some(),
+                second: said,
+            },
         );
     }
 }

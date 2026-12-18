@@ -51,7 +51,7 @@ impl Checker<'_> {
     }
 }
 
-/// The arguments after `build` of a build:
+/// Returns the arguments after `build` of a build:
 ///
 /// - `docker build`, `docker buildx build`, `docker builder build` and `docker
 ///   image build`, also for `podman` and `nerdctl`
@@ -207,11 +207,13 @@ enum Sent {
     Context(Arg),
     /// The value of `-f` (`--file`): the file sent as the Dockerfile.
     Dockerfile(Arg),
-    /// `--ssh`, the option that gives the build the keys or the agent.
+    /// Holds `--ssh`, the option that gives the build the keys or the agent.
     Ssh(Arg),
 }
 
-/// What the options of a build send to the builder, read as pflag reads them.
+/// Returns what the options of a build send to the builder.
+///
+/// They are read as pflag reads them.
 ///
 /// The options are read wherever they stand. The value of an option of
 /// [`BUILD_VALUED_SHORT`] and [`BUILD_VALUED`] is the next word or the rest
@@ -244,7 +246,7 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
     sent
 }
 
-/// What the dynamic word `arg` sends to the builder.
+/// Returns what the dynamic word `arg` sends to the builder.
 ///
 /// `--ssh="$X"` and `--file="$F"` are the option and the value written with
 /// it. Any other option written so is a mount's to read.
@@ -319,7 +321,7 @@ fn bundle_sent(
     used - 1
 }
 
-/// The folder `--build-context NAME=PATH` sends as a second context.
+/// Returns the folder `--build-context NAME=PATH` sends as a second context.
 ///
 /// It is judged as the context is. A URL, `docker-image://` and
 /// `oci-layout://` are no folder of the machine, as the context's are not. A
@@ -337,7 +339,9 @@ fn build_context(value: Arg) -> Option<Sent> {
     }))
 }
 
-/// The value of a build's option as a context, when it may be several words.
+/// Returns the value of a build's option as a context.
+///
+/// It is read so when it may be several words.
 ///
 /// An example is `--tag $T`. Once it runs, any of its words may be options
 /// or the context.

@@ -25,7 +25,7 @@ use milo_guards_core::spelling::glob;
 /// root. It may be any name.
 pub(super) const CONTENTS: &str = ".";
 
-/// What `place` says, when it is a protected place.
+/// Returns what `place` says, when it is a protected place.
 fn protected(place: Place) -> Option<Cow<'static, str>> {
     match place {
         Place::Protected(words) => Some(words),
@@ -74,7 +74,7 @@ pub(super) struct CopiedFiles<'a> {
     pub(super) several: bool,
 }
 
-/// Whether `unit` is a cmdlet whose written files are read from its operands.
+/// Returns whether `unit` is a cmdlet whose written files are read from its operands.
 ///
 /// For these cmdlets,
 /// [`written_by`](crate::programs::written_files::written_by) reads the files
@@ -171,8 +171,8 @@ impl Checker<'_> {
         let WriteWords { verb, what } = words;
         self.judge_selinux_file(shell, scope.dir, target);
         match self.write_landing_of(shell, scope, target, access) {
-            place if place.harmless() => {}
-            Place::Workspace { exact: true } | Place::Temp { exact: true } => {}
+            Place::Inside | Place::Temp { .. } | Place::Null | Place::Session(_) => {}
+            Place::Workspace { exact: true } => {}
             Place::Disk => self.add_finding(Rule::WipeDisk, WRITES_OVER_DISK, Some(target)),
             Place::Registry => {
                 self.add_finding(Rule::SystemSettings, "changes the registry", Some(target));
@@ -184,13 +184,17 @@ impl Checker<'_> {
             ),
             // Below a dynamic folder, a key or a startup file of the home
             // directory, which that folder may be, is named.
-            Place::Unknown if self.judge_write_in_home(shell, scope, target) => {}
+            Place::Unknown if self.judge_if_write_in_home(shell, scope, target) => {}
             Place::Unknown => self.add_finding(
                 Rule::Overwrite,
                 format!("{verb} {what} only known when it runs"),
                 Some(target),
             ),
-            place => self.add_finding(
+            place @ (Place::Workspace { exact: false }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Protected(_)) => self.add_finding(
                 Rule::Overwrite,
                 format!("{verb} {}", place.words()),
                 Some(target),
@@ -223,7 +227,7 @@ impl Checker<'_> {
         );
     }
 
-    /// As [`judge_copy_to`](Self::judge_copy_to), for each of `destinations`.
+    /// Runs [`judge_copy_to`](Self::judge_copy_to) for each of `destinations`.
     ///
     /// A copy that does not know which operand is the destination has many.
     /// The names of the files are made distinct once, not once for each
@@ -298,7 +302,7 @@ impl Checker<'_> {
         }
     }
 
-    /// As [`judge_copy_to`](Self::judge_copy_to), with the names of the files each once.
+    /// Runs [`judge_copy_to`](Self::judge_copy_to) with the names of the files, each once.
     pub(super) fn judge_copy_into(
         &mut self,
         shell: Shell,
@@ -369,7 +373,7 @@ impl Checker<'_> {
         }
     }
 
-    /// As [`add_finding`](Self::add_finding), unless the same finding is already there.
+    /// Runs [`add_finding`](Self::add_finding), unless the same finding is already there.
     pub(super) fn add_finding_once(&mut self, rule: Rule, reason: String, target: &Arg) {
         let target_text = target.text().to_string();
         let seen = self.found.iter().any(|found| {
@@ -383,7 +387,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a copy's destination `text` can only be a folder.
+/// Returns whether a copy's destination `text` can only be a folder.
 ///
 /// That is one with a trailing separator, `.` or `..`. Several sources make
 /// one a folder too, and `-t` is made one by `sources_and_destination`.

@@ -19,7 +19,7 @@ pub(crate) use readers::{
     could_be, dashed, flagged, has_switch, is_switch, long_named, may_be_option, may_split,
     operands, operands_clustered, operands_split, option_start, plain, shape, starts_as_option,
     switch_names, switch_value, unknown_attached, unknown_joined, unknown_start, unread_option,
-    written_after, written_option, Flagged,
+    written_after, written_option, FlagShape, Flagged,
 };
 
 /// What stands for an expansion in a template.

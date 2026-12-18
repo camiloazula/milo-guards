@@ -3,7 +3,7 @@
 //! The commands are `tmutil`, `defaults`, `pmset`, `networksetup`,
 //! `systemsetup` and the commands that set a name or a time zone.
 
-use super::options::{first_word, getopt_operands, unknown_option, Word};
+use super::options::{first_word, getopt_operands, unknown_option, FirstOperand};
 use crate::detect::{hedged, Checker};
 use crate::path::{Access, Place};
 use crate::unit::{has_flag, operands, Arg, Unit};
@@ -24,9 +24,9 @@ impl Checker<'_> {
     pub(super) fn judge_tmutil(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let reason = match first_word(&words) {
-            Word::Missing => None,
-            Word::Unknown => Some("changes Time Machine backups"),
-            Word::Is(sub) => match sub.as_str() {
+            FirstOperand::Missing => None,
+            FirstOperand::Unknown => Some("changes Time Machine backups"),
+            FirstOperand::Is(sub) => match sub.as_str() {
                 "delete" | "deletelocalsnapshots" | "deleteinprogress" | "thinlocalsnapshots" => {
                     Some("deletes Time Machine backups")
                 }
@@ -39,7 +39,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `defaults` changes preferences.
+    /// Judges `defaults`, which changes preferences.
     ///
     /// An application's own keys are everyday work; deleting or importing over
     /// a whole domain, or any change to a file beyond the user's own, is not.
@@ -47,8 +47,8 @@ impl Checker<'_> {
         let args = unit.args.as_slice();
         let words = operands(args, &["-host", "-app"]);
         let verb = match first_word(&words) {
-            Word::Missing => return,
-            Word::Unknown => {
+            FirstOperand::Missing => return,
+            FirstOperand::Unknown => {
                 self.add_finding(
                     Rule::SystemSettings,
                     "changes preferences only known when it runs",
@@ -56,7 +56,7 @@ impl Checker<'_> {
                 );
                 return;
             }
-            Word::Is(verb) => verb,
+            FirstOperand::Is(verb) => verb,
         };
         if !matches!(verb.as_str(), "write" | "delete" | "import" | "rename") {
             return;
@@ -109,7 +109,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the `defaults` domain `domain` is a harmless file path.
+    /// Returns whether the `defaults` domain `domain` is a harmless file path.
     ///
     /// An example is a file in the workspace.
     fn is_own_domain_file(&self, unit: &Unit, domain: &Arg) -> bool {
@@ -119,7 +119,7 @@ impl Checker<'_> {
                 .harmless()
     }
 
-    /// Whether the `defaults` domain `domain` may be a file of the whole machine.
+    /// Returns whether the `defaults` domain `domain` may be a file of the whole machine.
     ///
     /// It may be when it is dynamic, or a path outside the user's own folders.
     fn may_be_machine_wide(&self, unit: &Unit, domain: &Arg) -> bool {
@@ -133,7 +133,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `pmset [-a | -b | -c | -u] [setting value]`: the flag is optional.
+    /// Judges `pmset [-a | -b | -c | -u] [setting value]`, whose flag is optional.
     ///
     /// So any first operand sets a power setting, except the actions that only
     /// act or read. `-g` reads.
@@ -147,9 +147,9 @@ impl Checker<'_> {
             .any(|text| matches!(text, "-a" | "-b" | "-c" | "-u"));
         let sets = source
             || match first_word(&operands(args, &[])) {
-                Word::Missing => false,
-                Word::Unknown => true,
-                Word::Is(word) => !matches!(
+                FirstOperand::Missing => false,
+                FirstOperand::Unknown => true,
+                FirstOperand::Is(word) => !matches!(
                     word.as_str(),
                     "sleepnow" | "displaysleepnow" | "touch" | "noidle" | "boot"
                 ),
@@ -191,8 +191,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `hostnamectl set-hostname` and `timedatectl set-timezone`: the commands
-    /// that start `set-`.
+    /// Judges the commands that start `set-`.
+    ///
+    /// Examples are `hostnamectl set-hostname` and `timedatectl set-timezone`.
     ///
     /// Since systemd 249, also the commands of `hostnamectl` that set a value
     /// when given one (`hostname NAME`, `chassis vm`). Those print the value
@@ -208,9 +209,9 @@ impl Checker<'_> {
         };
         let words = getopt_operands(args, shorts, longs);
         let sets = match first_word(&words) {
-            Word::Missing => false,
-            Word::Unknown => true,
-            Word::Is(sub) => {
+            FirstOperand::Missing => false,
+            FirstOperand::Unknown => true,
+            FirstOperand::Is(sub) => {
                 sub.starts_with("set-")
                     || (key == "hostnamectl"
                         && words.len() > 1
@@ -230,8 +231,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `hostname name` (or `-F file`) sets the computer's name; with no
-    /// name it prints it.
+    /// Judges `hostname name` (or `-F file`), which sets the computer's name.
+    ///
+    /// With no name it prints it.
     pub(super) fn judge_hostname(&mut self, args: &[Arg]) {
         if !operands(args, &["-F", "--file"]).is_empty() || has_flag(args, Some('F'), Some("file"))
         {
@@ -240,7 +242,7 @@ impl Checker<'_> {
     }
 }
 
-/// The reason for a protecting key that `defaults` changes.
+/// Returns the reason for a protecting key that `defaults` changes.
 ///
 /// It is given when `verb`, with the operands after it, `rest`, changes one.
 /// The verb is `write`, `delete` or `rename`. The key is named, dynamic, or

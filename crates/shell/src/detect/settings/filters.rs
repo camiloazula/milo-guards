@@ -5,7 +5,7 @@
 
 use super::options::{
     first_word, getopt_operands, has_long, is_option, short_options, takes_value, unknown_option,
-    ShortOptionValue, Word,
+    FirstOperand, ShortOptionValue,
 };
 use super::valued::{firewall_cmd_valued, socketfilterfw_valued, PFCTL_VALUED};
 use super::{firewall, FIREWALL_UNKNOWN};
@@ -18,7 +18,7 @@ use crate::Rule;
 /// It is `None` when it is dynamic.
 pub(super) type NftWord = Option<String>;
 
-/// The commands in the operands of `nft`.
+/// Returns the commands in the operands of `nft`.
 ///
 /// `nft` joins its arguments with spaces and reads them as one line. A
 /// command ends at `;` or a newline, whichever argument it is in.
@@ -69,7 +69,7 @@ const NFT_DELETE_OBJECTS: [&str; 12] = [
     "meter",
 ];
 
-/// Whether one `nft` command empties or removes the firewall's rules.
+/// Returns whether one `nft` command empties or removes the firewall's rules.
 ///
 /// A dynamic command also counts.
 fn nft_empties(command: &[NftWord]) -> bool {
@@ -89,8 +89,7 @@ fn nft_empties(command: &[NftWord]) -> bool {
     }
 }
 
-/// Whether a `pfctl -F` modifier, which may be abbreviated, is `all`,
-/// `rules` or `nat`.
+/// Returns whether a `pfctl -F` modifier, which may be abbreviated, is `all`, `rules` or `nat`.
 fn flushes(modifier: &str) -> bool {
     let modifier = modifier.to_ascii_lowercase();
     ["all", "rules", "nat"]
@@ -98,14 +97,14 @@ fn flushes(modifier: &str) -> bool {
         .any(|name| name.starts_with(&modifier))
 }
 
-/// The program's name without the suffix of its legacy and nftables builds.
+/// Returns the program's name without the suffix of its legacy and nftables builds.
 pub(super) fn base_name(key: &str) -> &str {
     key.strip_suffix("-legacy")
         .or_else(|| key.strip_suffix("-nft"))
         .unwrap_or(key)
 }
 
-/// Whether `iptables` arguments name a command (`-A`, `-L`, `--flush`).
+/// Returns whether `iptables` arguments name a command (`-A`, `-L`, `--flush`).
 ///
 /// The program refuses a second one, so once a command is named a dynamic
 /// argument cannot add one: without one, it may be any (`iptables $flag`). A
@@ -147,7 +146,7 @@ fn names_tables_command(args: &[Arg]) -> bool {
 /// The programs that read the rules of a firewall as `iptables` does.
 pub(super) const TABLES: [&str; 4] = ["iptables", "ip6tables", "ebtables", "arptables"];
 
-/// Whether `key` is the `-restore` of one of [`TABLES`].
+/// Returns whether `key` is the `-restore` of one of [`TABLES`].
 ///
 /// Such a program loads a whole ruleset (`iptables-restore`,
 /// `iptables-legacy-restore`).
@@ -200,7 +199,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `-P chain ACCEPT` (or `--policy`) lets everything in by default.
+    /// Returns whether `-P chain ACCEPT` (or `--policy`) lets everything in by default.
     ///
     /// A dynamic policy counts too. The chain may be attached (`-PINPUT`,
     /// `-nPINPUT`, `--policy=INPUT`). The policy is then the next argument, not
@@ -272,7 +271,7 @@ impl Checker<'_> {
             self.add_finding(Rule::SystemSettings, "changes the firewall", None);
         } else if firewall::nft_opens(&commands) {
             self.add_finding(Rule::SystemSettings, firewall::OPENS, None);
-        } else if self.judge_nft_loads(at, unit) {
+        } else if self.nft_may_load_rules(at, unit) {
             self.add_finding(Rule::SystemSettings, firewall::REPLACES, None);
         }
     }
@@ -280,9 +279,9 @@ impl Checker<'_> {
     pub(super) fn judge_ufw(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let reason = match first_word(&words) {
-            Word::Missing => None,
-            Word::Unknown => Some("changes the firewall"),
-            Word::Is(sub) => match sub.as_str() {
+            FirstOperand::Missing => None,
+            FirstOperand::Unknown => Some("changes the firewall"),
+            FirstOperand::Is(sub) => match sub.as_str() {
                 "disable" => Some("turns the firewall off"),
                 "reset" => Some("resets the firewall's rules"),
                 // `default allow` opens incoming traffic unless it names

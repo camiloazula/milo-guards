@@ -2,7 +2,7 @@
 //!
 //! A value that is missed would be read as the command.
 
-/// The options a program, and the programs it runs, take a value for.
+/// Returns the options a program, and the programs it runs, take a value for.
 ///
 /// They are the words a rehearsal or help flag can be the value of. A
 /// wrapper reads the lists of what it wraps too. Reading one word too many

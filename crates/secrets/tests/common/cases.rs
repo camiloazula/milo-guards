@@ -41,7 +41,7 @@ use milo_guards_secrets::{find, find_spans, Finding, Rule};
 #[derive(Debug, Clone)]
 pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
-    pub at: String,
+    pub origin: String,
     pub expect: Expect,
     /// The text read, decoded.
     pub text: String,
@@ -145,7 +145,12 @@ pub fn key(case: &Case) -> (String, Expect) {
 /// The fields are where it is, the answer, and the text as Rust writes a
 /// string.
 pub fn dumped(case: &Case) -> String {
-    format!("{}\t{}\t{:?}", case.at, case.expect.spelled(), case.text)
+    format!(
+        "{}\t{}\t{:?}",
+        case.origin,
+        case.expect.spelled(),
+        case.text
+    )
 }
 
 /// What is wrong with `case`, one message per problem.
@@ -153,7 +158,11 @@ pub fn dumped(case: &Case) -> String {
 /// There is one message for each expectation it misses, and one when the spans
 /// and the findings do not agree.
 pub fn wrong(case: &Case) -> Vec<String> {
-    let Case { at, expect, text } = case;
+    let Case {
+        origin,
+        expect,
+        text,
+    } = case;
     let assessment = find(text);
     let findings = assessment.findings();
     let spans = find_spans(text);
@@ -172,7 +181,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     });
     if found != spanned || !apart || !bounded {
         wrong.push(format!(
-            "{at}: the spans do not agree with the findings: {text:?}\n    spans {spans:?}\n    findings {findings:?}"
+            "{origin}: the spans do not agree with the findings: {text:?}\n    spans {spans:?}\n    findings {findings:?}"
         ));
     }
     let mut missed = Vec::new();
@@ -221,7 +230,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     missed.extend(missed_spans(expect, text, &spans, &shown));
     if !missed.is_empty() {
         wrong.push(format!(
-            "{at}: expected {}: {text:?}\n    got {findings:?}\n    spans {shown:?}",
+            "{origin}: expected {}: {text:?}\n    got {findings:?}\n    spans {shown:?}",
             missed.join(", ")
         ));
     }
@@ -270,18 +279,21 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
             None => Err(vec!["a case with no `| TEXT`".to_string()]),
             Some(text) => case(&record.words).map(|expect| {
                 cases.push(Case {
-                    at: record.at.clone(),
+                    origin: record.origin.clone(),
                     expect,
                     text: text.clone(),
                 });
             }),
         };
         if let Err(whys) = result {
-            refused.extend(whys.into_iter().map(|why| format!("{}: {why}", record.at)));
+            refused.extend(
+                whys.into_iter()
+                    .map(|why| format!("{}: {why}", record.origin)),
+            );
         }
     }
     refused.extend(format::repeated(
-        cases.iter().map(|case| (case.at.clone(), key(case))),
+        cases.iter().map(|case| (case.origin.clone(), key(case))),
     ));
     if refused.is_empty() {
         Ok(cases)

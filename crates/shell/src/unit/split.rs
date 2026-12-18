@@ -55,7 +55,7 @@
 //! read and write every group.
 
 #[cfg(feature = "__testing")]
-use super::driver::Parsed;
+use super::parsing::Parsed;
 use crate::located::KeptRanges;
 
 mod state;
@@ -154,8 +154,8 @@ pub(crate) struct Split {
     pub(super) zsh_repeat: ZshRepeat,
     /// What only `effect` needs of the line.
     ///
-    /// It is kept only when the line is read for `effect`, so `judge` costs
-    /// what it did.
+    /// It is kept only when the line is read for `effect`. So `judge` does
+    /// none of this work.
     pub(super) effect_only: EffectOnly,
     /// What the walk keeps for the ranges of the line's findings.
     ///

@@ -52,7 +52,7 @@ use super::{macos, posix, windows};
 #[derive(Debug, Clone)]
 pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
-    pub at: String,
+    pub origin: String,
     pub access: Access,
     /// The name of the paths the case is judged on, as the dump prints it.
     ///
@@ -158,7 +158,7 @@ pub fn key(case: &Case) -> (Access, String, String, Expect) {
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{:?}\t{}\t{}\t{:?}",
-        case.at,
+        case.origin,
         case.access,
         case.machine,
         case.expect.spelled(),
@@ -172,7 +172,7 @@ pub fn dumped(case: &Case) -> String {
 /// does not name the path as written.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case {
-        at,
+        origin,
         access,
         paths,
         expect,
@@ -188,7 +188,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         .any(|finding| finding.target.as_deref() != target)
     {
         wrong.push(format!(
-            "{at}: a finding does not name the path as written: {path:?}\n    got {findings:?}"
+            "{origin}: a finding does not name the path as written: {path:?}\n    got {findings:?}"
         ));
     }
     let found: Vec<Rule> = findings.iter().map(|finding| finding.rule).collect();
@@ -232,7 +232,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     }
     if !missed.is_empty() {
         wrong.push(format!(
-            "{at}: expected {}: {path:?}\n    got {findings:?}",
+            "{origin}: expected {}: {path:?}\n    got {findings:?}",
             missed.join(", ")
         ));
     }
@@ -257,7 +257,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
         machines,
         |record, path, machines| {
             case(&record.words, machines).map(|(access, (machine, paths), expect)| Case {
-                at: record.at.clone(),
+                origin: record.origin.clone(),
                 access,
                 machine,
                 paths,
@@ -265,7 +265,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
                 path: path.to_string(),
             })
         },
-        |case| (case.at.clone(), key(case)),
+        |case| (case.origin.clone(), key(case)),
     )
 }
 

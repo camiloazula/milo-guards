@@ -256,14 +256,14 @@ impl From<crate::parse_budget::Spent> for Work {
     }
 }
 
-/// Read `code` as [`crate::read`] does, and say what its parses did.
+/// Reads `code` as [`crate::read`] does, and say what its parses did.
 #[must_use]
 pub fn read(language: Language, code: &str) -> (Reading, Work) {
     let (reading, spent) = crate::read_counted(language, code);
     (reading, spent.into())
 }
 
-/// Ask of `code` what [`crate::understand`] does, and say what its parse
+/// Asks of `code` what [`crate::understand`] does, and say what its parse
 /// did.
 #[must_use]
 pub fn understand(language: Language, code: &str) -> (Understanding, Work) {
@@ -271,14 +271,14 @@ pub fn understand(language: Language, code: &str) -> (Understanding, Work) {
     (understood, spent.into())
 }
 
-/// Ask of `code` what [`crate::parses`] does, and say what its parse did.
+/// Asks of `code` what [`crate::parses`] does, and say what its parse did.
 #[must_use]
 pub fn parses(language: Language, code: &str) -> (bool, Work) {
     let (answer, spent) = crate::parses_counted(language, code);
     (answer, spent.into())
 }
 
-/// Ask of `code` what [`crate::gives_input`] does, and say what its parse
+/// Asks of `code` what [`crate::gives_input`] does, and say what its parse
 /// did.
 #[must_use]
 pub fn gives_input(language: Language, code: &str) -> (bool, Work) {
@@ -286,7 +286,7 @@ pub fn gives_input(language: Language, code: &str) -> (bool, Work) {
     (answer, spent.into())
 }
 
-/// Ask of `code` what [`crate::gives_shell_a_list`] does, and say what its
+/// Asks of `code` what [`crate::gives_shell_a_list`] does, and say what its
 /// parse did.
 #[must_use]
 pub fn gives_shell_a_list(language: Language, code: &str) -> (bool, Work) {

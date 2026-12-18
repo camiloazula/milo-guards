@@ -32,7 +32,7 @@ fn no_answer_shows_a_password() {
             assert!(
                 !format!("{assessment:?}").contains(password),
                 "{}: {:?} echoed {password}",
-                case.at,
+                case.origin,
                 case.url
             );
         }

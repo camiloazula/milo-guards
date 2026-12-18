@@ -343,7 +343,8 @@ pub(super) fn programs(args: &[Arg], from: usize, values: &[&str]) -> Vec<usize>
     found
 }
 
-/// `npm explore PKG [--] CMD`: the shell line it runs in the package's folder.
+/// Returns the shell line `npm explore PKG [--] CMD` runs in the package's
+/// folder.
 ///
 /// npm's own abbreviations of `explore` count too. It is `None` without one.
 pub(super) fn npm_explore(args: &[Arg]) -> Option<Arg> {
@@ -359,7 +360,9 @@ pub(super) fn npm_explore(args: &[Arg]) -> Option<Arg> {
     (!rest.is_empty()).then(|| join(rest))
 }
 
-/// `uv run`: its options, then the command (also after `uv`'s own options).
+/// Reads `uv run`: its options, then the command.
+///
+/// The same holds after `uv`'s own options.
 pub(super) fn uv_run(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     locate(
         args,
@@ -405,7 +408,7 @@ pub(crate) fn uv_script(args: &[Arg], shell: Shell) -> Option<&Arg> {
     (file || own.iter().filter_map(Arg::known).any(is_flag)).then_some(program)
 }
 
-/// `pnpm NAME args`, where NAME is no command of pnpm, read as `pnpm exec`.
+/// Reads `pnpm NAME args` as `pnpm exec`, where NAME is no command of pnpm.
 ///
 /// It runs the script NAME of the project. With none by that name, it runs
 /// the program. In pnpm's own words: "pnpm will execute the command as a
@@ -425,7 +428,7 @@ pub(super) fn pnpm_direct(args: &[Arg]) -> Option<(usize, Option<usize>)> {
     (!PNPM_COMMANDS.contains(&name)).then_some((at, Some(at)))
 }
 
-/// `yarn NAME args` where NAME is no command of yarn.
+/// Reads `yarn NAME args`, where NAME is no command of yarn.
 ///
 /// It runs the script NAME of the project, or the program of that name the
 /// project has (`yarn rimraf dist`, `yarn cdk destroy`). It is read as that

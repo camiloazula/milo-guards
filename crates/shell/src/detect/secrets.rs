@@ -64,10 +64,10 @@ impl Checker<'_> {
             }
             for group in held.groups {
                 let held: Vec<&Binding> = group.iter().collect();
-                self.judge_secret_in_substituted(&scope, &read.target, &held);
+                self.judge_if_secret_in_substituted(&scope, &read.target, &held);
             }
             if enclosing.is_empty()
-                || !self.judge_secret_in_substituted(&scope, &read.target, &enclosing)
+                || !self.judge_if_secret_in_substituted(&scope, &read.target, &enclosing)
             {
                 self.judge_secret_in(&scope, &read.target, &read.target, WalkReach::default());
             }
@@ -77,8 +77,8 @@ impl Checker<'_> {
     /// Reports a secret `target` reads with each set of values `bindings` give
     /// its variables.
     ///
-    /// Whether the guard could put the values in.
-    fn judge_secret_in_substituted(
+    /// It returns whether the guard could put the values in.
+    fn judge_if_secret_in_substituted(
         &mut self,
         scope: &ReadOrigin<'_>,
         target: &Arg,
@@ -220,7 +220,10 @@ impl Checker<'_> {
         for place in places {
             match place.as_ref() {
                 Arg::Input => {
-                    let (handed, down) = self.handed_by_stage_before(unit);
+                    let ListingHanded {
+                        places: handed,
+                        down,
+                    } = self.handed_by_stage_before(unit);
                     let reach = WalkReach {
                         recursive: own.recursive || down.is_some(),
                         found: found || down == Some(true),
@@ -235,7 +238,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge one place a read lands on, and add the finding.
+    /// Judges one place a read lands on, and adds the finding.
     ///
     /// `written` is the argument it came from. What a pipeline handed on is not
     /// one.
@@ -275,12 +278,12 @@ impl Checker<'_> {
                 }
             }
         }
-        if self.judge_secret_in_homes(scope, arg, written, windows) {
+        if self.judge_if_secret_in_homes(scope, arg, written, windows) {
             return;
         }
         let name = super::named_in_unknown_folder(arg);
         let arg = name.as_ref().unwrap_or(arg);
-        if self.judge_secret_in_candidates(scope, arg, written, reach) {
+        if self.judge_if_secret_in_candidates(scope, arg, written, reach) {
             return;
         }
         // A name that only partly is known, below a folder that holds keys,
@@ -297,9 +300,9 @@ impl Checker<'_> {
 
     /// Reports a secret the word names below a dynamic folder.
     ///
-    /// The folder may be the home directory or the root of the disk. This
+    /// The folder may be the home directory or the root of the disk. It
     /// returns whether it reported one.
-    fn judge_secret_in_homes(
+    fn judge_if_secret_in_homes(
         &mut self,
         scope: &ReadOrigin<'_>,
         arg: &Arg,
@@ -335,7 +338,7 @@ impl Checker<'_> {
     ///
     /// A folder it reads all the way down that holds one also counts. This
     /// returns whether it reported one.
-    fn judge_secret_in_candidates(
+    fn judge_if_secret_in_candidates(
         &mut self,
         scope: &ReadOrigin<'_>,
         arg: &Arg,
@@ -368,14 +371,15 @@ impl Checker<'_> {
             }
             // A folder read all the way down holds what is in it: the home
             // directory, a folder holding it, the root of the disk.
-            if reach.recursive && self.judge_secret_held_below(scope, candidate, written, reach) {
+            if reach.recursive && self.judge_if_secret_held_below(scope, candidate, written, reach)
+            {
                 return true;
             }
         }
         false
     }
 
-    /// The paths a word that is not one path as written may be.
+    /// Returns the paths a word that is not one path as written may be.
     fn spelled_candidates(&self, arg: &Arg, shell: Shell) -> Vec<Arg> {
         let mut spelled = candidates(arg, shell, self.split);
         // A link the caller named may be named with braces, and a quoted word
@@ -393,7 +397,7 @@ impl Checker<'_> {
     ///
     /// It also reports one in its parent when the read found it. This returns
     /// whether it reported one.
-    fn judge_secret_held_below(
+    fn judge_if_secret_held_below(
         &mut self,
         scope: &ReadOrigin<'_>,
         candidate: &Arg,
@@ -411,7 +415,7 @@ impl Checker<'_> {
         };
         let holds = [candidate, &parent].into_iter().find_map(|folder| {
             self.resolver
-                .holder(scope.dir, folder, scope.shell, scope.hidden, links)
+                .key_holder(scope.dir, folder, scope.shell, scope.hidden, links)
         });
         let Some(words) = holds else {
             return false;
@@ -424,31 +428,44 @@ impl Checker<'_> {
         true
     }
 
-    /// What the stage before `unit` hands it.
+    /// Returns what the stage before `unit` hands it.
     ///
     /// It is the places a listing found, through any stage that only selects
-    /// or orders them. The second answer is whether the listing went all the
-    /// way down (`Some(true)`: the places are entries of the folders it
-    /// searched, as `find` lists them). Nothing when the stage is not one of
-    /// those, since a pipeline of text is not a list of paths.
-    fn handed_by_stage_before(&self, unit: &Unit) -> (Vec<Arg>, Option<bool>) {
+    /// or orders them. It is empty when the stage is not one of those, since
+    /// a pipeline of text is not a list of paths.
+    fn handed_by_stage_before(&self, unit: &Unit) -> ListingHanded {
         let mut at = unit.stage;
         while let Some(stage) = at.filter(|stage| stage.index > 0) {
             let Some(producer) = self
-                .producers
-                .get(&(stage.pipeline, stage.index - 1))
-                .and_then(|&index| self.split.unit(index))
+                .pipeline_index
+                .first_unit_at((stage.pipeline, stage.index - 1))
+                .and_then(|index| self.split.unit(index))
             else {
-                return (Vec::new(), None);
+                return ListingHanded::default();
             };
             if let Some(found) = lister(producer) {
-                return (found, lists_down(producer));
+                return ListingHanded {
+                    places: found,
+                    down: lists_down(producer),
+                };
             }
             if !table::passes(producer) {
-                return (Vec::new(), None);
+                return ListingHanded::default();
             }
             at = producer.stage;
         }
-        (Vec::new(), None)
+        ListingHanded::default()
     }
+}
+
+/// The places a listing in an earlier stage hands to a command.
+#[derive(Default)]
+struct ListingHanded {
+    /// The places the listing found.
+    places: Vec<Arg>,
+    /// Whether the listing went all the way down.
+    ///
+    /// `Some(true)` means the places are entries of the folders it searched,
+    /// as `find` lists them.
+    down: Option<bool>,
 }

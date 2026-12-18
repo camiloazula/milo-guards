@@ -28,7 +28,7 @@ use self::specs::{
     GPG, GREP, HEAD, HEXDUMP, LESS, LS, NL, NONE, OD, PASTE, REALPATH, RG, SED, SORT, STAT,
     STRINGS, TAC, TAIL, TAR, UNIQ, WC, XXD, ZIP,
 };
-use crate::arg::{dashed, shape};
+use crate::arg::{dashed, shape, FlagShape};
 use crate::words::expansions::expansions;
 
 /// What judging a unit needs besides the unit.
@@ -83,17 +83,21 @@ pub(super) struct Context<'a> {
     pub(super) entered: RefCell<HashMap<PlaceKey, Place>>,
 }
 
-/// Where `target` lands, a folder that a `cd` from `dir` goes into.
+/// Where `target` lands, a folder that a `cd` from `scope`'s folder goes into.
 ///
 /// It is asked once for each (see [`Context::entered`]).
 pub(super) fn entered(
     context: &Context<'_>,
     shell: Shell,
-    dir: Option<&Arg>,
+    scope: Scope<'_>,
     target: &Arg,
-    hidden: bool,
 ) -> Place {
-    let key = (shell, dir.cloned(), target.clone(), hidden);
+    let key = PlaceKey {
+        shell,
+        dir: scope.dir.cloned(),
+        arg: target.clone(),
+        hidden: scope.hidden,
+    };
     if let Some(place) = context.entered.borrow().get(&key) {
         return place.clone();
     }
@@ -103,17 +107,24 @@ pub(super) fn entered(
     {
         Place::Unknown
     } else {
-        context
-            .resolver
-            .place(Scope { dir, hidden }, target, shell, Access::Item)
+        context.resolver.place(scope, target, shell, Access::Item)
     };
     context.entered.borrow_mut().insert(key, place.clone());
     place
 }
 
-/// A place [`place_kind`] reads: the shell, the folder, the argument and
-/// whether hidden names match.
-pub(super) type PlaceKey = (Shell, Option<Arg>, Arg, bool);
+/// Names a place [`place_kind`] reads, to ask for it once.
+#[derive(PartialEq, Eq, Hash)]
+pub(super) struct PlaceKey {
+    /// The shell that reads the argument.
+    shell: Shell,
+    /// The folder the argument is written from, when it is known.
+    dir: Option<Arg>,
+    /// The argument.
+    arg: Arg,
+    /// Whether a wildcard in it matches names that start with a dot.
+    hidden: bool,
+}
 
 /// Whether reading `arg`, written from `dir`, reads a nameable place on this
 /// machine.
@@ -134,39 +145,47 @@ pub(super) fn place_effect(
     arg: &Arg,
     how: Manner,
 ) -> OptionKind {
-    let (kind, place) = placed(context, shell, dir, arg, how.hidden);
+    let scope = Scope {
+        dir,
+        hidden: how.hidden,
+    };
+    let (kind, place) = placed(context, shell, scope, arg);
     if let Some(place) = place {
         context.land(shell, dir, arg, place, how);
     }
     kind
 }
 
-/// As [`place_kind`], asked once for each place (see [`Context::placed`]).
+/// Returns what [`place_kind`] gives, asked once for each place (see
+/// [`Context::placed`]).
 fn placed(
     context: &Context<'_>,
     shell: Shell,
-    dir: Option<&Arg>,
+    scope: Scope<'_>,
     arg: &Arg,
-    hidden: bool,
 ) -> (OptionKind, Option<Place>) {
-    let key = (shell, dir.cloned(), arg.clone(), hidden);
+    let key = PlaceKey {
+        shell,
+        dir: scope.dir.cloned(),
+        arg: arg.clone(),
+        hidden: scope.hidden,
+    };
     if let Some(found) = context.placed.borrow().get(&key) {
         return found.clone();
     }
-    let found = place_kind(context.resolver, shell, dir, arg, hidden);
+    let found = place_kind(context.resolver, shell, scope, arg);
     context.placed.borrow_mut().insert(key, found.clone());
     found
 }
 
-/// As [`place_effect`], without saying where the read lands.
+/// Returns what [`place_effect`] gives, without saying where the read lands.
 ///
 /// It gives the answer, and the place when the argument was read that far.
 pub(super) fn place_kind(
     resolver: &ShellResolver,
     shell: Shell,
-    dir: Option<&Arg>,
+    scope: Scope<'_>,
     arg: &Arg,
-    hidden: bool,
 ) -> (OptionKind, Option<Place>) {
     // PowerShell's `$null` is the null device, which holds nothing.
     if matches!(arg, Arg::Null) {
@@ -181,11 +200,11 @@ pub(super) fn place_kind(
         && text.contains('$')
         && !text.to_ascii_lowercase().ends_with("$null"))
         || (shell == Shell::Posix && names_network_device(text))
-        || resolver.network(dir, arg, shell)
+        || resolver.network(scope.dir, arg, shell)
     {
         return (OptionKind::Unknown, None);
     }
-    let place = resolver.place(Scope { dir, hidden }, arg, shell, Access::Item);
+    let place = resolver.place(scope, arg, shell, Access::Item);
     if matches!(place, Place::Unknown) || resolver.other_home(text, shell) {
         (OptionKind::Unknown, Some(Place::Unknown))
     } else {
@@ -228,15 +247,11 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
     // A folder `-C` names is judged like a place; where it lands is the
     // repository's, which the folders chained together make.
     for dir in &opened.dirs {
-        if placed(
-            context,
-            unit.shell,
-            unit.dir.as_deref(),
-            dir,
-            unit.standing.hidden,
-        )
-        .0 == OptionKind::Unknown
-        {
+        let scope = Scope {
+            dir: unit.dir.as_deref(),
+            hidden: unit.standing.hidden,
+        };
+        if placed(context, unit.shell, scope, dir).0 == OptionKind::Unknown {
             effect = OptionKind::Unknown;
         }
     }
@@ -571,8 +586,12 @@ fn paths_of<'a>(args: &'a [Arg], spec: &OperandSpec) -> Opened<'a> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let flag =
-            shape(arg).filter(|(head, _)| options && head.starts_with('-') && head.len() > 1);
-        let Some((head, tail)) = flag else {
+            shape(arg).filter(|flag| options && flag.head.starts_with('-') && flag.head.len() > 1);
+        let Some(FlagShape {
+            head,
+            dynamic_tail: tail,
+        }) = flag
+        else {
             operands.push(arg);
             continue;
         };

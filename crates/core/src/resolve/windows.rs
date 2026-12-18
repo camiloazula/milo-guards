@@ -6,17 +6,39 @@
 use super::device::device;
 use super::{Flavour, Root, Spelling};
 
-/// A part of a Windows path as Windows names it.
+/// Which part of a Windows path a part is: the last, or one before it.
+///
+/// It says what trailing dots and spaces the part loses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WhichPart {
+    /// The last part, which loses every trailing dot and space.
+    Last,
+    /// A part before the last, which loses one trailing dot only.
+    Earlier,
+}
+
+impl WhichPart {
+    /// Returns which part the one at `index` is, among `count` parts.
+    pub(crate) fn of_index(index: usize, count: usize) -> Self {
+        if index + 1 == count {
+            Self::Last
+        } else {
+            Self::Earlier
+        }
+    }
+}
+
+/// Returns a part of a Windows path as Windows names it.
 ///
 /// The `.` and `..` parts are read first. The last part then loses every
 /// trailing dot and space, so `.git.` and `.git ` are `.git`. A part before it
 /// loses one trailing dot only, and a run of dots is a name. A part that still
 /// ends in a dot or a space is not one this reads. The function
 /// [`unreadable_name`] says so.
-pub(crate) fn windows_name(part: &str, last: bool) -> &str {
+pub(crate) fn windows_name(part: &str, which: WhichPart) -> &str {
     if matches!(part, "" | "." | "..") {
         part
-    } else if last {
+    } else if which == WhichPart::Last {
         part.trim_end_matches(['.', ' '])
     } else if part.bytes().all(|b| b == b'.') {
         part
@@ -30,12 +52,13 @@ pub(crate) fn windows_name(part: &str, last: bool) -> &str {
 /// It is when it is nothing but dots and spaces (and not `.` or `..`). It is
 /// also when a part before the last still ends in a dot or a space, once its
 /// one trailing dot is gone.
-pub(super) fn unreadable_name(part: &str, last: bool) -> bool {
+pub(super) fn unreadable_name(part: &str, which: WhichPart) -> bool {
     if matches!(part, "" | "." | "..") {
         return false;
     }
     part.bytes().all(|b| matches!(b, b'.' | b' '))
-        || (!last && part.strip_suffix('.').unwrap_or(part).ends_with([' ', '.']))
+        || (which == WhichPart::Earlier
+            && part.strip_suffix('.').unwrap_or(part).ends_with([' ', '.']))
 }
 
 /// Whether `part` could be the 8.3 short name of `name`.
@@ -164,20 +187,19 @@ pub(super) fn known_when_run(path: Spelling<'_>, flavour: Flavour) -> bool {
         Spelling::Plain(text) => windows_root(text).map_or(text, |(_, rest)| rest),
     };
     let names: Vec<&str> = rest.split(flavour.separators()).collect();
-    names
-        .iter()
-        .enumerate()
-        .any(|(at, part)| part.contains(':') || unreadable_name(part, at + 1 == names.len()))
+    names.iter().enumerate().any(|(at, part)| {
+        part.contains(':') || unreadable_name(part, WhichPart::of_index(at, names.len()))
+    })
 }
 
-/// `C:` and what follows it, for a path that starts with a drive letter.
+/// Splits a path that starts with a drive, `C:`, into its letter and the rest.
 pub(super) fn drive(text: &str) -> Option<(char, &str)> {
     let mut chars = text.chars();
     let letter = chars.next().filter(char::is_ascii_alphabetic)?;
     (chars.next() == Some(':')).then(|| (letter.to_ascii_uppercase(), &text[2..]))
 }
 
-/// `\\server\share` (lower case) and what follows it.
+/// Splits a share path into `\\server\share` (lower case) and what follows it.
 pub(super) fn unc(text: &str) -> Option<(String, &str)> {
     let rest = text
         .strip_prefix("\\\\")
@@ -307,7 +329,7 @@ pub(super) fn prefix(text: &str, mark: char) -> Option<&str> {
         .then_some(chars.as_str())
 }
 
-/// `server` and `share` (lower case) and what follows, from a share's text.
+/// Splits a share's text into `server` and `share` (lower case) and what follows.
 ///
 /// The text is what follows the separators of a share: `server\share\x`.
 pub(super) fn unc_parts(rest: &str) -> Option<(String, &str)> {

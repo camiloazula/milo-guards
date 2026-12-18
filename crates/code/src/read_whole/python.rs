@@ -7,7 +7,7 @@ use tree_sitter::Node;
 use crate::parse_budget::{Budget, Parsed};
 use crate::{walk, Ancestor};
 
-use super::{has_statement, plain_name, shallow, text, PythonVersion};
+use super::{has_statement, plain_name, shallow, text, MemberUse, PythonVersion};
 use crate::python::node_kinds;
 
 /// The bare-name calls that compute and touch nothing, and `open`.
@@ -86,16 +86,17 @@ pub(super) fn python_modules(version: PythonVersion) -> &'static [&'static str] 
     }
 }
 
-/// Whether `module.name` is a member the code may use, as a call or not.
-pub(super) fn python_member(module: &str, name: &str, call: bool) -> bool {
+/// Whether `module.name` is a member the code may use, as it is `used`.
+pub(super) fn python_member(module: &str, name: &str, used: MemberUse) -> bool {
     match module {
-        "errno" => !call,
-        "sys" => !call && matches!(name, "stdin" | "argv" | "version"),
+        "errno" => used == MemberUse::Read,
+        "sys" => used == MemberUse::Read && matches!(name, "stdin" | "argv" | "version"),
         "time" => {
-            call && matches!(
-                name,
-                "time" | "time_ns" | "monotonic" | "monotonic_ns" | "perf_counter"
-            )
+            used == MemberUse::Called
+                && matches!(
+                    name,
+                    "time" | "time_ns" | "monotonic" | "monotonic_ns" | "perf_counter"
+                )
         }
         // `itertools` builds lazy iterators: importing it is read whole and
         // using it is not.
@@ -142,7 +143,9 @@ pub(super) fn python(code: &str, version: PythonVersion, budget: &Budget) -> boo
                         && !name.starts_with('_')
                         && !PYTHON_CALLS.contains(&name)
                         && !PYTHON_MODULES.contains(&name)
-                        // Names of modules that were once importable.
+                        // The reader takes calls of these modules
+                        // (`json.loads`) as touching nothing, so a name the
+                        // code sets may not shadow one.
                         && !matches!(name, "json" | "math" | "re");
                     assigned.insert(name.to_string());
                 }
@@ -331,14 +334,18 @@ fn python_attribute(
         return false;
     };
     let name = text(attribute, code);
-    let call = parent == Some(node_kinds::CALL) && field == Some("function");
+    let used = if parent == Some(node_kinds::CALL) && field == Some("function") {
+        MemberUse::Called
+    } else {
+        MemberUse::Read
+    };
     if name.starts_with('_') {
         return false;
     }
     if object.kind() == node_kinds::IDENTIFIER
         && python_modules(known.version).contains(&text(object, code))
     {
-        return python_member(text(object, code), name, call);
+        return python_member(text(object, code), name, used);
     }
     true
 }

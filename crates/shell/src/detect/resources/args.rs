@@ -8,7 +8,9 @@ use crate::path::brace_list;
 use crate::unit::{may_split, Arg, Split, Unit};
 use crate::Shell;
 
-/// Whether an argument is an option: it starts with `-` and is more than that.
+/// Returns whether an argument is an option.
+///
+/// It is one when it starts with `-` and is more than that.
 ///
 /// Read from what is written, so `--namespace=$NS` is one too.
 fn is_option(arg: &Arg) -> bool {
@@ -59,12 +61,12 @@ pub(super) fn walk<'a>(args: &'a [Arg], values: &[&str]) -> (Vec<&'a Arg>, Optio
     (found, None)
 }
 
-/// The arguments before `--` that are not the value of an option in `values`.
+/// Returns the arguments before `--` that are not the value of an option in `values`.
 pub(super) fn flags<'a>(args: &'a [Arg], values: &[&str]) -> Vec<&'a Arg> {
     walk(args, values).0
 }
 
-/// Whether the line asks for help, which runs nothing.
+/// Returns whether the line asks for help, which runs nothing.
 pub(super) fn helped(args: &[Arg], values: &[&str]) -> bool {
     flags(args, values)
         .into_iter()
@@ -72,7 +74,7 @@ pub(super) fn helped(args: &[Arg], values: &[&str]) -> bool {
         .any(|text| matches!(text, "--help" | "-help"))
 }
 
-/// Every word that is not an option, in order, as [`command`] reads them.
+/// Returns every word that is not an option, in order, as [`command`] reads them.
 pub(crate) fn words<'a>(args: &'a [Arg], values: &[&str]) -> Vec<&'a Arg> {
     let mut found = Vec::new();
     let mut rest = args;
@@ -83,13 +85,13 @@ pub(crate) fn words<'a>(args: &'a [Arg], values: &[&str]) -> Vec<&'a Arg> {
     found
 }
 
-/// A command in a list of the names a program has for it.
+/// Returns a command in a list of the names a program has for it.
 pub(super) fn is_one_of(arg: Option<&Arg>, names: &[&str]) -> bool {
     arg.and_then(Arg::known)
         .is_some_and(|text| names.contains(&text))
 }
 
-/// Whether an operand names more than one thing, or an unknown set of things.
+/// Returns whether an operand names more than one thing, or an unknown set of things.
 ///
 /// Such an operand is dynamic, and not as one value: a substitution, a pipe's
 /// input, a variable the shell splits into words.
@@ -149,7 +151,7 @@ pub(super) fn computed(arg: &Arg, unit: &Unit, split: &Split) -> bool {
     }
 }
 
-/// Whether `text` holds `${!prefix@}`, the names of variables that start with `prefix`.
+/// Returns whether `text` holds `${!prefix@}`, the names of variables that start with `prefix`.
 ///
 /// Quoted, it expands to one word per name, as `"$@"` does. But
 /// `"${!prefix*}"` is one word.
@@ -163,8 +165,8 @@ fn prefix_names(text: &str) -> bool {
     })
 }
 
-/// Whether `text` reads a variable (`$name`, `${name}`, `${name:-x}`) that
-/// `is` accepts by name.
+/// Returns whether `text` reads a variable (`$name`, `${name}`, `${name:-x}`) that `is` accepts by
+/// name.
 fn names_variable(text: &str, is: impl Fn(&str) -> bool) -> bool {
     text.split('$').skip(1).any(|rest| {
         let rest = rest.strip_prefix('{').unwrap_or(rest);
@@ -176,7 +178,7 @@ fn names_variable(text: &str, is: impl Fn(&str) -> bool) -> bool {
     })
 }
 
-/// Whether a POSIX word splits into several words when it runs.
+/// Returns whether a POSIX word splits into several words when it runs.
 ///
 /// This is for a word that is not a dynamic variable. It splits when it holds
 /// an unquoted `$`: `"$a"$b` splits at what `$b` holds, not at the quoted head.
@@ -204,7 +206,7 @@ fn splits(text: &str) -> bool {
     false
 }
 
-/// Whether `text` holds a brace list (`{a,b}`) or a sequence (`{1..3}`).
+/// Returns whether `text` holds a brace list (`{a,b}`) or a sequence (`{1..3}`).
 ///
 /// The shell makes several words of such a word.
 fn brace_words(text: &str) -> bool {
@@ -224,7 +226,7 @@ pub(super) enum GoFlagValue {
     Unknown,
 }
 
-/// What `arg` gives the flag `name`, or `None` when it is not that flag.
+/// Returns what `arg` gives the flag `name`, or `None` when it is not that flag.
 pub(super) fn given(arg: &Arg, name: &str) -> Option<GoFlagValue> {
     let text = written(arg).strip_prefix('-')?;
     let text = text.strip_prefix('-').unwrap_or(text);
@@ -243,7 +245,7 @@ pub(super) fn given(arg: &Arg, name: &str) -> Option<GoFlagValue> {
     })
 }
 
-/// Whether a flag that makes a line destroy is turned on anywhere before `--`.
+/// Returns whether a flag that makes a line destroy is turned on anywhere before `--`.
 ///
 /// An example is `terraform apply -destroy`. It is not only the last one
 /// written that counts. Go's flag package takes the word after an option that
@@ -256,7 +258,7 @@ pub(super) fn turned_on(args: &[Arg], name: &str) -> bool {
         .any(|given| given != GoFlagValue::Off)
 }
 
-/// Whether a flag that makes a line only rehearse is turned on.
+/// Returns whether a flag that makes a line only rehearse is turned on.
 ///
 /// Examples are `helm uninstall --dry-run` and `pulumi destroy --preview-only`.
 /// The last one written counts. Only a value that is known to say yes counts,
@@ -269,7 +271,7 @@ pub(super) fn rehearsal(args: &[Arg], values: &[&str], name: &str) -> bool {
         == Some(GoFlagValue::On)
 }
 
-/// Whether an object-store line only rehearses.
+/// Returns whether an object-store line only rehearses.
 ///
 /// It does when `--dry-run` is the last one written, and turned on. `short`
 /// is its one-letter name, as rclone's and s3cmd's `-n`.
@@ -285,7 +287,7 @@ pub(super) fn rehearsed(args: &[Arg], values: &[&str], short: Option<&str>) -> b
         == Some(GoFlagValue::On)
 }
 
-/// Whether a kubectl line only rehearses.
+/// Returns whether a kubectl line only rehearses.
 ///
 /// It does when the last one written is `--dry-run=client` or `=server`. It
 /// also does when it is bare, as older versions took it.
@@ -302,7 +304,7 @@ pub(super) fn dry_run(args: &[Arg]) -> bool {
     on
 }
 
-/// What is written for an argument, expansions as they stand.
+/// Returns what is written for an argument, expansions as they stand.
 pub(super) fn written(arg: &Arg) -> &str {
     match arg {
         Arg::Known(text) | Arg::Unknown(text) | Arg::Template { text, .. } => text,

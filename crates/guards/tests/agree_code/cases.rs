@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 /// One piece of code, where it came from, and the machine it is judged on.
 pub(crate) struct Code {
-    pub(super) at: String,
+    pub(super) origin: String,
     pub(super) machine: String,
     pub(super) language: Language,
     pub(super) code: String,
@@ -43,11 +43,11 @@ pub(crate) fn machines() -> [(&'static str, Paths); 3] {
 }
 
 /// `code` on each sample machine.
-pub(crate) fn on_machines(at: &str, language: Language, code: &str) -> Vec<Code> {
+pub(crate) fn on_machines(origin: &str, language: Language, code: &str) -> Vec<Code> {
     machines()
         .into_iter()
         .map(|(machine, paths)| Code {
-            at: at.to_string(),
+            origin: origin.to_string(),
             machine: machine.to_string(),
             language,
             code: code.to_string(),
@@ -100,7 +100,7 @@ pub(crate) fn reader_cases() -> Result<Vec<Code>, String> {
             if code.contains('\0') {
                 continue;
             }
-            found.extend(on_machines(&record.at, language, &code));
+            found.extend(on_machines(&record.origin, language, &code));
         }
     }
     Ok(found)
@@ -207,15 +207,15 @@ pub(crate) fn shell_cases() -> Result<Vec<Code>, String> {
             };
             let machine = machine.unwrap_or("posix");
             if ["posix", "macos", "windows"].contains(&machine) {
-                found.extend(on_machines(&record.at, language, &code));
+                found.extend(on_machines(&record.origin, language, &code));
                 continue;
             }
             let paths = named
                 .get(machine)
                 .cloned()
-                .ok_or_else(|| format!("{}: no paths named `{machine}`", record.at))?;
+                .ok_or_else(|| format!("{}: no paths named `{machine}`", record.origin))?;
             found.push(Code {
-                at: record.at,
+                origin: record.origin,
                 machine: machine.to_string(),
                 language,
                 code,
@@ -389,7 +389,7 @@ fn named_cases(found: &mut Vec<Code>) {
             ),
         ] {
             found.push(Code {
-                at: "named".to_string(),
+                origin: "named".to_string(),
                 machine: "named".to_string(),
                 language,
                 code,
@@ -451,7 +451,7 @@ fn wsl_cases(found: &mut Vec<Code>) {
                 ),
             ] {
                 found.push(Code {
-                    at: machine.to_string(),
+                    origin: machine.to_string(),
                     machine: machine.to_string(),
                     language,
                     code,
@@ -515,7 +515,7 @@ fn linked_cases(found: &mut Vec<Code>) {
                 ),
             ] {
                 found.push(Code {
-                    at: machine.to_string(),
+                    origin: machine.to_string(),
                     machine: machine.to_string(),
                     language,
                     code,

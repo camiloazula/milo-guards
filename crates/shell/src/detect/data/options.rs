@@ -18,37 +18,63 @@ struct StatementReading<'a> {
     loose: bool,
 }
 
-/// The text of a statement, and whether it has expansions in it.
+/// A word's text as far as it is known, and whether it has expansions.
+#[derive(Clone, Copy)]
+pub(super) struct WordText<'a> {
+    /// The text: what is known of a value, or the source of a dynamic one.
+    pub(super) text: &'a str,
+    /// Whether the word has expansions in it, so the text is not all it says.
+    pub(super) has_expansions: bool,
+}
+
+impl<'a> WordText<'a> {
+    /// Returns the text of a word with no expansions in it.
+    fn plain(text: &'a str) -> Self {
+        Self {
+            text,
+            has_expansions: false,
+        }
+    }
+
+    /// Returns the text of a word with expansions in it.
+    fn with_expansions(text: &'a str) -> Self {
+        Self {
+            text,
+            has_expansions: true,
+        }
+    }
+}
+
+/// Returns the text of a statement, and whether it has expansions in it.
 ///
 /// The text is what is known of a value, not the source of a dynamic one. A
 /// template with an escaped `$` or backtick in it is not known. The reader
 /// turns `\$(…)`, `\${…}` and a pair of escaped backticks into one expansion.
 /// That would hide the text between them from a client that gets it as it is.
-pub(super) fn statement_text(arg: &Arg) -> Option<(&str, bool)> {
+pub(super) fn statement_text(arg: &Arg) -> Option<WordText<'_>> {
     match arg {
-        Arg::Known(text) => Some((text, false)),
+        Arg::Known(text) => Some(WordText::plain(text)),
         Arg::Template { source, .. } if source.contains("\\$") || source.contains("\\`") => None,
-        Arg::Template { text, .. } => Some((text, true)),
+        Arg::Template { text, .. } => Some(WordText::with_expansions(text)),
         Arg::Unknown(_) | Arg::Input | Arg::Null => None,
     }
 }
 
-/// Whether the argument is a word that starts with `-`.
+/// Returns whether the argument is a word that starts with `-`.
 fn starts_with_dash(arg: &Arg) -> bool {
-    view(arg).is_some_and(|(text, _)| text.starts_with('-'))
+    view(arg).is_some_and(|word| word.text.starts_with('-'))
 }
 
-/// An argument's text for reading its options.
-pub(super) fn view(arg: &Arg) -> Option<(&str, bool)> {
+/// Returns an argument's text for reading its options.
+pub(super) fn view(arg: &Arg) -> Option<WordText<'_>> {
     match arg {
-        Arg::Known(text) => Some((text, false)),
-        Arg::Template { text, .. } => Some((text, true)),
-        Arg::Unknown(text) => Some((text, true)),
+        Arg::Known(text) => Some(WordText::plain(text)),
+        Arg::Template { text, .. } | Arg::Unknown(text) => Some(WordText::with_expansions(text)),
         Arg::Input | Arg::Null => None,
     }
 }
 
-/// Whether `text`, the source of a dynamic word, is a quoted option.
+/// Returns whether `text`, the source of a dynamic word, is a quoted option.
 ///
 /// The client reads it as one whatever it holds. Examples are `"-c…"`,
 /// `"--execute=…"`, and `"/Q…"` for a client whose options may start with `/`.
@@ -60,7 +86,7 @@ fn quoted_option(text: &str, slash: bool) -> bool {
     inner.is_some_and(|inner| inner.starts_with('-') || (slash && inner.starts_with('/')))
 }
 
-/// Whether an expansion in `arg` runs a command, as the parse found it.
+/// Returns whether an expansion in `arg` runs a command, as the parse found it.
 pub(super) fn runs(arg: &Arg) -> bool {
     matches!(arg, Arg::Template { runs: true, .. })
 }
@@ -74,7 +100,7 @@ pub(super) struct Holes {
     pub(super) runs: bool,
 }
 
-/// `text` as the value of an option attached to it, as an argument.
+/// Returns `text`, the value of an option attached to it, as an argument.
 ///
 /// It is a template when it has expansions in it. They run a command when
 /// `holes` says they do.
@@ -90,7 +116,7 @@ pub(super) fn attached(rest: &str, holes: Holes) -> Arg {
     }
 }
 
-/// The value of an option written attached to it (`-cSQL`).
+/// Returns the value of an option written attached to it (`-cSQL`).
 ///
 /// It comes from the argument `arg` it is part of, which may be dynamic.
 fn carry(rest: &str, holes: bool, arg: &Arg) -> Arg {
@@ -131,7 +157,7 @@ pub(super) enum Asked<'u> {
     /// A client of a database server, and what its statements are written
     /// in.
     Server(ClientStatements, ClientLanguage),
-    /// `sqlite3` or `duckdb`, which open a file.
+    /// Marks `sqlite3` or `duckdb`, which open a file.
     Embedded(Embedded<'u>, Dialect),
 }
 
@@ -155,7 +181,7 @@ enum ClientLong {
 }
 
 impl Client {
-    /// The long option `name` is: that option, or the only one it starts.
+    /// Returns the long option `name` is: that option, or the only one it starts.
     ///
     /// `getopt_long` and the clients' own parsers read any unique
     /// abbreviation. So `psql --co` is `--command`, and `--c` is ambiguous
@@ -185,7 +211,7 @@ impl Client {
         }
     }
 
-    /// What the long option `name` (see [`Self::resolve`]) does.
+    /// Returns what the long option `name` (see [`Self::resolve`]) does.
     fn long_option(&self, name: &str) -> ClientLong {
         let Some(option) = self.resolve(name) else {
             return ClientLong::Flag;
@@ -232,7 +258,7 @@ impl Client {
         }
     }
 
-    /// The statements the command line gives.
+    /// Returns the statements the command line gives.
     ///
     /// They come from the options that carry one, and from the files of
     /// statements it names.
@@ -244,7 +270,11 @@ impl Client {
         };
         let mut ended = false;
         while let Some(arg) = walk.iter.next() {
-            let Some((text, holes)) = view(arg) else {
+            let Some(WordText {
+                text,
+                has_expansions: holes,
+            }) = view(arg)
+            else {
                 // What `xargs` hands on is a dynamic operand.
                 if self.operands == Operands::Statements && matches!(arg, Arg::Input) {
                     walk.given.statements.push(arg.clone());
@@ -298,7 +328,7 @@ impl Client {
         walk.given
     }
 
-    /// Whether an operand is a script the client runs.
+    /// Returns whether an operand is a script the client runs.
     fn is_script(&self, text: &str) -> bool {
         let lower = text.to_ascii_lowercase();
         self.operands == Operands::Scripts
@@ -410,9 +440,13 @@ impl Client {
     }
 }
 
-/// What the text `arg`, written in `language`, does.
+/// Returns what the text `arg`, written in `language`, does.
 pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
-    let Some((text, holes)) = statement_text(arg) else {
+    let Some(WordText {
+        text,
+        has_expansions: holes,
+    }) = statement_text(arg)
+    else {
         return SqlFindings::UNREADABLE;
     };
     let mut reading = match language {
@@ -428,7 +462,7 @@ pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
     reading
 }
 
-/// Note the command line `value` a client runs.
+/// Notes the command line `value` a client runs.
 ///
 /// When it is written out, that is the line. When it is not, or is `None` (the
 /// one the environment names), it is a program the line does not show.
@@ -439,7 +473,7 @@ fn run_value(acts: &mut SqlFindings, value: Option<&Arg>) {
     }
 }
 
-/// Note in `acts` the command lines the client of `unit` is told to run.
+/// Notes in `acts` the command lines the client of `unit` is told to run.
 ///
 /// Its options (`programs`) and its environment tell it. Examples are
 /// `mysql --pager=CMD`, and `PAGER=CMD psql` as `\setenv PAGER CMD`.
@@ -464,7 +498,7 @@ pub(super) fn given_programs(
     }
 }
 
-/// A program a client runs, split as a line of its own.
+/// Returns a program a client runs, split as a line of its own.
 ///
 /// The program is taken as its text shows it. It is a command line split by
 /// the POSIX grammar, or a program and its words.

@@ -11,12 +11,12 @@ pub(crate) trait ActSink {
     /// The reading the acts go to, and the paths kept as unknown.
     fn sink(&mut self) -> (&mut Reading, &mut Collapsed);
 
-    /// Add `act`, if there is one, to the reading.
+    /// Adds `act`, if there is one, to the reading.
     fn act(&mut self, act: Option<Act>) {
         self.sink().0.acts.extend(act);
     }
 
-    /// Keep the paths of the words a bound made dynamic (see [`Collapsed`]).
+    /// Keeps the paths of the words a bound made dynamic (see [`Collapsed`]).
     fn keep_collapsed(&mut self, collapsed: Vec<Arg>) {
         let (reading, kept) = self.sink();
         for path in collapsed {

@@ -8,7 +8,7 @@ use crate::unit::{option_values, Arg};
 use crate::Shell;
 use std::borrow::Cow;
 
-/// The files `curl` and `wget` read, in every shell.
+/// Returns the files `curl` and `wget` read, in every shell.
 ///
 /// - `curl file:///etc/shadow` reads the file it names.
 /// - curl's `-K` reads the file it takes its options from.
@@ -29,7 +29,7 @@ pub(super) fn fetched<'u>(shell: Shell, key: &str, args: &'u [Arg]) -> Vec<Cow<'
         .collect()
 }
 
-/// The files `curl` and `wget` take their options or addresses from.
+/// Returns the files `curl` and `wget` take their options or addresses from.
 ///
 /// These are curl's `-K` (`--config`) and the files of its `--variable
 /// name@file`, and wget's `--config` and `-i` (`--input-file`). Each is read
@@ -59,7 +59,7 @@ pub(crate) fn config_files(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// no file. The authorities it trusts are no secret.
 const WGET_CREDENTIALS: [&str; 3] = ["load-cookies", "private-key", "certificate"];
 
-/// The files `curl` and `wget` read cookies, saved logins, keys or certificates from.
+/// Returns the files `curl` and `wget` read cookies, saved logins, keys or certificates from.
 ///
 /// - curl's `-b` (`--cookie`) names a file only when its value has no `=`.
 ///   With one, it is the cookies themselves.
@@ -96,7 +96,7 @@ pub(crate) fn credential_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// The files `curl` and `wget` take options from that the line does not show.
+/// Returns the files `curl` and `wget` take options from that the line does not show.
 ///
 /// They are curl's `-K` (`--config`) and wget's `--config`.
 pub(crate) fn option_files(key: &str, args: &[Arg]) -> Vec<Arg> {
@@ -125,7 +125,7 @@ pub(crate) fn option_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The files curl's `--variable name@file` reads into a variable.
+/// Returns the files curl's `--variable name@file` reads into a variable.
 ///
 /// `-` is the input. A value (`name=text`) with an `@` in its text is no file.
 /// A value of `--variable` or `--expand-variable` may be dynamic: `"$X"`,
@@ -180,7 +180,7 @@ pub(crate) fn curl_variable_files(args: &[Arg]) -> Vec<Arg> {
     .collect()
 }
 
-/// The file a dynamic `--variable` value reads, as written.
+/// Returns the file a dynamic `--variable` value reads, as written.
 ///
 /// It is any file when the name before the first `=` or `@` holds an
 /// expansion, since what it expands to may be `name@file`. Otherwise it is
@@ -233,14 +233,14 @@ pub(crate) enum Via {
     Curl(Option<char>),
 }
 
-/// Whether `option` is curl's `--variable` or `--expand-variable`.
+/// Returns whether `option` is curl's `--variable` or `--expand-variable`.
 ///
 /// Each takes `name@file` to read a file into a variable.
 pub(super) fn is_variable_option(option: &str) -> bool {
     matches!(option, "--variable" | "--expand-variable")
 }
 
-/// The kind of file-reading option the curl word `option` is.
+/// Returns the kind of file-reading option the curl word `option` is.
 ///
 /// The kind is a letter of `curl_file`:
 /// - `d` for `-d` and the options that read data like it;
@@ -304,7 +304,7 @@ fn letters_before_variable(text: &str) -> Option<(&str, &str)> {
         .then_some((option, value))
 }
 
-/// What a word of a program is written as, up to its first expansion.
+/// Returns what a word of a program is written as, up to its first expansion.
 ///
 /// That is the text before the part that holds the variable. An expansion of
 /// PowerShell or cmd stands there as [`crate::arg::OPAQUE`].
@@ -350,7 +350,9 @@ enum DriveLike {
 }
 
 impl DriveLike {
-    /// How `shell` reads it: a POSIX shell as a host, the others as a drive.
+    /// Returns how `shell` reads it.
+    ///
+    /// A POSIX shell reads it as a host, the others as a drive.
     fn of(shell: Shell) -> Self {
         if shell == Shell::Posix {
             Self::Host
@@ -360,7 +362,7 @@ impl DriveLike {
     }
 }
 
-/// Where the mark of a file field ends in the text written before a variable.
+/// Returns where a file field's mark ends in the text before a variable.
 ///
 /// The mark follows a field name. It is one of:
 /// - `f=@`, the file's content as a value;
@@ -427,7 +429,7 @@ struct Peeled {
     kind: Option<char>,
 }
 
-/// A word of text that runs no program, given as the value of a file.
+/// Returns a word of text that runs no program, as the value of a file.
 fn plain_template(value: &str) -> Arg {
     Arg::Template {
         text: value.to_string(),
@@ -436,7 +438,7 @@ fn plain_template(value: &str) -> Arg {
     }
 }
 
-/// The value of the word, as the kind of word it was.
+/// Returns the value of the word, as the kind of word it was.
 ///
 /// A template stays one, and any other dynamic word stays dynamic.
 fn value_like(arg: &Arg, value: &str) -> Arg {
@@ -446,7 +448,7 @@ fn value_like(arg: &Arg, value: &str) -> Arg {
     }
 }
 
-/// A dynamic word with the option's name, operand name or short letters taken off.
+/// Returns a dynamic word with the option's name, operand name or short letters taken off.
 fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
     let mut peeled = Peeled {
         prefix: String::new(),
@@ -483,7 +485,7 @@ fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
         && matches!(via, Via::Plain | Via::Read)
         && matches!(arg, Arg::Template { .. })
     {
-        let keep = name_kept_before_variable(text, matches!(via, Via::Plain), shell);
+        let keep = name_kept_before_variable(text, via, shell);
         if let (Some(before), Some(value)) = (text.get(..keep), text.get(keep..)) {
             if !before.is_empty() {
                 peeled.prefix = before.to_string();
@@ -520,14 +522,15 @@ fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
     peeled
 }
 
-/// How much of an operand's text stays before the variable it holds.
+/// Returns how much of an operand's text stays before the variable it holds.
 ///
 /// This is for an operand with a name before the variable (`if=$d/…`,
 /// `f=@$d/…`, `f@$d/…`). The name stays, as the program reads the operand.
-/// For a program that reads a mark in it (see [`Via::Plain`], `marked`), all
-/// that is written before the part that holds the variable stays, its mark
-/// among it. A value of a curl option is read by its own marks.
-fn name_kept_before_variable(text: &str, marked: bool, shell: Shell) -> usize {
+/// For a program that reads a mark in it ([`Via::Plain`]), all that is
+/// written before the part that holds the variable stays, its mark among it.
+/// A value of a curl option is read by its own marks.
+fn name_kept_before_variable(text: &str, via: Via, shell: Shell) -> usize {
+    let marked = matches!(via, Via::Plain);
     let head = text
         .find(crate::arg::OPAQUE)
         .and_then(|variable| text.get(..variable))

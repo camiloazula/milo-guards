@@ -104,8 +104,9 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `a=([k]=v)`, `declare -a a=([k]=v)`: the key of each element of an
-    /// indexed array is arithmetic.
+    /// Reads the key of each element of an indexed array as arithmetic.
+    ///
+    /// Examples are `a=([k]=v)` and `declare -a a=([k]=v)`.
     ///
     /// An associative array's keys are text.
     pub(super) fn array_keys(&mut self, assignment: Node<'_>) {
@@ -227,7 +228,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `[[ -v a[i] ]]`: the subscript of the name tested is arithmetic.
+    /// Reads the subscript of a name `[[ -v a[i] ]]` tests as arithmetic.
     pub(super) fn tested_names(&mut self, test: Node<'_>) {
         let mut names = Vec::new();
         unit::for_each_node(test, |node| {
@@ -250,7 +251,8 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `unset 'a[i]'`: the subscript of an element unset is arithmetic.
+    /// Reads the subscript of an element `unset 'a[i]'` unsets as arithmetic.
+    ///
     /// `unset -f` removes functions.
     pub(super) fn unset_names(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();

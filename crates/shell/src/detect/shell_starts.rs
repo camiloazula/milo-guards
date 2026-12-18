@@ -1,13 +1,13 @@
 //! Which programs start a shell, and so run the file that `BASH_ENV` or `ENV`
 //! names.
 //!
-//! Also whether a line may change which program a name runs.
+//! It also says whether a line may change which program a name runs.
 
 use crate::shell_startup;
 use crate::unit::Unit;
 use crate::Shell;
 
-/// Whether a POSIX `sh` may be interactive.
+/// Returns whether a POSIX `sh` may be interactive.
 ///
 /// Only an interactive `sh` runs the file `ENV` names. An `sh` is interactive
 /// when given `-i`. It is also interactive when given no `-c`, no script, and
@@ -114,8 +114,7 @@ const EXEC_WRAPPERS: [&str; 7] = [
 /// The extensions Windows runs a program by when its name has none.
 pub(super) const WINDOWS_EXTENSIONS: [&str; 4] = [".bat", ".cmd", ".com", ".exe"];
 
-/// Whether setting the variable `name` leaves a program that starts no shell as
-/// it is.
+/// Returns whether setting `name` leaves a program that starts no shell as it is.
 ///
 /// `BASH_ENV` and `ENV` leave it, since only a shell reads them. So does a
 /// variable that sets a language or a display ([`crate::effect::harmless`]).
@@ -129,7 +128,7 @@ pub(super) fn leaves_programs(name: &str) -> bool {
         || crate::effect::harmless(name)
 }
 
-/// Whether `unit` may change which program a bare name runs, or what it loads.
+/// Returns whether `unit` may change which program a bare name runs, or what it loads.
 ///
 /// Two kinds of unit do: `hash`, and a declaration with a word that may set a
 /// variable [`leaves_programs`] does not take. Such a word has a name that is
@@ -162,7 +161,7 @@ pub(super) fn respells(unit: &Unit) -> bool {
     }
 }
 
-/// Whether `unit` runs a program that starts no shell ([`STARTS_NO_SHELL`]).
+/// Returns whether `unit` runs a program that starts no shell ([`STARTS_NO_SHELL`]).
 ///
 /// It must be in a POSIX shell and named by a bare name. It may be run
 /// directly or through wrappers that start it directly ([`EXEC_WRAPPERS`]).

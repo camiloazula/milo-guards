@@ -7,7 +7,7 @@ use crate::Shell;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// `arg` as the path in the home directory it may be.
+    /// Returns `arg` as the path in the home directory it may be.
     ///
     /// This is when it is a name below a dynamic folder, and that path is a key
     /// or a credential (see [`crate::path::below_unknown_folder`]). The folder
@@ -66,7 +66,7 @@ impl Checker<'_> {
         Some(Arg::Known(format!("{prefix}{home}")))
     }
 
-    /// The first of `partly` that is a name in a folder holding keys or credentials.
+    /// Returns the first of `partly` whose folder holds keys or credentials.
     ///
     /// `partly` are the paths in the home directory `arg` may be whose name
     /// is only partly known (see [`Self::home_path_of`]). Each expansion in it is as
@@ -94,7 +94,7 @@ impl Checker<'_> {
         })
     }
 
-    /// The paths in the home directory `arg` may be a name below (see
+    /// Returns the paths in the home directory `arg` may be a name below (see
     /// [`Self::home_path_of`]).
     ///
     /// A name only partly known in them is read as the folder it is a name in,
@@ -112,7 +112,7 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// `unit` with each key below a dynamic folder put in the home directory.
+    /// Returns `unit` with each key below a dynamic folder put in the home directory.
     ///
     /// Each such word becomes the path in the home directory it may be (see
     /// [`Self::home_path_of`]).

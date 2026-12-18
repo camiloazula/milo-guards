@@ -14,7 +14,7 @@ use crate::path;
 use crate::unit::{self, has_flag, operands, option_values, Arg};
 use crate::Shell;
 
-/// The files and folders `key`, a program of this module, writes.
+/// Returns the files and folders `key`, a program of this module, writes.
 ///
 /// It writes them when it is given `args`. `sort` is read as GNU reads its
 /// long options (see [`crate::programs::gnu_long_options`]). A dynamic file is
@@ -34,8 +34,7 @@ pub(super) fn saved_files(key: &str, args: &[Arg], shell: Shell) -> Vec<Arg> {
     }
 }
 
-/// The file Windows' `sort.exe` writes: the word after `/O` (`/OUTPUT`), in
-/// any case.
+/// Returns the file Windows' `sort.exe` writes: the word after `/O` (`/OUTPUT`), in any case.
 fn windows_sort(args: &[Arg]) -> Vec<Arg> {
     let mut files = Vec::new();
     let mut iter = args.iter();
@@ -49,7 +48,7 @@ fn windows_sort(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The local file a copy `verbs` names writes.
+/// Returns the local file a copy `verbs` names writes.
 ///
 /// It is the operands after the command word, when two follow it. The last
 /// is the one that lands (see [`landing`]).
@@ -64,7 +63,7 @@ fn fetched_last(args: &[Arg], verbs: &[&str]) -> Vec<Arg> {
     landing(&words[at + 1..], is_remote)
 }
 
-/// Where the last operand of `operands` lands, the one a copy writes.
+/// Returns where the last operand of `operands` lands, the one a copy writes.
 ///
 /// Nothing lands when it is `remote`, which is an upload. It is the last
 /// word, and the last that no option of unknown arity may have taken as its
@@ -97,15 +96,16 @@ fn landing(operands: &[SavedOperand], remote: fn(&Arg) -> bool) -> Vec<Arg> {
 }
 
 /// A word of a command that is no option.
-///
-/// Also whether an option the guard does not know the arity of comes right
-/// before it, which may have taken it as its value.
 struct SavedOperand {
+    /// The word itself.
     arg: Arg,
+    /// Whether an option of unknown arity comes right before it.
+    ///
+    /// That option may have taken the word as its value.
     shifted: bool,
 }
 
-/// The words of `args` that are no options.
+/// Returns the words of `args` that are no options.
 ///
 /// Any option that is not a flag by itself may take the word after it.
 fn words(args: &[Arg]) -> Vec<SavedOperand> {
@@ -135,13 +135,14 @@ fn words(args: &[Arg]) -> Vec<SavedOperand> {
     words
 }
 
-/// Whether a word names a place on another machine: an address with a scheme
-/// (`s3://b/k`).
+/// Returns whether a word names a place on another machine.
+///
+/// Such a word is an address with a scheme (`s3://b/k`).
 fn is_remote(arg: &Arg) -> bool {
     arg.known().is_some_and(|text| text.contains("://"))
 }
 
-/// The file or folder a download writes, for these commands:
+/// Returns the file or folder a download writes, for these commands:
 ///
 /// - `az storage blob download --file F`
 /// - `az storage file download --dest D`
@@ -203,7 +204,7 @@ fn kubectl_cp(args: &[Arg]) -> Vec<Arg> {
     landing(operands, is_pod_path)
 }
 
-/// Whether a word is a pod's path, `[NAMESPACE/]POD:PATH`.
+/// Returns whether a word is a pod's path, `[NAMESPACE/]POD:PATH`.
 ///
 /// It is when a `:` comes before any `/` that is not the namespace's.
 fn is_pod_path(arg: &Arg) -> bool {
@@ -237,8 +238,9 @@ const GH_VALUED: &str = "RpAn";
 /// and `-L`, and `-v`, the number of the reroll.
 const FORMAT_PATCH_VALUED: &str = "SGOULv";
 
-/// `gh release download -D DIR -O FILE` (`--dir`, `--output`), and `gh run
-/// download -D DIR`.
+/// Returns what `gh release download` and `gh run download` save.
+///
+/// They are `-D DIR` and `-O FILE` (`--dir`, `--output`), and the `-D DIR` of `gh run download`.
 fn github(args: &[Arg]) -> Vec<Arg> {
     let words = words(args);
     let download = matches!(
@@ -257,7 +259,7 @@ fn github(args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The files and folders the subcommand of git writes (see [`saved_files`]).
+/// Returns the files and folders the subcommand of git writes (see [`saved_files`]).
 fn git(args: &[Arg], shell: Shell) -> Vec<Arg> {
     let global = crate::launch::git_global(args);
     let Some(sub) = args.get(global.at).and_then(Arg::known) else {
@@ -291,7 +293,7 @@ fn git(args: &[Arg], shell: Shell) -> Vec<Arg> {
         .collect()
 }
 
-/// The arguments with each long option prefix read by its whole name.
+/// Returns the arguments with each long option prefix read by its whole name.
 ///
 /// An option written as the start of one of `names`, and no other of them, is
 /// read so. That is how git takes it.
@@ -334,8 +336,9 @@ fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
         .collect()
 }
 
-/// `git config --file FILE KEY VALUE` (also `-f`) writes the file, unless it
-/// only reads.
+/// Returns the file `git config --file FILE KEY VALUE` (also `-f`) writes.
+///
+/// It writes none when it only reads.
 ///
 /// It only reads with a read option (`--get`, `--list`), the verb `get` or
 /// `list`, or no value to give a key. The repository's own config
@@ -381,7 +384,9 @@ fn config_file(rest: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// `git clone URL DIR`: the folder, and the one `--separate-git-dir` names.
+/// Returns the folders `git clone URL DIR` writes.
+///
+/// They are the folder, and the one `--separate-git-dir` names.
 ///
 /// Every operand but the first, which is the repository, may be the folder,
 /// whatever an option the guard does not know may have taken.
@@ -416,7 +421,7 @@ fn clone_folders(rest: &[Arg]) -> Vec<Arg> {
     folders
 }
 
-/// `git bundle create FILE REV…`: the file.
+/// Returns the file `git bundle create FILE REV…` writes.
 fn bundle_file(rest: &[Arg]) -> Vec<Arg> {
     let words = operands(rest, &[]);
     match words.as_slice() {

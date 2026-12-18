@@ -7,7 +7,7 @@ use tree_sitter::Node;
 use crate::parse_budget::{Budget, Parsed};
 use crate::{walk, Ancestor};
 
-use super::{has_statement, plain_name, shallow, text};
+use super::{has_statement, plain_name, shallow, text, MemberUse};
 use crate::javascript::node_kinds;
 
 /// The calls of a name alone that only compute.
@@ -63,10 +63,11 @@ pub(super) const JAVASCRIPT_METHODS: [&str; 33] = [
 
 /// Whether `object.name` is a member of `console`, `JSON` or `Math` the code
 /// may use.
-pub(super) fn javascript_member(object: &str, name: &str, call: bool) -> bool {
+pub(super) fn javascript_member(object: &str, name: &str, used: MemberUse) -> bool {
+    let called = used == MemberUse::Called;
     match object {
-        "console" => call && matches!(name, "log" | "error" | "warn" | "info" | "debug"),
-        "JSON" => call && matches!(name, "stringify" | "parse"),
+        "console" => called && matches!(name, "log" | "error" | "warn" | "info" | "debug"),
+        "JSON" => called && matches!(name, "stringify" | "parse"),
         "Math" => matches!(
             name,
             "abs"
@@ -289,14 +290,18 @@ fn javascript_member_node(
         return false;
     };
     let name = text(property, code);
-    let call = parent == Some(node_kinds::CALL_EXPRESSION) && field == Some("function");
+    let used = if parent == Some(node_kinds::CALL_EXPRESSION) && field == Some("function") {
+        MemberUse::Called
+    } else {
+        MemberUse::Read
+    };
     if property.kind() != node_kinds::PROPERTY_IDENTIFIER || name.starts_with('_') {
         return false;
     }
     if object.kind() == node_kinds::IDENTIFIER && JAVASCRIPT_MODULES.contains(&text(object, code)) {
-        return javascript_member(text(object, code), name, call);
+        return javascript_member(text(object, code), name, used);
     }
-    if call {
+    if used == MemberUse::Called {
         JAVASCRIPT_METHODS.contains(&name)
     } else {
         name == "length"

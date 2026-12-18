@@ -4,6 +4,7 @@
 
 use milo_guards_core::reasons::DELETE_INSIDE;
 
+use super::pipeline_input::PipelinePlaces;
 use super::{beyond_workspace, Checker};
 use crate::finding_message::Message;
 use crate::path::{Access, Place};
@@ -20,6 +21,15 @@ struct DeleteMatch<'a> {
     picks: Option<&'a dyn Fn(&str) -> bool>,
 }
 
+/// Whether a program's own wildcards match names that start with a dot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DotNames {
+    /// They do (`7z`, `rar`, and `zip` on Windows).
+    Matched,
+    /// They do not, as for a POSIX shell's wildcards.
+    Skipped,
+}
+
 /// What a program deletes or moves of a link it is given.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LinkTarget {
@@ -34,7 +44,7 @@ impl Checker<'_> {
         self.judge_delete_picked(unit, targets, verb, &DeleteMatch::default());
     }
 
-    /// [`Checker::judge_delete`] by a program that deletes a link, not what it points to.
+    /// Runs [`Checker::judge_delete`] for a program that deletes a link, not what it points to.
     ///
     /// Such programs are `rm`, `unlink` and `rd /s`. A path that ends at a
     /// link the caller named is the link, unless a trailing separator says to
@@ -58,20 +68,21 @@ impl Checker<'_> {
 
     /// Runs [`Checker::judge_delete`] for a program that matches wildcards itself.
     ///
-    /// `hidden` says the names it matches include those that start with a dot.
+    /// `dot_names` says whether the names it matches include those that start
+    /// with a dot.
     pub(super) fn judge_delete_matching(
         &mut self,
         unit: &Unit,
         targets: &[&Arg],
         verb: &str,
-        hidden: bool,
+        dot_names: DotNames,
     ) {
         self.judge_delete_picked(
             unit,
             targets,
             verb,
             &DeleteMatch {
-                hidden,
+                hidden: dot_names == DotNames::Matched,
                 picks: None,
             },
         );
@@ -127,7 +138,10 @@ impl Checker<'_> {
     ) {
         let DeleteMatch { hidden, picks } = *matching;
         {
-            let (found, listed_hidden) = self.pipeline_places(unit, target);
+            let PipelinePlaces {
+                places: found,
+                listed_hidden,
+            } = self.pipeline_places(unit, target);
             let scope = Scope {
                 hidden: unit.standing.hidden || listed_hidden || hidden,
                 ..unit.scope()
@@ -147,14 +161,24 @@ impl Checker<'_> {
                     None => self.landing_of(unit.shell, scope, &arg, Access::Item),
                 };
                 match place {
-                    place if place.harmless() => {}
+                    Place::Inside
+                    | Place::Temp { exact: false }
+                    | Place::Null
+                    | Place::Session(_) => {}
                     Place::Registry => {
                         self.add_finding(Rule::SystemSettings, "changes the registry", Some(&arg));
                     }
                     Place::Disk => {
                         self.add_finding(Rule::WipeDisk, format!("{verb} a disk"), Some(&arg));
                     }
-                    place => {
+                    place @ (Place::Temp { exact: true }
+                    | Place::Workspace { .. }
+                    | Place::Home { .. }
+                    | Place::Top(_)
+                    | Place::Sensitive(..)
+                    | Place::Protected(_)
+                    | Place::Outside
+                    | Place::Unknown) => {
                         let reason = format!("{verb} {}", place.words());
                         let said = if beyond_workspace(place) {
                             Message::instead(reason, DELETE_INSIDE)
@@ -191,8 +215,9 @@ impl Checker<'_> {
         self.judge_move_from(unit, sources, verb, link);
     }
 
-    /// [`Checker::judge_move_away`]; `link` says what the program moves of a link
-    /// it is given (see [`Checker::judge_move_link`]).
+    /// Runs [`Checker::judge_move_away`] for a program that moves links as `link` says.
+    ///
+    /// See [`Checker::judge_move_link`].
     fn judge_move_from(&mut self, unit: &Unit, sources: &[&Arg], verb: &str, link: LinkTarget) {
         for source in sources {
             let scope = unit.scope();
@@ -203,11 +228,19 @@ impl Checker<'_> {
                 self.landing_of(unit.shell, scope, source, Access::Item)
             };
             match place {
-                place if place.harmless() => {}
+                Place::Inside | Place::Temp { exact: false } | Place::Null | Place::Session(_) => {}
                 Place::Registry => {
                     self.add_finding(Rule::SystemSettings, "changes the registry", Some(source));
                 }
-                place => self.add_finding(
+                place @ (Place::Temp { exact: true }
+                | Place::Workspace { .. }
+                | Place::Home { .. }
+                | Place::Top(_)
+                | Place::Sensitive(..)
+                | Place::Protected(_)
+                | Place::Disk
+                | Place::Outside
+                | Place::Unknown) => self.add_finding(
                     Rule::Delete,
                     format!("{verb} {}", place.words()),
                     Some(source),

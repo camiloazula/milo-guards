@@ -15,20 +15,20 @@ const MAX_NESTING: usize = 32;
 /// A regular expression as the guard reads it.
 enum Re {
     Char(char),
-    /// `.`, an escape, or what is only known to be one character.
+    /// Matches `.`, an escape, or what is only known to be one character.
     Any,
     Set(Box<Set>),
-    /// `^`: only at the start of the name.
+    /// Matches `^`, only at the start of the name.
     Start,
-    /// `$`: only at its end.
+    /// Matches `$`, only at its end.
     End,
     Seq(Vec<Re>),
     Alt(Vec<Re>),
-    /// `x*`.
+    /// Matches `x*`.
     Star(Box<Re>),
-    /// `x+`.
+    /// Matches `x+`.
     Plus(Box<Re>),
-    /// `x?`.
+    /// Matches `x?`.
     Opt(Box<Re>),
 }
 
@@ -49,7 +49,7 @@ struct Set {
 /// Whether a character is in a class.
 type Class = fn(&char) -> bool;
 
-/// `[:alpha:]` and the others.
+/// Names `[:alpha:]` and the other character classes.
 const CLASSES: [(&str, Class); 12] = [
     ("alpha", char::is_ascii_alphabetic),
     ("digit", char::is_ascii_digit),
@@ -99,7 +99,7 @@ struct RegexParser<'a> {
     slash: Slash,
 }
 
-/// The expression, when it can be read all the way.
+/// Returns the expression, when it can be read all the way.
 fn parse(pattern: &str, slash: Slash) -> Option<Re> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut parser = RegexParser {
@@ -116,7 +116,7 @@ impl RegexParser<'_> {
         self.chars.get(self.at).copied()
     }
 
-    /// The branches up to a `)` or the end.
+    /// Returns the branches up to a `)` or the end.
     fn alternation(&mut self, depth: usize) -> Option<Re> {
         if depth > MAX_NESTING {
             return None;
@@ -133,7 +133,7 @@ impl RegexParser<'_> {
         Some(Re::Alt(branches))
     }
 
-    /// One branch: a sequence of atoms with their quantifiers.
+    /// Returns one branch: a sequence of atoms with their quantifiers.
     fn branch(&mut self, depth: usize) -> Option<Re> {
         let mut items = Vec::new();
         while let Some(c) = self.peek() {
@@ -182,8 +182,9 @@ impl RegexParser<'_> {
         Some(Re::Seq(items))
     }
 
-    /// A `[…]` set, whose `]` may be its first character and which may hold
-    /// `[:alpha:]`.
+    /// Returns a `[…]` set.
+    ///
+    /// Its `]` may be its first character, and it may hold `[:alpha:]`.
     ///
     /// The `[` is read.
     fn set(&mut self) -> Option<Set> {
@@ -243,7 +244,7 @@ impl RegexParser<'_> {
         }
     }
 
-    /// The quantifiers after an atom, as the atom they make.
+    /// Returns the quantifiers after an atom, as the atom they make.
     ///
     /// `*`, `?` and `{0,…}` let it match nothing. All but `?` and `{0}`/`{1}`
     /// let it repeat.
@@ -301,13 +302,13 @@ impl RegexParser<'_> {
     }
 }
 
-/// Whether a bound written in digits is 0 or 1.
+/// Returns whether a bound written in digits is 0 or 1.
 fn at_most_one(digits: &str) -> bool {
     let digits = digits.trim_start_matches('0');
     digits.is_empty() || digits == "1"
 }
 
-/// What `\x` stands for.
+/// Returns what `\x` stands for.
 ///
 /// It is usually one character (`\w`, `\.`). But `\b` and `\<` may match no
 /// character at all, and `\1` repeats an earlier group.
@@ -319,7 +320,7 @@ fn escape(escaped: char) -> Re {
     }
 }
 
-/// Whether a .NET pattern holds something the POSIX reading would take for text.
+/// Returns whether a .NET pattern holds something the POSIX reading would take for text.
 ///
 /// The pattern is a PowerShell `-match` pattern. Such a pattern is not read
 /// at all. It holds one of these:
@@ -370,7 +371,7 @@ pub(super) fn dotnet_only(pattern: &str) -> bool {
     false
 }
 
-/// Whether every match of a regular expression holds a spelled-out letter or digit.
+/// Returns whether every match of a regular expression holds a spelled-out letter or digit.
 ///
 /// The expression must spell out that letter or digit. One that does not
 /// matches every process: `.`, `.*`, `^`, the empty one, `a*`, `(a|)`. What
@@ -489,7 +490,7 @@ enum MatchReach {
     CommandLine,
 }
 
-/// Which of `tables` hold a name the regular expression can match.
+/// Returns which of `tables` hold a name the regular expression can match.
 ///
 /// It is searched for in the name, or must match all of it when `exact`. The
 /// expression is read once for every table. An expression that cannot be read
@@ -513,7 +514,7 @@ pub(super) fn matches_any<const N: usize>(
     search(&re, tables, comparison, MatchReach::Name)
 }
 
-/// Which of `tables` hold a command line the regular expression can match.
+/// Returns which of `tables` hold a command line the regular expression can match.
 ///
 /// The expression is searched for in a whole command line, as `pkill -f`
 /// does. Each table lists programs, by their paths with the arguments they
@@ -533,7 +534,7 @@ pub(super) fn matches_command_line<const N: usize>(
     search(&re, tables, comparison, MatchReach::CommandLine)
 }
 
-/// Which of `tables` hold a name the expression can match.
+/// Returns which of `tables` hold a name the expression can match.
 ///
 /// Names are compared as `comparison` says, and reach as far as `reach` says
 /// (see `run`). The expression is compiled once. The machine's sets are kept
@@ -579,7 +580,7 @@ fn search<const N: usize>(
     })
 }
 
-/// A character every match of the expression holds, if one is spelled out.
+/// Returns a character every match of the expression holds, if one is spelled out.
 ///
 /// It must be spelled out on the way every match takes. It is the first such
 /// of a sequence, the one of a run, or the one all branches of an alternation
@@ -615,7 +616,7 @@ struct Scratch {
     stack: Vec<usize>,
 }
 
-/// Run the program over `scratch.name`.
+/// Runs the program over `scratch.name`.
 ///
 /// It takes time proportional to the program's size times the name's length.
 /// The places it can be at after each character are kept as a set, never
@@ -667,7 +668,7 @@ fn run(
 }
 
 impl Scratch {
-    /// Put in `threads` the places the program can be at position `at`.
+    /// Puts in `threads` the places the program can be at position `at`.
     ///
     /// They are the places before it reads the character there.
     ///
@@ -727,7 +728,7 @@ impl Scratch {
     }
 }
 
-/// Whether the instruction at `pc` reads the character `c`.
+/// Returns whether the instruction at `pc` reads the character `c`.
 fn takes(program: &[Inst<'_>], pc: usize, c: char, ignore_case: bool) -> bool {
     match program[pc] {
         Inst::Char(wanted) => wanted == c || (ignore_case && wanted.eq_ignore_ascii_case(&c)),

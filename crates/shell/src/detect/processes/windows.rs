@@ -1,4 +1,7 @@
-//! `taskkill`, `tskill`, `Stop-Process`, `wmic` and a `Get-Process` listing that feeds a stop.
+//! Judges the commands that stop Windows processes.
+//!
+//! They are `taskkill`, `tskill`, `Stop-Process`, `wmic`, and a `Get-Process` listing that feeds a
+//! stop.
 
 use super::ProcessNames;
 use crate::detect::regex;
@@ -17,7 +20,7 @@ pub(crate) struct Pipeline {
     between: Vec<Between>,
 }
 
-/// `Stop-Process`'s own parameters.
+/// Lists the own parameters of `Stop-Process`.
 const STOP_PROCESS: [Param; 7] = [
     Param::value("name", &["processname"]),
     Param::value("id", &[]),
@@ -28,7 +31,7 @@ const STOP_PROCESS: [Param; 7] = [
     Param::switch("confirm", &["cf"]),
 ];
 
-/// `Get-Process`'s own parameters.
+/// Lists the own parameters of `Get-Process`.
 const GET_PROCESS: [Param; 7] = [
     Param::value("name", &["processname"]),
     Param::value("id", &["pid"]),
@@ -40,7 +43,7 @@ const GET_PROCESS: [Param; 7] = [
 ];
 
 impl Checker<'_> {
-    /// `taskkill /IM name`, `/FI "IMAGENAME eq name"`, `/FI "USERNAME eq me"`.
+    /// Judges `taskkill /IM name`, `/FI "IMAGENAME eq name"` and `/FI "USERNAME eq me"`.
     pub(crate) fn judge_taskkill(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut named = false;
@@ -188,7 +191,7 @@ impl Checker<'_> {
         let Some(stage) = unit.stage.filter(|stage| stage.index > 0) else {
             return;
         };
-        if !self.judge_before(stage) {
+        if !self.judge_if_get_process_starts(stage) {
             self.add_finding(
                 Rule::StopUnknown,
                 "stops processes only known when it runs",
@@ -197,8 +200,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `Stop-Process` given processes by id or by object (see
-    /// [`Self::judge_stop_process`]).
+    /// Judges `Stop-Process` given processes by id or by object.
+    ///
+    /// See [`Self::judge_stop_process`].
     fn judge_stop_picked(&mut self, unit: &Unit, params: &Params<'_>) {
         // Picked by id or by object: judged by what they hold. That is a
         // listing written in the argument, or `$_` in a block that is a stage
@@ -217,7 +221,7 @@ impl Checker<'_> {
             );
         }
         for listing in &unit.listings {
-            self.judge_listing(&listing.args, &listing.between);
+            self.judge_get_process_listing(&listing.args, &listing.between);
         }
         // What is left is a process picked by an id, and it is judged as
         // `taskkill /PID` is. An id written out is a process the agent
@@ -236,7 +240,7 @@ impl Checker<'_> {
             let judged = unit
                 .stage
                 .filter(|stage| stage.index > 0)
-                .is_some_and(|stage| self.judge_before(stage));
+                .is_some_and(|stage| self.judge_if_get_process_starts(stage));
             // The item of a block that does not follow a `Get-Process`
             // is not a process the guard can name.
             if !judged {
@@ -249,8 +253,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `wmic process where name="node.exe" call terminate` and `wmic process
-    /// where processid=1234 delete`.
+    /// Judges `wmic process` given a command that stops processes.
+    ///
+    /// Examples are `wmic process where name="node.exe" call terminate` and `wmic process where
+    /// processid=1234 delete`.
     ///
     /// They stop the processes the `where` clause picks, judged as `taskkill`
     /// judges a name and an id. A clause that is not one of those two
@@ -307,7 +313,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `Invoke-CimMethod` and `Invoke-WmiMethod` calls that stop or start processes.
+    /// Judges `Invoke-CimMethod` and `Invoke-WmiMethod` calls that stop or start processes.
     ///
     /// `Invoke-CimMethod -MethodName Terminate` and `Invoke-WmiMethod -Name
     /// Terminate` stop the processes their instances are. Those come from a
@@ -385,33 +391,33 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge the `Get-Process` that starts the pipeline a stage is in.
+    /// Judges the `Get-Process` that starts the pipeline a stage is in, if one does.
     ///
-    /// What stands between it and the stage is judged with it. This is false
-    /// when the pipeline does not start with one.
-    fn judge_before(&mut self, stage: crate::unit::Stage) -> bool {
+    /// What stands between it and the stage is judged with it. It returns
+    /// whether the pipeline starts with a `Get-Process`.
+    fn judge_if_get_process_starts(&mut self, stage: crate::unit::Stage) -> bool {
         let Some(pipeline) = self.process_pipeline(stage.pipeline) else {
             return false;
         };
         let before = stage.index.saturating_sub(1).min(pipeline.between.len());
-        self.judge_listing(&pipeline.args, &pipeline.between[..before]);
+        self.judge_get_process_listing(&pipeline.args, &pipeline.between[..before]);
         true
     }
 
-    /// The `Get-Process` that starts a pipeline, when one does.
+    /// Returns the `Get-Process` that starts a pipeline, when one does.
     ///
     /// It comes with what each later stage does to what it lists. It is worked
     /// out once for the whole pipeline, so a long one is read in linear time.
     fn process_pipeline(&mut self, id: usize) -> Option<Rc<Pipeline>> {
-        if let Some(known) = self.pipelines.get(&id) {
+        if let Some(known) = self.pipeline_index.kept_get_process(id) {
             return known.clone();
         }
         let at = |index: usize| {
-            self.producers
-                .get(&(id, index))
-                .and_then(|&at| self.split.unit(at))
+            self.pipeline_index
+                .first_unit_at((id, index))
+                .and_then(|first| self.split.unit(first))
         };
-        let stages = self.lengths.get(&id).copied().unwrap_or(0);
+        let stages = self.pipeline_index.length(id);
         let pipeline = at(0)
             .filter(|first| first.key().as_deref() == Some("get-process"))
             .map(|first| {
@@ -422,13 +428,14 @@ impl Checker<'_> {
                         .collect(),
                 })
             });
-        self.pipelines.insert(id, pipeline.clone());
+        self.pipeline_index.keep_get_process(id, pipeline.clone());
         pipeline
     }
 
-    /// Judge what `Get-Process` lists, narrowed by the stages after it, as
-    /// a `Stop-Process` stops it.
-    fn judge_listing(&mut self, listing: &[Arg], between: &[Between]) {
+    /// Judges what `Get-Process` lists, as a `Stop-Process` after it stops it.
+    ///
+    /// The stages between the two may narrow what is listed.
+    fn judge_get_process_listing(&mut self, listing: &[Arg], between: &[Between]) {
         // A stage that may hand on processes the listing did not.
         if between.iter().any(|stage| matches!(stage, Between::Other)) {
             self.add_finding(
@@ -489,7 +496,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a PowerShell word is text with a variable or an escape in it.
+/// Returns whether a PowerShell word is text with a variable or an escape in it.
 ///
 /// Examples are `name=$n`, `name=$env:P` and a backtick. Such a bareword is
 /// read by the walker as written, and its value is dynamic. cmd and POSIX
@@ -498,8 +505,9 @@ fn expands(text: &str, shell: Shell) -> bool {
     shell == Shell::PowerShell && text.contains(['$', '`'])
 }
 
-/// Whether an argument of a `Stop-Process` holds a `Get-Process` listing,
-/// which the listing rules judge.
+/// Returns whether an argument of a `Stop-Process` holds a `Get-Process` listing.
+///
+/// The listing rules judge such a listing.
 fn is_listed(unit: &Unit, arg: &Arg) -> bool {
     unit.args
         .iter()
@@ -507,7 +515,7 @@ fn is_listed(unit: &Unit, arg: &Arg) -> bool {
         .is_some_and(|at| unit.listed(at))
 }
 
-/// What a stage between a listing and a stop does to the processes.
+/// Returns what a stage between a listing and a stop does to the processes.
 fn between(unit: &Unit) -> Between {
     match unit.key().as_deref() {
         Some("where-object") => Between::Where(unit.args.clone()),

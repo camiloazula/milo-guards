@@ -67,7 +67,7 @@ impl Checker<'_> {
         });
     }
 
-    /// What the options of awk give it, read as `read` holds them.
+    /// Returns what the options of awk give it, read as `read` holds them.
     ///
     /// The files its `-o`, `-p` and `-d` name are written.
     fn awk_given<'a>(&mut self, unit: &Unit, read: &AwkOptions<'a>) -> AwkGiven<'a> {
@@ -166,7 +166,7 @@ pub(super) enum Library<'a> {
     Unread(&'a Arg),
 }
 
-/// The library an `-i` value names.
+/// Returns the library an `-i` value names.
 pub(super) fn library(value: AwkValue<'_>) -> Library<'_> {
     match value {
         AwkValue::Joined(name) => named_library(name),
@@ -403,8 +403,7 @@ fn awk_long<'a>(
     read.options.push((full, value));
 }
 
-/// The library `name` is: gawk finds `inplace` as `inplace.judge_awk` in its own
-/// folder.
+/// Returns the library `name` is: gawk finds `inplace` as `inplace.judge_awk` in its own folder.
 fn named_library(name: &str) -> Library<'static> {
     if matches!(name, "inplace" | "inplace.awk") {
         Library::InPlace
@@ -422,7 +421,7 @@ enum Directive {
     Load,
 }
 
-/// The directives in awk code, read as gawk's lexer reads them.
+/// Returns the directives in awk code, read as gawk's lexer reads them.
 ///
 /// `@` is a token of its own. The word after it, past spaces, tabs, carriage
 /// returns and backslash-newlines, is a directive when it is `include` or
@@ -470,7 +469,7 @@ fn skip_blanks(mut code: &str) -> &str {
     }
 }
 
-/// Whether an awk operand is an assignment (`x=1`, `ns::x=1`).
+/// Returns whether an awk operand is an assignment (`x=1`, `ns::x=1`).
 ///
 /// awk reads one as an assignment and not as a file.
 fn assigns(text: &str) -> bool {
@@ -482,7 +481,7 @@ fn assigns(text: &str) -> bool {
     })
 }
 
-/// Whether awk code runs a command or writes a file:
+/// Returns whether awk code runs a command or writes a file:
 ///
 /// - `system`
 /// - a single `|` (`"cmd" | getline`, `print | "sh"`), where `||` is a logical
@@ -511,7 +510,7 @@ fn awk_runs_commands(code: &str) -> bool {
     })
 }
 
-/// What the libraries an awk program includes say of editing in place.
+/// Returns what the libraries an awk program includes say of editing in place.
 ///
 /// An `inplace` library does so, and one the guard does not read may.
 fn in_place_of(libraries: &[Library<'_>]) -> Flagged {

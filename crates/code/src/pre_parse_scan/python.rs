@@ -115,6 +115,10 @@ impl<'t> PythonLexer<'t> {
 
     /// Read `byte` in a string of the quote `quote`, a triple one or not,
     /// and a format string or not.
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "frozen lexer: its signature stays as it is"
+    )]
     fn in_string(&mut self, byte: u8, quote: u8, triple: bool, format: bool) {
         let text = self.text;
         if byte == b'\\' {

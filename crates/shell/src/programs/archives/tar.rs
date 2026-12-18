@@ -3,8 +3,8 @@
 //! That is its mode, the folders it unpacks into, the files it packs and the
 //! commands it runs.
 
-use super::long_option;
 use super::zip::readable;
+use super::{long_option, Removed};
 use crate::arg::{could_be, may_be_option, may_split, option_start, Arg, Flagged};
 use crate::path::within;
 use crate::Shell;
@@ -63,15 +63,18 @@ impl Tar {
         Some(self.folders)
     }
 
-    /// The members `--remove-files` deletes after packing them.
-    ///
-    /// It also gives whether only an argument that may be that option deletes
-    /// them.
-    pub(crate) fn removed(self) -> (Vec<Arg>, bool) {
+    /// Returns the members `--remove-files` deletes after packing them.
+    pub(crate) fn removed(self) -> Removed {
         match self.removes {
-            Flagged::Absent => (Vec::new(), false),
-            Flagged::Unread => (self.members, true),
-            Flagged::Written => (self.members, false),
+            Flagged::Absent => Removed::NONE,
+            Flagged::Unread => Removed {
+                members: self.members,
+                option_unsure: true,
+            },
+            Flagged::Written => Removed {
+                members: self.members,
+                option_unsure: false,
+            },
         }
     }
 }

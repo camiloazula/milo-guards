@@ -128,7 +128,8 @@ pub(super) fn runs_sh(key: &str) -> bool {
         )
 }
 
-/// `launched`, read both ways when it hands a `sh` a script that names `time`.
+/// Returns `launched`, read both ways when it hands a `sh` a script that names
+/// `time`.
 ///
 /// `launched` is what the program `key` does (see [`runs_sh`]). One way is as
 /// bash reads it. The other is as dash does, where `time` is the program. A
@@ -149,7 +150,7 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
             _ => false,
         }
     }
-    /// `launch` with each script it runs marked as the second reading.
+    /// Returns `launch` with each script it runs marked as the second reading.
     fn plain(launch: Launch) -> Launch {
         match launch {
             script @ (Launch::Script(..) | Launch::Elsewhere(..) | Launch::Commands { .. }) => {
@@ -475,24 +476,22 @@ fn leave_script(
         }
         split.end_later(began, run.inherited);
     }
-    restore_script_options(
-        split,
-        run.launching.key,
-        before.hidden,
-        before.autocd,
-        run.stage.is_some(),
-    );
+    restore_script_options(split, run, before.hidden, before.autocd);
 }
 
 /// The shell options a shell started with them on turns on for its script.
 #[derive(Clone, Copy)]
 struct StartOptions {
-    /// `bash -O dotglob -c`, `zsh -o globdots -c`: names that start with a
-    /// dot match.
+    /// Says whether names that start with a dot match.
+    ///
+    /// That is `bash -O dotglob -c` or `zsh -o globdots -c`.
     hidden: bool,
-    /// `zsh -o extendedglob -c`: zsh's extended patterns.
+    /// Says whether zsh's extended patterns are on, as with
+    /// `zsh -o extendedglob -c`.
     extended: bool,
-    /// `zsh -o autocd -c`: a command of one word runs as a `cd` to it.
+    /// Says whether a command of one word runs as a `cd` to it.
+    ///
+    /// That is `zsh -o autocd -c`.
     autocd: bool,
 }
 
@@ -522,18 +521,19 @@ fn runs_per_item(unit: &Unit, key: &str) -> bool {
             .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"))
 }
 
-/// Put back the shell options a script of `key` changed, once it is read.
+/// Puts back the shell options the script of `run` changed, once it is read.
 ///
 /// A script in a process of its own sets them for itself. The builtins `eval`
-/// and `trap` run in this shell, or in a subshell when `in_pipeline`. That can
-/// turn an option on but not off.
+/// and `trap` run in this shell, or in a subshell when they are a pipeline
+/// stage. That can turn an option on but not off.
 fn restore_script_options(
     split: &mut Split,
-    key: &str,
+    run: &ScriptRun<'_>,
     outer: Hidden,
     outer_autocd: bool,
-    in_pipeline: bool,
 ) {
+    let key = run.launching.key;
+    let in_pipeline = run.stage.is_some();
     if !matches!(key, "eval" | "trap" | "alias") {
         split.back_to_autocd(outer_autocd);
     }

@@ -204,7 +204,7 @@ fn word_end(chars: &[char], at: usize, double: bool) -> Option<usize> {
     None
 }
 
-/// `part`, a piece of `text`, as the word was written.
+/// Returns `part`, a piece of `text`, as the word was written.
 ///
 /// The `text` is the text a word is read from. Each expansion in it stands as
 /// the placeholder [`crate::arg::OPAQUE`]. Each placeholder in `part`

@@ -131,8 +131,7 @@ const FIREWALL_CMD_VALUED: [&str; 44] = [
     "set-description",
 ];
 
-/// Whether a `firewall-cmd` option, as written, takes the next argument as its
-/// value.
+/// Returns whether a `firewall-cmd` option, as written, takes the next argument as its value.
 ///
 /// It does when it is one of [`FIREWALL_CMD_VALUED`], or a prefix of one. The
 /// parser takes a prefix as that option, or refuses it when it fits two.
@@ -144,7 +143,7 @@ pub(super) fn firewall_cmd_valued(text: &str) -> bool {
     })
 }
 
-/// Whether a `socketfilterfw` option, as written, takes the next argument.
+/// Returns whether a `socketfilterfw` option, as written, takes the next argument.
 ///
 /// That value is the path of an application. A setting's value
 /// (`--setstealthmode off`) is not skipped. When it is dynamic, it may turn a
@@ -161,7 +160,7 @@ pub(super) fn socketfilterfw_valued(text: &str) -> bool {
     .any(|name| name.eq_ignore_ascii_case(text))
 }
 
-/// Whether a `scutil` option, as written, takes the next argument as its value.
+/// Returns whether a `scutil` option, as written, takes the next argument as its value.
 ///
 /// That value is the preference `--get` reads or the host `-r` reaches. It is
 /// also the key and timeout of `-w` and `-t`.
@@ -169,7 +168,7 @@ pub(super) fn scutil_valued(text: &str) -> bool {
     matches!(text, "--get" | "-r" | "-w" | "-t")
 }
 
-/// Whether a `networksetup` option, as written, takes the next argument as its value.
+/// Returns whether a `networksetup` option, as written, takes the next argument as its value.
 ///
 /// The `-get` options read the setting of the service or port named next,
 /// but not `-getcomputername` and `-getcurrentlocation`. A few `-list` and

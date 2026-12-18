@@ -4,18 +4,17 @@
 //! stages that list files. This also covers the hidden files and patterns they
 //! match.
 
-use std::collections::HashMap;
-
+use super::pipeline_input::PipelinePlaces;
 use super::Checker;
 use crate::launch::find_targets;
-use crate::path::{Access, Place};
+use crate::path::{Access, Place, WILDCARD_MATCHES_DOT};
 use crate::powershell::Params;
 use crate::unit::{operands, plain, Arg, Between, Scope, Split, Unit};
 use crate::{path, Shell};
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-/// The parameters of a listing stage.
+/// Returns the parameters of a listing stage.
 ///
 /// `Get-ChildItem` has switch aliases that a prefix of a value parameter
 /// would take the folder for.
@@ -27,8 +26,7 @@ fn read_listing(unit: &Unit) -> Params<'_> {
     }
 }
 
-/// Whether a PowerShell listing hands on the hidden files and folders (`.git`)
-/// as well.
+/// Returns whether a PowerShell listing hands on the hidden files and folders (`.git`) as well.
 ///
 /// It does when it is `-Force` or `-Hidden` (`-ah`), or has an `-Attributes`
 /// value that may name hidden files. Any value it cannot read may.
@@ -51,7 +49,7 @@ pub(super) fn lists_hidden(unit: &Unit) -> bool {
     })
 }
 
-/// Whether an `-Attributes` value has a term that begins like `Hidden`.
+/// Returns whether an `-Attributes` value has a term that begins like `Hidden`.
 ///
 /// The case does not matter. Examples are `Hidden`, `h`, `!Directory+Hidden`
 /// and `Directory,Hidden`.
@@ -60,7 +58,7 @@ fn holds_hidden(text: &str) -> bool {
         .any(|term| term.starts_with(['h', 'H']))
 }
 
-/// `name` inside the folder a listing of `text` hands on.
+/// Returns `name` inside the folder a listing of `text` hands on.
 ///
 /// The folder's last part, a wildcard or not, is read as the folder itself.
 fn inside(text: &str, name: &str) -> String {
@@ -78,7 +76,7 @@ fn inside(text: &str, name: &str) -> String {
     format!("{folder}{separator}{name}")
 }
 
-/// The hidden files of a folder a listing hands on whole, read as `.*`.
+/// Returns the hidden files of a folder a listing hands on whole, read as `.*`.
 fn hidden_files_of(arg: Arg) -> Arg {
     match &arg {
         Arg::Known(text) => Arg::Known(inside(path::whole_folder(text).unwrap_or(text), ".*")),
@@ -96,7 +94,7 @@ pub(super) struct Pattern {
 }
 
 impl Pattern {
-    /// A `-Filter` value, matched against the short name too.
+    /// Returns a `-Filter` value, matched against the short name too.
     pub(super) fn filter(arg: &Arg) -> Self {
         Self {
             arg: arg.clone(),
@@ -104,7 +102,7 @@ impl Pattern {
         }
     }
 
-    /// An `-Include` value, matched against the long name only.
+    /// Returns an `-Include` value, matched against the long name only.
     pub(super) fn include(arg: &Arg) -> Self {
         Self {
             arg: arg.clone(),
@@ -113,7 +111,7 @@ impl Pattern {
     }
 }
 
-/// The hidden files a `-Force` or `-Hidden` listing with a filter hands on.
+/// Returns the hidden files a `-Force` or `-Hidden` listing with a filter hands on.
 ///
 /// It hands on each pattern as written, and `.git` itself when the pattern
 /// can match it (`*`, `.g*`, `.git`). The file system matches a `-Filter`
@@ -162,7 +160,7 @@ pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: boo
                     let names_git = if pattern.filter {
                         glob::can_match_git_folder(text)
                     } else {
-                        glob::matches(text, ".git", Flavour::Windows, true)
+                        glob::matches(text, ".git", Flavour::Windows, WILDCARD_MATCHES_DOT)
                     };
                     let reaches_below = recurses
                         && if pattern.filter {
@@ -186,7 +184,7 @@ pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: boo
     found
 }
 
-/// An `-Include` pattern rewritten so the resolver reads it against long names only.
+/// Returns an `-Include` pattern rewritten so the resolver reads it against long names only.
 ///
 /// Each `~` of a wildcard is put in a class (`*~1` is `*[~]1`). So it is no
 /// longer a pattern for an 8.3 short name (`GIT~1`), which `-Include` is
@@ -213,7 +211,7 @@ struct ItemListing {
     filtered: bool,
     /// What a hidden listing's filter may name.
     patterns: Vec<Pattern>,
-    /// `-Recurse` or `-Depth`.
+    /// Says whether `-Recurse` or `-Depth` is given.
     recurses: bool,
 }
 
@@ -266,27 +264,27 @@ fn item_listing(unit: &Unit) -> ItemListing {
     }
 }
 
-/// The paths a listing stage hands on.
+/// Returns the paths a listing stage hands on.
 pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     if unit.key()?.as_str() == "find" && unit.shell == Shell::Posix {
         return Some(find_targets(&unit.args));
     }
-    // What a hidden listing's filter may name, and whether it recurses.
+    // What a hidden listing's filter may name, whether it recurses, and
+    // whether a filter narrows it.
     let mut patterns: Vec<Pattern> = Vec::new();
     let mut recurses = false;
-    let (mut places, filtered): (Vec<Arg>, bool) = match unit.key()?.as_str() {
-        "ls" if unit.shell != Shell::PowerShell => (
-            operands(&unit.args, &[]).into_iter().cloned().collect(),
-            false,
-        ),
-        "dir" if unit.shell == Shell::Cmd => {
-            (plain(&unit.args).into_iter().cloned().collect(), false)
+    let mut filtered = false;
+    let mut places: Vec<Arg> = match unit.key()?.as_str() {
+        "ls" if unit.shell != Shell::PowerShell => {
+            operands(&unit.args, &[]).into_iter().cloned().collect()
         }
+        "dir" if unit.shell == Shell::Cmd => plain(&unit.args).into_iter().cloned().collect(),
         "get-childitem" | "get-item" => {
             let listing = item_listing(unit);
             patterns = listing.patterns;
             recurses = listing.recurses;
-            (listing.places, listing.filtered)
+            filtered = listing.filtered;
+            listing.places
         }
         _ => return None,
     };
@@ -307,7 +305,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     Some(found)
 }
 
-/// Whether the stage at `index` of `pipeline` passes on some objects unchanged.
+/// Returns whether the stage of `stage_units` passes on some objects unchanged.
 ///
 /// It must be one PowerShell command that hands on only some of the objects
 /// it is handed, unchanged:
@@ -316,13 +314,8 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
 /// - `Sort-Object`
 /// - a `Select-Object` that only picks (see [`Between::select`])
 /// - `Get-Unique` (see [`Checker::source_stage`])
-pub(super) fn passes_on(
-    split: &Split,
-    stages: &HashMap<(usize, usize), Vec<usize>>,
-    pipeline: usize,
-    index: usize,
-) -> bool {
-    let Some([only]) = stages.get(&(pipeline, index)).map(Vec::as_slice) else {
+pub(super) fn passes_on(split: &Split, stage_units: &[usize]) -> bool {
+    let [only] = stage_units else {
         return false;
     };
     let Some(unit) = split.unit(*only) else {
@@ -338,7 +331,7 @@ pub(super) fn passes_on(
     }
 }
 
-/// What a listing of `places` finds, as paths the resolver reads.
+/// Returns what a listing of `places` finds, as paths the resolver reads.
 fn found_by(places: Vec<Arg>, found: path::ListingShape) -> Vec<Arg> {
     places
         .into_iter()
@@ -353,7 +346,7 @@ fn found_by(places: Vec<Arg>, found: path::ListingShape) -> Vec<Arg> {
 }
 
 impl Checker<'_> {
-    /// The items a PowerShell item cmdlet works on.
+    /// Returns the items a PowerShell item cmdlet works on.
     ///
     /// They are its `-Path` or `-LiteralPath`, else its first positional
     /// argument, else what the stage before it lists. In a `ForEach-Object`
@@ -367,7 +360,7 @@ impl Checker<'_> {
         self.listed_paths(unit, paths)
     }
 
-    /// The items a PowerShell item cmdlet that takes a list of paths acts on.
+    /// Returns the items a PowerShell item cmdlet that takes a list of paths acts on.
     ///
     /// Such cmdlets are `Clear-Item` and `Set-Item`. The items are every
     /// `-Path` and `-LiteralPath` value and every positional, as `Remove-Item`
@@ -395,7 +388,7 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// `arg`, or the places the stage before lists when it is the pipeline's input.
+    /// Returns `arg`, or the places the stage before lists when `arg` is the pipeline's input.
     ///
     /// A listing (`Get-ChildItem`, `ls`, `dir`) of the whole workspace hands
     /// on what is inside it, so that place is dropped. The exception is a
@@ -408,9 +401,12 @@ impl Checker<'_> {
         if *arg != Arg::Input {
             return vec![arg.clone()];
         }
-        let (found, hidden) = self.pipeline_places(unit, arg);
+        let PipelinePlaces {
+            places: found,
+            listed_hidden,
+        } = self.pipeline_places(unit, arg);
         let scope = Scope {
-            hidden: unit.standing.hidden || hidden,
+            hidden: unit.standing.hidden || listed_hidden,
             ..unit.scope()
         };
         let item = self.is_handed_by_get_item(unit);
@@ -425,7 +421,7 @@ impl Checker<'_> {
                     )
                 {
                     Some(arg)
-                } else if hidden {
+                } else if listed_hidden {
                     Some(hidden_files_of(arg))
                 } else {
                     None
@@ -434,13 +430,13 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// Whether the stage that hands `unit` its input is `Get-Item`.
+    /// Returns whether the stage that hands `unit` its input is `Get-Item`.
     ///
     /// `Get-Item` hands on the items it names, not what is in them.
     fn is_handed_by_get_item(&self, unit: &Unit) -> bool {
         self.source_stage(unit)
-            .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.unit(at))
+            .and_then(|stage| self.pipeline_index.first_unit_at(stage))
+            .and_then(|first| self.split.unit(first))
             .and_then(Unit::key)
             .is_some_and(|key| key.as_str() == "get-item")
     }
@@ -453,7 +449,7 @@ impl Checker<'_> {
     pub(super) fn handed_files(&self, unit: &Unit) -> Vec<Arg> {
         let item = self.is_handed_by_get_item(unit);
         self.pipeline_places(unit, &Arg::Input)
-            .0
+            .places
             .into_iter()
             .map(|arg| match arg {
                 Arg::Known(text)

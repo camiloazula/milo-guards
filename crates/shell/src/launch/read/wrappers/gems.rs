@@ -1,11 +1,12 @@
-//! `gem`, `bundle`, `rvm` and `rbenv`: the files and commands they read or run.
+//! Reads `gem`, `bundle`, `rvm` and `rbenv`: the files and commands they read
+//! or run.
 
 use super::{after_options, packages, Launch, GEM_EXEC_VALUES};
 use crate::located::Source;
 use crate::unit::{Arg, InputReader, Unit};
 use crate::Shell;
 
-/// `rvm-shell VERSION -c TEXT`: it runs TEXT in a shell.
+/// Reads `rvm-shell VERSION -c TEXT`, which runs TEXT in a shell.
 ///
 /// The Ruby that the version picks comes first on `PATH`. The `-c` may stand in
 /// a bundle of flags (`-lc`), as a shell reads it. Without one, it reads its
@@ -85,7 +86,7 @@ pub(crate) fn gem_config_files(args: &[Arg]) -> Vec<Arg> {
     found
 }
 
-/// [`gem_file`], for the arguments from the command on.
+/// Returns the file [`gem_file`] finds in the arguments from the command on.
 pub(super) fn gem_command_file(args: &[Arg]) -> Option<Arg> {
     let (rest, word) = bundle_word(args, GEM_EXEC_VALUES);
     let word = word?;
@@ -434,14 +435,17 @@ pub(super) fn bundle_command(word: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether the Ruby `key` starts requires `bundler` first.
+/// Says whether the Ruby that `key` starts first requires `bundler`.
 ///
-/// `bundler/setup` evaluates the `Gemfile`. It may be required by `-r` or
-/// by the `RUBYOPT` the line gives, in any case, with `./` and doubled `/`
-/// dropped from the name.
+/// Requiring `bundler/setup` evaluates the `Gemfile`. A Ruby requires it
+/// with `-r`, or through the `RUBYOPT` the line gives. The name may be in any
+/// case, and `./` and doubled `/` are dropped from it.
 ///
-/// `Some(true)` when only by a variable named in another case than the one
-/// a POSIX machine reads.
+/// The answer is:
+/// - `None` when it does not require it;
+/// - `Some(false)` when it does on every machine;
+/// - `Some(true)` when it does only through a variable named in another case.
+///   Only a machine that reads names in any case, as Windows does, reads it.
 pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
     if super::super::interpreters::loads_ruby_libraries(key)
         && super::super::interpreters::options(key, &unit.args)
@@ -452,7 +456,7 @@ pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
         return Some(false);
     }
     let mut found = None;
-    for (value, other_case) in variable_values(unit, "RUBYOPT") {
+    for CasedValue { value, other_case } in variable_values(unit, "RUBYOPT") {
         let Some(text) = value.known() else { continue };
         if crate::launch::rubyopt_loads(text).is_some_and(|loads| {
             loads.iter().any(|(kind, library)| {
@@ -494,35 +498,50 @@ pub(super) fn names_bundler(name: &str) -> bool {
         .is_some_and(|first| first.starts_with("bundler"))
 }
 
-/// Every value of the variable `name` the line gives, each once.
+/// A value a variable gives, and whether its name was written in another case.
 ///
-/// Each comes with whether it is given in another case than `name`. A
-/// machine that reads the names of variables in any case (a Windows one)
-/// hands Ruby one of those. Each is judged, for the line may have set it
-/// where it need not run (`… || export NAME=…`, in a group, in a function).
-/// The list holds few (see [`MOST_RUBY_VALUES`](crate::unit)).
-pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
-    let mut found: Vec<(Arg, bool)> = Vec::new();
+/// A machine that reads the names of variables in any case (a Windows one)
+/// hands a program a value named in another case. A POSIX machine does not.
+#[derive(Clone, PartialEq)]
+pub(crate) struct CasedValue {
+    /// The value, or what is made of it.
+    ///
+    /// An example is the folder of a file the value names.
+    pub(crate) value: Arg,
+    /// Whether the name is written in another case than the one looked for.
+    ///
+    /// Such a value only counts on a machine that reads names in any case.
+    pub(crate) other_case: bool,
+}
+
+/// Returns every value of the variable `name` the line gives, each once.
+///
+/// Each says whether it is given in another case than `name` (see
+/// [`CasedValue`]). Each is judged, for the line may have set it where it need
+/// not run (`… || export NAME=…`, in a group, in a function). The list holds
+/// few (see [`MOST_RUBY_VALUES`](crate::unit)).
+pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<CasedValue> {
+    let mut found: Vec<CasedValue> = Vec::new();
     for (written, value) in unit.argument_variables.ruby_values() {
         if !written.eq_ignore_ascii_case(name) {
             continue;
         }
-        let other = written != name;
-        if !found
-            .iter()
-            .any(|(known, was)| known == value && *was == other)
-        {
-            found.push((value.clone(), other));
+        let cased = CasedValue {
+            value: value.clone(),
+            other_case: written != name,
+        };
+        if !found.contains(&cased) {
+            found.push(cased);
         }
     }
     // Past what the list notes, a value is dynamic.
-    let (over, over_other) = unit.argument_variables.ruby_overflow();
-    for (is_over, other) in [(over, false), (over_other, true)] {
+    let overflow = unit.argument_variables.ruby_overflow();
+    for (is_over, other_case) in [(overflow.same_case, false), (overflow.other_case, true)] {
         if is_over {
-            found.push((
-                Arg::Unknown("variables set past what is read".to_string()),
-                other,
-            ));
+            found.push(CasedValue {
+                value: Arg::Unknown("variables set past what is read".to_string()),
+                other_case,
+            });
         }
     }
     found
@@ -530,10 +549,10 @@ pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
 
 /// The values `rake NAME=VALUE` gives the variable `name`, as [`variable_values`] does.
 ///
-/// `rails` hands what is not its own to rake. Each value comes with whether
-/// `NAME` is written in another case than `name`. rake sets them in its own
+/// `rails` hands what is not its own to rake. Each value says whether `NAME`
+/// is written in another case than `name`. rake sets them in its own
 /// environment, which the Ruby it runs reads.
-pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
+pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<CasedValue> {
     let Some(args) = super::super::interpreters::rake_arguments(key, &unit.args) else {
         return Vec::new();
     };
@@ -541,7 +560,10 @@ pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<(Arg, bool)
         .variables
         .into_iter()
         .filter(|(written, _)| written.eq_ignore_ascii_case(name))
-        .map(|(written, value)| (value, written != name))
+        .map(|(written, value)| CasedValue {
+            value,
+            other_case: written != name,
+        })
         .collect()
 }
 
@@ -624,7 +646,8 @@ fn gem_note(unit: &Unit) -> Option<&'static str> {
         .map(|_| "runs a command of gem that the guard cannot place")
 }
 
-/// [`bundle_note`] for `bundle` and `bundler`, the program `key`.
+/// Returns the note [`bundle_note`] gives `bundle` and `bundler`, the program
+/// `key`.
 fn bundler_note(key: &str, unit: &Unit) -> Option<&'static str> {
     let values = packages::run_values(key).unwrap_or_default();
     let (rest, word) = bundle_word(&unit.args, values);

@@ -7,7 +7,7 @@
 //! answers. It reads what the guard keeps anyway.
 
 use crate::unit::Parsed;
-use crate::{Assessment, Paths, Purpose, Reading, Shell};
+use crate::{Assessment, JudgedLine, Paths, Purpose, Shell};
 
 /// How many times its parsed text a line's lexers may be handed.
 ///
@@ -104,7 +104,7 @@ impl Grammar {
 /// starts from.
 #[must_use]
 pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
-    match Reading::new(line, shell, paths, Purpose::Judge)
+    match JudgedLine::new(line, shell, paths, Purpose::Judge)
         .split
         .grammar()
     {
@@ -122,17 +122,17 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
 /// line that makes a drive is, counts afresh each time.
 #[must_use]
 pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
-    let reading = Reading::new(line, shell, paths, Purpose::Judge);
-    let (handed, parsed) = reading.split.lexed_bytes();
+    let judged_line = JudgedLine::new(line, shell, paths, Purpose::Judge);
+    let (handed, parsed) = judged_line.split.lexed_bytes();
     #[cfg(feature = "inline")]
-    let reader = reading
+    let reader = judged_line
         .split
         .inline_reader()
         .map(milo_guards_code::testing::spent);
     Lexed {
         handed,
         parsed,
-        answer: reading.judged.found.into_iter().collect(),
+        answer: judged_line.judged.found.into_iter().collect(),
         #[cfg(feature = "inline")]
         reader,
     }
@@ -158,9 +158,9 @@ pub struct Ranges {
 /// Read `line` as [`crate::locate`] does, and say the work it took.
 #[must_use]
 pub fn ranges(line: &str, shell: Shell, paths: &Paths) -> Ranges {
-    let reading = Reading::new(line, shell, paths, Purpose::Locate);
-    let (located, work) = crate::located::counted(line, &reading);
-    let (_, parsed) = reading.split.lexed_bytes();
+    let judged_line = JudgedLine::new(line, shell, paths, Purpose::Locate);
+    let (located, work) = crate::located::counted(line, &judged_line);
+    let (_, parsed) = judged_line.split.lexed_bytes();
     Ranges {
         located,
         work,

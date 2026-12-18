@@ -132,7 +132,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The git subcommand at `at` in `args`, when it is written.
+    /// Returns the git subcommand at `at` in `args`, when it is written.
     ///
     /// A dynamic subcommand may be any of them, those that throw work away
     /// among them (`git $CMD`: `clean -fdx`, `reset --hard`, `push --force`).
@@ -152,8 +152,7 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a `-c` setting lets `git clean` delete without `-f`:
-/// `clean.requireForce=false`.
+/// Returns whether a `-c` setting lets `git clean` delete without `-f`: `clean.requireForce=false`.
 fn lets_clean_without_force(configs: &[&str]) -> bool {
     configs.iter().any(|config| {
         config.split_once('=').is_some_and(|(key, value)| {
@@ -191,7 +190,7 @@ enum Beside {
 }
 
 impl Beside {
-    /// `Listing` when `lists`.
+    /// Returns `Listing` when `lists`, else `Other`.
     fn of(lists: bool) -> Self {
         if lists {
             Self::Listing
@@ -202,26 +201,26 @@ impl Beside {
 }
 
 impl Subcommand<'_> {
-    /// Whether the option is written, in its short or long form.
+    /// Returns whether the option is written, in its short or long form.
     ///
     /// A long one counts as git takes it (see [`git_flag`]).
     fn flag(&self, short: Option<char>, long: Option<&str>) -> bool {
         git_flag(self.rest, short, long)
     }
 
-    /// Whether a dynamic argument may be the option.
+    /// Returns whether a dynamic argument may be the option.
     fn unread(&self, short: Option<char>, long: Option<&str>) -> bool {
         may_be_option(self.rest, self.shell, |start| could_be(start, short, long))
     }
 
-    /// Whether the option is written, or a dynamic argument may be it.
+    /// Returns whether the option is written, or a dynamic argument may be it.
     ///
     /// The dynamic argument counts only with `maybe`.
     fn may(&self, maybe: bool, short: Option<char>, long: Option<&str>) -> bool {
         self.flag(short, long) || (maybe && self.unread(short, long))
     }
 
-    /// As [`Self::may`], but a dynamic argument is no delete beside a listing.
+    /// Works as [`Self::may`] does, but a dynamic argument is no delete beside a listing.
     ///
     /// Both `git branch` and `git tag` refuse a delete beside `-l`, and a tag
     /// beside `-v` too.
@@ -235,7 +234,7 @@ impl Subcommand<'_> {
         self.flag(short, long) || (maybe && beside == Beside::Nothing && self.unread(short, long))
     }
 
-    /// The first operand, when it is written.
+    /// Returns the first operand, when it is written.
     fn first(&self) -> Option<&str> {
         self.operands.first().and_then(|arg| arg.known())
     }
@@ -366,7 +365,7 @@ impl Subcommand<'_> {
         })
     }
 
-    /// Whether a `git checkout` is given paths to overwrite.
+    /// Returns whether a `git checkout` is given paths to overwrite.
     ///
     /// That is any path after `--`, or the whole folder (`.`).
     fn discards_paths(&self) -> bool {
@@ -414,7 +413,7 @@ impl Subcommand<'_> {
         pushes.then(|| (Rule::GitRemote, self.push(maybe)))
     }
 
-    /// What a push that rewrites or deletes says, with `maybe` as above.
+    /// Returns what a push that rewrites or deletes says, with `maybe` as above.
     ///
     /// - A force says to lease instead.
     /// - A lease alone (`git push --force-with-lease`) rewrites a branch only
@@ -479,7 +478,7 @@ const STASH_FIRST: &str = "stash the changes first (`git stash`)";
 /// What a checkout, restore or switch that throws changes away says.
 const CHANGES: &str = "throws away changes to files";
 
-/// Whether a `git push` operand is a refspec that forces or deletes a branch.
+/// Returns whether a `git push` operand is a refspec that forces or deletes a branch.
 ///
 /// It forces with `+main` and deletes with `:main` on the remote (see
 /// [`refspec_starts`]).
@@ -487,7 +486,7 @@ fn forced_refspec(arg: &Arg, shell: Shell) -> bool {
     refspec_starts(arg, shell, '+') || refspec_starts(arg, shell, ':')
 }
 
-/// Whether a `git push` operand starts with `start`.
+/// Returns whether a `git push` operand starts with `start`.
 ///
 /// It counts when written so, or when dynamic and starting so (`"+$B"`),
 /// whatever the rest holds.
@@ -498,7 +497,7 @@ fn refspec_starts(arg: &Arg, shell: Shell, start: char) -> bool {
     }
 }
 
-/// The dry run of a `git clean` that deletes.
+/// Returns the dry run of a `git clean` that deletes.
 ///
 /// It is `git clean -n`, with the `-d`, `-x` and `-X` it is given. So it lists
 /// what the same clean would delete in its folders and among the ignored files.
@@ -535,7 +534,7 @@ fn clean_dry_run(args: &[Arg]) -> Option<String> {
     Some(format!("git clean -{options}"))
 }
 
-/// Whether `git clean` is left a dry run by its options.
+/// Returns whether `git clean` is left a dry run by its options.
 ///
 /// git reads them in order, so the last of `-n`, `--dry-run` and
 /// `--no-dry-run` wins. Each may also be given as a prefix (`--dry`,
@@ -573,7 +572,7 @@ fn git_dry_run(args: &[Arg]) -> bool {
     dry
 }
 
-/// A git option, as [`has_flag`] finds one, or a prefix of a long one.
+/// Returns a git option, as [`has_flag`] finds one, or a prefix of a long one.
 ///
 /// git takes a prefix of a long option as the option (`--h` is `--hard`, see
 /// [`git_long`]).

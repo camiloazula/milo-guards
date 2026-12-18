@@ -137,14 +137,14 @@ pub(super) const PROTECTING_COMMAND_LINES: [&str; 20] = [
     "/Library/Little Snitch/Little Snitch Daemon.bundle/Contents/MacOS/Little Snitch Daemon",
 ];
 
-/// The name as a process is known: lower case, without `.exe`.
+/// Returns the name as a process is known: lower case, without `.exe`.
 pub(super) fn process_name(name: &str) -> String {
     let lower = name.to_ascii_lowercase();
     lower.strip_suffix(".exe").unwrap_or(&lower).to_string()
 }
 
-/// Whether a systemd unit (`systemd-logind`, `systemd-logind.judge_service`)
-/// runs a process the system needs.
+/// Returns whether a systemd unit (`systemd-logind`, `systemd-logind.judge_service`) runs a process
+/// the system needs.
 ///
 /// The units `ssh` and `dbus` are named apart from their programs (`sshd`,
 /// `dbus-daemon`) on most distributions.
@@ -154,7 +154,7 @@ pub(crate) fn is_system_unit(name: &str) -> bool {
     matches!(unit, "ssh" | "dbus") || names_system_process(unit, ProcessNames::Literal)
 }
 
-/// Whether a unit pattern may match one of `names`.
+/// Returns whether a unit pattern may match one of `names`.
 ///
 /// `systemctl` matches the pattern against the unit names. The pattern may
 /// also be a service folder, which a shell expands against the files. A unit
@@ -186,7 +186,7 @@ pub(crate) fn unit_pattern_matches(pattern: &str, names: &[&str]) -> bool {
     })
 }
 
-/// Whether a unit pattern holds what [`wildcard_pieces`] reads unlike `fnmatch`.
+/// Returns whether a unit pattern holds what [`wildcard_pieces`] reads unlike `fnmatch`.
 ///
 /// Such a pattern may match a name the pieces do not. It holds one of these,
 /// as `fnmatch` and the shell read them:
@@ -202,7 +202,7 @@ fn may_match_anything(pattern: &str) -> bool {
             .any(|piece| pattern.contains(piece))
 }
 
-/// `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`.
+/// Returns `pattern` with each brace list (`{a,b}`, and any nested in it) as a `*`.
 ///
 /// A `{` with no `}` after it is a plain character, as the shell reads it. One
 /// whose list is not closed takes the rest of the pattern, which a `*` matches
@@ -254,7 +254,7 @@ impl Matcher {
         }
     }
 
-    /// Whether the wildcard matches `name`, or `name` followed by `suffix`.
+    /// Returns whether the wildcard matches `name`, or `name` followed by `suffix`.
     ///
     /// It matches without case, in time proportional to the number of pieces
     /// times their length.
@@ -307,7 +307,7 @@ impl Matcher {
     }
 }
 
-/// Whether a unit pattern may match a unit that runs a needed process.
+/// Returns whether a unit pattern may match a unit that runs a needed process.
 ///
 /// The processes are those the system needs, as [`is_system_unit`] names
 /// them.
@@ -316,7 +316,7 @@ pub(crate) fn unit_pattern_stops_system(pattern: &str) -> bool {
         || unit_pattern_matches(pattern, &["ssh", "dbus"])
 }
 
-/// Whether a launchd label or target runs a process the system needs.
+/// Returns whether a launchd label or target runs a process the system needs.
 ///
 /// Examples are `com.apple.WindowServer`, `system/com.apple.WindowServer` and
 /// `gui/501/com.apple.cfprefsd.xpc.agent`. It does when the process's name is
@@ -328,7 +328,7 @@ pub(crate) fn is_system_label(target: &str) -> bool {
         .any(|part| names_system_process(part, ProcessNames::Literal))
 }
 
-/// Whether `text` names or matches a process the system needs.
+/// Returns whether `text` names or matches a process the system needs.
 ///
 /// A wildcard or a regular expression matches one.
 fn names_system_process(text: &str, kind: ProcessNames) -> bool {
@@ -340,7 +340,7 @@ fn names_system_process(text: &str, kind: ProcessNames) -> bool {
     system
 }
 
-/// Which of `tables` hold a process `text` names or matches.
+/// Returns which of `tables` hold a process `text` names or matches.
 ///
 /// A wildcard or a regular expression matches one. Each table is the names
 /// of processes, as they run and without `.exe`. It also holds the command
@@ -415,7 +415,7 @@ pub(super) fn names_process<const N: usize>(
     }
 }
 
-/// Whether `name` is one of `processes`, written without `.exe`.
+/// Returns whether `name` is one of `processes`, written without `.exe`.
 ///
 /// `name` is already in the form [`process_name`] gives.
 fn is_one_of(name: &str, processes: &[&str]) -> bool {
@@ -427,18 +427,18 @@ fn is_one_of(name: &str, processes: &[&str]) -> bool {
 /// One piece of a wildcard.
 #[derive(Clone, Copy)]
 pub(super) enum NamePiece {
-    /// `*`: any run of characters.
+    /// Marks `*`, any run of characters.
     ///
     /// Runs of them are one.
     Star,
-    /// `?`, or a `[…]` set, which counts as any one character.
+    /// Marks `?`, or a `[…]` set, which counts as any one character.
     ///
     /// That can only make a pattern match more.
     One,
     Char(char),
 }
 
-/// A wildcard as pieces.
+/// Returns a wildcard as pieces.
 ///
 /// A `[` with no `]` after it is a plain character.
 fn wildcard_pieces(pattern: &str) -> Vec<NamePiece> {
@@ -469,7 +469,7 @@ fn wildcard_pieces(pattern: &str) -> Vec<NamePiece> {
     pieces
 }
 
-/// Whether the wildcard `pieces` match `name`.
+/// Returns whether the wildcard `pieces` match `name`.
 ///
 /// It takes time proportional to their number times the name's length.
 fn wildcard_matches(pieces: &[NamePiece], name: &[char]) -> bool {
@@ -515,7 +515,7 @@ fn wildcard_matches(pieces: &[NamePiece], name: &[char]) -> bool {
     at[pieces.len()]
 }
 
-/// Whether a wildcard holds a letter or digit outside its `[…]` sets.
+/// Returns whether a wildcard holds a letter or digit outside its `[…]` sets.
 ///
 /// With none, it matches every name.
 pub(super) fn wildcard_needs_literal(pattern: &str) -> bool {

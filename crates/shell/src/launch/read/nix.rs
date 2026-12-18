@@ -365,7 +365,8 @@ fn attribute(installable: &str) -> Option<&str> {
     (!name.is_empty()).then_some(name)
 }
 
-/// `nix-shell [OPTIONS] [PATH | -p PACKAGES…]` runs a shell line in bash.
+/// Reads `nix-shell [OPTIONS] [PATH | -p PACKAGES…]`, which runs a shell line
+/// in bash.
 ///
 /// The line is what `--run` or `--command` gives, the last one when there are
 /// several, as Nix keeps the last. Without one it starts a shell. Its other

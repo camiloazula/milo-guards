@@ -7,7 +7,7 @@ use super::git::{
 use super::matching::{matches, run_at};
 use super::tokens::{tokens, Brackets, Token};
 use super::{catch_all, Case};
-use crate::resolve::windows_name;
+use crate::resolve::{windows_name, WhichPart};
 use crate::Flavour;
 
 /// How many parts below `.git` [`path_can_reach_git_entry`] reads.
@@ -338,7 +338,7 @@ pub fn reaches_git(parts: &[&str], flavour: Flavour, hidden: bool) -> bool {
     let read = |at: usize| {
         let part = parts[at];
         let named = if windows {
-            windows_name(part, at + 1 == parts.len())
+            windows_name(part, WhichPart::of_index(at, parts.len()))
         } else {
             part
         };

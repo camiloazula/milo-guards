@@ -1,4 +1,4 @@
-//! `env`: its assignments, its options and its `-S` string.
+//! Reads `env`: its assignments, its options and its `-S` string.
 //!
 //! This file also reads the variables a wrapper sets for the program it runs.
 
@@ -41,7 +41,7 @@ pub(crate) fn rsh(args: &[Arg]) -> Option<Arg> {
     None
 }
 
-/// `env`: assignments and options, then the program.
+/// Reads `env`: assignments and options, then the program.
 ///
 /// `-C DIR` (`--chdir`) starts it in `DIR`. `-S STRING` (`--split-string`)
 /// splits `STRING` into words and reads them again as `env`'s own
@@ -95,7 +95,9 @@ pub(crate) fn env(unit: &Unit) -> Launch {
     Launch::Itself
 }
 
-/// `env -S STRING` at `at`: `env` again, with the words of the string in place.
+/// Reads `env -S STRING` at `at` as `env` again.
+///
+/// The words of the string stand in its place.
 ///
 /// The option and its value take `used` words. A dynamic string runs a dynamic
 /// command. A word with a `${NAME}` that `env` fills in from its environment is
@@ -137,7 +139,7 @@ pub(super) fn split_string(
     Launch::Replace(Box::new(again))
 }
 
-/// `env` refuses an `env -S` string and runs nothing.
+/// Says that `env` refuses an `env -S` string and runs nothing.
 ///
 /// It refuses a `$` not followed by `{NAME}`, an escape it does not know, and a
 /// quote left open.

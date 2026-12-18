@@ -8,9 +8,9 @@ use crate::programs::zip_env_options::{Names, ZipEnv};
 use crate::shell_startup::Startup;
 use crate::unit::variables::{
     is_ruby_name, matters_to_ruby, ruby_parts, writes_folder, ArgumentVariables, Carried,
-    NodeOptions, RubyValue, VariablesMark, MOST_LOOKED_AT, MOST_OTHER_BYTES, MOST_OTHER_VALUES,
-    MOST_RUBY_BYTES, MOST_RUBY_PARTS, MOST_RUBY_PARTS_IN_ALL, MOST_RUBY_PROJECTS, MOST_RUBY_VALUES,
-    OVERFLOW_MAIN, OVERFLOW_OTHER,
+    NodeOptions, RubyOverflow, RubyValue, VariablesMark, MOST_LOOKED_AT, MOST_OTHER_BYTES,
+    MOST_OTHER_VALUES, MOST_RUBY_BYTES, MOST_RUBY_PARTS, MOST_RUBY_PARTS_IN_ALL,
+    MOST_RUBY_PROJECTS, MOST_RUBY_VALUES, OVERFLOW_MAIN, OVERFLOW_OTHER,
 };
 use crate::unit::Split;
 use crate::unit::{Arg, Certainty};
@@ -301,7 +301,7 @@ impl ProgramEnv {
         }
     }
 
-    /// [`Self::note_ruby_pwd`] for a word of a command.
+    /// Notes a word of a command as [`Self::note_ruby_pwd`] notes a value.
     ///
     /// Examples are `env RUBYLIB=$PWD` and `export RUBYOPT=-r$PWD/x`. The
     /// `value` is as the shell reads it, and `source` as it was written. Its
@@ -349,8 +349,8 @@ impl ProgramEnv {
     /// unknown.
     pub(in crate::unit::split) fn note_ruby_value(&mut self, name: &str, value: &Arg) -> bool {
         let main = is_ruby_name(name);
-        let (main_over, other_over) = self.argument_variables.ruby_overflow();
-        if main_over || (!main && other_over) {
+        let overflow = self.argument_variables.ruby_overflow();
+        if overflow.same_case || (!main && overflow.other_case) {
             return true;
         }
         let held = self.argument_variables.ruby_values();
@@ -457,14 +457,14 @@ impl ProgramEnv {
             .unwrap_or_default()
             .to_vec();
         let zip = (self.zip_env != mark.zip).then(|| self.zip_env.clone());
-        let (main, other) = self.argument_variables.ruby_overflow();
-        let (was_main, was_other) = mark.overflow;
+        let now = self.argument_variables.ruby_overflow();
+        let was = mark.overflow;
         let kept = self.carried.get_or_insert_with(Carried::default);
         kept.variables.extend(variables);
-        kept.overflow = (
-            kept.overflow.0 || (main && !was_main),
-            kept.overflow.1 || (other && !was_other),
-        );
+        kept.overflow = RubyOverflow {
+            same_case: kept.overflow.same_case || (now.same_case && !was.same_case),
+            other_case: kept.overflow.other_case || (now.other_case && !was.other_case),
+        };
         kept.node_options.extend(node_options);
         kept.python_path.extend(python_path);
         if let Some(zip) = zip {
@@ -602,7 +602,7 @@ impl Split {
         self.program_env.note_ruby_pwd(name, source);
     }
 
-    /// [`Split::note_ruby_pwd`] for a word of a command.
+    /// Notes a word of a command as [`Split::note_ruby_pwd`] notes a value.
     pub(crate) fn note_ruby_pwd_word(&mut self, value: &Arg, source: &str) {
         self.program_env.note_ruby_pwd_word(value, source);
     }

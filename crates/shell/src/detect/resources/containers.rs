@@ -1,5 +1,6 @@
-//! Containers, images and clusters: docker and its kin, compose, kubectl and the small
-//! clusters.
+//! Judges containers, images and clusters.
+//!
+//! That is docker and its kin, compose, kubectl and the small clusters.
 
 use super::args::{
     command, computed, dry_run, flags, given, helped, is_one_of, rehearsal, turned_on, words,
@@ -41,7 +42,7 @@ pub(super) fn engine<'a>(args: &'a [Arg], unit: &Unit, split: &Split) -> Say<'a>
     engine_object(name, sub_name, after, unit, split)
 }
 
-/// What a container engine's object command does, such as `volume prune`.
+/// Returns what a container engine's object command does, such as `volume prune`.
 ///
 /// `name` is the object, `sub_name` its command and `after` the rest.
 fn engine_object<'a>(
@@ -98,7 +99,7 @@ fn engine_object<'a>(
     }
 }
 
-/// Whether a line is run by `find -exec`.
+/// Returns whether a line is run by `find -exec`.
 ///
 /// The `{}` of `find -exec` stands for every name the search finds. So the
 /// line acts on several at once.
@@ -106,7 +107,7 @@ fn run_by_find(unit: &Unit) -> bool {
     unit.wrappers.iter().any(|wrapper| wrapper == "find")
 }
 
-/// Whether an operand names several containers or images.
+/// Returns whether an operand names several containers or images.
 ///
 /// It does when it is a dynamic one that the shell splits (see [`computed`]).
 /// It also does as a wildcard the shell expands to every name it matches
@@ -118,7 +119,7 @@ fn several(arg: &Arg, unit: &Unit, split: &Split) -> bool {
         || (unit.shell != Shell::Cmd && arg.known().is_some_and(glob::has_wildcard))
 }
 
-/// `docker rm`: one named container is safe, even forced.
+/// Judges `docker rm`, which is safe for one named container, even forced.
 ///
 /// Several forced at once, a choice made when the line runs (a wildcard, what
 /// `find` finds), every container, and a container's volumes are not.
@@ -254,7 +255,7 @@ fn adm(rest: &[Arg], shell: Shell) -> Result<&[Arg], Say<'_>> {
     }
 }
 
-/// What a kubectl command that may destroy does.
+/// Returns what a kubectl command that may destroy does.
 ///
 /// `name` is the command and `rest` the arguments after it.
 fn kubectl_command<'a>(name: &str, rest: &'a [Arg], shell: Shell) -> Say<'a> {
@@ -295,7 +296,7 @@ fn kubectl_command<'a>(name: &str, rest: &'a [Arg], shell: Shell) -> Say<'a> {
     }
 }
 
-/// What a `kubectl delete` of `operands` deletes, in words.
+/// Returns what a `kubectl delete` of `operands` deletes, in words.
 ///
 /// It is a namespace, objects in every namespace, every object of a kind, or
 /// cluster objects.
@@ -318,8 +319,7 @@ fn kubectl_delete_reason(operands: &[&Arg], rest: &[Arg]) -> &'static str {
     }
 }
 
-/// `microk8s kubectl …`, `microk8s helm …` (and `helm3`), and its own
-/// `reset`.
+/// Judges `microk8s kubectl …`, `microk8s helm …` (and `helm3`), and its own `reset`.
 pub(super) fn microk8s(args: &[Arg], shell: Shell) -> Say<'_> {
     let Some((cmd, rest)) = command(args, SMALL_CLUSTER_VALUES) else {
         return Safe;
@@ -347,7 +347,7 @@ pub(super) fn k3s<'a>(args: &'a [Arg], values: &[&str], names: &[&str], shell: S
     }
 }
 
-/// `minikube delete`, and `minikube kubectl -- …`.
+/// Judges `minikube delete`, and `minikube kubectl -- …`.
 pub(super) fn minikube(args: &[Arg], shell: Shell) -> Say<'_> {
     let Some((cmd, rest)) = command(args, MINIKUBE_VALUES) else {
         return Safe;

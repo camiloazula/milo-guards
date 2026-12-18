@@ -1,4 +1,4 @@
-//! `docker cp` and its kin: the files of this machine a copy reads and writes.
+//! Judges the files of this machine `docker cp` and its kin read and write.
 
 use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::detect::Checker;
@@ -18,7 +18,7 @@ impl Checker<'_> {
     }
 }
 
-/// The operands of a command that copies a file between a container and here.
+/// Returns the operands of a command that copies a file between a container and here.
 ///
 /// The programs are `docker`, `podman` and `nerdctl`. The operands come after
 /// the command: `cp`, `container cp` and `compose cp`.
@@ -41,7 +41,7 @@ fn copy_operands<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]> {
     }
 }
 
-/// Whether `arg`, an operand of `cp`, names a file of a container (`CONTAINER:PATH`).
+/// Returns whether `arg`, an operand of `cp`, names a file of a container (`CONTAINER:PATH`).
 ///
 /// It does as the engine reads it: a word with a colon after a name, which
 /// is no path. A word is a path when a separator comes before the colon, or

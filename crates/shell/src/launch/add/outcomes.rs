@@ -73,12 +73,8 @@ pub(super) fn add_itself(split: &mut Split, unit: Unit, key: &str, depth: usize)
     // `repeat 3 {` and `repeat 3 do` with the body on the lines after them,
     // and `repeat 3` with its body the statement after it.
     if key == "repeat" && unit.shell == Shell::Posix {
-        if let Some((groups, opens_do)) = repeat_opens_only(&unit.args) {
-            split.begin_repeat(if opens_do {
-                RepeatBody::Do
-            } else {
-                RepeatBody::Group
-            });
+        if let Some((groups, body)) = repeat_opens_only(&unit.args) {
+            split.begin_repeat(body);
             split.note_open_groups(groups);
             return;
         }

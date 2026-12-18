@@ -3,7 +3,7 @@
 
 use super::options::{
     first_word, getopt_operands, getopt_walk, has_long, is_option, may_be_option, short_options,
-    Word,
+    FirstOperand,
 };
 use super::units::{
     disables, holds_sessions, holds_system, is_everyday_target, is_pattern, is_protecting_label,
@@ -63,13 +63,13 @@ impl Checker<'_> {
         let words = walk.operands;
         let units = words.get(1..).unwrap_or_default();
         match first_word(&words) {
-            Word::Missing => {}
-            Word::Unknown => self.add_finding(
+            FirstOperand::Missing => {}
+            FirstOperand::Unknown => self.add_finding(
                 Rule::SystemSettings,
                 "changes a system service only known when it runs",
                 None,
             ),
-            Word::Is(sub) => match sub.as_str() {
+            FirstOperand::Is(sub) => match sub.as_str() {
                 "disable" | "mask" => self.add_finding(
                     Rule::SystemSettings,
                     if sub == "mask" {
@@ -260,7 +260,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The service a folder of runit or s6 names (`/etc/service/sshd`).
+    /// Returns the service a folder of runit or s6 names (`/etc/service/sshd`).
     ///
     /// It is the word as written, unless it names the folder from inside it
     /// (`.`, `..`, `sshd/.`). Then it is the last part of the folder that lands
@@ -393,13 +393,13 @@ impl Checker<'_> {
         }
     }
 
-    /// `rc-update del name [runlevel]` takes a service out of a runlevel.
+    /// Judges `rc-update del name [runlevel]`, which takes a service out of a runlevel.
     pub(super) fn judge_rc_update(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         match first_word(&words) {
-            Word::Missing => {}
-            Word::Unknown => self.judge_disable_service(words.get(1).copied()),
-            Word::Is(verb) => {
+            FirstOperand::Missing => {}
+            FirstOperand::Unknown => self.judge_disable_service(words.get(1).copied()),
+            FirstOperand::Is(verb) => {
                 if matches!(verb.as_str(), "del" | "delete") {
                     self.judge_disable_service(words.get(1).copied());
                 }
@@ -407,8 +407,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `update-rc.d name disable|remove` takes a service out of what starts at
-    /// boot.
+    /// Judges `update-rc.d name disable|remove`, which stops a service starting at boot.
     ///
     /// So does the legacy `update-rc.d name stop NN runlevel... .` for a
     /// runlevel the system runs in ([`services::legacy_stops`]).
@@ -463,17 +462,18 @@ impl Checker<'_> {
         }
     }
 
-    /// `launchctl bootout`, `unload`, `remove` and `disable` take a service
-    /// away from the system.
+    /// Judges the `launchctl` commands that take a service away from the system.
+    ///
+    /// They are `bootout`, `unload`, `remove` and `disable`.
     ///
     /// The one thing read as the user's own is a plist inside the workspace,
     /// which the workspace installed.
     pub(super) fn judge_launchctl(&mut self, unit: &Unit) {
         let words = operands(&unit.args, &["-S", "-D"]);
         let sub = match first_word(&words) {
-            Word::Missing => return,
-            Word::Is(sub) => sub,
-            Word::Unknown => {
+            FirstOperand::Missing => return,
+            FirstOperand::Is(sub) => sub,
+            FirstOperand::Unknown => {
                 self.add_finding(
                     Rule::SystemSettings,
                     "changes a system service only known when it runs",
@@ -493,7 +493,7 @@ impl Checker<'_> {
             self.judge_launchctl_stops(rest);
             return;
         }
-        if self.judge_launchctl_defaults(&sub, rest) {
+        if self.judge_if_launchctl_defaults(&sub, rest) {
             return;
         }
         let Some(paths) = self.launchctl_paths(unit, &sub, rest) else {
@@ -513,7 +513,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The plists or labels `launchctl` `sub` takes away.
+    /// Returns the plists or labels `launchctl` `sub` takes away.
     ///
     /// They are given when they decide whether it is safe. It is `None` when
     /// `sub` was already judged.
@@ -561,11 +561,11 @@ impl Checker<'_> {
         Some(paths)
     }
 
-    /// Judge a `launchctl` command `sub` that sets launchd's start settings.
+    /// Judges a `launchctl` command `sub` if it sets launchd's start settings.
     ///
     /// Those settings are what launchd starts every service or process with. It
-    /// is `false` when `sub` is no such command.
-    fn judge_launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
+    /// returns whether `sub` is such a command.
+    fn judge_if_launchctl_defaults(&mut self, sub: &str, rest: &[&Arg]) -> bool {
         // `config system|user KEY VALUE` sets what launchd starts every
         // service with, for good.
         if sub == "config" {
@@ -593,7 +593,7 @@ impl Checker<'_> {
         false
     }
 
-    /// `kill signal target` and `stop label` end the process of a service.
+    /// Judges `kill signal target` and `stop label`, which end the process of a service.
     fn judge_launchctl_stops(&mut self, rest: &[&Arg]) {
         match rest.last().map(|target| (target, target.known())) {
             Some((target, Some(label))) if is_system_label(label) => self.add_finding(
@@ -618,8 +618,9 @@ impl Checker<'_> {
     }
 }
 
-/// Whether the domain a `bootout` names, the first operand, is the system's:
-/// `system`, not `gui/501`.
+/// Returns whether the domain a `bootout` names is the system's.
+///
+/// The domain is the first operand: `system`, not `gui/501`.
 ///
 /// A dynamic one is a user's when its known start says so (`gui/$UID`).
 fn launchctl_domain_is_system(rest: &[&Arg]) -> bool {

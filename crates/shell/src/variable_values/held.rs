@@ -8,11 +8,10 @@ use std::rc::Rc;
 use super::{Splits, Values};
 use crate::unit::{self, Arg};
 
-/// The most variables one command's words are read with the values of
-/// together.
+/// Gives the most variables whose values one command's words are read with together.
 const MOST_HELD_NAMES: usize = 3;
 
-/// The most readings the values of those make together.
+/// Gives the most readings that the values of those variables make together.
 const MOST_HELD_READINGS: usize = 64;
 
 /// The most words one value is read as when expanded outside quotes.
@@ -205,8 +204,9 @@ impl Gathering<'_> {
         if let Some(index) = self.binding_index.get(&name) {
             return *index;
         }
-        let index = self.values.kept_by_use(&name).and_then(|(texts, dropped)| {
-            held.lost |= dropped;
+        let index = self.values.kept_by_use(&name).and_then(|kept| {
+            held.lost |= kept.dropped;
+            let texts = kept.texts;
             // A value that splits into more words than are read is
             // not read, and the word is `lost`; one expanded only
             // inside quotes stays one word, whatever it holds.

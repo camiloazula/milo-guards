@@ -25,7 +25,7 @@ macro_rules! kinds {
 
 pub(crate) use kinds;
 
-/// Check that each kind is one of `language`'s.
+/// Checks that each kind is one of `language`'s.
 ///
 /// Each of `named` must be a named kind, and each of `anonymous` a kind of one
 /// of its tokens.

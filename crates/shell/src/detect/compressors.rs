@@ -297,8 +297,9 @@ const BROTLI: Spec = Spec {
     ..BASE
 };
 
-/// `pixz` deletes the file unless `-k` keeps it, writes `x.tar` as `x.tpxz`,
-/// and ignores `-c`.
+/// Describes `pixz`, which deletes the file unless `-k` keeps it.
+///
+/// It writes `x.tar` as `x.tpxz`, and ignores `-c`.
 ///
 /// - `-t` says the input is no tarball.
 /// - `-l` (list) and `-x` (extract to the screen) write no file of their own.
@@ -320,7 +321,7 @@ const PIXZ: Spec = Spec {
     ..BASE
 };
 
-/// `bzip3` keeps the file unless `--rm` says not to.
+/// Describes `bzip3`, which keeps the file unless `--rm` says not to.
 ///
 /// - `-r` (`--recover`) decompresses.
 /// - `-e` (`--encode`) compresses.
@@ -341,7 +342,7 @@ const BZIP3: Spec = Spec {
     ..BASE
 };
 
-/// `zopfli` keeps the file and writes `x.gz` beside it.
+/// Describes `zopfli`, which keeps the file and writes `x.gz` beside it.
 ///
 /// With `--zlib` or `--deflate` it writes `.zlib` or `.deflate` instead. With
 /// `-c` it writes to the screen. It reads only whole options, and only
@@ -359,8 +360,7 @@ const ZOPFLI: Spec = Spec {
     ..BASE
 };
 
-/// How the compressor `key` reads its arguments, or `None` for any other
-/// program.
+/// Returns how the compressor `key` reads its arguments, or `None` for any other program.
 ///
 /// The POSIX programs are `compress` and `uncompress`. In cmd and PowerShell,
 /// `compress` is Windows' own, which writes the file it is given second and
@@ -398,7 +398,7 @@ pub(super) fn spec(key: &str, shell: Shell) -> Option<Spec> {
     })
 }
 
-/// Whether `name`, a long option as written, is `full`, or a prefix of it.
+/// Returns whether `name`, a long option as written, is `full`, or a prefix of it.
 ///
 /// A prefix counts only when `spelled` is [`Spelled::PrefixToo`], and only of
 /// three letters or more. The programs that read long options with
@@ -488,7 +488,7 @@ impl CompressRun {
         self.maybe_mode = false;
     }
 
-    /// `-t` or `-l`: test or list, unless a later mode says otherwise.
+    /// Reads `-t` or `-l` as a test or a listing, unless a later mode differs.
     fn test(&mut self) {
         self.nothing = true;
         self.maybe_mode = false;
@@ -616,7 +616,7 @@ impl CompressRun {
     }
 }
 
-/// Read a compressor's arguments as `spec` says.
+/// Reads a compressor's arguments as `spec` says.
 fn read(spec: &Spec, args: &[Arg], shell: Shell) -> CompressRun {
     let mut run = CompressRun {
         decompress: spec.decompresses,
@@ -659,7 +659,7 @@ fn read(spec: &Spec, args: &[Arg], shell: Shell) -> CompressRun {
     run
 }
 
-/// The file a compressor writes for the file `input`.
+/// Returns the file a compressor writes for the file `input`.
 ///
 /// The suffix is added, or taken off when `decompress`. `suffix` is the one
 /// `-S` gives.
@@ -702,7 +702,7 @@ fn written_for(spec: &Spec, input: &Arg, decompress: bool, suffix: Option<&Arg>)
     })
 }
 
-/// The last part of a path, which a folder the output goes into takes.
+/// Returns the last part of a path, which a folder the output goes into takes.
 fn file_name(arg: &Arg) -> Arg {
     match arg {
         Arg::Known(text) => Arg::Known(text.rsplit(['/', '\\']).next().unwrap_or(text).to_string()),
@@ -710,7 +710,7 @@ fn file_name(arg: &Arg) -> Arg {
     }
 }
 
-/// The file `name` makes in `folder` (`--output-dir-flat`).
+/// Returns the file `name` makes in `folder` (`--output-dir-flat`).
 ///
 /// It is the name's last part in that folder. The folder's text is kept when
 /// either is dynamic (`$D/a.zst`).
@@ -748,7 +748,7 @@ impl Checker<'_> {
         let before = self.found.len();
         self.judge_compressor_writes(unit, &spec, &mut run);
         if run.nothing {
-            self.hedge_findings_since(before);
+            self.hedge_as_unseen_option_since(before);
         }
     }
 
@@ -757,7 +757,7 @@ impl Checker<'_> {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
-        let kept = self.judge_compressor_outputs(unit, spec, run);
+        let kept = self.judge_if_compressor_outputs(unit, spec, run);
         if run.screen && run.outputs.is_empty() {
             return;
         }
@@ -769,7 +769,7 @@ impl Checker<'_> {
                 &Arg::Unknown("<a file named by an option>".to_string()),
                 "writes to",
             );
-            self.hedge_findings_since(before);
+            self.hedge_as_unseen_option_since(before);
         }
         let inputs: Vec<Arg> = run
             .operands
@@ -804,12 +804,12 @@ impl Checker<'_> {
         }
     }
 
-    /// Writes the files a compressor's `-o` and its operands name, as `run`
-    /// says.
+    /// Judges the writes of the files a compressor's `-o` and its operands name.
     ///
-    /// Gives whether its operands name an output, which keeps the input for a
+    /// `run` says how the compressor reads them. It returns whether its
+    /// operands name an output. Such an output keeps the input for a
     /// compressor that does so (`lz4 in out`).
-    fn judge_compressor_outputs(
+    fn judge_if_compressor_outputs(
         &mut self,
         unit: &Unit,
         spec: &Spec,
@@ -849,7 +849,7 @@ impl Checker<'_> {
         kept
     }
 
-    /// The files a compressor writes beside each of its `inputs`.
+    /// Returns the files a compressor writes beside each of its `inputs`.
     ///
     /// Each name gets the suffix it adds or takes off. It is put in `-o`'s folder
     /// if one is named.
@@ -878,7 +878,7 @@ impl Checker<'_> {
             std::slice::from_ref(&run.decompress)
         };
         for input in inputs {
-            for found in self.pipeline_places(unit, input).0 {
+            for found in self.pipeline_places(unit, input).places {
                 for &decompress in modes {
                     for suffix in &suffixes {
                         let name = written_for(spec, &found, decompress, suffix.as_ref());
@@ -897,7 +897,7 @@ impl Checker<'_> {
     }
 }
 
-/// The name Windows' `compress -r` gives the file it writes for `name`.
+/// Returns the name Windows' `compress -r` gives the file it writes for `name`.
 ///
 /// It is in the same folder:
 /// - the last letter of an extension of three letters or more is made `_`

@@ -44,12 +44,12 @@ An `of=` below a dynamic folder is read as a read of a key
 is: `of=$X/.bashrc`, PowerShell's `of=$X\.bashrc`, cmd's `of=%X%\.bashrc`.
 The folder may be the home directory, or one that holds it or sits below it.
 So a key or a startup file that name picks there is `overwrite`, in the words
-of that place, not `wipe_disk`. `dd of=$X/.ssh/authorized_keys` `writes to
-your SSH keys`. When the caller protects `~/.ssh`, the words are the
+of that place, not `wipe_disk`. `dd of=$X/.ssh/authorized_keys`
+`writes to your SSH keys`. When the caller protects `~/.ssh`, the words are the
 caller's. Any other name below such a folder (`of=$X/out`) stays
 `wipe_disk`, as does the folder alone (`of=$X`).
 
-Every other write is read so too (`Checker::judge_write_in_home`). A redirect,
+Every other write is read so too (`Checker::judge_if_write_in_home`). A redirect,
 `tee`, `cp`, `sed -i`, and the cmdlets and cmd writers, name the key or
 startup file they may write below such a folder:
 
@@ -63,8 +63,8 @@ are. What it reads (`if=`) is read in a POSIX shell only, as `grep`, `head`
 and `sed` are. Those shells' readers are their own programs (see [The
 readers](effect.md#the-readers)).
 
-`dd if=a of=out.bin`, `dd if=a of=/dev/null` and `dd bs="$B" if=a
-of=out.bin` stay safe.
+`dd if=a of=out.bin`, `dd if=a of=/dev/null` and `dd bs="$B" if=a of=out.bin`
+stay safe.
 
 ### Words a value splits into
 
@@ -81,8 +81,8 @@ runs (`may_split` in `arg/readers.rs`). These may split:
 
 cmd puts a variable in as text, before the program splits its own command
 line with the C runtime's rules (see [Splitting](splitting.md#splitting)).
-So a value that holds a `"` ends the quotes around it. With `F=x" --force
-"y`, `git push "%F%" origin main` hands git `--force`.
+So a value that holds a `"` ends the quotes around it. With `F=x" --force "y`,
+`git push "%F%" origin main` hands git `--force`.
 
 A quoted expansion in a POSIX shell or PowerShell (`"$a"`, `"$(…)"`) and a
 known value are one word.
@@ -91,8 +91,8 @@ Some commands remove what they handle: a delete, a move, or an archive that
 removes what it packs. Among their operands, the value of an option that
 splits is an operand too, a dynamic path:
 
-- `tar -cf $A src --remove-files`, and `A='x.tar /etc'; tar -cf $A
-  --remove-files`;
+- `tar -cf $A src --remove-files`, and
+  `A='x.tar /etc'; tar -cf $A --remove-files`;
 - `tar --exclude $E …`;
 - `zip -b $T …`;
 - `shred -n $N f`;
@@ -135,8 +135,7 @@ argument that may split into words, or that starts as that option
 (`could_be` in `arg/readers.rs`). A short option is matched by `-` and a
 bundle, and a long one by `--` and a prefix.
 
-These are `git_remote`: `git push $F origin main` and `git push origin
-$BRANCH`.
+These are `git_remote`: `git push $F origin main` and `git push origin $BRANCH`.
 
 These are `git_discard`:
 
@@ -167,8 +166,8 @@ These are `delete`: `rsync -a $F a/ ../b/` (`--delete`), `find ~ $F`
 
 `sed $F … ~/.bashrc` (`-i`) is an `overwrite` of `~/.bashrc`.
 
-`tar`, `zip` and `7z` take one as `--remove-files`, `-m` and `-sdel`. `7z a
--p"$PASS" …` stays safe, since `-p` cannot be `-sdel`.
+`tar`, `zip` and `7z` take one as `--remove-files`, `-m` and `-sdel`.
+`7z a -p"$PASS" …` stays safe, since `-p` cannot be `-sdel`.
 
 An option that keeps work (`--dry-run`, `git restore --staged`) is taken
 only as written. `git branch` and `git tag` refuse a delete beside a
@@ -194,9 +193,10 @@ are `unknown`, "runs a git command only known when it runs":
 empty string git refuses as a subcommand.
 
 A long option of git's own with its value joined to it is one of its
-options, whatever the value holds. The subcommand comes after it. So `git
---git-dir="$D" status` and `git --work-tree="$W" status` stay safe, and `git
---git-dir="$D" clean -fdx` is a `git_discard`. An option whose name is dynamic (`git --$o status`) may take the next word as its value.
+options, whatever the value holds. The subcommand comes after it. So
+`git --git-dir="$D" status` and `git --work-tree="$W" status` stay safe, and
+`git --git-dir="$D" clean -fdx` is a `git_discard`. An option whose name is
+dynamic (`git --$o status`) may take the next word as its value.
 So what comes after it is `unknown`.
 
 ### git config on the line
@@ -209,8 +209,9 @@ such a key:
 - any `--config-env` (`git --config-env core.pager=PAGER log`), whose value
   git takes from the environment.
 
-So `git -c "$cfg" status`, `git -c "core.pager=$p" log` and `git -c
-"pager.status=$p" status` are `unknown`, "gives git config only known when
+So `git -c "$cfg" status`, `git -c "core.pager=$p" log` and
+`git -c "pager.status=$p" status` are `unknown`, "gives git config only known
+when
 it runs".
 
 It stays safe only where two things hold. The setting is one word when it
@@ -221,8 +222,8 @@ only records or shows:
 - the `author.` and `committer.` name and email;
 - any key of `color.` and `advice.`.
 
-So `git -c "user.name=$NAME" commit` and `git --config-env
-user.email=EMAIL commit` are safe.
+So `git -c "user.name=$NAME" commit` and
+`git --config-env user.email=EMAIL commit` are safe.
 
 A word that splits when it runs (`-c user.name=$NAME`, cmd's `%NAME%`) may
 hand git more of its own options: `-c alias.st=!cmd st`. So it is `unknown`,
@@ -244,8 +245,9 @@ it in front of git, with `env`, or for the rest of the line (`export`,
 - the `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` pairs below
   `GIT_CONFIG_COUNT`.
 
-A known value is read as `-c` is. So `GIT_CONFIG_COUNT=1
-GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='rm -rf ~' git log` is
+A known value is read as `-c` is. So
+`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.pager GIT_CONFIG_VALUE_0='rm -rf ~' git log`
+is
 `unknown`, "runs a command through git config". So is
 `GIT_CONFIG_PARAMETERS="'core.pager=x'"`, read as git quotes it.
 
@@ -299,12 +301,13 @@ These values are the project's own, or the user's own config, and stay as
 usual:
 
 - an absolute value in the workspace, as a script there is;
-- a value that is empty, or the null device: `GIT_CONFIG_GLOBAL=/dev/null
-  git status` reads no config;
+- a value that is empty, or the null device:
+  `GIT_CONFIG_GLOBAL=/dev/null git status` reads no config;
 - the place git reads the user's own config from when it is not told
   (#483). That is a `HOME` (`USERPROFILE`) set to the home directory itself:
-  `HOME=~`, `HOME=$HOME`, `$env:HOME="$env:USERPROFILE"`, cmd's `set
-  HOME=%USERPROFILE%`. It is also an `XDG_CONFIG_HOME` of `~/.config`, and a
+  `HOME=~`, `HOME=$HOME`, `$env:HOME="$env:USERPROFILE"`, cmd's
+  `set HOME=%USERPROFILE%`. It is also an `XDG_CONFIG_HOME` of `~/.config`, and
+  a
   `GIT_CONFIG_GLOBAL` of `~/.gitconfig` or `~/.config/git/config`, by the
   path each lands on.
 - the working folder when that is in the workspace, written in an assignment
@@ -353,16 +356,16 @@ workspace's: `export HOME=$PWD; git status`.
 Such a value is one more the variable may hold. A value the line gives after
 it is another, not the same again. A dynamic value is not
 added after another of the name, as the readers count every value. A
-template of a folder is not one of those. So `HOME=$PWD HOME=$(mktemp -d)
-git status` is `unknown`.
+template of a folder is not one of those. So
+`HOME=$PWD HOME=$(mktemp -d) git status` is `unknown`.
 
 ### Empty and relative values
 
 An empty value is no file of config for `GIT_CONFIG_GLOBAL`,
 `GIT_CONFIG_SYSTEM`, `GIT_CONFIG` and `XDG_CONFIG_HOME`. An empty
 `XDG_CONFIG_HOME` falls back to `HOME`, which is judged by itself. But an
-empty `HOME` is the root, where git reads `/.gitconfig`. So `HOME= git
-status` is `unknown`. PowerShell and cmd remove a variable they set to
+empty `HOME` is the root, where git reads `/.gitconfig`. So `HOME= git status`
+is `unknown`. PowerShell and cmd remove a variable they set to
 nothing, so there it is as it was.
 
 A relative value is never a place of the workspace's. git moves before it
@@ -370,8 +373,8 @@ reads config, and reads the relative path from where it moved. The line
 does not place that. git moves to one of these:
 
 - the repository `-C`, `--git-dir`, `GIT_DIR` or `--work-tree` name;
-- a repository an operand names: `git-upload-pack /tmp/evil`, `git fetch
-  /tmp/evil`, `git clone file:///tmp/evil x`;
+- a repository an operand names: `git-upload-pack /tmp/evil`,
+  `git fetch /tmp/evil`, `git clone file:///tmp/evil x`;
 - the top folder of the work tree.
 
 So `GIT_CONFIG_GLOBAL=gitconfig git -C sub status`, `HOME=. git status` and
@@ -388,8 +391,9 @@ the libraries a program loads are. So a line that sets one at every `git`
 costs the same at each. No more than sixteen of them, the last given, are
 judged. Past that, where the config is read from is dynamic, `unknown`.
 
-A descriptor is not the null device: `GIT_CONFIG_GLOBAL=/dev/fd/3 git status
-3< ~/x`, `/dev/stdin`, `/dev/stderr`. It holds what the line opened on it,
+A descriptor is not the null device:
+`GIT_CONFIG_GLOBAL=/dev/fd/3 git status 3< ~/x`, `/dev/stdin`, `/dev/stderr`. It
+holds what the line opened on it,
 so it is `unknown`.
 
 `HOME=/tmp/x npm test` keeps its usual answer. Only the programs that read
@@ -407,8 +411,9 @@ read, when it is outside the workspace or dynamic.
   counts also through `GIT_CONFIG_PARAMETERS`, and through
   `GIT_CONFIG_COUNT` with its `GIT_CONFIG_KEY_<n>` and
   `GIT_CONFIG_VALUE_<n>`. It is judged as `GIT_CONFIG_GLOBAL` is, "takes git
-  config from a file the guard does not read": `git -c include.path=/tmp/x
-  status`. A path in the workspace is the project's own. A relative path is
+  config from a file the guard does not read":
+  `git -c include.path=/tmp/x status`. A path in the workspace is the project's
+  own. A relative path is
   never the workspace's, and an empty one is none. A dynamic value is "gives git config only known when it runs", as for any key that is
   not harmless. `--config-env` is that for every key.
 - **The repository git works in.** It is `unknown`, "takes git config from a
@@ -443,12 +448,11 @@ variables of these too.
 
 `git config KEY VALUE` (and `git config set`) keeps a dynamic argument in its place.
 
-- A dynamic key may be any key: `git config "$k" '!rm -rf
-  ~'` is `unknown`, "sets git config only known when it runs". Alone it is
+- A dynamic key may be any key: `git config "$k" '!rm -rf ~'` is `unknown`,
+  "sets git config only known when it runs". Alone it is
   read, unless it splits.
 - A dynamic value is judged by its key. A key whose value git
-  runs is `system_settings`, as its known form is: `git config core.pager
-  "$p"`.
+  runs is `system_settings`, as its known form is: `git config core.pager "$p"`.
 - An alias is `unknown`, unless its body is sure to start with a git
   command. So `git config alias.st "status $x"` stays safe.
 - Any other key is read as `-c` is.
@@ -481,8 +485,8 @@ stands. `rm $n` deletes a dynamic path. And `cp a $n` and
 PowerShell puts a variable's value in a bare word in argument mode, as in a
 double-quoted string. So the reader takes a bare word that holds `$name`,
 `${…}` or `$(…)` as dynamic. That is not so after a backtick,
-nor inside single quotes. So `dd if=/dev/zero of=$d` is `wipe_disk`, `rm -r
-x$d` a `delete`, and `cp a x$d` an `overwrite`.
+nor inside single quotes. So `dd if=/dev/zero of=$d` is `wipe_disk`, `rm -r x$d`
+a `delete`, and `cp a x$d` an `overwrite`.
 
 A bare word that starts with a variable and goes on with a path
 (`$HOME\notes.txt`) is read as the double-quoted string it is. Where it is an

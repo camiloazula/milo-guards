@@ -13,7 +13,7 @@ use super::nested::{
 use super::tokenize::{is_word, Token};
 use super::{read_sql, Dialect, Program, SqlFindings, SqlOutputFile};
 
-/// What one statement of SQL does.
+/// Returns what one statement of SQL does.
 pub(super) fn statement(tokens: &[Token], scope: SqlContext) -> SqlFindings {
     let mut reading = SqlFindings::default();
     let Some(first) = tokens.first() else {
@@ -83,7 +83,7 @@ pub(super) fn statement(tokens: &[Token], scope: SqlContext) -> SqlFindings {
     reading
 }
 
-/// Whether the `DELETE` or `UPDATE` at `at` is a statement with no `WHERE`.
+/// Returns whether the `DELETE` or `UPDATE` at `at` is a statement with no `WHERE`.
 ///
 /// It must be a statement of its own, not part of a clause or of a `MERGE`.
 ///

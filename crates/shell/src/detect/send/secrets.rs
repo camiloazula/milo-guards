@@ -53,7 +53,7 @@ struct Matching {
 }
 
 impl Checker<'_> {
-    /// A secret the unit itself reads.
+    /// Returns a secret the unit itself reads.
     ///
     /// It may read the environment or the GPG secret keys. It may also read a
     /// file it is given, has on its input, or is handed the names of by `xargs`.
@@ -99,7 +99,7 @@ impl Checker<'_> {
         // `ls ~/.ssh | xargs cat`: the names the stage before lists.
         let listed =
             if unit.args.contains(&Arg::Input) && unit.wrappers.iter().any(|w| w == "xargs") {
-                self.pipeline_places(unit, &Arg::Input).0
+                self.pipeline_places(unit, &Arg::Input).places
             } else {
                 Vec::new()
             };
@@ -122,7 +122,7 @@ impl Checker<'_> {
             .or_else(|| stdin.cloned())
     }
 
-    /// What `tar` or `zip` packs onto its output that no name says is a secret.
+    /// Returns what `tar` or `zip` packs onto its output that no name calls a secret.
     ///
     /// That is the home directory, or the workspace, which may hold an `.env`
     /// file. It is none when an exclude leaves every secret name out
@@ -147,7 +147,7 @@ impl Checker<'_> {
         })
     }
 
-    /// `unit` with words under an unknown folder read by the name they end in.
+    /// Returns `unit` with words under an unknown folder read by the name they end in.
     ///
     /// The folder is dynamic (see [`crate::detect::named`]). So `curl -T
     /// "$PWD/.env"` sends `.env`. The folder may be the home directory, so a
@@ -224,7 +224,7 @@ impl Checker<'_> {
         })
     }
 
-    /// `hit` with its target named as its word is written, and with that word.
+    /// Returns `hit` with its target named as its word is written, and with that word.
     ///
     /// `hit` was found in a word of `unit`, read as [`Self::unit_with_empty_values_dropped`] reads it.
     /// The target is named as written (`~/.ssh$Y/id_rsa`, not `~/.ssh/id_rsa`).
@@ -253,8 +253,9 @@ impl Checker<'_> {
         hit
     }
 
-    /// `unit` with each word read by the name it ends in (see
-    /// [`Self::unit_with_unknown_folders_named`]).
+    /// Returns `unit` with each word read by the name it ends in.
+    ///
+    /// See [`Self::unit_with_unknown_folders_named`].
     fn unit_with_words_named<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let curl = unit.key().as_deref() == Some("curl");
         let aws = unit.key().as_deref() == Some("aws");
@@ -322,7 +323,7 @@ impl Checker<'_> {
         })
     }
 
-    /// The words of the key or the credential `arg` is, as its place says.
+    /// Returns the words of the key or the credential `arg` is, as its place says.
     ///
     /// It is one core knows, or one the caller named. A path under a folder the
     /// caller protects is `Protected` to core, which hides the key it is. So
@@ -346,14 +347,15 @@ impl Checker<'_> {
         }
     }
 
-    /// The secret `arg` names, when it names one (see [`Self::secret_named_by_given_writes`]).
+    /// Returns the secret `arg` names, when it names one (see
+    /// [`Self::secret_named_by_given_writes`]).
     ///
     /// The files the line wrote from a secret count too.
     pub(super) fn secret_named_by(&self, unit: &Unit, arg: &Arg, lookup: Lookup) -> Option<Hit> {
         self.secret_named_by_given_writes(unit, arg, lookup, &self.flow.written)
     }
 
-    /// The secret `arg` names, when it names one, looked up as `lookup` says.
+    /// Returns the secret `arg` names, when it names one, looked up as `lookup` says.
     ///
     /// A file in `written` holds the secret it was written from.
     pub(super) fn secret_named_by_given_writes(
@@ -425,7 +427,7 @@ impl Checker<'_> {
         })
     }
 
-    /// The place `arg` stands for, when a folder in it is dynamic.
+    /// Returns the place `arg` stands for, when a folder in it is dynamic.
     ///
     /// It is `None` when it is the place as written.
     fn place_behind_dynamic_folder(&self, unit: &Unit, arg: &Arg) -> Option<Arg> {
@@ -449,7 +451,7 @@ impl Checker<'_> {
             .or(share)
     }
 
-    /// The secret the caller named in the word, read before a look-alike name.
+    /// Returns the secret the caller named in the word, read before a look-alike name.
     ///
     /// It is read even where the place is protected too, as the name written
     /// (`-d @sec[prod].json`). After a `cd` the guard cannot follow, a name may
@@ -488,7 +490,7 @@ impl Checker<'_> {
         named
     }
 
-    /// What the word is by its text and its place.
+    /// Returns what the word is by its text and its place.
     ///
     /// It is the environment, a secret by its name, or a secret place. Or it is
     /// a public key, which is no secret at all.
@@ -515,16 +517,28 @@ impl Checker<'_> {
             Place::Sensitive(words, Sensitivity::Secret) => Some(words),
             Place::Home { .. } if home => Some(Cow::Borrowed(HOME)),
             Place::Top(TopKind::DiskRoot) if home => Some(Cow::Borrowed(HOME)),
-            _ => self.words_of_pattern(
-                unit,
-                arg,
-                (glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text),
-            ),
+            Place::Inside
+            | Place::Temp { .. }
+            | Place::Null
+            | Place::Session(_)
+            | Place::Workspace { .. }
+            | Place::Home { .. }
+            | Place::Top(_)
+            | Place::Sensitive(..)
+            | Place::Protected(_)
+            | Place::Registry
+            | Place::Disk
+            | Place::Outside
+            | Place::Unknown => {
+                let is_pattern =
+                    (glob || matches!(place, Place::Protected(_))) && glob::has_wildcard(text);
+                self.words_of_pattern(unit, arg, is_pattern)
+            }
         };
         words.map_or(PlaceWords::None, PlaceWords::Secret)
     }
 
-    /// A secret a pattern the shell expands can pick, as for a read.
+    /// Returns a secret a pattern the shell expands can pick, as for a read.
     ///
     /// The pattern picks it where its folder's place does not say (`keys/*`,
     /// `~/.netr*`). A protected one is among them.
@@ -577,7 +591,7 @@ impl Checker<'_> {
             })
     }
 
-    /// What a folder copied whole holds when the tool follows links.
+    /// Returns what a folder copied whole holds when the tool follows links.
     ///
     /// The tool follows the links it meets (`scp -r`, `rsync -L`). The folder
     /// then holds what the links below it land on.
@@ -592,7 +606,7 @@ impl Checker<'_> {
             .flatten()
     }
 
-    /// What the word is when it is a file the line wrote a secret to.
+    /// Returns the secret's words when `arg` is a file the line wrote a secret to.
     fn words_written(
         &self,
         unit: &Unit,
@@ -608,7 +622,7 @@ impl Checker<'_> {
         written.get(&key).map(|hit| hit.words.clone())
     }
 
-    /// A folder that holds the workspace, which may hold an `.env` file.
+    /// Returns a folder that holds the workspace, which may hold an `.env` file.
     pub(super) fn workspace_holder(&self, unit: &Unit, arg: &Arg) -> Option<Hit> {
         let text = arg.known()?;
         matches!(
@@ -623,7 +637,7 @@ impl Checker<'_> {
     }
 }
 
-/// What `gpg --export-secret-keys` (or `--export-secret-subkeys`) is told to print.
+/// Returns what `gpg --export-secret-keys` (or `--export-secret-subkeys`) is told to print.
 ///
 /// That is the private keys of the keyring, which no path names.
 fn exports_secret_keys(unit: &Unit, key: &str) -> Option<String> {
@@ -637,8 +651,7 @@ fn exports_secret_keys(unit: &Unit, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// A secret a variable the unit's arguments read holds (see
-/// [`Unit::variables`]).
+/// Returns a secret a variable the unit's arguments read holds (see [`Unit::variables`]).
 pub(super) fn mentions(unit: &Unit, held: &HashMap<String, Hit>) -> Option<Hit> {
     if held.is_empty() {
         return None;
@@ -648,7 +661,7 @@ pub(super) fn mentions(unit: &Unit, held: &HashMap<String, Hit>) -> Option<Hit> 
         .find_map(|name| held.get(name).cloned())
 }
 
-/// A secret that a variable in `text` holds.
+/// Returns a secret that a variable in `text` holds.
 ///
 /// `text` is an expansion the guard cannot resolve. It names the variable as
 /// `$k`, `"$k"` or `${k}`, but not as `$key`.
@@ -661,7 +674,7 @@ pub(super) fn text_mentions(text: &str, held: &HashMap<String, Hit>) -> Option<H
         .find_map(|name| held.get(name).cloned())
 }
 
-/// Whether `unit` prints the whole environment.
+/// Returns whether `unit` prints the whole environment.
 ///
 /// Such programs are `env`, `printenv`, `set`, `export -p`, `declare -x` and
 /// PowerShell's `Get-ChildItem env:`.
@@ -695,18 +708,18 @@ fn dumps_environment(unit: &Unit, key: &str) -> bool {
     }
 }
 
-/// `/proc/self/environ` and the like: the environment, as a file.
+/// Says whether `text` is `/proc/self/environ` or the like: the environment, as a file.
 fn is_environ(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.starts_with("/proc/") && lower.ends_with("/environ")
 }
 
-/// A public key is meant to be shared.
+/// Returns a public key is meant to be shared.
 fn public_key(text: &str) -> bool {
     text.to_ascii_lowercase().ends_with(".pub")
 }
 
-/// The secret a file's name says it holds:
+/// Returns the secret a file's name says it holds:
 ///
 /// - an `.env` file (`.env`, `.env.local`, `config/.env.production`,
 ///   `prod.env`)

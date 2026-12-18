@@ -225,7 +225,7 @@ impl PowerShellWalker<'_> {
         self.hold(&names, at, uses);
     }
 
-    /// `switch -File f`: the lines of `f`, read as a `Get-Content` of it.
+    /// Reads `switch -File f`, whose lines are read as a `Get-Content` of `f`.
     ///
     /// The grammar keeps the file as text, so the command is read again from
     /// it. For example `"$HOME\.ssh\id_rsa"` is a string the reader resolves.

@@ -8,7 +8,7 @@ use crate::finding_message::Message;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 impl Checker<'_> {
-    /// `pre-commit`, and `prek`, which reads the same commands.
+    /// Judges `pre-commit`, and `prek`, which reads the same commands.
     ///
     /// - `install` writes the git hook of each `-t` (`--hook-type`), or
     ///   `pre-commit` when none is given. It is judged as a write of
@@ -136,7 +136,7 @@ impl Checker<'_> {
     }
 }
 
-/// The values `args` give the options `names`.
+/// Returns the values `args` give the options `names`.
 ///
 /// That is the next word, or for a long option, the value written after `=`.
 fn pre_commit_values(args: &[Arg], names: &[&str]) -> Vec<Arg> {
@@ -162,7 +162,7 @@ fn pre_commit_values(args: &[Arg], names: &[&str]) -> Vec<Arg> {
     found
 }
 
-/// The words of `pre-commit` that are no option nor an option's value.
+/// Returns the words of `pre-commit` that are no option nor an option's value.
 fn pre_commit_operands(args: &[Arg]) -> Vec<&Arg> {
     const VALUED: [&str; 4] = ["-c", "--config", "-t", "--hook-type"];
     let mut operands = Vec::new();

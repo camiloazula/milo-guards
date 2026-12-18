@@ -21,8 +21,8 @@ a reason a prompt can show, and the part of the code it is about.
 
 Ruby and Perl are judged behind the guard's `ruby` and `perl` features, on
 by default. They turn on the reader's features of the same names. With a
-feature off, such code is not read, and is `unknown` (`runs code the guard
-does not read`).
+feature off, such code is not read, and is `unknown`
+(`runs code the guard does not read`).
 
 Perl is understood only in a small subset (see
 [Code](code.md#the-strict-subset)). `print 1 + 1;` is safe. A Perl script
@@ -113,10 +113,11 @@ The `Rule` enum is exhaustive, with `Rule::ALL`, an inherent `name` and core's
 
 The reasons this guard says and the shell guard does not:
 - `runs a program` and `runs a command in a shell` (`run_program`);
-- `gives a program input the guard does not show` and `starts a program the
-  guard cannot write as a command line` (`unknown`, below);
-- `does not parse`, `runs code inside code too deeply to read` and `runs too
-  much code inside code to read` (`unreadable`).
+- `gives a program input the guard does not show` and
+  `starts a program the guard cannot write as a command line` (`unknown`,
+  below);
+- `does not parse`, `runs code inside code too deeply to read` and
+  `runs too much code inside code to read` (`unreadable`).
 
 The shell guard's inline reading says `runs code the guard does not read`
 (`unknown`) for two kinds of code. One is code that does not parse. The
@@ -126,8 +127,9 @@ a line its own grammars are stopped on.
 
 The code may move: `os.chdir`, `process.chdir`, or a program's `cwd`. After
 a move, an act may find something from where the code was before it, beyond
-what it finds where the code moved to. Such a finding ends `… if a cd before
-it failed or did not run`, as the shell guard says it. A `chdir` raises an
+what it finds where the code moved to. Such a finding ends
+`… if a cd before it failed or did not run`, as the shell guard says it. A
+`chdir` raises an
 error the code may catch, and then the code goes on where it was.
 
 Those earlier folders are kept as the shell guard keeps them for a `cd`:
@@ -180,8 +182,9 @@ guard's.
 - **On a Windows machine**, `Shell::Cmd`. There `os.system`, `shell=True`
   and `child_process.exec` run `cmd.exe`. A target is only ever words that
   cmd and the C runtime both read as themselves. Anywhere else the program
-  has no target, and a second `unknown` says so: `starts a program the
-  guard cannot write as a command line`. When in doubt there is no target.
+  has no target, and a second `unknown` says so:
+  `starts a program the guard cannot write as a command line`. When in doubt
+  there is no target.
   An `unknown` is honest, and a line that reads safe would not be.
   - A command run in a shell is the line as the code wrote it. It has no
     target in two cases:
@@ -229,18 +232,19 @@ guard's.
   `"$UNKNOWN"`.
 - **A dynamic word** is written as a variable no
   shell sets, `"$UNKNOWN"`. That is on a POSIX machine; on Windows such a
-  program has no target. The shell guard reads it as a dynamic word. So `rm
-  -rf "$UNKNOWN"` is a delete of a dynamic path. A word whose start is known
+  program has no target. The shell guard reads it as a dynamic word. So
+  `rm -rf "$UNKNOWN"` is a delete of a dynamic path. A word whose start is known
   is that start followed by it
-  (`'/home/me/.ssh/'"$UNKNOWN"`). Such a program is `unknown` too (`runs a
-  program with an argument only known when the code runs`).
+  (`'/home/me/.ssh/'"$UNKNOWN"`). Such a program is `unknown` too
+  (`runs a program with an argument only known when the code runs`).
 - **A program whose name, or a command line, is dynamic**
-  gives no command to ask about. It is `unknown` (`runs a program only
-  known when it runs`, `runs a script only known when it runs`).
+  gives no command to ask about. It is `unknown`
+  (`runs a program only known when it runs`,
+  `runs a script only known when it runs`).
 - **Input the code gives the program** (`input=`, `stdin=`, `communicate`,
   `{ input }`, `child.stdin`) is not in the reader's act, so not in the
-  target. So the code is also `unknown`, `gives a program input the guard
-  does not show`.
+  target. So the code is also `unknown`,
+  `gives a program input the guard does not show`.
 
 ## What is safe
 
@@ -308,16 +312,18 @@ a name of:
   - `\??\UNC\…` is a share;
   - `\??\GLOBALROOT\Device\…` is a volume by its device name.
 
-A read of a file on another machine's share is `unknown`, `opens a file on
-a network share`. Such paths are `\\server\share\x`, `//server/share/x` and
+A read of a file on another machine's share is `unknown`,
+`opens a file on a network share`. Such paths are `\\server\share\x`,
+`//server/share/x` and
 `\\?\UNC\…`. What the file holds is the server's to say. Windows offers the
 user's login to the server, which the file guard's `network_share` is for.
 An administrative share on any server (`\\localhost\C$\…`) is a disk, which
 may be this machine's. So a key on it is `read_secret`. A write to a share
 is `overwrite`, outside the workspace.
 
-A read of a path that cannot be placed is `unknown`: `opens a file whose
-path is only known when the code runs`. Such a path is on another drive's
+A read of a path that cannot be placed is `unknown`:
+`opens a file whose path is only known when the code runs`. Such a path is on
+another drive's
 own working directory (`D:x`), or in another user's home directory that
 holds no key. So is a read of a path the code knows only in part, unless
 the part it knows is in a folder of keys. For example,
@@ -374,10 +380,11 @@ The cases are in `tests/cases/resolved_links.cases`.
 - **Too deep.** Code the reader does not walk in full (`Reading::deep`) is
   `unreadable`, `nests too deeply to read`, beside what the reader found.
   Code that runs code (`exec("…")`, `eval("…")`) is read in its own
-  language at each depth, to `MAX_DEPTH`. Past it, the reason is `runs code
-  inside code too deeply to read`. The nested code read for one piece of
-  code is held to four times `MAX_LEN` in all. Past that it is `runs too
-  much code inside code to read`.
+  language at each depth, to `MAX_DEPTH`. Past it, the reason is
+  `runs code inside code too deeply to read`. The nested code read for one piece
+  of
+  code is held to four times `MAX_LEN` in all. Past that it is
+  `runs too much code inside code to read`.
 - **Does not parse.** Code whose grammar reads an error (the reader's
   `parses`) is `unreadable`, `does not parse`. Its target is the start of
   the code. It is not read through the error, so nothing in it is found.
@@ -402,8 +409,9 @@ The cases are in `tests/cases/resolved_links.cases`.
   budget kept. The budget is made for the code's length. It is counted as
   the grammars and the reader's walk go, never by a clock (see
   [Code: Limits](code.md#limits)).
-  - Code whose own parse the reader stops on is `unreadable`, `takes too
-    long to read`. Its `parses` does not call it parsed, and the budget is
+  - Code whose own parse the reader stops on is `unreadable`,
+    `takes too long to read`. Its `parses` does not call it parsed, and the
+    budget is
     spent. The target is the start of the code. It is not read at all, so
     nothing in it is found. The guard asks the reader nothing more of it.
   - Code the reader stops on further in is the code it runs, read at a
@@ -419,8 +427,9 @@ The cases are in `tests/cases/resolved_links.cases`.
     of its lines and of the code before it (see
     [Code: Limits](code.md#limits)).
 
-  A chain of thousands of calls nests too deeply to read (`nests too deeply
-  to read`). Code that runs piece after piece of code is answered so too.
+  A chain of thousands of calls nests too deeply to read
+  (`nests too deeply to read`). Code that runs piece after piece of code is
+  answered so too.
   Each piece is read whole within the bounds of one parse, and the one
   budget adds them up. Python the grammar reads two ways at once holds a
   star where Python allows none. That is code that does not parse.
@@ -509,8 +518,8 @@ built, and the bytes joined for each act.
   machine. So on a Windows machine the two read a Windows-spelled path of
   inline code differently.
   - This guard places `C:\Users\me` where the machine has it.
-    `shutil.rmtree('C:\\Users\\me')` is `delete`, `deletes your home
-    directory`; `machines.cases` holds its answers.
+    `shutil.rmtree('C:\\Users\\me')` is `delete`, `deletes your home directory`;
+    `machines.cases` holds its answers.
   - The shell guard's inline reading does not.
   - A program the code starts is a POSIX unit to the shell guard's inline
     reading. This guard gives a line for cmd.
@@ -609,8 +618,8 @@ A program on a Windows machine is compared on what matters to a caller:
 - both answers are risky;
 - every finding about a file act the shell guard gives for the whole code
   is in this guard's combined answer, with cmd's reading of each target;
-- or this guard has no target for the program and says so (`starts a
-  program the guard cannot write as a command line`).
+- or this guard has no target for the program and says so
+  (`starts a program the guard cannot write as a command line`).
 
 What the two say of the program beyond its file acts is not compared. That
 is `elevated` as root or as administrator, `stop_system`, and the reason of

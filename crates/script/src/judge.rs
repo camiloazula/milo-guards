@@ -127,13 +127,13 @@ pub(crate) struct Outcome {
     pub(crate) reader: Option<milo_guards_code::testing::Work>,
 }
 
-/// Judge `code`.
+/// Judges `code`.
 #[cfg(feature = "__testing")]
 pub(crate) fn judge(language: Language, code: &str, paths: &Paths) -> Outcome {
     judge_within(language, code, paths, reader::Budget::new(code.len())).0
 }
 
-/// Judge `code` within `budget`, and give the budget back.
+/// Judges `code` within `budget`, and give the budget back.
 ///
 /// The code may be judged again on other paths (the paths as spelled). That
 /// reading starts from what the budget kept, and draws from the same work.
@@ -388,7 +388,7 @@ impl Judge {
         }
     }
 
-    /// Read `code` in `language`, run `depth` levels deep, and judge what it
+    /// Reads `code` in `language`, run `depth` levels deep, and judge what it
     /// does.
     ///
     /// The value `cwd` says whether the folder the code starts in is known.

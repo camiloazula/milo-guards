@@ -65,7 +65,7 @@ pub(super) fn aws(args: &[Arg], shell: Shell) -> Say<'_> {
     }
 }
 
-/// Whether an aws line only rehearses.
+/// Returns whether an aws line only rehearses.
 ///
 /// It does with `--dry-run` (`--dryrun` for `s3`), unless a later
 /// `--no-dry-run` turns it off. The CLI reads the last of the two.
@@ -151,7 +151,7 @@ pub(super) fn firebase<'a>(args: &'a [Arg], values: &[&str]) -> Say<'a> {
     })
 }
 
-/// `nomad`: a `delete` or `purge` among the first words.
+/// Judges `nomad`, which deletes given `delete` or `purge` among its first words.
 ///
 /// Also a job stopped with `-purge` (`nomad job stop -purge web`, or the older
 /// `nomad stop`), which deletes it from the cluster.
@@ -252,8 +252,9 @@ pub(super) fn gsutil(args: &[Arg], shell: Shell) -> Say<'_> {
     }
 }
 
-/// `az deployment group create --mode Complete`, also the older `az group
-/// deployment create`.
+/// Judges `az deployment group create --mode Complete`.
+///
+/// The older `az group deployment create` is judged too.
 ///
 /// A deployment in complete mode deletes every resource in the group its
 /// template does not list. The commands `what-if` and `validate` only show what

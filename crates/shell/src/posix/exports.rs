@@ -265,7 +265,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `setenv NAME VALUE` in csh and tcsh, and fish's `set`.
+    /// Reads `setenv NAME VALUE` in csh and tcsh, and fish's `set`.
     ///
     /// They are read in the commands those shells are given. The variable is
     /// exported as `export NAME=VALUE` exports it, with the same rules and
@@ -559,7 +559,7 @@ impl PosixWalker<'_> {
                     .get(name.len()..)
                     .is_some_and(|rest| rest.starts_with("+="));
                 let sure = !locked && (scoped || self.split.surely_runs_here());
-                self.note_zip_env(name, &value, appends, sure);
+                self.note_zip_env(name, &value, appends, Certainty::of(sure));
             }
         }
     }
@@ -636,17 +636,22 @@ impl PosixWalker<'_> {
     /// Note a value given `ZIPOPT` or `ZIP`.
     ///
     /// With `appends`, it is added to the value the line gave it with `+=`.
-    fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, sure: bool) {
+    /// The `certainty` says whether the value surely takes the place of the
+    /// one before.
+    fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, certainty: Certainty) {
         if appends {
             self.split
-                .append_zip_variable(name, value, Names::Exact, Certainty::of(sure));
+                .append_zip_variable(name, value, Names::Exact, certainty);
         } else {
             self.split
-                .set_zip_variable(name, value, Names::Exact, Certainty::of(sure));
+                .set_zip_variable(name, value, Names::Exact, certainty);
         }
     }
 
-    /// `builtin export PS4=…`, `command declare PS4=…`, `A=1 export PS4=…`.
+    /// Reads a declaration behind another word.
+    ///
+    /// Examples are `builtin export PS4=…`, `command declare PS4=…` and
+    /// `A=1 export PS4=…`.
     ///
     /// These are the same assignments as `export` itself makes. They stand
     /// behind the builtins that run it, or a prefix assignment. There the
@@ -683,8 +688,9 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// `read NAME`, `mapfile NAME` and `printf -v NAME …`, behind `builtin`
-    /// and `command` too.
+    /// Reads `read NAME`, `mapfile NAME` and `printf -v NAME …`.
+    ///
+    /// They are read behind `builtin` and `command` too.
     ///
     /// The variable is set to what the line does not show: what is read in. Or
     /// it is set to what `printf` prints, when the guard can tell. A dynamic
@@ -761,20 +767,20 @@ impl PosixWalker<'_> {
     ///
     /// See [`option_variables`].
     fn set_by_options(&mut self, words: &[Arg], takes: &str, sets: char) {
-        for (at, from) in option_variables(words, takes, sets) {
-            self.set_by_word(words, at, from);
+        for (word, from_byte) in option_variables(words, takes, sets) {
+            self.set_by_word(words, word, from_byte);
         }
     }
 
-    /// Set the variable that word `at` of `words` names to a dynamic value.
+    /// Sets the variable that the word at index `word` names to a dynamic value.
     ///
-    /// The name starts at the word's byte `from`.
-    fn set_by_word(&mut self, words: &[Arg], at: usize, from: usize) {
-        let Some(word) = words.get(at) else {
+    /// The name starts at the word's byte `from_byte`.
+    fn set_by_word(&mut self, words: &[Arg], word: usize, from_byte: usize) {
+        let Some(word) = words.get(word) else {
             return;
         };
         let name = match word.known() {
-            Some(text) => Arg::Known(text.get(from..).unwrap_or_default().to_string()),
+            Some(text) => Arg::Known(text.get(from_byte..).unwrap_or_default().to_string()),
             None => word.clone(),
         };
         self.set_by_reading(&name, Arg::Unknown(word.text().to_string()));

@@ -123,7 +123,7 @@ fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
 /// The work of the readings within a budget for `len` bytes is within bounds.
 ///
 /// It is within every bound.
-fn within(len: usize, work: Work, at: &str) {
+fn within(len: usize, work: Work, label: &str) {
     let len = len.min(MAX_LEN);
     let bounds = [
         (
@@ -148,21 +148,24 @@ fn within(len: usize, work: Work, at: &str) {
         ),
     ];
     for (what, count, most) in bounds {
-        assert!(count <= most, "{at}: {what} {count}, over {most}: {work:?}");
+        assert!(
+            count <= most,
+            "{label}: {what} {count}, over {most}: {work:?}"
+        );
     }
 }
 
 /// Reads and asks of `code` in `language`, each within a budget of its own.
 ///
 /// The work of both is within it, and neither was stopped.
-fn check(language: Language, code: &str, at: &str) -> (Work, Work) {
-    assert!(code.len() <= MAX_LEN, "{at}: {} bytes", code.len());
+fn check(language: Language, code: &str, label: &str) -> (Work, Work) {
+    assert!(code.len() <= MAX_LEN, "{label}: {} bytes", code.len());
     let (_, read) = testing::read(language, code);
     let (_, asked) = testing::understand(language, code);
-    within(code.len(), read, at);
-    within(code.len(), asked, at);
-    assert!(!read.stopped, "{at}: read {read:?}");
-    assert!(!asked.stopped, "{at}: understand {asked:?}");
+    within(code.len(), read, label);
+    within(code.len(), asked, label);
+    assert!(!read.stopped, "{label}: read {read:?}");
+    assert!(!asked.stopped, "{label}: understand {asked:?}");
     (read, asked)
 }
 
@@ -170,24 +173,24 @@ fn check(language: Language, code: &str, at: &str) -> (Work, Work) {
 /// alone, is not understood and not parsed, and may give input and hand a shell
 /// a list. It spends nothing past the reports that led to the error, and does
 /// not spend the budget.
-fn not_read_for_an_error(language: Language, code: &str, at: &str) -> Work {
-    assert!(code.len() <= MAX_LEN, "{at}: {} bytes", code.len());
+fn not_read_for_an_error(language: Language, code: &str, label: &str) -> Work {
+    assert!(code.len() <= MAX_LEN, "{label}: {} bytes", code.len());
     let budget = Budget::new(code.len());
     let reading = budget.read(language, code);
     let work = testing::spent(&budget);
-    within(code.len(), work, at);
-    assert!(!work.stopped, "{at}: {work:?}");
-    assert_eq!(work.errors, 1, "{at}: {work:?}");
-    assert_eq!(shown(&reading.acts), "unread", "{at}");
+    within(code.len(), work, label);
+    assert!(!work.stopped, "{label}: {work:?}");
+    assert_eq!(work.errors, 1, "{label}: {work:?}");
+    assert_eq!(shown(&reading.acts), "unread", "{label}");
     assert_eq!(
         budget.understand(language, code),
         Understanding::NotUnderstood,
-        "{at}"
+        "{label}"
     );
-    assert!(!budget.parses(language, code), "{at}");
-    assert!(budget.gives_input(language, code), "{at}");
-    assert!(budget.gives_shell_a_list(language, code), "{at}");
+    assert!(!budget.parses(language, code), "{label}");
+    assert!(budget.gives_input(language, code), "{label}");
+    assert!(budget.gives_shell_a_list(language, code), "{label}");
     // The other questions are answered from what the budget kept.
-    assert_eq!(testing::spent(&budget), work, "{at}");
+    assert_eq!(testing::spent(&budget), work, "{label}");
     work
 }

@@ -138,7 +138,7 @@ In a double-quoted string or a double-quoted here-string, a backtick makes the c
 - `` `t `` makes a tab;
 - `` `0 ``, `` `a ``, `` `b ``, `` `e ``, `` `f ``, `` `v `` and `` `u{…} `` make the others.
 
-So `"SELECT 1;`nDROP TABLE t"` is two statements.
+So ``"SELECT 1;`nDROP TABLE t"`` is two statements.
 And `iex @"` … `"@` runs the lines that a backtick breaks.
 
 A `` `u{…} `` may make a character that PowerShell reads as more than a character when the text runs as code:
@@ -153,7 +153,7 @@ So is a script that holds such a character, wherever it is read from.
 So `cmd /c "pwsh -c Remove-Item`u{a0}C:\Windows`u{a0}-Recurse"` hands PowerShell only part of the string.
 The guard asks about the character, not the whole string.
 As a path or any other argument, the string is the text it holds.
-So `Get-Content "~\x`u{a0}\..\.ssh\id_rsa"` reads the key.
+So ``Get-Content "~\x`u{a0}\..\.ssh\id_rsa"`` reads the key.
 
 ### Several words and groups
 
@@ -646,7 +646,7 @@ So is `mongosh --eval "db.dropDatabase$x()"`.
 ### Escaped `$` and backticks in a template
 
 A template with an escaped `$` or backtick in it is `unknown`, as an unquoted here-document with both is.
-Examples are `psql <<< "SELECT \$( ; DROP TABLE t; ) $x"` and `echo "SELECT 1 \`; DROP TABLE t; \` $x" | psql`.
+Examples are `psql <<< "SELECT \$( ; DROP TABLE t; ) $x"` and ``echo "SELECT 1 \`; DROP TABLE t; \` $x" | psql``.
 The shell passes the escaped text to the client as it is.
 The reader would take `\$(`, `\${` and a pair of backticks for one expansion that hides the text between them.
 This covers `echo`, `printf` and `Write-Output` too.

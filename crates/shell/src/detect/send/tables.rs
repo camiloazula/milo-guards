@@ -225,7 +225,7 @@ const GCLOUD_GLOBAL_VALUES: [&str; 9] = [
     "--trace-token",
 ];
 
-/// The options of `key`, a copier of the clouds, that take a value.
+/// Returns the options of `key`, a copier of the clouds, that take a value.
 ///
 /// The value is the next word.
 pub(super) fn cloud_values(key: &str) -> Vec<&'static str> {

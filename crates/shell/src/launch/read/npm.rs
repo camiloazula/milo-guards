@@ -405,9 +405,9 @@ fn npx_lead_word(text: &str, next: Option<&Arg>) -> WrapperWord {
 /// Which program a word that starts with a dash is given to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum NpmReader {
-    /// `npm` or `npm exec`, which reads it as written.
+    /// Marks `npm` or `npm exec`, which reads it as written.
     Npm,
-    /// `npx`, which rewrites some words and takes out others first.
+    /// Marks `npx`, which rewrites some words and takes out others first.
     Npx,
 }
 
@@ -604,9 +604,9 @@ impl NpmRead<'_> {
 
 /// Who reads an option `npx` is given, for [`npx_option`].
 enum NpxOption<'a> {
-    /// `npx` reads it itself, and takes it out.
+    /// Marks a word `npx` reads itself and takes out.
     Own,
-    /// `npx` reads it itself, and takes it out with the word after it.
+    /// Marks a word `npx` reads itself and takes out with the word after it.
     OwnWithWord,
     /// npm reads it, by this name.
     Npm(&'a str),
@@ -625,7 +625,8 @@ fn npx_option(name: &str) -> NpxOption<'_> {
     }
 }
 
-/// `name` without each `no-` it starts with, and whether they negate it.
+/// Returns `name` without each `no-` it starts with, and whether they negate
+/// it.
 fn without_negations(mut name: &str) -> (&str, bool) {
     let mut negated = false;
     while name

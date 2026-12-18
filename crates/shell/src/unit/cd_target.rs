@@ -340,7 +340,7 @@ pub(super) fn too_long(text: &str) -> bool {
     text.len() > MAX_DIR_LEN || text.matches(['/', '\\']).count() > MAX_DIR_PARTS
 }
 
-/// `text`, a folder the `cd`s joined, with its `..` parts folded.
+/// Returns `text`, a folder the `cd`s joined, with its `..` parts folded.
 ///
 /// They are folded as a `cd` folds them.
 ///

@@ -19,7 +19,7 @@ mod tables;
 
 pub(super) use self::hooks::{
     any_argument, assigned_member, assigned_target, called, first_argument, first_string, hook,
-    hook_call, hook_link, plain_text, sets_hook,
+    hook_call, hook_link, plain_text, sets_hook, HookLink,
 };
 use self::tables::{Cmdlet, Positional, Properties, CMDLETS, PLAIN_MEMBERS, PROPERTIES};
 pub(super) use self::tables::{HOOKS, SHARED_VALUES, WRAPPERS};

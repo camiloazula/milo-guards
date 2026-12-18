@@ -29,9 +29,9 @@ pub(super) enum JavaScriptCallKind {
     ReadFile,
     /// `Deno.open(path, options)`.
     DenoOpen,
-    /// `Bun.write(path, data)`: the path may be `Bun.file(path)`.
+    /// A write by `Bun.write(path, data)`, whose path may be `Bun.file(path)`.
     BunWrite,
-    /// `Bun.file(path)`: a handle on a file.
+    /// A handle on a file, from `Bun.file(path)`.
     ///
     /// `.text()`, `.stream()` and the rest read it. It is a copy's source when
     /// handed to `Bun.write`.
@@ -40,13 +40,13 @@ pub(super) enum JavaScriptCallKind {
     Script,
     /// `spawn(command, args, options)` and its kin.
     Spawn,
-    /// `child_process.fork(module, args, options)`: runs node on a module.
+    /// A run of node on a module, by `child_process.fork(module, args, options)`.
     Fork,
     /// `new Deno.Command(command, { args })`.
     DenoCommand,
     /// `Bun.spawn(argv)`, `Deno.run({ cmd })`.
     Argv,
-    /// `shell.rm('-rf', path)`: the shell command of the same name.
+    /// A `shelljs` call such as `shell.rm('-rf', path)`, read as the shell command of its name.
     Shelljs,
     /// Code or a program the reader cannot follow.
     Unread,

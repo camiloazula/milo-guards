@@ -43,7 +43,7 @@ impl PosixWalker<'_> {
             }
             if rest == "@P" && !name.special {
                 if name.bang {
-                    let (named, _) = self.split.variable_values().named_by(name.name);
+                    let named = self.split.variable_values().named_by(name.name);
                     for named in named {
                         variable_values::prompt(self.split, &named, site, self.depth);
                     }

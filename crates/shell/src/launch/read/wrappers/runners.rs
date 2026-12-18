@@ -26,7 +26,8 @@ pub(super) fn pnpm_word(text: &str) -> WrapperWord {
     }
 }
 
-/// `launch`, which the runner `key` runs, started in its options' folder.
+/// Returns `launch`, which the runner `key` runs, started in its options'
+/// folder.
 ///
 /// The runner runs it from its arguments `args`, with the program (or the
 /// script) at `end`. The folder comes from the runner's own options before it:
@@ -180,7 +181,8 @@ pub(crate) fn runner(key: &str, unit: &Unit) -> Launch {
     package_runner(key, unit)
 }
 
-/// [`runner`], once yarn's workspace words are off.
+/// Reads a package runner as [`runner`] does, once yarn's workspace words are
+/// off.
 pub(super) fn package_runner(key: &str, unit: &Unit) -> Launch {
     let args = unit.args.as_slice();
     let unread = match key {
@@ -212,8 +214,9 @@ fn system_shell(unit: &Unit) -> Shell {
     }
 }
 
-/// `npm explore PKG -- CMD` runs CMD in the system shell, in the package's
-/// folder.
+/// Reads `npm explore PKG -- CMD`, which runs CMD in the package's folder.
+///
+/// It runs CMD in the system shell.
 fn npm_explore_script(unit: &Unit) -> Option<Launch> {
     let line = npm_explore(&unit.args)?;
     Some(Launch::Script(system_shell(unit), line, Source::NONE))
@@ -275,7 +278,7 @@ fn unread_subcommand(key: &str, args: &[Arg]) -> Option<Launch> {
         .map(|word| Launch::Unread(word.clone()))
 }
 
-/// `rvm-exec [VERSION] CMD`: the Ruby to use is optional.
+/// Reads `rvm-exec [VERSION] CMD`, in which the Ruby to use is optional.
 ///
 /// So the first word may be the version, with the command after it, or be the
 /// command itself. Each reading is judged.
@@ -299,7 +302,8 @@ fn rvm_exec(key: &str, unit: &Unit) -> Launch {
     }
 }
 
-/// `chruby-exec VERSION -- CMD` hands the words after `--` to a shell.
+/// Reads `chruby-exec VERSION -- CMD`, which hands the words after `--` to a
+/// shell.
 ///
 /// They are joined by spaces, after `chruby VERSION &&`. So `-- echo 'x; rm -rf
 /// ~'` runs both commands.
@@ -398,8 +402,8 @@ impl RunnerProgram<'_> {
         system_shell(self.unit)
     }
 
-    /// `launch`, started in the folder the runner's own options name (see
-    /// [`runner_in`]).
+    /// Returns `launch`, started in the folder the runner's own options name
+    /// (see [`runner_in`]).
     fn in_project(&self, launch: Launch) -> Launch {
         runner_in(self.key, self.args(), self.end(), launch)
     }
@@ -414,7 +418,9 @@ impl RunnerProgram<'_> {
         ))
     }
 
-    /// `bundle exec 'rm -rf ~'`: a script word that bundler hands to a shell.
+    /// Reads a script word that bundler hands to a shell.
+    ///
+    /// An example is `bundle exec 'rm -rf ~'`.
     ///
     /// A word that holds white space or a shell's characters is no program
     /// bundler finds. So it hands the word to the system's shell.
@@ -469,7 +475,8 @@ impl RunnerProgram<'_> {
         Some(self.joined_script(self.program?))
     }
 
-    /// `yarn exec` runs its arguments as a script, in yarn's own shell.
+    /// Reads `yarn exec`, which runs its arguments as a script in yarn's own
+    /// shell.
     fn yarn_script(&self) -> Option<Launch> {
         if self.from == 0 || self.args()[self.from - 1].known() != Some("exec") {
             return None;

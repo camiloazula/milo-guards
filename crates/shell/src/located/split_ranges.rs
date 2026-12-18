@@ -26,9 +26,9 @@ impl KeptRanges {
         let words = unit.words.0.as_deref();
         let spot = |at: usize| words.and_then(|words| words.of(&unit.args, at, &placing.spots));
         let from = match cut {
-            Cut::Arg { at, offset } => Source::index(at, &unit.args)
+            Cut::Arg { address, byte } => Source::index(address, &unit.args)
                 .and_then(spot)
-                .map(|spot| From::At(spot, offset)),
+                .map(|spot| From::At(spot, byte)),
             Cut::Join { first, count } => Source::index(first, &unit.args).map(|first| {
                 let end = (first + count).min(unit.args.len());
                 From::Join(
@@ -50,10 +50,10 @@ impl KeptRanges {
 
     /// Say that the script about to be read is part of an argument of `unit`.
     ///
-    /// The part is the argument at `at`, from `offset` on (see
+    /// The part is the argument at index `arg`, from its byte `byte` on (see
     /// [`Placing::launched`]).
     #[inline(never)]
-    pub(crate) fn launch_at(&mut self, unit: Option<&Unit>, at: usize, offset: usize) {
+    pub(crate) fn launch_at(&mut self, unit: Option<&Unit>, arg: usize, byte: usize) {
         let (Some(placing), Some(unit)) = (self.as_deref_mut(), unit) else {
             return;
         };
@@ -61,11 +61,11 @@ impl KeptRanges {
             .words
             .0
             .as_deref()
-            .and_then(|words| words.of(&unit.args, at, &placing.spots));
+            .and_then(|words| words.of(&unit.args, arg, &placing.spots));
         placing.work += 1;
         placing.launcher = spot.map(|spot| Launcher {
             level: placing.texts.len(),
-            from: From::At(spot, offset),
+            from: From::At(spot, byte),
         });
     }
 
@@ -81,13 +81,13 @@ impl KeptRanges {
         };
         let mut here = placing.here();
         if let (Some(target), Some(text)) = (target, placing.texts.last()) {
-            let at = target.as_ptr() as usize;
+            let address = target.as_ptr() as usize;
             if text.len > 0
                 && !target.is_empty()
-                && at >= text.at
-                && at + target.len() <= text.at + text.len
+                && address >= text.address
+                && address + target.len() <= text.address + text.len
             {
-                let from = at - text.at;
+                let from = address - text.address;
                 let (range, fit) = text
                     .map
                     .locate_counted((from, from + target.len()), &mut placing.work);

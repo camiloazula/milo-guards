@@ -16,8 +16,9 @@ submit a change. How the code is organised, and the rules it follows, are in
    cargo test -p <crate> --all-features --test suite <module>::
    ```
 
-   For example `cargo test -p milo-guards-shell --all-features --test suite
-   archives::` runs the shell guard's archive tests in about ten seconds,
+   For example
+   `cargo test -p milo-guards-shell --all-features --test suite archives::` runs
+   the shell guard's archive tests in about ten seconds,
    once the crate is built.
 3. Before you push, run `just test`: every test but the timing ones, in a
    debug build. It is slow. It took about 28 minutes on a four-core machine,
@@ -674,8 +675,8 @@ says what it compares and what it cannot. It is not part of `just verify`,
 because its answer depends on bash's version.
 
 - It needs `bash`. A shell that is not on `PATH` is skipped. The report
-  says so, and which version it compared against. `just grammars --require
-  bash` refuses the run instead, as CI's job does.
+  says so, and which version it compared against. `just grammars --require bash`
+  refuses the run instead, as CI's job does.
 - zsh is not used. Its no-exec mode still expands words, so it is neither
   parse-only nor an answer of accept or reject.
 - PowerShell's half is in the tool but has not been proven. It runs only

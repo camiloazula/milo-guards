@@ -35,7 +35,7 @@ use valued::{networksetup_valued, scutil_valued};
 const FIREWALL_UNKNOWN: &str = "may change the firewall with an option only known when it runs";
 
 impl Checker<'_> {
-    /// Machine settings of macOS and Linux.
+    /// Judges the machine settings of macOS and Linux.
     ///
     /// An argument of one of these programs that may split into words when it
     /// runs (`iptables $flag`) may be the option that changes a setting. So a
@@ -61,7 +61,7 @@ impl Checker<'_> {
             "nvram" => self.judge_nvram(args),
             name if TABLES.contains(&name) => self.judge_iptables(args),
             name if is_restore(name) => {
-                if self.judge_restore_loads(at, unit) {
+                if self.restore_may_load_rules(at, unit) {
                     self.add_finding(Rule::SystemSettings, firewall::REPLACES, None);
                 }
             }
@@ -173,7 +173,7 @@ impl Checker<'_> {
     }
 }
 
-/// The text an argument starts with that is the same however it expands.
+/// Returns the text an argument starts with that is the same however it expands.
 ///
 /// For a known argument that is all of it. For a dynamic one, it is what comes
 /// before its first expansion, quote or wildcard (`gui/` of `gui/$UID`).

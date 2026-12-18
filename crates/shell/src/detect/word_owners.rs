@@ -41,7 +41,7 @@ pub(super) enum Owner {
 /// The size of an [`Arg`], which places one in a unit's arguments.
 const ARG: usize = size_of::<Arg>();
 
-/// Where `arg` is in memory.
+/// Returns where `arg` is in memory.
 pub(super) fn address(arg: &Arg) -> usize {
     std::ptr::from_ref(arg) as usize
 }
@@ -73,7 +73,7 @@ impl Owners {
         Self { spans }
     }
 
-    /// What the argument at `address` is, when it is one of the split's.
+    /// Returns what the argument at `address` is, when it is one of the split's.
     pub(super) fn ident(&self, address: usize) -> Option<Owned> {
         let at = self
             .spans

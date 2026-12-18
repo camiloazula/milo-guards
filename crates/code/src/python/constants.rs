@@ -40,7 +40,7 @@ struct PythonValuesSet {
 }
 
 impl PythonReader<'_> {
-    /// Note each string a name is set to anywhere in the code.
+    /// Notes each string a name is set to anywhere in the code.
     ///
     /// This is for the reads of files ([`Self::read_target`]). A name is set
     /// by an assignment, or by a loop over strings written out. A loop may
@@ -113,7 +113,7 @@ impl PythonReader<'_> {
         self.cache.constants_on = false;
     }
 
-    /// Note the strings one assignment, walrus or loop `node` sets its name
+    /// Notes the strings one assignment, walrus or loop `node` sets its name
     /// to, for [`Self::note_round`].
     fn note_binding<'t>(&mut self, node: Node<'t>, ends: &HashMap<usize, Node<'t>>) {
         let looped = matches!(
@@ -375,7 +375,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Add the names literal `exec` code binds to `bindings`.
+    /// Adds the names literal `exec` code binds to `bindings`.
     ///
     /// The call `node` (or Python 2's `exec` statement) runs the code in this
     /// code's names, at any depth. They are too deep when the nesting is too
@@ -447,7 +447,7 @@ impl PythonReader<'_> {
         code
     }
 
-    /// `name` set to an archive or a config parser, whose methods read files.
+    /// Notes `name` as set to an archive or a config parser, whose methods read files.
     ///
     /// Examples are `name = tarfile.open(…)` and `with zipfile.ZipFile(…) as
     /// name`.

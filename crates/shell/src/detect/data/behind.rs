@@ -2,7 +2,6 @@
 //!
 //! The commands read are `docker exec`, `kubectl exec` and `ssh`.
 
-use super::feed::Input;
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
 use crate::detect::{resources, Checker};
 use crate::unit::{self, Arg, OptionArgs, OptionSpec, Unit};
@@ -12,7 +11,7 @@ use std::rc::Rc;
 /// The engine whose `exec` runs a command in a container.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ExecEngine {
-    /// `podman`, whose `-l` (`--latest`) names no container.
+    /// Marks `podman`, whose `-l` (`--latest`) names no container.
     Podman,
     /// Any other, which reads no `--latest`.
     Other,
@@ -48,7 +47,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `docker-compose exec SERVICE COMMAND…`.
+    /// Judges `docker-compose exec SERVICE COMMAND…`.
     pub(super) fn judge_compose_exec(&mut self, at: usize, args: &[Arg]) {
         let Some((command, rest)) = resources::command(args, resources::COMPOSE_VALUES) else {
             return;
@@ -78,7 +77,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `kubectl exec POD -- COMMAND…` and `oc exec`.
+    /// Judges `kubectl exec POD -- COMMAND…` and `oc exec`.
     pub(super) fn judge_kube_exec(&mut self, at: usize, args: &[Arg]) {
         let Some((command, rest)) = resources::command(args, resources::KUBECTL_VALUES) else {
             return;
@@ -156,7 +155,7 @@ impl Checker<'_> {
                     return;
                 }
                 let split = unit::split(&line, Shell::Posix, Purpose::Judge);
-                self.judge_behind(at, &split);
+                self.judge_remote_database_clients(at, &split);
             }
             // A dynamic word is part of the code the remote shell reads.
             None => self.add_finding(Rule::Unknown, REMOTE_UNKNOWN, words.first()),
@@ -179,19 +178,19 @@ impl Checker<'_> {
         let mut split = unit::Split::default();
         let unit = Unit::new(Shell::Posix, program.clone(), args.to_vec(), None);
         crate::launch::add(&mut split, unit, 0);
-        self.judge_behind(at, &split);
+        self.judge_remote_database_clients(at, &split);
     }
 
-    /// Judge the database clients of `split`, a line run in a container or elsewhere.
+    /// Judges the database clients of `split`, a line run in a container or elsewhere.
     ///
     /// The unit at `at` runs the line on another machine or in a container, and
     /// hands it its input. What its grammar cannot read, or a dynamic program, is
     /// `unknown` there as it is here.
-    fn judge_behind(&mut self, at: usize, split: &unit::Split) {
-        let (texts, unseen) = self.input_passed_through(at);
+    fn judge_remote_database_clients(&mut self, at: usize, split: &unit::Split) {
+        let input = self.input_passed_through(at);
         let mut inner = Checker::new(split, self.resolver);
         inner.data.behind = self.data.behind + 1;
-        inner.data.inherited = Some(Rc::new(Input { texts, unseen }));
+        inner.data.inherited = Some(Rc::new(input));
         inner.found.extend(
             split
                 .findings()
@@ -208,7 +207,7 @@ impl Checker<'_> {
     }
 }
 
-/// Where the command starts when a `podman exec` is given `-l`.
+/// Returns where the command starts when a `podman exec` is given `-l`.
 ///
 /// The option `-l` (`--latest`) may stand alone or be bundled. The options
 /// are the words before the first word that is not one. The command then
@@ -246,5 +245,5 @@ const EXEC_VALUES: &[&str] = &[
 /// Options of `docker compose exec` that take a value.
 const COMPOSE_EXEC_VALUES: &[&str] = &["-e", "--env", "-u", "--user", "-w", "--workdir", "--index"];
 
-/// `ssh`'s options that take a value.
+/// Lists the options of `ssh` that take a value.
 const SSH_VALUES: &str = "BbcDEeFIiJLlmOoPpQRSWw";

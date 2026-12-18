@@ -145,7 +145,7 @@ impl<'a> Parser<'a> {
         self.s.get(self.i + offset).copied()
     }
 
-    /// Skip white space (a space, a tab, a line feed) and comments.
+    /// Skips white space (a space, a tab, a line feed) and comments.
     fn blank(&mut self) {
         while let Some(byte) = self.peek() {
             match byte {
@@ -277,7 +277,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `if (…) {…} elsif (…) {…} else {…}`, and the same with `unless`.
+    /// Reads `if (…) {…} elsif (…) {…} else {…}`, and the same with `unless`.
     fn conditional(&mut self) -> Done {
         let word = self.word()?;
         self.i += word.len();
@@ -377,8 +377,7 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// `$x`, `@a` or `%h` in a `my`, which declares it once the statement
-    /// ends.
+    /// Reads `$x`, `@a` or `%h` in a `my`, which declares it once the statement ends.
     fn declared_variable(&mut self) -> Done {
         let sigil = self.peek().filter(|b| matches!(b, b'$' | b'@' | b'%'))?;
         self.i += 1;
@@ -683,7 +682,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `$name`, `$name[…]`, `$name{…}`.
+    /// Reads `$name`, `$name[…]` or `$name{…}`.
     fn scalar(&mut self) -> Done {
         self.i += 1;
         let name = self.word()?;
@@ -698,7 +697,7 @@ impl<'a> Parser<'a> {
                 return None;
             }
             self.i += 1;
-            self.subscript(open == b'{', close)?;
+            self.subscript(close)?;
             self.previous = Previous::Other;
         } else {
             if !self.is_declared(b'$', name) {
@@ -710,12 +709,12 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// What is in `[…]` or `{…}` after a name.
+    /// Reads what is in `[…]` or `{…}` after a name, up to `close`.
     ///
-    /// For a hash, a plain word is the key.
-    fn subscript(&mut self, hash: bool, close: u8) -> Done {
+    /// For a hash, whose subscript `close`s with `}`, a plain word is the key.
+    fn subscript(&mut self, close: u8) -> Done {
         self.blank();
-        if hash {
+        if close == b'}' {
             if let Some(word) = self.word() {
                 let after = self.after_space(self.i + word.len());
                 if self.s.get(after) == Some(&close) {
@@ -736,7 +735,7 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// `@a` or `%h` of a declared name, not subscripted.
+    /// Reads `@a` or `%h` of a declared name, not subscripted.
     fn aggregate(&mut self, sigil: u8) -> Done {
         self.i += 1;
         let name = self.word()?;
@@ -791,7 +790,7 @@ impl<'a> Parser<'a> {
         self.listed_call(word)
     }
 
-    /// `time` or `time()`, past the word: no arguments.
+    /// Reads what follows the word `time`: no arguments, or `()`.
     fn time_call(&mut self) -> Done {
         self.blank();
         if self.peek() == Some(b'(') {
@@ -843,8 +842,7 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// `STDOUT` or `STDERR` right after `print`, which is followed by a
-    /// term.
+    /// Reads `STDOUT` or `STDERR` right after `print`, which a term follows.
     fn handle(&mut self) -> Done {
         let Some(word) = self.word() else {
             return Some(());

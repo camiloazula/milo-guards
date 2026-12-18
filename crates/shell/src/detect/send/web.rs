@@ -28,7 +28,7 @@ impl UploadName {
     }
 }
 
-/// A file named in text; a device that is the input is `-`.
+/// Returns a file named in text; a device that is the input is `-`.
 pub(super) fn named(text: &str, name: UploadName) -> Upload {
     let stdin = matches!(text, "/dev/stdin" | "/dev/fd/0");
     Upload {
@@ -37,7 +37,7 @@ pub(super) fn named(text: &str, name: UploadName) -> Upload {
     }
 }
 
-/// What `curl` takes from a file.
+/// Returns what `curl` takes from a file.
 ///
 /// That is `-d @f` (also `--data`, `--data-binary`, `--data-ascii`,
 /// `--json`), `--data-urlencode name@f`, `-F name=@f` or `name=<f`, `-T f`
@@ -62,7 +62,7 @@ pub(super) fn curl_files(written: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The files curl's own options send: data, forms, uploads and headers.
+/// Returns the files curl's own options send: data, forms, uploads and headers.
 fn curl_options(args: &[Arg]) -> Vec<Upload> {
     // curl expands `{a,b}` in an upload's name itself, unless told not to.
     let globs = !args
@@ -88,7 +88,13 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
                 Some(value) => Some(Arg::Known(value.to_string())),
                 None => iter.next().cloned(),
             };
-            curl_value(&mut files, kind, value, attached.is_some(), globs);
+            curl_value(
+                &mut files,
+                kind,
+                value,
+                UploadName::word_if(attached.is_none()),
+                globs,
+            );
         } else if let Some(bundle) = text.strip_prefix('-') {
             for (at, letter) in bundle.char_indices() {
                 let value = |rest: &str, iter: &mut std::slice::Iter<'_, Arg>| {
@@ -101,7 +107,13 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
                 let rest = bundle.get(at + letter.len_utf8()..).unwrap_or_default();
                 if matches!(letter, 'd' | 'F' | 'T' | 'H') {
                     let value = value(rest, &mut iter);
-                    curl_value(&mut files, letter, value, !rest.is_empty(), globs);
+                    curl_value(
+                        &mut files,
+                        letter,
+                        value,
+                        UploadName::word_if(rest.is_empty()),
+                        globs,
+                    );
                     break;
                 }
                 if CURL_VALUES.contains(letter) {
@@ -117,42 +129,42 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
 /// Adds to `files` the files the value of one of curl's options of `kind`
 /// names.
 ///
-/// With `attached`, the value is a part of the option's word. With `globs`,
-/// curl expands `{a,b}` in an upload's name.
+/// `name` says whether the value is a word of its own or a part of the
+/// option's word. With `globs`, curl expands `{a,b}` in an upload's name.
 fn curl_value(
     files: &mut Vec<Upload>,
     kind: char,
     value: Option<Arg>,
-    attached: bool,
+    name: UploadName,
     globs: bool,
 ) {
     match value {
         Some(Arg::Known(value)) => {
             if kind == 'T' && globs {
-                for name in curl_glob(&value) {
-                    files.extend(curl_file(kind, &name, !attached));
+                for expanded in curl_glob(&value) {
+                    files.extend(curl_file(kind, &expanded, name));
                 }
             } else {
-                files.extend(curl_file(kind, &value, !attached));
+                files.extend(curl_file(kind, &value, name));
             }
         }
         // A dynamic value (`@"$F"`, `f=@$F`, a value an `--expand-…` option
         // makes of a variable, `{{HOME}}`) names the files it names where it
         // runs.
         Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
-            files.extend(unknown_curl_files(kind, &value, !attached));
+            files.extend(unknown_curl_files(kind, &value, name));
         }
         _ => {}
     }
 }
 
-/// The files one `curl` option's value names, when it is dynamic.
+/// Returns the files one `curl` option's value names, when it is dynamic.
 ///
 /// See [`curl_file`]. The value is read as it is written. A file that holds an
 /// expansion is dynamic. So is any file of a value the guard cannot read, such
 /// as a word of the code an interpreter runs. Only a file written out beside an
 /// expansion elsewhere in the value is the file it names (`-F "$N=@.env"`).
-fn unknown_curl_files(kind: char, value: &Arg, word: bool) -> Vec<Upload> {
+fn unknown_curl_files(kind: char, value: &Arg, name: UploadName) -> Vec<Upload> {
     let (text, template) = match value {
         Arg::Template { text, .. } => (text.as_str(), true),
         other => {
@@ -172,7 +184,7 @@ fn unknown_curl_files(kind: char, value: &Arg, word: bool) -> Vec<Upload> {
         .next()
         .filter(|name| is_parameter(name))
         .map(str::to_string);
-    curl_file(kind, text, word)
+    curl_file(kind, text, name)
         .into_iter()
         .map(|file| {
             let name = file.arg.text();
@@ -192,12 +204,12 @@ fn unknown_curl_files(kind: char, value: &Arg, word: bool) -> Vec<Upload> {
         .collect()
 }
 
-/// The files one `curl` option's value names, by the option's kind.
+/// Returns the files one `curl` option's value names, by the option's kind.
 ///
 /// The kinds are `d` data, `u` `--data-urlencode`, `F` a form field, `T` an
-/// upload and `H` a header. Only `-T f` names its file as a word of its own
-/// (`word`).
-fn curl_file(kind: char, value: &str, word: bool) -> Vec<Upload> {
+/// upload and `H` a header. Only `-T f` may name its file as a word of its own,
+/// as `name` says.
+fn curl_file(kind: char, value: &str, name: UploadName) -> Vec<Upload> {
     match kind {
         'd' | 'H' => value
             .strip_prefix('@')
@@ -224,14 +236,11 @@ fn curl_file(kind: char, value: &str, word: bool) -> Vec<Upload> {
             })
             .unwrap_or_default(),
         // `-T .` uploads what is on the input.
-        _ => vec![named(
-            if value == "." { "-" } else { value },
-            UploadName::word_if(word),
-        )],
+        _ => vec![named(if value == "." { "-" } else { value }, name)],
     }
 }
 
-/// The names curl makes of an upload's name by its own `{a,b}` lists.
+/// Returns the names curl makes of an upload's name by its own `{a,b}` lists.
 ///
 /// For example, `{.env,README}` is `.env` and `README`. Past
 /// [`MAX_CURL_GLOB`] names, or with a list left open, it is the name as
@@ -259,7 +268,7 @@ fn curl_glob(value: &str) -> Vec<String> {
     names.into_iter().map(|name| name + rest).collect()
 }
 
-/// What `wget` posts from a file: `--post-file f` and `--body-file f`.
+/// Returns what `wget` posts from a file: `--post-file f` and `--body-file f`.
 ///
 /// Each option counts by any start of its name that no other option is. A
 /// dynamic file is read as curl's is (see [`unknown_curl_files`]).
@@ -294,7 +303,11 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
                 files.push(named(&file, UploadName::word_if(attached.is_none())));
             }
             Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
-                files.extend(unknown_curl_files('T', &value, attached.is_none()));
+                files.extend(unknown_curl_files(
+                    'T',
+                    &value,
+                    UploadName::word_if(attached.is_none()),
+                ));
             }
             _ => {}
         }
@@ -324,7 +337,7 @@ pub(crate) fn wget_commands(args: &[Arg]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The file a request item names for `http` and `xh`.
+/// Returns the file a request item names for `http` and `xh`.
 ///
 /// `field@f` uploads it. `field=@f` and `field:=@f` read it as a value, and
 /// `@f` is the body.
@@ -340,8 +353,7 @@ pub(super) fn item_file(text: &str) -> Option<&str> {
     (!field.contains(['=', ':', '@', '/'])).then_some(path)
 }
 
-/// The values of a PowerShell parameter, by its name or an abbreviation
-/// of it.
+/// Returns the values of a PowerShell parameter, by its name or an abbreviation of it.
 pub(super) fn parameter(args: &[Arg], name: &str) -> Vec<Arg> {
     let mut values = Vec::new();
     let mut iter = args.iter();
@@ -357,7 +369,7 @@ pub(super) fn parameter(args: &[Arg], name: &str) -> Vec<Arg> {
     values
 }
 
-/// The values of a PowerShell parameter that takes a list.
+/// Returns the values of a PowerShell parameter that takes a list.
 ///
 /// An example is `-Attachments a,b`, which the split reads as
 /// `-Attachments a b`. The values are the words after it, up to the next
@@ -378,7 +390,7 @@ pub(super) fn parameter_list(args: &[Arg], name: &str) -> Vec<Arg> {
     values
 }
 
-/// Whether `unit` sends its input on.
+/// Returns whether `unit` sends its input on.
 ///
 /// It does for a program that does whatever it is given. It also does for one
 /// given an option that reads its body from the input.

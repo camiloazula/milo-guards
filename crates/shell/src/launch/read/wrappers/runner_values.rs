@@ -334,11 +334,12 @@ pub(super) const PIPX_VALUES: &[&str] = &[
 pub(super) enum RunnerOptions {
     /// The options listed take the next argument; any other option does not.
     List(&'static [&'static str]),
-    /// `npx`: its own pass over the words, then npm's, see [`npx_start`].
+    /// Marks `npx`, which makes its own pass over the words, then npm's (see
+    /// [`npx_start`]).
     Npx,
     /// npm's option parser, see [`npm_word`].
     Npm,
-    /// `pnpm`: the options it lists, and npm's settings, which it reads too.
+    /// Marks `pnpm`, which reads the options it lists and npm's settings.
     Pnpm,
 }
 

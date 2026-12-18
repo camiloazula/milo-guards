@@ -7,7 +7,7 @@ use super::Say;
 use super::Say::{Destroys, Safe, Unread};
 use crate::unit::Arg;
 
-/// A command whose only name is its first word.
+/// Returns a command whose only name is its first word.
 pub(super) fn first_word<'a>(
     args: &'a [Arg],
     values: &[&str],
@@ -55,7 +55,7 @@ pub(super) struct DeleteVerbs {
 }
 
 impl DeleteVerbs {
-    /// What a command line of the CLI destroys.
+    /// Returns what a command line of the CLI destroys.
     ///
     /// It gives the reason and the word after the delete verb. Or it says that a
     /// word is dynamic.
@@ -154,7 +154,7 @@ const LEAF_VERBS: &[&str] = &[
     "resume",
 ];
 
-/// Whether a known word is a verb that reads, creates or changes one thing.
+/// Returns whether a known word is a verb that reads, creates or changes one thing.
 ///
 /// It is one of [`LEAF_VERBS`], or a longer name for one. Examples are
 /// `get-credentials`, `add-metadata`, `create-kubeconfig`, `update-labels`,
@@ -166,7 +166,7 @@ fn leaf_verb(text: &str) -> bool {
             .any(|prefix| text.starts_with(prefix))
 }
 
-/// Whether a known word is a verb that makes, writes or sets one thing.
+/// Returns whether a known word is a verb that makes, writes or sets one thing.
 ///
 /// No CLI here uses such a verb as a group. Examples are `create`, `new`,
 /// `put`, `set`, and a longer name for creating (`service-instance-create`,
@@ -178,7 +178,7 @@ fn makes(text: &str) -> bool {
         || text.starts_with("create-")
 }
 
-/// Whether a word is an assignment (`FOO=$BAR`, `web=2`): a name, then `=`.
+/// Returns whether a word is an assignment (`FOO=$BAR`, `web=2`): a name, then `=`.
 fn assignment(text: &str) -> bool {
     text.split_once('=').is_some_and(|(name, _)| {
         name.chars()

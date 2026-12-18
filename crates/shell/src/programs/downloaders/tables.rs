@@ -3,7 +3,7 @@
 //! Every other option is listed so that a name written as the start of one is
 //! read.
 
-/// `curl`'s short options that take a value and send none of it from a file.
+/// Lists `curl`'s short options that take a value read from no file.
 pub(crate) const CURL_VALUES: &str = "AbcCDeEKmoPQrtuUwxXyYz";
 
 /// wget's short options that take a value.

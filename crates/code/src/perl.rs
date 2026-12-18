@@ -157,7 +157,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as Perl, within what is left of `budget`.
+/// Parses `code` as Perl, within what is left of `budget`.
 ///
 /// Some code is not read:
 /// - code whose openers nest deeper than [`MAX_TREE_DEPTH`];

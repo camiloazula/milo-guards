@@ -120,7 +120,7 @@ impl Checker<'_> {
     /// Points `changed` at the same word as `was`.
     ///
     /// `changed` is the finding `was` became, such as when it is hedged.
-    pub(super) fn carry_ident_over(&mut self, was: &Finding, changed: &Finding) {
+    pub(super) fn point_at_same_word(&mut self, was: &Finding, changed: &Finding) {
         if let Some(idents) = self.idents.as_mut() {
             let ident = idents.get(was).copied().flatten();
             idents.entry(changed.clone()).or_insert(ident);
@@ -131,7 +131,7 @@ impl Checker<'_> {
     ///
     /// Each then says that only such an option makes the program do it (see
     /// [`hedged`]).
-    pub(super) fn hedge_findings_since(&mut self, before: usize) {
+    pub(super) fn hedge_as_unseen_option_since(&mut self, before: usize) {
         let mut changes = Vec::new();
         for finding in self.found.iter_mut().skip(before) {
             let was = self.idents.is_some().then(|| finding.clone());
@@ -139,7 +139,7 @@ impl Checker<'_> {
             changes.extend(was.map(|was| (was, finding.clone())));
         }
         for (was, changed) in changes {
-            self.carry_ident_over(&was, &changed);
+            self.point_at_same_word(&was, &changed);
         }
     }
 
@@ -155,7 +155,7 @@ impl Checker<'_> {
             Flagged::Written => act(self),
             Flagged::Unread => {
                 act(self);
-                self.hedge_findings_since(before);
+                self.hedge_as_unseen_option_since(before);
             }
         }
     }
@@ -211,7 +211,7 @@ impl Checker<'_> {
             let was = self.idents.is_some().then(|| finding.clone());
             finding.reason.push_str(MOVED_OFF);
             if let Some(was) = was {
-                self.carry_ident_over(&was, &finding);
+                self.point_at_same_word(&was, &finding);
             }
             if !self.found[own..].contains(&finding) {
                 self.found.push(finding);

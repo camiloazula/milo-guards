@@ -10,7 +10,7 @@ use super::writes::writes_by_cmdlet;
 use super::{data, Checker, WrittenRuns};
 use crate::located::{Ident, Origin};
 use crate::path::ShellResolver;
-use crate::programs::written_files::written_with;
+use crate::programs::written_files::{written_with, WrittenFiles};
 use crate::unit::{Arg, Split, Unit, Write};
 use crate::{Finding, Shell};
 
@@ -76,7 +76,7 @@ impl Judged {
     }
 }
 
-/// What the rules find in `split`, a line as the walk read it.
+/// Returns what the rules find in `split`, a line as the walk read it.
 ///
 /// This is the entry point of the rules.
 ///
@@ -93,7 +93,7 @@ pub(crate) fn findings(split: &Split, resolver: &ShellResolver) -> Judged {
     judge(split, resolver, data::Nest::default(), None)
 }
 
-/// What the rules find in `split`, a program a database client runs.
+/// Returns what the rules find in `split`, a program a database client runs.
 ///
 /// The program is read as a line of its own, `nest` deep in such programs. It
 /// runs where the line `outer` judges started, and after it. So a file that
@@ -205,7 +205,7 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// Judge each unit from every folder it may be run from.
+    /// Judges each unit from every folder it may be run from.
     ///
     /// That is the folder the walk has it in, and every other folder.
     fn judge_units(&mut self) {
@@ -234,7 +234,7 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// Judge `unit` from the other folders the line may be in.
+    /// Judges `unit` from the other folders the line may be in.
     ///
     /// Its own findings start at `before`.
     fn judge_other_folders(&mut self, at: usize, unit: &Unit, before: usize) {
@@ -277,7 +277,7 @@ impl<'a> Judging<'a> {
         self.line.extend_from_slice(&self.checker.found[before..]);
     }
 
-    /// Judge each redirect, from each folder the line may be in.
+    /// Judges each redirect, from each folder the line may be in.
     ///
     /// A folder a `cd` that may have failed left the line in stays one of
     /// them for the units after it. The same file from the same folder is
@@ -286,7 +286,7 @@ impl<'a> Judging<'a> {
         let split = self.split;
         let mut memo = WriteMemo::default();
         for write in split.writes() {
-            let found = self.judge_redirect_write(write, &mut memo);
+            let found = self.redirect_write_findings(write, &mut memo);
             self.writes.push(found);
             let at = self.writes.len() - 1;
             self.origins
@@ -294,8 +294,12 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// What one redirect finds, from the folder it is written from.
-    fn judge_redirect_write(&mut self, write: &'a Write, memo: &mut WriteMemo<'a>) -> Vec<Finding> {
+    /// Returns what one redirect finds, from the folder it is written from.
+    fn redirect_write_findings(
+        &mut self,
+        write: &'a Write,
+        memo: &mut WriteMemo<'a>,
+    ) -> Vec<Finding> {
         if !write.in_other_folder && memo.plain_target != Some(&write.target) {
             memo.plain_target = Some(&write.target);
             memo.plain = Vec::new();
@@ -305,7 +309,7 @@ impl<'a> Judging<'a> {
             self.checker.found.extend_from_slice(found);
             found.clone()
         } else {
-            let found = self.judge_write_afresh(write, &mut memo.plain);
+            let found = self.fresh_write_findings(write, &mut memo.plain);
             memo.judged.insert(key, found.clone());
             found
         };
@@ -315,11 +319,11 @@ impl<'a> Judging<'a> {
         found
     }
 
-    /// Judge a redirect not judged from this folder before.
+    /// Returns what a redirect not judged from this folder before finds.
     ///
     /// `plain` is what the same redirect found from the folders the walk has the
     /// line in.
-    fn judge_write_afresh(&mut self, write: &Write, plain: &mut Vec<Finding>) -> Vec<Finding> {
+    fn fresh_write_findings(&mut self, write: &Write, plain: &mut Vec<Finding>) -> Vec<Finding> {
         let before = self.checker.found.len();
         self.checker
             .judge_content_write(write.shell, write.scope(), &write.target, "writes to");
@@ -375,7 +379,7 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// The answer: each finding once, with where its first one came from.
+    /// Returns the answer: each finding once, with where its first one came from.
     fn into_judged(self) -> Judged {
         let Self {
             mut checker,
@@ -449,7 +453,7 @@ impl Origins {
 }
 
 impl Checker<'_> {
-    /// Note every file the line writes, for a script it then runs.
+    /// Notes every file the line writes, for a script it then runs.
     ///
     /// - What its units write: a download, a copy, `tee`, a write cmdlet.
     /// - What a database client writes, and what the programs it runs do.
@@ -459,9 +463,14 @@ impl Checker<'_> {
         for unit in split.units() {
             let by_cmdlet = writes_by_cmdlet(unit);
             let handed = || self.handed_files(unit);
-            let (targets, unnamed) = written_with(unit, Some(&handed));
+            let WrittenFiles {
+                files: targets,
+                unnamed,
+            } = written_with(unit, Some(&handed));
             // A copy of items the guard cannot name may be any file.
-            self.anywhere |= unnamed;
+            if unnamed {
+                self.line_writes.note_any_file();
+            }
             for target in targets {
                 self.note_written(unit.dir.as_deref(), &target, unit.shell);
                 // Written where a `cd` that may not have run may have left the
@@ -474,7 +483,7 @@ impl Checker<'_> {
                 // `Set-Content a.txt,$x y`, which is not told from the value of
                 // `Set-Content a.txt $x`.
                 if by_cmdlet && matches!(target, Arg::Unknown(_) | Arg::Template { .. }) {
-                    self.anywhere = true;
+                    self.line_writes.note_any_file();
                 }
             }
         }
@@ -484,15 +493,15 @@ impl Checker<'_> {
         // of its name.
         let moved = Arg::Unknown("the folder a database client moves to".to_string());
         for (at, unit) in split.units().iter().enumerate() {
-            for (target, moves) in self.files_client_writes(at, unit) {
-                let dir = if moves {
+            for written in self.files_client_writes(at, unit) {
+                let dir = if written.after_unseen_cd {
                     Some(&moved)
                 } else {
                     unit.dir.as_deref()
                 };
-                self.note_written(dir, &target, unit.shell);
-                if moves || !unit.elsewhere.is_empty() {
-                    self.note_written_anywhere(&target, unit.shell);
+                self.note_written(dir, &written.file, unit.shell);
+                if written.after_unseen_cd || !unit.elsewhere.is_empty() {
+                    self.note_written_anywhere(&written.file, unit.shell);
                 }
             }
         }
@@ -506,27 +515,17 @@ impl Checker<'_> {
         }
     }
 
-    /// Start from what `outer`, the line that runs this one, has written.
+    /// Starts from what `outer`, the line that runs this one, has written.
     ///
     /// A file it writes is one this line may run.
     pub(super) fn inherit_writes_from(&mut self, outer: &Checker<'_>) {
-        self.written.clone_from(&outer.written);
-        self.unplaced_write = outer.unplaced_write;
-        self.patterns.clone_from(&outer.patterns);
-        self.unsure_names.clone_from(&outer.unsure_names);
-        self.anywhere = outer.anywhere;
+        self.line_writes.clone_from(&outer.line_writes);
     }
 
-    /// Note the files that `other` writes as the line's own.
+    /// Notes the files that `other` writes as the line's own.
     ///
     /// `other` is the line of a program this line runs from where it started.
     pub(super) fn take_writes_from(&mut self, other: Checker<'_>) {
-        self.written.extend(other.written);
-        self.unplaced_write |= other.unplaced_write;
-        for pattern in other.patterns {
-            self.note_written_pattern(pattern);
-        }
-        self.unsure_names.extend(other.unsure_names);
-        self.anywhere |= other.anywhere;
+        self.line_writes.take(other.line_writes);
     }
 }

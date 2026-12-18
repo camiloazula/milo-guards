@@ -89,7 +89,7 @@ pub(super) const INIT_FOLDERS: [&str; 4] = [
     "usr/local/etc/rc.d",
 ];
 
-/// Whether `text` is a path to an init script (`/etc/init.d/ufw`).
+/// Returns whether `text` is a path to an init script (`/etc/init.d/ufw`).
 ///
 /// A shell runs such a script as the program it is (see
 /// [`Checker::judge_init_script`]).
@@ -103,8 +103,7 @@ pub(crate) fn is_init_script(text: &str) -> bool {
         })
 }
 
-/// Whether `folder`, a path below the root, is one of System V's runlevel
-/// folders.
+/// Returns whether `folder`, a path below the root, is one of System V's runlevel folders.
 ///
 /// Their links run the init scripts as the system enters or leaves a runlevel.
 /// They are `etc/rc0.d` to `etc/rc6.d` and `etc/rcS.d`, and the same under Red
@@ -119,7 +118,7 @@ pub(super) fn is_runlevel_folder(folder: &str) -> bool {
     matches!(level, Some("0" | "1" | "2" | "3" | "4" | "5" | "6" | "s"))
 }
 
-/// The service a link of a runlevel folder runs.
+/// Returns the service a link of a runlevel folder runs.
 ///
 /// It is the link's name without the `S` (start) or `K` (kill) and the number
 /// that order it. So `K01ssh` is `ssh`.
@@ -131,7 +130,7 @@ pub(super) fn linked_name(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-/// Whether an init script action stops the service or takes its protection down.
+/// Returns whether an init script action stops the service or takes its protection down.
 ///
 /// The action is one of an init script, `service`, `invoke-rc.d` or
 /// `rc-service`. It does with `stop` and the BSD spellings of it. It also
@@ -152,7 +151,7 @@ pub(super) fn stops(action: &str) -> bool {
     )
 }
 
-/// Whether a `service` or init script action takes the service out of boot.
+/// Returns whether a `service` or init script action takes the service out of boot.
 ///
 /// These are FreeBSD's `disable` and `delete`, alone or after a prefix
 /// `rc.subr` reads (`one`, `force`, `fast`, `quiet`). They write `rc.conf`
@@ -166,7 +165,7 @@ pub(super) fn disables(action: &str) -> bool {
     matches!(verb, "disable" | "delete")
 }
 
-/// Whether a command of runit's `sv` takes the service down.
+/// Returns whether a command of runit's `sv` takes the service down.
 ///
 /// `sv` reads most commands by their first letter:
 /// - `d` (down);
@@ -183,8 +182,8 @@ pub(super) fn sv_stops(command: &str) -> bool {
     ) || command.starts_with(['d', 'D', 'x', 'X', 'e', 'E', 'p'])
 }
 
-/// Whether a launchd label or target (`system/com.apple.alf`) names a daemon
-/// that protects the machine.
+/// Returns whether a launchd label or target (`system/com.apple.alf`) names a daemon that protects
+/// the machine.
 pub(super) fn is_protecting_label(target: &str) -> bool {
     let label = target
         .rsplit('/')
@@ -198,7 +197,7 @@ pub(super) fn is_protecting_label(target: &str) -> bool {
     })
 }
 
-/// Whether a `systemctl` target is one the system boots into for everyday work.
+/// Returns whether a `systemctl` target is one the system boots into for everyday work.
 ///
 /// Those are the graphical and the multi-user one, and the System V runlevels
 /// that are their aliases (`runlevel2` to `runlevel4` are multi-user,
@@ -212,7 +211,7 @@ pub(super) fn is_everyday_target(name: &str) -> bool {
     )
 }
 
-/// Whether a `systemctl` target shuts down, restarts or leaves only a rescue shell.
+/// Returns whether a `systemctl` target shuts down, restarts or leaves only a rescue shell.
 ///
 /// `systemctl poweroff` and `rescue` do so. The System V runlevels that are
 /// their aliases count too (`runlevel0` is poweroff, `runlevel1` rescue,
@@ -238,7 +237,7 @@ pub(super) fn is_stopping_target(name: &str) -> bool {
     )
 }
 
-/// Whether a unit name is a pattern or holds a brace list.
+/// Returns whether a unit name is a pattern or holds a brace list.
 ///
 /// `systemctl` matches a pattern against the loaded units. The shell expands
 /// a brace list to several names (`{ufw,nginx}`).
@@ -246,7 +245,7 @@ pub(super) fn is_pattern(name: &str) -> bool {
     name.contains(['*', '?', '[', '{'])
 }
 
-/// A unit's name without its `.service` suffix and its instance (`clamd@scan`).
+/// Returns a unit's name without its `.service` suffix and its instance (`clamd@scan`).
 ///
 /// For a runit service it is the name without its folder (`/etc/service/ufw`).
 pub(super) fn unit_name(name: &str) -> &str {
@@ -256,19 +255,20 @@ pub(super) fn unit_name(name: &str) -> &str {
     name.split('@').next().unwrap_or(name)
 }
 
-/// Whether `name` is one of the units that protect the machine.
+/// Returns whether `name` is one of the units that protect the machine.
 pub(super) fn protects(name: &str) -> bool {
     PROTECTORS.contains(&unit_name(&name.to_ascii_lowercase()))
 }
 
-/// Whether `name`, a unit as written, is a slice that holds every system
-/// service ([`SYSTEM_SLICES`]).
+/// Returns whether `name`, a unit as written, is a slice that holds every system service.
+///
+/// See [`SYSTEM_SLICES`].
 pub(super) fn holds_system(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     SYSTEM_SLICES.contains(&lower.as_str())
 }
 
-/// Whether the unit `name` is one that sessions, machines or systemd run in.
+/// Returns whether the unit `name` is one that sessions, machines or systemd run in.
 ///
 /// That covers the users' sessions, the virtual machines and containers,
 /// and systemd itself (see [`SESSION_UNITS`]). `name` is as written. Such
@@ -298,7 +298,7 @@ pub(super) fn holds_sessions(name: &str) -> bool {
         })
 }
 
-/// Whether `name` is one of the units that protect the machine.
+/// Returns whether `name` is one of the units that protect the machine.
 ///
 /// A pattern that may match one counts too.
 pub(super) fn may_protect(name: &str) -> bool {
