@@ -15,7 +15,7 @@ use crate::Place;
 /// A `..` with nothing before it is dropped: `a/./b/../c` is `a`, `c`.
 #[must_use]
 pub fn parts(path: &str, flavour: Flavour) -> Vec<String> {
-    Loc::at(Root::Unix).walk(path, flavour).parts
+    Loc::of_root(Root::Unix).walk(path, flavour).parts
 }
 
 /// Whether `text` names a place on another machine: a share.

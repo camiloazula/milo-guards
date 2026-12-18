@@ -293,7 +293,7 @@ So `env -C ~ rm -rf .ssh`, `pnpm --dir ~ exec rimraf .ssh` and
 `start /d build cmd /c del x.obj` are safe.
 
 When an option is given more than once, the last counts. A dynamic folder
-makes the command's relative paths known only when they run.
+makes the command's relative paths dynamic.
 
 ### How each wrapper reads its options
 

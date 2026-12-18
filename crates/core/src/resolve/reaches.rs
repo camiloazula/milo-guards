@@ -25,7 +25,7 @@ impl Resolver {
     /// The secret is a [`Sensitivity::Secret`] place, core's own or one the
     /// caller named in `Paths::secrets`, that [`place`](Self::place) does not
     /// say. A path that is itself a secret, or inside one, is `place`'s to say.
-    /// This is for a folder read whole, and for a pattern. Only a folder the
+    /// This is for a folder read with everything below it, and for a pattern. Only a folder the
     /// caller named has something below its name for a pattern to go into.
     ///
     /// With `deep`, what the path names is read with everything below it.
@@ -72,7 +72,7 @@ impl Resolver {
                 let drives = self
                     .letters
                     .iter()
-                    .map(|&letter| Loc::at(Root::Drive(letter)));
+                    .map(|&letter| Loc::of_root(Root::Drive(letter)));
                 if drives
                     .into_iter()
                     .any(|drive| self.reaches_at(&drive, &[], flavour, hidden, Depth::Deep))

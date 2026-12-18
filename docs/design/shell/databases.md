@@ -147,7 +147,7 @@ A `` `u{…} `` may make a character that PowerShell reads as more than a charac
 - a dash from U+2013 to U+2015;
 - a typographic quote from U+2018 to U+201E.
 
-That leaves a script read from the string known only when it runs.
+That leaves a dynamic script read from the string.
 So `iex "Remove-Item`u{a0}C:\Windows`u{a0}-Recurse"` is `unknown`.
 So is a script that holds such a character, wherever it is read from.
 So `cmd /c "pwsh -c Remove-Item`u{a0}C:\Windows`u{a0}-Recurse"` hands PowerShell only part of the string.
@@ -616,7 +616,7 @@ These are such variables:
 A `:name` or `$(name)` further in is read as a word (`WHERE a = :x`), as a shell expansion is.
 `::` is a cast.
 
-### Statements only known when they run
+### Dynamic statements
 
 A statement that is dynamic is `unknown`.
 The reason is `runs a database statement only known when it runs`.

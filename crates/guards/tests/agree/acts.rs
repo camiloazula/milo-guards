@@ -137,7 +137,7 @@ struct Acts<'a> {
 
 #[cfg(all(feature = "script", feature = "url"))]
 impl<'a> Acts<'a> {
-    /// Read what the file guard says of `path`; `None` for a path a quote
+    /// Reads what the file guard says of `path`; `None` for a path a quote
     /// cannot carry or the file guard does not place.
     fn open(path: &'a str, paths: &'a Paths) -> Option<Self> {
         let windows = !paths.home.to_string_lossy().starts_with('/');

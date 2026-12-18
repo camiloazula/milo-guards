@@ -116,8 +116,9 @@ pub fn nightly() -> Result<String, String> {
         .ok_or_else(|| format!("{} names no channel", file.display()))
 }
 
-/// Write the seeds of `target` into `folder`, emptied first: one file for
-/// each distinct input, named by its place. How many were written.
+/// Writes the seeds of `target` into `folder`, emptied first, and returns how many.
+///
+/// It writes one file for each distinct input, named by its place.
 pub fn write_seeds(target: Target, folder: &Path) -> Result<usize, String> {
     let all = seeds::read(&root())?;
     if folder.exists() {
@@ -153,7 +154,7 @@ fn cargo_fuzz(nightly: &str) -> Command {
     command
 }
 
-/// Seed `options.target`, build it and run it for its time.
+/// Seeds `options.target`, builds it and runs it for its time.
 pub fn run(options: &Options) -> Result<Outcome, String> {
     let name = options.target.name();
     let seeds = options.out.join("seeds").join(name);

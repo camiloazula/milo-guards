@@ -250,14 +250,14 @@ impl Tree {
             let mut parent = spelled.clone();
             let name = parent.parts.pop().unwrap_or_default();
             let mapping = matches!(parent.root, Root::Unix).then_some(Root::Unix);
-            let at = self.land(work.mounts, parent, mapping, None, work.budget);
+            let landed_parent = self.land(work.mounts, parent, mapping, None, work.budget);
             if work.budget.spent() {
                 return None;
             }
-            next.push(at.map(|landed| {
-                let mut at = landed.loc;
-                at.parts.push(name);
-                at
+            next.push(landed_parent.map(|landed| {
+                let mut loc = landed.loc;
+                loc.parts.push(name);
+                loc
             }));
         }
         Some(next)
@@ -352,8 +352,8 @@ impl Tree {
                 &lost
             };
             let index = intern(&mut tree.targets, &mut indices, target);
-            for at in std::iter::once(spelled).chain(place.iter()) {
-                for spelling in self.spellings(at, mounts) {
+            for loc in std::iter::once(spelled).chain(place.iter()) {
+                for spelling in self.spellings(loc, mounts) {
                     let node = building.insert(&spelling, &key) as usize;
                     let set = match building.targets[node] {
                         NONE => index,
@@ -414,7 +414,7 @@ impl Tree {
         }
     }
 
-    /// The spellings a link at `at` is kept under.
+    /// The spellings a link at `loc` is kept under.
     ///
     /// - On a Mac, it is also kept through each of its links to the root
     ///   (`/System/Volumes/Data`). It is kept at the other side of its link
@@ -423,26 +423,26 @@ impl Tree {
     /// - On a machine with drive mounts, a link on a drive is also kept under
     ///   each mount's folder (`C:\x` is `/mnt/c/x`). One under a mount's
     ///   folder is also kept on the drive.
-    pub(super) fn spellings(&self, at: &Loc, mounts: &Mounts) -> Vec<Loc> {
-        let mut spellings = vec![at.clone()];
-        if let Some(drive) = self.on_drive(at, mounts) {
+    pub(super) fn spellings(&self, loc: &Loc, mounts: &Mounts) -> Vec<Loc> {
+        let mut spellings = vec![loc.clone()];
+        if let Some(drive) = self.on_drive(loc, mounts) {
             spellings.push(drive);
         }
         for folder in mounts.folders() {
-            if let Root::Drive(letter) = at.root {
+            if let Root::Drive(letter) = loc.root {
                 let mut parts = folder.parts.clone();
                 parts.push(letter.to_ascii_lowercase().to_string());
-                parts.extend(at.parts.iter().cloned());
+                parts.extend(loc.parts.iter().cloned());
                 spellings.push(Loc {
                     root: folder.root.clone(),
                     parts,
                 });
             }
         }
-        if !self.machine.mac || !matches!(at.root, Root::Unix) {
+        if !self.machine.mac || !matches!(loc.root, Root::Unix) {
             return spellings;
         }
-        spellings.extend(at.other_spelling());
+        spellings.extend(loc.other_spelling());
         let plain = spellings.clone();
         for spelling in &plain {
             for link in MAC_LINKS {

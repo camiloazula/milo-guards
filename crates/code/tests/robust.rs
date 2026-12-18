@@ -697,7 +697,7 @@ fn mutated(random: &mut Lcg, code: &str) -> String {
     chars.into_iter().collect()
 }
 
-/// Read and ask of `code`, and check the readings.
+/// Reads and asks of `code`, and checks the readings.
 ///
 /// The checks are:
 /// - the work its parses do is within the budget, a count, so no noise can hang

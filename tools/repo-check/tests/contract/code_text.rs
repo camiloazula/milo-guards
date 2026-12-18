@@ -150,7 +150,7 @@ pub(crate) fn tokens(code: &str) -> Vec<Token> {
     out
 }
 
-/// Step over the `as alias` that renames what was just imported: the
+/// Steps over the `as alias` that renames what was just imported: the
 /// alias is a new name, not a further path.
 pub(crate) fn skip_alias(tokens: &[Token], i: &mut usize) {
     let after_spaces = |mut at: usize| {
@@ -168,7 +168,7 @@ pub(crate) fn skip_alias(tokens: &[Token], i: &mut usize) {
     }
 }
 
-/// Parse the rest of a path after the name at `tokens[*i - 1]`, pushing
+/// Parses the rest of a path after the name at `tokens[*i - 1]`, pushing
 /// every full path it spells (`std::{io::{stdin, Read}, fs}` is three).
 pub(crate) fn paths_from(
     tokens: &[Token],

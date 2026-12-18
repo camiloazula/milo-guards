@@ -22,8 +22,8 @@ It never reads the raw text.
 
 | Wire name | What it finds |
 | --- | --- |
-| `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, or a path known only when it runs, also what a search finds in a folder that holds a protected path (`find . -name x -delete`), by Sysinternals' `sdelete` and `sdelete64` of the operands that are no option (`-s`, `-r`, `-q`, `-a`, `-p PASSES`, and the same with a `/`), judged as `Remove-Item -Recurse` judges them; archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). |
-| `wipe_disk` | Formats, repartitions or writes over a disk, or over its free space (`cipher /w:C:\`, `sdelete -z C:`, `-c`), "wipes the free space of a disk"; `dd` writes to a dynamic file ([below](unknown-values.md#values-only-known-when-they-run)). |
+| `delete` | Deletes files beyond the workspace, the workspace itself, a sensitive or protected file, or a dynamic path, also what a search finds in a folder that holds a protected path (`find . -name x -delete`), by Sysinternals' `sdelete` and `sdelete64` of the operands that are no option (`-s`, `-r`, `-q`, `-a`, `-p PASSES`, and the same with a `/`), judged as `Remove-Item -Recurse` judges them; archives such files with an option that deletes what it archives, or compresses them in place (`gzip ~/.bashrc`). |
+| `wipe_disk` | Formats, repartitions or writes over a disk, or over its free space (`cipher /w:C:\`, `sdelete -z C:`, `-c`), "wipes the free space of a disk"; `dd` writes to a dynamic file ([below](unknown-values.md#dynamic-values)). |
 | `overwrite` | Writes into a file beyond the workspace, or a sensitive or protected one, or one a tool runs on its own, also through a database client (`\o`, `.output`, `COPY … TO`); unpacks an archive into such a folder (or copies files into one, `cpio -p`, `pax -rw`, `ditto`), or to the absolute paths stored in it (`tar -xP`, `cpio --absolute-filenames`, `jar xP`, `unrar -ep3`, and by default GNU `cpio -i`, `pax -r` and `python -m tarfile -e` without `--filter`) or renamed as it runs (`pax -s`); writes an archive or a compressed file to such a file (`tar -cf ~/.bashrc src`, `gzip -d ~/.bashrc.gz`); applies a patch, checks out paths, moves a branch, copies recursively or unpacks in a folder that holds a protected path, the workspace itself included (`git apply p.diff`, `git pull`, `cp -r tmpl/. .`). |
 | `git_discard` | Throws away work git cannot give back: uncommitted changes, untracked files, stashes, unmerged branches, tags deleted or moved, a submodule's changes. |
 | `git_remote` | Rewrites or deletes branches on a remote. |
@@ -39,7 +39,7 @@ It never reads the raw text.
 | `send_secret` | Sends a key, a credential or the environment off the machine. |
 | `drop_data` | Deletes data in a database, or runs database statements the line does not show (a file, a stage it does not read). |
 | `destroy_resources` | Deletes containers, cluster objects, cloud resources, a hosted repository or an infrastructure stack. |
-| `unknown` | Runs a program or a script known only when it runs. |
+| `unknown` | Runs a dynamic program or script. |
 | `unreadable` | The line, or part of it, cannot be read. |
 
 The wire names never change.
@@ -118,7 +118,7 @@ The rule says how sure the guard is of what it stops:
 
 A `stop_unknown` target is one of these:
 
-- an id, a name, a filter or a listing that is known only when the line runs;
+- an id, a name, a filter or a listing that is dynamic;
 - a substitution or a pipe the guard does not follow;
 - an object it cannot name.
 
@@ -339,7 +339,7 @@ Some stops are `system_settings` (see [Machine settings on macOS and Linux](mach
 - a name or pattern that matches the process of a daemon that protects the machine (`killall auditd`, `pkill firewalld`);
 - a `launchctl kill` or `stop` of such a daemon's label (`com.apple.alf`).
 
-### Names and listings only known when they run
+### Dynamic names and listings
 
 **A dynamic name (`stop_unknown`).** Examples are `killall $NAME`, `pkill "$PATTERN"` and `xargs pkill`.
 
@@ -356,7 +356,7 @@ Each is written in full, or as any prefix that is not another's (`-N`, `-Proc`).
 With no `-Name`, `-Id` or `-InputObject`, it stops what the first stage lists:
 
 - `Get-Process node | Stop-Process` is the name `node`;
-- any other first stage (`$procs | Stop-Process`) is known only when it runs;
+- any other first stage (`$procs | Stop-Process`) is dynamic;
 - a `Get-Process` given `-Id` or `-InputObject` picks processes, as `Stop-Process -Id` does. Its ids are judged as that is (see the next item);
 - a `Get-Process` given no name lists every process.
 
@@ -403,7 +403,7 @@ It may hand on a process's parent, for example.
 So it is any other stage.
 
 Any other filter is "picked by a filter only known when it runs".
-Any other stage, which may hand on other processes, is known only when it runs.
+Any other stage, which may hand on other processes, is dynamic.
 Both are `stop_unknown`.
 What follows a named listing, when it only picks from it, can only narrow it, so the names are judged.
 
@@ -569,7 +569,7 @@ A set is a bomb when one of its calls starts a process, and one of these holds:
 The details:
 
 - A call may run more than once in a `while` or `until` loop, whatever its condition reads. It may also in `select`, in `for ((…))`, and in a `for` over two or more words or a brace list. A brace list is `{1..3}` or `{a,b}`: the grammar's range, or a bare `{`, `,` and `}` in one word, never a quoted one or `${…}`.
-- A `for` may run over one word known only when the line runs (`"$1"/*`, `$(seq 2)`, `*`, `$X`), or over the arguments (`for x;`, `"$@"`). It runs a call as many times as that word gives names. The exception is a call that passes the loop's variable on (`walk "$d"`). That call is guarded, a recursion that ends with its data.
+- A `for` may run over one dynamic word (`"$1"/*`, `$(seq 2)`, `*`, `$X`), or over the arguments (`for x;`, `"$@"`). It runs a call as many times as that word gives names. The exception is a call that passes the loop's variable on (`walk "$d"`). That call is guarded, a recursion that ends with its data.
 - Over the arguments, a call that passes two or more words on is many even so. So `for i in "$@"; do f "$i" "$i" & done` doubles them each time.
 - In nested loops of this kind, the call must pass on each loop's variable.
 - A call may be under a condition: the left of `&&` or `||`, an `if`, `elif` or `case`. The condition may read a value known when the line runs: an expansion, a substitution or a wildcard. Then the call is guarded when it passes on such a value itself (`[ "$1" -gt 0 ] && f $(( $1 - 1 ))`).

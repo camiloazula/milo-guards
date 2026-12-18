@@ -101,7 +101,7 @@ pub fn on_path(name: &str, path_var: Option<&std::ffi::OsStr>) -> Option<PathBuf
         .find(|candidate| candidate.is_file() && candidate.is_absolute())
 }
 
-/// Ask bash at `path` its version, in `room`, with the same layers as a
+/// Asks bash at `path` its version, in `room`, with the same layers as a
 /// parse; bash reads long options only before the others, and stops at
 /// `--version`.
 pub fn bash_version(path: &Path, room: &Room) -> Result<String, Failure> {
@@ -164,7 +164,7 @@ pub fn bash_parse<'a>(path: &'a Path, line: &'a str) -> Start<'a> {
     }
 }
 
-/// Ask bash at `path` whether it accepts `line`, in no-exec mode, in `room`.
+/// Asks bash at `path` whether it accepts `line`, in no-exec mode, in `room`.
 pub fn parse_bash(path: &Path, room: &Room, line: &str) -> Result<Verdict, Failure> {
     let finished = room.start(&bash_parse(path, line))?;
     verdict_of(finished.code, &String::from_utf8_lossy(&finished.stderr))

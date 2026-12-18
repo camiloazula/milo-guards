@@ -87,7 +87,7 @@ fn crate_sources(dir: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 impl Dependency {
-    /// Take in `key = value` written about this dependency: a `package`,
+    /// Takes in `key = value` written about this dependency: a `package`,
     /// `path` or `workspace` key, or an inline table holding them.
     fn read(&mut self, key: &str, value: &str) {
         match key {

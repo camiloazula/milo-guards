@@ -110,7 +110,7 @@ enum Task {
     Batch { shell: usize, lines: Vec<usize> },
 }
 
-/// Run the check.
+/// Runs the check.
 #[must_use]
 pub fn run(options: &Options) -> Outcome {
     let mut report = String::new();
@@ -246,7 +246,7 @@ fn make_run_dir(scratch: &Path) -> Result<PathBuf, String> {
     ))
 }
 
-/// Find each shell's version and parse every line of its family with it.
+/// Finds each shell's version and parses every line of its family with it.
 fn parse_everything(
     options: &Options,
     run_dir: &Path,
@@ -341,7 +341,7 @@ fn plan_tasks(ran: &mut [Ran], lines: &[Line]) -> Vec<Task> {
     tasks
 }
 
-/// Put each task's result among the answers of its shell.
+/// Puts each task's result among the answers of its shell.
 fn store_answers(ran: &mut [Ran], tasks: &[Task], results: Vec<TaskResult>) {
     for (task, result) in tasks.iter().zip(results) {
         match (task, result) {
@@ -405,7 +405,7 @@ enum TaskResult {
     Pending,
 }
 
-/// Run every task on `jobs` workers, each in a room of its own; stop them
+/// Runs every task on `jobs` workers, each in a room of its own, and stops them
 /// all at the first [`Failure::Stop`].
 fn run_tasks(
     jobs: usize,
@@ -593,7 +593,7 @@ struct Listing<'a> {
 }
 
 impl<'a> Comparison<'a> {
-    /// Compare every answer with the guard's reading of its line.
+    /// Compares every answer with the guard's reading of its line.
     fn collect(
         options: &'a Options,
         lines: &'a [Line],
@@ -656,7 +656,7 @@ impl<'a> Comparison<'a> {
         })
     }
 
-    /// Write each difference as text, and count them.
+    /// Writes each difference as text, and counts them.
     fn list(&self) -> Listing<'_> {
         let mut listing = Listing {
             public: String::new(),
@@ -697,7 +697,7 @@ impl<'a> Comparison<'a> {
         listing
     }
 
-    /// Write one difference, with what the known list says of it.
+    /// Writes one difference, with what the known list says of it.
     fn write_shown(&self, out: &mut String, shown: &Shown, known: Option<usize>) {
         let private = shown.found.kind == Difference::Split;
         let from_cases = !self.lines[shown.index].generated();
@@ -731,9 +731,11 @@ impl<'a> Comparison<'a> {
         }
     }
 
-    /// Write the lines the grammar does not read whole and the guard answers
-    /// safe, which must never be: that is the premise of every
-    /// `grammar_rejects` entry. Those lines.
+    /// Writes the lines the grammar does not read whole and the guard answers
+    /// safe, and returns those lines.
+    ///
+    /// No such line may exist: that is the premise of every `grammar_rejects`
+    /// entry.
     fn write_unread_safe(&self, report: &mut String) -> Vec<&Line> {
         let unread_safe: Vec<&Line> = self
             .lines
@@ -773,7 +775,7 @@ impl<'a> Comparison<'a> {
             .collect()
     }
 
-    /// Write the stale entries, and the lines no shell answered.
+    /// Writes the stale entries, and the lines no shell answered.
     fn write_stale_and_unanswered(&self, report: &mut String, stale: &[&Entry]) {
         if !stale.is_empty() {
             let _ = writeln!(report, "\nstale known entries (no such difference here):");
@@ -796,7 +798,7 @@ impl<'a> Comparison<'a> {
         }
     }
 
-    /// Write the new differences as entries of the known list.
+    /// Writes the new differences as entries of the known list.
     fn write_new_entries(&self, report: &mut String, new: &[&Shown]) {
         if self.options.entries && !new.is_empty() {
             let _ = writeln!(
@@ -816,7 +818,7 @@ impl<'a> Comparison<'a> {
         }
     }
 
-    /// Write a line of counts for each shell that ran.
+    /// Writes a line of counts for each shell that ran.
     fn write_summary(&self, report: &mut String) {
         let _ = writeln!(report, "\nsummary:");
         for one in self.ran {
@@ -847,7 +849,7 @@ impl<'a> Comparison<'a> {
         }
     }
 
-    /// Write the whole comparison; whether the run fails.
+    /// Writes the whole comparison, and returns whether the run fails.
     fn write(&self, report: &mut String) -> bool {
         let listing = self.list();
         let _ = writeln!(report, "\ndifferences on lines of the case files:");

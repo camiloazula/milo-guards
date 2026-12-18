@@ -179,9 +179,9 @@ pub enum Parsed {
 /// and a parse a fraction of a millisecond.
 pub const BATCH: usize = 500;
 
-/// Ask `pwsh` at `program`, in `room`, how its parser reads each of `lines`
-/// (at most [`BATCH`], none of them [`acted_on`]); its version beside the
-/// answers, in order.
+/// Asks `pwsh` at `program`, in `room`, how its parser reads each of `lines`
+/// (at most [`BATCH`], none of them [`acted_on`]), and returns its version
+/// beside the answers, in order.
 pub fn parse_batch(
     program: &std::path::Path,
     room: &Room,

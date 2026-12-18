@@ -397,7 +397,7 @@ What each crate's fields mean, and what else each case is held to:
   - `home` gives the path as `Spelling::Home`, the part below the home
     directory.
   - `hidden` says a wildcard matches a leading dot.
-  - `deep` says a folder is read whole.
+  - `deep` says a folder is read with everything below it.
 
   The answer is one or more questions asked of the `Resolver`, each with
   the answer it must give:

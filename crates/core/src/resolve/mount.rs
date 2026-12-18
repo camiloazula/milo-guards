@@ -330,7 +330,7 @@ impl Mounts {
     ) -> Vec<Option<Loc>> {
         let base = self.root(&raw.root);
         let start = MountWalk {
-            out: Loc::at(raw.root.clone()),
+            out: Loc::of_root(raw.root.clone()),
             base,
             nodes: Vec::with_capacity(raw.parts.len()),
             mapping,
@@ -445,7 +445,7 @@ impl Mounts {
                 at: next,
             }
         });
-        let out = std::mem::replace(&mut walk.out, Loc::at(Root::Drive(drive.letter)));
+        let out = std::mem::replace(&mut walk.out, Loc::of_root(Root::Drive(drive.letter)));
         walk.entered = Some((out, root));
         walk.base = self.root(&walk.out.root);
         walk.nodes.clear();
@@ -553,7 +553,7 @@ impl Mounts {
             if (part.matches)(part.pattern, &name, part.windows)
                 && picked.insert((letter, part.from))
             {
-                let drive = Loc::at(Root::Drive(letter));
+                let drive = Loc::of_root(Root::Drive(letter));
                 readings.push(self.reading(drive, part.rest, budget));
             }
         }

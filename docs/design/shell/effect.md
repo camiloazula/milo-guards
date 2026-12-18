@@ -38,7 +38,7 @@ effect(line, shell, &paths) -> Effect   // ReadsOnly(Reach), Changes or Unknown
 | --- | --- |
 | `ReadsOnly(Reach)` | Every unit is a known reader run with reading flags on files the guard can name, no redirect writes a file (the null device is not one), no `cd` the guard cannot follow, and the rules found nothing but an elevation or a read of a key. The [`Reach`](#reach) says where it reads. |
 | `Changes` | Any unit is a known writer, a package manager or a build tool, any redirect writes a file, or a rule found the line risky for what it changes (`delete`, `wipe_disk`, `overwrite`, `git_discard`, `git_remote`, `git_history`, `permissions`, `system_settings`, `stop_system`, `stop_unknown`, `send_secret`, `drop_data`, `destroy_resources`). |
-| `Unknown` | Anything is not understood: a program the table does not know, a program or script known only when it runs, a nested script, a line that cannot be read in full, a limit hit. Never `ReadsOnly`: what cannot be read is not reads-only. |
+| `Unknown` | Anything is not understood: a program the table does not know, a dynamic program or script, a nested script, a line that cannot be read in full, a limit hit. Never `ReadsOnly`: what cannot be read is not reads-only. |
 
 A line with a known writer is `Changes` whatever else it holds.
 So `mkdir build && ./script.sh` changes things, and not knowing the rest does not take that back.
@@ -133,9 +133,9 @@ Protected paths are about writes, and do not count here.
     It is also a secret the caller names in `Paths::secrets`, also when it is protected too.
   - That covers a workspace that is the home folder, or one that holds a folder of logins.
     It also covers one with an `.env` the caller names.
-    A pattern or a folder read whole there reaches it too (`cat .e*`, `grep -r x .`).
+    A pattern, or a folder read with everything below it, reaches it too (`cat .e*`, `grep -r x .`).
 - A line that is `Changes` or `Unknown` has no `Reach`.
-  A path known only when it runs is already `Unknown`, so it never gets one.
+  A dynamic path is already `Unknown`, so it never gets one.
 
 ### What a line reads
 
@@ -187,7 +187,7 @@ The shallow readers are these:
 
 Anything recursive or unknown is deep, a reader added later included.
 A flag counts by any prefix of its long name, as GNU programs and PowerShell read it (`diff --rec`, `ls --recurs`, `gci -Rec`).
-An argument known only when it runs could be one.
+A dynamic argument could be one.
 A deep read of a folder that holds no secret stays `Workspace`.
 That is nearly every project folder.
 
@@ -450,7 +450,7 @@ The table is short on purpose.
 A program not in it is `Unknown`.
 A reader that takes a flag which writes is `Changes` when the flag is given.
 A reader is `Unknown` when it takes a flag which runs another program.
-It is also `Unknown` when an argument known only when it runs could hand it one.
+It is also `Unknown` when a dynamic argument could hand it one.
 
 | Shell | Reads only |
 | --- | --- |
@@ -525,7 +525,7 @@ Of these, the options that take a file are places:
 - `-O` and `--orderfile` on `diff`, `log` and `show`;
 - `ls-files -X` and `--exclude-from`.
 
-A value known only when it runs there is `Unknown`.
+A dynamic value there is `Unknown`.
 
 An option that git takes with an optional value takes it only after `=`.
 Examples are `--pretty`, `--format`, `--date`, `--color`, `--stat`, `-U3`, `-M90%` and `-uno`.
@@ -573,9 +573,9 @@ Each runs a program or touches the network from configuration the guard cannot s
 
 ### What a reader does with a path
 
-#### Paths known only when the line runs
+#### Dynamic paths
 
-**A path known only when it runs makes the line `Unknown`.**
+**A dynamic path makes the line `Unknown`.**
 That is a reader's file operand, or the source of a `<` redirect.
 Examples are `cat $f`, `cat < "$F"`, `cat "$(pwd)/x"`, `grep x "$f"`, `type %X%`, `Get-Content $x` and `cat ~root/x`.
 Such a path may name anything, a network device or a share included, and what cannot be read is not reads-only.
@@ -602,7 +602,7 @@ So `grep -rn "$PATTERN" .`, `rg "$x" src`, `head -n "$N" x`, `sort -k "$K" x` an
 
 A value counts as data only when it is known, or every expansion in it is in double quotes.
 Unquoted, `$x` splits into more arguments, options among them, and is an operand.
-An operand known only when it runs is `Unknown` for `git`, since it could be an option.
+A dynamic operand is `Unknown` for `git`, since it could be an option.
 What stays open: a quoted pattern or value could itself start with `-` and be read as an option.
 
 #### Switches that name a file
@@ -625,7 +625,7 @@ Three switches name files:
 `/A:attr` are data.
 With `/G:` or `/C:`, every operand is a file.
 Otherwise the first operand is what to search for.
-One known only when it runs could be a switch, so it is a place.
+A dynamic one could be a switch, so it is a place.
 The switches `/A:`, `/O:` and `/T:` of `dir` are data, and `type` has no switch.
 The path `//server/share` is no switch.
 
@@ -729,13 +729,13 @@ So the option nobody listed is caught too.
 Only the spelling of a share or a device is checked in a value, not whether it is known.
 So `--author="$NAME"` still reads only.
 In PowerShell a variable inside a bare token (`--contents=$p`) is expanded.
-So such a value is a path known only when it runs.
+So such a value is a dynamic path.
 
 The names are these:
 
 - a path naming bash's
   `/dev/tcp/HOST/PORT` or `/dev/udp/HOST/PORT`, as an operand or as the source of a `<` redirect (`cat < /dev/tcp/evil.example/80`).
-  A spelling that hides it, such as `/dev/$'\x74'cp/...` or `/dev/${X}tcp/...`, is a path known only when it runs;
+  A spelling that hides it, such as `/dev/$'\x74'cp/...` or `/dev/${X}tcp/...`, is a dynamic path;
 - in PowerShell and cmd, a UNC path, which offers the user's credentials to the server.
   That is `\\server\share`,
   `//server/share`, `\\?\UNC\server\share` and `\\.\UNC\server\share`.
@@ -793,7 +793,7 @@ It gives every unit as the rules saw it:
 
 Each unit comes with the findings it produced.
 Each redirect's write is shown the same way.
-The findings of the line itself come too: a part that cannot be read, a program known only when it runs, a limit hit.
+The findings of the line itself come too: a part that cannot be read, a dynamic program, a limit hit.
 
 Every known argument that is not an option gets a place, whether or not the program takes it as a path.
 So `reset` in `git reset` lands inside the workspace.

@@ -52,7 +52,7 @@ assert_eq!(&line[found[0].range.clone()], "~"); // the one `rm` is given, at 28
 ## One reading, two answers
 
 `locate` gives the findings of `judge`, in the same order.
-Both take them from one reading of the line (`Reading`).
+Both take them from one reading of the line (`JudgedLine`).
 `locate` asks it to keep, beside what it reads, where each part of the line is.
 
 Nothing the rules read depends on that:

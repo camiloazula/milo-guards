@@ -290,7 +290,7 @@ So a key or a credential under one is read as one, in a read and in a send.
 
 A key or a credential that follows a dynamic folder of any other kind is read as one too.
 The folder may be the home directory, or one that holds it or sits below it.
-See [Keys below a dynamic folder](secrets.md#keys-below-a-folder-only-known-when-it-runs).
+See [Keys below a dynamic folder](secrets.md#keys-below-a-dynamic-folder).
 
 `~+` is `$PWD`, the working directory, and is read as `$PWD` is.
 So `cat ~+/../../.ssh/id_rsa` reads the home directory's key.
@@ -863,7 +863,7 @@ In PowerShell and cmd, a name is read the way Windows reads it.
 So `.git.`, `.git ` and `GIT~1` are the repository's history.
 
 A stream of a file or of a folder is judged where the path before the stream lands.
-The exception is a wildcard before the colon, a pattern of a drive's name, known only when it runs.
+The exception is a wildcard before the colon, a pattern of a drive's name, which is dynamic.
 See [Core](../core.md#what-core-judges).
 
 A PowerShell word of a variable, a colon and a name is one word to a native program.
@@ -908,7 +908,7 @@ A switch whose value names a file has the value judged:
 - `robocopy`'s `/JOB:` copies by a job file the guard never reads, so it is `unknown`.
 
 So `robocopy a b /LOG:C:\Users\me\.bashrc` is `overwrite`.
-So is `/LOG:%X%`, a write to a place known only when it runs.
+So is `/LOG:%X%`, a write to a dynamic place.
 
 ### What is the agent's own
 

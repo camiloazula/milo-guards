@@ -6,7 +6,7 @@
 //! are in [`MAPS`]. The maps of the code reader and of core are also held to
 //! name only source paths that exist.
 //!
-//! The shell guard's map is also checked in four more ways:
+//! The shell guard's map is also checked in five more ways:
 //! - each module is in one row of "The layers", and its files name only what
 //!   that row allows;
 //! - "The methods of `Checker` and `Judging` by file" names every method of

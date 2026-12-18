@@ -75,7 +75,7 @@ The rest of the design is in pages of its own, in `docs/design/shell/`.
 - [The rules](shell/rules.md): the rules, what to do instead, stopping processes, git, `Invoke-Expression`, the firewall and the exhaustive rule enum.
 - [Unpacking archives](shell/archives.md): writing, unpacking and removing archives, and the commands an archiver runs.
 - [Machine settings on macOS and Linux](shell/machine-settings.md): security switches, the firewall, services and backups.
-- [Values only known when they run](shell/unknown-values.md): what a dynamic value can hide, and what cannot be read at all.
+- [Dynamic values](shell/unknown-values.md): what a dynamic value can hide, and what cannot be read at all.
 - [Reading more than one unit at a time](shell/several-units.md): risks that only show when units are read together.
 - [Paths](shell/paths.md): how a path is judged, programs that write the file they name, files a tool runs on its own, protected paths.
 - [Inline code](shell/inline-code.md): Python, JavaScript, Ruby and Perl given to an interpreter inline.

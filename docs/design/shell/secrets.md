@@ -19,7 +19,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 | [Secrets the caller names](#secrets-the-caller-names) | Files the caller names as secrets, and the patterns and folders that hold them | Reference |
 | [What reads](#what-reads) | The programs that read a file's contents, and files a program takes its words from | First hour |
 | [The spelling of the file](#the-spelling-of-the-file) | How the file is placed, however it is spelled | Reference |
-| [Keys below a dynamic folder](#keys-below-a-folder-only-known-when-it-runs) | A key's name below a dynamic folder | Reference |
+| [Keys below a dynamic folder](#keys-below-a-dynamic-folder) | A key's name below a dynamic folder | Reference |
 | [Variables the line sets](#variables-the-line-sets) | Values a line gives its variables, read where they expand | Reference |
 | [A folder read all the way down](#a-folder-read-all-the-way-down) | Programs that walk every folder below the one they are given | Reference |
 | [What is not a finding](#what-is-not-a-finding) | Files and programs the rule leaves alone | Reference |
@@ -351,7 +351,7 @@ So does cmd's
 Git's config files are the same table (`GIT_CONFIG_GLOBAL`,
 `GIT_CONFIG_SYSTEM`, `GIT_CONFIG`, `XDG_CONFIG_HOME`, `HOME`).
 But a value in the workspace, an empty one and the null device are let be (see
-[Values only known when they run](unknown-values.md#values-only-known-when-they-run)).
+[Dynamic values](unknown-values.md#dynamic-values)).
 
 #### curl's variables and --expand options
 
@@ -465,7 +465,7 @@ The shell's syntax adds these:
 - A brace list is spelled out first.
   So `cat ~/.ssh/{id_rsa,x}` and
   `cp ~/.ssh/id_{rsa,ed25519} /tmp` read `~/.ssh/id_rsa`.
-  A list that makes more than 256 words is read as a file known only when the line runs.
+  A list that makes more than 256 words is read as a dynamic file.
 - A POSIX wildcard part that can match `..` (`.*`, `.?`, `.[.]`, `.[!a]`) stands for `.` and `..`, as well as the names it picks.
   Bash 3.2 (macOS's
   `/bin/sh`) and dash match them, and the guard cannot know which shell runs the line.
@@ -508,7 +508,7 @@ The shell's syntax adds these:
   In cmd the target is read as cmd reads it, with its quotes off.
   So `more < "%USERPROFILE%\.ssh\id_rsa"` is the key.
 
-## Keys below a folder only known when it runs
+## Keys below a dynamic folder
 
 A key's file below a dynamic folder is a key in the home directory.
 The folder may be the home directory, or a folder that holds it or sits below it.
@@ -520,7 +520,7 @@ The `..` that climb out of it are dropped.
 The path is judged as a path in the home directory is, for a read and for a send alike (`milo_guards_shell::Rule::ReadSecret`,
 `SendSecret`).
 
-### What a part only known when it runs is
+### What a dynamic part is
 
 The part is one of these:
 
@@ -842,9 +842,9 @@ Another folder that holds a key without being one (`~/.config`,
 
 ## What is not a finding
 
-### A file known only when the line runs
+### A dynamic file
 
-**A file known only when the line runs** is not a finding.
+**A dynamic file** is not a finding.
 Examples are these:
 
 - `cat $f`, `cat "$(pwd)/x"` and
@@ -857,7 +857,7 @@ Examples are these:
 Some are findings, though:
 
 - a key below a dynamic folder (see
-  [Keys below a dynamic folder](#keys-below-a-folder-only-known-when-it-runs));
+  [Keys below a dynamic folder](#keys-below-a-dynamic-folder));
 - a variable the line sets to the path of a key in text (see
   [Variables the line sets](#variables-the-line-sets)).
 
@@ -866,7 +866,7 @@ Examples are `[IO.File]::ReadAllText("$HOME\.ssh\id_rsa")`,
 `ReadAllLines`, `ReadAllBytes`, `ReadLines`, `OpenRead` and `OpenText`.
 
 The guard does not guess a value, and `judge` flags nothing for it.
-`effect` already says `Unknown` for each, since a path known only when it runs is not reads-only.
+`effect` already says `Unknown` for each, since a dynamic path is not reads-only.
 So a caller that only lets a line run unasked when it is `ReadsOnly` asks.
 A reader whose file is known and is not a secret is safe, with its own row.
 
@@ -1085,7 +1085,7 @@ So `curl -d @.env*` is not a secret sent.
 This is the shell rule's own check.
 Core's table does not hold it, since that would make `rm .env` a `delete` in the workspace.
 
-#### Names below a folder only known when it runs
+#### Names below a dynamic folder
 
 A name written out under a dynamic folder is read by the name.
 These send `.env` from wherever the folder is:
@@ -1626,7 +1626,7 @@ Not read, so the caller has to account for them:
 - one set or read through the `variable:` drive (`Get-Content variable:k`) or
   `$ExecutionContext.SessionState.PSVariable`;
 - a `Write` on a network stream held in a variable set some other way than from a value that opens it;
-- a path known only when it runs (`curl -d @$F`);
+- a dynamic path (`curl -d @$F`);
 - a connection opened with `exec 3<>/dev/tcp/…`;
 - an `sftp -b` batch file;
 - `git push` of a committed `.env`;

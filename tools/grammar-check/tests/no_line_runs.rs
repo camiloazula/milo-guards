@@ -66,7 +66,7 @@ fn without_restricted() -> Vec<OsString> {
         .collect()
 }
 
-/// Start bash on `line` as the tool does, and again without `-r`: both must
+/// Starts bash on `line` as the tool does, and again without `-r`: both must
 /// end the same way, and the first is given back.
 fn twice(path: &Path, room: &Room, line: &str) -> Result<Finished, Failure> {
     let first = room.start(&shells::bash_parse(path, line));

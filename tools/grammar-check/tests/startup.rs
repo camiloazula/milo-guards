@@ -32,8 +32,8 @@ use std::time::Duration;
 use grammar_check::room::{self, Limits, Room, Start};
 use grammar_check::shells::{self, Kind, BASH_STARTUP};
 
-/// Start bash at `bash` in `room` with `flags` after its startup flags and
-/// `text` on its input; whether it ended.
+/// Starts bash at `bash` in `room` with `flags` after its startup flags and
+/// `text` on its input, and returns whether it ended.
 fn started(bash: &Path, room: &Room, flags: &[&str], text: &[u8]) -> Option<i32> {
     let args: Vec<OsString> = BASH_STARTUP
         .iter()
