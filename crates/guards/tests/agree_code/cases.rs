@@ -1,7 +1,7 @@
 //! The cases compared: the reader's, the shell guard's and those made here.
 
 use crate::format;
-use crate::format::Word;
+use crate::format::{NamedKind, Word};
 use milo_guards::script::Language;
 use milo_guards::{Link, Paths, Protected, Secret};
 use std::collections::HashMap;
@@ -122,11 +122,17 @@ pub(crate) fn declared(
     };
     paths.workspaces.extend(declared.workspaces);
     for named in declared.named {
-        paths = match (named.secret, named.folder) {
-            (false, true) => paths.with_protected([Protected::folder(named.path, named.words)]),
-            (false, false) => paths.with_protected([Protected::file(named.path, named.words)]),
-            (true, true) => paths.with_secrets([Secret::folder(named.path, named.words)]),
-            (true, false) => paths.with_secrets([Secret::file(named.path, named.words)]),
+        paths = match named.kind {
+            NamedKind::ProtectedFolder => {
+                paths.with_protected([Protected::folder(named.path, named.words)])
+            }
+            NamedKind::ProtectedFile => {
+                paths.with_protected([Protected::file(named.path, named.words)])
+            }
+            NamedKind::SecretFolder => {
+                paths.with_secrets([Secret::folder(named.path, named.words)])
+            }
+            NamedKind::SecretFile => paths.with_secrets([Secret::file(named.path, named.words)]),
         };
     }
     paths = paths.with_drive_mounts(declared.drive_mounts).with_links(

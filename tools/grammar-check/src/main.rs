@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use grammar_check::check::{self, Options, Status};
 use grammar_check::room;
-use grammar_check::shells::{self, Kind};
+use grammar_check::shells::{self, RealShell};
 
 const USAGE: &str = "usage: grammar-check [--scratch DIR] [--cases DIR]... [--known FILE] \
 [--bash PATH] [--pwsh PATH] [--with pwsh] [--without bash|pwsh]... [--require bash|pwsh]... \
@@ -50,7 +50,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, St
     let mut cases = Vec::new();
     let mut known = root.join("tools/grammar-check/known.cases");
     let mut scratch = std::env::temp_dir();
-    let mut paths: Vec<(Kind, PathBuf)> = Vec::new();
+    let mut paths: Vec<(RealShell, PathBuf)> = Vec::new();
     let mut with = Vec::new();
     let mut without = Vec::new();
     let mut required = Vec::new();
@@ -61,7 +61,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, St
     let mut unsandboxed = false;
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} wants a value"));
-        let shell = |value: String| Kind::named(&value).ok_or(format!("no shell `{value}`"));
+        let shell = |value: String| RealShell::named(&value).ok_or(format!("no shell `{value}`"));
         match arg.as_str() {
             "--sandbox-profile" => {
                 let file = PathBuf::from(value()?);
@@ -119,19 +119,19 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Option<Options>, St
 /// Each shell's status in a run: off unless asked for (PowerShell) or left
 /// out, else where it is, given or found on `PATH`, or not installed.
 fn shell_statuses(
-    paths: &[(Kind, PathBuf)],
-    with: &[Kind],
-    without: &[Kind],
-    required: &[Kind],
-) -> Vec<(Kind, Status)> {
+    paths: &[(RealShell, PathBuf)],
+    with: &[RealShell],
+    without: &[RealShell],
+    required: &[RealShell],
+) -> Vec<(RealShell, Status)> {
     let path_var = std::env::var_os("PATH");
-    Kind::ALL
+    RealShell::ALL
         .into_iter()
         .map(|kind| {
             // PowerShell's half has not run anywhere yet: it is asked only
             // when the run says so.
             let on = !without.contains(&kind)
-                && (kind != Kind::Pwsh || with.contains(&kind) || required.contains(&kind));
+                && (kind != RealShell::Pwsh || with.contains(&kind) || required.contains(&kind));
             if !on {
                 return (kind, Status::Off);
             }

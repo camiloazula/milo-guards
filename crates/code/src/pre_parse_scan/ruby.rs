@@ -15,7 +15,7 @@ use self::lexer::RubyLexer;
 pub(crate) use self::raw::ruby_raw;
 pub(crate) use self::raw::ruby_refusal;
 #[cfg(feature = "__testing")]
-pub(crate) use self::raw::Raw;
+pub(crate) use self::raw::RubyRaw;
 
 /// The most Ruby literals (strings, symbols, regular expressions, command
 /// strings, `%` literals) open at once, one inside a `#{…}` field of the

@@ -21,8 +21,8 @@
 //! run.
 
 use crate::cases::{self, Word};
-use crate::compare::Kind as Difference;
-use crate::shells::Kind;
+use crate::compare::Difference;
+use crate::shells::RealShell;
 
 /// Versions, by their numbers: a list of ranges, and an empty list is every
 /// version.
@@ -86,7 +86,7 @@ pub struct Entry {
     /// Where it is: `tools/grammar-check/known.cases:12`.
     pub origin: String,
     /// Its shell.
-    pub shell: Kind,
+    pub shell: RealShell,
     /// Its kind of difference.
     pub kind: Difference,
     /// The versions it holds for.
@@ -101,7 +101,7 @@ impl Entry {
     /// Whether it is the difference `kind` of `line` under `shell` at
     /// `version`.
     #[must_use]
-    pub fn matches(&self, shell: Kind, version: &str, kind: Difference, line: &str) -> bool {
+    pub fn matches(&self, shell: RealShell, version: &str, kind: Difference, line: &str) -> bool {
         self.shell == shell
             && self.kind == kind
             && self.line == line
@@ -152,7 +152,7 @@ fn entry(words: &[Word], text: Option<String>) -> Result<Entry, String> {
     for word in words {
         match word {
             Word::Bare(name) if shell.is_none() => {
-                shell = Some(Kind::named(name).ok_or(format!("no shell `{name}`"))?);
+                shell = Some(RealShell::named(name).ok_or(format!("no shell `{name}`"))?);
             }
             Word::Bare(name) if kind.is_none() => {
                 kind = Some(match name.as_str() {
@@ -223,24 +223,29 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].origin, "known.cases:2");
         assert!(entries[0].matches(
-            Kind::Bash,
+            RealShell::Bash,
             "3.2.57",
             Difference::ShellRejects,
             "case x in a) ;& esac"
         ));
         assert!(!entries[0].matches(
-            Kind::Bash,
+            RealShell::Bash,
             "5.2.21",
             Difference::ShellRejects,
             "case x in a) ;& esac"
         ));
         assert!(!entries[0].matches(
-            Kind::Pwsh,
+            RealShell::Pwsh,
             "3.2.57",
             Difference::ShellRejects,
             "case x in a) ;& esac"
         ));
-        assert!(entries[1].matches(Kind::Pwsh, "7.4", Difference::GrammarRejects, "echo a\nb"));
+        assert!(entries[1].matches(
+            RealShell::Pwsh,
+            "7.4",
+            Difference::GrammarRejects,
+            "echo a\nb"
+        ));
         for bad in [
             "bash shell_rejects | x",
             "bash split reason=r | x",

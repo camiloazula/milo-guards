@@ -11,7 +11,7 @@ use super::{
 /// holds, read with no context at all: so that no reading of where a
 /// literal, a comment or a heredoc starts and ends can hide it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Raw {
+pub(crate) enum RubyRaw {
     /// A `<<`, `<<-` or `<<~` followed by a word the scanner cannot hold:
     /// unquoted and longer than [`MAX_HEREDOC_WORD`] or not in ASCII, or
     /// quoted and longer, not in ASCII, or across a line's end or the
@@ -36,12 +36,12 @@ pub(crate) enum Raw {
     Nesting,
 }
 
-/// See [`Raw`]: the first of them the raw `text` shows, if any.
+/// See [`RubyRaw`]: the first of them the raw `text` shows, if any.
 #[expect(
     clippy::too_many_lines,
     reason = "a frozen hand-written lexer: its body is kept as it was"
 )]
-pub(crate) fn ruby_raw(text: &[u8]) -> Option<Raw> {
+pub(crate) fn ruby_raw(text: &[u8]) -> Option<RubyRaw> {
     let word_byte = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;
     let mut interpolations = 0;
     let mut heredoc_bytes = 0;
@@ -64,7 +64,7 @@ pub(crate) fn ruby_raw(text: &[u8]) -> Option<Raw> {
         if byte == b'#' && text.get(at + 1) == Some(&b'{') {
             interpolations += 1;
             if interpolations > MAX_RUBY_INTERPOLATIONS {
-                return Some(Raw::Interpolations);
+                return Some(RubyRaw::Interpolations);
             }
         }
         // Every `<<`, wherever it stands: in a literal, after a quote, a `#`
@@ -86,7 +86,7 @@ pub(crate) fn ruby_raw(text: &[u8]) -> Option<Raw> {
                         word.len() <= MAX_HEREDOC_WORD && word.is_ascii() && !word.contains(&b'\n')
                     });
                     if !held {
-                        return Some(Raw::HeredocWord);
+                        return Some(RubyRaw::HeredocWord);
                     }
                     heredoc_bytes += 4 + end.unwrap_or_default();
                 }
@@ -94,7 +94,7 @@ pub(crate) fn ruby_raw(text: &[u8]) -> Option<Raw> {
                     let len = text[start..].iter().take_while(|&&b| word_byte(b)).count();
                     let word = &text[start..start + len];
                     if len > MAX_HEREDOC_WORD || !word.is_ascii() {
-                        return Some(Raw::HeredocWord);
+                        return Some(RubyRaw::HeredocWord);
                     }
                     heredoc_bytes += 4 + len;
                 }
@@ -113,7 +113,7 @@ pub(crate) fn ruby_raw(text: &[u8]) -> Option<Raw> {
         // readings are followed, so the escapes may pair up from any of the
         // backslashes of a run.
         if escaping && ruby_takes_next(text, at) {
-            return Some(Raw::Escape);
+            return Some(RubyRaw::Escape);
         }
         let after_hash_dollar = at >= 2 && &text[at - 2..at] == b"#$";
         let (was_plain, was_escaping) = (plain, escaping);
@@ -122,7 +122,7 @@ pub(crate) fn ruby_raw(text: &[u8]) -> Option<Raw> {
         if heredoc_bytes > MAX_RUBY_HEREDOC_BYTES
             || (heredoc_bytes > 0 && 2 + 5 * openers + heredoc_bytes > MAX_RUBY_STATE)
         {
-            return Some(Raw::Heredocs);
+            return Some(RubyRaw::Heredocs);
         }
         // A `=begin` that does not start its line is a comment to the
         // grammar, though Ruby has an error there: not read.
@@ -133,24 +133,24 @@ pub(crate) fn ruby_raw(text: &[u8]) -> Option<Raw> {
             && text[at..].starts_with(b"=begin")
             && text.get(at + 6).is_none_or(|&b| ruby_space(b))
         {
-            return Some(Raw::Doc);
+            return Some(RubyRaw::Doc);
         }
         if byte == b'=' && (at == 0 || text[at - 1] == b'\n') && text[at..].starts_with(b"=begin") {
             // A `=begin` the grammar may read past a space is refused
             // wherever it stands, in a document too; the end of a document
             // is looked for once.
             if !text.get(at + 6).is_none_or(|&b| ruby_space(b)) {
-                return Some(Raw::Doc);
+                return Some(RubyRaw::Doc);
             }
             if at >= doc_end {
                 match ruby_doc_end(text, at) {
                     Some(end) => doc_end = end,
-                    None => return Some(Raw::Doc),
+                    None => return Some(RubyRaw::Doc),
                 }
             }
         }
         if byte == b'%' && ruby_raw_nesting(text, at, &mut after) {
-            return Some(Raw::Nesting);
+            return Some(RubyRaw::Nesting);
         }
         at += 1;
     }
@@ -231,12 +231,12 @@ pub(crate) fn ruby_refusal(code: &str) -> Option<&'static str> {
     }
     if let Some(raw) = ruby_raw(code.as_bytes()) {
         return Some(match raw {
-            Raw::HeredocWord => "has a heredoc word the grammar cannot hold",
-            Raw::Interpolations | Raw::Heredocs | Raw::Nesting => {
+            RubyRaw::HeredocWord => "has a heredoc word the grammar cannot hold",
+            RubyRaw::Interpolations | RubyRaw::Heredocs | RubyRaw::Nesting => {
                 "has more than the grammar's scanner holds"
             }
-            Raw::Doc => "has an embedded document the grammar ends before Ruby does",
-            Raw::Escape => "has an escape Ruby reads longer than the grammar",
+            RubyRaw::Doc => "has an embedded document the grammar ends before Ruby does",
+            RubyRaw::Escape => "has an escape Ruby reads longer than the grammar",
         });
     }
     let scanned = ruby(code);

@@ -16,13 +16,13 @@ use std::sync::Mutex;
 use std::thread;
 
 use crate::cases;
-use crate::compare::{self, Found, Kind as Difference};
+use crate::compare::{self, Difference, Found};
 use crate::guard::{self, Reading};
 use crate::known::{self, Entry};
 use crate::lines::{self, Family, Line};
 use crate::powershell::{self, Parsed};
 use crate::room::{Failure, Room};
-use crate::shells::{self, Kind, Verdict};
+use crate::shells::{self, RealShell, Verdict};
 
 /// Whether a shell is compared against, and where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,10 +47,10 @@ pub struct Options {
     /// The folder the run's own folder is made in.
     pub scratch: PathBuf,
     /// Each shell, and whether it is asked.
-    pub shells: Vec<(Kind, Status)>,
+    pub shells: Vec<(RealShell, Status)>,
     /// The shells that must be asked: a run without one is refused, not
     /// passed (`--require bash`, as CI's job runs it).
-    pub required: Vec<Kind>,
+    pub required: Vec<RealShell>,
     /// How many lines of each family to generate.
     pub generated: usize,
     /// Whether to print the lines of what is reported privately: split
@@ -87,7 +87,7 @@ pub struct Outcome {
 
 /// A shell that ran, with its answer for every line it was given.
 struct Ran {
-    kind: Kind,
+    kind: RealShell,
     path: PathBuf,
     version: String,
     /// The answer for each line of its family, by its index in the lines;
@@ -214,19 +214,26 @@ fn inputs(options: &Options) -> Result<(Vec<Line>, Vec<Entry>, usize), Vec<Strin
     Ok((lines, entries, with_nul))
 }
 
+/// Returns a line that counts the lines of each family, from the case files and generated.
 fn line_counts(lines: &[Line]) -> String {
-    let count = |family: Family, generated: bool| {
+    let from_files = |family: Family| {
         lines
             .iter()
-            .filter(|line| line.family == family && line.generated() == generated)
+            .filter(|line| line.family == family && !line.generated())
+            .count()
+    };
+    let generated = |family: Family| {
+        lines
+            .iter()
+            .filter(|line| line.family == family && line.generated())
             .count()
     };
     format!(
         "lines: {} POSIX from the case files and {} generated; {} PowerShell from the case files and {} generated",
-        count(Family::Posix, false),
-        count(Family::Posix, true),
-        count(Family::PowerShell, false),
-        count(Family::PowerShell, true),
+        from_files(Family::Posix),
+        generated(Family::Posix),
+        from_files(Family::PowerShell),
+        generated(Family::PowerShell),
     )
 }
 
@@ -257,7 +264,8 @@ fn parse_everything(
         Room::new(&run_dir.join("probe")).map_err(|e| format!("cannot make a room: {e}"))?;
     let mut ran = find_shells(options, &probe, lines, report)?;
     let tasks = plan_tasks(&mut ran, lines);
-    let shells: Vec<(Kind, PathBuf)> = ran.iter().map(|one| (one.kind, one.path.clone())).collect();
+    let shells: Vec<(RealShell, PathBuf)> =
+        ran.iter().map(|one| (one.kind, one.path.clone())).collect();
     let results = run_tasks(options.jobs, run_dir, &tasks, &shells, lines)?;
     store_answers(&mut ran, &tasks, results);
     report_ran(&ran, report);
@@ -281,7 +289,7 @@ fn find_shells(
                 continue;
             }
             Status::Off => {
-                let why = if *kind == Kind::Pwsh {
+                let why = if *kind == RealShell::Pwsh {
                     "off unless --with pwsh: PowerShell's half has not been proven yet"
                 } else {
                     "left out (--without)"
@@ -411,7 +419,7 @@ fn run_tasks(
     jobs: usize,
     run_dir: &Path,
     tasks: &[Task],
-    shells: &[(Kind, PathBuf)],
+    shells: &[(RealShell, PathBuf)],
     lines: &[Line],
 ) -> Result<Vec<TaskResult>, String> {
     let next = AtomicUsize::new(0);
@@ -470,7 +478,7 @@ fn set(stop: &Mutex<Option<String>>, why: String) {
 fn one_task(
     room: &Room,
     task: &Task,
-    shells: &[(Kind, PathBuf)],
+    shells: &[(RealShell, PathBuf)],
     lines: &[Line],
 ) -> Result<TaskResult, String> {
     match task {
@@ -544,7 +552,7 @@ fn read_with_guard(lines: &[Line], jobs: usize) -> Vec<Reading> {
 /// One difference found.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Shown {
-    shell: Kind,
+    shell: RealShell,
     found: Found,
     line: String,
     index: usize,
@@ -575,7 +583,7 @@ struct Comparison<'a> {
     /// Each difference found.
     found: BTreeSet<Shown>,
     /// Each line a shell gave no answer for, and why.
-    unanswered: BTreeSet<(Kind, String, String)>,
+    unanswered: BTreeSet<(RealShell, String, String)>,
 }
 
 /// The differences as text, and what they are counted as.
@@ -587,7 +595,7 @@ struct Listing<'a> {
     /// The differences on lines of the case files that are not known.
     new: Vec<&'a Shown>,
     /// How many differences of each shell are splits.
-    splits: Vec<(Kind, usize)>,
+    splits: Vec<(RealShell, usize)>,
     /// Which entries of the known list matched a difference.
     used: Vec<bool>,
 }
@@ -637,7 +645,7 @@ impl<'a> Comparison<'a> {
     }
 
     /// The version a shell ran at, or nothing.
-    fn version(&self, kind: Kind) -> &str {
+    fn version(&self, kind: RealShell) -> &str {
         self.ran
             .iter()
             .find(|one| one.kind == kind)

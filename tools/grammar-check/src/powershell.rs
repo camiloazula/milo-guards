@@ -146,7 +146,7 @@ fn is_invisible(c: char) -> bool {
 
 /// A word of a command, as the parser read it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Word {
+pub enum ParsedWord {
     /// A parameter, as written (`-Recurse`, `-Path:`).
     Parameter(String),
     /// A string's value (`C:\x`, `a b` for `'a b'`).
@@ -162,7 +162,7 @@ pub struct Command {
     /// which runs only when something calls the block.
     pub nested: bool,
     /// Its words, the command's name first.
-    pub words: Vec<Word>,
+    pub words: Vec<ParsedWord>,
 }
 
 /// What the parser said of one line.
@@ -327,11 +327,11 @@ fn command(rest: &str) -> Result<Command, String> {
         .filter(|part| !part.is_empty())
         .map(|part| {
             if part == "?" {
-                Ok(Word::Unknown)
+                Ok(ParsedWord::Unknown)
             } else if let Some(text) = part.strip_prefix('k') {
-                decoded(text).map(Word::Parameter)
+                decoded(text).map(ParsedWord::Parameter)
             } else if let Some(text) = part.strip_prefix('s') {
-                decoded(text).map(Word::Value)
+                decoded(text).map(ParsedWord::Value)
             } else {
                 Err(format!("a word {part:?}"))
             }
@@ -372,15 +372,15 @@ mod tests {
                     Command {
                         nested: false,
                         words: vec![
-                            Word::Value("Remove-Item".into()),
-                            Word::Parameter("-Path:".into()),
-                            Word::Unknown,
-                            Word::Value("C:\\x y".into()),
+                            ParsedWord::Value("Remove-Item".into()),
+                            ParsedWord::Parameter("-Path:".into()),
+                            ParsedWord::Unknown,
+                            ParsedWord::Value("C:\\x y".into()),
                         ],
                     },
                     Command {
                         nested: true,
-                        words: vec![Word::Value("rm".into())],
+                        words: vec![ParsedWord::Value("rm".into())],
                     },
                 ]),
                 Parsed::Rejects(12, "MissingEndCurlyBrace".into()),

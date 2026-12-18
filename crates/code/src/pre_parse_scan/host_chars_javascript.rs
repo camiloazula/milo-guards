@@ -29,7 +29,7 @@
 
 /// What the last token that is not white space was.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Last {
+enum BeforeSlash {
     /// Nothing, or an operator or a keyword after which an operand goes: a
     /// `/` starts a regular expression.
     Operand,
@@ -112,7 +112,7 @@ struct HostScan {
     found: usize,
     /// Whether the scan is past a place it cannot tell code from the rest.
     loose: bool,
-    last: Last,
+    last: BeforeSlash,
     /// The name being read.
     word: String,
     /// Whether only white space came since the line began.
@@ -130,7 +130,7 @@ impl HostScan {
             stack: vec![State::Code(0)],
             found: 0,
             loose: false,
-            last: Last::Operand,
+            last: BeforeSlash::Operand,
             word: String::new(),
             first: true,
             head: true,
@@ -182,7 +182,7 @@ impl HostScan {
     }
 
     /// A token ends: a value, an operand or either.
-    fn pop_to(&mut self, last: Last) {
+    fn pop_to(&mut self, last: BeforeSlash) {
         self.stack.pop();
         self.last = last;
     }
@@ -191,10 +191,10 @@ impl HostScan {
     fn in_quote(&mut self, c: char, open: char) {
         match c {
             '\\' => self.i += escape(&self.chars, self.i),
-            c if c == open => self.pop_to(Last::Value),
+            c if c == open => self.pop_to(BeforeSlash::Value),
             '\n' | '\r' => {
                 // A string does not run past a line.
-                self.pop_to(Last::Value);
+                self.pop_to(BeforeSlash::Value);
                 self.first = true;
             }
             _ => {}
@@ -205,10 +205,10 @@ impl HostScan {
     fn in_template(&mut self, c: char, next: Option<char>) {
         match c {
             '\\' => self.i += escape(&self.chars, self.i),
-            '`' => self.pop_to(Last::Value),
+            '`' => self.pop_to(BeforeSlash::Value),
             '$' if next == Some('{') => {
                 self.stack.push(State::Code(1));
-                self.last = Last::Operand;
+                self.last = BeforeSlash::Operand;
                 self.i += 1;
             }
             _ => {}
@@ -236,10 +236,10 @@ impl HostScan {
                 self.stack.pop();
                 self.stack.push(State::Regex { class: false });
             }
-            '/' if !class => self.pop_to(Last::Value),
+            '/' if !class => self.pop_to(BeforeSlash::Value),
             '\n' => {
                 // A regular expression does not run past a line.
-                self.pop_to(Last::Value);
+                self.pop_to(BeforeSlash::Value);
                 self.first = true;
             }
             _ => {}
@@ -273,7 +273,7 @@ impl HostScan {
         if !c.is_ascii() {
             self.found += usize::from(asked(&self.chars, self.i));
             // A name, as far as the scan needs to know.
-            self.last = Last::Value;
+            self.last = BeforeSlash::Value;
             self.word.clear();
             return Cursor::Advance;
         }
@@ -311,14 +311,14 @@ impl HostScan {
                 self.i += 1;
             }
             '/' => match self.last {
-                Last::Operand => self.stack.push(State::Regex { class: false }),
-                Last::Value => self.last = Last::Operand,
-                Last::Either => self.loose = true,
+                BeforeSlash::Operand => self.stack.push(State::Regex { class: false }),
+                BeforeSlash::Value => self.last = BeforeSlash::Operand,
+                BeforeSlash::Either => self.loose = true,
             },
             '{' if depth > 0 => {
                 self.stack.pop();
                 self.stack.push(State::Code(depth + 1));
-                self.last = Last::Operand;
+                self.last = BeforeSlash::Operand;
             }
             '}' if depth == 1 => {
                 // The end of a template's `${ … }`.
@@ -327,26 +327,26 @@ impl HostScan {
             '}' if depth > 1 => {
                 self.stack.pop();
                 self.stack.push(State::Code(depth - 1));
-                self.last = Last::Either;
+                self.last = BeforeSlash::Either;
             }
-            ')' | ']' | '}' => self.last = Last::Either,
+            ')' | ']' | '}' => self.last = BeforeSlash::Either,
             '<' if i_starts(&self.chars, self.i, "<!--") => self.loose = true,
             '-' if i_starts(&self.chars, self.i, "-->") => self.loose = true,
             '<' if next.is_some_and(|b| {
                 !b.is_ascii() || b.is_ascii_alphabetic() || matches!(b, '_' | '$' | '>' | '/')
-            }) && (self.last != Last::Value || at_line_start) =>
+            }) && (self.last != BeforeSlash::Value || at_line_start) =>
             {
                 // JSX.
                 self.loose = true;
             }
             '+' | '-' if next == Some(c) => {
-                self.last = Last::Either;
+                self.last = BeforeSlash::Either;
                 self.i += 1;
             }
             c if c.is_ascii_alphanumeric() || c == '_' || c == '$' => self.name_char(c, next),
             c if c.is_whitespace() => {}
-            '.' if next.is_some_and(|n| n.is_ascii_digit()) => self.last = Last::Value,
-            _ => self.last = Last::Operand,
+            '.' if next.is_some_and(|n| n.is_ascii_digit()) => self.last = BeforeSlash::Value,
+            _ => self.last = BeforeSlash::Operand,
         }
     }
 
@@ -357,11 +357,11 @@ impl HostScan {
         let ends = next.is_none_or(|n| !(n.is_ascii_alphanumeric() || n == '_' || n == '$'));
         if ends {
             self.last = if OPERAND_KEYWORDS.contains(&self.word.as_str()) {
-                Last::Operand
+                BeforeSlash::Operand
             } else if matches!(self.word.as_str(), "await" | "yield" | "of" | "let") {
-                Last::Either
+                BeforeSlash::Either
             } else {
-                Last::Value
+                BeforeSlash::Value
             };
         }
     }

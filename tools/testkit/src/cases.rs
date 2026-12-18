@@ -156,7 +156,7 @@ fn record(line: &str) -> Result<Option<Parsed>, String> {
             if text.starts_with(' ') {
                 return Err("a space at the start of the text (write it as `\\s`)".to_string());
             }
-            return Ok(Some((words, Some(decode(text, false)?))));
+            return Ok(Some((words, Some(decode(text, Quoting::Unquoted)?))));
         }
         let (word, after) = take_word(rest)?;
         words.push(word);
@@ -184,7 +184,7 @@ fn take_word(text: &str) -> Result<(Word, &str), String> {
         if !(after.is_empty() || after.starts_with(' ')) {
             return Err(format!("a space must follow the quoted value of `{name}`"));
         }
-        let value = decode(&quoted[..close], true)?;
+        let value = decode(&quoted[..close], Quoting::Quoted)?;
         return Ok((Word::Field(name.to_string(), value), after));
     }
     let end = value.find(' ').unwrap_or(value.len());
@@ -192,7 +192,7 @@ fn take_word(text: &str) -> Result<(Word, &str), String> {
     if raw.contains(['"', '|']) {
         return Err(format!("the value of `{name}` must be quoted: `{raw}`"));
     }
-    let value_text = decode(raw, false)?;
+    let value_text = decode(raw, Quoting::Unquoted)?;
     Ok((Word::Field(name.to_string(), value_text), &value[end..]))
 }
 
@@ -210,9 +210,18 @@ fn closing_quote(text: &str) -> Option<usize> {
     None
 }
 
-/// `text` with its escapes read: `\\`, `\n`, `\t`, `\r`, `\s`, `\u{HEX}`, and
-/// `\"` when `quoted`. Any other backslash is refused.
-pub fn decode(text: &str, quoted: bool) -> Result<String, String> {
+/// Where a text that [`decode`] reads stands: inside a quoted value or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quoting {
+    /// A bare word, a bare field value or the line's text: `\"` is refused.
+    Unquoted,
+    /// The text between a field value's quotes: `\"` is a quote.
+    Quoted,
+}
+
+/// Returns `text` with its escapes read: `\\`, `\n`, `\t`, `\r`, `\s`, `\u{HEX}`, and
+/// `\"` when `quoting` is [`Quoting::Quoted`]. Any other backslash is refused.
+pub fn decode(text: &str, quoting: Quoting) -> Result<String, String> {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
@@ -226,7 +235,7 @@ pub fn decode(text: &str, quoted: bool) -> Result<String, String> {
             Some('t') => out.push('\t'),
             Some('r') => out.push('\r'),
             Some('s') => out.push(' '),
-            Some('"') if quoted => out.push('"'),
+            Some('"') if quoting == Quoting::Quoted => out.push('"'),
             Some('u') => {
                 let rest = chars.as_str();
                 let hex = rest
@@ -339,14 +348,25 @@ pub struct Declaration {
 /// (`secret_folder=`, `secret_file=`), and the `words=` that follow it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
-    /// Whether it is a secret, not a protected path.
-    pub secret: bool,
-    /// Whether it is a folder, not a file.
-    pub folder: bool,
+    /// Whether it is a protected or a secret path, and a folder or a file.
+    pub kind: NamedKind,
     /// The path.
     pub path: PathBuf,
     /// What a reason calls it.
     pub words: String,
+}
+
+/// What a path a `paths` line names is, by the field that names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NamedKind {
+    /// A protected folder, `folder=`.
+    ProtectedFolder,
+    /// A protected file, `file=`.
+    ProtectedFile,
+    /// A secret folder, `secret_folder=`.
+    SecretFolder,
+    /// A secret file, `secret_file=`.
+    SecretFile,
 }
 
 /// The fields of a `paths` line that name a path.
@@ -399,17 +419,12 @@ pub fn declaration(words: &[Word]) -> Result<Declaration, String> {
     if !whole {
         return Err("a `paths` declaration takes `base`, or `cwd` and `home`".to_string());
     }
-    for (secret, folder, path, words) in pending {
+    for (kind, path, words) in pending {
         let words = words.ok_or(
             "each `folder` and `file` takes its `words`, \
              as each `secret_folder` and `secret_file` does",
         )?;
-        declared.named.push(Named {
-            secret,
-            folder,
-            path,
-            words,
-        });
+        declared.named.push(Named { kind, path, words });
     }
     for (link, target) in links {
         let target = target.ok_or("each `link` takes its `to`")?;
@@ -418,9 +433,9 @@ pub fn declaration(words: &[Word]) -> Result<Declaration, String> {
     Ok(declared)
 }
 
-/// A protected path a declaration names, before its `words`: whether it is a
-/// secret, whether it is a folder, the path and the words.
-type PendingNamed = (bool, bool, PathBuf, Option<String>);
+/// A protected path a declaration names, before its `words`: its kind, the
+/// path and the words.
+type PendingNamed = (NamedKind, PathBuf, Option<String>);
 
 /// Reads one `field=value` of a `paths` declaration into `declared`, or
 /// into `pending` and `links` when it waits for the field after it.
@@ -436,12 +451,10 @@ fn read_field(
         "cwd" => declared.cwd = Some(PathBuf::from(value)),
         "home" => declared.home = Some(PathBuf::from(value)),
         "workspace" => declared.workspaces.push(PathBuf::from(value)),
-        "folder" | "file" | "secret_folder" | "secret_file" => pending.push((
-            field.starts_with("secret_"),
-            field.ends_with("folder"),
-            PathBuf::from(value),
-            None,
-        )),
+        "folder" => pending.push((NamedKind::ProtectedFolder, PathBuf::from(value), None)),
+        "file" => pending.push((NamedKind::ProtectedFile, PathBuf::from(value), None)),
+        "secret_folder" => pending.push((NamedKind::SecretFolder, PathBuf::from(value), None)),
+        "secret_file" => pending.push((NamedKind::SecretFile, PathBuf::from(value), None)),
         "words" => match pending.last_mut() {
             Some((.., words @ None)) => *words = Some(value.to_string()),
             _ => {

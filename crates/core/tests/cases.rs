@@ -28,13 +28,10 @@
 mod common;
 
 use common::cases::{self as runner, Case};
-use format::{decode, encode, parse, read, Record, Word};
+use format::{decode, encode, parse, read, Quoting, Record, Word};
 use milo_guards_core::{Flavour, Link, Protected, Secret};
 
 use common::cases::format;
-
-/// The `quoted` argument of `decode` for text outside quotes.
-const OUTSIDE_QUOTES: bool = false;
 
 fn bare(word: &str) -> Word {
     Word::Bare(word.to_string())
@@ -150,7 +147,7 @@ fn encode_and_decode_give_back_any_text() {
     for text in texts {
         let written = encode(text);
         assert_eq!(
-            decode(&written, OUTSIDE_QUOTES).as_deref(),
+            decode(&written, Quoting::Unquoted).as_deref(),
             Ok(text),
             "{written}"
         );

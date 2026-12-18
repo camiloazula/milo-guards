@@ -21,12 +21,12 @@ pub(crate) use javascript::{javascript, javascript_refusal};
 #[cfg(feature = "perl")]
 pub(crate) use perl::{perl, perl_refusal};
 #[cfg(all(feature = "perl", feature = "__testing"))]
-pub(crate) use perl::{perl_raw, Raw as PerlRaw};
+pub(crate) use perl::{perl_raw, PerlRaw};
 pub(crate) use python::python;
 #[cfg(feature = "ruby")]
 pub(crate) use ruby::{ruby, ruby_refusal};
 #[cfg(all(feature = "ruby", feature = "__testing"))]
-pub(crate) use ruby::{ruby_raw, Raw};
+pub(crate) use ruby::{ruby_raw, RubyRaw};
 
 /// What a scan found in code.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

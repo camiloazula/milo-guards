@@ -109,7 +109,7 @@ enum Doubt {
 
 /// What the last token that came before a name or an operator tells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Last {
+enum BeforeName {
     /// Any other.
     Other,
     /// A keyword whose `(` heads a statement.
@@ -120,7 +120,7 @@ enum Last {
 
 /// Where the walk goes on after a step of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Flow {
+enum JavaScriptFlow {
     /// The step moved on: read the byte the cursor is at.
     Next,
     /// The step read a byte or less of the text: go on one byte past it.
@@ -136,7 +136,7 @@ struct JavaScriptLexer<'t> {
     stack: Stack,
     next: Next,
     doubt: Doubt,
-    last: Last,
+    last: BeforeName,
     odd: usize,
     /// The bytes the scan reads as code.
     code_at: Vec<bool>,
@@ -152,7 +152,7 @@ impl<'t> JavaScriptLexer<'t> {
             stack: Stack::default(),
             next: Next::Operand,
             doubt: Doubt::No,
-            last: Last::Other,
+            last: BeforeName::Other,
             odd: 0,
             code_at: vec![false; code.len()],
         }
@@ -320,13 +320,13 @@ impl<'t> JavaScriptLexer<'t> {
             return;
         }
         if (text[at..].starts_with(b"<!--") || text[at..].starts_with(b"-->"))
-            && self.html_comment() == Flow::Next
+            && self.html_comment() == JavaScriptFlow::Next
         {
             return;
         }
-        let was_head = self.last == Last::Head;
-        self.last = Last::Other;
-        if self.operator(byte, was_head) == Flow::Onward {
+        let was_head = self.last == BeforeName::Head;
+        self.last = BeforeName::Other;
+        if self.operator(byte, was_head) == JavaScriptFlow::Onward {
             self.at += 1;
         }
     }
@@ -345,15 +345,20 @@ impl<'t> JavaScriptLexer<'t> {
             // An escape in a name (`aw\u0061it`): a name, never a keyword.
             self.at = (self.at + 1).min(text.len());
             self.next = Next::Operator;
-            self.last = Last::Other;
+            self.last = BeforeName::Other;
             return;
         }
         let word = &text[start..self.at];
-        let member = self.last == Last::Member;
+        let member = self.last == BeforeName::Member;
         // `for await (…)` heads a statement too.
         let head = !member
-            && (HEAD_KEYWORDS.contains(&word) || (self.last == Last::Head && word == b"await"));
-        self.last = if head { Last::Head } else { Last::Other };
+            && (HEAD_KEYWORDS.contains(&word)
+                || (self.last == BeforeName::Head && word == b"await"));
+        self.last = if head {
+            BeforeName::Head
+        } else {
+            BeforeName::Other
+        };
         self.next = if member || byte.is_ascii_digit() {
             Next::Operator
         } else if OPERAND_KEYWORDS.contains(&word) {
@@ -372,9 +377,9 @@ impl<'t> JavaScriptLexer<'t> {
         }
     }
 
-    /// An HTML-like comment (`<!--`, `-->`) where one may stand. [`Flow::Next`]
-    /// when the scan read it, [`Flow::Onward`] when it is operators.
-    fn html_comment(&mut self) -> Flow {
+    /// An HTML-like comment (`<!--`, `-->`) where one may stand. [`JavaScriptFlow::Next`]
+    /// when the scan read it, [`JavaScriptFlow::Onward`] when it is operators.
+    fn html_comment(&mut self) -> JavaScriptFlow {
         match self.next {
             // Where an operand goes, an HTML-like comment, to the end of the
             // line, as tree-sitter-javascript reads one.
@@ -386,20 +391,20 @@ impl<'t> JavaScriptLexer<'t> {
                 {
                     self.at += 1;
                 }
-                Flow::Next
+                JavaScriptFlow::Next
             }
             // After a value, `<`, `!`, `--` or `--`, `>`.
-            Next::Operator => Flow::Onward,
+            Next::Operator => JavaScriptFlow::Onward,
             Next::Either => {
                 self.doubt = Doubt::ToEnd;
-                Flow::Next
+                JavaScriptFlow::Next
             }
         }
     }
 
     /// A token that is no name, at the byte `byte`; `was_head` says the
     /// word before was a keyword whose `(` heads a statement.
-    fn operator(&mut self, byte: u8, was_head: bool) -> Flow {
+    fn operator(&mut self, byte: u8, was_head: bool) -> JavaScriptFlow {
         let text = self.text;
         let at = self.at;
         match byte {
@@ -426,7 +431,7 @@ impl<'t> JavaScriptLexer<'t> {
                 && !text.get(at + 2).is_some_and(u8::is_ascii_digit) =>
             {
                 self.at += 1;
-                self.last = Last::Member;
+                self.last = BeforeName::Member;
                 self.next = Next::Operator;
             }
             b'?' | b':' | b',' | b';' => self.next = Next::Operand,
@@ -441,7 +446,7 @@ impl<'t> JavaScriptLexer<'t> {
             b'<' => return self.less(),
             _ => self.next = Next::Operand,
         }
-        Flow::Onward
+        JavaScriptFlow::Onward
     }
 
     /// A string, whose quote `byte` the cursor is at: it ends at its quote or
@@ -470,7 +475,7 @@ impl<'t> JavaScriptLexer<'t> {
     }
 
     /// A `/`: a division, or the start of a regular expression.
-    fn slash(&mut self) -> Flow {
+    fn slash(&mut self) -> JavaScriptFlow {
         match self.next {
             Next::Operand => {
                 let text = self.text;
@@ -493,10 +498,10 @@ impl<'t> JavaScriptLexer<'t> {
             Next::Operator => self.next = Next::Operand,
             Next::Either => {
                 self.doubt = Doubt::ToLineEnd;
-                return Flow::Next;
+                return JavaScriptFlow::Next;
             }
         }
-        Flow::Onward
+        JavaScriptFlow::Onward
     }
 
     /// A `)`, `]` or `}`, which `byte` is, closes what it can.
@@ -523,7 +528,7 @@ impl<'t> JavaScriptLexer<'t> {
     }
 
     /// A `.`: a spread, the fraction of a number, or a member.
-    fn dot(&mut self) -> Flow {
+    fn dot(&mut self) -> JavaScriptFlow {
         let (text, at) = (self.text, self.at);
         if text[at..].starts_with(b"...") {
             self.at += 2;
@@ -534,16 +539,16 @@ impl<'t> JavaScriptLexer<'t> {
                 self.at += 1;
             }
             self.next = Next::Operator;
-            return Flow::Next;
+            return JavaScriptFlow::Next;
         } else {
-            self.last = Last::Member;
+            self.last = BeforeName::Member;
             self.next = Next::Operator;
         }
-        Flow::Onward
+        JavaScriptFlow::Onward
     }
 
     /// A `<`: a shift, a JSX element, or a comparison.
-    fn less(&mut self) -> Flow {
+    fn less(&mut self) -> JavaScriptFlow {
         let (text, at) = (self.text, self.at);
         if text.get(at + 1) == Some(&b'<') {
             self.at += 1;
@@ -559,12 +564,12 @@ impl<'t> JavaScriptLexer<'t> {
             } else {
                 // JSX, or a `<` that goes on from the line before.
                 self.doubt = Doubt::ToEnd;
-                return Flow::Next;
+                return JavaScriptFlow::Next;
             }
         } else {
             self.next = Next::Operand;
         }
-        Flow::Onward
+        JavaScriptFlow::Onward
     }
 }
 

@@ -1,6 +1,6 @@
 //! The paths and the machines of the file guard's cases, and how each guard judges one.
 
-use crate::format::{Word, PATH_FIELDS};
+use crate::format::{NamedKind, Word, PATH_FIELDS};
 use crate::{format, LONGEST};
 use milo_guards::file::Access;
 use milo_guards::shell::Shell;
@@ -221,11 +221,19 @@ pub(crate) fn declared_in(name: &str) -> Result<Vec<Paths>, String> {
         };
         paths.workspaces.extend(made.workspaces);
         for named in made.named {
-            paths = match (named.secret, named.folder) {
-                (false, true) => paths.with_protected([Protected::folder(named.path, named.words)]),
-                (false, false) => paths.with_protected([Protected::file(named.path, named.words)]),
-                (true, true) => paths.with_secrets([Secret::folder(named.path, named.words)]),
-                (true, false) => paths.with_secrets([Secret::file(named.path, named.words)]),
+            paths = match named.kind {
+                NamedKind::ProtectedFolder => {
+                    paths.with_protected([Protected::folder(named.path, named.words)])
+                }
+                NamedKind::ProtectedFile => {
+                    paths.with_protected([Protected::file(named.path, named.words)])
+                }
+                NamedKind::SecretFolder => {
+                    paths.with_secrets([Secret::folder(named.path, named.words)])
+                }
+                NamedKind::SecretFile => {
+                    paths.with_secrets([Secret::file(named.path, named.words)])
+                }
             };
         }
         paths = paths

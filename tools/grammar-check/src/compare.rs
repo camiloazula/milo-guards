@@ -15,12 +15,12 @@
 use milo_guards_shell::testing::Grammar;
 
 use crate::guard::{Program, Reading};
-use crate::powershell::{Command, Parsed, Word};
+use crate::powershell::{Command, Parsed, ParsedWord};
 use crate::shells::Verdict;
 
 /// How a shell's reading and the guard's differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Kind {
+pub enum Difference {
     /// (a) The shell accepts the line and the grammar reads it with an
     /// error, or the guard never hands it to the grammar: the guard answers
     /// `unreadable`, which is cautious.
@@ -34,7 +34,7 @@ pub enum Kind {
     Split,
 }
 
-impl Kind {
+impl Difference {
     /// Its name on the known list and in the report.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -63,7 +63,7 @@ impl Kind {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Found {
     /// Its kind.
-    pub kind: Kind,
+    pub kind: Difference,
     /// What the shell said.
     pub shell: String,
     /// What the guard read.
@@ -86,12 +86,12 @@ pub fn posix(reading: &Reading, verdict: &Verdict) -> Option<Found> {
     let whole = reading.grammar == Grammar::Whole;
     match verdict {
         Verdict::Accepts if !whole => Some(Found {
-            kind: Kind::GrammarRejects,
+            kind: Difference::GrammarRejects,
             shell: "accepts".to_string(),
             guard: grammar_words(reading.grammar).to_string(),
         }),
         Verdict::Rejects(error) if whole => Some(Found {
-            kind: Kind::ShellRejects,
+            kind: Difference::ShellRejects,
             shell: format!("refuses: {error}"),
             guard: grammar_words(reading.grammar).to_string(),
         }),
@@ -105,13 +105,13 @@ pub fn powershell(reading: &Reading, parsed: &Parsed) -> Option<Found> {
     let whole = reading.grammar == Grammar::Whole;
     match parsed {
         Parsed::Rejects(offset, id) if whole => Some(Found {
-            kind: Kind::ShellRejects,
+            kind: Difference::ShellRejects,
             shell: format!("refuses: {id} at offset {offset}"),
             guard: grammar_words(reading.grammar).to_string(),
         }),
         Parsed::Rejects(..) => None,
         Parsed::Accepts(_) if !whole => Some(Found {
-            kind: Kind::GrammarRejects,
+            kind: Difference::GrammarRejects,
             shell: "accepts".to_string(),
             guard: grammar_words(reading.grammar).to_string(),
         }),
@@ -140,18 +140,18 @@ fn name(text: &str) -> String {
 /// The name of a command, when the parser knows it.
 fn command_name(command: &Command) -> Option<String> {
     match command.words.first()? {
-        Word::Value(text) | Word::Parameter(text) => Some(name(text)),
-        Word::Unknown => None,
+        ParsedWord::Value(text) | ParsedWord::Parameter(text) => Some(name(text)),
+        ParsedWord::Unknown => None,
     }
 }
 
 /// Whether the guard's word `guard` is the parser's word `shell`, where both
 /// know it.
-fn same_word(guard: Option<&str>, shell: &Word) -> bool {
+fn same_word(guard: Option<&str>, shell: &ParsedWord) -> bool {
     match (guard, shell) {
-        (None, _) | (_, Word::Unknown) => true,
-        (Some(guard), Word::Parameter(text)) => name(guard) == name(text),
-        (Some(guard), Word::Value(text)) => fold(guard) == fold(text),
+        (None, _) | (_, ParsedWord::Unknown) => true,
+        (Some(guard), ParsedWord::Parameter(text)) => name(guard) == name(text),
+        (Some(guard), ParsedWord::Value(text)) => fold(guard) == fold(text),
     }
 }
 
@@ -219,7 +219,7 @@ fn split(programs: &[Program], commands: &[Command]) -> Option<Found> {
         guard.push(format!("reads {}", shown_program(program)));
     }
     Some(Found {
-        kind: Kind::Split,
+        kind: Difference::Split,
         shell: shell.join("; "),
         guard: guard.join("; "),
     })
@@ -235,8 +235,8 @@ fn shown_command(command: &Command) -> String {
         .words
         .iter()
         .map(|word| match word {
-            Word::Value(text) | Word::Parameter(text) => shown(Some(text)),
-            Word::Unknown => shown(None),
+            ParsedWord::Value(text) | ParsedWord::Parameter(text) => shown(Some(text)),
+            ParsedWord::Unknown => shown(None),
         })
         .collect();
     format!("[{}]", words.join(", "))
@@ -269,15 +269,24 @@ mod tests {
         }
     }
 
-    fn command(nested: bool, words: &[Word]) -> Command {
+    /// Returns a command of `words` that runs at the line's top level.
+    fn command(words: &[ParsedWord]) -> Command {
         Command {
-            nested,
+            nested: false,
             words: words.to_vec(),
         }
     }
 
-    fn value(text: &str) -> Word {
-        Word::Value(text.to_string())
+    /// Returns a command of `words` inside a script block, which is not compared.
+    fn nested_command(words: &[ParsedWord]) -> Command {
+        Command {
+            nested: true,
+            words: words.to_vec(),
+        }
+    }
+
+    fn value(text: &str) -> ParsedWord {
+        ParsedWord::Value(text.to_string())
     }
 
     #[test]
@@ -290,14 +299,14 @@ mod tests {
         assert_eq!(posix(&error, &refused), None);
         assert_eq!(
             posix(&error, &Verdict::Accepts).map(|f| f.kind),
-            Some(Kind::GrammarRejects)
+            Some(Difference::GrammarRejects)
         );
         assert_eq!(
             posix(&unread, &Verdict::Accepts).map(|f| f.guard),
             Some("never hands it to the grammar (unreadable)".to_string())
         );
         let found = posix(&whole, &refused).unwrap();
-        assert_eq!(found.kind, Kind::ShellRejects);
+        assert_eq!(found.kind, Difference::ShellRejects);
         assert_eq!(found.shell, "refuses: line 1: syntax error");
     }
 
@@ -311,26 +320,23 @@ mod tests {
             ],
         );
         let same = Parsed::Accepts(vec![
-            command(
-                false,
-                &[
-                    value("remove-item"),
-                    value("a"),
-                    value("b"),
-                    Word::Parameter("\u{2013}recurse".into()),
-                ],
-            ),
+            command(&[
+                value("remove-item"),
+                value("a"),
+                value("b"),
+                ParsedWord::Parameter("\u{2013}recurse".into()),
+            ]),
             // In a script block: not compared.
-            command(true, &[value("Stop-Computer")]),
-            // A name only known when it runs: not compared.
-            command(false, &[Word::Unknown, value("x")]),
+            nested_command(&[value("Stop-Computer")]),
+            // A dynamic name: not compared.
+            command(&[ParsedWord::Unknown, value("x")]),
         ]);
         assert_eq!(powershell(&guard, &same), None);
-        let missing = Parsed::Accepts(vec![command(false, &[value("Stop-Computer")])]);
+        let missing = Parsed::Accepts(vec![command(&[value("Stop-Computer")])]);
         let found = powershell(&guard, &missing).unwrap();
-        assert_eq!(found.kind, Kind::Split);
+        assert_eq!(found.kind, Difference::Split);
         assert_eq!(found.shell, "runs [\"Stop-Computer\"]");
-        let other = Parsed::Accepts(vec![command(false, &[value("rm"), value("x"), value("y")])]);
+        let other = Parsed::Accepts(vec![command(&[value("rm"), value("x"), value("y")])]);
         assert_eq!(
             powershell(&guard, &other).map(|f| f.guard),
             Some("reads [\"rm\", ?]".to_string())
@@ -344,7 +350,7 @@ mod tests {
         assert_eq!(powershell(&error, &refused), None);
         assert_eq!(
             powershell(&error, &Parsed::Accepts(Vec::new())).map(|f| f.kind),
-            Some(Kind::GrammarRejects)
+            Some(Difference::GrammarRejects)
         );
     }
 
@@ -353,22 +359,23 @@ mod tests {
         let mut wrapped = program("rm", &[Some("x")]);
         wrapped.wrappers = vec!["sudo".to_string()];
         let guard = reading(Grammar::Whole, vec![wrapped]);
-        let parsed = Parsed::Accepts(vec![command(
-            false,
-            &[
-                value("sudo"),
-                Word::Parameter("-u".into()),
-                value("root"),
-                value("rm"),
-                value("x"),
-            ],
-        )]);
+        let parsed = Parsed::Accepts(vec![command(&[
+            value("sudo"),
+            ParsedWord::Parameter("-u".into()),
+            value("root"),
+            value("rm"),
+            value("x"),
+        ])]);
         assert_eq!(powershell(&guard, &parsed), None);
     }
 
     #[test]
     fn every_kind_has_a_name_and_words() {
-        for kind in [Kind::GrammarRejects, Kind::ShellRejects, Kind::Split] {
+        for kind in [
+            Difference::GrammarRejects,
+            Difference::ShellRejects,
+            Difference::Split,
+        ] {
             assert!(!kind.name().is_empty() && !kind.says().is_empty());
         }
     }

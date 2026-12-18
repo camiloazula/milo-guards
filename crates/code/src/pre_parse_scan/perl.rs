@@ -120,7 +120,7 @@ pub(crate) const MAX_HEREDOC_WORD: usize = 8;
 /// holds, read with no context at all: so that no reading of where a string,
 /// a comment or a heredoc starts and ends can hide it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Raw {
+pub(crate) enum PerlRaw {
     /// More bytes that may push a quote than [`MAX_PERL_QUOTES`].
     Quotes,
     /// More `<<` than [`MAX_PERL_HEREDOCS`].
@@ -253,8 +253,8 @@ fn closer_of(text: &[u8], at: usize) -> Option<usize> {
     None
 }
 
-/// See [`Raw`]: the first of them the raw `text` shows, if any.
-pub(crate) fn perl_raw(text: &[u8]) -> Option<Raw> {
+/// See [`PerlRaw`]: the first of them the raw `text` shows, if any.
+pub(crate) fn perl_raw(text: &[u8]) -> Option<PerlRaw> {
     let mut quotes = 0;
     let mut heredocs = 0;
     // Where the string whose quotes are left out of the count ends, and
@@ -283,10 +283,10 @@ pub(crate) fn perl_raw(text: &[u8]) -> Option<Raw> {
                 if text.get(at + 1) == Some(&b'<') {
                     heredocs += 1;
                     if heredocs > MAX_PERL_HEREDOCS {
-                        return Some(Raw::Heredocs);
+                        return Some(PerlRaw::Heredocs);
                     }
                     if heredoc_word(text, at) > MAX_HEREDOC_WORD {
-                        return Some(Raw::HeredocWord);
+                        return Some(PerlRaw::HeredocWord);
                     }
                 }
             }
@@ -303,7 +303,7 @@ pub(crate) fn perl_raw(text: &[u8]) -> Option<Raw> {
             _ => {}
         }
         if quotes > MAX_PERL_QUOTES {
-            return Some(Raw::Quotes);
+            return Some(PerlRaw::Quotes);
         }
     }
     None
@@ -326,8 +326,8 @@ pub(crate) fn perl_refusal(code: &str) -> Option<&'static str> {
     }
     if let Some(raw) = perl_raw(code.as_bytes()) {
         return Some(match raw {
-            Raw::HeredocWord => "has a heredoc word the grammar cannot hold",
-            Raw::Quotes | Raw::Heredocs => "has more than the grammar's scanner holds",
+            PerlRaw::HeredocWord => "has a heredoc word the grammar cannot hold",
+            PerlRaw::Quotes | PerlRaw::Heredocs => "has more than the grammar's scanner holds",
         });
     }
     (classed(code) > 0).then_some("holds a character that some systems read as a space")
@@ -337,7 +337,7 @@ pub(crate) fn perl_refusal(code: &str) -> Option<&'static str> {
 /// (every opener counts, and a closer closes one only where nothing between
 /// could start or end a string, a pattern or a comment: see
 /// [`super::raw_depth`]), the marks of the limits of the grammar's scanner it
-/// goes past (see [`Raw`]), and the characters the scanner may ask the host
+/// goes past (see [`PerlRaw`]), and the characters the scanner may ask the host
 /// about (see the page above).
 pub(crate) fn perl(code: &str) -> Scanned {
     let text = code.as_bytes();
@@ -355,7 +355,7 @@ pub(crate) fn perl(code: &str) -> Scanned {
 mod tests {
     use super::*;
 
-    fn raw(code: &str) -> Option<Raw> {
+    fn raw(code: &str) -> Option<PerlRaw> {
         perl_raw(code.as_bytes())
     }
 
@@ -366,9 +366,12 @@ mod tests {
             let at_most = format!("x{quote}").repeat(MAX_PERL_QUOTES);
             let more = format!("x{quote}").repeat(MAX_PERL_QUOTES + 1);
             assert_eq!(raw(&at_most), None, "{quote}");
-            assert_eq!(raw(&more), Some(Raw::Quotes), "{quote}");
+            assert_eq!(raw(&more), Some(PerlRaw::Quotes), "{quote}");
         }
-        assert_eq!(raw(&"< ".repeat(MAX_PERL_QUOTES + 1)), Some(Raw::Quotes));
+        assert_eq!(
+            raw(&"< ".repeat(MAX_PERL_QUOTES + 1)),
+            Some(PerlRaw::Quotes)
+        );
         assert_eq!(raw(&"< ".repeat(MAX_PERL_QUOTES)), None);
     }
 
@@ -410,7 +413,7 @@ mod tests {
             "'a\nb'",
         ] {
             let code = format!("print {string};").repeat(MAX_PERL_QUOTES);
-            assert_eq!(raw(&code), Some(Raw::Quotes), "{string}");
+            assert_eq!(raw(&code), Some(PerlRaw::Quotes), "{string}");
         }
     }
 
@@ -420,7 +423,7 @@ mod tests {
         let code = "print \"it's a 'b'\";".repeat(10);
         assert_eq!(raw(&code), None);
         let code = "print \"it's a 'b'\";".repeat(11);
-        assert_eq!(raw(&code), Some(Raw::Quotes));
+        assert_eq!(raw(&code), Some(PerlRaw::Quotes));
     }
 
     #[test]
@@ -429,7 +432,7 @@ mod tests {
             let at_most = format!("{word} ").repeat(MAX_PERL_QUOTES);
             let more = format!("{word} ").repeat(MAX_PERL_QUOTES + 1);
             assert_eq!(raw(&at_most), None, "{word}");
-            assert_eq!(raw(&more), Some(Raw::Quotes), "{word}");
+            assert_eq!(raw(&more), Some(PerlRaw::Quotes), "{word}");
         }
         assert_eq!(raw(&"sq ".repeat(100)), None);
         assert_eq!(raw(&"_s ".repeat(100)), None);
@@ -444,9 +447,9 @@ mod tests {
         // The `<<` of a shift counts, as does each of a run of them.
         assert_eq!(
             raw("<<A\n<<A\n<<A\n<<A\n<<A\n<<A\n<<A\n<<A\n"),
-            Some(Raw::Heredocs)
+            Some(PerlRaw::Heredocs)
         );
-        assert_eq!(raw("<<<<<<<<<"), Some(Raw::Heredocs));
+        assert_eq!(raw("<<<<<<<<<"), Some(PerlRaw::Heredocs));
     }
 
     #[test]
@@ -458,26 +461,26 @@ mod tests {
         assert_eq!(raw(&format!("<<'{word}'\n")), None);
         assert_eq!(raw(&format!("<< \"{word}\"\n")), None);
         let long = format!("{word}A");
-        assert_eq!(raw(&format!("<<{long}\n")), Some(Raw::HeredocWord));
-        assert_eq!(raw(&format!("<<~{long}\n")), Some(Raw::HeredocWord));
-        assert_eq!(raw(&format!("<<\\{long}\n")), Some(Raw::HeredocWord));
-        assert_eq!(raw(&format!("<<'{long}'\n")), Some(Raw::HeredocWord));
-        assert_eq!(raw(&format!("<< \"{long}\"\n")), Some(Raw::HeredocWord));
-        assert_eq!(raw(&format!("<<~ `{long}`\n")), Some(Raw::HeredocWord));
+        assert_eq!(raw(&format!("<<{long}\n")), Some(PerlRaw::HeredocWord));
+        assert_eq!(raw(&format!("<<~{long}\n")), Some(PerlRaw::HeredocWord));
+        assert_eq!(raw(&format!("<<\\{long}\n")), Some(PerlRaw::HeredocWord));
+        assert_eq!(raw(&format!("<<'{long}'\n")), Some(PerlRaw::HeredocWord));
+        assert_eq!(raw(&format!("<< \"{long}\"\n")), Some(PerlRaw::HeredocWord));
+        assert_eq!(raw(&format!("<<~ `{long}`\n")), Some(PerlRaw::HeredocWord));
         // A quoted word that its line's end or the code's end cuts is none.
-        assert_eq!(raw(&format!("<<'{long}\n")), Some(Raw::HeredocWord));
-        assert_eq!(raw("<<'a\nb'\n"), Some(Raw::HeredocWord));
-        assert_eq!(raw("<<'a"), Some(Raw::HeredocWord));
+        assert_eq!(raw(&format!("<<'{long}\n")), Some(PerlRaw::HeredocWord));
+        assert_eq!(raw("<<'a\nb'\n"), Some(PerlRaw::HeredocWord));
+        assert_eq!(raw("<<'a"), Some(PerlRaw::HeredocWord));
         assert_eq!(raw("<<'a'"), None);
         // The characters count, not the bytes.
         assert_eq!(raw(&format!("<<{}\n", "\u{e9}".repeat(8))), None);
         assert_eq!(
             raw(&format!("<<{}\n", "\u{e9}".repeat(9))),
-            Some(Raw::HeredocWord)
+            Some(PerlRaw::HeredocWord)
         );
         // A quoted word may hold what an unquoted one may not.
         assert_eq!(raw("<<'a b c d'\n"), None);
-        assert_eq!(raw("<<'a b c d e f'\n"), Some(Raw::HeredocWord));
+        assert_eq!(raw("<<'a b c d e f'\n"), Some(PerlRaw::HeredocWord));
     }
 
     #[test]

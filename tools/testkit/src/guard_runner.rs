@@ -24,7 +24,7 @@ use std::path::PathBuf;
 
 use milo_guards_core::{Link, Paths, Protected, RuleName, Secret};
 
-use crate::cases::{declaration, read, repeated, Record, Word};
+use crate::cases::{declaration, read, repeated, NamedKind, Record, Word};
 
 /// The comma-separated items of `value`, none of them empty.
 pub fn list(value: &str) -> Result<Vec<&str>, String> {
@@ -122,11 +122,17 @@ pub fn declared_paths(
     };
     paths.workspaces.extend(declared.workspaces);
     for named in declared.named {
-        paths = match (named.secret, named.folder) {
-            (false, true) => paths.with_protected([Protected::folder(named.path, named.words)]),
-            (false, false) => paths.with_protected([Protected::file(named.path, named.words)]),
-            (true, true) => paths.with_secrets([Secret::folder(named.path, named.words)]),
-            (true, false) => paths.with_secrets([Secret::file(named.path, named.words)]),
+        paths = match named.kind {
+            NamedKind::ProtectedFolder => {
+                paths.with_protected([Protected::folder(named.path, named.words)])
+            }
+            NamedKind::ProtectedFile => {
+                paths.with_protected([Protected::file(named.path, named.words)])
+            }
+            NamedKind::SecretFolder => {
+                paths.with_secrets([Secret::folder(named.path, named.words)])
+            }
+            NamedKind::SecretFile => paths.with_secrets([Secret::file(named.path, named.words)]),
         };
     }
     paths = paths.with_drive_mounts(declared.drive_mounts).with_links(

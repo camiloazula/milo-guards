@@ -34,9 +34,9 @@ fn a_document_that_never_ends_and_holds_another_is_not_read() {
     let raw = |code: &str| ruby_raw(code.as_bytes());
     // The grammar's scanner goes over such a run again from each
     // `=begin`; one document that never ends is read, as before.
-    assert_eq!(raw("=begin\n=begin\nx\n"), Some(Raw::Doc));
-    assert_eq!(raw("x\n=begin \ny\n=begin\t\n"), Some(Raw::Doc));
-    assert_eq!(raw(&"=begin\n".repeat(9000)), Some(Raw::Doc));
+    assert_eq!(raw("=begin\n=begin\nx\n"), Some(RubyRaw::Doc));
+    assert_eq!(raw("x\n=begin \ny\n=begin\t\n"), Some(RubyRaw::Doc));
+    assert_eq!(raw(&"=begin\n".repeat(9000)), Some(RubyRaw::Doc));
     assert_eq!(raw("=begin\nx = 1\n"), None);
     assert_eq!(raw("=begin\n =begin\n"), None);
     assert_eq!(raw("=begin\n=begin\n=end\n"), None);
@@ -90,26 +90,35 @@ fn ruby_raw_text_refuses_a_heredoc_word_no_context_can_hold() {
     let word = |n: usize| "A".repeat(n);
     // A heredoc's word, wherever it stands: in a comment, a string, past
     // `__END__`, after a space Ruby does not read as one.
-    assert_eq!(raw(&format!("# <<{}", word(65))), Some(Raw::HeredocWord));
+    assert_eq!(
+        raw(&format!("# <<{}", word(65))),
+        Some(RubyRaw::HeredocWord)
+    );
     assert_eq!(
         raw(&format!("x = 1\u{a0}<<{}", word(65))),
-        Some(Raw::HeredocWord)
+        Some(RubyRaw::HeredocWord)
     );
     assert_eq!(raw(&format!("<<~{}", word(64))), None);
-    assert_eq!(raw("<<-É"), Some(Raw::HeredocWord));
-    assert_eq!(raw("<<'É'"), Some(Raw::HeredocWord));
-    assert_eq!(raw("<<'A\nA'"), Some(Raw::HeredocWord));
-    assert_eq!(raw("<<'A"), Some(Raw::HeredocWord));
+    assert_eq!(raw("<<-É"), Some(RubyRaw::HeredocWord));
+    assert_eq!(raw("<<'É'"), Some(RubyRaw::HeredocWord));
+    assert_eq!(raw("<<'A\nA'"), Some(RubyRaw::HeredocWord));
+    assert_eq!(raw("<<'A"), Some(RubyRaw::HeredocWord));
     assert_eq!(raw("<<'A'"), None);
     // Right after a quote, a `#` or a method's `.` too: Ruby starts no
     // heredoc there, but the grammar, at an error, takes any token for
     // valid and the scanner reads one.
-    assert_eq!(raw("x = \"<<\"\ny = 1 # \"\n"), Some(Raw::HeredocWord));
-    assert_eq!(raw("''<<`a\nb`"), Some(Raw::HeredocWord));
-    assert_eq!(raw(&format!("''<<{}", word(65))), Some(Raw::HeredocWord));
-    assert_eq!(raw(&format!("x.<<{}", word(65))), Some(Raw::HeredocWord));
+    assert_eq!(raw("x = \"<<\"\ny = 1 # \"\n"), Some(RubyRaw::HeredocWord));
+    assert_eq!(raw("''<<`a\nb`"), Some(RubyRaw::HeredocWord));
+    assert_eq!(
+        raw(&format!("''<<{}", word(65))),
+        Some(RubyRaw::HeredocWord)
+    );
+    assert_eq!(
+        raw(&format!("x.<<{}", word(65))),
+        Some(RubyRaw::HeredocWord)
+    );
     assert_eq!(raw("x.<<\"a b\" + c\nd = \"e\""), None);
-    assert_eq!(raw("x..<<\"a\nb\""), Some(Raw::HeredocWord));
+    assert_eq!(raw("x..<<\"a\nb\""), Some(RubyRaw::HeredocWord));
 }
 
 #[test]
@@ -124,10 +133,10 @@ fn ruby_raw_text_refuses_an_escape_ruby_reads_with_the_next_character() {
         "\\c#",
         "\\c",
     ] {
-        assert_eq!(raw(refused), Some(Raw::Escape), "{refused}");
+        assert_eq!(raw(refused), Some(RubyRaw::Escape), "{refused}");
     }
     for refused in ["\"#$\\\\c\"", "\"#$\\\\M-\"", "%Q(#$\\\\C-)"] {
-        assert_eq!(raw(refused), Some(Raw::Escape), "{refused}");
+        assert_eq!(raw(refused), Some(RubyRaw::Escape), "{refused}");
     }
     for read in [
         "\"\\cA\"",
@@ -150,23 +159,23 @@ fn ruby_raw_text_refuses_more_heredocs_than_the_scanner_state_holds() {
     assert_eq!(raw(&starts(MAX_RUBY_HEREDOC_BYTES / 5)), None);
     assert_eq!(
         raw(&starts(MAX_RUBY_HEREDOC_BYTES / 5 + 1)),
-        Some(Raw::Heredocs)
+        Some(RubyRaw::Heredocs)
     );
     // And with the literals a text may start (a quote, a backtick, a `/`
     // or a `%` each), where it starts a heredoc.
     let quoted = |n: usize| format!("x = <<A\nA\n{}", "'".repeat(n));
     let room = (MAX_RUBY_STATE - 2 - 5) / 5;
     assert_eq!(raw(&quoted(room)), None);
-    assert_eq!(raw(&quoted(room + 1)), Some(Raw::Heredocs));
+    assert_eq!(raw(&quoted(room + 1)), Some(RubyRaw::Heredocs));
     assert_eq!(raw(&format!("x = a\n{}", "'".repeat(1_000))), None);
     assert_eq!(
         raw(&format!("{}x = <<A\nA\n", "/%`\"".repeat(60))),
-        Some(Raw::Heredocs)
+        Some(RubyRaw::Heredocs)
     );
     assert_eq!(raw(&format!("<<'{}' ", word(60)).repeat(4)), None);
     assert_eq!(
         raw(&format!("<<'{}' ", word(60)).repeat(5)),
-        Some(Raw::Heredocs)
+        Some(RubyRaw::Heredocs)
     );
 }
 
@@ -178,15 +187,15 @@ fn ruby_raw_text_refuses_more_interpolations_and_nesting_than_the_scanner_holds(
     assert_eq!(raw(&fields(MAX_RUBY_INTERPOLATIONS)), None);
     assert_eq!(
         raw(&fields(MAX_RUBY_INTERPOLATIONS + 1)),
-        Some(Raw::Interpolations)
+        Some(RubyRaw::Interpolations)
     );
     // A `%` literal's openers, to its close, or with a field to the end.
     let nesting = |n: usize| format!("%q({}{})", "(".repeat(n), ")".repeat(n));
     assert_eq!(raw(&nesting(MAX_RUBY_NESTING)), None);
-    assert_eq!(raw(&nesting(MAX_RUBY_NESTING + 1)), Some(Raw::Nesting));
+    assert_eq!(raw(&nesting(MAX_RUBY_NESTING + 1)), Some(RubyRaw::Nesting));
     let fielded = |n: usize| format!("%(#{{a}})\n{}", "f(x) ".repeat(n));
     assert_eq!(raw(&fielded(MAX_RUBY_NESTING)), None);
-    assert_eq!(raw(&fielded(MAX_RUBY_NESTING + 1)), Some(Raw::Nesting));
+    assert_eq!(raw(&fielded(MAX_RUBY_NESTING + 1)), Some(RubyRaw::Nesting));
     assert_eq!(raw(&format!("%r{{\\d}}\n{}", "{}".repeat(300))), None);
 }
 

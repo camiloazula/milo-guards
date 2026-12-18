@@ -1,6 +1,6 @@
 //! The walk inside a literal and inside a heredoc's body.
 
-use super::{Flow, RubyLexer};
+use super::{RubyFlow, RubyLexer};
 use crate::pre_parse_scan::ruby::heredoc::{
     heredoc_end, heredoc_ended, heredoc_word_line, restart_heredoc, End,
 };
@@ -87,13 +87,13 @@ impl RubyLexer<'_> {
 
     /// Read `byte` in the body of the heredoc at `index`, at the start of a
     /// line of it or not.
-    pub(super) fn in_heredoc(&mut self, byte: u8, index: usize, start: bool) -> Flow {
+    pub(super) fn in_heredoc(&mut self, byte: u8, index: usize, start: bool) -> RubyFlow {
         let Some(heredoc) = self.scan.heredocs.get(index) else {
-            return Flow::End;
+            return RubyFlow::End;
         };
         if start {
             self.heredoc_line_start(index);
-            return Flow::Next;
+            return RubyFlow::Next;
         }
         let interp = heredoc.interp;
         let word = heredoc.word.clone();
@@ -135,7 +135,7 @@ impl RubyLexer<'_> {
             }
             _ => self.at += 1,
         }
-        Flow::Next
+        RubyFlow::Next
     }
 
     /// A line of a heredoc's body starts: its end is read here, past spaces

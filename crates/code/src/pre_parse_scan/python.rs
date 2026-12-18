@@ -34,7 +34,7 @@ const OPERATOR_BYTES: &[u8] = b"+-*/%@&|^~<>=!";
 
 /// What the last token of code that is no space was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Last<'t> {
+enum PythonLast<'t> {
     /// None yet.
     Start,
     /// A name, the bytes it is made of, and where it ends.
@@ -52,7 +52,7 @@ struct PythonLexer<'t> {
     at: usize,
     stack: Stack,
     marks: usize,
-    last: Last<'t>,
+    last: PythonLast<'t>,
     /// Whether the last `=` was an assignment, not `==` or `<=`.
     assigned: bool,
     odd: usize,
@@ -69,7 +69,7 @@ impl<'t> PythonLexer<'t> {
             at: 0,
             stack: Stack::default(),
             marks: 0,
-            last: Last::Start,
+            last: PythonLast::Start,
             assigned: false,
             odd: 0,
             backticks: 0,
@@ -110,7 +110,7 @@ impl<'t> PythonLexer<'t> {
     /// A replacement field opens at the cursor.
     fn open_field(&mut self) {
         self.stack.push(Frame::Field);
-        self.last = Last::Byte(b'{');
+        self.last = PythonLast::Byte(b'{');
     }
 
     /// Read `byte` in a string of the quote `quote`, a triple one or not,
@@ -135,7 +135,7 @@ impl<'t> PythonLexer<'t> {
         if byte == quote && (!triple || text[self.at..].starts_with(&[quote; 3])) {
             self.stack.pop();
             self.at += if triple { 3 } else { 1 };
-            self.last = Last::String;
+            self.last = PythonLast::String;
             return;
         }
         // A line's end does not end a string of one quote: Python takes it
@@ -207,7 +207,7 @@ impl<'t> PythonLexer<'t> {
             if byte == b'=' {
                 self.assigned = self.assigns();
             }
-            self.last = Last::Byte(byte);
+            self.last = PythonLast::Byte(byte);
         }
         self.at += 1;
     }
@@ -218,7 +218,7 @@ impl<'t> PythonLexer<'t> {
     /// `t` is among them.
     fn string_start(&mut self, byte: u8) {
         let prefix = match self.last {
-            Last::Name { word, end }
+            PythonLast::Name { word, end }
                 if end == self.at && word.iter().all(|b| b"ftrbuFTRBU".contains(b)) =>
             {
                 Some(word)
@@ -244,7 +244,7 @@ impl<'t> PythonLexer<'t> {
         {
             self.at += 1;
         }
-        self.last = Last::Name {
+        self.last = PythonLast::Name {
             word: &self.text[start..self.at],
             end: self.at,
         };
@@ -271,14 +271,14 @@ impl<'t> PythonLexer<'t> {
     fn punctuation(&mut self, byte: u8) -> bool {
         match byte {
             b'*' if self.text.get(self.at + 1) == Some(&b'*') => {
-                self.last = Last::Byte(b'*');
+                self.last = PythonLast::Byte(b'*');
                 self.at += 2;
                 return false;
             }
             b'*' => {
-                let after_operator = matches!(self.last, Last::Byte(last)
+                let after_operator = matches!(self.last, PythonLast::Byte(last)
                     if OPERATOR_BYTES.contains(&last) && !(last == b'=' && self.assigned));
-                let starless = matches!(self.last, Last::Name { word, .. }
+                let starless = matches!(self.last, PythonLast::Name { word, .. }
                     if STARLESS_KEYWORDS.contains(&word));
                 if after_operator || starless {
                     self.marks += 1;
