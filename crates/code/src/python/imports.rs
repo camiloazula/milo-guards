@@ -269,12 +269,13 @@ impl<'s> Reader<'s> {
         }
     }
 
-    /// Record that `name` stands for `value`. A name is one thing in the
-    /// reader's table wherever and however often it is written. A name may be
-    /// bound again to something else (`import os`, then `if 0: import json as
-    /// os`; a binding in a function that is never called). When either of the
-    /// two is one the reader looks for, it cannot follow the name, and the line
-    /// is unread.
+    /// Record that `name` stands for `value`.
+    ///
+    /// A name is one thing in the reader's table wherever and however often it
+    /// is written. A name may be bound again to something else (`import os`,
+    /// then `if 0: import json as os`; a binding in a function that is never
+    /// called). When either of the two is one the reader looks for, it cannot
+    /// follow the name, and the line is unread.
     pub(super) fn bind(&mut self, name: &str, value: String, at: Node<'_>) {
         if let Some(before) = self.cache.aliases.get(name) {
             if *before != value && (self.followed(before) || self.followed(&value)) {

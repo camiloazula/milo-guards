@@ -68,14 +68,16 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether a call the reader has no row for touches nothing. Such a call is
-    /// a builtin that only computes (`print`, `len`). It may be a function or
-    /// class the code defines, whose own calls are read where they are written.
-    /// It may be a function of a module that only looks at names or computes
-    /// (`os.path`, `json`, `re`, `math`). Or it is a method of a string, a
-    /// list, a dictionary, a file object or a regular expression on a value of
-    /// the code's own. Anything else (a function of any other module, a method
-    /// it has no row for, a name it does not know, a call of a call) is not.
+    /// Whether a call the reader has no row for touches nothing.
+    ///
+    /// Such a call is a builtin that only computes (`print`, `len`). It may be
+    /// a function or class the code defines, whose own calls are read where
+    /// they are written. It may be a function of a module that only looks at
+    /// names or computes (`os.path`, `json`, `re`, `math`). Or it is a method
+    /// of a string, a list, a dictionary, a file object or a regular expression
+    /// on a value of the code's own. Anything else (a function of any other
+    /// module, a method it has no row for, a name it does not know, a call of a
+    /// call) is not.
     pub(super) fn touches_nothing(
         &mut self,
         function: Node<'_>,
@@ -337,9 +339,13 @@ impl Reader<'_> {
         }
     }
 
-    /// `Path.open(mode)`, `archive.open(name, mode)`, `shelve.open(file,
-    /// flag)`. Any object has an `open`, and most take a file name or a URL:
-    /// a string is a way of opening for writing only when it can be one.
+    /// Reads a method call named `open`.
+    ///
+    /// Examples are `Path.open(mode)`, `archive.open(name, mode)` and
+    /// `shelve.open(file, flag)`.
+    ///
+    /// Any object has an `open`, and most take a file name or a URL: a string
+    /// is a way of opening for writing only when it can be one.
     fn open_method(&mut self, receiver: Node<'_>, args: &Args<'_>) {
         let keywords = args
             .keywords

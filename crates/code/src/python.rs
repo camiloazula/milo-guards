@@ -122,11 +122,13 @@ fn popen_given_more(call: Node<'_>, code: &str) -> bool {
             .is_some_and(|arguments| arguments.named_child_count() > 1)
 }
 
-/// Whether `code` may hand a shell a list of words. That is a call whose first
-/// argument, or `args=`, is a list or a tuple. The call is also given `shell=`
-/// with anything but `False` (`subprocess.run(['del', 'x'], shell=True)`), or
-/// arguments that may carry it (`**kw`, `*rest`, positional arguments past the
-/// list). Code that does not parse may.
+/// Whether `code` may hand a shell a list of words.
+///
+/// That is a call whose first argument, or `args=`, is a list or a tuple. The
+/// call is also given `shell=` with anything but `False`
+/// (`subprocess.run(['del', 'x'], shell=True)`), or arguments that may carry it
+/// (`**kw`, `*rest`, positional arguments past the list). Code that does not
+/// parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let code = translate_newlines(code);
     // Code not read, as code that does not parse, may.
@@ -187,11 +189,12 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as Python, within what is left of `budget`. Some code is not
-/// read: code whose brackets nest deeper than [`MAX_TREE_DEPTH`], or with more
-/// than [`pre_parse_scan::MAX_ODD_SPACES`] spaces of
-/// [`pre_parse_scan::odd_space`] outside its strings and comments. Some code is
-/// not parsed: code with a backtick outside them, or more than
+/// Parse `code` as Python, within what is left of `budget`.
+///
+/// Some code is not read: code whose brackets nest deeper than
+/// [`MAX_TREE_DEPTH`], or with more than [`pre_parse_scan::MAX_ODD_SPACES`]
+/// spaces of [`pre_parse_scan::odd_space`] outside its strings and comments.
+/// Some code is not parsed: code with a backtick outside them, or more than
 /// [`pre_parse_scan::MAX_STARS_AFTER_OPERATORS`] stars where Python allows none
 /// (see [`pre_parse_scan::python`]). Python refuses such code, and it is code
 /// that does not parse.

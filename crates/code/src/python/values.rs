@@ -439,9 +439,10 @@ impl Reader<'_> {
         Parts::whole(text)
     }
 
-    /// `first`, then the positional arguments of a call, joined as
-    /// `os.path.join` does. A `*args` or `**kwargs` among them may add any
-    /// parts, so the path is known only up to it.
+    /// Joins `first` and a call's positional arguments as `os.path.join` does.
+    ///
+    /// A `*args` or `**kwargs` among them may add any parts, so the path is
+    /// known only up to it.
     pub(super) fn joined_args(&mut self, first: String, args: &Args<'_>, level: usize) -> Parts {
         let known = args.splat_at.unwrap_or(args.positional.len());
         let parts = self.joined(first, args.positional.get(..known).unwrap_or(&[]), level);

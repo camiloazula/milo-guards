@@ -40,9 +40,10 @@ mod tables;
 mod values;
 mod walk;
 
-/// The reading of Perl `code`: the acts it is certain to do. Code with an
-/// error, and code whose parse is stopped, is not read through: an `Unread`
-/// alone.
+/// The reading of Perl `code`: the acts it is certain to do.
+///
+/// Code with an error, and code whose parse is stopped, is not read through: an
+/// `Unread` alone.
 pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     let mut reading = Reading::default();
     let Parsed::Tree(tree) = parse(budget, code) else {

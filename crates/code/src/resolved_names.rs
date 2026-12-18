@@ -27,9 +27,10 @@ pub(crate) struct NameCache {
     kept: usize,
     /// Whether the reader is walking the code, and not finding what it binds.
     pub(crate) walking: bool,
-    /// Whether a name is put back as its constant. Only where a file is
-    /// read: a path the reader cannot name is no more than unknown, and a
-    /// delete or a write to it is judged as such.
+    /// Whether a name is put back as its constant.
+    ///
+    /// Only where a file is read: a path the reader cannot name is no more than
+    /// unknown, and a delete or a write to it is judged as such.
     pub(crate) constants_on: bool,
 }
 
@@ -42,8 +43,10 @@ impl NameCache {
         }
     }
 
-    /// Bind `name` to `value`. A name already worked out may have been
-    /// worked out from what `name` stood for, so a change drops them all.
+    /// Bind `name` to `value`.
+    ///
+    /// A name already worked out may have been worked out from what `name`
+    /// stood for, so a change drops them all.
     pub(crate) fn alias(&mut self, name: String, value: String) {
         if self.aliases.get(&name) != Some(&value) {
             self.forget();

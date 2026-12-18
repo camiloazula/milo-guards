@@ -148,13 +148,14 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as JavaScript, within what is left of `budget`. Some code is
-/// not read. That is code whose brackets and templates nest deeper than
-/// [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is also
-/// code with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s before
-/// a `/` (see [`pre_parse_scan::javascript`]). And it is code with more than
-/// [`pre_parse_scan::MAX_ODD_SPACES`] spaces of [`pre_parse_scan::odd_space`]
-/// outside its strings and comments.
+/// Parse `code` as JavaScript, within what is left of `budget`.
+///
+/// Some code is not read. That is code whose brackets and templates nest deeper
+/// than [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is
+/// also code with more than [`pre_parse_scan::MAX_AWAITED_SLASHES`] `await`s
+/// before a `/` (see [`pre_parse_scan::javascript`]). And it is code with more
+/// than [`pre_parse_scan::MAX_ODD_SPACES`] spaces of
+/// [`pre_parse_scan::odd_space`] outside its strings and comments.
 pub(super) fn parse(budget: &Budget, code: &str) -> Parsed {
     parse_budget::parse(
         budget,

@@ -92,7 +92,9 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 /// show (`deletes your home directory`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
-/// The rules code is judged by. Each finding names one.
+/// The rules code is judged by.
+///
+/// Each finding names one.
 ///
 /// This enum is exhaustive on purpose: a rule added here breaks every caller's
 /// `match` at compile time. So each caller decides what to do with the new
@@ -143,12 +145,14 @@ pub enum Rule {
     /// Runs code it downloads (`import('https://…')`).
     RunDownloaded,
     /// Starts a program or runs a command in a shell (`subprocess.run([…])`,
-    /// `os.system(…)`, `child_process.exec(…)`). This guard does not judge
-    /// the program: that is the shell guard's, and a guard never depends on
-    /// another. The finding's `target` is the command as a line for the
-    /// shell guard, in the machine's shell, which [`target_shell`] says. That
-    /// is cmd on a Windows machine, where `os.system`, `shell=True` and
-    /// `child_process.exec` run `cmd.exe`. It is a POSIX shell on any other.
+    /// `os.system(…)`, `child_process.exec(…)`).
+    ///
+    /// This guard does not judge the program: that is the shell guard's, and a
+    /// guard never depends on another. The finding's `target` is the command as
+    /// a line for the shell guard, in the machine's shell, which
+    /// [`target_shell`] says. That is cmd on a Windows machine, where
+    /// `os.system`, `shell=True` and `child_process.exec` run `cmd.exe`. It is
+    /// a POSIX shell on any other.
     ///
     /// - A command run in a shell is the line as the code wrote it.
     /// - A program started without a shell is its words, quoted for that
@@ -202,8 +206,10 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire (`delete`, `run_program`). It never
-    /// changes once a caller uses it, whatever the variant is called in code.
+    /// The rule's stable name on the wire (`delete`, `run_program`).
+    ///
+    /// It never changes once a caller uses it, whatever the variant is called
+    /// in code.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -268,8 +274,9 @@ pub fn target_shell(paths: &Paths) -> TargetShell {
 }
 
 /// The longest code judged, in bytes: the code reader's limit, 64 KiB (see
-/// [`milo_guards_code::MAX_LEN`]). Longer code is [`Rule::Unreadable`],
-/// `is too long to read`.
+/// [`milo_guards_code::MAX_LEN`]).
+///
+/// Longer code is [`Rule::Unreadable`], `is too long to read`.
 pub const MAX_LEN: usize = milo_guards_code::MAX_LEN;
 
 /// Judge `code`, written in `language`, run from the working directory of

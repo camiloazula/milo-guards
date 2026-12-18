@@ -24,9 +24,10 @@ pub trait RuleName: Copy + Eq + Hash + Debug + 'static {
     /// Every rule of the guard, in the order its design page lists them.
     const ALL: &'static [Self];
 
-    /// The rule's stable name on the wire (`delete`, `wipe_disk`). It never
-    /// changes once a caller uses it, whatever the variant is called in
-    /// code.
+    /// The rule's stable name on the wire (`delete`, `wipe_disk`).
+    ///
+    /// It never changes once a caller uses it, whatever the variant is called
+    /// in code.
     fn name(self) -> &'static str;
 
     /// The rule with this wire name, or `None` for a name that is no rule's.

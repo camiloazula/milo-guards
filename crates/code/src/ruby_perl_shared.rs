@@ -36,8 +36,9 @@ pub(crate) trait ScriptReader<'s> {
     /// The string `node` is made of, found one level of the tree down.
     fn parts_of(&mut self, node: Node<'_>, level: usize) -> Parts;
 
-    /// Each path `node` names: the elements of a list, or the one path. The
-    /// paths a read takes are folders when only their start is known.
+    /// Each path `node` names: the elements of a list, or the one path.
+    ///
+    /// The paths a read takes are folders when only their start is known.
     fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg>;
 
     /// The text of `node` in the code.
@@ -50,10 +51,11 @@ pub(crate) trait ScriptReader<'s> {
         self.reading_mut().acts.push(act);
     }
 
-    /// What `node` is as a string, as far as the reader knows it. However
-    /// the evaluation goes back into itself (an interpolation, a join, a
-    /// call), it goes no deeper than [`MAX_TREE_DEPTH`], so no code
-    /// overflows the stack.
+    /// What `node` is as a string, as far as the reader knows it.
+    ///
+    /// However the evaluation goes back into itself (an interpolation, a join,
+    /// a call), it goes no deeper than [`MAX_TREE_DEPTH`], so no code overflows
+    /// the stack.
     fn parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         if level > MAX_TREE_DEPTH || *self.nesting_mut() > MAX_TREE_DEPTH || !self.budget().walk(1)
         {

@@ -40,7 +40,9 @@ pub(crate) const MOST_HOPS: usize = 63;
 /// longer one is no link a system made, and a path through it is dynamic.
 pub(crate) const MOST_TARGET: usize = 4_096;
 
-/// The most links held. Past it no link is held, and every path is dynamic.
+/// The most links held.
+///
+/// Past it no link is held, and every path is dynamic.
 pub(crate) const MOST_LINKS: usize = 1 << 18;
 
 /// The most parts the names and targets of the links held may have, all
@@ -74,9 +76,10 @@ pub(crate) const MOST_BUILD: usize = 1 << 25;
 /// every path through it is dynamic.
 pub(crate) const MOST_ROUNDS: usize = 8;
 
-/// No node, in the `u32` indices of the tree. A sentinel, not an `Option`,
-/// which would double the size of every node of a tree of up to a million
-/// names.
+/// No node, in the `u32` indices of the tree.
+///
+/// A sentinel, not an `Option`, which would double the size of every node of a
+/// tree of up to a million names.
 const NONE: u32 = u32::MAX;
 
 /// Where a link's target starts from.
@@ -184,7 +187,9 @@ pub(super) struct Tree {
     /// the path its text spells.
     wild: bool,
     /// Whether no link is held: more than [`MOST_LINKS`], or past
-    /// [`MOST_BUILD`]. Every path is then dynamic.
+    /// [`MOST_BUILD`].
+    ///
+    /// Every path is then dynamic.
     overflow: bool,
 }
 

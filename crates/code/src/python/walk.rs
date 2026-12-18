@@ -122,9 +122,10 @@ pub(super) fn unescape(text: &str) -> Option<String> {
 }
 
 impl Reader<'_> {
-    /// Read every node under `root`, once the names `import` bound are
-    /// known. The walk stops once the code is found to nest too deeply to
-    /// read: the line is unreadable whatever else is in it.
+    /// Read every node under `root`, once the names `import` bound are known.
+    ///
+    /// The walk stops once the code is found to nest too deeply to read: the
+    /// line is unreadable whatever else is in it.
     pub(super) fn walk_all(&mut self, root: Node<'_>) {
         self.collect_constants(root);
         self.cache.forget();

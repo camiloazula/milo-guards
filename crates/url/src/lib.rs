@@ -107,7 +107,9 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 /// Never the password, and never a copy of an unreadable URL or address.
 pub type Finding = milo_guards_core::Finding<Rule>;
 
-/// The rules a URL is judged by. Each finding names one.
+/// The rules a URL is judged by.
+///
+/// Each finding names one.
 ///
 /// This enum is exhaustive on purpose: a rule added here breaks every caller's
 /// `match` at compile time. So each caller decides what to do with the new
@@ -133,13 +135,16 @@ pub enum Rule {
     /// 6to4) is judged by the IPv4 address inside it.
     LocalAddress,
     /// The host is a cloud metadata service, which hands out the machine's
-    /// credentials. It wins over [`Rule::LocalAddress`], so the reason says
-    /// what it is.
+    /// credentials.
+    ///
+    /// It wins over [`Rule::LocalAddress`], so the reason says what it is.
     Metadata,
     /// The URL carries a user name or a password.
     Credentials,
-    /// A `file:` URL. A page fetch is not how a file is meant to be read; the
-    /// reason says where the path lands.
+    /// A `file:` URL.
+    ///
+    /// A page fetch is not how a file is meant to be read; the reason says
+    /// where the path lands.
     LocalFile,
     /// A scheme other than `http`, `https` and `file`.
     Scheme,
@@ -163,8 +168,10 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire. It never changes once a caller
-    /// uses it, whatever the variant is called in code.
+    /// The rule's stable name on the wire.
+    ///
+    /// It never changes once a caller uses it, whatever the variant is called
+    /// in code.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {

@@ -417,8 +417,10 @@ impl Mounts {
         })
     }
 
-    /// Walk on into the drive `part` names. When the folder is also the way
-    /// to a mount below it, that walk is the answer, to go on from `next`.
+    /// Walk on into the drive `part` names.
+    ///
+    /// When the folder is also the way to a mount below it, that walk is the
+    /// answer, to go on from `next`.
     fn enter_drive(
         &self,
         walk: &mut Walk,

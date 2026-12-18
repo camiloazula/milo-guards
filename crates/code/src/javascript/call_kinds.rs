@@ -304,11 +304,12 @@ pub(super) fn fresh(name: &str) -> String {
 /// The names the global object holds itself under.
 pub(super) const GLOBALS: [&str; 3] = ["globalThis", "global", "window"];
 
-/// `object.property` as a name. A member of the global object is the name
-/// alone. The global object's own names are the global object again
-/// (`global.global.require`). A `default` is the object it is the default of,
-/// since the default export of a module is the module (`import * as ns from
-/// 'fs'; ns.default.rmSync`).
+/// Returns `object.property` as one name.
+///
+/// A member of the global object is the name alone. The global object's own
+/// names are the global object again (`global.global.require`). A `default` is
+/// the object it is the default of, since the default export of a module is the
+/// module (`import * as ns from 'fs'; ns.default.rmSync`).
 pub(super) fn member(object: &str, property: &str) -> String {
     if object == GLOBAL || object == THIS {
         if GLOBALS.contains(&property) {

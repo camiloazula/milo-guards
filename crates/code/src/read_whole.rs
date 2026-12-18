@@ -113,10 +113,11 @@ fn has_odd_character(code: &str) -> bool {
     })
 }
 
-/// Whether a name is plain ASCII letters, digits, `_` and `$`. Python reads a
-/// name in its NFKC form (a full-width `＿＿class＿＿` is `__class__`). JavaScript
-/// reads an escape in one (`console`). So a name written any other way is not
-/// the name the checks above see.
+/// Whether a name is plain ASCII letters, digits, `_` and `$`.
+///
+/// Python reads a name in its NFKC form (a full-width `＿＿class＿＿` is
+/// `__class__`). JavaScript reads an escape in one (`console`). So a name
+/// written any other way is not the name the checks above see.
 fn plain_name(name: &str) -> bool {
     !name.is_empty()
         && name

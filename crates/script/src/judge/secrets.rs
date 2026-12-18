@@ -10,8 +10,9 @@ use super::{
 };
 
 impl Judge {
-    /// The words of the key or credential a read of `arg` reads. A path known
-    /// only in part reads in the folder it is known to be in.
+    /// The words of the key or credential a read of `arg` reads.
+    ///
+    /// A path known only in part reads in the folder it is known to be in.
     pub(super) fn secret(&self, arg: &Arg) -> Option<Cow<'static, str>> {
         let text = match arg {
             Arg::Known(text) => text,

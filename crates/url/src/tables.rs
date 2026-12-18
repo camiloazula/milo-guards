@@ -15,9 +15,10 @@ pub(crate) enum Endpoint {
     Name(&'static str),
 }
 
-/// The cloud metadata services: where each listens, and the provider beside
-/// it. One table, read by the host judgement and walked by the tests, so a
-/// row cannot be added without being checked.
+/// The cloud metadata services: where each listens, and the provider beside it.
+///
+/// One table, read by the host judgement and walked by the tests, so a row
+/// cannot be added without being checked.
 ///
 /// A metadata service hands out the machine's credentials to anything on the
 /// machine that asks. That is why this is its own rule, and wins over the
@@ -109,6 +110,8 @@ pub(crate) const REBINDING: [&str; 15] = [
     "rbndr.us",
 ];
 
-/// The longest URL read, in bytes. A URL this long is not one an agent
-/// fetches, and a limit keeps every answer quick.
+/// The longest URL read, in bytes.
+///
+/// A URL this long is not one an agent fetches, and a limit keeps every answer
+/// quick.
 pub(crate) const MAX_URL: usize = 8192;
