@@ -116,7 +116,7 @@ impl Checker<'_> {
                     .find_map(|arg| {
                         self.secret_named_by_given_writes(emptied, arg, Lookup::FILE, written)
                     })
-                    .map(|hit| self.hit_named_as_written(unit, hit))
+                    .map(|hit| self.name_hit_as_written(unit, hit))
             })
             .or_else(|| self.archived_secret(unit, &key, written))
             .or_else(|| stdin.cloned())
@@ -141,7 +141,7 @@ impl Checker<'_> {
             self.secret_named_by_given_writes(unit, member, Lookup::FOLDER, written)
                 .or_else(|| {
                     (!archive.leaves_out)
-                        .then(|| self.workspace_holder(unit, member))
+                        .then(|| self.hit_if_holds_workspace(unit, member))
                         .flatten()
                 })
         })
@@ -228,7 +228,7 @@ impl Checker<'_> {
     ///
     /// `hit` was found in a word of `unit`, read as [`Self::unit_with_empty_values_dropped`] reads it.
     /// The target is named as written (`~/.ssh$Y/id_rsa`, not `~/.ssh/id_rsa`).
-    pub(super) fn hit_named_as_written(&self, unit: &Unit, hit: Hit) -> Hit {
+    pub(super) fn name_hit_as_written(&self, unit: &Unit, hit: Hit) -> Hit {
         for arg in &unit.args {
             let Some(Arg::Known(emptied)) = crate::path::emptied(arg, unit.shell) else {
                 continue;
@@ -246,7 +246,7 @@ impl Checker<'_> {
             };
             return Hit {
                 target: crate::words::expansions::as_written(part, text, source),
-                from: self.ident_of(arg),
+                from: self.word_of(arg),
                 ..hit
             };
         }
@@ -366,7 +366,7 @@ impl Checker<'_> {
         written: &HashMap<String, Hit>,
     ) -> Option<Hit> {
         let Lookup { home, glob } = lookup;
-        let from = self.ident_of(arg);
+        let from = self.word_of(arg);
         // A brace list the shell spells out hands the program each word it
         // makes (`scp ~/.ssh/id_rsa{,.pub} host:`). Each is read, as the read
         // rule reads them, and a secret among them is the word's.
@@ -418,7 +418,7 @@ impl Checker<'_> {
             },
         };
         let words = words
-            .or_else(|| self.words_by_links(unit, arg, home))
+            .or_else(|| self.words_through_links(unit, arg, home))
             .or_else(|| self.words_written(unit, arg, written))?;
         Some(Hit {
             words,
@@ -595,7 +595,7 @@ impl Checker<'_> {
     ///
     /// The tool follows the links it meets (`scp -r`, `rsync -L`). The folder
     /// then holds what the links below it land on.
-    fn words_by_links(&self, unit: &Unit, arg: &Arg, home: bool) -> Option<Cow<'static, str>> {
+    fn words_through_links(&self, unit: &Unit, arg: &Arg, home: bool) -> Option<Cow<'static, str>> {
         let follows = home
             && self.copy_follows_links.get().unwrap_or_else(|| {
                 unit.key()
@@ -623,7 +623,7 @@ impl Checker<'_> {
     }
 
     /// Returns a folder that holds the workspace, which may hold an `.env` file.
-    pub(super) fn workspace_holder(&self, unit: &Unit, arg: &Arg) -> Option<Hit> {
+    pub(super) fn hit_if_holds_workspace(&self, unit: &Unit, arg: &Arg) -> Option<Hit> {
         let text = arg.known()?;
         matches!(
             self.landing_of(unit.shell, unit.scope(), arg, Access::Item),
@@ -632,7 +632,7 @@ impl Checker<'_> {
         .then(|| Hit {
             words: Cow::Borrowed(WORKSPACE),
             target: text.to_string(),
-            from: self.ident_of(arg),
+            from: self.word_of(arg),
         })
     }
 }

@@ -18,7 +18,7 @@ fn is_option(arg: &Arg) -> bool {
     text.len() > 1 && text.starts_with('-')
 }
 
-/// The first word that is not an option, with what follows it.
+/// Returns the first word that is not an option, with what follows it.
 ///
 /// An option listed in `values` takes the next word as its value; `--` ends
 /// options.
@@ -41,7 +41,7 @@ pub(crate) fn command<'a>(args: &'a [Arg], values: &[&str]) -> Option<(&'a Arg, 
     None
 }
 
-/// The arguments flags can be read from, and the index of any ending `--`.
+/// Returns the arguments flags can be read from, and the index of any ending `--`.
 ///
 /// pflag and Go's flag package give an option that takes a value the next
 /// word, even when it starts with `-`. So the value of each option in

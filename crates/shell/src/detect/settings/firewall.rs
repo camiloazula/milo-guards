@@ -715,7 +715,7 @@ impl Checker<'_> {
     ///
     /// `None` when any of it is a file, is dynamic, or nothing on the line
     /// feeds it.
-    fn input_texts(&mut self, at: usize, unit: &Unit) -> Option<Vec<String>> {
+    fn texts_fed_to(&mut self, at: usize, unit: &Unit) -> Option<Vec<String>> {
         if matches!(unit.stdin, Some(ref arg) if arg.known().is_none()) {
             return None;
         }
@@ -772,7 +772,7 @@ impl Checker<'_> {
             LoadSource::Nothing => false,
             LoadSource::File => true,
             LoadSource::Input => self
-                .input_texts(at, unit)
+                .texts_fed_to(at, unit)
                 .is_none_or(|texts| !texts.iter().all(|text| adds_nothing(text))),
         }
     }

@@ -111,7 +111,7 @@ pub(super) fn starts_as_option(arg: &Arg, shell: Shell) -> bool {
     option_start(arg, shell).is_some_and(|start| start.starts_with('-'))
 }
 
-/// The value of the option at `at`, and how many words the two take.
+/// Returns the value of the option at `at`, and how many words the two take.
 ///
 /// The value is `attached` when it is written with the word: after the `=` of
 /// `--volume=`, or the rest of a cluster. Otherwise it is the next word. In

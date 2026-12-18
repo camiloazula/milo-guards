@@ -55,7 +55,7 @@ fn in_container(arg: &Arg) -> bool {
     })
 }
 
-/// The files of this machine a container copy reads, and the ones it writes.
+/// Returns the files of this machine a container copy reads, and the ones it writes.
 ///
 /// They come as `(read, written)`. The operand after the container's file is
 /// where it lands. The operand before it is read to go in. `-` (the input or

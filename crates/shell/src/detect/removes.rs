@@ -148,56 +148,54 @@ impl Checker<'_> {
         link: LinkTarget,
     ) {
         let DeleteMatch { hidden, picks } = *matching;
-        {
-            let PipelinePlaces {
-                places: found,
-                listed_hidden,
-            } = self.pipeline_places(unit, target);
-            let scope = Scope {
-                hidden: unit.standing.hidden || listed_hidden || hidden,
-                ..unit.scope()
+        let PipelinePlaces {
+            places: found,
+            listed_hidden,
+        } = self.pipeline_places(unit, target);
+        let scope = Scope {
+            hidden: unit.standing.hidden || listed_hidden || hidden,
+            ..unit.scope()
+        };
+        for arg in found {
+            // A folder handed on whole is deleted whole, in its own words.
+            let arg = match arg.known().and_then(path::whole_folder) {
+                Some(folder) => Arg::Known(folder.to_string()),
+                None => arg,
             };
-            for arg in found {
-                // A folder handed on whole is deleted whole, in its own words.
-                let arg = match arg.known().and_then(path::whole_folder) {
-                    Some(folder) => Arg::Known(folder.to_string()),
-                    None => arg,
-                };
-                let place = match picks {
-                    Some(picks) => self.resolver.place_picked(scope, &arg, unit.shell, picks),
-                    None if link == LinkTarget::Itself => {
-                        self.resolver
-                            .place_name(scope, &arg, unit.shell, Access::Item)
-                    }
-                    None => self.landing_of(unit.shell, scope, &arg, Access::Item),
-                };
-                match place {
-                    Place::Inside
-                    | Place::Temp { exact: false }
-                    | Place::Null
-                    | Place::Session(_) => {}
-                    Place::Registry => {
-                        self.add_finding(Rule::SystemSettings, "changes the registry", Some(&arg));
-                    }
-                    Place::Disk => {
-                        self.add_finding(Rule::WipeDisk, format!("{verb} a disk"), Some(&arg));
-                    }
-                    place @ (Place::Temp { exact: true }
-                    | Place::Workspace { .. }
-                    | Place::Home { .. }
-                    | Place::Top(_)
-                    | Place::Sensitive(..)
-                    | Place::Protected(_)
-                    | Place::Outside
-                    | Place::Unknown) => {
-                        let reason = format!("{verb} {}", place.words());
-                        let message = if beyond_workspace(place) {
-                            Message::instead(reason, DELETE_INSIDE)
-                        } else {
-                            Message::from(reason)
-                        };
-                        self.add_finding(Rule::Delete, message, Some(&arg));
-                    }
+            let place = match picks {
+                Some(picks) => self.resolver.place_picked(scope, &arg, unit.shell, picks),
+                None if link == LinkTarget::Itself => {
+                    self.resolver
+                        .place_name(scope, &arg, unit.shell, Access::Item)
+                }
+                None => self.landing_of(unit.shell, scope, &arg, Access::Item),
+            };
+            match place {
+                Place::Inside
+                | Place::Temp { exact: false }
+                | Place::Null
+                | Place::Session(_) => {}
+                Place::Registry => {
+                    self.add_finding(Rule::SystemSettings, "changes the registry", Some(&arg));
+                }
+                Place::Disk => {
+                    self.add_finding(Rule::WipeDisk, format!("{verb} a disk"), Some(&arg));
+                }
+                place @ (Place::Temp { exact: true }
+                | Place::Workspace { .. }
+                | Place::Home { .. }
+                | Place::Top(_)
+                | Place::Sensitive(..)
+                | Place::Protected(_)
+                | Place::Outside
+                | Place::Unknown) => {
+                    let reason = format!("{verb} {}", place.words());
+                    let message = if beyond_workspace(place) {
+                        Message::instead(reason, DELETE_INSIDE)
+                    } else {
+                        Message::from(reason)
+                    };
+                    self.add_finding(Rule::Delete, message, Some(&arg));
                 }
             }
         }

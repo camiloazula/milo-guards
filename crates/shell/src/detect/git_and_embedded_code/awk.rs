@@ -305,7 +305,7 @@ fn awk_options(args: &[Arg]) -> AwkOptions<'_> {
     read
 }
 
-/// The letters of the bundle `bundle` (past its dash), from the word `arg`.
+/// Reads the letters of the bundle `bundle` (past its dash), from the word `arg`.
 ///
 /// A value in the next word is the one at `at`.
 fn awk_bundle<'a>(
@@ -354,7 +354,7 @@ fn awk_bundle<'a>(
     }
 }
 
-/// The long option `text` names, from the word `arg`.
+/// Reads the long option `text` names, from the word `arg`.
 ///
 /// `text` is `name` or `name=value`, past its dashes. A value in the next
 /// word is the one at `at`.

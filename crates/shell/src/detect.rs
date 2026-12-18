@@ -59,6 +59,7 @@ use crate::unit::{Arg, Flagged, Split, Unit};
 use crate::{Finding, Rule, Shell};
 
 use judge::nested;
+use note_finding::FindingsMark;
 pub(crate) use judge::{findings, Judged};
 use landings::beyond_workspace;
 use listings::{hidden_matches, listed, Pattern};
@@ -229,37 +230,37 @@ enum OptionArity {
 enum WrittenRuns {
     /// The rules judge them, since this is the unit itself.
     Judged,
-    /// The rules do not judge them.
+    /// The rules skip them.
     ///
     /// This is a copy of the unit in another folder, and the unit itself judges
     /// them.
-    LeftToUnit,
+    Skipped,
 }
 
 impl Checker<'_> {
-    /// Judges `unit`, the one at `at`, in each way its program may read its words.
+    /// Judges `unit`, the one at `at`, in each way its program may parse its words.
     ///
-    /// A Windows program in Git Bash reads its words in other ways, called
-    /// views. Each view, or else the unit itself, goes to
+    /// A Windows program in Git Bash parses its words in its own ways. Each of
+    /// those parsings, or else the unit itself, goes to
     /// [`Self::judge_unit_as_read`].
     ///
     /// `runs` says whether to also judge a run of a file the line wrote. A copy
     /// of the unit in another folder the line may be in leaves that run to the
     /// unit itself (see [`Unit::others`]).
-    fn judge_unit_with_views(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
+    fn judge_unit_in_each_parsing(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {
         // A Windows program on the `PATH` that a POSIX line runs on Windows is
         // judged as cmd's rules judge it (`xcopy -E src dst` in Git Bash). They
         // judge the words the program is given (see [`crate::git_bash`]), in
-        // place of the POSIX rules. A finding that two views both make is
+        // place of the POSIX rules. A finding that two parsings both make is
         // kept once.
         if self.split.on_windows() || self.resolver.mounted() {
-            let views = crate::git_bash::views(unit, self.split.slashed_words(), self.resolver);
-            if !views.is_empty() {
-                let before = self.found.len();
-                for view in &views {
-                    let mine = self.found.len();
-                    self.judge_unit_as_read(at, view, runs);
-                    self.keep_new_findings_once(before, mine);
+            let parsings = crate::git_bash::views(unit, self.split.slashed_words(), self.resolver);
+            if !parsings.is_empty() {
+                let unit_start = self.findings_mark();
+                for parsed in &parsings {
+                    let copy_start = self.findings_mark();
+                    self.judge_unit_as_read(at, parsed, runs);
+                    self.drop_repeated_findings(unit_start, copy_start);
                 }
                 return;
             }
@@ -284,7 +285,7 @@ impl Checker<'_> {
 
     /// Judges `unit` as one reading of it, with its words' addresses noted.
     ///
-    /// [`Self::judge_unit_with_views`] calls it for the unit or for each view
+    /// [`Self::judge_unit_in_each_parsing`] calls it for the unit or for each parsing
     /// of it. While the rules run, the unit is the current one, so a finding
     /// about one of its words points at that word. It calls
     /// [`Self::judge_unit`].

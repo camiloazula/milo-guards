@@ -8,7 +8,7 @@ use crate::unit::{self, Arg, Unit};
 use crate::Rule;
 
 impl Checker<'_> {
-    /// The repository git works in, whose config it reads and whose programs it runs.
+    /// Judges the repository git works in, whose config it reads and whose programs it runs.
     ///
     /// The programs are `core.fsmonitor` and hooks. The repository is where
     /// `-C` moves git to, each from the one before. It is also the places
@@ -37,7 +37,7 @@ impl Checker<'_> {
             ));
         }
         if let (Some(at), Some(last)) = (&from, moves.last()) {
-            if !self.is_git_place_ours(unit, None, at) && !self.is_beside_workspace(unit, at) {
+            if !self.is_git_target_ours(unit, None, at) && !self.is_beside_workspace(unit, at) {
                 self.add_finding(Rule::Unknown, GIT_REPOSITORY, Some(last));
                 return;
             }
@@ -53,7 +53,7 @@ impl Checker<'_> {
         let outside = places
             .iter()
             .chain(variables)
-            .find(|place| !self.is_git_place_ours(unit, from, place));
+            .find(|place| !self.is_git_target_ours(unit, from, place));
         if let Some(place) = outside {
             self.add_finding(Rule::Unknown, GIT_REPOSITORY, Some(place));
         }
@@ -103,23 +103,23 @@ impl Checker<'_> {
             ) == Place::Outside
     }
 
-    /// Returns whether `place`, a repository or a work tree git is pointed at, is ours.
+    /// Returns whether `target`, a repository or work tree git is pointed at, is ours.
     ///
     /// It is read from `from`. It is ours when it is in a workspace, or names
     /// none.
-    fn is_git_place_ours(&self, unit: &Unit, from: Option<&Arg>, place: &Arg) -> bool {
-        match place {
+    fn is_git_target_ours(&self, unit: &Unit, from: Option<&Arg>, target: &Arg) -> bool {
+        match target {
             Arg::Known(text) if text.is_empty() => true,
             Arg::Known(_) => self
                 .resolver
-                .workspace_of(from, place, unit.shell)
+                .workspace_of(from, target, unit.shell)
                 .is_some(),
             Arg::Null => true,
             other => self.is_working_folder(unit, unit.shell, other),
         }
     }
 
-    /// The folder git runs its programs from (`GIT_EXEC_PATH`, `git
+    /// Judges the folder git runs its programs from (`GIT_EXEC_PATH`, `git
     /// --exec-path=…`).
     ///
     /// A bare `--exec-path` only prints it.

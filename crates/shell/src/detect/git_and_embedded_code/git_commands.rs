@@ -89,7 +89,7 @@ impl Checker<'_> {
         }
     }
 
-    /// What git's own options and config say before its subcommand:
+    /// Judges what git's own options and config say before its subcommand:
     ///
     /// - a setting that makes it run a command
     /// - the files, repository and programs folder it is pointed at
@@ -239,7 +239,7 @@ impl Subcommand<'_> {
         self.operands.first().and_then(|arg| arg.known())
     }
 
-    /// What the line does with the options it shows.
+    /// Judges what the line does with the options it shows.
     ///
     /// With [`UnknownWords::MayBeOptions`], a dynamic argument is also taken as
     /// an option that throws work away.
@@ -263,7 +263,7 @@ impl Subcommand<'_> {
         }
     }
 
-    /// The commands that throw away changes, a branch, a tag or a stash.
+    /// Returns the finding of a command that discards changes, a branch, a tag or a stash.
     #[allow(
         clippy::too_many_lines,
         reason = "a table of git commands, one arm each"
@@ -376,7 +376,7 @@ impl Subcommand<'_> {
             || self.operands.iter().any(|arg| arg.known() == Some("."))
     }
 
-    /// A `git gc` that prunes at once.
+    /// Returns the finding of a `git gc` that prunes at once.
     ///
     /// That is `--prune=now` or `--prune=all`, also as a prefix of the option.
     /// An argument that may be one of them counts too.
@@ -395,7 +395,7 @@ impl Subcommand<'_> {
         })
     }
 
-    /// A push that rewrites or deletes.
+    /// Returns the finding of a push that rewrites or deletes.
     ///
     /// That is a force (in any form), a mirror, a delete or a prune. It is also a
     /// refspec that forces or deletes.

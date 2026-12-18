@@ -342,7 +342,7 @@ impl Checker<'_> {
         }
     }
 
-    /// One process id a stop is given (`Stop-Process -Id`, `taskkill /PID`).
+    /// Judges one process id a stop is given (`Stop-Process -Id`, `taskkill /PID`).
     ///
     /// An id written out in digits is a process the agent picked. The
     /// exceptions are ids `kill` already refuses to take lightly:
@@ -525,7 +525,7 @@ fn between(unit: &Unit) -> Between {
     }
 }
 
-/// The name a `Where-Object` stage picks processes by, and how it reads it.
+/// Returns the name a `Where-Object` stage picks processes by, and how it reads it.
 ///
 /// This is when the stage is only a comparison of `Name` or `ProcessName`
 /// with `-eq`, `-like` or `-match`. Examples are `Where-Object Name -eq

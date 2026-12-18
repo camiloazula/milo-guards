@@ -247,7 +247,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The log and job files `robocopy` writes.
+    /// Judges the log and job files `robocopy` writes.
     ///
     /// A log or a job file it writes, and a job file it reads, are switches
     /// with a value, not folders or files to copy. A dynamic value (`/LOG:%X%`)
@@ -573,7 +573,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The cmdlets that write content into items or make them, such as `Set-Content` and `New-Item`.
+    /// Judges a cmdlet that writes content into items or makes them.
+    ///
+    /// Examples are `Set-Content` and `New-Item`.
     pub(super) fn judge_write_content(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -631,7 +633,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The cmdlets that write the properties of an item, such as `Set-ItemProperty`.
+    /// Judges a cmdlet that writes the properties of an item, such as `Set-ItemProperty`.
     pub(super) fn judge_set_item_property(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;

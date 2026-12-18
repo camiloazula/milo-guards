@@ -163,7 +163,7 @@ impl Checker<'_> {
         )
     }
 
-    /// A folder made at `target`, judged as a write.
+    /// Judges a folder made at `target` as a write.
     ///
     /// An empty folder is no code, though. So one on the list of what a tool
     /// runs on its own is not a finding (`mkdir -p .github/workflows`). What

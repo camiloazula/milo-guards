@@ -34,7 +34,7 @@ pub(super) use spelling::brace_words;
 use spelling::{brace_expanded_args, candidates, lister, one_path, partial_folder};
 
 impl Checker<'_> {
-    /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
+    /// Judges a file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
     pub(super) fn judge_redirected_read(&mut self, at: usize) {
         let split = self.split;
         if let Some(read) = split.redirect_reads().get(at) {

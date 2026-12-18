@@ -146,7 +146,7 @@ impl Tokenizer<'_> {
         self.at = end;
     }
 
-    /// A pair of backticks around a variable the shell fills in.
+    /// Reads a pair of backticks around a variable the shell fills in.
     fn backtick_hole(&mut self) -> Option<()> {
         let rest = self.chars.get(self.at + 1..)?;
         self.at += 1 + rest.iter().position(|c| *c == '`')? + 1;
@@ -154,7 +154,7 @@ impl Tokenizer<'_> {
         Some(())
     }
 
-    /// A `%name%` that cmd fills in, or a lone `%`.
+    /// Reads a `%name%` that cmd fills in, or a lone `%`.
     fn percent_hole(&mut self) {
         if let Some(end) = hole_end(&self.chars, self.at) {
             self.at = end;
@@ -165,7 +165,7 @@ impl Tokenizer<'_> {
         }
     }
 
-    /// The `\P` (`pager`) or `\T` (`tee`) command of `mysql`, kept under its
+    /// Reads the `\P` (`pager`) or `\T` (`tee`) command of `mysql`, under its
     /// long name.
     fn pager_or_tee(&mut self, pager: bool) {
         let (text, end) = line(&self.chars, self.at);
@@ -175,8 +175,9 @@ impl Tokenizer<'_> {
         self.at = semicolon_or(&self.chars, self.at, end);
     }
 
-    /// A command of `mysql` that takes the rest of the line (`system`,
-    /// `pager`, `tee`).
+    /// Reads a command of `mysql` that takes the rest of the line.
+    ///
+    /// The commands are `system`, `pager` and `tee`.
     fn mysql_command_line(&mut self) {
         let (meta, end) = line(&self.chars, self.at);
         self.tokens.push(Token::Meta(meta));
@@ -358,7 +359,7 @@ impl Tokenizer<'_> {
         true
     }
 
-    /// A block comment.
+    /// Reads a block comment.
     ///
     /// A `/*!` or `/*M!` one is `MySQL`'s: the text in it runs, so only its
     /// opening is skipped.
@@ -381,7 +382,7 @@ impl Tokenizer<'_> {
         Some(())
     }
 
-    /// A quoted string or identifier opened by the quote `c`.
+    /// Reads a quoted string or identifier opened by the quote `c`.
     fn string(&mut self, c: char) -> Option<()> {
         let at = self.at;
         let escaped = self.dialect.escape_strings()
@@ -468,7 +469,7 @@ impl Tokenizer<'_> {
         }
     }
 
-    /// A bare word or number, in upper case.
+    /// Reads a bare word or number, in upper case.
     fn word(&mut self) {
         // A `$` is part of a word, but not one that starts a shell
         // expansion: `DROP$x` is `DROP` and the expansion, which may

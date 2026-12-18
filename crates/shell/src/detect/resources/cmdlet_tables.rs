@@ -839,7 +839,7 @@ mod tests {
         }
     }
 
-    /// The lists of nouns that keep their data are lower case.
+    /// Checks that the lists of nouns that keep their data are lower case.
     ///
     /// They are of a `Clear-` or `Reset-` verb, with one row to a noun.
     #[test]

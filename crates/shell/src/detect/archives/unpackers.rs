@@ -116,7 +116,7 @@ struct Cpio {
 }
 
 impl Cpio {
-    /// The long option `name`, with its value attached with `=` if any.
+    /// Reads the long option `name`, with its value attached with `=` if any.
     ///
     /// GNU cpio takes a unique prefix. The modes and the options that write
     /// nothing are read only from a prefix no other option starts with.
@@ -163,7 +163,7 @@ impl Cpio {
         }
     }
 
-    /// A bundle of one-letter options (`-idm`, `-iD dir`, `-iDdir`).
+    /// Reads a bundle of one-letter options (`-idm`, `-iD dir`, `-iDdir`).
     fn short<'a>(&mut self, letters: &str, iter: &mut impl Iterator<Item = &'a Arg>) {
         // The letters that take a value, which ends the bundle.
         const VALUES: &str = "CDEFHIMORW";

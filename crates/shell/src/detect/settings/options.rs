@@ -71,7 +71,7 @@ pub(super) enum ShortOptionValue<'a> {
     Next(&'a Arg),
 }
 
-/// The short options of `args` as `getopt` reads them.
+/// Returns the short options of `args` as `getopt` reads them.
 ///
 /// Each letter of a bundle is read in order. A letter in `takes_value` takes
 /// the rest of the bundle, or else the next argument, as its value, and that

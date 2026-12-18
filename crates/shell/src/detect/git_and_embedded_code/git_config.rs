@@ -72,7 +72,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The folder `git clone` or `git init` copies into the new repository.
+    /// Judges the folder `git clone` or `git init` copies into the new repository.
     ///
     /// Its hooks come with it, and git runs them at the end of a clone and at
     /// a later commit. The folder is the first of these:
@@ -161,7 +161,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The files `git -c include.path=…` reads config from.
+    /// Judges the files `git -c include.path=…` reads config from.
     ///
     /// The same holds for `includeIf.<condition>.path`, in any case, and for
     /// both given through the environment.
@@ -247,7 +247,7 @@ fn is_config_reader(text: &str) -> bool {
     )
 }
 
-/// What a `git config KEY VALUE` is when it sets a key git runs.
+/// Returns what a `git config KEY VALUE` is when it sets a key git runs.
 ///
 /// git runs that key's value.
 ///
@@ -547,7 +547,7 @@ fn template_variable(unit: &Unit) -> TemplateVariable<'_> {
     found
 }
 
-/// The value of the last `--template` a `git clone` or `git init` is given.
+/// Returns the value of the last `--template` a `git clone` or `git init` is given.
 ///
 /// It comes with the word that gives it. Any prefix of the option counts
 /// (`--templ=`). The value is joined with `=`, or is the word after. An empty
@@ -634,7 +634,7 @@ fn parameters(text: &str) -> Option<Vec<String>> {
     }
 }
 
-/// One single-quoted word at the start of `text`, and what follows it.
+/// Returns one single-quoted word at the start of `text`, and what follows it.
 ///
 /// The word is read as git's `sq_dequote` reads it.
 fn quoted(text: &str) -> Option<(String, &str)> {

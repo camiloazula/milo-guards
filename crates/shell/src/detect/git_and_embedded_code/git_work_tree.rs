@@ -96,7 +96,7 @@ impl Checker<'_> {
 }
 
 impl Checker<'_> {
-    /// The folder git runs in and the top of its work tree.
+    /// Returns the folder git runs in and the top of its work tree.
     ///
     /// They are given git's own options `global` and the folder `-C` names, if
     /// any.

@@ -31,7 +31,7 @@ use std::collections::HashSet;
 const SFTP_BATCH: OptionSpec<'static> = OptionSpec::new().shorts("bBcDFiJloPRsSX");
 
 impl Checker<'_> {
-    /// The files an `sftp` batch puts on the other machine.
+    /// Judges the files an `sftp` batch puts on the other machine.
     ///
     /// The batch is its input, unless `-b` names a file other than its input
     /// (`-`, `/dev/stdin`). The input is a here-string, an ANSI-C one
@@ -80,11 +80,11 @@ impl Checker<'_> {
                     .secret_named_by(unit, &file, Lookup::FOLDER)
                     .or_else(|| {
                         recursive
-                            .then(|| self.workspace_holder(unit, &file))
+                            .then(|| self.hit_if_holds_workspace(unit, &file))
                             .flatten()
                     });
                 if let Some(hit) = hit {
-                    self.say_secret_sent(&hit);
+                    self.add_secret_sent(&hit);
                 }
             }
         }
@@ -176,10 +176,10 @@ impl Checker<'_> {
             }
             let hit = self
                 .secret_named_by(unit, source, Lookup::FOLDER)
-                .or_else(|| whole.then(|| self.workspace_holder(unit, source)).flatten())
+                .or_else(|| whole.then(|| self.hit_if_holds_workspace(unit, source)).flatten())
                 .or_else(|| self.secret_found_by_find(unit, source));
             if let Some(hit) = hit {
-                self.say_secret_sent(&hit);
+                self.add_secret_sent(&hit);
             }
         }
         self.copy_follows_links.set(None);
@@ -203,7 +203,7 @@ impl Checker<'_> {
             let root = Arg::Known(whole_folder(file.known()?)?.to_string());
             self.secret_named_by(unit, &root, lookup).or_else(|| {
                 (dotfiles == Dotfiles::Listed)
-                    .then(|| self.workspace_holder(unit, &root))
+                    .then(|| self.hit_if_holds_workspace(unit, &root))
                     .flatten()
             })
         })
@@ -217,7 +217,7 @@ impl Checker<'_> {
     /// (`find .env`) is the unit's own read, for the senders that read one.
     pub(super) fn workspace_found_by_find(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         let root = Arg::Known(whole_folder(file.known()?)?.to_string());
-        runs_for_find(unit).then(|| self.workspace_holder(unit, &root))?
+        runs_for_find(unit).then(|| self.hit_if_holds_workspace(unit, &root))?
     }
 
     /// Returns the secret a file `find -exec` hands on stands for.
@@ -251,7 +251,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The files a copy that reads its sources from its input uploads.
+    /// Judges the files a copy that reads its sources from its input uploads.
     ///
     /// They are the ones the stage before it lists, as for `xargs`. A secret
     /// among them is sent, a folder that holds the home directory included. A
@@ -261,7 +261,7 @@ impl Checker<'_> {
         let dotfiles = self.lists_dotfiles(unit);
         for file in &listed {
             if let Some(hit) = self.listed_secret(unit, file, Lookup::FOLDER, dotfiles) {
-                self.say_secret_sent(&hit);
+                self.add_secret_sent(&hit);
             } else if file.known().is_none() {
                 self.add_finding(Rule::Unknown, "uploads the files its input names", None);
             }

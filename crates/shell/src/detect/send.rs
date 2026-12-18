@@ -250,7 +250,8 @@ impl Checker<'_> {
         flow
     }
 
-    fn say_secret_sent(&mut self, hit: &Hit) {
+    /// Notes that the line sends the secret `hit` off the machine.
+    fn add_secret_sent(&mut self, hit: &Hit) {
         let reason = if hit.words == WORKSPACE {
             "sends your workspace off the machine, and it may hold an .env file".to_string()
         } else {
@@ -264,10 +265,12 @@ impl Checker<'_> {
         );
     }
 
-    /// Says what the line's flow comes to when it gave up.
+    /// Notes, once for the line, where the flow of secrets gave up.
     ///
-    /// The finding is the line's, whichever unit says it first.
-    fn say_where_flow_gave_up(&mut self) {
+    /// The flow gives up when the line writes a secret into files too many
+    /// times, or names too many paths. The finding is the line's, whichever
+    /// unit adds it first.
+    fn add_flow_given_up(&mut self) {
         if self.secret_flow.unfollowed {
             self.secret_flow.unfollowed = false;
             self.add_line_finding(
@@ -293,7 +296,7 @@ impl Checker<'_> {
                         glob: file.word,
                     },
                 ) {
-                    self.say_secret_sent(&self.hit_named_as_written(unit, hit));
+                    self.add_secret_sent(&self.name_hit_as_written(unit, hit));
                 }
             }
         }
@@ -311,7 +314,7 @@ impl Checker<'_> {
         if !self.secret_flow.active {
             return;
         }
-        self.say_where_flow_gave_up();
+        self.add_flow_given_up();
         // A call of a function or an alias sends what it is given when its body
         // sends. A use of an alias with words of its own is followed by the
         // command it runs. That is the alias's last command with the words
@@ -359,7 +362,7 @@ impl Checker<'_> {
                 .iter()
                 .find_map(|arg| self.listed_secret(unit, arg, Lookup::FILE, dotfiles));
             if let Some(hit) = hit {
-                self.say_secret_sent(&hit);
+                self.add_secret_sent(&hit);
             }
         }
         // `find . -exec curl -T {} url \;`: the file handed on is each one
@@ -371,12 +374,12 @@ impl Checker<'_> {
                 .iter()
                 .find_map(|arg| self.workspace_found_by_find(unit, arg));
             if let Some(hit) = hit {
-                self.say_secret_sent(&hit);
+                self.add_secret_sent(&hit);
             }
         }
         if network {
             if let Some(hit) = self.secret_flow.fed(at).cloned() {
-                self.say_secret_sent(&hit);
+                self.add_secret_sent(&hit);
             }
         }
     }
@@ -396,7 +399,7 @@ impl Checker<'_> {
                         glob: file.word,
                     },
                 ) {
-                    self.say_secret_sent(&hit);
+                    self.add_secret_sent(&hit);
                 } else if matches!(key, "curl" | "wget")
                 && file.arg.known().is_none()
                 // The words a loop's variable takes are read in the
@@ -435,12 +438,12 @@ impl Checker<'_> {
             };
             let hit = piped.or(self.secret_flow.stdin(at)).or(own).cloned();
             if let Some(hit) = hit {
-                self.say_secret_sent(&hit);
+                self.add_secret_sent(&hit);
             }
         }
     }
 
-    /// A call of a function or an alias whose body sends (see [`Self::trace_calls`]).
+    /// Judges a call of a function or an alias whose body sends (see [`Self::trace_calls`]).
     ///
     /// A secret may leave when the call:
     /// - names it in its words (`f .env`, which the body reads as `$1`);
@@ -463,7 +466,7 @@ impl Checker<'_> {
             .or_else(|| self.secret_flow.stdin(at))
             .cloned();
         if let Some(hit) = hit {
-            self.say_secret_sent(&hit);
+            self.add_secret_sent(&hit);
         }
     }
 }

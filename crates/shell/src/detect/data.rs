@@ -499,7 +499,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A program a client runs, as its text shows it, judged by every rule.
+    /// Judges a program a client runs, as its text shows it, by every rule.
     ///
     /// It is read as a line of its own: a command line split by the POSIX
     /// grammar, or a program and its words. It is judged as `sh -c` is. It

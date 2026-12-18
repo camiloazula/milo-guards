@@ -1,4 +1,7 @@
 //! How the checker notes a finding, about the whole line or about one word.
+//!
+//! It also holds [`FindingsMark`], the position in the findings that a step
+//! takes before it runs, and the methods that change what came after one.
 
 use milo_guards_core::reasons::MOVED_OFF;
 
@@ -6,7 +9,36 @@ use super::{
     address, hedged, Arg, Checker, ExpandingArg, Finding, Flagged, Ident, Message, Owned, Rule,
 };
 
+/// A position in the checker's findings, taken before a step adds to them.
+///
+/// Each step only adds findings to the end of the list. So the findings from a
+/// mark on are the ones the steps since the mark made. The judging of a unit
+/// takes up to three marks, in this order:
+/// - `unit_start`, before the unit is judged from the folder the walk has it in;
+/// - `others_start`, before it is judged from the other folders the line may be in;
+/// - `copy_start`, before one copy of it is judged.
+///
+/// A copy is the unit in another folder, or as its program parses its words.
+/// A rule that changes what it found takes a mark of its own, `since`.
+#[derive(Clone, Copy)]
+pub(super) struct FindingsMark(usize);
+
 impl Checker<'_> {
+    /// Returns a mark at the end of the findings so far.
+    pub(super) fn findings_mark(&self) -> FindingsMark {
+        FindingsMark(self.found.len())
+    }
+
+    /// Returns the findings made since `mark`.
+    pub(super) fn findings_since(&self, mark: FindingsMark) -> &[Finding] {
+        &self.found[mark.0..]
+    }
+
+    /// Removes the findings made since `mark`, and returns them.
+    pub(super) fn take_findings_since(&mut self, mark: FindingsMark) -> Vec<Finding> {
+        self.found.split_off(mark.0)
+    }
+
     /// Notes a finding of `rule` about the whole line, not about one word.
     ///
     /// The step that judges a unit calls it (see [`Checker::line_findings`]).
@@ -61,7 +93,7 @@ impl Checker<'_> {
     /// Returns which word of the line `arg` is, found by its address in memory.
     ///
     /// It is `None` unless the line is read for its ranges.
-    pub(super) fn ident_of(&self, arg: &Arg) -> Option<Owned> {
+    pub(super) fn word_of(&self, arg: &Arg) -> Option<Owned> {
         self.finding_words.as_ref()?;
         let arg_address = address(arg);
         self.current_unit
@@ -82,7 +114,7 @@ impl Checker<'_> {
         if self.finding_words.is_none() {
             return judge(self);
         }
-        let ident = self.ident_of(arg);
+        let ident = self.word_of(arg);
         self.expanding_args.push(ExpandingArg {
             word: ident,
             text: arg.text().to_string(),
@@ -127,26 +159,27 @@ impl Checker<'_> {
     /// Points `changed` at the same word as `was`.
     ///
     /// `changed` is the finding `was` became, such as when it is hedged.
-    pub(super) fn copy_finding_word(&mut self, was: &Finding, changed: &Finding) {
+    pub(super) fn point_at_same_word(&mut self, was: &Finding, changed: &Finding) {
         if let Some(idents) = self.finding_words.as_mut() {
             let ident = idents.get(was).copied().flatten();
             idents.entry(changed.clone()).or_insert(ident);
         }
     }
 
-    /// Hedges each finding from index `before` on, as done only under an unseen option.
+    /// Hedges each finding made since `since`, as done only under an option.
     ///
-    /// Each then says that only such an option makes the program do it (see
+    /// The option is one the guard cannot see, behind a dynamic argument. Each
+    /// finding then says that only such an option makes the program do it (see
     /// [`hedged`]).
-    pub(super) fn hedge_as_unseen_option_since(&mut self, before: usize) {
+    pub(super) fn hedge_findings_since(&mut self, since: FindingsMark) {
         let mut changes = Vec::new();
-        for finding in self.found.iter_mut().skip(before) {
+        for finding in self.found.iter_mut().skip(since.0) {
             let was = self.finding_words.is_some().then(|| finding.clone());
             finding.reason = hedged(&finding.reason);
             changes.extend(was.map(|was| (was, finding.clone())));
         }
         for (was, changed) in changes {
-            self.copy_finding_word(&was, &changed);
+            self.point_at_same_word(&was, &changed);
         }
     }
 
@@ -156,13 +189,13 @@ impl Checker<'_> {
     /// a dynamic argument may be the option, each finding says the program may
     /// do it (see [`hedged`]).
     pub(super) fn judge_when_flagged(&mut self, flagged: Flagged, act: impl FnOnce(&mut Self)) {
-        let before = self.found.len();
+        let since = self.findings_mark();
         match flagged {
             Flagged::Absent => {}
             Flagged::Written => act(self),
             Flagged::Unread => {
                 act(self);
-                self.hedge_as_unseen_option_since(before);
+                self.hedge_findings_since(since);
             }
         }
     }
@@ -170,13 +203,14 @@ impl Checker<'_> {
     /// Judges a read of a file whose whole path the guard does not know.
     ///
     /// The unit at `at` reads a file the code names (see [`Output::loose`]). The
-    /// read is `unknown`, unless the unit found a key in the part that is known,
-    /// from `before` on.
-    pub(super) fn judge_loose_read(&mut self, at: usize, before: usize) {
+    /// read is `unknown`, unless the unit found a key in the part that is known.
+    /// The unit's findings start at `unit_start`.
+    pub(super) fn judge_read_of_unknown_path(&mut self, at: usize, unit_start: FindingsMark) {
         let Some(finding) = self.split.loose_read(at) else {
             return;
         };
-        if !self.found[before..]
+        if !self
+            .findings_since(unit_start)
             .iter()
             .any(|found| found.rule == Rule::ReadSecret)
         {
@@ -184,44 +218,57 @@ impl Checker<'_> {
         }
     }
 
-    /// Marks the findings from index `own` on as judged from another folder.
+    /// Notes on each finding since `others_start` that a `cd` may have failed.
     ///
-    /// A `cd` before the unit may have failed and left the line in that folder
-    /// (see [`Unit::others`]). A finding the unit also made from the walk's
-    /// folder, from index `before` on, stays as it was. Each other finding
-    /// says where it comes from. So a caller sees what to change: `&&` after
-    /// the `cd`, or `|| exit`.
-    pub(super) fn mark_moved_off(&mut self, before: usize, own: usize) {
-        let mine = self.found[before..own].to_vec();
-        self.mark_moved_off_except(&mine, own);
+    /// A `cd` before the unit may have failed and left the line in another
+    /// folder (see [`Unit::others`]). A finding the unit also made from the
+    /// walk's folder, between `unit_start` and `others_start`, stays as it was.
+    /// Each other finding says where it comes from. So a caller sees what to
+    /// change: `&&` after the `cd`, or `|| exit`.
+    pub(super) fn note_failed_cd_since(
+        &mut self,
+        unit_start: FindingsMark,
+        others_start: FindingsMark,
+    ) {
+        let walk_findings = self.found[unit_start.0..others_start.0].to_vec();
+        self.note_failed_cd_except(&walk_findings, others_start);
     }
 
-    /// Drops each finding from index `mine` on that is already found from `before` on.
-    pub(super) fn keep_new_findings_once(&mut self, before: usize, mine: usize) {
-        let found = self.found.split_off(mine);
+    /// Drops each finding since `copy_start` that was already found since `unit_start`.
+    pub(super) fn drop_repeated_findings(
+        &mut self,
+        unit_start: FindingsMark,
+        copy_start: FindingsMark,
+    ) {
+        let found = self.take_findings_since(copy_start);
         for finding in found {
-            if !self.found[before..].contains(&finding) {
+            if !self.findings_since(unit_start).contains(&finding) {
                 self.found.push(finding);
             }
         }
     }
 
-    /// Marks findings from index `own` on as from another folder, except those in `mine`.
+    /// Notes a failed `cd` on each finding since `others_start`, except those in `walk_findings`.
     ///
-    /// `mine` holds what was found from the walk's own folder. A finding is
-    /// kept once. It is the body of [`Self::mark_moved_off`].
-    pub(super) fn mark_moved_off_except(&mut self, mine: &[Finding], own: usize) {
-        let others = self.found.split_off(own);
+    /// `walk_findings` holds what was found from the folder the walk has the
+    /// line in. A finding is kept once. It is the body of
+    /// [`Self::note_failed_cd_since`].
+    pub(super) fn note_failed_cd_except(
+        &mut self,
+        walk_findings: &[Finding],
+        others_start: FindingsMark,
+    ) {
+        let others = self.take_findings_since(others_start);
         for mut finding in others {
-            if mine.contains(&finding) {
+            if walk_findings.contains(&finding) {
                 continue;
             }
             let was = self.finding_words.is_some().then(|| finding.clone());
             finding.reason.push_str(MOVED_OFF);
             if let Some(was) = was {
-                self.copy_finding_word(&was, &finding);
+                self.point_at_same_word(&was, &finding);
             }
-            if !self.found[own..].contains(&finding) {
+            if !self.findings_since(others_start).contains(&finding) {
                 self.found.push(finding);
             }
         }

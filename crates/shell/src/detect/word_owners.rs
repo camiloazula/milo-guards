@@ -6,7 +6,7 @@ use super::{Arg, Owned, Split};
 
 /// Where the arguments and program of the unit being judged are in memory.
 ///
-/// The unit is the one [`Checker::judge_unit_with_views`] is judging. It may
+/// The unit is the one [`Checker::judge_unit_in_each_parsing`] is judging. It may
 /// be a copy of the one at `at`, run from another folder.
 #[derive(Clone, Copy)]
 pub(super) struct CurrentUnit {

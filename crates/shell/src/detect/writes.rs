@@ -109,7 +109,7 @@ impl Checker<'_> {
         self.judge_write_as(shell, scope, target, verb, Access::Content);
     }
 
-    /// A write into a folder, as an archive unpacked into it makes.
+    /// Judges a write into a folder, as an archive unpacked into it makes.
     ///
     /// What it writes there is what the archive holds. That may be a protected
     /// path the folder holds.
@@ -136,7 +136,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A write of `target`, by how it reaches it (see [`Access`]).
+    /// Judges a write of `target`, by how it reaches it (see [`Access`]).
     pub(super) fn judge_write_as(
         &mut self,
         shell: Shell,
@@ -157,7 +157,7 @@ impl Checker<'_> {
         );
     }
 
-    /// A write to `target`, by how it reaches it (see [`Access`]).
+    /// Judges a write to `target`, by how it reaches it (see [`Access`]).
     ///
     /// `target` is a `what` in the words of a reason.
     fn judge_write_to(
@@ -202,7 +202,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A copy, move or link of files named `leaves` to `destination`.
+    /// Judges a copy, move or link of files named `leaves` to `destination`.
     ///
     /// The destination is a file or a folder the files go into, and a line
     /// cannot say which, so both are read. It is written as a file. Each file

@@ -68,7 +68,7 @@ pub(super) fn read_string(quote: &SqlQuoted, scope: SqlContext) -> SqlFindings {
     read_sql(&quote.body, scope)
 }
 
-/// The string literals that are a call's arguments from `from` on.
+/// Returns the string literals that are a call's arguments from `from` on.
 ///
 /// The index after them comes with them.
 ///
@@ -190,7 +190,7 @@ pub(super) fn creates_routine(tokens: &[Token]) -> bool {
         .any(|token| is_word(Some(token), "FUNCTION") || is_word(Some(token), "PROCEDURE"))
 }
 
-/// The arguments of a `dblink` call from `from`, after its `(`.
+/// Returns the arguments of a `dblink` call from `from`, after its `(`.
 ///
 /// They are the strings it is given, which are its connection and its SQL.
 /// The index after them comes with them. A `TRUE` or `FALSE` (whether an

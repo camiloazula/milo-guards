@@ -272,7 +272,7 @@ pub(crate) fn curl_kind(option: &str) -> Option<char> {
     }
 }
 
-/// A short option of curl with the value attached to it (`-T…`, `-sd@…`,
+/// Returns a short option of curl with the value attached to it (`-T…`, `-sd@…`,
 /// `-Ff=@…`).
 ///
 /// It is split into the letters up to the option that reads a file (see
@@ -289,7 +289,7 @@ fn attached_short(text: &str) -> Option<(&str, &str)> {
     (!value.is_empty() && !value.starts_with('=')).then_some((option, value))
 }
 
-/// The letters of a short option and the value attached to them.
+/// Returns the letters of a short option and the value attached to them.
 ///
 /// It is given when the value starts with the word's first expansion. In
 /// `-f$d/…` they are `-f` and `$__v/…`. Only a dash and ASCII letters may
@@ -322,7 +322,7 @@ fn written_head(text: &str, shell: Shell) -> &str {
         .unwrap_or_default()
 }
 
-/// A dynamic word that a program reads a file field from (see [`mark_end`]).
+/// Returns a dynamic word that a program reads a file field from (see [`mark_end`]).
 ///
 /// It is the text of its mark and the text after it, unquoted (see
 /// [`Via::Plain`]). Only a word of PowerShell or cmd is one. A POSIX word's
@@ -401,7 +401,7 @@ fn mark_end(head: &str, drive_like: DriveLike) -> Option<usize> {
     (plain && (valued || path)).then_some(at + 1)
 }
 
-/// What stands before the file `arg` names, and the rest of the word.
+/// Returns what stands before the file `arg` names, and the rest of the word.
 ///
 /// What stands before is an option's name and `=` (`--post-file=…`). In the
 /// value of a curl option that reads a file, it is also what marks the file
@@ -554,7 +554,7 @@ fn name_kept_before_variable(text: &str, via: Via, shell: Shell) -> usize {
         .unwrap_or(keep)
 }
 
-/// The mark before the file in a curl option's value, and the file after it.
+/// Returns the mark before the file in a curl option's value, and the file.
 ///
 /// The option is of this kind. The file is the word it was.
 fn split_mark(kind: char, word: &Arg) -> Option<(&'static str, Arg)> {

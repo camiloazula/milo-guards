@@ -117,7 +117,7 @@ impl Checker<'_> {
         }
     }
 
-    /// One name or pattern a stop is given.
+    /// Judges one name or pattern a stop is given.
     pub(super) fn judge_stop_named(&mut self, name: &Arg, kind: ProcessNames) {
         let Some(text) = name.known() else {
             self.add_finding(
@@ -300,7 +300,7 @@ impl<'a> KillOptions<'a> {
         options
     }
 
-    /// A long option, written after `--`, or after one `-` when it fits one.
+    /// Reads a long option, written after `--`, or after one `-` when it fits.
     ///
     /// `getopt_long` takes the name as written, or else any prefix that fits
     /// a long option. A prefix that fits several is read as all of them (see
@@ -326,7 +326,7 @@ impl<'a> KillOptions<'a> {
         }
     }
 
-    /// The first operand, and every word after it.
+    /// Takes the first operand, and every word after it, as operands.
     ///
     /// macOS and BSD `killall` and `pkill` stop reading options at the first
     /// name. So each later word, a `-u` and its user included, is a name
@@ -340,7 +340,7 @@ impl<'a> KillOptions<'a> {
         }
     }
 
-    /// The letters after one `-`.
+    /// Reads the letters after one `-`.
     fn bundle(&mut self, letters: &str, short_values: &str, iter: &mut std::slice::Iter<'a, Arg>) {
         // A signal, not letters: `-9`, `-KILL`, `-SIGHUP`, `-USR1`. A bundle
         // of capitals and digits that is not one is letters: `-P1` is

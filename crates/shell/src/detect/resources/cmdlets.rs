@@ -8,7 +8,7 @@ use super::cmdlet_tables::{
 };
 use crate::unit::{Arg, Flagged, Unit};
 
-/// What a cmdlet of a cloud's PowerShell modules destroys.
+/// Returns what a cmdlet of a cloud's PowerShell modules destroys.
 ///
 /// The cmdlet is found by its name and, for a stop, its `-Terminate` switch.
 /// The name is the key: lower case, without a module's qualifier. The answer
@@ -125,7 +125,7 @@ pub(super) fn cloud_cmdlet(
     Some((Flagged::Written, reason))
 }
 
-/// The cloud a cmdlet's noun is of, and what is left after the cloud's prefix.
+/// Returns the cloud of a cmdlet's noun, and the noun past the cloud's prefix.
 ///
 /// The noun is the key's part after the verb's dash. The prefixes are:
 /// - `Az` (with `AzureRM`, `Azure` and `AzureAD`) for Azure;

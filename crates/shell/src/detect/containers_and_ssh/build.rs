@@ -9,7 +9,7 @@ use crate::unit::{may_split, Arg, Unit};
 use crate::{Rule, Shell};
 
 impl Checker<'_> {
-    /// What a build sends to the builder.
+    /// Judges what a build sends to the builder.
     ///
     /// The builder may be a daemon on another machine (`DOCKER_HOST`), and it
     /// runs the steps of the file. The build sends the context folder (`docker
@@ -349,7 +349,7 @@ fn split_value(unit: &Unit, value: Arg) -> Option<Sent> {
     (value.known().is_none() && may_split(&value, unit.shell)).then_some(Sent::Context(value))
 }
 
-/// The name of the long option a dynamic word spells, and the value with it.
+/// Returns the long option a dynamic word spells, and the value with it.
 ///
 /// The value is as it is written (`--ssh="$X"`).
 pub(super) fn dynamic_long_option(arg: &Arg, shell: Shell) -> Option<(&str, Option<&str>)> {

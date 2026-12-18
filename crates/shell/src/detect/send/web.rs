@@ -315,7 +315,7 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The wgetrc commands `wget -e` (`--execute`) runs, as wget reads them.
+/// Returns the wgetrc commands `wget -e` (`--execute`) runs, as wget reads them.
 ///
 /// Each is a name and its value after `=`, with white space around either taken
 /// off. The case of the name, and `_` and `-` in it, do not count (`post_file`,

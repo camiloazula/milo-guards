@@ -167,7 +167,7 @@ impl Checker<'_> {
         self.secret_named_by_given_writes(unit, &copy.from, lookup, &HashMap::new())
             .or_else(|| {
                 copy.workspace
-                    .then(|| self.workspace_holder(unit, &copy.from))
+                    .then(|| self.hit_if_holds_workspace(unit, &copy.from))
                     .flatten()
             })
     }

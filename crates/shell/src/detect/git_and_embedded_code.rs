@@ -170,7 +170,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The commands of nircmd that change the machine themselves:
+    /// Judges the commands of nircmd that change the machine themselves:
     ///
     /// - the registry (`regdelkey`, `regdelval`, `regsetval`)
     /// - a file it fills and deletes (`filldelete`)

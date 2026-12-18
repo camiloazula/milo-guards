@@ -271,7 +271,7 @@ fn ex_writes(text: &str, nesting: ExNesting, current: Option<&str>) -> Option<Wr
     }
 }
 
-/// The kind of the ex command at the front of `rest`, and what follows it.
+/// Returns the kind of ex command at the front of `rest`, and the rest.
 ///
 /// What follows its name has a `!` after the name taken off. It is `None` for
 /// a command the guard does not read.
@@ -382,7 +382,7 @@ fn skip_pattern(text: &str, delimiter: char) -> &str {
     ""
 }
 
-/// An ex command's argument, and the text after it.
+/// Returns an ex command's argument, and the text after it.
 ///
 /// The argument runs up to the first `|` a `\` does not escape, or the end of
 /// its line.

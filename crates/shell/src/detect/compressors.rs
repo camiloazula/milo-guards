@@ -494,7 +494,7 @@ impl CompressRun {
         self.maybe_mode = false;
     }
 
-    /// The long option `name`, with its value attached with `=` if any.
+    /// Reads the long option `name`, with its value attached with `=` if any.
     fn long<'a>(
         &mut self,
         spec: &Spec,
@@ -547,7 +547,7 @@ impl CompressRun {
         }
     }
 
-    /// A bundle of one-letter options (`-kd9`, `-S.x`, `-o out`).
+    /// Reads a bundle of one-letter options (`-kd9`, `-S.x`, `-o out`).
     fn short<'a>(&mut self, spec: &Spec, letters: &str, iter: &mut impl Iterator<Item = &'a Arg>) {
         // `zopfli -c` is the one letter it reads, and only alone.
         if spec.whole {
@@ -745,14 +745,14 @@ impl Checker<'_> {
             }
             return;
         }
-        let before = self.found.len();
+        let since = self.findings_mark();
         self.judge_compressor_writes(unit, &spec, &mut run);
         if run.nothing {
-            self.hedge_as_unseen_option_since(before);
+            self.hedge_findings_since(since);
         }
     }
 
-    /// What a compressor that writes does, as `run` says.
+    /// Judges what a compressor that writes does, as `run` records it.
     fn judge_compressor_writes(&mut self, unit: &Unit, spec: &Spec, run: &mut CompressRun) {
         let shell = unit.shell;
         let scope = unit.scope();
@@ -762,14 +762,14 @@ impl Checker<'_> {
             return;
         }
         if run.maybe_output {
-            let before = self.found.len();
+            let since = self.findings_mark();
             self.judge_content_write(
                 shell,
                 scope,
                 &Arg::Unknown("<a file named by an option>".to_string()),
                 "writes to",
             );
-            self.hedge_as_unseen_option_since(before);
+            self.hedge_findings_since(since);
         }
         let inputs: Vec<Arg> = run
             .operands
