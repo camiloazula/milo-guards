@@ -61,10 +61,12 @@ pub(super) fn read_string(quote: &Quote, scope: SqlContext) -> SqlFindings {
     read_sql(&quote.body, scope)
 }
 
-/// The string literals that are the arguments of a call from `from` on, as
-/// `[@name =] [N]'text'` separated by commas, and the index after them.
-/// `run` says whether to take the first one only or every one. `None` when an
-/// argument is anything but a literal (`@sql`, `'a' + @b`).
+/// The string literals that are the arguments of a call from `from` on, and
+/// the index after them.
+///
+/// Each is `[@name =] [N]'text'`, and commas separate them. The choice `run`
+/// takes the first one only, or every one. It is `None` when an argument is
+/// anything but a literal (`@sql`, `'a' + @b`).
 fn literal_args(tokens: &[Token], from: usize, run: RunStrings) -> Option<(Vec<&Quote>, usize)> {
     let mut found = Vec::new();
     let mut i = from;

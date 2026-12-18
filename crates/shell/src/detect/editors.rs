@@ -266,8 +266,8 @@ fn ex_writes(text: &str, nesting: ExNesting, current: Option<&str>) -> Option<Wr
 }
 
 /// The kind of the ex command at the front of `rest`, and what follows its
-/// name (a `!` after it taken off). `None` for a command the guard does not
-/// read.
+/// name (a `!` after it taken off). It is `None` for a command the guard does
+/// not read.
 fn ex_command(rest: &str) -> Option<(Ex, &str)> {
     let length = match rest.as_bytes()[0] {
         byte if byte.is_ascii_alphabetic() => {

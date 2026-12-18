@@ -88,9 +88,9 @@ impl ShellResolver {
         self.secret_of_path(arg.known()?, shell, hidden)
     }
 
-    /// [`Self::secret`] of `text`, a path already joined to where the line
-    /// runs: by the place core gives it, then by what a pattern in it picks,
-    /// then by what the kernel serves.
+    /// The secret `text` names, as [`Self::secret`] says. The path is already
+    /// joined to where the line runs. It is read by the place core gives it,
+    /// then by what a pattern in it picks, then by what the kernel serves.
     fn secret_of_path(&self, text: &str, shell: Shell, hidden: bool) -> Option<Cow<'static, str>> {
         let mut place = self.place_of(text, shell, hidden, Hold::Whole);
         // A path protected as it is spelled is the key core knows it to be,

@@ -113,8 +113,8 @@ fn curl_options(args: &[Arg]) -> Vec<Upload> {
 }
 
 /// Adds to `files` the files the value of one of curl's options of `kind`
-/// names. `attached` says the value is a part of the option's word, and
-/// `globs` that curl expands `{a,b}` in an upload's name.
+/// names. With `attached`, the value is a part of the option's word. With
+/// `globs`, curl expands `{a,b}` in an upload's name.
 fn curl_value(
     files: &mut Vec<Upload>,
     kind: char,
