@@ -25,11 +25,10 @@ pub(super) enum UnitReading {
 /// method [`Self::close`] puts all of it back, at one place, so that none is
 /// missed.
 pub(super) struct CommandScope {
-    /// Whether an earlier command handed its shell the option that shows hidden
-    /// files.
+    /// Whether an earlier command handed its shell dotglob.
     ///
     /// That command came before this one (see `Split::scope_dotglob`).
-    hidden: bool,
+    dotglob: bool,
     /// The values noted before the command's own, taken off at the end.
     ///
     /// The command's own are what its assignments and the builtin it runs note.
@@ -57,12 +56,12 @@ impl CommandScope {
     /// When `hides`, it hands its shell the option that shows hidden files. The
     /// assignments are in its environment until [`Self::close`].
     pub(super) fn open(split: &mut Split, hides: bool, environed: usize) -> Self {
-        let hidden = split.scope_dotglob(hides);
+        let dotglob = split.scope_dotglob(hides);
         let values = split.variables_mark();
         // Inline code is not read whole by a program given an environment.
         split.enter_own_environments(environed);
         Self {
-            hidden,
+            dotglob,
             values,
             environed,
             words: None,
@@ -90,7 +89,7 @@ impl CommandScope {
         }
         split.leave_variables(&self.values);
         split.restore_carried();
-        split.unscope_dotglob(self.hidden);
+        split.unscope_dotglob(self.dotglob);
     }
 }
 

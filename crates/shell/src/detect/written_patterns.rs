@@ -11,7 +11,7 @@ use milo_guards_core::Flavour;
 use std::collections::HashSet;
 
 use super::{separators, Checker};
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::unit::Arg;
 use crate::Shell;
 
@@ -141,7 +141,7 @@ impl LineWrites {
                 Flavour::Windows
             };
             (pattern.folder.is_none() || folder.is_none() || pattern.folder == folder)
-                && glob::matches(&pattern.name, name, flavour, WILDCARD_MATCHES_DOT)
+                && glob::matches(&pattern.name, name, flavour, DOTGLOB_ON)
         })
     }
 

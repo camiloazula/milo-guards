@@ -9,7 +9,7 @@ use milo_guards_core::Flavour;
 use tree_sitter::Node;
 
 use crate::launch;
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::powershell::blocks;
 use crate::powershell::node_kinds;
 use crate::powershell::params::{Param, Params, NEW_ITEM, START_PROCESS};
@@ -206,7 +206,7 @@ impl PowerShellWalker<'_> {
         let is = |special: &str| {
             unknown
                 || special.eq_ignore_ascii_case(name)
-                || (pattern && glob::matches(name, special, Flavour::Windows, WILDCARD_MATCHES_DOT))
+                || (pattern && glob::matches(name, special, Flavour::Windows, DOTGLOB_ON))
         };
         let mut argument = unit::argument_variable(name);
         if argument.is_none() && (unknown || pattern) {

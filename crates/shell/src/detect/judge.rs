@@ -148,7 +148,7 @@ impl<'s> WriteKey<'s> {
         Self {
             shell: write.shell,
             dir: write.dir.as_deref(),
-            hidden: write.hidden,
+            hidden: write.dotglob,
             target: &write.target,
             in_other_folder: write.in_other_folder,
             other_folder_by_value: write.other_folder_by_value,

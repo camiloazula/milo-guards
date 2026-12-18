@@ -32,7 +32,7 @@ impl Checker<'_> {
             .and_then(|stage| self.pipeline_index.first_unit_at(stage))
             .and_then(|first| self.split.unit(first));
         let mut hidden =
-            producer.is_some_and(|producer| producer.standing.hidden || lists_hidden(producer));
+            producer.is_some_and(|producer| producer.standing.dotglob || lists_hidden(producer));
         let Some(mut found) = producer.and_then(listed) else {
             return PipelinePlaces {
                 places: vec![Arg::Unknown("<input>".to_string())],
@@ -48,7 +48,7 @@ impl Checker<'_> {
         for other in others {
             if let Some(more) = listed(other) {
                 found.extend(more);
-                hidden |= other.standing.hidden || lists_hidden(other);
+                hidden |= other.standing.dotglob || lists_hidden(other);
             }
         }
         PipelinePlaces {

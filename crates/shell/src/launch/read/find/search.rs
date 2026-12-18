@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::unit::{may_split, Arg, Certainty};
 use crate::Shell;
 use expression_parser::FindParser;
@@ -566,9 +566,9 @@ fn exact(raw: &str) -> bool {
 /// A wildcard matches a leading dot. With `fold`, case does not count.
 fn matches(read: &str, subject: &str, fold: bool) -> bool {
     if fold {
-        glob::matches_ignoring_case(read, subject, Flavour::Posix, WILDCARD_MATCHES_DOT)
+        glob::matches_ignoring_case(read, subject, Flavour::Posix, DOTGLOB_ON)
     } else {
-        glob::matches(read, subject, Flavour::Posix, WILDCARD_MATCHES_DOT)
+        glob::matches(read, subject, Flavour::Posix, DOTGLOB_ON)
     }
 }
 
@@ -597,7 +597,7 @@ fn matching(raw: &str, read: &str, subject: &str, fold: bool) -> Tri {
 fn named_answer(raw: &str, read: &str, name: &str, fold: bool) -> Tri {
     if fold {
         matching(raw, read, name, fold)
-    } else if glob::matches_in_any_case(read, name, Flavour::Posix, WILDCARD_MATCHES_DOT) {
+    } else if glob::matches_in_any_case(read, name, Flavour::Posix, DOTGLOB_ON) {
         Tri::Maybe
     } else {
         Tri::False

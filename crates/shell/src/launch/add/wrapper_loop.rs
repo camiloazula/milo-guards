@@ -154,7 +154,7 @@ fn read_program(
         return None;
     }
     // `env GLOBIGNORE=x bash -c '…'` hands the option to what it runs.
-    if unit.args.iter().any(dotglob::assigns_hiding) {
+    if unit.args.iter().any(dotglob::assigns_dotglob) {
         split.hand_dotglob_on();
     }
     let (mut unit, key) = named_program(split, unit)?;

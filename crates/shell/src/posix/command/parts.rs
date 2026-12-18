@@ -59,7 +59,7 @@ fn sets_globignore(program: &Arg, args: &[Arg]) -> bool {
         }
         Some("let") => args
             .iter()
-            .any(|arg| dotglob::assigns_hiding(arg) || dotglob::arithmetic_hides(arg)),
+            .any(|arg| dotglob::assigns_dotglob(arg) || dotglob::arithmetic_turns_dotglob_on(arg)),
         _ => false,
     }
 }

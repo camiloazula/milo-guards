@@ -258,7 +258,7 @@ fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
         let place = resolver.place(
             Scope {
                 dir: write.dir.as_deref(),
-                hidden: write.hidden,
+                dotglob: write.dotglob,
             },
             &write.target,
             write.shell,
@@ -518,7 +518,7 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> RawEffect {
         let entered = path::within(unit.dir.as_deref(), &target, unit.shell);
         let scope = Scope {
             dir: unit.dir.as_deref(),
-            hidden: unit.standing.hidden,
+            dotglob: unit.standing.dotglob,
         };
         let place = operands::entered(context, unit.shell, scope, &target);
         context.land(unit.shell, None, &entered, place.clone(), Manner::default());

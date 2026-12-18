@@ -87,7 +87,7 @@ impl PosixWalker<'_> {
         };
         let value = inner.strip_prefix(":=").or_else(|| inner.strip_prefix('='));
         value.is_some_and(|value| {
-            dotglob::assigns_hiding(&Arg::Unknown(format!("{}={value}", dotglob::GLOBIGNORE)))
+            dotglob::assigns_dotglob(&Arg::Unknown(format!("{}={value}", dotglob::GLOBIGNORE)))
         })
     }
 

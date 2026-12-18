@@ -41,7 +41,7 @@ impl Checker<'_> {
             let scope = ReadOrigin {
                 shell: read.shell,
                 dir: read.dir.as_deref(),
-                hidden: read.hidden,
+                hidden: read.dotglob,
             };
             // In a `for` over words written out, with each word in place of
             // the variable.
@@ -113,7 +113,7 @@ impl Checker<'_> {
         let scope = ReadOrigin {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
-            hidden: unit.standing.hidden,
+            hidden: unit.standing.dotglob,
         };
         match &unit.program {
             Arg::Known(program) if program.contains(['/', '\\']) => {
@@ -207,7 +207,7 @@ impl Checker<'_> {
         let scope = ReadOrigin {
             shell: unit.shell,
             dir: unit.dir.as_deref(),
-            hidden: unit.standing.hidden,
+            hidden: unit.standing.dotglob,
         };
         // `find -exec` runs the program for each file it finds, so a place
         // it names stands for what is under it.

@@ -53,7 +53,10 @@ impl Checker<'_> {
         let hidden = false;
         matches!(
             self.resolver.place(
-                Scope { dir, hidden },
+                Scope {
+                    dir,
+                    dotglob: hidden
+                },
                 &Arg::Known(".".to_string()),
                 code.shell,
                 Access::Item
@@ -94,7 +97,7 @@ impl Checker<'_> {
             | Place::Session(_)
             | Place::Workspace { exact: true } => {
                 self.resolver
-                    .holds_protected(scope.dir, folder, shell, scope.hidden)
+                    .holds_protected(scope.dir, folder, shell, scope.dotglob)
             }
             Place::Workspace { exact: false }
             | Place::Home { .. }
@@ -158,7 +161,7 @@ impl Checker<'_> {
         self.resolver.startup(
             &path::within(scope.dir, arg, shell),
             shell,
-            scope.hidden,
+            scope.dotglob,
             replaces,
         )
     }

@@ -354,7 +354,7 @@ impl Split {
                         shell: unit.shell,
                         target,
                         dir: unit.dir.clone(),
-                        hidden: unit.standing.hidden,
+                        dotglob: unit.standing.dotglob,
                         line_part: unit.line_part.clone(),
                         spot: None,
                         in_other_folder: false,

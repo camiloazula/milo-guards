@@ -3,7 +3,7 @@
 use milo_guards_core::spelling::glob;
 use milo_guards_core::Flavour;
 
-use super::{flavour, WILDCARD_MATCHES_DOT};
+use super::{flavour, DOTGLOB_ON};
 use crate::Shell;
 
 /// The name that stands for an entry a search or a filtered listing finds.
@@ -81,7 +81,7 @@ pub(crate) fn climb(text: &str, shell: Shell) -> Option<String> {
     for part in text.split(flavour.separators()) {
         if part.starts_with('.')
             && glob::has_wildcard(part)
-            && glob::matches(part, "..", flavour, WILDCARD_MATCHES_DOT)
+            && glob::matches(part, "..", flavour, DOTGLOB_ON)
         {
             return Some(format!("{}..", &text[..start]));
         }

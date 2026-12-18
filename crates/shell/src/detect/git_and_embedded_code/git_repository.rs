@@ -95,7 +95,7 @@ impl Checker<'_> {
             && self.resolver.place_name(
                 Scope {
                     dir: None,
-                    hidden: unit.standing.hidden,
+                    dotglob: unit.standing.dotglob,
                 },
                 folder,
                 shell,

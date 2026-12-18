@@ -96,7 +96,7 @@ pub(super) fn entered(
         shell,
         dir: scope.dir.cloned(),
         arg: target.clone(),
-        hidden: scope.hidden,
+        dotglob: scope.dotglob,
     };
     if let Some(place) = context.entered.borrow().get(&key) {
         return place.clone();
@@ -123,7 +123,7 @@ pub(super) struct PlaceKey {
     /// The argument.
     arg: Arg,
     /// Whether a wildcard in it matches names that start with a dot.
-    hidden: bool,
+    dotglob: bool,
 }
 
 /// Whether reading `arg`, written from `dir`, reads a nameable place on this
@@ -147,7 +147,7 @@ pub(super) fn place_effect(
 ) -> RawEffect {
     let scope = Scope {
         dir,
-        hidden: how.hidden,
+        dotglob: how.dotglob,
     };
     let (kind, place) = placed(context, shell, scope, arg);
     if let Some(place) = place {
@@ -168,7 +168,7 @@ fn placed(
         shell,
         dir: scope.dir.cloned(),
         arg: arg.clone(),
-        hidden: scope.hidden,
+        dotglob: scope.dotglob,
     };
     if let Some(found) = context.placed.borrow().get(&key) {
         return found.clone();
@@ -249,7 +249,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> RawEffe
     for dir in &opened.dirs {
         let scope = Scope {
             dir: unit.dir.as_deref(),
-            hidden: unit.standing.hidden,
+            dotglob: unit.standing.dotglob,
         };
         if placed(context, unit.shell, scope, dir).0 == RawEffect::Unknown {
             effect = RawEffect::Unknown;

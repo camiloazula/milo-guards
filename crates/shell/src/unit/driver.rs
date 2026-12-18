@@ -61,7 +61,7 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
     {
         split.grammar = first;
     }
-    split.hide_bodies();
+    split.turn_dotglob_on_in_bodies();
     split.settle_later_actions();
     split.settle_bodies();
     split.settle_functions();

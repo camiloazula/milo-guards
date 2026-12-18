@@ -10,7 +10,7 @@ pub(crate) struct LineStateAtUnit {
     ///
     /// Such options are `shopt -s dotglob`, `setopt globdots` and a non-empty
     /// `GLOBIGNORE`. Then its patterns can match `.git`.
-    pub(crate) hidden: bool,
+    pub(crate) dotglob: bool,
     /// Whether it sits in a loop or a function body.
     ///
     /// Such a body runs it again with other values.

@@ -47,7 +47,7 @@ use self::flags::{only_listed, DU, FD, FIND, GREP, LS, RG};
 /// folders it names, and how it walks them.
 #[derive(Debug, Default, Clone, Copy)]
 pub(super) struct Manner {
-    pub(super) hidden: bool,
+    pub(super) dotglob: bool,
     pub(super) deep: bool,
     pub(super) walk: FolderWalk,
     /// Whether a deep read opens what it finds through the links it meets.
@@ -94,7 +94,7 @@ pub(super) fn how(unit: &Unit, key: &str, paths: bool) -> Manner {
         () => FolderWalk::Stays,
     };
     Manner {
-        hidden: unit.standing.hidden,
+        dotglob: unit.standing.dotglob,
         deep,
         walk,
         follows: deep && follows_links(unit, key),
@@ -207,7 +207,7 @@ impl Context<'_> {
                     .reaches_secret(
                     from,
                     shell,
-                    how.hidden,
+                    how.dotglob,
                     if how.deep {
                         PathReads::Folder
                     } else {
@@ -222,7 +222,7 @@ impl Context<'_> {
                 && self.resolver.reaches_secret(
                     &Arg::Known(path::pattern_folder(from.text())),
                     shell,
-                    how.hidden,
+                    how.dotglob,
                     PathReads::Folder,
                 ))
     }
@@ -337,7 +337,7 @@ impl Context<'_> {
     /// The `form` is as in [`record`](Self::record). It records the place the
     /// path lands, or `Unknown` when that cannot be said.
     fn land_arg(&self, shell: Shell, from: &Arg, form: PathForm, how: Manner) -> RawEffect {
-        let mut place = self.resolver.place_joined(from, shell, how.hidden);
+        let mut place = self.resolver.place_joined(from, shell, how.dotglob);
         // Another user's home is read as the places it may be. But it is not
         // one that can be named as a path, so it stays dynamic.
         if from

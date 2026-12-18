@@ -236,7 +236,7 @@ fn redirects(
                 &write.target,
                 Scope {
                     dir: write.dir.as_deref(),
-                    hidden: write.hidden,
+                    dotglob: write.dotglob,
                 },
                 write.shell,
                 resolver,
@@ -321,13 +321,13 @@ fn of_unit<'a>(
                 },
                 resolved: arg.known().filter(|_| !option).and_then(|text| {
                     placed
-                        .entry((dir, shell_name(unit.shell), unit.standing.hidden, text))
+                        .entry((dir, shell_name(unit.shell), unit.standing.dotglob, text))
                         .or_insert_with(|| {
                             resolved(
                                 arg,
                                 Scope {
                                     dir: unit.dir.as_deref(),
-                                    hidden: unit.standing.hidden,
+                                    dotglob: unit.standing.dotglob,
                                 },
                                 unit.shell,
                                 resolver,
@@ -340,7 +340,7 @@ fn of_unit<'a>(
             .collect(),
         wrappers: unit.wrappers.clone(),
         dir: folder(unit.dir.as_ref(), folders),
-        hidden: unit.standing.hidden,
+        hidden: unit.standing.dotglob,
         stage: unit.stage.map(|stage| PipelineStage {
             pipeline: stage.pipeline,
             index: stage.index,

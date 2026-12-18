@@ -55,23 +55,26 @@ pub(crate) use self::within::{listed, within, ListingShape};
 
 /// Where and how a unit's paths are read.
 ///
-/// It holds the folder an earlier `cd` moved to, and whether the unit's
-/// wildcards match hidden names.
+/// It holds the folder an earlier `cd` moved to, and whether dotglob is on.
+///
+/// Dotglob, here and in the rest of the crate, means a wildcard may match a
+/// leading dot. Core's `hidden` arguments carry the same bool.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Scope<'a> {
     pub(crate) dir: Option<&'a Arg>,
-    pub(crate) hidden: bool,
+    pub(crate) dotglob: bool,
 }
 
-/// The `hidden` argument of core's `glob::matches` that lets a wildcard match a leading dot.
+/// The dotglob value under which a wildcard matches a leading dot.
 ///
-/// PowerShell, cmd and `find` match a leading dot so.
-pub(crate) const WILDCARD_MATCHES_DOT: bool = true;
+/// It is passed as core's `hidden` argument. PowerShell, cmd and `find` match
+/// a leading dot so.
+pub(crate) const DOTGLOB_ON: bool = true;
 
-/// The `hidden` argument of core's `glob::matches` for the POSIX rule.
+/// The dotglob value for the POSIX rule, passed as core's `hidden` argument.
 ///
 /// Under it only a literal `.` at the start of a pattern matches a leading dot.
-pub(crate) const WILDCARD_SKIPS_DOT: bool = false;
+pub(crate) const DOTGLOB_OFF: bool = false;
 
 /// Returns how `shell` spells paths: POSIX for a POSIX shell, Windows for the
 /// others.
@@ -181,7 +184,7 @@ enum LocateMode<'a> {
 struct PlacedKey {
     text: String,
     shell: Shell,
-    hidden: bool,
+    dotglob: bool,
     holding: Hold,
 }
 
@@ -417,7 +420,7 @@ impl ShellResolver {
         &self,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         reads: PathReads,
     ) -> bool {
         let deep = reads == PathReads::Folder;
@@ -439,27 +442,27 @@ impl ShellResolver {
             if let Some((qualifier, rest)) = text.split_once("::") {
                 let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
                 return provider.eq_ignore_ascii_case("filesystem")
-                    && self.reaches_secret(&Arg::Known(rest.to_string()), shell, hidden, reads);
+                    && self.reaches_secret(&Arg::Known(rest.to_string()), shell, dotglob, reads);
             }
         }
         match start(text, shell) {
             PathStart::Plain => {
                 self.core
-                    .reaches_secret(Spelling::Plain(text), flavour, hidden, deep)
+                    .reaches_secret(Spelling::Plain(text), flavour, dotglob, deep)
             }
             PathStart::Home(rest) => {
                 self.core
-                    .reaches_secret(Spelling::Home(rest), flavour, hidden, deep)
+                    .reaches_secret(Spelling::Home(rest), flavour, dotglob, deep)
             }
             PathStart::Temp(rest) => {
                 self.core
-                    .reaches_secret(Spelling::Home(&in_temp(rest)), flavour, hidden, deep)
+                    .reaches_secret(Spelling::Home(&in_temp(rest)), flavour, dotglob, deep)
             }
             PathStart::Provider(..) => false,
             PathStart::DriveRelative(letter, rest) => {
                 self.on_cwd_drive(letter, rest).is_some_and(|rest| {
                     self.core
-                        .reaches_secret(Spelling::Plain(rest), flavour, hidden, deep)
+                        .reaches_secret(Spelling::Plain(rest), flavour, dotglob, deep)
                 })
             }
             PathStart::Unknown => true,
@@ -566,7 +569,7 @@ impl ShellResolver {
         dir: Option<&Arg>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
         links: Links,
     ) -> Option<Cow<'static, str>> {
         let shell = self.spelling_shell_of(dir, arg, shell);
@@ -583,7 +586,7 @@ impl ShellResolver {
             matches!(place, Place::Home { .. } | Place::Top(TopKind::DiskRoot))
                 .then(|| place.into_words())
         };
-        if let Some(words) = holds(self.place_of(text, shell, hidden, Hold::Whole)) {
+        if let Some(words) = holds(self.place_of(text, shell, dotglob, Hold::Whole)) {
             return Some(words);
         }
         // A folder that holds a link the caller named holds what the link
@@ -605,7 +608,7 @@ impl ShellResolver {
             _ => return None,
         };
         self.core
-            .places(spelling, Flavour::Posix, hidden)
+            .places(spelling, Flavour::Posix, dotglob)
             .into_iter()
             .find_map(holds)
     }
@@ -748,7 +751,7 @@ fn plain_relative(text: &str, shell: Shell) -> bool {
             || text.split('/').all(|part| {
                 !(part.starts_with('.')
                     && glob::has_wildcard(part)
-                    && glob::matches(part, "..", Flavour::Posix, WILDCARD_SKIPS_DOT))
+                    && glob::matches(part, "..", Flavour::Posix, DOTGLOB_OFF))
             }))
 }
 

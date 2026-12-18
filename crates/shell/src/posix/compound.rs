@@ -201,7 +201,7 @@ impl PosixWalker<'_> {
     /// It is held there so that the frame of the walk, which nests as deep as
     /// the tree, does not hold it.
     #[inline(never)]
-    pub(super) fn save_apart(&mut self) -> Box<(unit::SavedLocation, unit::Hidden)> {
+    pub(super) fn save_apart(&mut self) -> Box<(unit::SavedLocation, unit::DotglobFlags)> {
         Box::new((self.split.dir_snapshot(), self.split.dotglob_snapshot()))
     }
 
@@ -210,9 +210,9 @@ impl PosixWalker<'_> {
         clippy::boxed_local,
         reason = "the box keeps the saved state off the frame of the walk that recurses"
     )]
-    pub(super) fn restore_apart(&mut self, saved: Box<(unit::SavedLocation, unit::Hidden)>) {
-        let (outer, hidden) = *saved;
+    pub(super) fn restore_apart(&mut self, saved: Box<(unit::SavedLocation, unit::DotglobFlags)>) {
+        let (outer, dotglob) = *saved;
         self.split.restore_dir(outer);
-        self.split.restore_dotglob(hidden);
+        self.split.restore_dotglob(dotglob);
     }
 }

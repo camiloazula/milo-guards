@@ -11,7 +11,7 @@ use milo_guards_core::{Place, Sensitivity, Spelling};
 use super::{
     brace_list, device, flavour, in_temp, in_unknown_folders, plain_relative,
     share_on_unknown_server, start, within, without_streams, Clear, Hold, PathStart, ShellResolver,
-    SYSTEM_SECRETS, WILDCARD_MATCHES_DOT,
+    DOTGLOB_ON, SYSTEM_SECRETS,
 };
 use crate::arg::Arg;
 use crate::Shell;
@@ -34,14 +34,14 @@ impl ShellResolver {
         dir: Option<&Arg>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
     ) -> Option<Cow<'static, str>> {
         // A share of a dynamic server may be this machine's disk (see
         // `share_on_unknown_server`). On a Windows machine, the path after it
         // is read as that drive's.
         if shell != Shell::Posix || self.cwd_drive.is_some() {
             if let Some(path) = share_on_unknown_server(arg, shell) {
-                return self.secret(None, &path, shell, hidden);
+                return self.secret(None, &path, shell, dotglob);
             }
         }
         let shell = self.spelling_shell_of(dir, arg, shell);
@@ -58,7 +58,7 @@ impl ShellResolver {
                 // name a stream. Only the full lookup reads those for the
                 // file they name.
                 Clear::ButNamed if shell == Shell::Posix => {
-                    return self.named_plain(text, shell, hidden)
+                    return self.named_plain(text, shell, dotglob)
                 }
                 Clear::ButNamed | Clear::No => {}
             }
@@ -68,14 +68,14 @@ impl ShellResolver {
         // is.
         let windows = shell != Shell::Posix || self.cwd_drive.is_some();
         for home in in_unknown_folders(dir, arg, shell, windows) {
-            if let Some(words) = self.secret(None, &home, shell, hidden) {
+            if let Some(words) = self.secret(None, &home, shell, dotglob) {
                 return Some(words);
             }
             if let Some(words) = self.system_secret_from_unknown_folder(&home, shell) {
                 return Some(words);
             }
         }
-        if let Some(words) = self.named_from_unknown_folder(dir, arg, shell, hidden) {
+        if let Some(words) = self.named_from_unknown_folder(dir, arg, shell, dotglob) {
             return Some(words);
         }
         let owned;
@@ -85,7 +85,7 @@ impl ShellResolver {
         } else {
             arg
         };
-        self.secret_of_path(arg.known()?, shell, hidden)
+        self.secret_of_path(arg.known()?, shell, dotglob)
     }
 
     /// Returns the secret `text` names, as [`Self::secret`] says.
@@ -93,8 +93,8 @@ impl ShellResolver {
     /// The path is already joined to where the line runs. It is read by the
     /// place core gives it, then by what a pattern in it picks, then by what
     /// the kernel serves.
-    fn secret_of_path(&self, text: &str, shell: Shell, hidden: bool) -> Option<Cow<'static, str>> {
-        let mut place = self.place_of(text, shell, hidden, Hold::Whole);
+    fn secret_of_path(&self, text: &str, shell: Shell, dotglob: bool) -> Option<Cow<'static, str>> {
+        let mut place = self.place_of(text, shell, dotglob, Hold::Whole);
         // A path protected as it is spelled is the key core knows it to be,
         // before any stream is taken off it. The paths
         // `FileSystem::C:\Users\me\.ssh\id_rsa` and `C:..\..\.ssh\id_rsa`
@@ -113,7 +113,7 @@ impl ShellResolver {
             && shell != Shell::Posix
         {
             if let Some(named) = without_streams(text) {
-                place = self.place_of(&named, shell, hidden, Hold::Whole);
+                place = self.place_of(&named, shell, dotglob, Hold::Whole);
                 file = Some(named);
             }
         }
@@ -139,7 +139,7 @@ impl ShellResolver {
             | Place::Outside
             | Place::Unknown => {}
         }
-        self.picks(text, shell, hidden).or_else(|| {
+        self.picks(text, shell, dotglob).or_else(|| {
             // What the kernel serves is not in the workspace, a temporary
             // folder or the home directory. So it is only looked for in the
             // places that are none of them. To core, `/dev/fd/3` is the null
@@ -180,13 +180,13 @@ impl ShellResolver {
         &self,
         text: &str,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
     ) -> Option<Cow<'static, str>> {
         self.named_secret_of(text, shell).or_else(|| {
             glob::has_wildcard(text)
                 .then(|| {
                     self.core
-                        .picks_secret(Spelling::Plain(text), flavour(shell), hidden)
+                        .picks_secret(Spelling::Plain(text), flavour(shell), dotglob)
                 })
                 .flatten()
         })
@@ -205,14 +205,14 @@ impl ShellResolver {
         dir: Option<&Arg>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
     ) -> Option<Cow<'static, str>> {
         if !self.named || dir?.known().is_some() || brace_list(arg.known()?) {
             return None;
         }
         let text = arg.known()?;
         self.core
-            .named_secret_in_unknown_folder(text, flavour(shell), hidden)
+            .named_secret_in_unknown_folder(text, flavour(shell), dotglob)
     }
 
     /// Returns the key or credential the system keeps that `home` can name.
@@ -276,9 +276,8 @@ impl ShellResolver {
             })
             .filter(|name| !name.is_empty())
             .collect();
-        let spells = |part: &&str, name: &&str| {
-            glob::matches(part, name, flavour(shell), WILDCARD_MATCHES_DOT)
-        };
+        let spells =
+            |part: &&str, name: &&str| glob::matches(part, name, flavour(shell), DOTGLOB_ON);
         // A POSIX system keeps what is below `/etc` below `/private/etc` too.
         let private = ["private"];
         SYSTEM_SECRETS
@@ -335,10 +334,10 @@ impl ShellResolver {
         let path = format!("{separator}{}", parts.join(&separator.to_string()));
         // The guard spells this path, not the line: it is read with every
         // name, ones that start with a dot among them.
-        let hidden = true;
+        let dotglob = true;
         drives.iter().find_map(|drive| {
             let spelled = Arg::Known(format!("{drive}{path}"));
-            self.secret(None, &spelled, shell, hidden)
+            self.secret(None, &spelled, shell, dotglob)
         })
     }
 
@@ -351,10 +350,10 @@ impl ShellResolver {
         dir: Option<&Arg>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
     ) -> Option<Cow<'static, str>> {
         let shell = self.spelling_shell_of(dir, arg, shell);
-        self.picks(within(dir, arg, shell).known()?, shell, hidden)
+        self.picks(within(dir, arg, shell).known()?, shell, dotglob)
     }
 
     pub(super) fn named_secret_of(&self, text: &str, shell: Shell) -> Option<Cow<'static, str>> {
@@ -394,7 +393,7 @@ impl ShellResolver {
         &self,
         text: &str,
         shell: Shell,
-        hidden: bool,
+        dotglob: bool,
     ) -> Option<Cow<'static, str>> {
         let shell = self.spelling_shell(text, shell);
         if !glob::has_wildcard(text) || brace_list(text) {
@@ -407,7 +406,7 @@ impl ShellResolver {
                 let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
                 return provider
                     .eq_ignore_ascii_case("filesystem")
-                    .then(|| self.picks(rest, shell, hidden))
+                    .then(|| self.picks(rest, shell, dotglob))
                     .flatten();
             }
         }
@@ -427,6 +426,6 @@ impl ShellResolver {
             }
             PathStart::Provider(..) | PathStart::Unknown => return None,
         };
-        self.core.picks_secret(spelling, flavour, hidden)
+        self.core.picks_secret(spelling, flavour, dotglob)
     }
 }

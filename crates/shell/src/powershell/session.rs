@@ -12,7 +12,7 @@ use super::locations::names_location;
 use super::params::Params;
 use super::variables;
 use super::PowerShellWalker;
-use crate::path::WILDCARD_MATCHES_DOT;
+use crate::path::DOTGLOB_ON;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, Split};
 use crate::{Rule, Shell};
@@ -101,7 +101,7 @@ impl SessionChanges {
         let pattern = glob::has_wildcard(name);
         for place in drive.places() {
             if *place == name
-                || (pattern && glob::matches(name, place, Flavour::Windows, WILDCARD_MATCHES_DOT))
+                || (pattern && glob::matches(name, place, Flavour::Windows, DOTGLOB_ON))
             {
                 reassign(split, drive, place);
             }

@@ -35,8 +35,8 @@ pub(crate) struct RedirectRead {
     pub(crate) target: Arg,
     /// Gives the folder the write runs in, as [`Unit::dir`] does.
     pub(crate) dir: Dir,
-    /// Says whether a wildcard matches hidden names, as [`Unit::hidden`] does.
-    pub(crate) hidden: bool,
+    /// Whether dotglob is on for it, as [`Unit::standing`] says for a unit.
+    pub(crate) dotglob: bool,
     /// Gives where the write is in the line, as [`Write::line_part`] does.
     pub(crate) place: LinePart,
     /// Gives the word of the write's target, as [`Write::spot`] does.

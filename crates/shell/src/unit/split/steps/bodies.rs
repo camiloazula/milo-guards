@@ -409,7 +409,7 @@ impl Split {
                         && seen.insert((
                             write.shell,
                             write.target.clone(),
-                            write.hidden,
+                            write.dotglob,
                             folder.clone(),
                         ))
                     {
@@ -439,7 +439,7 @@ impl Split {
                         && seen.insert((
                             read.shell,
                             read.target.clone(),
-                            read.hidden,
+                            read.dotglob,
                             folder.clone(),
                         ))
                     {

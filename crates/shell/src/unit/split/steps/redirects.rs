@@ -150,7 +150,7 @@ impl Split {
     ///
     /// See [`crate::located`] for what a spot is.
     pub(crate) fn write_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
-        let hidden = self.options.hidden();
+        let dotglob = self.options.dotglob_on();
         let line_part = self.placing.placed_here();
         for RedirectDir {
             dir,
@@ -167,7 +167,7 @@ impl Split {
                 shell,
                 target: target.clone(),
                 dir,
-                hidden,
+                dotglob,
                 line_part: line_part.clone(),
                 spot,
                 in_other_folder,
@@ -188,7 +188,7 @@ impl Split {
                 shell,
                 target,
                 dir: self.locations.dir.clone(),
-                hidden,
+                dotglob,
                 line_part,
                 spot,
                 in_other_folder: false,
@@ -220,7 +220,7 @@ impl Split {
 
     /// Runs [`Self::read`] for a redirect whose file the walk kept as `spot`.
     pub(crate) fn read_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
-        let hidden = self.options.hidden();
+        let dotglob = self.options.dotglob_on();
         let place = self.placing.placed_here();
         for RedirectDir { dir, .. } in self.redirect_dirs() {
             if self.depth.bodies > 0 {
@@ -230,7 +230,7 @@ impl Split {
                 shell,
                 target: target.clone(),
                 dir,
-                hidden,
+                dotglob,
                 place: place.clone(),
                 spot,
             });

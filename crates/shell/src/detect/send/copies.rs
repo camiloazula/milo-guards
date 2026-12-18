@@ -16,7 +16,7 @@ use super::Hit;
 use crate::detect::files::remote;
 use crate::detect::Checker;
 use crate::launch::{code_options, is_interpreter, valued_options};
-use crate::path::{whole_folder, WILDCARD_MATCHES_DOT};
+use crate::path::{whole_folder, DOTGLOB_ON};
 use crate::unit::{has_flag, operands, Arg, OptionArgs, OptionSpec, Unit};
 use crate::{Rule, Shell};
 use milo_guards_core::spelling::glob;
@@ -431,7 +431,7 @@ pub(super) fn leaves_out_secrets(patterns: &[String]) -> bool {
         patterns.iter().any(|pattern| {
             let pattern = pattern.trim_end_matches('/');
             let name = pattern.rsplit('/').next().unwrap_or(pattern);
-            glob::matches(name, sample, Flavour::Posix, WILDCARD_MATCHES_DOT)
+            glob::matches(name, sample, Flavour::Posix, DOTGLOB_ON)
         })
     })
 }

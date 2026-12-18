@@ -55,7 +55,7 @@ impl Split {
         unit.standing.adrift = self.locations.adrift;
         unit.argument_variables = self.program_env.argument_variables.clone();
         self.locations.last_cd_stayed.clear();
-        unit.standing.hidden = self.options.hidden();
+        unit.standing.dotglob = self.options.dotglob_on();
         unit.standing.repeated = self.depth.repeats > 0;
         self.note_call(unit);
         self.definitions.renaming |= unit
@@ -79,7 +79,7 @@ impl Split {
                 let certain = dotglob::in_shell(&unit.wrappers, flag) && unit.stage.is_none();
                 match on {
                     Some(true) => self.options.turn_flag_on(flag),
-                    Some(false) => self.show(flag, certain),
+                    Some(false) => self.turn_dotglob_off(flag, certain),
                     None => {}
                 }
             }
@@ -95,7 +95,7 @@ impl Split {
                 && unit.stage.is_none()
                 && self.depth.branches == 0
             {
-                self.options.hidden.extended = false;
+                self.options.dotglob_flags.extended = false;
             }
         }
     }

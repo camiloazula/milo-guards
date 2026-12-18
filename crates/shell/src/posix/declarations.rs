@@ -29,7 +29,8 @@ impl PosixWalker<'_> {
             .iter()
             .any(|name| name.starts_with('-') && !name.starts_with("--") && name.contains('f'));
         if !function && names.contains(&dotglob::GLOBIGNORE) {
-            self.split.show(DotglobOption::Bash, stage.is_none());
+            self.split
+                .turn_dotglob_off(DotglobOption::Bash, stage.is_none());
         }
         if !function {
             self.forget_unset(node);
@@ -205,7 +206,7 @@ impl PosixWalker<'_> {
         }
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            if child.kind() != node_kinds::VARIABLE_ASSIGNMENT && self.arg_hides(child) {
+            if child.kind() != node_kinds::VARIABLE_ASSIGNMENT && self.arg_turns_dotglob_on(child) {
                 self.split.turn_dotglob_on();
             }
             if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {

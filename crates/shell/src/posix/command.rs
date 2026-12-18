@@ -106,7 +106,7 @@ impl PosixWalker<'_> {
         self.declared(program, &arguments.args);
         self.set_by_builtin(program, &arguments.args);
         self.foreign_export(program, &arguments.args);
-        let prefixed = self.prefixed_hiding(&assignments, program);
+        let prefixed = self.prefix_turns_dotglob_on(&assignments, program);
         let mut scope = CommandScope::open(self.split, prefixed, assignments.len());
         self.enter_assignments(&assignments, &called.program, &arguments.args);
         scope.enter_words(self.split, arguments.qualified);
@@ -133,10 +133,10 @@ impl PosixWalker<'_> {
     /// An example is `GLOBIGNORE=x bash -c '…'`: the shell it starts has the
     /// option. In front of a call to a function the line defines, it is set
     /// while the body runs.
-    fn prefixed_hiding(&mut self, assignments: &[Node<'_>], program: Option<&str>) -> bool {
+    fn prefix_turns_dotglob_on(&mut self, assignments: &[Node<'_>], program: Option<&str>) -> bool {
         let prefixed = assignments
             .iter()
-            .any(|assignment| self.sets_hiding(*assignment));
+            .any(|assignment| self.assignment_turns_dotglob_on(*assignment));
         if prefixed && program.is_some_and(|name| self.split.defines_function(name)) {
             self.split.turn_dotglob_on_in_functions();
         }

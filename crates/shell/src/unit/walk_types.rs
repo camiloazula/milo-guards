@@ -64,20 +64,20 @@ impl WordSpan {
 ///
 /// They are bash's (`shopt -s dotglob`, `GLOBIGNORE`) and zsh's
 /// (`setopt globdots`). Each has its own off switch. That switch is an error in
-/// the other shell, and so clears only its own. Hidden names match when either
-/// is on.
+/// the other shell, and so clears only its own. Dotglob is on when either is
+/// on.
 ///
 /// zsh's `extendedglob` (see [`crate::words::extended_glob`]) is kept with them: it
 /// does not make a wildcard match a leading dot, but reaches as far and is
 /// given back the same way.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Hidden {
+pub(crate) struct DotglobFlags {
     pub(super) bash: bool,
     pub(super) zsh: bool,
     pub(super) extended: bool,
 }
 
-impl Hidden {
+impl DotglobFlags {
     pub(super) const ON: Self = Self {
         bash: true,
         zsh: true,

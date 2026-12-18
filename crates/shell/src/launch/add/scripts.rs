@@ -17,8 +17,8 @@ use crate::launch::read::option_readers::runs_users_shell;
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{
-    ActionCopied, Arg, Began, Hidden, InputReader, ReadingShell, RunsIn, SavedLocation, Split,
-    Stage, Unit, VariablesMark,
+    ActionCopied, Arg, Began, DotglobFlags, InputReader, ReadingShell, RunsIn, SavedLocation,
+    Split, Stage, Unit, VariablesMark,
 };
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
@@ -380,7 +380,7 @@ impl<'a> ScriptRun<'a> {
 /// What the line was before a script is read, to put back after.
 struct BeforeScript {
     /// Whether names that start with a dot matched.
-    hidden: Hidden,
+    dotglob: DotglobFlags,
     /// Whether `autocd` was on.
     autocd: bool,
     /// Where the body of a `trap`'s action began.
@@ -401,8 +401,8 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     // `eval` and `trap` run in this shell, or in a subshell when they are a
     // stage of a pipeline, which can turn the option on but not off. A
     // `GLOBIGNORE` in front of any is in its environment.
-    let hidden = split.dotglob_snapshot();
-    if run.starts.hidden || split.is_dotglob_scoped() {
+    let dotglob = split.dotglob_snapshot();
+    if run.starts.dotglob || split.is_dotglob_scoped() {
         split.turn_dotglob_on_for_script();
     }
     if run.starts.extended {
@@ -434,7 +434,7 @@ fn enter_script(split: &mut Split, run: &ScriptRun<'_>) -> BeforeScript {
     let reading_shell = enter_shell(split.reading_shell_mut(), run.launching.key);
     let variables = (run.runs_in() == RunsIn::ThisShell).then(|| split.variables_mark());
     BeforeScript {
-        hidden,
+        dotglob,
         autocd,
         later,
         dir,
@@ -476,7 +476,7 @@ fn leave_script(
         }
         split.end_later(began, run.inherited);
     }
-    restore_script_options(split, run, before.hidden, before.autocd);
+    restore_script_options(split, run, before.dotglob, before.autocd);
 }
 
 /// The shell options a shell started with them on turns on for its script.
@@ -485,7 +485,7 @@ struct StartOptions {
     /// Says whether names that start with a dot match.
     ///
     /// An example is `bash -O dotglob -c` or `zsh -o globdots -c`.
-    hidden: bool,
+    dotglob: bool,
     /// Says whether zsh's extended patterns are on, as with
     /// `zsh -o extendedglob -c`.
     extended: bool,
@@ -500,7 +500,7 @@ impl StartOptions {
     fn of(unit: &Unit, key: &str, shell: Shell) -> Self {
         let is_posix_shell = is_shell(key) && shell == Shell::Posix;
         Self {
-            hidden: is_posix_shell && dotglob::starts_with(&unit.args),
+            dotglob: is_posix_shell && dotglob::starts_with(&unit.args),
             extended: is_posix_shell
                 && extended_glob::starts_with(extended_glob::EXTENDED_GLOB, &unit.args),
             autocd: is_posix_shell
@@ -529,7 +529,7 @@ fn runs_per_item(unit: &Unit, key: &str) -> bool {
 fn restore_script_options(
     split: &mut Split,
     run: &ScriptRun<'_>,
-    outer: Hidden,
+    outer: DotglobFlags,
     outer_autocd: bool,
 ) {
     let key = run.launching.key;

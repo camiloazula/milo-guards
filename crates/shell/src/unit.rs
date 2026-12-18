@@ -62,8 +62,8 @@ pub(crate) use variables::{
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Certainty, Defining, Hidden, NestedUnits, OpensFrom, RedirectFlow,
-    RedirectForm, WordSpan,
+    referenced, AliasCommands, Certainty, Defining, DotglobFlags, NestedUnits, OpensFrom,
+    RedirectFlow, RedirectForm, WordSpan,
 };
 
 /// Where a unit sits in a pipeline.
@@ -408,7 +408,7 @@ impl Unit {
     pub(crate) fn scope(&self) -> Scope<'_> {
         Scope {
             dir: self.dir.as_deref(),
-            hidden: self.standing.hidden,
+            dotglob: self.standing.dotglob,
         }
     }
 
@@ -702,8 +702,8 @@ pub(crate) struct Write {
     pub(crate) target: Arg,
     /// Gives the folder the command runs in, as [`Unit::dir`] does.
     pub(crate) dir: Dir,
-    /// Says whether a wildcard matches hidden names, as [`Unit::hidden`] does.
-    pub(crate) hidden: bool,
+    /// Whether dotglob is on for it, as [`Unit::standing`] says for a unit.
+    pub(crate) dotglob: bool,
     /// Gives the command it is on, as [`Unit::line_part`] does.
     pub(crate) line_part: LinePart,
     /// The word of its file, when the line is read for its ranges.
@@ -729,7 +729,7 @@ impl Write {
     pub(crate) fn scope(&self) -> Scope<'_> {
         Scope {
             dir: self.dir.as_deref(),
-            hidden: self.hidden,
+            dotglob: self.dotglob,
         }
     }
 }

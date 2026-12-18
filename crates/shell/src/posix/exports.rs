@@ -27,9 +27,9 @@ impl PosixWalker<'_> {
     /// Whether `assignment` gives a variable a value that turns the option on.
     ///
     /// Such values are `GLOBIGNORE` not empty, and `BASHOPTS` with `dotglob`.
-    pub(super) fn sets_hiding(&self, assignment: Node<'_>) -> bool {
+    pub(super) fn assignment_turns_dotglob_on(&self, assignment: Node<'_>) -> bool {
         assignment.child_by_field_name("name").is_some_and(|name| {
-            dotglob::hides(
+            dotglob::turns_dotglob_on(
                 unit::text(&name, self.source),
                 assignment
                     .child_by_field_name("value")
@@ -456,8 +456,8 @@ impl PosixWalker<'_> {
     ///
     /// The argument is `node`, and the assignment is one that turns the option
     /// on.
-    pub(super) fn arg_hides(&self, node: Node<'_>) -> bool {
-        dotglob::assigns_hiding(&self.arg(node))
+    pub(super) fn arg_turns_dotglob_on(&self, node: Node<'_>) -> bool {
+        dotglob::assigns_dotglob(&self.arg(node))
     }
 
     pub(super) fn assignment(&mut self, node: Node<'_>) {
@@ -471,7 +471,7 @@ impl PosixWalker<'_> {
             let value = self.arg(value);
             self.reference_assigned(text, &value);
         }
-        if self.sets_hiding(node) {
+        if self.assignment_turns_dotglob_on(node) {
             self.split.turn_dotglob_on();
         }
         if self.sets_option(node, extended_glob::EXTENDED_GLOB) {
