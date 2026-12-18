@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use crate::unit::cd_target::{add_folder, same_folder, spread, Dir, Folders, AGAIN};
 use crate::unit::limits::MAX_ELSEWHERE;
+use crate::unit::split::state::LoopEnd;
 use crate::unit::split::{
     ActionCopied, Began, Body, BodyStart, FunctionRun, Later, RedirectRead, RepeatBody, Repeating,
     Repeats, Split,
@@ -339,7 +340,11 @@ impl Split {
                 .push((start.units..self.output.units.len(), values));
         }
         if self.cds.in_shell != start.moves {
-            let (new, from, lost) = self.locations.ends_elsewhere(&start);
+            let LoopEnd {
+                new,
+                from,
+                unknown: lost,
+            } = self.locations.ends_elsewhere(&start);
             if new {
                 // A pass may start in a folder the first pass may end in.
                 // It ends in one of those folders again when every `cd`

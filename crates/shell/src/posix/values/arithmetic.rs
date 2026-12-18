@@ -7,6 +7,14 @@ use crate::posix::node_kinds;
 use crate::posix::PosixWalker;
 use crate::{unit, variable_values, Rule};
 
+/// The variables an arithmetic expression reads, and whether it reads a command.
+pub(crate) struct ArithmeticNames {
+    /// The variables it reads.
+    pub(crate) names: Vec<String>,
+    /// Whether it reads the output of a command, which is dynamic.
+    pub(crate) reads_output: bool,
+}
+
 impl PosixWalker<'_> {
     /// Reads a `$((x))` in the body of a here-document.
     ///
@@ -24,7 +32,7 @@ impl PosixWalker<'_> {
         self.written_expression(inner, text);
     }
 
-    /// The variables an arithmetic expression at `node` reads, and whether it reads a command.
+    /// Returns the variables an arithmetic expression at `node` reads.
     ///
     /// The output of a command (`$(( $(cat f) ))`) is dynamic. The parts read
     /// so:
@@ -34,7 +42,7 @@ impl PosixWalker<'_> {
     /// - `${#x}` is a length, and reads no value as code;
     /// - `${!x}` reads the variables the values of `x` name;
     /// - `$@` and `$*` read every positional parameter.
-    pub(crate) fn arithmetic_names(&self, node: Node<'_>) -> (Vec<String>, bool) {
+    pub(crate) fn arithmetic_names(&self, node: Node<'_>) -> ArithmeticNames {
         let mut found = Vec::new();
         let mut output = false;
         let mut stack = vec![node];
@@ -89,7 +97,10 @@ impl PosixWalker<'_> {
             let mut cursor = at.walk();
             stack.extend(at.named_children(&mut cursor));
         }
-        (found, output)
+        ArithmeticNames {
+            names: found,
+            reads_output: output,
+        }
     }
 
     /// The variables `${!x}`, written `text`, reads: `x`, and those the values
@@ -122,9 +133,12 @@ impl PosixWalker<'_> {
     /// Read the variables arithmetic at `node` names: the code their values
     /// hold runs here.
     pub(crate) fn arithmetic(&mut self, node: Node<'_>) {
-        let (names, output) = self.arithmetic_names(node);
+        let ArithmeticNames {
+            names,
+            reads_output,
+        } = self.arithmetic_names(node);
         let site = unit::text(&node, self.source);
-        if output {
+        if reads_output {
             self.split
                 .problem(Rule::Unknown, variable_values::OUTPUT, Some(site));
         }

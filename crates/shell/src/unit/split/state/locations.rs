@@ -108,6 +108,16 @@ pub(crate) struct Locations {
     pub(in crate::unit) wrapped_from: Vec<SavedLocation>,
 }
 
+/// Where a loop may end once its body has run (see [`Locations::ends_elsewhere`]).
+pub(in crate::unit::split) struct LoopEnd {
+    /// Whether it may end in a folder new to it.
+    pub(in crate::unit::split) new: bool,
+    /// Each such folder the walk knows, which is where the next pass starts.
+    pub(in crate::unit::split) from: Vec<Dir>,
+    /// Whether one of those folders is dynamic.
+    pub(in crate::unit::split) unknown: bool,
+}
+
 impl Locations {
     /// The folder the `cd`s read so far moved the line to.
     pub(in crate::unit) fn directory(&self) -> Dir {
@@ -122,16 +132,10 @@ impl Locations {
         self.pwd.physical
     }
 
-    /// Whether a loop that began at `start` may end in a folder new to it.
+    /// Returns where a loop that began at `start` may end, once its body has run.
     ///
-    /// The folder is one the line may not have been in when the loop began,
-    /// once its body has run. The answer also gives each such folder the walk
-    /// knows, which is where the next pass starts. And it says whether one of
-    /// them is dynamic.
-    pub(in crate::unit::split) fn ends_elsewhere(
-        &self,
-        start: &BodyStart,
-    ) -> (bool, Vec<Dir>, bool) {
+    /// A new folder is one the line may not have been in when the loop began.
+    pub(in crate::unit::split) fn ends_elsewhere(&self, start: &BodyStart) -> LoopEnd {
         let folds = self.folds();
         let began: Vec<_> = start
             .places
@@ -153,7 +157,7 @@ impl Locations {
                 add_folder(&mut from, place);
             }
         }
-        (new, from, unknown)
+        LoopEnd { new, from, unknown }
     }
 
     /// Note where the line ends: every folder it may be in then.

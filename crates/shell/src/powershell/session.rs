@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use tree_sitter::Node;
 
-use super::blocks;
+use super::blocks::{self, HookLink};
 use super::locations::names_location;
 use super::params::Params;
 use super::variables;
@@ -428,9 +428,9 @@ impl PowerShellWalker<'_> {
             }
             passed.push(at.id());
             match blocks::hook_link(at, self.source) {
-                (true, _) => break true,
-                (false, Some(object)) => at = object,
-                (false, None) => break false,
+                HookLink::NamesHook => break true,
+                HookLink::Next(object) => at = object,
+                HookLink::End => break false,
             }
         };
         self.hooks_named

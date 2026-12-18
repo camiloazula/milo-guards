@@ -39,6 +39,7 @@ pub(crate) use effect_only::EffectOnly;
 pub(crate) use limit_notices::{Notice, Notices};
 pub(crate) use location_stacks::{LocationStacks, Saved, Stack};
 pub(crate) use locations::Locations;
+pub(in crate::unit::split) use locations::LoopEnd;
 pub(crate) use output::{Binding, Importing, InlineCodeRuns, Output, RedirectRead};
 pub(crate) use platform::Platform;
 pub(crate) use powershell_state::PowerShellState;
