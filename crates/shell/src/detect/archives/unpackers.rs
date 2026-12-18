@@ -810,7 +810,10 @@ fn module_args(args: &[Arg]) -> Result<ModuleArgs, Vec<Arg>> {
         } else if text.starts_with("--") {
             None
         } else if let Some(letters) = text.strip_prefix('-') {
-            module_bundle(letters, &mut iter)?
+            match module_bundle(letters, &mut iter)? {
+                ModuleBundle::Extract(attached) => Some(attached),
+                ModuleBundle::Other => None,
+            }
         } else {
             None
         };
@@ -857,18 +860,26 @@ fn created_archive(rest: Option<&str>, next: Option<&Arg>) -> Vec<Arg> {
     }
 }
 
-/// What follows `-e` in the bundle `letters` (its `-` taken off): `None` for
-/// a bundle without it, a value attached to it, or nothing. A bundle that
-/// lists, tests or makes an archive is the archive it writes, if any.
+/// What a bundle of a module's short options is, when it neither lists,
+/// tests nor makes an archive.
+enum ModuleBundle<'t> {
+    /// `-e`, and the value attached to it, if any.
+    Extract(Option<&'t str>),
+    /// Any other.
+    Other,
+}
+
+/// What the bundle `letters` (its `-` taken off) is. A bundle that lists,
+/// tests or makes an archive is the archive it writes, if any.
 fn module_bundle<'t>(
     letters: &'t str,
     iter: &mut impl Iterator<Item = &'t Arg>,
-) -> Result<Option<Option<&'t str>>, Vec<Arg>> {
+) -> Result<ModuleBundle<'t>, Vec<Arg>> {
     for (at, letter) in letters.char_indices() {
         match letter {
             'e' => {
                 let rest = &letters[at + 1..];
-                return Ok(Some((!rest.is_empty()).then_some(rest)));
+                return Ok(ModuleBundle::Extract((!rest.is_empty()).then_some(rest)));
             }
             'c' => return Err(created_archive(Some(&letters[at + 1..]), iter.next())),
             'l' | 't' => return Err(Vec::new()),
@@ -876,7 +887,7 @@ fn module_bundle<'t>(
             _ => break,
         }
     }
-    Ok(None)
+    Ok(ModuleBundle::Other)
 }
 
 impl ModuleArgs {

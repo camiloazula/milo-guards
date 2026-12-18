@@ -155,7 +155,7 @@ fn escape(
     Escape::Decoded
 }
 
-/// EscapeReads up to `most` digits in `radix` from the front of `ahead`, after
+/// Reads up to `most` digits in `radix` from the front of `ahead`, after
 /// `value`, the digits already read. Gives the value and how many it read.
 fn digits(
     ahead: &mut std::str::Chars<'_>,
