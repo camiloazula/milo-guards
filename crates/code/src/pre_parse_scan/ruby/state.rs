@@ -59,9 +59,13 @@ pub(super) enum Rb {
     Text(Quote),
     /// The code of a `#{…}` field.
     Field,
-    /// The body of a heredoc (by its place among the heredocs), and
-    /// whether the scan is at the start of one of its lines.
-    Heredoc(usize, bool),
+    /// The body of a heredoc.
+    Heredoc {
+        /// The heredoc's place among the heredocs.
+        index: usize,
+        /// Whether the scan is at the start of one of its lines.
+        at_line_start: bool,
+    },
 }
 
 impl Quote {

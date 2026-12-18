@@ -148,7 +148,10 @@ pub(super) fn heredoc_ended(scan: &mut RubyScan) {
         scan.next = Next::Operator;
     } else {
         let next = scan.queue.remove(0);
-        scan.push(Rb::Heredoc(next, false));
+        scan.push(Rb::Heredoc {
+            index: next,
+            at_line_start: false,
+        });
     }
 }
 
@@ -157,7 +160,7 @@ pub(super) fn heredoc_ended(scan: &mut RubyScan) {
 /// stands there, the heredoc ends as the grammar ends it, or the scan is
 /// unsure.
 pub(super) fn restart_heredoc(scan: &mut RubyScan, text: &[u8], at: &mut usize) {
-    let Some(Rb::Heredoc(index, _)) = scan.top() else {
+    let Some(Rb::Heredoc { index, .. }) = scan.top() else {
         return;
     };
     let Some(heredoc) = scan.heredocs.get(index) else {

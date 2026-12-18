@@ -4,8 +4,8 @@
 //! an `await` stands before a `/`.
 
 use super::{
-    host_chars_javascript as host, name_byte, odd_at, opening, raw_awaits, raw_depth, Frame, Next,
-    Scanned, Stack, MAX_ODD_SPACES,
+    host_chars_javascript as host, name_byte, odd_at, opening, raw_awaits, raw_depth, CommentStyle,
+    Frame, Next, Scanned, Stack, MAX_ODD_SPACES,
 };
 
 /// The keywords after which JavaScript reads an operand: a `/` after one
@@ -179,7 +179,7 @@ impl<'t> JavaScriptLexer<'t> {
             marks: self.marks,
             odd: self.odd,
             backticks: 0,
-            raw_depth: raw_depth(self.text, &self.code_at, false),
+            raw_depth: raw_depth(self.text, &self.code_at, CommentStyle::Slashes),
             raw_marks: self.marks,
             classed: host::javascript(self.code),
         }
@@ -211,7 +211,10 @@ impl<'t> JavaScriptLexer<'t> {
             self.next = Next::Either;
         } else {
             match byte {
-                b'(' | b'[' | b'{' => self.stack.push(Frame::Bracket(byte, false)),
+                b'(' | b'[' | b'{' => self.stack.push(Frame::Bracket {
+                    open: byte,
+                    heads: false,
+                }),
                 b'`' | b'\\' | b'<' => self.doubt = Doubt::ToEnd,
                 b'/' if text.get(at + 1) == Some(&b'*') => self.doubt = Doubt::ToEnd,
                 _ => {}
@@ -415,11 +418,17 @@ impl<'t> JavaScriptLexer<'t> {
             }
             b'/' => return self.slash(),
             b'(' => {
-                self.stack.push(Frame::Bracket(b'(', was_head));
+                self.stack.push(Frame::Bracket {
+                    open: b'(',
+                    heads: was_head,
+                });
                 self.next = Next::Operand;
             }
             b'[' | b'{' => {
-                self.stack.push(Frame::Bracket(byte, false));
+                self.stack.push(Frame::Bracket {
+                    open: byte,
+                    heads: false,
+                });
                 self.next = Next::Operand;
             }
             b')' | b']' | b'}' => self.close(byte),
@@ -507,7 +516,7 @@ impl<'t> JavaScriptLexer<'t> {
     /// A `)`, `]` or `}`, which `byte` is, closes what it can.
     fn close(&mut self, byte: u8) {
         self.next = match self.stack.top() {
-            Some(Frame::Bracket(open, heads)) if open == opening(byte) => {
+            Some(Frame::Bracket { open, heads }) if open == opening(byte) => {
                 self.stack.pop();
                 if heads {
                     Next::Operand

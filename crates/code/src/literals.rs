@@ -2,7 +2,7 @@
 //!
 //! That is environment names, modes, signals and the modules a load names.
 
-use crate::parse_budget::Arg;
+use crate::arg::Arg;
 use crate::source::shorten;
 use crate::Act;
 

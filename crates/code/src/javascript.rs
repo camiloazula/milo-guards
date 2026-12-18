@@ -8,8 +8,9 @@ use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 use crate::act_sink::ActSink;
+use crate::arg::Arg;
 use crate::file_ops::PathArgs;
-use crate::parse_budget::{self, Arg, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
+use crate::parse_budget::{self, Budget, Parsed, Refusal, MAX_TREE_DEPTH};
 use crate::pre_parse_scan;
 use crate::resolved_names::NameCache;
 

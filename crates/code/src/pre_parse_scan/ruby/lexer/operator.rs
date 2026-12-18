@@ -178,7 +178,7 @@ impl RubyLexer<'_> {
                     .scan
                     .frames
                     .iter()
-                    .filter(|frame| matches!(frame, Rb::Heredoc(..)))
+                    .filter(|frame| matches!(frame, Rb::Heredoc { .. }))
                     .count();
                 if open > 0 {
                     // A heredoc started in another's body.
@@ -506,7 +506,7 @@ impl RubyLexer<'_> {
             Some(Rb::Field) => {
                 self.scan.pop();
                 self.at += 1;
-                if let Some(Rb::Heredoc(..)) = self.scan.top() {
+                if let Some(Rb::Heredoc { .. }) = self.scan.top() {
                     // The grammar reads the heredoc's end again where the
                     // field ends.
                     restart_heredoc(&mut self.scan, self.text, &mut self.at);

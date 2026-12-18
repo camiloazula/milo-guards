@@ -3,8 +3,9 @@
 use tree_sitter::Node;
 
 use crate::act_sink::ActSink;
+use crate::arg::Arg;
 use crate::file_ops::apply_file_op;
-use crate::parse_budget::{Arg, MAX_TREE_DEPTH};
+use crate::parse_budget::MAX_TREE_DEPTH;
 use crate::{mode, writes, Act, Ancestor, Language};
 
 use super::args::Source;

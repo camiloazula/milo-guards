@@ -3,8 +3,8 @@
 //! pass over its bytes before a grammar reads it.
 
 use super::{
-    name_byte, odd_at, opening, raw_depth, raw_stars, Frame, Scanned, Stack, MAX_ODD_SPACES,
-    MAX_STARS_AFTER_OPERATORS, STARLESS_KEYWORDS,
+    name_byte, odd_at, opening, raw_depth, raw_stars, CommentStyle, Frame, Scanned, Stack,
+    MAX_ODD_SPACES, MAX_STARS_AFTER_OPERATORS, STARLESS_KEYWORDS,
 };
 
 /// What a scan of Python `code` finds.
@@ -101,7 +101,7 @@ impl<'t> PythonLexer<'t> {
             marks: self.marks,
             odd: self.odd,
             backticks: self.backticks,
-            raw_depth: raw_depth(self.text, &self.code_at, true),
+            raw_depth: raw_depth(self.text, &self.code_at, CommentStyle::Hash),
             raw_marks: raw_stars(self.code),
             classed: 0,
         }
@@ -284,9 +284,12 @@ impl<'t> PythonLexer<'t> {
                     self.marks += 1;
                 }
             }
-            b'(' | b'[' | b'{' => self.stack.push(Frame::Bracket(byte, false)),
+            b'(' | b'[' | b'{' => self.stack.push(Frame::Bracket {
+                open: byte,
+                heads: false,
+            }),
             b')' | b']' | b'}' => match self.stack.top() {
-                Some(Frame::Bracket(open, _)) if open == opening(byte) => {
+                Some(Frame::Bracket { open, .. }) if open == opening(byte) => {
                     self.stack.pop();
                 }
                 Some(Frame::Field) if byte == b'}' => {

@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::parse_budget::Arg;
+use crate::arg::Arg;
 use crate::source::{shorten, under};
 use crate::{parse_budget, Act};
 

@@ -100,7 +100,10 @@ impl RubyLexer<'_> {
         let text = self.text;
         match byte {
             b'\n' => {
-                self.scan.set_top(Rb::Heredoc(index, true));
+                self.scan.set_top(Rb::Heredoc {
+                    index,
+                    at_line_start: true,
+                });
                 self.at += 1;
             }
             // The grammar reads the heredoc's end after a carriage return
@@ -162,7 +165,10 @@ impl RubyLexer<'_> {
                 heredoc_ended(&mut self.scan);
             }
             End::Unsure => self.doubt_to_end(),
-            End::Not => self.scan.set_top(Rb::Heredoc(index, false)),
+            End::Not => self.scan.set_top(Rb::Heredoc {
+                index,
+                at_line_start: false,
+            }),
         }
     }
 }

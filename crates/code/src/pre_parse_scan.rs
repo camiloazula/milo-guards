@@ -116,6 +116,16 @@ fn raw_name_at(code: &str, at: usize) -> bool {
     }
 }
 
+/// The comments [`raw_depth`] takes to be open, by the language's syntax.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CommentStyle {
+    /// Python's: a `#` opens a comment to the line's end.
+    Hash,
+    /// JavaScript's: `//`, `<!--` and `-->` open one to the line's end, and
+    /// `/*` one to the next `*/`. The Perl scan counts with these too.
+    Slashes,
+}
+
 /// The most brackets (`(`, `[` and `{`) left open at once in `text`.
 ///
 /// They are counted so that no misreading of it can make the count less than
@@ -134,7 +144,8 @@ fn raw_name_at(code: &str, at: usize) -> bool {
 /// thing is a quote, a backtick, `/`, `\`, `#`, `<`, `>`, `$` or anything not
 /// ASCII. Then the grammar reads both as code, or both inside the same string
 /// or comment, whatever reading of the text came before.
-pub(crate) fn raw_depth(text: &[u8], code: &[bool], python: bool) -> usize {
+pub(crate) fn raw_depth(text: &[u8], code: &[bool], comments: CommentStyle) -> usize {
+    let hash_comments = comments == CommentStyle::Hash;
     // How many bytes before each that could start or end a string, a
     // comment, a regular expression, a template's text or JSX.
     let plain = |byte: u8| {
@@ -157,21 +168,21 @@ pub(crate) fn raw_depth(text: &[u8], code: &[bool], python: bool) -> usize {
         let mut step = 1;
         match byte {
             b'\n' | b'\r' => line_comment = false,
-            b'#' if python => line_comment = true,
-            b'/' if !python && text.get(at + 1) == Some(&b'/') => line_comment = true,
-            b'/' if !python && text.get(at + 1) == Some(&b'*') => {
+            b'#' if hash_comments => line_comment = true,
+            b'/' if !hash_comments && text.get(at + 1) == Some(&b'/') => line_comment = true,
+            b'/' if !hash_comments && text.get(at + 1) == Some(&b'*') => {
                 block_comment = true;
                 step = 2;
             }
-            b'*' if !python && block_comment && text.get(at + 1) == Some(&b'/') => {
+            b'*' if !hash_comments && block_comment && text.get(at + 1) == Some(&b'/') => {
                 block_comment = false;
                 step = 2;
             }
-            b'<' if !python && text[at..].starts_with(b"<!--") => line_comment = true,
-            b'-' if !python && text[at..].starts_with(b"-->") => line_comment = true,
+            b'<' if !hash_comments && text[at..].starts_with(b"<!--") => line_comment = true,
+            b'-' if !hash_comments && text[at..].starts_with(b"-->") => line_comment = true,
             _ => {}
         }
-        if !python
+        if !hash_comments
             && (text[at..].starts_with("\u{2028}".as_bytes())
                 || text[at..].starts_with("\u{2029}".as_bytes()))
         {
@@ -427,10 +438,13 @@ const STARLESS_KEYWORDS: [&[u8]; 12] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Frame {
     /// An opening bracket of code: `(`, `[` or `{`.
-    ///
-    /// It comes with whether the `(` is the head of a JavaScript `if`, `while`,
-    /// `for` or `with`.
-    Bracket(u8, bool),
+    Bracket {
+        /// The opening bracket's byte.
+        open: u8,
+        /// Whether the `(` is the head of a JavaScript `if`, `while`, `for`
+        /// or `with`.
+        heads: bool,
+    },
     /// The text of a Python string.
     ///
     /// It holds its quote, whether it has three, and whether it is a format

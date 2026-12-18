@@ -100,7 +100,7 @@
 //! them.
 
 use super::host_chars_javascript::blank;
-use super::{raw_depth, Scanned};
+use super::{raw_depth, CommentStyle, Scanned};
 
 /// The most bytes that may push a quote of the scanner's state (see the
 /// page above) the code may hold before it is not read: well below the 43
@@ -341,7 +341,7 @@ pub(crate) fn perl_refusal(code: &str) -> Option<&'static str> {
 /// about (see the page above).
 pub(crate) fn perl(code: &str) -> Scanned {
     let text = code.as_bytes();
-    let depth = raw_depth(text, &[], false);
+    let depth = raw_depth(text, &[], CommentStyle::Slashes);
     Scanned {
         depth,
         marks: usize::from(perl_raw(text).is_some()),

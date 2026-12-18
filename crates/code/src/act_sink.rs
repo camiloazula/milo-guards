@@ -1,6 +1,6 @@
 //! Where the Python and JavaScript readers put the acts they find.
 
-use crate::parse_budget::Arg;
+use crate::arg::Arg;
 use crate::{Act, Collapsed, Reading};
 
 /// A reader that adds acts to a [`Reading`] and keeps collapsed paths.

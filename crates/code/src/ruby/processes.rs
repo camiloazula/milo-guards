@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use crate::parse_budget::Arg;
+use crate::arg::Arg;
 use crate::ruby_perl_shared::ScriptReader;
 use crate::{Act, Language};
 

@@ -195,7 +195,10 @@ impl<'t> RubyLexer<'t> {
                 self.in_literal(byte, quote);
                 RubyFlow::Next
             }
-            Some(Rb::Heredoc(index, start)) => self.in_heredoc(byte, index, start),
+            Some(Rb::Heredoc {
+                index,
+                at_line_start: start,
+            }) => self.in_heredoc(byte, index, start),
             _ => RubyFlow::Onward,
         }
     }
@@ -318,7 +321,7 @@ impl<'t> RubyLexer<'t> {
             .scan
             .frames
             .iter()
-            .any(|frame| matches!(frame, Rb::Heredoc(..)))
+            .any(|frame| matches!(frame, Rb::Heredoc { .. }))
         {
             self.doubt_to_end();
             return;
@@ -326,7 +329,10 @@ impl<'t> RubyLexer<'t> {
         let mut pending = std::mem::take(&mut self.scan.pending);
         let first = pending.remove(0);
         self.scan.queue = pending;
-        self.scan.push(Rb::Heredoc(first, true));
+        self.scan.push(Rb::Heredoc {
+            index: first,
+            at_line_start: true,
+        });
     }
 
     /// The step of a token of code: a name, a number, or an operator, a
