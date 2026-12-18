@@ -20,6 +20,15 @@ pub(super) struct MsysWords {
 }
 
 impl MsysWords {
+    /// Words not yet read, of a line that runs on Windows when `on_windows`
+    /// says so.
+    pub(super) fn new(on_windows: bool) -> Self {
+        MsysWords {
+            on_windows,
+            slashed: Vec::new(),
+        }
+    }
+
     /// Note the words of `args` written with one `/`. On Windows, change each
     /// `//name` to its switch and each `//C:/x` to its drive path.
     pub(super) fn fix(&mut self, args: &mut [Arg]) {
