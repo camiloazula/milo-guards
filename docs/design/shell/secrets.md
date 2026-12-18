@@ -739,7 +739,7 @@ A secret below the user's own home directory is read as one in it, as above.
 
 A POSIX word is read by the name it ends in before the tails are tried.
 So `cat "$X"/etc/shadow` is `etc/shadow`.
-So `Checker::homed` hands the word on as the secret from the root of the disk when its tails name one
+So `Checker::home_path_of` hands the word on as the secret from the root of the disk when its tails name one
 (`/etc/shadow`, `Resolver::system_secret_rooted`).
 The word is read, sent (`curl -T "$X"/etc/shadow URL`), or put to another command, as that path is.
 

@@ -13,7 +13,7 @@ impl Checker<'_> {
     /// unit lists, so does each other listing at that stage. That is a second
     /// reading of it (`ls -d .gi#t` as zsh reads it with `extendedglob` on), or
     /// another listing in its group.
-    pub(super) fn expand(&self, unit: &Unit, arg: &Arg) -> (Vec<Arg>, bool) {
+    pub(super) fn pipeline_places(&self, unit: &Unit, arg: &Arg) -> (Vec<Arg>, bool) {
         if *arg != Arg::Input {
             return (vec![arg.clone()], false);
         }

@@ -344,7 +344,7 @@ impl Checker<'_> {
     /// before it lists. In a `ForEach-Object` block, `$_` is that too. A
     /// listing that takes in the whole workspace hands on what is inside it, so
     /// those are not the workspace itself.
-    pub(super) fn items(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
+    pub(super) fn item_cmdlet_targets(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
         let mut paths = params.values(&["path", "literalpath"]);
         if paths.is_empty() {
             paths.extend(params.positional.first().copied());
@@ -393,7 +393,7 @@ impl Checker<'_> {
         if *arg != Arg::Input {
             return vec![arg.clone()];
         }
-        let (found, hidden) = self.expand(unit, arg);
+        let (found, hidden) = self.pipeline_places(unit, arg);
         let scope = Scope {
             hidden: unit.standing.hidden || hidden,
             ..unit.scope()
@@ -405,7 +405,7 @@ impl Checker<'_> {
                 let named = item && !matches!(&arg, Arg::Known(text) if glob::has_wildcard(text));
                 if named
                     || !matches!(
-                        self.place(unit.shell, scope, &arg, Access::Item),
+                        self.landing_of(unit.shell, scope, &arg, Access::Item),
                         Place::Workspace { exact: true }
                     )
                 {
@@ -435,7 +435,7 @@ impl Checker<'_> {
     /// a folder it names, by names only known when it runs.
     pub(super) fn handed_files(&self, unit: &Unit) -> Vec<Arg> {
         let item = self.handed_by_get_item(unit);
-        self.expand(unit, &Arg::Input)
+        self.pipeline_places(unit, &Arg::Input)
             .0
             .into_iter()
             .map(|arg| match arg {

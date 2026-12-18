@@ -306,7 +306,7 @@ impl Checker<'_> {
                 for view in &views {
                     let mine = self.found.len();
                     self.unit_as_read(at, view, runs);
-                    self.once(before, mine);
+                    self.keep_new_findings_once(before, mine);
                 }
                 return;
             }
@@ -367,7 +367,7 @@ impl Checker<'_> {
         self.secrets_sent(at, unit, &key);
         self.databases(at, unit, &key);
         self.resources(unit, &key);
-        self.mounts(unit, &key);
+        self.judge_mounts(unit, &key);
         self.builds(unit, &key);
         self.container_copy(unit, &key);
         self.ssh_configuration(unit, &key);

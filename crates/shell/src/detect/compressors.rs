@@ -724,7 +724,7 @@ impl Checker<'_> {
         let before = self.found.len();
         self.compressing(unit, &spec, &mut run);
         if run.nothing {
-            self.hedge(before);
+            self.hedge_findings_since(before);
         }
     }
 
@@ -745,7 +745,7 @@ impl Checker<'_> {
                 &Arg::Unknown("<a file named by an option>".to_string()),
                 "writes to",
             );
-            self.hedge(before);
+            self.hedge_findings_since(before);
         }
         let inputs: Vec<Arg> = run
             .operands
@@ -764,7 +764,7 @@ impl Checker<'_> {
         } else {
             Flagged::written(run.remove).or_unread(run.maybe_remove)
         };
-        self.flagged(removes, |checker| {
+        self.when_flagged(removes, |checker| {
             checker.delete(unit, &inputs.iter().collect::<Vec<_>>(), "deletes");
         });
         if run.recursive {
@@ -839,7 +839,7 @@ impl Checker<'_> {
             std::slice::from_ref(&run.decompress)
         };
         for input in inputs {
-            for found in self.expand(unit, input).0 {
+            for found in self.pipeline_places(unit, input).0 {
                 for &decompress in modes {
                     for suffix in &suffixes {
                         let name = written_for(spec, &found, decompress, suffix.as_ref());

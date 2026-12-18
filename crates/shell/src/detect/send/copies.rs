@@ -73,11 +73,13 @@ impl Checker<'_> {
         for text in batches {
             for (file, recursive) in sftp_puts(&text) {
                 let file = Arg::Known(file);
-                let hit = self
-                    .secret(unit, &file, Lookup::FOLDER)
-                    .or_else(|| recursive.then(|| self.workspace(unit, &file)).flatten());
+                let hit = self.secret_named(unit, &file, Lookup::FOLDER).or_else(|| {
+                    recursive
+                        .then(|| self.workspace_holder(unit, &file))
+                        .flatten()
+                });
                 if let Some(hit) = hit {
-                    self.sent(&hit);
+                    self.say_secret_sent(&hit);
                 }
             }
         }
@@ -95,7 +97,7 @@ impl Checker<'_> {
     /// destination on another machine: what they take from here goes. A
     /// copy of a whole folder that holds the workspace sends what it holds,
     /// unless it leaves out `.env` files.
-    pub(super) fn copy(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_remote_copy(&mut self, unit: &Unit, key: &str) {
         let cloud;
         let values: &[&str] = match key {
             "scp" => &SCP_VALUES,
@@ -163,11 +165,11 @@ impl Checker<'_> {
                 continue;
             }
             let hit = self
-                .secret(unit, source, Lookup::FOLDER)
-                .or_else(|| whole.then(|| self.workspace(unit, source)).flatten())
+                .secret_named(unit, source, Lookup::FOLDER)
+                .or_else(|| whole.then(|| self.workspace_holder(unit, source)).flatten())
                 .or_else(|| self.found_secret(unit, source));
             if let Some(hit) = hit {
-                self.sent(&hit);
+                self.say_secret_sent(&hit);
             }
         }
         self.follows.set(None);
@@ -187,11 +189,11 @@ impl Checker<'_> {
         lookup: Lookup,
         dotfiles: Dotfiles,
     ) -> Option<Hit> {
-        self.secret(unit, file, lookup).or_else(|| {
+        self.secret_named(unit, file, lookup).or_else(|| {
             let root = Arg::Known(whole_folder(file.known()?)?.to_string());
-            self.secret(unit, &root, lookup).or_else(|| {
+            self.secret_named(unit, &root, lookup).or_else(|| {
                 (dotfiles == Dotfiles::Listed)
-                    .then(|| self.workspace(unit, &root))
+                    .then(|| self.workspace_holder(unit, &root))
                     .flatten()
             })
         })
@@ -205,7 +207,7 @@ impl Checker<'_> {
     /// (`find .env`) is the unit's own read, for the senders that read one.
     pub(super) fn found_workspace(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         let root = Arg::Known(whole_folder(file.known()?)?.to_string());
-        runs_for_find(unit).then(|| self.workspace(unit, &root))?
+        runs_for_find(unit).then(|| self.workspace_holder(unit, &root))?
     }
 
     /// The secret a file `find -exec` hands on stands for, for a copier that
@@ -241,11 +243,11 @@ impl Checker<'_> {
     /// a folder that holds the home directory included, is sent; a list only
     /// known when it runs may hold any.
     fn input_sources(&mut self, unit: &Unit) {
-        let (listed, _) = self.expand(unit, &Arg::Input);
+        let (listed, _) = self.pipeline_places(unit, &Arg::Input);
         let dotfiles = self.lists_dotfiles(unit);
         for file in &listed {
             if let Some(hit) = self.listed_secret(unit, file, Lookup::FOLDER, dotfiles) {
-                self.sent(&hit);
+                self.say_secret_sent(&hit);
             } else if file.known().is_none() {
                 self.add(Rule::Unknown, "uploads the files its input names", None);
             }

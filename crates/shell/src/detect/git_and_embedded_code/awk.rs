@@ -56,7 +56,7 @@ impl Checker<'_> {
         let in_place = in_place_of(&libraries);
         // Each file awk reads, but `-` (its input) and an assignment
         // (`x=1`), which it reads as one.
-        self.flagged(in_place, |checker| {
+        self.when_flagged(in_place, |checker| {
             for operand in operands.iter().filter(|operand| {
                 !operand
                     .known()

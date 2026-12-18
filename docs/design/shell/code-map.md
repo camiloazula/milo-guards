@@ -105,9 +105,9 @@ in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
 `placing` group, that the walk calls through `Split`'s `launch`,
 `launch_at`, `place_finding` and `place_unread`
 (`unit/split/steps/placing.rs`). One kind of code in the answers makes a
-`Split` of its own:
+`Split` of its own, in two files:
 
-- `detect/data/behind.rs` (`behind`) and `detect/data/options.rs`
+- `detect/data/behind.rs` (`judge_remote_command`) and `detect/data/options.rs`
   (`program_split`) each make a new `Split` for a command the line hands
   on. A database client runs it, or a container or another machine does.
   They walk it with `launch::add`, then judge it. They never write the
@@ -232,13 +232,13 @@ missing here or named here and not there.
 | `detect.rs` | `index_stages`, `judge_unit`, `judge_unit_with_views`, `link_sources`, `new`, `unit_as_read` |
 | `detect/archives.rs` | `archive`, `pack_and_remove` |
 | `detect/compressors.rs` | `compress`, `compressing`, `outputs_written`, `windows_compress`, `written_beside` |
-| `detect/containers_and_ssh.rs` | `beyond_workspace`, `device_reach`, `folders`, `mounts`, `ssh_configuration` |
+| `detect/containers_and_ssh.rs` | `beyond_workspace`, `device_reach`, `judge_mounts`, `own_folder_writes`, `ssh_configuration` |
 | `detect/containers_and_ssh/build.rs` | `builds` |
 | `detect/containers_and_ssh/copy.rs` | `container_copy` |
-| `detect/data.rs` | `asked`, `client_given`, `client_writes`, `databases`, `fed`, `judge`, `judge_acts`, `judge_stages`, `program_writes`, `reads_program`, `run_program`, `template`, `templates` |
-| `detect/data/behind.rs` | `behind`, `compose_exec`, `container_exec`, `engine_exec`, `judge_behind`, `kube_exec`, `ssh` |
+| `detect/data.rs` | `client_args_as_read`, `client_given`, `client_writes`, `database_client_of`, `databases`, `judge_acts`, `judge_stages`, `judge_statements`, `program_writes`, `reads_program`, `run_program`, `statement_as_read`, `statements_fed_to` |
+| `detect/data/behind.rs` | `compose_exec`, `container_exec`, `engine_exec`, `judge_behind`, `judge_remote_command`, `kube_exec`, `ssh` |
 | `detect/data/embedded.rs` | `embedded_client`, `is_own_database`, `opens_own_file` |
-| `detect/data/feed.rs` | `callers`, `execs`, `file_fed`, `line_input`, `outer`, `passed_on`, `stage_readings`, `stage_said`, `stage_texts`, `stage_unseen`, `upstream` |
+| `detect/data/feed.rs` | `body_callers`, `enclosing_command`, `file_fed`, `input_redirecting_execs`, `input_source`, `line_input`, `passed_on`, `stage_output`, `stage_readings`, `stage_texts`, `stage_unseen` |
 | `detect/data/tools.rs` | `line_scans_keys`, `mysqladmin`, `redis`, `scans_keys` |
 | `detect/editors.rs` | `editor` |
 | `detect/elevation.rs` | `elevated` |
@@ -256,36 +256,36 @@ missing here or named here and not there.
 | `detect/git_and_embedded_code/git_hooks.rs` | `husky`, `installs_hooks`, `pre_commit` |
 | `detect/git_and_embedded_code/git_repository.rs` | `beside_workspace`, `git_exec_path`, `git_place_ours`, `git_repository` |
 | `detect/git_and_embedded_code/git_work_tree.rs` | `git_work_tree`, `work_tree_folders` |
-| `detect/judge.rs` | `absorb`, `inherit_from`, `note_writes` |
-| `detect/landings.rs` | `changes_in`, `imports_in_workspace`, `make_folder`, `place`, `place_into`, `protected_in`, `startup` |
-| `detect/listings.rs` | `handed_by_get_item`, `handed_files`, `items`, `list_items`, `listed_items`, `listed_paths` |
+| `detect/judge.rs` | `inherit_writes_from`, `note_writes`, `take_writes_from` |
+| `detect/landings.rs` | `changes_in`, `imports_in_workspace`, `landing_of`, `make_folder`, `place_into`, `protected_in`, `startup_file_words` |
+| `detect/listings.rs` | `handed_by_get_item`, `handed_files`, `item_cmdlet_targets`, `list_items`, `listed_items`, `listed_paths` |
 | `detect/loads.rs` | `has_templates`, `in_manager_home`, `loader_folders`, `location_template`, `option_loads`, `rake_test_files`, `ruby_loader_value`, `ruby_loaders`, `runs_loads` |
-| `detect/note_finding.rs` | `add`, `add_from`, `add_whole`, `flagged`, `hedge`, `ident_of`, `judging`, `loose`, `moved_off`, `moved_off_from`, `once`, `same_ident` |
+| `detect/note_finding.rs` | `add`, `add_from`, `add_whole`, `hedge_findings_since`, `ident_of`, `judge_loose_read`, `judging`, `keep_new_findings_once`, `moved_off`, `moved_off_from`, `same_ident`, `when_flagged` |
 | `detect/patches.rs` | `patch` |
-| `detect/pipeline_input.rs` | `expand`, `source_stage` |
+| `detect/pipeline_input.rs` | `pipeline_places`, `source_stage` |
 | `detect/processes/unix.rs` | `killall`, `killall_options`, `pkill`, `stop_all`, `stop_named` |
-| `detect/processes/windows.rs` | `judge_before`, `judge_listing`, `pipeline`, `stop_id`, `stop_picked`, `stop_process`, `taskkill`, `taskkill_filter`, `tskill`, `wmi_method`, `wmic_process` |
+| `detect/processes/windows.rs` | `judge_before`, `judge_listing`, `process_pipeline`, `stop_id`, `stop_picked`, `stop_process`, `taskkill`, `taskkill_filter`, `tskill`, `wmi_method`, `wmic_process` |
 | `detect/removes.rs` | `delete`, `delete_found`, `delete_link`, `delete_matching`, `delete_one`, `delete_picked`, `move_away`, `move_from`, `move_link` |
 | `detect/resources.rs` | `resources` |
 | `detect/runs.rs` | `add_run_written`, `extension_then_run`, `list_separator`, `loads_from`, `names_written`, `program_then_run`, `rake_loads`, `ruby_folders`, `ruby_tool_loads`, `run_files`, `run_scripts`, `runs_descriptor`, `runs_outside`, `runs_outside_from`, `runs_redirected_file`, `runs_written`, `runs_written_from`, `startup_then_run`, `tool_option_loads`, `write_then_run` |
 | `detect/runs_its_input.rs` | `runs_its_input` |
-| `detect/secrets.rs` | `handed`, `opened_by`, `powershell_program_secret`, `read_named`, `redirected_read`, `secret_held_below`, `secret_in`, `secret_in_candidates`, `secret_in_homes`, `secret_in_substituted`, `secrets`, `spelled_candidates` |
-| `detect/secrets/homes.rs` | `home_places`, `homed`, `homed_unit`, `partly_homed` |
-| `detect/send.rs` | `call`, `say_flow_limits`, `secrets_sent`, `send_emptied`, `send_input`, `send_uploads`, `sent`, `trace` |
-| `detect/send/copies.rs` | `copy`, `found_secret`, `found_workspace`, `input_sources`, `listed_secret`, `lists_dotfiles`, `printed_before`, `send_copied_sources`, `sftp_batch` |
-| `detect/send/secrets.rs` | `archived`, `as_written`, `emptied`, `named_by_caller`, `named_names`, `named_send`, `place_behind`, `secret`, `secret_of`, `secret_place`, `secret_read`, `words_by_links`, `words_of_pattern`, `words_of_place`, `words_written`, `workspace` |
-| `detect/send/trace.rs` | `calls`, `can_send`, `copied`, `copied_secret`, `copies`, `follow_calls`, `held`, `placed`, `read_here_texts`, `read_redirects`, `read_units`, `secret_writes`, `trace_with` |
+| `detect/secrets.rs` | `handed_by_stage_before`, `opened_by`, `powershell_program_secret`, `read_named`, `redirected_read`, `secret_held_below`, `secret_in`, `secret_in_candidates`, `secret_in_homes`, `secret_in_substituted`, `secrets`, `spelled_candidates` |
+| `detect/secrets/homes.rs` | `home_path_of`, `home_places`, `homed_unit`, `partly_homed` |
+| `detect/send.rs` | `judge_sending_call`, `say_flow_limits`, `say_secret_sent`, `secrets_sent`, `send_emptied`, `send_input`, `send_uploads`, `trace_secrets` |
+| `detect/send/copies.rs` | `found_secret`, `found_workspace`, `input_sources`, `judge_remote_copy`, `listed_secret`, `lists_dotfiles`, `printed_before`, `send_copied_sources`, `sftp_batch` |
+| `detect/send/secrets.rs` | `archived_secret`, `emptied`, `hit_as_written`, `named_by_caller`, `named_names`, `named_send`, `place_behind`, `secret_named`, `secret_of`, `secret_place`, `secret_read`, `words_by_links`, `words_of_pattern`, `words_of_place`, `words_written`, `workspace_holder` |
+| `detect/send/trace.rs` | `all_copies`, `can_send`, `copied_secret`, `follow_calls`, `function_calls`, `placed_copy`, `read_here_texts`, `read_redirects`, `read_units`, `secret_variables`, `secret_writes`, `trace_with`, `with_copied_secrets` |
 | `detect/settings.rs` | `macos_and_linux_settings` |
 | `detect/settings/daemons.rs` | `chkconfig`, `disable_service`, `init_script`, `launchctl`, `launchctl_defaults`, `launchctl_paths`, `launchctl_stops`, `rc_service`, `rc_update`, `service`, `service_action`, `service_folder`, `shell_runs_init_script`, `stop_service`, `sv`, `systemctl`, `update_rc` |
 | `detect/settings/filters.rs` | `accepts_by_default`, `firewall_cmd`, `iptables`, `nft`, `pfctl`, `socketfilterfw`, `ufw` |
-| `detect/settings/firewall.rs` | `input_texts`, `loads`, `nft_loads`, `restore_loads` |
+| `detect/settings/firewall.rs` | `input_texts`, `loads_may_add_rules`, `nft_loads`, `restore_loads` |
 | `detect/settings/macos.rs` | `defaults`, `hostname`, `machine_wide`, `own_domain_file`, `pmset`, `set_commands`, `set_options`, `tmutil` |
 | `detect/settings/security.rs` | `apparmor_parser`, `auditctl`, `bootctl`, `csrutil`, `efibootmgr`, `grub_editenv`, `grubby`, `nvram`, `selinux_file`, `selinux_landing`, `semanage`, `semodule`, `setenforce`, `spctl`, `sysctl` |
 | `detect/settings/services.rs` | `brew_services`, `dinitctl`, `insserv`, `rcctl`, `s6_rc`, `s6_svc`, `sysrc` |
 | `detect/system.rs` | `chmod`, `disks_permissions_and_power`, `diskutil`, `kill` |
 | `detect/system/handlers.rs` | `bcdedit`, `cipher`, `crontab`, `format_disk`, `icacls`, `init_runlevel`, `local_group_member`, `net_command`, `netsh`, `permissions`, `recovery_tools`, `registry`, `sc`, `schtasks`, `set_acl`, `shutdown`, `systemctl_power` |
 | `detect/writes.rs` | `add_once`, `copy_destination`, `copy_into`, `copy_to`, `copy_to_each`, `write`, `write_as`, `write_folder`, `write_to` |
-| `detect/written_patterns.rs` | `add_pattern`, `pattern_written`, `written`, `written_anywhere` |
+| `detect/written_patterns.rs` | `add_pattern`, `note_written`, `pattern_written`, `written_anywhere` |
 
 ## The groups of `Split`
 

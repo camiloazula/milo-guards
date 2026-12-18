@@ -273,7 +273,8 @@ impl Checker<'_> {
         // A recursive copy can replace anything below a folder that holds a
         // file a tool runs on its own (`cp -r x .github`).
         if recursive {
-            if let Some(words) = self.startup(shell, scope, destination, Replaces::Below) {
+            if let Some(words) = self.startup_file_words(shell, scope, destination, Replaces::Below)
+            {
                 self.add_once(Rule::Overwrite, format!("writes to {words}"), destination);
             }
         }
@@ -320,7 +321,7 @@ impl Checker<'_> {
         for &leaf in leaves.iter().filter(|leaf| **leaf != CONTENTS) {
             let landing = Arg::Known(format!("{folder}/{leaf}"));
             let place = if recursive {
-                self.place(shell, scope, &landing, Access::Item)
+                self.landing_of(shell, scope, &landing, Access::Item)
             } else {
                 self.place_into(shell, scope, &landing, Access::Item)
             };
@@ -333,7 +334,7 @@ impl Checker<'_> {
             // as well as a folder (`cp .envrc .envrc.bak`) is not read as a
             // folder. Nor is a source that is a pattern read as a name.
             let started = self
-                .startup(
+                .startup_file_words(
                     shell,
                     scope,
                     &landing,

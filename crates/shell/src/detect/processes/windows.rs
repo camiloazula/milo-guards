@@ -198,9 +198,9 @@ impl Checker<'_> {
         // ones that are not the item or one of the process's own members
         // (`$_.Parent`, `($_.Parent)`, `$_ + 1`). After anything else,
         // `$_` is not a process.
-        let listed = unit
-            .stage
-            .is_some_and(|stage| stage.index > 0 && self.pipeline(stage.pipeline).is_some());
+        let listed = unit.stage.is_some_and(|stage| {
+            stage.index > 0 && self.process_pipeline(stage.pipeline).is_some()
+        });
         if unit.unread_item && listed {
             self.add(
                 Rule::StopUnknown,
@@ -380,7 +380,7 @@ impl Checker<'_> {
     /// what stands between it and the stage. False when the pipeline does
     /// not start with one.
     fn judge_before(&mut self, stage: crate::unit::Stage) -> bool {
-        let Some(pipeline) = self.pipeline(stage.pipeline) else {
+        let Some(pipeline) = self.process_pipeline(stage.pipeline) else {
             return false;
         };
         let before = stage.index.saturating_sub(1).min(pipeline.between.len());
@@ -391,7 +391,7 @@ impl Checker<'_> {
     /// The `Get-Process` that starts a pipeline, when one does, and what
     /// each later stage does to what it lists. Worked out once for the whole
     /// pipeline, so a long one is read in linear time.
-    fn pipeline(&mut self, id: usize) -> Option<Rc<Pipeline>> {
+    fn process_pipeline(&mut self, id: usize) -> Option<Rc<Pipeline>> {
         if let Some(known) = self.pipelines.get(&id) {
             return known.clone();
         }

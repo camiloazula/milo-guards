@@ -104,11 +104,11 @@ fn judge(
     let mut checker = Checker::new(split, resolver);
     checker.data.nest = nest;
     if let Some(outer) = outer {
-        checker.inherit_from(outer);
+        checker.inherit_writes_from(outer);
     }
     checker.found = split.findings().to_vec();
     checker.note_writes();
-    checker.flow = checker.trace();
+    checker.flow = checker.trace_secrets();
     let mut judging = Judging::new(split, checker);
     judging.judge_units();
     judging.judge_reads();
@@ -196,7 +196,7 @@ impl<'a> Judging<'a> {
             let before = self.checker.found.len();
             self.checker.judge_unit_with_views(at, unit, Runs::Judged);
             self.judge_other_folders(at, unit, before);
-            self.checker.loose(at, before);
+            self.checker.judge_loose_read(at, before);
             // What a reading with the words a brace list makes finds that the
             // command as written found too is said once.
             if unit.read_as.spelled {
@@ -243,7 +243,7 @@ impl<'a> Judging<'a> {
             let mine = self.checker.found.len();
             self.checker
                 .judge_unit_with_views(at, &unit.in_folder(dir), Runs::LeftToUnit);
-            self.checker.once(before, mine);
+            self.checker.keep_new_findings_once(before, mine);
         }
     }
 
@@ -438,7 +438,7 @@ impl Checker<'_> {
             // A copy of items the guard cannot name may be any file.
             self.anywhere |= unnamed;
             for target in targets {
-                self.written(unit.dir.as_deref(), &target, unit.shell);
+                self.note_written(unit.dir.as_deref(), &target, unit.shell);
                 // Written where a `cd` that may not have run may have left the
                 // line, as for a redirect (see [`Output::unsure_writes`]).
                 if !unit.elsewhere.is_empty() {
@@ -465,7 +465,7 @@ impl Checker<'_> {
                 } else {
                     unit.dir.as_deref()
                 };
-                self.written(dir, &target, unit.shell);
+                self.note_written(dir, &target, unit.shell);
                 if moves || !unit.elsewhere.is_empty() {
                     self.written_anywhere(&target, unit.shell);
                 }
@@ -474,7 +474,7 @@ impl Checker<'_> {
         // A write placed from another folder the line may be in is read for a
         // later run from that folder already (see [`Unit::others`]).
         for write in split.writes().iter().filter(|write| !write.in_other_folder) {
-            self.written(write.dir.as_deref(), &write.target, write.shell);
+            self.note_written(write.dir.as_deref(), &write.target, write.shell);
         }
         for write in split.unsure_writes() {
             self.written_anywhere(&write.target, write.shell);
@@ -483,7 +483,7 @@ impl Checker<'_> {
 
     /// Start from what `outer`, the line that runs this one, has written:
     /// a file it writes is one this line may run.
-    pub(super) fn inherit_from(&mut self, outer: &Checker<'_>) {
+    pub(super) fn inherit_writes_from(&mut self, outer: &Checker<'_>) {
         self.written.clone_from(&outer.written);
         self.unplaced_write = outer.unplaced_write;
         self.patterns.clone_from(&outer.patterns);
@@ -493,7 +493,7 @@ impl Checker<'_> {
 
     /// Note as the line's own the files `other`, the line of a program it
     /// runs from where it started, writes.
-    pub(super) fn absorb(&mut self, other: Checker<'_>) {
+    pub(super) fn take_writes_from(&mut self, other: Checker<'_>) {
         self.written.extend(other.written);
         self.unplaced_write |= other.unplaced_write;
         for pattern in other.patterns {

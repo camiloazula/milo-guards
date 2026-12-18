@@ -235,7 +235,7 @@ impl Checker<'_> {
         for text in self.split.text_fed_to(at) {
             reading.merge(read_text(ClientLanguage::Redis, text));
         }
-        let up = self.upstream(at);
+        let up = self.input_source(at);
         for text in &up.texts {
             reading.merge(read_text(ClientLanguage::Redis, text));
         }
@@ -257,7 +257,7 @@ impl Checker<'_> {
             }
         }
         reading.unseen |= unseen;
-        self.judge(&reading, target, DatabaseOwner::Other);
+        self.judge_statements(&reading, target, DatabaseOwner::Other);
     }
 
     /// Whether the line lists keys in Redis, worked out once for the line.

@@ -730,7 +730,7 @@ impl Checker<'_> {
                     return None;
                 }
             }
-            for text in self.stage_said(key).iter() {
+            for text in self.stage_output(key).iter() {
                 texts.push(text.known()?.to_string());
             }
         }
@@ -739,7 +739,7 @@ impl Checker<'_> {
 
     /// Whether what the unit at `at` loads from `source` may add rules:
     /// `adds_nothing` reads text that is on the line.
-    fn loads(
+    fn loads_may_add_rules(
         &mut self,
         at: usize,
         unit: &Unit,
@@ -792,7 +792,7 @@ impl Checker<'_> {
                 source = source.and(&FirewallValue::Is("-"));
             }
         }
-        self.loads(at, unit, source, nft_lists_only)
+        self.loads_may_add_rules(at, unit, source, nft_lists_only)
     }
 
     /// `iptables-restore` (and its kin) loads the ruleset in a file operand,
@@ -815,6 +815,6 @@ impl Checker<'_> {
         } else {
             Source::File
         };
-        self.loads(at, unit, source, restore_adds_nothing)
+        self.loads_may_add_rules(at, unit, source, restore_adds_nothing)
     }
 }

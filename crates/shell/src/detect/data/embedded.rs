@@ -208,7 +208,7 @@ impl Checker<'_> {
         match database(name) {
             Database::Memory => true,
             Database::Path(path) => self
-                .place(unit.shell, unit.scope(), &Arg::Known(path), Access::Content)
+                .landing_of(unit.shell, unit.scope(), &Arg::Known(path), Access::Content)
                 .harmless(),
             Database::Elsewhere => false,
         }
@@ -224,7 +224,7 @@ impl Checker<'_> {
             Some(file) => match file.known() {
                 Some(name) => self.is_own_database(unit, name),
                 None => self
-                    .place(unit.shell, unit.scope(), file, Access::Content)
+                    .landing_of(unit.shell, unit.scope(), file, Access::Content)
                     .harmless(),
             },
         }
@@ -242,9 +242,9 @@ impl Checker<'_> {
         let mut statements: Vec<Arg> = found
             .statements
             .iter()
-            .map(|statement| self.template(unit, statement))
+            .map(|statement| self.statement_as_read(unit, statement))
             .collect();
-        let up = self.fed(at, &mut statements);
+        let up = self.statements_fed_to(at, &mut statements);
         let own_file = self.opens_own_file(unit, found);
         let language = ClientLanguage::Sql(dialect);
         let readings: Vec<SqlFindings> = statements
@@ -254,7 +254,7 @@ impl Checker<'_> {
         let stages: Vec<StageReading> = up
             .stages
             .iter()
-            .map(|&key| (self.stage_said(key), self.stage_readings(key, language)))
+            .map(|&key| (self.stage_output(key), self.stage_readings(key, language)))
             .collect();
         // `ATTACH` and `.open` reach another file than the one given, and
         // `-readonly` does not hold for it.
@@ -275,10 +275,10 @@ impl Checker<'_> {
             .iter()
             .filter(|file| runs_file(file, unit.shell))
         {
-            self.judge(&SqlFindings::UNSEEN, Some(file), owner);
+            self.judge_statements(&SqlFindings::UNSEEN, Some(file), owner);
         }
         if unseen {
-            self.judge(&SqlFindings::UNSEEN, Some(target), owner);
+            self.judge_statements(&SqlFindings::UNSEEN, Some(target), owner);
         }
         // What the statements write and run (`.backup` and `.save` replace
         // the file they are given, even for a client opened `-readonly`).
@@ -289,7 +289,7 @@ impl Checker<'_> {
                 .flat_map(|(said, readings)| said.iter().zip(readings.iter())),
         );
         for (statement, reading) in all {
-            self.judge(reading, found.file.or(Some(statement)), owner);
+            self.judge_statements(reading, found.file.or(Some(statement)), owner);
             acts.add_acts(reading.acts.clone());
         }
         self.judge_acts(unit, &acts);

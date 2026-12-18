@@ -214,7 +214,7 @@ impl Checker<'_> {
         for place in places {
             match place.as_ref() {
                 Arg::Input => {
-                    let (handed, down) = self.handed(unit);
+                    let (handed, down) = self.handed_by_stage_before(unit);
                     let reach = WalkReach {
                         recursive: own.recursive || down.is_some(),
                         found: found || down == Some(true),
@@ -245,7 +245,7 @@ impl Checker<'_> {
         // A key below a folder only known when it runs is a key in the home
         // directory, which that folder may be.
         // A word that starts as an option is read as the program reads its
-        // options, as in `Self::homed` (`cat -$X/.ssh/id_rsa`).
+        // options, as in `Self::home_path_of` (`cat -$X/.ssh/id_rsa`).
         let windows = scope.shell != Shell::Posix || self.split.on_windows();
         // A share of a server only known when it runs may be this machine's
         // disk. A folder only known when it runs below it is then that drive's
@@ -411,7 +411,7 @@ impl Checker<'_> {
     /// way down (`Some(true)`: the places are entries of the folders it
     /// searched, as `find` lists them). Nothing when the stage is not one of
     /// those, since a pipeline of text is not a list of paths.
-    fn handed(&self, unit: &Unit) -> (Vec<Arg>, Option<bool>) {
+    fn handed_by_stage_before(&self, unit: &Unit) -> (Vec<Arg>, Option<bool>) {
         let mut at = unit.stage;
         while let Some(stage) = at.filter(|stage| stage.index > 0) {
             let Some(producer) = self

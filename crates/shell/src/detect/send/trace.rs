@@ -16,7 +16,7 @@ impl Checker<'_> {
     /// Every file the line copies, links, packs or redirects into another:
     /// what one holds, the other then holds. Also whether a command copies
     /// into more paths than are followed (see [`copied_by`]).
-    pub(super) fn copies(&self) -> (Vec<Copy>, bool) {
+    pub(super) fn all_copies(&self) -> (Vec<Copy>, bool) {
         let units = self.split.units();
         let mut found = Vec::new();
         let mut unlisted = false;
@@ -29,7 +29,7 @@ impl Checker<'_> {
             found.extend(
                 copies
                     .into_iter()
-                    .filter_map(|copied| self.placed(at, copied)),
+                    .filter_map(|copied| self.placed_copy(at, copied)),
             );
         }
         // `cat a > b`, `sort < a > b`: what a command reads, its output holds.
@@ -67,7 +67,7 @@ impl Checker<'_> {
                     whole: false,
                     workspace: false,
                 };
-                found.extend(self.placed(at, copied));
+                found.extend(self.placed_copy(at, copied));
             }
         }
         (found, unlisted)
@@ -76,7 +76,7 @@ impl Checker<'_> {
     /// The copy that the unit at `at` makes, with its paths placed.
     ///
     /// `None` when there is no such unit, or the file it writes has no place.
-    fn placed(&self, at: usize, copied: Copied) -> Option<Copy> {
+    fn placed_copy(&self, at: usize, copied: Copied) -> Option<Copy> {
         let Copied {
             from,
             to,
@@ -114,7 +114,7 @@ impl Checker<'_> {
     /// - a file already known to hold one.
     ///
     /// A copy of that counts too, to any depth, each file once.
-    pub(super) fn copied(
+    pub(super) fn with_copied_secrets(
         &self,
         copies: &[Copy],
         mut written: HashMap<String, Hit>,
@@ -151,12 +151,12 @@ impl Checker<'_> {
         self.secret_of(unit, &copy.from, lookup, &HashMap::new())
             .or_else(|| {
                 copy.workspace
-                    .then(|| self.workspace(unit, &copy.from))
+                    .then(|| self.workspace_holder(unit, &copy.from))
                     .flatten()
             })
     }
 
-    /// One pass of [`Self::trace`], with the files known so far to be
+    /// One pass of [`Self::trace_secrets`], with the files known so far to be
     /// written from a secret.
     pub(super) fn trace_with(&self, written: HashMap<String, Hit>) -> Flow {
         let units = self.split.units();
@@ -172,7 +172,7 @@ impl Checker<'_> {
             written,
             ..Flow::default()
         };
-        let calls = self.calls();
+        let calls = self.function_calls();
         place_in_stages(&mut flow, self.split);
         self.read_redirects(&mut flow);
         self.read_units(&mut flow);
@@ -194,7 +194,7 @@ impl Checker<'_> {
         flow.sourced = find_sourced(&flow, units);
         // A variable set from what a secret-reading command prints holds
         // the secret, and so does one set from that.
-        let held = self.held(&flow);
+        let held = self.secret_variables(&flow);
         spread_held(&mut flow, units, &held);
         self.read_here_texts(&mut flow, &held);
         self.follow_calls(&mut flow, &calls);
@@ -308,7 +308,7 @@ impl Checker<'_> {
     /// Each unit that calls a function or an alias the line defines, with the
     /// bodies the call may run. A body runs where its call stands, in its stage
     /// of a pipeline.
-    pub(super) fn calls(&self) -> Vec<(usize, &[Range<usize>])> {
+    pub(super) fn function_calls(&self) -> Vec<(usize, &[Range<usize>])> {
         self.split
             .units()
             .iter()
@@ -366,7 +366,7 @@ impl Checker<'_> {
     ///
     /// Each comes with the secret it holds. They are a redirect of what a unit
     /// that reads or is handed one prints (`env > e.txt`), and what `tee` is
-    /// handed. A copy of a file is among [`Self::copies`].
+    /// handed. A copy of a file is among [`Self::all_copies`].
     pub(super) fn secret_writes(&self, flow: &Flow) -> Vec<(String, Hit)> {
         let units = self.split.units();
         let handed = |at: usize| {
@@ -450,7 +450,7 @@ impl Checker<'_> {
     ///
     /// Each name is settled once, from the first secret found for it, whatever
     /// the order the line sets them in. A loop or a function runs them again.
-    pub(super) fn held(&self, flow: &Flow) -> HashMap<String, Hit> {
+    pub(super) fn secret_variables(&self, flow: &Flow) -> HashMap<String, Hit> {
         let units = self.split.units();
         let assigned = self.split.substitution_assignments();
         // The names a unit reads in its arguments.

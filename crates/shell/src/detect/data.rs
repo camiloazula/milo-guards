@@ -98,7 +98,7 @@ impl Checker<'_> {
                 Some(&unit.program),
             );
         }
-        match self.asked(unit, key) {
+        match self.database_client_of(unit, key) {
             Some(Asked::Server(given, language)) => {
                 self.client_given(at, unit, given, language);
                 return;
@@ -174,7 +174,7 @@ impl Checker<'_> {
     /// string whose expansions are only known when it runs is read as a
     /// template. A POSIX one is read the same way (`psql -c "… WHERE id =
     /// $id"`).
-    fn template(&self, unit: &Unit, statement: &Arg) -> Arg {
+    fn statement_as_read(&self, unit: &Unit, statement: &Arg) -> Arg {
         match statement {
             Arg::Unknown(source) if unit.shell == Shell::PowerShell => self
                 .split
@@ -184,16 +184,23 @@ impl Checker<'_> {
         }
     }
 
-    /// The arguments of a client as [`Checker::template`] reads each. A
+    /// The arguments of a client as [`Checker::statement_as_read`] reads each. A
     /// PowerShell double-quoted word is a template, so an option and its value
     /// in one word is read as a POSIX shell's is (`"--execute=DROP TABLE $t"`,
     /// `"-c$q"`).
-    fn templates(&self, unit: &Unit, args: &[Arg]) -> Vec<Arg> {
-        args.iter().map(|arg| self.template(unit, arg)).collect()
+    fn client_args_as_read(&self, unit: &Unit, args: &[Arg]) -> Vec<Arg> {
+        args.iter()
+            .map(|arg| self.statement_as_read(unit, arg))
+            .collect()
     }
 
     /// Say what a client's statements do to a database of `owner`.
-    fn judge(&mut self, reading: &SqlFindings, target: Option<&Arg>, owner: DatabaseOwner) {
+    fn judge_statements(
+        &mut self,
+        reading: &SqlFindings,
+        target: Option<&Arg>,
+        owner: DatabaseOwner,
+    ) {
         let own = owner == DatabaseOwner::Agent;
         if reading.unreadable {
             self.add(
@@ -220,10 +227,10 @@ impl Checker<'_> {
     /// database on a server is risky, since the line cannot tell a scratch one
     /// from production. The programs `sqlite3` and `duckdb` open a file, which
     /// may be the agent's own ([`Self::embedded_client`]).
-    fn asked<'u>(&self, unit: &'u Unit, key: &str) -> Option<Asked<'u>> {
+    fn database_client_of<'u>(&self, unit: &'u Unit, key: &str) -> Option<Asked<'u>> {
         let args = unit.args.as_slice();
         let server = |checker: &Self, client: &Client, args: &[Arg]| {
-            let args = checker.templates(unit, args);
+            let args = checker.client_args_as_read(unit, args);
             Asked::Server(client.statements(&args), client.language)
         };
         let asked = match key {
@@ -239,7 +246,7 @@ impl Checker<'_> {
             // `Invoke-Sqlcmd`: SQL Server's cmdlet, which runs its `-Query`
             // and its `-InputFile`.
             "invoke-sqlcmd" if unit.shell == Shell::PowerShell => Asked::Server(
-                invoke_sqlcmd_queries(&self.templates(unit, args)),
+                invoke_sqlcmd_queries(&self.client_args_as_read(unit, args)),
                 ClientLanguage::Sql(Dialect::SqlServer),
             ),
             "sqlite3" => Asked::Embedded(embedded(args, &SQLITE), Dialect::Sqlite),
@@ -268,7 +275,7 @@ impl Checker<'_> {
             return Vec::new();
         };
         let mut acts = SqlFindings::default();
-        let (own, mut files, exits, language) = match self.asked(unit, &key) {
+        let (own, mut files, exits, language) = match self.database_client_of(unit, &key) {
             Some(Asked::Server(given, language)) => {
                 given_programs(&mut acts, unit, &given.programs, language);
                 let exits = given.exits && !given.files.iter().any(is_stdin);
@@ -285,12 +292,12 @@ impl Checker<'_> {
         };
         let mut statements: Vec<Arg> = own
             .iter()
-            .map(|statement| self.template(unit, statement))
+            .map(|statement| self.statement_as_read(unit, statement))
             .collect();
         let stages = if exits {
             Vec::new()
         } else {
-            self.fed(at, &mut statements).stages
+            self.statements_fed_to(at, &mut statements).stages
         };
         for statement in &statements {
             acts.add_acts(read_text(language, statement).acts);
@@ -320,9 +327,9 @@ impl Checker<'_> {
     /// Add to `statements` what the line feeds the unit at `at` (a
     /// here-document, a here-string). Also add what the commands it runs for
     /// are fed. Say where else its input comes from.
-    fn fed(&mut self, at: usize, statements: &mut Vec<Arg>) -> Upstream {
+    fn statements_fed_to(&mut self, at: usize, statements: &mut Vec<Arg>) -> Upstream {
         statements.extend(self.split.text_fed_to(at).cloned());
-        let mut up = self.upstream(at);
+        let mut up = self.input_source(at);
         statements.append(&mut up.texts);
         up
     }
@@ -339,14 +346,14 @@ impl Checker<'_> {
         let mut statements: Vec<Arg> = given
             .statements
             .iter()
-            .map(|statement| self.template(unit, statement))
+            .map(|statement| self.statement_as_read(unit, statement))
             .collect();
         for file in given
             .files
             .iter()
             .filter(|file| runs_file(file, unit.shell))
         {
-            self.judge(&SqlFindings::UNSEEN, Some(file), DatabaseOwner::Other);
+            self.judge_statements(&SqlFindings::UNSEEN, Some(file), DatabaseOwner::Other);
         }
         // The files its options tell it to write its output to.
         if self.data.behind == 0 {
@@ -364,20 +371,20 @@ impl Checker<'_> {
         if given.exits && !given.files.iter().any(is_stdin) {
             for statement in &statements {
                 let reading = read_text(language, statement);
-                self.judge(&reading, Some(statement), DatabaseOwner::Other);
+                self.judge_statements(&reading, Some(statement), DatabaseOwner::Other);
                 acts.add_acts(reading.acts);
             }
             self.judge_acts(unit, &acts);
             return;
         }
-        let up = self.fed(at, &mut statements);
+        let up = self.statements_fed_to(at, &mut statements);
         for statement in &statements {
             let reading = read_text(language, statement);
-            self.judge(&reading, Some(statement), DatabaseOwner::Other);
+            self.judge_statements(&reading, Some(statement), DatabaseOwner::Other);
             acts.add_acts(reading.acts);
         }
         if up.unseen {
-            self.judge(
+            self.judge_statements(
                 &SqlFindings::UNSEEN,
                 Some(&unit.program),
                 DatabaseOwner::Other,
@@ -408,12 +415,12 @@ impl Checker<'_> {
             if !self.data.judged.insert((key, language)) {
                 continue;
             }
-            let said = self.stage_said(key);
+            let said = self.stage_output(key);
             for (statement, reading) in said.iter().zip(readings.iter()) {
-                self.judge(reading, Some(statement), DatabaseOwner::Other);
+                self.judge_statements(reading, Some(statement), DatabaseOwner::Other);
             }
             if self.stage_unseen(key) {
-                self.judge(
+                self.judge_statements(
                     &SqlFindings::UNSEEN,
                     Some(&unit.program),
                     DatabaseOwner::Other,
@@ -529,7 +536,7 @@ impl Checker<'_> {
         let mut checker = Checker::new(&split, self.resolver);
         checker.data.nest = self.data.nest.deeper();
         checker.note_writes();
-        self.absorb(checker);
+        self.take_writes_from(checker);
     }
 }
 

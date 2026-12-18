@@ -35,7 +35,7 @@ impl Checker<'_> {
             let folder = Arg::Known(folder_of(&text[..at]));
             if reaches
                 && matches!(
-                    self.place(unit.shell, unit.scope(), &folder, Access::Item),
+                    self.landing_of(unit.shell, unit.scope(), &folder, Access::Item),
                     Place::Workspace { exact: true }
                 )
             {

@@ -67,7 +67,7 @@ impl Checker<'_> {
                 }
             }
             if archiving.may_unpack {
-                self.hedge(before);
+                self.hedge_findings_since(before);
             }
         }
         // `-` is the program's output, which a redirect sends on.
@@ -79,7 +79,7 @@ impl Checker<'_> {
             }
         }
         if archiving.may_write {
-            self.hedge(before);
+            self.hedge_findings_since(before);
         }
     }
 
@@ -110,7 +110,7 @@ impl Checker<'_> {
         );
         // Only an argument that may be the option removes them.
         if unread {
-            self.hedge(before);
+            self.hedge_findings_since(before);
         }
     }
 }

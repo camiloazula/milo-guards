@@ -680,7 +680,7 @@ impl Checker<'_> {
         if script.known().is_some_and(settings::is_init_script) {
             return;
         }
-        let place = self.place(unit.shell, scope, script, Access::Item);
+        let place = self.landing_of(unit.shell, scope, script, Access::Item);
         // A folder given as an argument is one of the workspace, not one that
         // holds it (`..`).
         let ours = matches!(

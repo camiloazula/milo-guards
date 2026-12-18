@@ -220,7 +220,7 @@ impl Checker<'_> {
         if !files.is_empty()
             && !given(&['R', 'j'])
             && files.iter().all(|file| {
-                self.place(unit.shell, unit.scope(), file, Access::Item)
+                self.landing_of(unit.shell, unit.scope(), file, Access::Item)
                     .harmless()
             })
         {

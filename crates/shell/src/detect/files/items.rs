@@ -404,7 +404,7 @@ impl Checker<'_> {
     /// before lists.
     fn moved_items(&mut self, unit: &Unit, params: &Params<'_>, moved: &[&Arg]) {
         let piped = if moved.is_empty() {
-            self.items(unit, params)
+            self.item_cmdlet_targets(unit, params)
         } else {
             Vec::new()
         };

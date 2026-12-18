@@ -50,7 +50,7 @@ fn split_name(path: &str, shell: Shell) -> (String, &str) {
 
 impl Checker<'_> {
     /// Note a file the line writes, from `dir`.
-    pub(super) fn written(&mut self, dir: Option<&Arg>, target: &Arg, shell: Shell) {
+    pub(super) fn note_written(&mut self, dir: Option<&Arg>, target: &Arg, shell: Shell) {
         if let Some(key) = self.resolver.file_key(dir, target, shell) {
             self.written.insert(key);
         } else if self.resolver.unplaced(dir, target, shell) {

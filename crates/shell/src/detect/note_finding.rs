@@ -112,7 +112,7 @@ impl Checker<'_> {
 
     /// Say of each finding from `before` on that only an option the line
     /// does not show makes the program do it (see [`hedged`]).
-    pub(super) fn hedge(&mut self, before: usize) {
+    pub(super) fn hedge_findings_since(&mut self, before: usize) {
         let mut changes = Vec::new();
         for finding in self.found.iter_mut().skip(before) {
             let was = self.idents.is_some().then(|| finding.clone());
@@ -128,14 +128,14 @@ impl Checker<'_> {
     /// found when the option is written out. When only an argument only known
     /// when it runs may be it, it is said as what the program may do (see
     /// [`hedged`]).
-    pub(super) fn flagged(&mut self, flagged: Flagged, act: impl FnOnce(&mut Self)) {
+    pub(super) fn when_flagged(&mut self, flagged: Flagged, act: impl FnOnce(&mut Self)) {
         let before = self.found.len();
         match flagged {
             Flagged::Absent => {}
             Flagged::Written => act(self),
             Flagged::Unread => {
                 act(self);
-                self.hedge(before);
+                self.hedge_findings_since(before);
             }
         }
     }
@@ -143,7 +143,7 @@ impl Checker<'_> {
     /// The unit at `at` reads a file the code names without the guard knowing
     /// the whole path (see [`Output::loose`]). It is `unknown`, unless the unit
     /// found a key in the part that is known, from `before` on.
-    pub(super) fn loose(&mut self, at: usize, before: usize) {
+    pub(super) fn judge_loose_read(&mut self, at: usize, before: usize) {
         let Some(finding) = self.split.loose_read(at) else {
             return;
         };
@@ -168,7 +168,7 @@ impl Checker<'_> {
 
     /// Keep each finding from `mine` on once: drop the ones already found
     /// from `before` on.
-    pub(super) fn once(&mut self, before: usize, mine: usize) {
+    pub(super) fn keep_new_findings_once(&mut self, before: usize, mine: usize) {
         let found = self.found.split_off(mine);
         for finding in found {
             if !self.found[before..].contains(&finding) {

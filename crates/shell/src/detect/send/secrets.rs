@@ -93,7 +93,7 @@ impl Checker<'_> {
         // `ls ~/.ssh | xargs cat`: the names the stage before lists.
         let listed =
             if unit.args.contains(&Arg::Input) && unit.wrappers.iter().any(|w| w == "xargs") {
-                self.expand(unit, &Arg::Input).0
+                self.pipeline_places(unit, &Arg::Input).0
             } else {
                 Vec::new()
             };
@@ -108,9 +108,9 @@ impl Checker<'_> {
                 candidates(emptied, &key)
                     .iter()
                     .find_map(|arg| self.secret_of(emptied, arg, Lookup::FILE, written))
-                    .map(|hit| self.as_written(unit, hit))
+                    .map(|hit| self.hit_as_written(unit, hit))
             })
-            .or_else(|| self.archived(unit, &key, written))
+            .or_else(|| self.archived_secret(unit, &key, written))
             .or_else(|| stdin.cloned())
     }
 
@@ -119,7 +119,12 @@ impl Checker<'_> {
     /// That is the home directory, or the workspace, which may hold an `.env`
     /// file. It is none when an exclude leaves every secret name out
     /// (`tar czf - . | ssh host …`). `tar -C dist .` packs `dist`.
-    fn archived(&self, unit: &Unit, key: &str, written: &HashMap<String, Hit>) -> Option<Hit> {
+    fn archived_secret(
+        &self,
+        unit: &Unit,
+        key: &str,
+        written: &HashMap<String, Hit>,
+    ) -> Option<Hit> {
         let archive = archive(unit, key)?;
         if !(archive.whole && archive.to.iter().all(|to| to == "-")) {
             return None;
@@ -128,7 +133,7 @@ impl Checker<'_> {
             self.secret_of(unit, member, Lookup::FOLDER, written)
                 .or_else(|| {
                     (!archive.leaves_out)
-                        .then(|| self.workspace(unit, member))
+                        .then(|| self.workspace_holder(unit, member))
                         .flatten()
                 })
         })
@@ -160,7 +165,7 @@ impl Checker<'_> {
                 let drive = crate::path::share_on_unknown_server(arg, unit.shell)?;
                 Some(match drive {
                     Arg::Unknown(_) => self
-                        .homed(
+                        .home_path_of(
                             &drive,
                             unit.shell,
                             unit.standing.hidden,
@@ -212,7 +217,7 @@ impl Checker<'_> {
     /// `hit`, found in a word of `unit` read as [`Self::emptied`] reads it,
     /// with its target named as the word is written (`~/.ssh$Y/id_rsa`, not
     /// `~/.ssh/id_rsa`), and the word it came from.
-    pub(super) fn as_written(&self, unit: &Unit, hit: Hit) -> Hit {
+    pub(super) fn hit_as_written(&self, unit: &Unit, hit: Hit) -> Hit {
         for arg in &unit.args {
             let Some(Arg::Known(emptied)) = crate::path::emptied(arg, unit.shell) else {
                 continue;
@@ -266,7 +271,7 @@ impl Checker<'_> {
                 } else {
                     crate::detect::secrets::Via::Plain
                 };
-                if let Some(home) = self.homed(arg, unit.shell, unit.standing.hidden, via) {
+                if let Some(home) = self.home_path_of(arg, unit.shell, unit.standing.hidden, via) {
                     return Some(home);
                 }
                 // A word of cmd has no name to read, only a key below it.
@@ -312,7 +317,7 @@ impl Checker<'_> {
     /// caller protects is `Protected` to core, which hides the key it is, so
     /// core's own words for it are asked for apart (`named_secret`).
     fn secret_place(&self, unit: &Unit, arg: &Arg) -> Option<Cow<'static, str>> {
-        match self.place(unit.shell, unit.scope(), arg, Access::Item) {
+        match self.landing_of(unit.shell, unit.scope(), arg, Access::Item) {
             Place::Sensitive(words, Sensitivity::Secret) => Some(words),
             Place::Protected(_) => self.resolver.named_secret(None, arg, unit.shell),
             Place::Sensitive(_, Sensitivity::Startup | Sensitivity::History)
@@ -332,7 +337,7 @@ impl Checker<'_> {
 
     /// The secret `arg` names, when it names one (see [`Self::secret_of`]),
     /// with the files the line wrote from one.
-    pub(super) fn secret(&self, unit: &Unit, arg: &Arg, lookup: Lookup) -> Option<Hit> {
+    pub(super) fn secret_named(&self, unit: &Unit, arg: &Arg, lookup: Lookup) -> Option<Hit> {
         self.secret_of(unit, arg, lookup, &self.flow.written)
     }
 
@@ -418,7 +423,7 @@ impl Checker<'_> {
         let arg = share.as_ref().unwrap_or(arg);
         // A key below a folder only known when it runs is a key in the home
         // directory, which that folder may be.
-        let homed = self.homed(
+        let homed = self.home_path_of(
             arg,
             unit.shell,
             unit.standing.hidden,
@@ -485,7 +490,7 @@ impl Checker<'_> {
         if public_key(text) {
             return PlaceWords::Public;
         }
-        let place = self.place(unit.shell, unit.scope(), arg, Access::Item);
+        let place = self.landing_of(unit.shell, unit.scope(), arg, Access::Item);
         let words = match place {
             Place::Sensitive(words, Sensitivity::Secret) => Some(words),
             Place::Home { .. } if home => Some(Cow::Borrowed(HOME)),
@@ -582,10 +587,10 @@ impl Checker<'_> {
     }
 
     /// A folder that holds the workspace, which may hold an `.env` file.
-    pub(super) fn workspace(&self, unit: &Unit, arg: &Arg) -> Option<Hit> {
+    pub(super) fn workspace_holder(&self, unit: &Unit, arg: &Arg) -> Option<Hit> {
         let text = arg.known()?;
         matches!(
-            self.place(unit.shell, unit.scope(), arg, Access::Item),
+            self.landing_of(unit.shell, unit.scope(), arg, Access::Item),
             Place::Workspace { .. }
         )
         .then(|| Hit {

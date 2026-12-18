@@ -29,7 +29,7 @@ impl Checker<'_> {
                     continue;
                 }
             }
-            match self.place(unit.shell, unit.scope(), target, Access::Item) {
+            match self.landing_of(unit.shell, unit.scope(), target, Access::Item) {
                 place if place.harmless() => {}
                 Place::Workspace { exact: true } => {}
                 Place::Registry => {

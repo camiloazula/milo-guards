@@ -152,9 +152,9 @@ impl Checker<'_> {
     /// /:/host`) runs a command that reads and changes it, which the line does
     /// not show. A mount beyond the workspace, or one only known when it runs,
     /// is `unreadable`, as bubblewrap's binds are.
-    pub(super) fn mounts(&mut self, unit: &Unit, key: &str) {
+    pub(super) fn judge_mounts(&mut self, unit: &Unit, key: &str) {
         let key = resources::read_as(key);
-        let folders = self.folders(unit.shell);
+        let folders = self.own_folder_writes(unit.shell);
         let given = if let Some(options) = run_options(key, &unit.args) {
             given_mounts(unit, options)
         } else if let Some(options) = scanned_options(key, &unit.args) {
@@ -215,7 +215,7 @@ impl Checker<'_> {
     /// temporary folder itself holds what other programs keep there (sockets,
     /// agents).
     fn beyond_workspace(&self, unit: &Unit, path: &Arg) -> Option<Place> {
-        let place = self.place(unit.shell, unit.scope(), path, Access::Item);
+        let place = self.landing_of(unit.shell, unit.scope(), path, Access::Item);
         let own = match place {
             Place::Temp { exact: false } => plain_temporary(path),
             Place::Workspace { exact: true } => true,
@@ -236,7 +236,7 @@ impl Checker<'_> {
         if matches!(name, "mem" | "kmem" | "port") {
             return Some("is given the memory of this machine");
         }
-        match self.place(unit.shell, unit.scope(), &source, Access::Content) {
+        match self.landing_of(unit.shell, unit.scope(), &source, Access::Content) {
             Place::Disk => Some("is given a disk of this machine"),
             Place::Unknown => Some("is given a device only known when it runs"),
             Place::Inside
@@ -254,7 +254,7 @@ impl Checker<'_> {
     }
 
     /// How the line writes the folder it is in (see [`Folders`]).
-    fn folders(&self, shell: Shell) -> Folders {
+    fn own_folder_writes(&self, shell: Shell) -> Folders {
         let moved = !self.split.pwd_is_plain();
         let (variable, command) = match shell {
             Shell::Posix => (

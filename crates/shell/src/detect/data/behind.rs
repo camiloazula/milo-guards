@@ -60,9 +60,9 @@ impl Checker<'_> {
     fn container_exec(&mut self, at: usize, args: &[Arg], values: &[&str], engine: ExecEngine) {
         let latest = latest_start(args, values).filter(|_| engine == ExecEngine::Podman);
         if let Some(start) = latest {
-            self.behind(at, args.get(start..).unwrap_or_default());
+            self.judge_remote_command(at, args.get(start..).unwrap_or_default());
         } else if let Some((_, command)) = resources::command(args, values) {
-            self.behind(at, command);
+            self.judge_remote_command(at, command);
         }
     }
 
@@ -75,7 +75,7 @@ impl Checker<'_> {
             return;
         }
         if let Some(dash) = rest.iter().position(|arg| arg.known() == Some("--")) {
-            self.behind(at, rest.get(dash + 1..).unwrap_or_default());
+            self.judge_remote_command(at, rest.get(dash + 1..).unwrap_or_default());
             return;
         }
         // The old form, with no `--`: the pod, then the command.
@@ -85,7 +85,7 @@ impl Checker<'_> {
         };
         let start = after.iter().position(|arg| !is_option(arg));
         if let Some(start) = start {
-            self.behind(at, after.get(start..).unwrap_or_default());
+            self.judge_remote_command(at, after.get(start..).unwrap_or_default());
         }
     }
 
@@ -154,7 +154,7 @@ impl Checker<'_> {
     /// read as the line would read it here: wrappers come off, and a shell's
     /// `-c` line is split. Each database client in it is judged as running
     /// there.
-    pub(super) fn behind(&mut self, at: usize, words: &[Arg]) {
+    pub(super) fn judge_remote_command(&mut self, at: usize, words: &[Arg]) {
         let Some((program, args)) = words.split_first() else {
             return;
         };
