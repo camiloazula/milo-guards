@@ -4,6 +4,7 @@ use super::clients::ClientLanguage;
 use super::feed::{runs_file, StageReading};
 use super::options::{read_text, view};
 use super::reader::{Dialect, SqlFindings};
+use super::DatabaseOwner;
 use crate::detect::Checker;
 use crate::path::Access;
 use crate::unit::{Arg, Unit};
@@ -254,7 +255,11 @@ impl Checker<'_> {
             .iter()
             .chain(stages.iter().flat_map(|(_, readings)| readings.iter()))
             .any(|reading| reading.moves);
-        let own = !moves && (found.read_only || own_file);
+        let owner = if !moves && (found.read_only || own_file) {
+            DatabaseOwner::Agent
+        } else {
+            DatabaseOwner::Other
+        };
         // Statements from a file, or from what the line does not show.
         let unseen = up.unseen || up.stages.iter().any(|&key| self.stage_unseen(key));
         let target = found.file.unwrap_or(&unit.program);
@@ -263,10 +268,10 @@ impl Checker<'_> {
             .iter()
             .filter(|file| runs_file(file, unit.shell))
         {
-            self.judge(&SqlFindings::UNSEEN, Some(file), own);
+            self.judge(&SqlFindings::UNSEEN, Some(file), owner);
         }
         if unseen {
-            self.judge(&SqlFindings::UNSEEN, Some(target), own);
+            self.judge(&SqlFindings::UNSEEN, Some(target), owner);
         }
         // What the statements write and run (`.backup` and `.save` replace
         // the file they are given, even for a client opened `-readonly`).
@@ -277,7 +282,7 @@ impl Checker<'_> {
                 .flat_map(|(said, readings)| said.iter().zip(readings.iter())),
         );
         for (statement, reading) in all {
-            self.judge(reading, found.file.or(Some(statement)), own);
+            self.judge(reading, found.file.or(Some(statement)), owner);
             acts.add_acts(reading.acts.clone());
         }
         self.judge_acts(unit, &acts);

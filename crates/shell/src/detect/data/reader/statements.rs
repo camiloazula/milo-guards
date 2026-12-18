@@ -6,7 +6,7 @@ use super::deletes::{
 };
 use super::nested::{
     body_prefix, creates_routine, dynamic_sql, read_string, replaces_table, restores_backup,
-    Prefix, SqlContext,
+    Nested, Prefix, SqlContext,
 };
 use super::tokenize::{is_word, Token};
 use super::{read_sql, Dialect, Program, SqlFindings, SqlOutputFile};
@@ -116,11 +116,13 @@ fn routine_bodies(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings
                 SqlContext {
                     dialect: Dialect::Postgres,
                     holes: false,
-                    ..scope.within(true)
+                    ..scope.within(Nested::Body)
                 },
             )),
             Token::Quoted(quote) if quote.string => match body_prefix(tokens, at) {
-                Some(Prefix::Plain) => reading.merge(read_string(quote, scope.within(true))),
+                Some(Prefix::Plain) => {
+                    reading.merge(read_string(quote, scope.within(Nested::Body)));
+                }
                 // A `U&'…'` string spells a character as `\0065`, or
                 // with the escape its `UESCAPE` names.
                 Some(Prefix::Unicode)
@@ -129,7 +131,7 @@ fn routine_bodies(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings
                     reading.unreadable = true;
                 }
                 Some(Prefix::Unicode) => {
-                    reading.merge(read_string(quote, scope.within(true)));
+                    reading.merge(read_string(quote, scope.within(Nested::Body)));
                 }
                 None => {}
             },
@@ -148,12 +150,12 @@ fn do_bodies(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
                     SqlContext {
                         dialect: Dialect::Postgres,
                         holes: false,
-                        ..scope.within(true)
+                        ..scope.within(Nested::Body)
                     },
                 ));
             }
             Token::Quoted(quote) if quote.string && scope.dialect == Dialect::Postgres => {
-                reading.merge(read_string(quote, scope.within(true)));
+                reading.merge(read_string(quote, scope.within(Nested::Body)));
             }
             _ => {}
         }
@@ -208,7 +210,7 @@ fn verb_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     if is_word(first, "COPY") && !between_databases {
         if let Some((_, target)) = after_word(tokens, 1, "TO") {
             if !matches!(target, Token::Word(w) if w == "STDOUT" || w == "PROGRAM") {
-                write_name(scope, reading, Some(target), false);
+                write_name(scope, reading, Some(target), Written::File);
             }
         }
     }
@@ -227,13 +229,13 @@ fn verb_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
         match tokens.get(1) {
             None | Some(Token::Symbol(';')) => {}
             Some(Token::Word(w)) if w == "OFF" => {}
-            target => write_name(scope, reading, target, false),
+            target => write_name(scope, reading, target, Written::File),
         }
     }
     // `VACUUM INTO 'FILE'` writes a copy of the database.
     if is_word(first, "VACUUM") {
         if let Some((_, target)) = after_word(tokens, 1, "INTO") {
-            write_name(scope, reading, Some(target), false);
+            write_name(scope, reading, Some(target), Written::File);
         }
     }
     // `DuckDB`'s `EXPORT DATABASE ['db' TO] 'DIR'` writes a folder.
@@ -242,7 +244,7 @@ fn verb_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
             Some((_, target)) => Some(target),
             None => tokens.get(2),
         };
-        write_name(scope, reading, target, true);
+        write_name(scope, reading, target, Written::Folder);
     }
 }
 
@@ -269,10 +271,10 @@ fn call_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
             // `SELECT … INTO OUTFILE 'FILE'`, and `INTO DUMPFILE`.
             "INTO" if matches!(tokens.get(at + 1), Some(Token::Word(w)) if matches!(w.as_str(), "OUTFILE" | "DUMPFILE")) =>
             {
-                write_name(scope, reading, tokens.get(at + 2), false);
+                write_name(scope, reading, tokens.get(at + 2), Written::File);
             }
             "WRITEFILE" if shell_functions && called => {
-                write_name(scope, reading, tokens.get(at + 2), false);
+                write_name(scope, reading, tokens.get(at + 2), Written::File);
             }
             // The server's `lo_export(OID, 'FILE')` writes the file where the
             // server runs, as `COPY … TO 'FILE'` does: its last argument.
@@ -288,7 +290,7 @@ fn call_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
                             .is_some_and(|comma| tokens.get(comma) == Some(&Token::Symbol(',')))
                     })
                     .and_then(|close| tokens.get(close - 1));
-                write_name(scope, reading, file, false);
+                write_name(scope, reading, file, Written::File);
             }
             "LOAD_EXTENSION" if shell_functions && called => reading.program = true,
             // `edit(TEXT, EDITOR)` runs the editor as a command line; with no
@@ -313,9 +315,23 @@ fn call_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     }
 }
 
+/// What the name a statement writes to names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Written {
+    /// A file.
+    File,
+    /// A folder, as `EXPORT DATABASE` writes.
+    Folder,
+}
+
 /// Notes the file or folder `token` names as written, or that the name is
 /// not readable.
-fn write_name(scope: SqlContext, reading: &mut SqlFindings, token: Option<&Token>, folder: bool) {
+fn write_name(
+    scope: SqlContext,
+    reading: &mut SqlFindings,
+    token: Option<&Token>,
+    written: Written,
+) {
     match token {
         // A backslash in a string that escapes is not the name it spells.
         Some(Token::Quoted(quote))
@@ -324,7 +340,7 @@ fn write_name(scope: SqlContext, reading: &mut SqlFindings, token: Option<&Token
         {
             reading.write(SqlOutputFile {
                 name: quote.body.clone(),
-                folder,
+                folder: written == Written::Folder,
                 database: false,
             });
         }

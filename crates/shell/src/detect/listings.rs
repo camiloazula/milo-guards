@@ -84,6 +84,24 @@ pub(super) struct Pattern {
     pub(super) filter: bool,
 }
 
+impl Pattern {
+    /// A `-Filter` value, matched against the short name too.
+    pub(super) fn filter(arg: &Arg) -> Self {
+        Self {
+            arg: arg.clone(),
+            filter: true,
+        }
+    }
+
+    /// An `-Include` value, matched against the long name only.
+    pub(super) fn include(arg: &Arg) -> Self {
+        Self {
+            arg: arg.clone(),
+            filter: false,
+        }
+    }
+}
+
 /// The hidden files a `-Force` or `-Hidden` listing with a filter hands on.
 ///
 /// It hands on each pattern as written, and `.git` itself when the pattern
@@ -202,14 +220,8 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
             let has_path = !places.is_empty();
             places.extend(params.positional.iter().map(|arg| (*arg).clone()));
             let include = params.values(&["include"]);
-            let pattern = |filter: bool| {
-                move |arg: &Arg| Pattern {
-                    arg: arg.clone(),
-                    filter,
-                }
-            };
-            patterns.extend(params.values(&["filter"]).into_iter().map(pattern(true)));
-            patterns.extend(include.iter().copied().map(pattern(false)));
+            patterns.extend(params.values(&["filter"]).into_iter().map(Pattern::filter));
+            patterns.extend(include.iter().copied().map(Pattern::include));
             let mut filtered = !patterns.is_empty();
             if lists_hidden(unit) {
                 // `-Include a,b` and `-Attributes Directory,Hidden` leave `b`
@@ -225,7 +237,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
                     places.push(Arg::Known(".".to_string()));
                 }
                 if !include.is_empty() {
-                    patterns.extend(params.positional.iter().copied().map(pattern(false)));
+                    patterns.extend(params.positional.iter().copied().map(Pattern::include));
                 }
             } else {
                 // A listing that hands on no hidden file keeps its reading:

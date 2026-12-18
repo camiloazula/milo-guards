@@ -132,7 +132,7 @@ pub(crate) fn rank(effect: Effect) -> u8 {
 /// uses the same `split` and `findings`, so the two answers cannot disagree
 /// about what the units are.
 pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) -> Effect {
-    read(split, findings, resolver, false).effect
+    read(split, findings, resolver, Gather::EffectOnly).effect
 }
 
 /// The places a line that only reads reads, and how each is read.
@@ -147,7 +147,7 @@ pub(crate) fn paths(
     findings: &[Finding],
     resolver: &ShellResolver,
 ) -> Option<Vec<ReadPath>> {
-    let reads = read(split, findings, resolver, true);
+    let reads = read(split, findings, resolver, Gather::Paths);
     matches!(reads.effect, Effect::ReadsOnly(_))
         .then(|| paths::resolve(&reads.landed, &reads.followed, resolver))
 }
@@ -157,14 +157,28 @@ pub(crate) fn paths(
 /// It holds the line's effect. When the paths were asked for, it also holds
 /// where each read landed, and which pipeline stages hand names on to a
 /// program that opens them.
-struct Read {
+struct LineReading {
     effect: Effect,
     landed: Vec<paths::Landed>,
     followed: BTreeSet<(usize, usize)>,
 }
 
-/// Read the line once: its effect, and the paths when `collect` asks.
-fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: bool) -> Read {
+/// What [`read`] gathers besides the line's effect.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Gather {
+    /// Nothing: the effect is all that is asked for.
+    EffectOnly,
+    /// Where each read lands too, for [`paths`].
+    Paths,
+}
+
+/// Read the line once: its effect, and the paths when `gather` asks.
+fn read(
+    split: &Split,
+    findings: &[Finding],
+    resolver: &ShellResolver,
+    gather: Gather,
+) -> LineReading {
     let mut seen = Seen::default();
     add_findings(&mut seen, findings);
     add_beside_units(&mut seen, split, resolver);
@@ -173,7 +187,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
         producers: first_at_each_stage(split.output.units()),
         beyond: Cell::new(false),
         lost: Cell::new(false),
-        landed: collect.then(|| RefCell::new(Vec::new())),
+        landed: (gather == Gather::Paths).then(|| RefCell::new(Vec::new())),
         followed: RefCell::default(),
         stage: Cell::new(None),
         physical: split.locations.physical(),
@@ -197,7 +211,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
     add_unit_effects(&mut seen, split, &context);
     seen.unknown |= context.lost.get();
     let effect = seen.effect(context.beyond.get());
-    Read {
+    LineReading {
         effect,
         landed: context.landed.map(RefCell::into_inner).unwrap_or_default(),
         followed: context.followed.into_inner(),

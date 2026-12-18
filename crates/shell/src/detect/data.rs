@@ -27,6 +27,15 @@ mod reader;
 
 use reader::{Acts, Dialect, Program, SqlFindings};
 
+/// Whose database a client's statements reach.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DatabaseOwner {
+    /// The agent's own: a file it may lose, or one opened read-only.
+    Agent,
+    /// Anyone's, whose data a delete may lose.
+    Other,
+}
+
 mod behind;
 mod clients;
 mod echoed_text;
@@ -184,8 +193,9 @@ impl Checker<'_> {
         args.iter().map(|arg| self.template(unit, arg)).collect()
     }
 
-    /// Say what a client's statements do.
-    fn judge(&mut self, reading: &SqlFindings, target: Option<&Arg>, own: bool) {
+    /// Say what a client's statements do to a database of `owner`.
+    fn judge(&mut self, reading: &SqlFindings, target: Option<&Arg>, owner: DatabaseOwner) {
+        let own = owner == DatabaseOwner::Agent;
         if reading.unreadable {
             self.add(
                 Rule::Unknown,
@@ -337,7 +347,7 @@ impl Checker<'_> {
             .iter()
             .filter(|file| runs_file(file, unit.shell))
         {
-            self.judge(&SqlFindings::UNSEEN, Some(file), false);
+            self.judge(&SqlFindings::UNSEEN, Some(file), DatabaseOwner::Other);
         }
         // The files its options tell it to write its output to.
         if self.data.behind == 0 {
@@ -355,7 +365,7 @@ impl Checker<'_> {
         if given.exits && !given.files.iter().any(is_stdin) {
             for statement in &statements {
                 let reading = read_text(language, statement);
-                self.judge(&reading, Some(statement), false);
+                self.judge(&reading, Some(statement), DatabaseOwner::Other);
                 acts.add_acts(reading.acts);
             }
             self.judge_acts(unit, &acts);
@@ -364,11 +374,15 @@ impl Checker<'_> {
         let up = self.fed(at, &mut statements);
         for statement in &statements {
             let reading = read_text(language, statement);
-            self.judge(&reading, Some(statement), false);
+            self.judge(&reading, Some(statement), DatabaseOwner::Other);
             acts.add_acts(reading.acts);
         }
         if up.unseen {
-            self.judge(&SqlFindings::UNSEEN, Some(&unit.program), false);
+            self.judge(
+                &SqlFindings::UNSEEN,
+                Some(&unit.program),
+                DatabaseOwner::Other,
+            );
         }
         // What the stage before it says is judged once: every client of the
         // same language finds the same. What it writes and runs is judged
@@ -383,10 +397,14 @@ impl Checker<'_> {
             }
             let said = self.stage_said(key);
             for (statement, reading) in said.iter().zip(readings.iter()) {
-                self.judge(reading, Some(statement), false);
+                self.judge(reading, Some(statement), DatabaseOwner::Other);
             }
             if self.stage_unseen(key) {
-                self.judge(&SqlFindings::UNSEEN, Some(&unit.program), false);
+                self.judge(
+                    &SqlFindings::UNSEEN,
+                    Some(&unit.program),
+                    DatabaseOwner::Other,
+                );
             }
         }
         self.judge_acts(unit, &acts);

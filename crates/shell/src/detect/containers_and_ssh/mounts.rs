@@ -163,6 +163,15 @@ pub(super) fn volume_source(value: &Arg, folders: Folders) -> Option<Arg> {
     (source.len() < text.len() && is_path(source)).then(|| Arg::Known(source.to_string()))
 }
 
+/// The option whose value [`mount_source`] reads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MountedBy {
+    /// `--mount`.
+    Mount,
+    /// `--secret`, which may name a file of the machine with `type=file`.
+    Secret,
+}
+
 /// The path of this machine that the value of `--mount` mounts.
 ///
 /// The value looks like `type=bind,source=PATH,target=PATH`. It mounts a
@@ -173,10 +182,9 @@ pub(super) fn volume_source(value: &Arg, folders: Folders) -> Option<Arg> {
 ///   (`volume-opt=device=PATH`).
 ///
 /// The value is read as docker reads it, as CSV with the names and the type
-/// in any case. A `--secret` (`secret`) is a file of the machine too when it
-/// says `type=file`. That is docker's own name for one, which no `--mount`
-/// has.
-pub(super) fn mount_source(value: &Arg, folders: Folders, secret: bool) -> Option<Arg> {
+/// in any case. A `--secret` is a file of the machine too when it says
+/// `type=file`. That is docker's own name for one, which no `--mount` has.
+pub(super) fn mount_source(value: &Arg, folders: Folders, option: MountedBy) -> Option<Arg> {
     let Some(text) = value.known() else {
         return Some(unknown_mount(value, folders));
     };
@@ -203,7 +211,9 @@ pub(super) fn mount_source(value: &Arg, folders: Folders, secret: bool) -> Optio
             _ => {}
         }
     }
-    if matches!(kind.as_str(), "" | "bind" | "glob") || (secret && kind == "file") {
+    if matches!(kind.as_str(), "" | "bind" | "glob")
+        || (option == MountedBy::Secret && kind == "file")
+    {
         if let Some(source) = source {
             // A quote left in a source (a Windows `\"` is one) is no name of a
             // path the guard can place.
@@ -477,7 +487,8 @@ mod tests {
 
     #[test]
     fn a_mount_source_is_the_source_of_a_bind() {
-        let known = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, false);
+        let known =
+            |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, MountedBy::Mount);
         assert_eq!(
             known("type=bind,source=/etc,target=/h"),
             Some(Arg::Known("/etc".to_string()))
@@ -501,7 +512,8 @@ mod tests {
 
     #[test]
     fn a_local_volume_told_to_bind_a_device_mounts_it() {
-        let known = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, false);
+        let known =
+            |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, MountedBy::Mount);
         let bind = "type=volume,dst=/h,volume-opt=type=none,volume-opt=o=bind,volume-opt=device=/";
         assert_eq!(known(bind), Some(Arg::Known("/".to_string())));
         assert_eq!(
@@ -517,7 +529,8 @@ mod tests {
 
     #[test]
     fn a_mount_source_that_holds_a_quote_is_only_known_when_it_runs() {
-        let mount = |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, false);
+        let mount =
+            |text: &str| mount_source(&Arg::Known(text.to_string()), POSIX, MountedBy::Mount);
         assert_eq!(
             mount("type=bind,src=C:\" alpine,dst=/h"),
             Some(Arg::Unknown("C:\" alpine".to_string()))

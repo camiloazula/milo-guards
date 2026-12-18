@@ -41,7 +41,7 @@ impl Checker<'_> {
         let mut unread = line.unread.map(Some);
         for command in &line.commands {
             match command {
-                Ok(text) => match ex_writes(text, false, current) {
+                Ok(text) => match ex_writes(text, ExNesting::Top, current) {
                     Some(writes) => {
                         writes_current |= writes.current;
                         written.extend(writes.files);
@@ -198,6 +198,15 @@ fn plain_set(argument: &str) -> bool {
     })
 }
 
+/// Where an ex command that [`ex_writes`] reads stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExNesting {
+    /// On the editor's command line, or in its input.
+    Top,
+    /// In the command a `:g` runs on each line it matches.
+    InGlobal,
+}
+
 /// What a list of ex commands writes.
 ///
 /// It is the files it names (`w /etc/x`, `saveas f`), and whether it writes
@@ -207,9 +216,9 @@ fn plain_set(argument: &str) -> bool {
 ///
 /// `None` when it holds a command the guard does not read, or a write through a
 /// program (`w !sh`). A bar or a new line ends a command, and `"` starts a
-/// comment to the end of its line. The flag `nested` is a `:g` command's own,
-/// where another `:g` is not read.
-fn ex_writes(text: &str, nested: bool, current: Option<&str>) -> Option<Writes> {
+/// comment to the end of its line. In the command a `:g` runs
+/// ([`ExNesting::InGlobal`]) another `:g` is not read.
+fn ex_writes(text: &str, nesting: ExNesting, current: Option<&str>) -> Option<Writes> {
     let mut writes = Writes::default();
     let mut rest = text;
     loop {
@@ -245,7 +254,7 @@ fn ex_writes(text: &str, nested: bool, current: Option<&str>) -> Option<Writes> 
             }
         };
         if kind == Ex::Global {
-            if nested {
+            if nesting == ExNesting::InGlobal {
                 return None;
             }
             // The rest of the line, bars and all, is the command `:g` runs
@@ -257,7 +266,7 @@ fn ex_writes(text: &str, nested: bool, current: Option<&str>) -> Option<Writes> 
             }
             let inner = skip_pattern(&after[delimiter.len_utf8()..], delimiter);
             let (inner, next) = inner.split_once('\n').unwrap_or((inner, ""));
-            let found = ex_writes(inner, true, current)?;
+            let found = ex_writes(inner, ExNesting::InGlobal, current)?;
             writes.current |= found.current;
             writes.files.extend(found.files);
             rest = next;

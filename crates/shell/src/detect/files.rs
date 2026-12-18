@@ -19,6 +19,7 @@ use cmd_commands::{builtin, names_exe, taken};
 pub(super) use copy_tools::{remote, rsync_operands};
 use items::from_pipe;
 pub(super) use items::{item_paths, splatted, MAX_ITEM_PAIRS};
+use renames::RenameTool;
 
 impl Checker<'_> {
     /// Judges a write to a sensitive file below a folder only known when it runs.
@@ -153,9 +154,11 @@ impl Checker<'_> {
                 }
             }
             // `rename` is util-linux's or perl's; the others are only perl's.
-            "rename" | "rename.ul" if shell == Shell::Posix => self.rename_files(unit, false),
+            "rename" | "rename.ul" if shell == Shell::Posix => {
+                self.rename_files(unit, RenameTool::UtilLinuxOrPerl);
+            }
             "perl-rename" | "prename" | "file-rename" if shell == Shell::Posix => {
-                self.rename_files(unit, true);
+                self.rename_files(unit, RenameTool::Perl);
             }
             // `mklink [/d|/h|/j] link target` makes `link`.
             "mklink" if shell == Shell::Cmd => {

@@ -9,6 +9,7 @@ use super::items::{
 use super::items::{item_paths, splatted};
 use super::outputs::{outfiles, unread_wget_command};
 use super::sed::sed_files;
+use crate::detect::writes::CopyDepth;
 use crate::detect::{
     dd_outputs, downloads_to, formats_from_files, logged_to, or_here, sources_and_destination,
     Checker, CONTENTS, COPY_VALUED,
@@ -159,7 +160,7 @@ impl Checker<'_> {
                 unit.scope(),
                 &leaves(unit, &sources),
                 &destination,
-                false,
+                CopyDepth::Top,
             );
         }
     }
@@ -174,7 +175,13 @@ impl Checker<'_> {
                 || has_flag(args, Some('a'), Some("archive")));
         if let (sources, Some(destination)) = sources_and_destination(args, &COPY_VALUED, shell) {
             let leaves = leaves(unit, &sources);
-            self.copy_to(shell, unit.scope(), &leaves, &destination, recursive);
+            self.copy_to(
+                shell,
+                unit.scope(),
+                &leaves,
+                &destination,
+                CopyDepth::recursive_if(recursive),
+            );
         }
     }
 
@@ -195,7 +202,7 @@ impl Checker<'_> {
                 unit.scope(),
                 &leaves(unit, &sources),
                 &destination,
-                false,
+                CopyDepth::Top,
             );
         }
     }
@@ -225,7 +232,13 @@ impl Checker<'_> {
                 let recursive = key == "xcopy" && (has_switch(args, "s") || has_switch(args, "e"));
                 let sources = &operands[..operands.len() - 1];
                 let leaves = leaves(unit, sources);
-                self.copy_to(shell, unit.scope(), &leaves, destination, recursive);
+                self.copy_to(
+                    shell,
+                    unit.scope(),
+                    &leaves,
+                    destination,
+                    CopyDepth::recursive_if(recursive),
+                );
             }
         }
     }
@@ -297,7 +310,13 @@ impl Checker<'_> {
             };
             let recursive =
                 has_switch(args, "e") || has_switch(args, "s") || has_switch(args, "mir");
-            self.copy_to(shell, unit.scope(), &leaves, destination, recursive);
+            self.copy_to(
+                shell,
+                unit.scope(),
+                &leaves,
+                destination,
+                CopyDepth::recursive_if(recursive),
+            );
         }
     }
 
@@ -344,7 +363,13 @@ impl Checker<'_> {
                     || has_flag(args, Some('a'), Some("archive"));
                 let sources = &operands[..operands.len() - 1];
                 let leaves = leaves(unit, sources);
-                self.copy_to(shell, unit.scope(), &leaves, destination, recursive);
+                self.copy_to(
+                    shell,
+                    unit.scope(),
+                    &leaves,
+                    destination,
+                    CopyDepth::recursive_if(recursive),
+                );
             }
         }
     }
@@ -767,7 +792,7 @@ impl Checker<'_> {
                 unit.scope(),
                 &leaves,
                 &copy.destinations,
-                copy.recursive,
+                CopyDepth::recursive_if(copy.recursive),
             );
         }
     }

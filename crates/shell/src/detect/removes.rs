@@ -18,18 +18,18 @@ struct DeleteMatch<'a> {
     picks: Option<&'a dyn Fn(&str) -> bool>,
 }
 
-/// What a program deletes of a link it is given.
+/// What a program deletes or moves of a link it is given.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum LinkDelete {
+enum LinkTarget {
     /// The link itself, not what it points to.
     Itself,
-    /// What the link points to, as every other delete is judged.
+    /// What the link points to, as every other delete or move is judged.
     Followed,
 }
 
 impl Checker<'_> {
     pub(super) fn delete(&mut self, unit: &Unit, targets: &[&Arg], verb: &str) {
-        self.delete_matching(unit, targets, verb, false);
+        self.delete_picked(unit, targets, verb, &DeleteMatch::default());
     }
 
     /// [`Checker::delete`] by a program that deletes a link, not what it points to.
@@ -45,9 +45,9 @@ impl Checker<'_> {
         for target in targets {
             self.judging(target, |checker| {
                 let link = if unit.acts.followed {
-                    LinkDelete::Followed
+                    LinkTarget::Followed
                 } else {
-                    LinkDelete::Itself
+                    LinkTarget::Itself
                 };
                 checker.delete_one(unit, target, verb, &DeleteMatch::default(), link);
             });
@@ -103,7 +103,7 @@ impl Checker<'_> {
     ) {
         for target in targets {
             self.judging(target, |checker| {
-                checker.delete_one(unit, target, verb, matching, LinkDelete::Followed);
+                checker.delete_one(unit, target, verb, matching, LinkTarget::Followed);
             });
         }
     }
@@ -116,7 +116,7 @@ impl Checker<'_> {
         target: &Arg,
         verb: &str,
         matching: &DeleteMatch<'_>,
-        link: LinkDelete,
+        link: LinkTarget,
     ) {
         let DeleteMatch { hidden, picks } = *matching;
         {
@@ -136,7 +136,7 @@ impl Checker<'_> {
                         self.resolver
                             .place_picked(scope.dir, &arg, unit.shell, scope.hidden, picks)
                     }
-                    None if link == LinkDelete::Itself => self.resolver.place_name(
+                    None if link == LinkTarget::Itself => self.resolver.place_name(
                         scope.dir,
                         &arg,
                         unit.shell,
@@ -170,7 +170,7 @@ impl Checker<'_> {
     /// `rm -rf /tmp/x` deletes it). A registry key moved is a registry
     /// change.
     pub(super) fn move_away(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
-        self.move_from(unit, sources, verb, false);
+        self.move_from(unit, sources, verb, LinkTarget::Followed);
     }
 
     /// [`Checker::move_away`] by POSIX `mv`, which moves a link it is given,
@@ -178,15 +178,20 @@ impl Checker<'_> {
     /// the link, unless a trailing separator says to go through it. Every other
     /// move is judged through the link.
     pub(super) fn move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
-        self.move_from(unit, sources, verb, !unit.acts.followed);
+        let link = if unit.acts.followed {
+            LinkTarget::Followed
+        } else {
+            LinkTarget::Itself
+        };
+        self.move_from(unit, sources, verb, link);
     }
 
-    /// [`Checker::move_away`]; `itself` says the program moves a link it is
-    /// given (see [`Checker::move_link`]).
-    fn move_from(&mut self, unit: &Unit, sources: &[&Arg], verb: &str, itself: bool) {
+    /// [`Checker::move_away`]; `link` says what the program moves of a link
+    /// it is given (see [`Checker::move_link`]).
+    fn move_from(&mut self, unit: &Unit, sources: &[&Arg], verb: &str, link: LinkTarget) {
         for source in sources {
             let scope = unit.scope();
-            let place = if itself {
+            let place = if link == LinkTarget::Itself {
                 self.resolver
                     .place_name(scope.dir, source, unit.shell, scope.hidden, Access::Item)
             } else {

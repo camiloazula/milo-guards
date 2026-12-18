@@ -267,13 +267,23 @@ impl<'a> Checker<'a> {
     }
 }
 
+/// Whether a unit's runs of files the line wrote are judged with it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Runs {
+    /// They are: this is the unit itself.
+    Judged,
+    /// They are not: this is a copy of the unit in another folder, and the
+    /// unit itself judges them.
+    LeftToUnit,
+}
+
 impl Checker<'_> {
     /// Judge `unit`, the one at `at`.
     ///
     /// `runs` says whether to also judge a run of a file the line wrote. A copy
     /// of the unit in another folder the line may be in leaves that run to the
     /// unit itself (see [`Unit::others`]).
-    fn judge_unit_with_views(&mut self, at: usize, unit: &Unit, runs: bool) {
+    fn judge_unit_with_views(&mut self, at: usize, unit: &Unit, runs: Runs) {
         // A Windows program on the `PATH` that a POSIX line runs on Windows is
         // judged as cmd's rules judge it (`xcopy -E src dst` in Git Bash). They
         // judge the words the program is given (see [`crate::git_bash`]), in
@@ -310,7 +320,7 @@ impl Checker<'_> {
     }
 
     /// [`Self::judge_unit_with_views`] of `unit` as it is read, not as a view of it.
-    fn unit_as_read(&mut self, at: usize, unit: &Unit, runs: bool) {
+    fn unit_as_read(&mut self, at: usize, unit: &Unit, runs: Runs) {
         let outer = self.current;
         if self.idents.is_some() {
             self.current = Some(Current {
@@ -325,11 +335,11 @@ impl Checker<'_> {
     }
 
     /// [`Self::judge_unit_with_views`], once the unit is the one being judged.
-    fn judge_unit(&mut self, at: usize, unit: &Unit, runs: bool) {
+    fn judge_unit(&mut self, at: usize, unit: &Unit, runs: Runs) {
         self.powershell_program_secret(unit);
         let Some(key) = unit.key() else {
             // A program only known when it runs may be a shell, or start one.
-            if runs {
+            if runs == Runs::Judged {
                 self.startup_then_run(at, unit, None);
             }
             return;
@@ -337,7 +347,7 @@ impl Checker<'_> {
         self.elevated(unit, &key);
         self.runs_its_input(unit, unit.reads);
         self.secrets(at, unit, &key);
-        if runs {
+        if runs == Runs::Judged {
             self.ruby_loaders(unit, &key);
             self.write_then_run(at, unit, &key);
             self.program_then_run(unit);

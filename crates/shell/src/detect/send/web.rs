@@ -1,6 +1,6 @@
 //! The files `curl`, `wget`, `http` and `xh` send, and the PowerShell parameters read for them.
 
-use super::copies::to_other_machine;
+use super::copies::{to_other_machine, UnknownHost};
 use super::tables::{cloud_values, SINKS};
 use super::trace::is_parameter;
 use super::uploads::{gist_files, Upload};
@@ -8,12 +8,32 @@ use super::MAX_CURL_GLOB;
 use crate::programs::downloaders::{CURL_VALUES, WGET_VALUES};
 use crate::unit::{has_flag, operands, option_values, Arg, Unit};
 
+/// How the name of a file a unit uploads stands on the line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum UploadName {
+    /// A word of its own, which the shell expands as a pattern (`-T .env*`).
+    Word,
+    /// A part of a word (`-d @.env*`), which the program reads as written.
+    InWord,
+}
+
+impl UploadName {
+    /// [`UploadName::Word`] when `word`, else [`UploadName::InWord`].
+    pub(super) fn word_if(word: bool) -> Self {
+        if word {
+            Self::Word
+        } else {
+            Self::InWord
+        }
+    }
+}
+
 /// A file named in text; a device that is the input is `-`.
-pub(super) fn named(text: &str, word: bool) -> Upload {
+pub(super) fn named(text: &str, name: UploadName) -> Upload {
     let stdin = matches!(text, "/dev/stdin" | "/dev/fd/0");
     Upload {
         arg: Arg::Known(if stdin { "-" } else { text }.to_string()),
-        word,
+        word: name == UploadName::Word,
     }
 }
 
@@ -164,13 +184,13 @@ fn curl_file(kind: char, value: &str, word: bool) -> Vec<Upload> {
     match kind {
         'd' | 'H' => value
             .strip_prefix('@')
-            .map(|path| named(path, false))
+            .map(|path| named(path, UploadName::InWord))
             .into_iter()
             .collect(),
         'u' => value
             .split_once('@')
             .filter(|(name, _)| !name.contains('='))
-            .map(|(_, path)| named(path, false))
+            .map(|(_, path)| named(path, UploadName::InWord))
             .into_iter()
             .collect(),
         'F' => value
@@ -182,12 +202,15 @@ fn curl_file(kind: char, value: &str, word: bool) -> Vec<Upload> {
                     .next()
                     .unwrap_or(field)
                     .split(',')
-                    .map(|path| named(path, false))
+                    .map(|path| named(path, UploadName::InWord))
                     .collect()
             })
             .unwrap_or_default(),
         // `-T .` uploads what is on the input.
-        _ => vec![named(if value == "." { "-" } else { value }, word)],
+        _ => vec![named(
+            if value == "." { "-" } else { value },
+            UploadName::word_if(word),
+        )],
     }
 }
 
@@ -224,7 +247,7 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     let mut files: Vec<Upload> = wget_commands(written)
         .into_iter()
         .filter(|(name, _)| matches!(name.as_str(), "postfile" | "bodyfile"))
-        .map(|(_, file)| named(&file, true))
+        .map(|(_, file)| named(&file, UploadName::Word))
         .collect();
     let args = &crate::programs::downloaders::expanded("wget", written);
     let mut iter = args.iter();
@@ -247,7 +270,9 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
             None => iter.next().cloned(),
         };
         match value {
-            Some(Arg::Known(file)) => files.push(named(&file, attached.is_none())),
+            Some(Arg::Known(file)) => {
+                files.push(named(&file, UploadName::word_if(attached.is_none())));
+            }
             Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
                 files.extend(unknown_curl_files('T', &value, attached.is_none()));
             }
@@ -362,7 +387,7 @@ pub(super) fn takes_input(unit: &Unit, key: &str) -> bool {
                 && args.iter().any(|arg| arg.known() == Some("-"))
                 && operands(args, &[])
                     .iter()
-                    .any(|arg| to_other_machine(arg, false, unit.shell))
+                    .any(|arg| to_other_machine(arg, UnknownHost::ByColon, unit.shell))
         }
         _ => SINKS.contains(&key),
     }

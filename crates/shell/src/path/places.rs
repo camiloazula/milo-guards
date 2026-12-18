@@ -304,13 +304,12 @@ impl ShellResolver {
                 if let Some(rest) = self.own_home(text, shell) {
                     return place_core(Spelling::Home(rest), flavour);
                 }
-                let windows = self.windows_machine();
-                let homes_flavour = if windows {
+                let homes_flavour = if self.windows_machine() {
                     Flavour::Windows
                 } else {
                     Flavour::Posix
                 };
-                user_homes(text, windows)
+                user_homes(text, homes_flavour)
                     .filter(|_| shell == Shell::Posix)
                     .map_or(Place::Unknown, |homes| {
                         milo_guards_core::Resolver::most_serious_beyond(

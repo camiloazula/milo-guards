@@ -220,7 +220,7 @@ fn tilde(text: &str, resolver: &ShellResolver) -> Option<Arg> {
         return None;
     }
     Some(
-        crate::path::user_homes(text, true)
+        crate::path::user_homes(text, milo_guards_core::Flavour::Windows)
             .and_then(|homes| homes.into_iter().next())
             .map_or_else(|| Arg::Unknown(text.to_string()), Arg::Known),
     )

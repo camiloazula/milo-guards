@@ -282,6 +282,17 @@ fn piece(arg: &Arg, skip: usize) -> Option<Piece> {
     }
 }
 
+/// What one part of a command between its delimiters is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// A regular expression, whose bracket expressions may hold the
+    /// delimiter (an address, the first part of `s`).
+    Regex,
+    /// Plain text, where `[` is a character (the second part of `s`, both
+    /// parts of `y`).
+    Text,
+}
+
 /// One reading of the joined script.
 struct SedPass<'a> {
     chars: &'a [char],
@@ -461,7 +472,7 @@ impl SedPass<'_> {
             }
             Some('/') => {
                 self.at += 1;
-                self.pattern('/', true)?;
+                self.pattern('/', Part::Regex)?;
                 self.pattern_flags();
                 Some(true)
             }
@@ -471,7 +482,7 @@ impl SedPass<'_> {
                 if !DELIMITERS.contains(delimiter) {
                     return None;
                 }
-                self.pattern(delimiter, true)?;
+                self.pattern(delimiter, Part::Regex)?;
                 self.pattern_flags();
                 Some(true)
             }
@@ -486,9 +497,9 @@ impl SedPass<'_> {
     }
 
     /// Past one part that a `delimiter` ends: a backslash escapes the next
-    /// character, and a bracket expression of a `regex` holds the
+    /// character, and a bracket expression of a [`Part::Regex`] holds the
     /// delimiter, if this reading says so. An escaped new line is not read.
-    fn pattern(&mut self, delimiter: char, regex: bool) -> Option<()> {
+    fn pattern(&mut self, delimiter: char, part: Part) -> Option<()> {
         while let Some(c) = self.take() {
             match c {
                 '\\' => {
@@ -498,7 +509,7 @@ impl SedPass<'_> {
                     }
                 }
                 '\n' => return None,
-                '[' if regex && self.brackets => self.bracket()?,
+                '[' if part == Part::Regex && self.brackets => self.bracket()?,
                 c if c == delimiter => return Some(()),
                 _ => {}
             }
@@ -550,8 +561,8 @@ impl SedPass<'_> {
 
     fn substitute(&mut self) -> Option<()> {
         let delimiter = self.delimiter()?;
-        self.pattern(delimiter, true)?;
-        self.pattern(delimiter, false)?;
+        self.pattern(delimiter, Part::Regex)?;
+        self.pattern(delimiter, Part::Text)?;
         loop {
             match self.peek() {
                 Some('g' | 'p' | 'i' | 'I' | 'm' | 'M' | '0'..='9') => self.at += 1,
@@ -573,8 +584,8 @@ impl SedPass<'_> {
 
     fn transliterate(&mut self) -> Option<()> {
         let delimiter = self.delimiter()?;
-        self.pattern(delimiter, false)?;
-        self.pattern(delimiter, false)?;
+        self.pattern(delimiter, Part::Text)?;
+        self.pattern(delimiter, Part::Text)?;
         self.end()
     }
 

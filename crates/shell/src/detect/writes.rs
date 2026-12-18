@@ -40,6 +40,26 @@ fn protected(place: Place) -> Option<Cow<'static, str>> {
     }
 }
 
+/// How deep a copy goes into the folders it is given.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CopyDepth {
+    /// It copies what it is given, and no folder's contents (`mv`, `ln`, `cp`).
+    Top,
+    /// It copies each folder and everything below it (`cp -r`).
+    Recursive,
+}
+
+impl CopyDepth {
+    /// [`CopyDepth::Recursive`] when `recursive`, else [`CopyDepth::Top`].
+    pub(super) fn recursive_if(recursive: bool) -> Self {
+        if recursive {
+            Self::Recursive
+        } else {
+            Self::Top
+        }
+    }
+}
+
 /// The files a copy writes into one destination, for
 /// [`copy_into`](Checker::copy_into).
 #[derive(Clone, Copy)]
@@ -174,14 +194,14 @@ impl Checker<'_> {
         scope: Scope<'_>,
         leaves: &[String],
         destination: &Arg,
-        recursive: bool,
+        depth: CopyDepth,
     ) {
         self.copy_to_each(
             shell,
             scope,
             leaves,
             std::slice::from_ref(destination),
-            recursive,
+            depth,
         );
     }
 
@@ -198,7 +218,7 @@ impl Checker<'_> {
         scope: Scope<'_>,
         leaves: &[String],
         destinations: &[Arg],
-        recursive: bool,
+        depth: CopyDepth,
     ) {
         let mut seen = HashSet::new();
         let distinct: Vec<&str> = leaves
@@ -224,7 +244,7 @@ impl Checker<'_> {
                     several: leaves.len() > 1,
                 },
                 destination,
-                recursive,
+                depth,
             );
         }
     }
@@ -236,9 +256,10 @@ impl Checker<'_> {
         scope: Scope<'_>,
         files: CopiedFiles<'_>,
         destination: &Arg,
-        recursive: bool,
+        depth: CopyDepth,
     ) {
         let CopiedFiles { leaves, several } = files;
+        let recursive = depth == CopyDepth::Recursive;
         // The workspace or a temporary folder itself holds what is below it
         // too (`cp -r tmpl/. .`).
         let words = recursive

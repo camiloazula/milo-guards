@@ -79,22 +79,30 @@ impl Set {
     }
 }
 
+/// What a `/` in an expression is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Slash {
+    /// It ends a folder: what comes before it in a branch is the folder of a
+    /// command line's program, and the program starts where it ends
+    /// (`/sbin/init`).
+    EndsFolder,
+    /// A plain character.
+    Plain,
+}
+
 struct Parser<'a> {
     chars: &'a [char],
     at: usize,
-    /// Whether a `/` ends a folder: what comes before it in a branch is the
-    /// folder of a command line's program, and the program starts where it
-    /// ends (`/sbin/init`).
-    folders: bool,
+    slash: Slash,
 }
 
 /// The expression, when it can be read all the way.
-fn parse(pattern: &str, folders: bool) -> Option<Re> {
+fn parse(pattern: &str, slash: Slash) -> Option<Re> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut parser = Parser {
         chars: &chars,
         at: 0,
-        folders,
+        slash,
     };
     let re = parser.alternation(0)?;
     (parser.at == chars.len()).then_some(re)
@@ -143,7 +151,7 @@ impl Parser<'_> {
                     items.push(anchor);
                     continue;
                 }
-                '/' if self.folders => {
+                '/' if self.slash == Slash::EndsFolder => {
                     items.clear();
                     items.push(Re::Start);
                     continue;
@@ -359,7 +367,7 @@ pub(super) fn dotnet_only(pattern: &str) -> bool {
 /// `.*`, `^`, the empty one, `a*`, `(a|)`. What cannot be read as a regular
 /// expression counts as not needing one.
 pub(super) fn needs_literal(pattern: &str) -> bool {
-    parse(pattern, false).is_some_and(|re| needs(&re))
+    parse(pattern, Slash::Plain).is_some_and(|re| needs(&re))
 }
 
 fn needs(re: &Re) -> bool {
@@ -479,8 +487,12 @@ pub(super) fn matches_any<const N: usize>(
     comparison: Comparison,
     syntax: Syntax,
 ) -> [bool; N] {
-    let folders = syntax == Syntax::Posix;
-    let Some(re) = parse(pattern, folders) else {
+    let slash = if syntax == Syntax::Posix {
+        Slash::EndsFolder
+    } else {
+        Slash::Plain
+    };
+    let Some(re) = parse(pattern, slash) else {
         return [true; N];
     };
     search(&re, tables, comparison, MatchReach::Name)
@@ -500,7 +512,7 @@ pub(super) fn matches_command_line<const N: usize>(
     tables: [&[&str]; N],
     comparison: Comparison,
 ) -> [bool; N] {
-    let Some(re) = parse(pattern, false) else {
+    let Some(re) = parse(pattern, Slash::Plain) else {
         return [true; N];
     };
     search(&re, tables, comparison, MatchReach::CommandLine)

@@ -8,6 +8,15 @@ use crate::unit::{Arg, Scope, Unit};
 use crate::{Rule, Shell};
 use std::collections::HashSet;
 
+/// Whose `rename` a line runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RenameTool {
+    /// `rename`: util-linux's, or perl's when its operands are an expression.
+    UtilLinuxOrPerl,
+    /// Perl's only (`perl-rename`, `prename`, `file-rename`).
+    Perl,
+}
+
 impl Checker<'_> {
     /// A link whose target is `source`: a later write through the link lands
     /// on whatever it points at, so a target beyond the workspace is a
@@ -59,7 +68,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The `rename` of util-linux (`perl` says it is perl's), `rename FROM TO
+    /// The `rename` of util-linux (or perl's, as `tool` says), `rename FROM TO
     /// file...`, whose new names are plain text. The first `FROM` in each name
     /// becomes `TO`, or every one with `-a`.
     ///
@@ -68,7 +77,7 @@ impl Checker<'_> {
     /// expression, which is perl's `rename` and code the guard does not read.
     /// Both leave the new name of each file, in its own folder, unknown. What
     /// is renamed away is judged as `mv` judges it.
-    pub(super) fn rename_files(&mut self, unit: &Unit, perl: bool) {
+    pub(super) fn rename_files(&mut self, unit: &Unit, tool: RenameTool) {
         const KNOWN: [&str; 6] = [
             "--verbose",
             "--no-act",
@@ -100,7 +109,7 @@ impl Checker<'_> {
         }
         // An expression is perl's: it takes the place of `FROM TO`, so there
         // are fewer than three operands, or the first is not plain text.
-        let code = perl
+        let code = tool == RenameTool::Perl
             || operands.len() < 3
             || operands[0].known().is_none_or(|first| {
                 first.contains(|c: char| "$@;(){}=|\\[]*+?^'\"`".contains(c) || c.is_whitespace())

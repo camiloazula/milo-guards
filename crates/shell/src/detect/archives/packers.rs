@@ -4,7 +4,7 @@
 use crate::powershell::Params;
 use crate::programs::archives::tar::from_list;
 use crate::programs::archives::zip::readable;
-use crate::programs::archives::{git_reached, may_be_switch, Recursion};
+use crate::programs::archives::{git_reached, may_be_switch, NameCase, Recursion};
 use crate::unit::{may_be_option, Arg};
 use crate::Shell;
 
@@ -289,13 +289,13 @@ fn git_members(
     recurses: Recursion,
     shell: Shell,
 ) -> Vec<Arg> {
-    let mut git = git_reached(members, recurses, shell, true);
+    let mut git = git_reached(members, recurses, shell, NameCase::Folded);
     for (pattern, recursion) in recursive_members {
         for found in git_reached(
             std::slice::from_ref(pattern),
             (*recursion).max(recurses),
             shell,
-            true,
+            NameCase::Folded,
         ) {
             if !git.contains(&found) {
                 git.push(found);

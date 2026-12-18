@@ -322,9 +322,12 @@ impl ShellResolver {
             ('\\', &["", "C:"])
         };
         let path = format!("{separator}{}", parts.join(&separator.to_string()));
+        // The guard spells this path, not the line: it is read with every
+        // name, ones that start with a dot among them.
+        let hidden = true;
         drives.iter().find_map(|drive| {
             let spelled = Arg::Known(format!("{drive}{path}"));
-            self.secret(None, &spelled, shell, true)
+            self.secret(None, &spelled, shell, hidden)
         })
     }
 

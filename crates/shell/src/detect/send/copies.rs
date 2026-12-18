@@ -9,7 +9,7 @@ use super::tables::{
     SFTP_VALUES,
 };
 use super::trace::runs_for_find;
-use super::web::named;
+use super::web::{named, UploadName};
 use super::Hit;
 use crate::detect::files::remote;
 use crate::detect::Checker;
@@ -54,7 +54,7 @@ impl Checker<'_> {
         let batch = OptionArgs::read(&unit.args, SFTP_BATCH).last_value("b", &[]);
         let from_input = batch.as_ref().is_none_or(|file| {
             file.known()
-                .is_some_and(|file| named(file, false).arg.known() == Some("-"))
+                .is_some_and(|file| named(file, UploadName::InWord).arg.known() == Some("-"))
         });
         if from_input {
             batches.extend(self.printed_before(unit));
@@ -133,7 +133,13 @@ impl Checker<'_> {
         else {
             return;
         };
-        if !to_other_machine(destination, matches!(key, "scp" | "sftp"), unit.shell) {
+        // `scp` and `sftp` copy to another machine, whatever it is.
+        let unknown = if matches!(key, "scp" | "sftp") {
+            UnknownHost::Remote
+        } else {
+            UnknownHost::ByColon
+        };
+        if !to_other_machine(destination, unknown, unit.shell) {
             return;
         }
         self.send_copied_sources(unit, sources, whole);
@@ -155,7 +161,7 @@ impl Checker<'_> {
                 .is_some_and(|key| crate::effect::follows_links(unit, &key)),
         ));
         for source in sources {
-            if to_other_machine(source, false, unit.shell) {
+            if to_other_machine(source, UnknownHost::ByColon, unit.shell) {
                 continue;
             }
             let hit = self
@@ -175,18 +181,21 @@ impl Checker<'_> {
     /// `find .`), it is the folder too. That folder is the secret it names
     /// (`find .env`). Or it holds the workspace and its `.env` file (`find .`,
     /// `find ..`), when the listing shows names that start with a dot
-    /// (`dotfiles`).
+    /// ([`Dotfiles::Listed`]).
     pub(super) fn listed_secret(
         &self,
         unit: &Unit,
         file: &Arg,
         lookup: Lookup,
-        dotfiles: bool,
+        dotfiles: Dotfiles,
     ) -> Option<Hit> {
         self.secret(unit, file, lookup).or_else(|| {
             let root = Arg::Known(whole_folder(file.known()?)?.to_string());
-            self.secret(unit, &root, lookup)
-                .or_else(|| dotfiles.then(|| self.workspace(unit, &root)).flatten())
+            self.secret(unit, &root, lookup).or_else(|| {
+                (dotfiles == Dotfiles::Listed)
+                    .then(|| self.workspace(unit, &root))
+                    .flatten()
+            })
         })
     }
 
@@ -206,22 +215,27 @@ impl Checker<'_> {
     /// [`Self::listed_secret`]), with the names that start with a dot.
     fn found_secret(&self, unit: &Unit, file: &Arg) -> Option<Hit> {
         runs_for_find(unit)
-            .then(|| self.listed_secret(unit, file, Lookup::FOLDER, true))
+            .then(|| self.listed_secret(unit, file, Lookup::FOLDER, Dotfiles::Listed))
             .flatten()
     }
 
     /// Whether the stage before `unit` lists names that start with a dot:
     /// every listing does but `ls` without `-a` or `-A`.
-    pub(super) fn lists_dotfiles(&self, unit: &Unit) -> bool {
+    pub(super) fn lists_dotfiles(&self, unit: &Unit) -> Dotfiles {
         let producer = self
             .source_stage(unit)
             .and_then(|stage| self.producers.get(&stage))
             .and_then(|&at| self.split.output.unit(at));
-        producer.is_none_or(|producer| {
+        let listed = producer.is_none_or(|producer| {
             producer.key().as_deref() != Some("ls")
                 || has_flag(&producer.args, Some('a'), Some("all"))
                 || has_flag(&producer.args, Some('A'), Some("almost-all"))
-        })
+        });
+        if listed {
+            Dotfiles::Listed
+        } else {
+            Dotfiles::Hidden
+        }
     }
 
     /// The files a copy that reads its sources from its input uploads: the
@@ -562,13 +576,13 @@ impl Copies {
         let args = unit.args.as_slice();
         let all = operands(args, &RSYNC_VALUES);
         if let Some((destination, sources)) = all.split_last() {
-            if !to_other_machine(destination, false, unit.shell) {
+            if !to_other_machine(destination, UnknownHost::ByColon, unit.shell) {
                 let whole = has_flag(args, Some('r'), Some("recursive"))
                     || has_flag(args, Some('a'), Some("archive"));
                 let sources = sources
                     .iter()
                     .copied()
-                    .filter(|source| !to_other_machine(source, false, unit.shell))
+                    .filter(|source| !to_other_machine(source, UnknownHost::ByColon, unit.shell))
                     .collect();
                 if let Some(destination) = destination.known() {
                     self.note_into_folder(
@@ -613,11 +627,29 @@ pub(super) fn network_device(text: &str) -> bool {
     text.starts_with("/dev/tcp/") || text.starts_with("/dev/udp/")
 }
 
-/// Whether `arg` is on another machine: `host:path`, a URL, a destination
-/// only known when it runs that holds a colon, or (`unknown`) any
-/// destination only known when it runs. On POSIX (`posix`) there are no
-/// drives, so a one-letter host is a host too: `h:`, `h:/tmp`.
-pub(super) fn to_other_machine(arg: &Arg, unknown: bool, shell: Shell) -> bool {
+/// Whether the stage before a unit lists names that start with a dot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Dotfiles {
+    /// It does, as every listing does but a plain `ls`.
+    Listed,
+    /// It does not (`ls` without `-a` or `-A`).
+    Hidden,
+}
+
+/// What a destination only known when it runs is to [`to_other_machine`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum UnknownHost {
+    /// On another machine, as for `scp` and `sftp`.
+    Remote,
+    /// On another machine only when it holds a colon (`$H:x`).
+    ByColon,
+}
+
+/// Whether `arg` is on another machine: `host:path`, a URL, or a destination
+/// only known when it runs that holds a colon. With [`UnknownHost::Remote`],
+/// any destination only known when it runs is. On POSIX there are no drives,
+/// so a one-letter host is a host too: `h:`, `h:/tmp`.
+pub(super) fn to_other_machine(arg: &Arg, unknown: UnknownHost, shell: Shell) -> bool {
     let posix = shell == Shell::Posix;
     match arg {
         Arg::Known(text) => {
@@ -629,7 +661,9 @@ pub(super) fn to_other_machine(arg: &Arg, unknown: bool, shell: Shell) -> bool {
                 || text.starts_with(':')
                 || (text.starts_with('[') && text.contains("]:"))
         }
-        Arg::Unknown(_) | Arg::Template { .. } => unknown || arg.text().contains(':'),
+        Arg::Unknown(_) | Arg::Template { .. } => {
+            unknown == UnknownHost::Remote || arg.text().contains(':')
+        }
         Arg::Input | Arg::Null => false,
     }
 }

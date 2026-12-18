@@ -2,7 +2,7 @@
 //! parameters that name their paths.
 
 use super::copy_tools::leaves;
-use crate::detect::writes::CopiedFiles;
+use crate::detect::writes::{CopiedFiles, CopyDepth};
 use crate::detect::{hidden_matches, or_here, Checker, Pattern};
 use crate::path::Access;
 use crate::powershell::{
@@ -84,23 +84,17 @@ pub(super) fn narrowed<'a>(
     params: &Params<'_>,
     targets: Vec<&'a Arg>,
 ) -> Vec<Cow<'a, Arg>> {
-    let pattern = |filter: bool| {
-        move |arg: &Arg| Pattern {
-            arg: arg.clone(),
-            filter,
-        }
-    };
     let mut patterns: Vec<Pattern> = params
         .values(&["filter"])
         .into_iter()
-        .map(pattern(true))
+        .map(Pattern::filter)
         .collect();
     patterns.extend(
         params
             .values(&["include"])
             .into_iter()
             .flat_map(|value| unit.list(value).unwrap_or_else(|| vec![value]))
-            .map(pattern(false)),
+            .map(Pattern::include),
     );
     if patterns.is_empty() {
         return targets.into_iter().map(Cow::Borrowed).collect();
@@ -271,7 +265,13 @@ impl Checker<'_> {
             // A `$null` destination is no destination: the item goes to the
             // folder the line is in.
             let destination = or_here(destination);
-            self.copy_to(shell, unit.scope(), &leaves, &destination, recursive);
+            self.copy_to(
+                shell,
+                unit.scope(),
+                &leaves,
+                &destination,
+                CopyDepth::recursive_if(recursive),
+            );
             return;
         }
         let readings = ItemArgs {
@@ -363,7 +363,7 @@ impl Checker<'_> {
                     several,
                 },
                 &destination,
-                recursive,
+                CopyDepth::recursive_if(recursive),
             );
         }
     }

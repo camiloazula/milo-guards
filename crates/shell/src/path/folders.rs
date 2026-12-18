@@ -4,6 +4,7 @@
 use super::{stack_home, stack_name, MOST_TAIL};
 use crate::arg::Arg;
 use crate::Shell;
+use milo_guards_core::Flavour;
 
 /// The keys and credentials the system itself keeps, by their names from the
 /// root of the disk.
@@ -283,10 +284,10 @@ pub(crate) fn with_holes(text: &str, shell: Shell) -> String {
 ///
 /// The user's home directory is `/home/alice` or `/Users/alice`, and the
 /// root user's is `/root` or `/var/root`, as core reads them. The rest of
-/// the word is below it. On a Windows machine (`windows`) it is
+/// the word is below it. On a Windows machine ([`Flavour::Windows`]) it is
 /// `C:\Users\alice`. The answer is `None` for any other word, and for a
 /// directory stack entry (see [`stack_home`]).
-pub(crate) fn user_homes(text: &str, windows: bool) -> Option<Vec<String>> {
+pub(crate) fn user_homes(text: &str, machine: Flavour) -> Option<Vec<String>> {
     let user = text.strip_prefix('~')?;
     let (name, rest) = user.split_once('/').unwrap_or((user, ""));
     if name.is_empty()
@@ -297,7 +298,7 @@ pub(crate) fn user_homes(text: &str, windows: bool) -> Option<Vec<String>> {
     {
         return None;
     }
-    let folders = if windows {
+    let folders = if machine == Flavour::Windows {
         vec![format!("C:\\Users\\{name}")]
     } else {
         let mut folders = vec![format!("/home/{name}"), format!("/Users/{name}")];
