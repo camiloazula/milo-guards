@@ -731,7 +731,7 @@ fn member_names(
             }
             continue;
         }
-        if let Some((rule, reason)) = super::dotnet_rule(&name, "", false) {
+        if let Some((rule, reason)) = super::dotnet_rule(&name, "") {
             split.problem(rule, reason, Some(command));
         }
     }

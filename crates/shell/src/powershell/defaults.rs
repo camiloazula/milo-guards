@@ -659,7 +659,12 @@ impl Walker<'_> {
                 Some(parameter) if named(parameter) => {}
                 Some(parameter) => {
                     let flag = Arg::Known(format!("-{parameter}:"));
-                    given.push((shape(false, &flag), flag));
+                    // The flag is a plain word, not a block.
+                    let flag_shape = blocks::Shape {
+                        plain: true,
+                        ..blocks::Shape::default()
+                    };
+                    given.push((flag_shape, flag));
                     given.push((shape(entry.block, &entry.value), entry.value.clone()));
                 }
                 None => given.push((shape(entry.block, &entry.value), entry.value.clone())),

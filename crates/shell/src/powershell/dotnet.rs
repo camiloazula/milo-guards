@@ -150,15 +150,12 @@ fn names_type(literal: Node<'_>, source: &str, full: &str) -> bool {
 
 /// What a .NET method does to files or the system, by its lower-case name.
 ///
-/// The `object` is the lower-case text it is called on. The flag
-/// `file_like` says whether that is a type that touches the file system,
-/// registry or network. This is also what `ForEach-Object` calls when it is
-/// given the method's name.
-pub(super) fn dotnet_rule(
-    method: &str,
-    object: &str,
-    file_like: bool,
-) -> Option<(Rule, &'static str)> {
+/// The `object` is the lower-case text it is called on, empty when it is not
+/// known. Some methods count only on a type that touches the file system,
+/// registry or network (see [`file_like`]). This is also what
+/// `ForEach-Object` calls when it is given the method's name.
+pub(super) fn dotnet_rule(method: &str, object: &str) -> Option<(Rule, &'static str)> {
+    let file_like = file_like(object);
     Some(match method {
         "invoke" | "invokereturnasis" | "invokewithcontext" | "begininvoke" | "invokeasync" => {
             (Rule::Unknown, "invokes code the guard does not read")
@@ -583,9 +580,7 @@ impl Walker<'_> {
         if method == "setenvironmentvariable" {
             self.set_environment_call(node, &children);
         }
-        if let Some((rule, reason)) =
-            dotnet_rule(&method, &object, file_like(&object)).filter(|_| !archived)
-        {
+        if let Some((rule, reason)) = dotnet_rule(&method, &object).filter(|_| !archived) {
             self.split
                 .problem(rule, reason, Some(unit::text(&node, self.source)));
         }

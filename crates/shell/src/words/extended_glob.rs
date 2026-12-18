@@ -18,6 +18,7 @@
 //! it. It is read on and off the same way (see [`AUTO_CD`]).
 
 use crate::arg::Arg;
+use crate::words::dotglob::Turn;
 
 /// A zsh option, read wherever the line may turn it on or off.
 ///
@@ -86,8 +87,8 @@ fn lettered(option: ZshOption, flags: &str) -> bool {
 pub(crate) fn change(option: ZshOption, key: &str, args: &[Arg]) -> Option<bool> {
     match key {
         "shopt" => shopt(option, args),
-        "setopt" => options(option, args, true),
-        "unsetopt" => options(option, args, false),
+        "setopt" => options(option, args, Turn::On),
+        "unsetopt" => options(option, args, Turn::Off),
         "set" => set(option, args),
         // `emulate zsh -o extendedglob`: the pairs before its `-c` script.
         "emulate" => set(option, script_flags(args)),
@@ -188,7 +189,8 @@ fn shopt(option: ZshOption, args: &[Arg]) -> Option<bool> {
     on.then_some(true)
 }
 
-fn options(option: ZshOption, args: &[Arg], setting: bool) -> Option<bool> {
+fn options(option: ZshOption, args: &[Arg], turn: Turn) -> Option<bool> {
+    let setting = turn == Turn::On;
     let mut change = None;
     for arg in args {
         let one = match arg.known() {
@@ -406,12 +408,23 @@ fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
 /// - `^x` is any name but `x`, to the end of its part: read as `*`.
 /// - A group (`(a|b)`) with any of them is [`ExtglobMeaning::Unknown`].
 pub(crate) fn reading(chars: &[(char, bool)]) -> Option<ExtglobMeaning> {
-    read(chars, true)
+    read(chars, EitherReading::Allowed)
 }
 
-/// [`reading`], where `may_split` says whether the word may still be read
-/// as [`ExtglobMeaning::Either`]: once only, so the word is read at most twice.
-fn read(chars: &[(char, bool)], mut may_split: bool) -> Option<ExtglobMeaning> {
+/// Whether a word may still be read as [`ExtglobMeaning::Either`]: once only,
+/// so the word is read at most twice.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EitherReading {
+    /// It may.
+    Allowed,
+    /// It was read so already.
+    Spent,
+}
+
+/// [`reading`], where `either` says whether the word may still be read as
+/// [`ExtglobMeaning::Either`].
+fn read(chars: &[(char, bool)], either: EitherReading) -> Option<ExtglobMeaning> {
+    let mut may_split = either == EitherReading::Allowed;
     let elements = elements(chars);
     let single = |(start, end): (usize, usize)| (end == start + 1).then(|| chars[start]);
     // What a `~` past the first character leaves out is not read.
@@ -540,7 +553,7 @@ fn end_part_with_star(out: &mut String, part: usize) {
 fn dotted_names(chars: &[(char, bool)], part_chars: usize, dot: usize) -> Option<String> {
     let mut rest = chars[..part_chars].to_vec();
     rest.extend_from_slice(&chars[dot..]);
-    match read(&rest, false) {
+    match read(&rest, EitherReading::Spent) {
         None => Some(rest.iter().map(|(c, _)| c).collect()),
         Some(ExtglobMeaning::Pattern(text)) => Some(text),
         Some(_) => None,

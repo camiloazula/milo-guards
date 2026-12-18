@@ -188,18 +188,11 @@ fn opens(byte: u8) -> bool {
 /// exponent. A type letter and a multiplier may follow. The answer is `at`
 /// when the word goes on past it (`1MBx`), as then it is no number.
 fn number(bytes: &[u8], at: usize) -> usize {
-    let digits = |from: usize, hex: bool| {
-        bytes.get(from..).map_or(0, |rest| {
-            rest.iter()
-                .take_while(|b| {
-                    if hex {
-                        b.is_ascii_hexdigit()
-                    } else {
-                        b.is_ascii_digit()
-                    }
-                })
-                .count()
-        })
+    // How many bytes from `from` are digits, as `digit` says.
+    let digits = |from: usize, digit: fn(&u8) -> bool| {
+        bytes
+            .get(from..)
+            .map_or(0, |rest| rest.iter().take_while(|b| digit(b)).count())
     };
     let mut end = at;
     let hex = bytes.get(at) == Some(&b'0')
@@ -210,20 +203,20 @@ fn number(bytes: &[u8], at: usize) -> usize {
     let mut real = false;
     if hex {
         end += 2;
-        end += digits(end, true);
+        end += digits(end, u8::is_ascii_hexdigit);
     } else {
-        end += digits(end, false);
+        end += digits(end, u8::is_ascii_digit);
         if bytes.get(end) == Some(&b'.') && bytes.get(end + 1).is_some_and(u8::is_ascii_digit) {
             real = true;
             end += 1;
-            end += digits(end, false);
+            end += digits(end, u8::is_ascii_digit);
         }
         if bytes
             .get(end)
             .is_some_and(|b| b.eq_ignore_ascii_case(&b'e'))
         {
             let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
-            let count = digits(end + 1 + sign, false);
+            let count = digits(end + 1 + sign, u8::is_ascii_digit);
             if count > 0 {
                 real = true;
                 end += 1 + sign + count;

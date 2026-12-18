@@ -169,10 +169,9 @@ pub(crate) fn arithmetic_hides(arg: &Arg) -> bool {
                 .is_some_and(|c| word(*c))
             && !chars.get(at + name.len()).is_some_and(|c| word(*c))
     };
-    // Whether the text right of `from` (to the right) or left of it (to
-    // the left) is `++` or `--`, spaces aside.
-    let step = |from: usize, right: bool| {
-        let near: Vec<char> = if right {
+    // Whether the text on `side` of `from` is `++` or `--`, spaces aside.
+    let step = |from: usize, side: Side| {
+        let near: Vec<char> = if side == Side::Right {
             chars[from..]
                 .iter()
                 .copied()
@@ -194,7 +193,7 @@ pub(crate) fn arithmetic_hides(arg: &Arg) -> bool {
     };
     let steps = (0..chars.len())
         .filter(|at| named(*at))
-        .any(|at| step(at + name.len(), true) || step(at, false));
+        .any(|at| step(at + name.len(), Side::Right) || step(at, Side::Left));
     // `GLOBIGNORE[0]` is the first element; skip a subscript.
     let assigned = (0..chars.len()).filter(|at| chars[*at] == '=').any(|at| {
         let previous = at.checked_sub(1).map(|before| chars[before]);
@@ -233,6 +232,15 @@ pub(crate) fn arithmetic_hides(arg: &Arg) -> bool {
     steps || assigned
 }
 
+/// A side of a place in a text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    /// What comes after it.
+    Right,
+    /// What comes before it.
+    Left,
+}
+
 /// What the builtin `key` does to the option when run with `args`: `shopt`
 /// is bash's, `setopt`, `unsetopt` and `set` are zsh's. A name only known when
 /// it runs is taken to switch both on. `source` and `.` run a file the guard
@@ -240,8 +248,8 @@ pub(crate) fn arithmetic_hides(arg: &Arg) -> bool {
 pub(crate) fn change(key: &str, args: &[Arg]) -> Option<Change> {
     match key {
         "shopt" => shopt(args),
-        "setopt" => options(args, true),
-        "unsetopt" => options(args, false),
+        "setopt" => options(args, Turn::On),
+        "unsetopt" => options(args, Turn::Off),
         "set" => set(args),
         "source" | "." => Some(Change::BOTH_ON),
         _ => None,
@@ -343,7 +351,17 @@ fn shopt(args: &[Arg]) -> Option<Change> {
 /// `globdots`. On wins when a line names it both ways. `-4` is the flag for
 /// it (`+4` undoes it) and a `-m` pattern may name it, so both count as on. A
 /// name only known when it runs counts as both flags on.
-fn options(args: &[Arg], setting: bool) -> Option<Change> {
+/// Which way zsh's `setopt` or `unsetopt` turns the options it names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Turn {
+    /// On, as `setopt` does.
+    On,
+    /// Off, as `unsetopt` does.
+    Off,
+}
+
+fn options(args: &[Arg], turn: Turn) -> Option<Change> {
+    let setting = turn == Turn::On;
     let mut change = None;
     for arg in args {
         let one = match arg.known() {
@@ -505,11 +523,11 @@ mod tests {
     #[test]
     fn changes_to_both_flags_combine_with_on_winning() {
         assert_eq!(
-            options(&args(&["globdots", "-4"]), false),
+            options(&args(&["globdots", "-4"]), Turn::Off),
             Some(Change::ZSH_OFF)
         );
         assert_eq!(
-            options(&args(&["globdots", "noglobdots"]), true),
+            options(&args(&["globdots", "noglobdots"]), Turn::On),
             Some(Change::ZSH_ON)
         );
         assert_eq!(

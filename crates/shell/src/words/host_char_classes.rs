@@ -78,7 +78,7 @@ pub(crate) const VARIES: &str = "holds a character that some systems read as a s
 /// library reads any of them as a space, a letter or a digit. Nor does one
 /// by the 16 low bits of the last: U+F600 is private use.
 pub(crate) fn posix_stand_in(text: &str) -> Cow<'_, str> {
-    stand_in(text, false)
+    stand_in(text, Blanks::StoodIn)
 }
 
 /// `text` as [`posix_stand_in`] writes it, but with each blank as ASCII spaces.
@@ -89,10 +89,19 @@ pub(crate) fn posix_stand_in(text: &str) -> Cow<'_, str> {
 /// space ends the delimiter at it. So the lines after the document are read
 /// as code, the cautious reading.
 pub(crate) fn posix_stand_in_spaced(text: &str) -> Cow<'_, str> {
-    stand_in(text, true)
+    stand_in(text, Blanks::Spaces)
 }
 
-fn stand_in(text: &str, spaced: bool) -> Cow<'_, str> {
+/// How [`stand_in`] writes a blank past ASCII.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Blanks {
+    /// As any other character past ASCII.
+    StoodIn,
+    /// As ASCII spaces, one for each byte it has.
+    Spaces,
+}
+
+fn stand_in(text: &str, blanks: Blanks) -> Cow<'_, str> {
     if text.is_ascii() && !holds_control_blank(text) {
         return Cow::Borrowed(text);
     }
@@ -106,7 +115,7 @@ fn stand_in(text: &str, spaced: bool) -> Cow<'_, str> {
             name = (dollar || name) && (c.is_ascii_alphanumeric() || c == '_');
             dollar = c == '$';
             out.push(c);
-        } else if spaced && blank(c) {
+        } else if blanks == Blanks::Spaces && blank(c) {
             name = false;
             dollar = false;
             out.extend(std::iter::repeat_n(' ', c.len_utf8()));

@@ -38,8 +38,8 @@ pub(super) fn ascii(text: &str) -> Cow<'_, str> {
     };
     while let Some(&c) = writer.chars.get(writer.at) {
         match writer.nest.last() {
-            Some(Within::Double) => writer.string(c, false),
-            Some(Within::Here) => writer.string(c, true),
+            Some(Within::Double) => writer.string(c, Quoted::Double),
+            Some(Within::Here) => writer.string(c, Quoted::Here),
             _ => writer.code(c),
         }
     }
@@ -79,8 +79,10 @@ impl Writer {
         self.at += 2;
     }
 
-    /// A character in a double-quoted string or here-string.
-    fn string(&mut self, c: char, here: bool) {
+    /// A character in a double-quoted string or here-string, as `quoted`
+    /// says.
+    fn string(&mut self, c: char, quoted: Quoted) {
+        let here = quoted == Quoted::Here;
         let at = self.at;
         match c {
             '`' => self.escaped(c),
@@ -267,6 +269,15 @@ impl Writer {
             self.keep(inner);
         }
     }
+}
+
+/// Which double-quoted text a character is in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Quoted {
+    /// A double-quoted string.
+    Double,
+    /// A double-quoted here-string (`@"` … `"@`).
+    Here,
 }
 
 /// What the scan is inside of, besides the line's own code.
