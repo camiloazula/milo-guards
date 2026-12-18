@@ -234,6 +234,10 @@ A few words mean one thing everywhere in the code:
 | split | The walk of a line into units. `Split` holds everything the walk learns of the line, in groups. |
 | reading | One way a command is read: as written, with braces spelled out, or with the values of its variables. When a line can be read two ways, both readings are judged and the riskier counts. |
 | place, folder, location | A place is where a path lands, a `core::Place` (inside a workspace, home, a system folder). A folder is a directory on disk. A location is where the shell is, the folder its `cd`s moved it to. |
+| dynamic | A value known only at run time: a variable (`$HOME`), a substitution (`$(pwd)`) or a glob (`*.txt`). Comments and pages say dynamic. A finding's reason, shown to the person, says "only known when it runs". |
+| cwd, working folder | The folder a command starts in: the `cwd` field of `Paths`. Its `cd`s may then move the shell to another location. |
+| lands, resolves to | Where a path ends up once `~`, `..`, links and the cwd are applied. A path lands in a place. |
+| read whole, read in full | The code reader parsed every statement of the code and understood each one: `understand` says `Understood`. Code that is not read whole is never harmless. |
 
 ## Where to look
 
