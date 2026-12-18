@@ -471,7 +471,7 @@ const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 395),
+    ("shell", 0),
     ("url", 0),
 ];
 
@@ -486,7 +486,7 @@ const LINK_AS_VERB_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 7),
+    ("shell", 0),
     ("url", 0),
 ];
 
