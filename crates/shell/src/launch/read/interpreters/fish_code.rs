@@ -80,74 +80,96 @@ pub(super) fn fish_valued(option: &str) -> bool {
 }
 
 pub(crate) fn fish_codes(args: &[Arg]) -> FishCodes {
-    let mut init = Vec::new();
-    let mut commands = Vec::new();
-    let mut files = Vec::new();
-    let mut unknown = None;
+    let mut found = FishFound::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
-            unknown.get_or_insert_with(|| arg.clone());
+            found.unknown.get_or_insert_with(|| arg.clone());
             continue;
         };
         if text == "--" || text == "-" {
             break;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, value) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            let Some(option) = fish_option(name) else {
-                unknown.get_or_insert_with(|| arg.clone());
-                continue;
-            };
-            if !fish_valued(option) {
-                continue;
-            }
-            let found = match value {
-                Some(value) => Some((Arg::Known(value.to_string()), Source::part(arg, value))),
-                None => iter.next().map(|code| (code.clone(), Source::arg(code))),
-            };
-            match (option, found) {
-                ("command", Some(code)) => commands.push(code),
-                ("init-command", Some(code)) => init.push(code),
-                ("debug-output" | "profile" | "profile-startup", Some((file, _))) => {
-                    files.push(file);
-                }
-                _ => {}
-            }
-            continue;
+            found.long(arg, long, &mut iter);
+        } else if text.len() > 1 && text.starts_with('-') {
+            found.letters(arg, &text[1..], &mut iter);
+        } else {
+            break;
         }
-        if text.len() > 1 && text.starts_with('-') {
-            let letters = &text[1..];
-            for (at, letter) in letters.char_indices() {
-                let rest = &letters[at + letter.len_utf8()..];
-                if "cCdDfop".contains(letter) {
-                    let found = if rest.is_empty() {
-                        iter.next().map(|code| (code.clone(), Source::arg(code)))
-                    } else {
-                        Some((Arg::Known(rest.to_string()), Source::part(arg, rest)))
-                    };
-                    match (letter, found) {
-                        ('c', Some(code)) => commands.push(code),
-                        ('C', Some(code)) => init.push(code),
-                        ('o' | 'p', Some((file, _))) => files.push(file),
-                        _ => {}
-                    }
-                    break;
-                }
-            }
-            continue;
-        }
-        break;
     }
-    let count = commands.len();
-    init.extend(commands);
+    let count = found.commands.len();
+    found.init.extend(found.commands);
     FishCodes {
-        codes: init,
+        codes: found.init,
         commands: count,
-        unknown,
-        files,
+        unknown: found.unknown,
+        files: found.files,
+    }
+}
+
+/// What [`fish_codes`] has found so far among fish's options.
+#[derive(Default)]
+struct FishFound {
+    /// The code of each `-C` (`--init-command`).
+    init: Vec<(Arg, Source)>,
+    /// The code of each `-c` (`--command`).
+    commands: Vec<(Arg, Source)>,
+    /// The files fish writes its own output to (see [`FishCodes::files`]).
+    files: Vec<Arg>,
+    /// The first word the guard cannot read as an option.
+    unknown: Option<Arg>,
+}
+
+impl FishFound {
+    /// Read fish's long option `long`, the word `arg`, taking its value from
+    /// `iter` when it is not joined to it.
+    fn long(&mut self, arg: &Arg, long: &str, iter: &mut std::slice::Iter<'_, Arg>) {
+        let (name, value) = long
+            .split_once('=')
+            .map_or((long, None), |(name, value)| (name, Some(value)));
+        let Some(option) = fish_option(name) else {
+            self.unknown.get_or_insert_with(|| arg.clone());
+            return;
+        };
+        if !fish_valued(option) {
+            return;
+        }
+        let found = match value {
+            Some(value) => Some((Arg::Known(value.to_string()), Source::part(arg, value))),
+            None => iter.next().map(|code| (code.clone(), Source::arg(code))),
+        };
+        match (option, found) {
+            ("command", Some(code)) => self.commands.push(code),
+            ("init-command", Some(code)) => self.init.push(code),
+            ("debug-output" | "profile" | "profile-startup", Some((file, _))) => {
+                self.files.push(file);
+            }
+            _ => {}
+        }
+    }
+
+    /// Read a cluster of fish's short options, the word `arg` without its
+    /// dash (`letters`). The first that takes a value takes the rest of the
+    /// word, or the next word of `iter`.
+    fn letters(&mut self, arg: &Arg, letters: &str, iter: &mut std::slice::Iter<'_, Arg>) {
+        for (at, letter) in letters.char_indices() {
+            let rest = &letters[at + letter.len_utf8()..];
+            if "cCdDfop".contains(letter) {
+                let found = if rest.is_empty() {
+                    iter.next().map(|code| (code.clone(), Source::arg(code)))
+                } else {
+                    Some((Arg::Known(rest.to_string()), Source::part(arg, rest)))
+                };
+                match (letter, found) {
+                    ('c', Some(code)) => self.commands.push(code),
+                    ('C', Some(code)) => self.init.push(code),
+                    ('o' | 'p', Some((file, _))) => self.files.push(file),
+                    _ => {}
+                }
+                break;
+            }
+        }
     }
 }
 
@@ -211,23 +233,31 @@ pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
     let launch = if given > 0 {
         launch
     } else {
-        let mut script = None;
-        let mut then = generic_script(key, args, &mut script);
-        if let (Some(script), Launch::Itself) = (script, &then) {
-            if !script
-                .known()
-                .is_some_and(|text| text.starts_with(['/', '~']))
-            {
-                then = Launch::Unread(script);
-            }
-        }
-        Launch::Either(Box::new(launch), Box::new(then))
+        Launch::Either(Box::new(launch), Box::new(handed(key, args)))
     };
     Some(if unsure {
         Launch::Unsure(UNREAD_FISH, Box::new(launch))
     } else {
         launch
     })
+}
+
+/// What fish runs after its `-C` commands, given no `-c`: what it is handed
+/// besides, or its input. A script named by a relative path is unknown,
+/// since the `-C` commands may have changed the folder.
+fn handed(key: &str, args: &[Arg]) -> Launch {
+    let mut script = None;
+    let then = generic_script(key, args, &mut script);
+    match (script, &then) {
+        (Some(script), Launch::Itself)
+            if !script
+                .known()
+                .is_some_and(|text| text.starts_with(['/', '~'])) =>
+        {
+            Launch::Unread(script)
+        }
+        _ => then,
+    }
 }
 
 /// What a line says of a command fish is given that it reads in a way the
