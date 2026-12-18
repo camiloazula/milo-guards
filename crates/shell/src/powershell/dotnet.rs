@@ -460,44 +460,8 @@ impl Walker<'_> {
         children: &[Node<'_>],
         stage: Option<Stage>,
     ) -> bool {
-        let mut cursor = node.walk();
-        let operator = node
-            .children(&mut cursor)
-            .find(|child| matches!(child.kind(), node_kinds::DOUBLE_COLON | node_kinds::DOT))
-            .map(|child| child.kind());
-        let arguments = argument_nodes(children);
-        // `[IO.Compression.ZipFile]::Open(…)` is no other open of a file; a
-        // type only known when it runs may be it, or another.
-        let mut judged = false;
-        // The folder it reads, if the line shows which argument it is.
-        let mut source = None;
-        // The archive `Open` reads, in every mode.
-        let mut read = None;
-        let targets: Vec<Node<'_>> = match method {
-            "createfromdirectory" | "createfromdirectoryasync" => match operator {
-                Some(_) => {
-                    source = arguments.first().copied();
-                    arguments.into_iter().skip(1).take(1).collect()
-                }
-                None => arguments.into_iter().take(2).collect(),
-            },
-            "open" | "openasync" if operator == Some("::") && !arguments.is_empty() => {
-                let Some(object) = children.first().map(|object| blocks::unwrap(*object)) else {
-                    return false;
-                };
-                let literal = object.kind() == node_kinds::TYPE_LITERAL;
-                if literal && !names_type(object, self.source, "system.io.compression.zipfile") {
-                    return false;
-                }
-                judged = literal;
-                read = arguments.first().copied();
-                if arguments.get(1).is_some_and(|mode| self.reads_only(*mode)) {
-                    Vec::new()
-                } else {
-                    arguments.into_iter().take(1).collect()
-                }
-            }
-            _ => return false,
+        let Some(call) = self.archive_parts(node, method, children) else {
+            return false;
         };
         let names = children
             .iter()
@@ -514,13 +478,13 @@ impl Walker<'_> {
             unit.names = Some(names.clone());
             walker.split.push(unit);
         };
-        if let Some(archive) = read {
+        if let Some(archive) = call.read {
             let archive = self.expr(archive);
             push(self, "Get-Content", vec![archive]);
         }
-        for target in &targets {
+        for target in &call.targets {
             let mut args = Vec::new();
-            if let Some(folder) = source {
+            if let Some(folder) = call.source {
                 args.push(Arg::Known("-Path".to_string()));
                 args.push(self.expr(folder));
             }
@@ -528,7 +492,54 @@ impl Walker<'_> {
             args.push(self.expr(*target));
             push(self, "Compress-Archive", args);
         }
-        judged
+        call.judged
+    }
+
+    /// The parts of a .NET call that writes an archive (see
+    /// [`Self::archive_call`]); `None` when it is no such call.
+    fn archive_parts<'n>(
+        &self,
+        node: Node<'n>,
+        method: &str,
+        children: &[Node<'n>],
+    ) -> Option<ArchiveCall<'n>> {
+        let mut cursor = node.walk();
+        let operator = node
+            .children(&mut cursor)
+            .find(|child| matches!(child.kind(), node_kinds::DOUBLE_COLON | node_kinds::DOT))
+            .map(|child| child.kind());
+        let arguments = argument_nodes(children);
+        let mut call = ArchiveCall {
+            judged: false,
+            source: None,
+            read: None,
+            targets: Vec::new(),
+        };
+        call.targets = match method {
+            "createfromdirectory" | "createfromdirectoryasync" => match operator {
+                Some(_) => {
+                    call.source = arguments.first().copied();
+                    arguments.into_iter().skip(1).take(1).collect()
+                }
+                None => arguments.into_iter().take(2).collect(),
+            },
+            "open" | "openasync" if operator == Some("::") && !arguments.is_empty() => {
+                let object = blocks::unwrap(*children.first()?);
+                let literal = object.kind() == node_kinds::TYPE_LITERAL;
+                if literal && !names_type(object, self.source, "system.io.compression.zipfile") {
+                    return None;
+                }
+                call.judged = literal;
+                call.read = arguments.first().copied();
+                if arguments.get(1).is_some_and(|mode| self.reads_only(*mode)) {
+                    Vec::new()
+                } else {
+                    arguments.into_iter().take(1).collect()
+                }
+            }
+            _ => return None,
+        };
+        Some(call)
     }
 
     /// Whether `mode`, the mode given to `ZipFile.Open`, is written out as
@@ -736,4 +747,18 @@ impl Walker<'_> {
             );
         }
     }
+}
+
+/// A .NET call that writes an archive, by [`Walker::archive_parts`].
+struct ArchiveCall<'n> {
+    /// Whether it is an `Open` of `ZipFile` written out
+    /// (`[IO.Compression.ZipFile]::Open(…)`), which is no other open of a
+    /// file. A type only known when it runs may be it, or another.
+    judged: bool,
+    /// The folder it reads, if the line shows which argument it is.
+    source: Option<Node<'n>>,
+    /// The archive `Open` reads, in every mode.
+    read: Option<Node<'n>>,
+    /// The archives it writes.
+    targets: Vec<Node<'n>>,
 }
