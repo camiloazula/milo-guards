@@ -88,6 +88,13 @@ impl Quote {
             kind,
         }
     }
+
+    /// Returns a literal that closes at `close` and reads `#{…}`.
+    ///
+    /// Its other fields are at their start, as [`Self::new`] sets them.
+    pub(super) fn interpolating(close: u8, kind: Lit) -> Self {
+        Self::new(close, true, kind)
+    }
 }
 
 /// A heredoc the Ruby scan met.

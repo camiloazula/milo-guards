@@ -141,7 +141,8 @@ impl RubyLexer<'_> {
             self.scan.command = true;
             return RubyFlow::Onward;
         }
-        self.scan.push(Rb::Text(Quote::new(b'`', true, Lit::Plain)));
+        self.scan
+            .push(Rb::Text(Quote::interpolating(b'`', Lit::Plain)));
         RubyFlow::Onward
     }
 
@@ -232,7 +233,8 @@ impl RubyLexer<'_> {
             return RubyFlow::Next;
         }
         if self.scan.next == Next::Operand || cx.argument_start() {
-            self.scan.push(Rb::Text(Quote::new(b'/', true, Lit::Regex)));
+            self.scan
+                .push(Rb::Text(Quote::interpolating(b'/', Lit::Regex)));
         } else {
             self.scan.next = Next::Operand;
         }
