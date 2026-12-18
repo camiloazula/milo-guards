@@ -193,7 +193,7 @@ impl XargsOptions {
 
 /// Whether `arg` is an `xargs` option with a value that only counts or splits.
 ///
-/// `arg` is a word only partly known when it runs. The value is attached,
+/// `arg` is a partly dynamic word. The value is attached,
 /// and only counts or splits what xargs hands on (`--max-args=$N`,
 /// `--max-a=$N`, `-n$N`, `-0d$D`). Its name, and every letter of a cluster,
 /// must be written out before the value.

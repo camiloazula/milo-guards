@@ -4,14 +4,16 @@
 
 use super::{fish_option, fish_valued, ShellFamily};
 
-/// How a shell takes the rest of a word that has a letter taking a value.
+/// How a shell reads a word's rest after a letter that takes a value.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Rest {
-    /// It takes the next word wherever the letter stands (`-oe NAME`), as
-    /// bash does, and the letters after it are flags.
+    /// It takes the next word wherever the letter stands (`-oe NAME`).
+    ///
+    /// That is what bash does. The letters after it are flags.
     NextWord,
-    /// It takes the rest of the word when there is any (`-ofoo`), as `getopt`
-    /// does, and the next word otherwise.
+    /// It takes the rest of the word when there is any (`-ofoo`).
+    ///
+    /// That is what `getopt` does. Otherwise it takes the next word.
     IsValue,
     /// It is either, in the shells that go by the name: the line is unknown.
     Either,
@@ -19,13 +21,14 @@ pub(super) enum Rest {
 
 /// What a shell's table says of the letters it has.
 pub(super) struct Letters {
-    /// Every letter the shell has an option for that is a flag; `None` where
-    /// the table is not worth keeping (zsh has one for nearly every letter).
+    /// Every letter the shell has an option for that is a flag.
+    ///
+    /// It is `None` where the table is not worth keeping: zsh has one for
+    /// nearly every letter.
     known: Option<&'static str>,
     /// The letters that take a value.
     valued: &'static str,
-    /// The letters that mean one thing in one shell of the name and another
-    /// in another.
+    /// The letters that mean different things in shells of the same name.
     ambiguous: &'static str,
     /// Where a valued letter that has more letters after it takes its value.
     rest: Rest,
@@ -119,9 +122,11 @@ pub(crate) struct Cluster {
     /// name. zsh, mksh and fish, for their own letters, take the rest of the
     /// word when it has any (`-ofoo`, `-d3`), as `getopt` does.
     pub taken: usize,
-    /// Whether a letter is one the table does not have, an ambiguous one,
-    /// or a valued one that has letters after it in a shell where it may take
-    /// either.
+    /// Whether any letter was one the guard cannot be sure of.
+    ///
+    /// That is a letter the table does not have, or an ambiguous one. It is
+    /// also a valued one that has letters after it, in a shell where it may
+    /// take either.
     pub unknown: bool,
 }
 

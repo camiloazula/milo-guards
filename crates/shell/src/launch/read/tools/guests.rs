@@ -86,9 +86,10 @@ pub(super) fn in_linux(folder: Option<&Arg>, launch: Launch) -> Launch {
     Launch::In(folder, Some(Shell::Posix), Box::new(launch))
 }
 
-/// The Linux path WSL reads a `--cd` folder as: an absolute Windows path
-/// (`C:\Windows`, `C:/Windows`, `C:`) under `/mnt/` and its drive letter,
-/// with its backslashes as slashes.
+/// The Linux path WSL reads a `--cd` folder as.
+///
+/// An absolute Windows path (`C:\Windows`, `C:/Windows`, `C:`) goes under
+/// `/mnt/` and its drive letter, with its backslashes as slashes.
 pub(super) fn linux_path(text: &str) -> String {
     let mut chars = text.chars();
     if let (Some(letter), Some(':')) = (chars.next(), chars.next()) {
@@ -121,8 +122,10 @@ pub(super) fn linux_line(words: &[Arg]) -> Launch {
     }
 }
 
-/// Arguments made into a Windows command line: one with a space, or empty,
-/// in double quotes, and a double quote in one after a backslash.
+/// Arguments made into a Windows command line.
+///
+/// One with a space, or an empty one, goes in double quotes. A double quote in
+/// one goes after a backslash.
 pub(super) fn windows_line(words: &[Arg]) -> Arg {
     let line = words
         .iter()
@@ -174,10 +177,12 @@ pub(super) fn limactl_option(text: &str) -> Option<usize> {
     cobra_option(text, "", "hv", LIMACTL_VALUES, LIMACTL_FLAGS)
 }
 
-/// `limactl shell [OPTIONS] INSTANCE [--] [CMD…]` runs the command in the
-/// Lima virtual machine `INSTANCE`; without one it starts the shell. The
-/// options end at the instance, and one `--` right after it is taken off:
-/// the words after them are the command's.
+/// `limactl shell` runs a command in a Lima virtual machine.
+///
+/// Its form is `limactl shell [OPTIONS] INSTANCE [--] [CMD…]`, and the machine
+/// is `INSTANCE`. Without a command it starts the shell. The options end at the
+/// instance, and one `--` right after it is taken off. The words after them are
+/// the command's.
 pub(crate) fn limactl(args: &[Arg]) -> Launch {
     let sub = match after_known(args, 0, limactl_option) {
         Ok(sub) => sub,
@@ -240,8 +245,10 @@ pub(super) fn guest_command(args: &[Arg], own: &[Arg], start: usize) -> Launch {
     }
 }
 
-/// The line Lima builds from the words of a command: each leading word with
-/// a `=` its name as it is and its value quoted, every other word quoted.
+/// The line Lima builds from the words of a command.
+///
+/// Each leading word with a `=` keeps its name as it is, with its value quoted.
+/// Every other word is quoted.
 pub(super) fn guest_line(words: &[Arg]) -> Arg {
     let mut assigning = true;
     let line = words
