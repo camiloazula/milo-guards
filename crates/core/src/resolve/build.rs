@@ -16,22 +16,23 @@ use super::{
 };
 use crate::{Paths, ProtectedKind, Sensitivity};
 
-/// The mounts and links a build lands paths through, and the budget it
-/// spends doing so.
+/// The mounts and links a build lands paths through, and the budget it spends.
 struct Landing {
     /// Whether this is a Mac: see [`Loc::firm`].
     mac: bool,
     tree: Mounts,
     links: Option<Arc<Prepared>>,
-    /// Whether any mount or link is named: without one, a path lands where
-    /// its spelling says.
+    /// Whether any mount or link is named.
+    ///
+    /// Without one, a path lands where its spelling says.
     active: bool,
     budget: Budget,
 }
 
 impl Landing {
-    /// The landing of the mounts and links `paths` names, with `slash` the
-    /// root a POSIX `/` is read on.
+    /// The landing of the mounts and links `paths` names.
+    ///
+    /// The root a POSIX `/` is read on is `slash`.
     fn new(paths: &Paths, slash: &Root, mac: bool) -> Self {
         let links = (!paths.links.is_empty()).then(|| paths.links.prepared(paths));
         let mut tree = Mounts::new(&paths.drive_mounts, slash, mac);
@@ -87,8 +88,9 @@ impl Landing {
         }
     }
 
-    /// Whether `workspace` holds a mount's folder, or a link is named in it
-    /// or lands in or above it.
+    /// Whether `workspace` holds a mount's folder or a link.
+    ///
+    /// That is a link named in it, or one that lands in or above it.
     ///
     /// Then a plain name in it may be a drive, or go through a link, or be a
     /// name another link lends a key.
@@ -106,8 +108,10 @@ impl Landing {
     }
 }
 
-/// The places a home directory and its machine hold: the temporary and
-/// system folders, the sensitive places, and the folders of users' homes.
+/// The places a home directory and its machine hold.
+///
+/// They are the temporary and system folders, the sensitive places, and the
+/// folders of users' homes.
 struct Folders {
     temps: Vec<Loc>,
     system: Vec<Loc>,
@@ -117,8 +121,7 @@ struct Folders {
 }
 
 impl Folders {
-    /// The places of a machine whose home directory is `home`, by the kind
-    /// of machine it is.
+    /// The places of a machine whose home directory is `home`, by machine kind.
     fn of(home: &Loc) -> Self {
         let root = Loc::at(if home.windows() {
             home.root.clone()
@@ -139,8 +142,9 @@ impl Folders {
         }
     }
 
-    /// Add the Windows side of a POSIX machine that sees Windows drives or
-    /// names the user's Windows home.
+    /// Add the Windows side of a POSIX machine that sees Windows.
+    ///
+    /// The machine sees Windows drives, or names the user's Windows home.
     ///
     /// The machine sees the drives in WSL, through a mount. That side is
     /// judged as a Windows machine judges it. Without the Windows home, its
@@ -219,8 +223,9 @@ fn temporary_and_system_folders(home: &Loc) -> (Vec<Loc>, Vec<Loc>) {
     }
 }
 
-/// What is sensitive under `home`, and the system's own secrets by their
-/// full place under `root`.
+/// What is sensitive under `home`, and the system's own secrets under `root`.
+///
+/// The system's secrets are kept by their full place.
 fn sensitive_places(home: &Loc, root: &Loc) -> Vec<SensitivePlace> {
     let mut sensitive: Vec<SensitivePlace> = SENSITIVE
         .iter()
@@ -251,8 +256,9 @@ fn sensitive_places(home: &Loc, root: &Loc) -> Vec<SensitivePlace> {
     sensitive
 }
 
-/// The folders whose entries are users' home directories: the one holding
-/// `home`, and the places systems keep them.
+/// The folders whose entries are users' home directories.
+///
+/// They are the one holding `home`, and the places systems keep them.
 fn neighbour_folders(home: &Loc, root: &Loc) -> Vec<Loc> {
     let mut neighbours: Vec<Loc> = parent_folder(home).into_iter().collect();
     if home.windows() {
@@ -265,8 +271,9 @@ fn neighbour_folders(home: &Loc, root: &Loc) -> Vec<Loc> {
     neighbours
 }
 
-/// The drives a pattern in a mount is read as picking: `C`, and the drive
-/// of the Windows home.
+/// The drives a pattern in a mount is read as picking.
+///
+/// They are `C`, and the drive of the Windows home.
 fn drive_letters(windows_home: Option<&Loc>) -> Vec<char> {
     let mut letters = vec!['C'];
     if let Some(Root::Drive(letter)) = windows_home.map(|home| &home.root) {
@@ -277,8 +284,9 @@ fn drive_letters(windows_home: Option<&Loc>) -> Vec<char> {
     letters
 }
 
-/// On Windows, the folder of each drive mount on the root a POSIX `/` is
-/// read on; none elsewhere.
+/// On Windows, each drive mount's folder, on the root a POSIX `/` is read on.
+///
+/// It is none elsewhere.
 fn mount_folders(paths: &Paths, cwd: &Loc) -> Vec<Loc> {
     if !cwd.windows() {
         return Vec::new();
@@ -294,9 +302,10 @@ fn mount_folders(paths: &Paths, cwd: &Loc) -> Vec<Loc> {
         .collect()
 }
 
-/// Each workspace folder where it lands, and as spelled when that is
-/// elsewhere: a path is in it by either name. Each is paired with its
-/// spelling.
+/// Each workspace folder where it lands, paired with its spelling.
+///
+/// A folder is also kept as spelled when that is elsewhere: a path is in it by
+/// either name.
 fn workspace_folders(paths: &Paths, landing: &Landing) -> Vec<(Loc, Loc)> {
     let mut workspaces = Vec::new();
     for folder in &paths.workspaces {
@@ -311,8 +320,10 @@ fn workspace_folders(paths: &Paths, landing: &Landing) -> Vec<(Loc, Loc)> {
     workspaces
 }
 
-/// The paths the caller named, each once for each spelling it is looked up
-/// by: as spelled, where it lands, and a Mac's other side of `/private`.
+/// The paths the caller named, each once for each spelling it is looked up by.
+///
+/// The spellings are as spelled, where it lands, and a Mac's other side of
+/// `/private`.
 struct NamedPaths {
     places: Vec<NamedPlace>,
     /// Whether one has a `[`, a `*` or a `?` in it.
@@ -373,8 +384,9 @@ impl NamedPaths {
     }
 }
 
-/// Whether `cwd`, where the working directory lands, is under `/dev` or
-/// `/proc`: the kernel's, where a plain name is no workspace file.
+/// Whether `cwd`, where the working directory lands, is the kernel's.
+///
+/// That is under `/dev` or `/proc`, where a plain name is no workspace file.
 fn in_kernel_folder(cwd: &Loc) -> bool {
     matches!(cwd.root, Root::Unix)
         && cwd
@@ -455,8 +467,9 @@ impl Resolver {
         resolver
     }
 
-    /// The workspace folders `folders` (each where it lands, and its
-    /// spelling), each with what is sensitive in it.
+    /// The workspace folders `folders`, each with what is sensitive in it.
+    ///
+    /// Each folder is where it lands, with its spelling.
     fn workspaces_in(&self, folders: Vec<(Loc, Loc)>) -> Vec<Workspace> {
         folders
             .into_iter()
@@ -469,9 +482,10 @@ impl Resolver {
             .collect()
     }
 
-    /// Whether the working directory, which lands at `landed_cwd`, is in a
-    /// workspace folder that holds no sensitive place, and is not the
-    /// kernel's.
+    /// Whether the working directory is in a clear workspace folder.
+    ///
+    /// The working directory lands at `landed_cwd`. A clear folder holds no
+    /// sensitive place, and is not the kernel's.
     ///
     /// A workspace that holds a secret the caller named, or is under one, is
     /// not clear: a plain name there may be the secret. A workspace that

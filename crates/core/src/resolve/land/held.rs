@@ -1,4 +1,6 @@
-//! What each folder holds through the links at or below it, and the questions asked of that.
+//! What each folder holds through the links at or below it.
+//!
+//! It also answers the questions asked of that.
 
 use super::walk::{find, landed_root, LocNodes};
 use super::{Held, Target, Tree, MOST_ROUNDS};
@@ -42,8 +44,10 @@ impl Tree {
         true
     }
 
-    /// The names other links lend `loc`: for each place at or above it that
-    /// a link lands on, the link's own place with the rest of `loc` below it.
+    /// The names other links lend `loc`.
+    ///
+    /// For each place at or above it that a link lands on, it is the link's own
+    /// place with the rest of `loc` below it.
     pub(super) fn names_of(&self, loc: &Loc, budget: &Budget) -> Vec<Loc> {
         self.names_lent(loc, budget, Lending::First)
     }
@@ -90,14 +94,14 @@ impl Tree {
         names
     }
 
-    /// Work out what each folder holds through the links at or below it,
-    /// for a tool that follows them.
+    /// Work out what each folder holds through the links at or below it.
+    ///
+    /// It is for a tool that follows the links.
     ///
     /// For each link it is what the link lands on, judged on the directories
-    /// without the links. It is also what the links at or below where it
-    /// lands hold. This goes round after round until nothing changes. A link
-    /// still changing after [`MOST_ROUNDS`] holds a place only known when it
-    /// runs.
+    /// without the links. It is also what the links at or below where it lands
+    /// hold. This goes round after round until nothing changes. A link still
+    /// changing after [`MOST_ROUNDS`] holds a dynamic place.
     pub(super) fn hold(
         &mut self,
         paths: &Paths,
@@ -151,7 +155,7 @@ impl Tree {
             held = next;
         }
         // Still changing after the last round: what each folder holds is
-        // only known when it runs, and it may reach a key.
+        // dynamic, and it may reach a key.
         if !settled {
             held.fill(Held {
                 place: Place::Unknown,
@@ -215,7 +219,7 @@ impl Tree {
         self.wild
     }
 
-    /// Whether no link is held, so every path is only known when it runs.
+    /// Whether no link is held, so every path is dynamic.
     pub(in crate::resolve) fn overflow(&self) -> bool {
         self.overflow
     }

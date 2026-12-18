@@ -1,5 +1,7 @@
-//! Matching names and patterns: case and canonical folding, a pattern part
-//! against a name, and a whole pattern against the names of a path.
+//! Matching names and patterns.
+//!
+//! It covers case and canonical folding, a pattern part against a name, and a
+//! whole pattern against the names of a path.
 
 use super::windows::{short_form, short_name};
 use super::Flavour;
@@ -22,14 +24,15 @@ pub(super) fn same_name(spelled: &str, name: &str, windows: bool) -> bool {
         || (windows && spelled.contains('~') && short_name(spelled, name))
 }
 
-/// Whether two names that are not both ASCII are canonically the same
-/// without case: equal once decomposed ([`canonical::decomposed`]), by
+/// Whether two names, not both ASCII, are canonically the same without case.
+///
+/// They are when equal once decomposed ([`canonical::decomposed`]), by
 /// [`fold`]. APFS and HFS+ open `café` spelled with one `é` or with `e` and a
-/// combining accent as one file, and HFS+ keeps the second on disk. Names
-/// that differ in their marks stay apart. A place is never judged the
-/// workspace by it: [`Loc::holds`] compares the workspace as spelled; only
-/// [`Resolver::workspace_of`], which folds case as well, reads either
-/// spelling as the workspace's.
+/// combining accent as one file. HFS+ keeps the second on disk. Names that
+/// differ in their marks stay apart. A place is never judged the workspace by
+/// it: [`Loc::holds`] compares the workspace as spelled. Only
+/// [`Resolver::workspace_of`], which folds case as well, reads either spelling
+/// as the workspace's.
 pub(super) fn same_canonical(a: &str, b: &str) -> bool {
     !(a.is_ascii() && b.is_ascii()) && {
         let (a, b) = (canonical::decomposed(a), canonical::decomposed(b));
@@ -37,8 +40,9 @@ pub(super) fn same_canonical(a: &str, b: &str) -> bool {
     }
 }
 
-/// The most parts of one pattern that are read as `.` and `..`: each makes
-/// three readings, so more would be too many to read.
+/// The most parts of one pattern that are read as `.` and `..`.
+///
+/// Each makes three readings, so more would be too many to read.
 pub(crate) const MOST_CLIMBING: usize = 4;
 
 /// The other readings of a POSIX pattern with parts that can match `..`.
@@ -121,8 +125,9 @@ pub(super) fn same_fold(a: &str, b: &str) -> bool {
         || (!(a.is_ascii() && b.is_ascii()) && a.chars().map(fold).eq(b.chars().map(fold)))
 }
 
-/// Whether a pattern part can pick `name`, the name of a protected path or
-/// of a secret the caller named.
+/// Whether a pattern part can pick `name`.
+///
+/// The name is that of a protected path or of a secret the caller named.
 ///
 /// It picks it as [`pattern_matches`] does, or as the name itself, spelled
 /// out. A shell that finds no match for a pattern hands it on as written.
@@ -276,8 +281,9 @@ pub(super) fn is_globstar(part: &str) -> bool {
 pub(super) enum Reach {
     /// To the last name.
     AllNames,
-    /// To the last name, or to a folder above it: a pattern that ends first
-    /// picks the folder that holds the rest.
+    /// To the last name, or to a folder above it.
+    ///
+    /// A pattern that ends first picks the folder that holds the rest.
     OrAFolderAbove,
 }
 

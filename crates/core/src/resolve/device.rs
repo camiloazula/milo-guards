@@ -1,5 +1,7 @@
-//! Devices and shares: the parts of a relative path, whether a path names a
-//! place on another machine, and whether it is a device.
+//! Devices and shares, and the parts of a relative path.
+//!
+//! It says whether a path names a place on another machine, and whether it is a
+//! device.
 
 use super::matching::same_fold;
 use super::tables::{DISK_DEVICES, NULL_DEVICES};
@@ -8,8 +10,9 @@ use super::{Flavour, Loc, Root};
 use crate::spelling::glob;
 use crate::Place;
 
-/// The parts of a relative path, with `.` and `..` applied (a `..` with
-/// nothing before it is dropped): `a/./b/../c` is `a`, `c`.
+/// The parts of a relative path, with `.` and `..` applied.
+///
+/// A `..` with nothing before it is dropped: `a/./b/../c` is `a`, `c`.
 #[must_use]
 pub fn parts(path: &str, flavour: Flavour) -> Vec<String> {
     Loc::at(Root::Unix).walk(path, flavour).parts
@@ -82,7 +85,7 @@ pub fn network(text: &str, flavour: Flavour) -> bool {
 ///   number, `fd/..` included. On Linux `/dev/fd` is a link to
 ///   `/proc/self/fd`, so `/dev/fd/..` is `/proc/self`, not `/dev`. The
 ///   resolver judges such a path both where its spelling lands and as a
-///   place only known when it runs.
+///   dynamic place.
 /// - A wildcard part with more parts after it, since it can match `stdout`
 ///   and be a folder. `/dev/std*/../null` and `/dev/*/../null` land beside
 ///   it, not on `/dev/null`.
@@ -153,8 +156,10 @@ fn windows_device_parts(rest: &str) -> Option<Vec<String>> {
     Some(plain.into_iter().map(str::to_string).collect())
 }
 
-/// The parts of a POSIX spelling of a device, `lower` in lower case, as
-/// the kernel reads them: `None` for a spelling that may be a folder.
+/// The parts of a POSIX spelling of a device, as the kernel reads them.
+///
+/// The text `lower` is in lower case. It is `None` for a spelling that may be a
+/// folder.
 fn posix_device_parts(lower: &str, flavour: Flavour) -> Option<Vec<String>> {
     // A folder spelling (`/dev/fd/3/`, `/dev/fd/3/.`) is not a device.
     if lower.ends_with('/') || lower.ends_with("/.") || lower.ends_with("/..") {
@@ -193,8 +198,10 @@ fn posix_device_parts(lower: &str, flavour: Flavour) -> Option<Vec<String>> {
     Some(parts(lower, flavour))
 }
 
-/// Whether an absolute POSIX path `text` goes on past `/dev/fd` with anything
-/// but one final number.
+/// Whether an absolute POSIX path goes on past `/dev/fd` with more than a
+/// number.
+///
+/// The path is `text`. One final number is all it may have after `/dev/fd`.
 ///
 /// `/dev/fd/3` is a descriptor. `/dev/fd/..`, `/dev/fd/3/x` and
 /// `/dev/fd/x/../1` go on. The `.` and `..` parts are applied as they come,

@@ -73,8 +73,10 @@ pub(super) fn cmd_tokens(pattern: &str, dos: DosWildcards) -> (Vec<Token>, Vec<b
     (tokens, optional)
 }
 
-/// Whether the cmd pattern given as `tokens` (see [`cmd_tokens`]) matches
-/// `name`, with no case and with the leading dot open to wildcards.
+/// Whether the cmd pattern given as `tokens` matches `name`.
+///
+/// See [`cmd_tokens`]. It matches with no case, and with the leading dot open
+/// to wildcards.
 pub(super) fn matches_cmd(tokens: &[Token], optional: &[bool], name: &str) -> bool {
     let name: Vec<char> = name.chars().collect();
     matches_by(tokens, optional, name.len(), &|at, token| {
@@ -82,11 +84,12 @@ pub(super) fn matches_cmd(tokens: &[Token], optional: &[bool], name: &str) -> bo
     })
 }
 
-/// Whether `tokens` can match a name of `len` characters, where
-/// `takes(at, token)` says whether the token (not a `*`) takes the character
-/// at position `at`. A token marked in `optional` can also match nothing. The
-/// name is read position by position, so a position that can be any of
-/// several characters is asked once.
+/// Whether `tokens` can match a name of `len` characters.
+///
+/// The closure `takes(at, token)` says whether the token (not a `*`) takes the
+/// character at position `at`. A token marked in `optional` can also match
+/// nothing. The name is read position by position. So a position that can be
+/// any of several characters is asked once.
 pub(super) fn matches_by(
     tokens: &[Token],
     optional: &[bool],
@@ -98,8 +101,9 @@ pub(super) fn matches_by(
     run(tokens, optional, start, len, takes)[tokens.len()]
 }
 
-/// The token positions `tokens` can stand at after reading a name of `len`
-/// characters (see [`matches_by`]), from the positions marked in `states`.
+/// The token positions `tokens` can stand at after reading `len` characters.
+///
+/// See [`matches_by`]. It starts from the positions marked in `states`.
 pub(super) fn run(
     tokens: &[Token],
     optional: &[bool],
@@ -112,10 +116,12 @@ pub(super) fn run(
     })
 }
 
-/// As [`run`], where `takes(position, at)` says whether the token at `at`
-/// (not a `*`) takes the character at `position`. Only the positions that
-/// are live are visited, so a long pattern of which little is live costs
-/// little for each character.
+/// As [`run`], visiting only the live positions.
+///
+/// The closure `takes(position, at)` says whether the token at `at` (not a `*`)
+/// takes the character at `position`. Only the positions that are live are
+/// visited. So a long pattern of which little is live costs little for each
+/// character.
 pub(super) fn run_at(
     tokens: &[Token],
     optional: &[bool],
@@ -155,9 +161,10 @@ pub(super) fn run_at(
     marks
 }
 
-/// Marks, and adds to `live`, every position reached from a live one by
-/// skipping tokens that can match nothing (a `*`, or one marked in
-/// `optional`).
+/// Marks every position reached from a live one by skipping empty tokens.
+///
+/// It also adds them to `live`. An empty token can match nothing: a `*`, or one
+/// marked in `optional`.
 pub(super) fn settle(
     tokens: &[Token],
     optional: &[bool],
@@ -266,8 +273,9 @@ pub(super) fn matches_case(
     })
 }
 
-/// Whether the `tokens` of a pattern match the file name `name`, where
-/// `takes` says whether a token (not a `*`) takes a character.
+/// Whether the `tokens` of a pattern match the file name `name`.
+///
+/// The closure `takes` says whether a token (not a `*`) takes a character.
 pub(super) fn matches_tokens(
     tokens: &[Token],
     name: &[char],

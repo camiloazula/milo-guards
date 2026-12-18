@@ -270,7 +270,9 @@ pub(super) const SENSITIVE: [(&[&str], &str, Sensitivity); 60] = [
 ];
 
 /// Keys and credentials the system itself keeps, under the root of a POSIX
-/// system (and under `/private`, where macOS keeps `/etc` and `/var`).
+/// system.
+///
+/// They are also under `/private`, where macOS keeps `/etc` and `/var`.
 pub(super) const POSIX_SECRETS: [(&[&str], &str); 17] = [
     (&["etc", "shadow"], "the system's password hashes"),
     (&["etc", "gshadow"], "the system's password hashes"),
@@ -356,9 +358,10 @@ pub(super) const WINDOWS_SYSTEM: [&str; 4] = [
     "ProgramData",
 ];
 
-/// What a POSIX system keeps readable in `/dev`: what discards, what is
-/// random or zero, and the terminal and standard streams. Every other device
-/// is a way to the disk or the memory.
+/// What a POSIX system keeps readable in `/dev`.
+///
+/// That is what discards, what is random or zero, and the terminal and standard
+/// streams. Every other device is a way to the disk or the memory.
 pub(super) const DEV_READABLE: [&str; 8] = [
     "null", "zero", "random", "urandom", "tty", "stdin", "stdout", "stderr",
 ];

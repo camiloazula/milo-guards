@@ -1,7 +1,8 @@
 //! The full canonical decomposition of each character in the sorted list.
 
-/// The full canonical decomposition of each character of [`super::DECOMPOSED`], in
-/// the same order, its marks in canonical order.
+/// The full canonical decomposition of each character of [`super::DECOMPOSED`].
+///
+/// They are in the same order, and each one's marks are in canonical order.
 #[rustfmt::skip]
 pub(super) static DECOMPOSITIONS: [&str; 2081] = [
     "\u{41}\u{300}", "\u{41}\u{301}", "\u{41}\u{302}", "\u{41}\u{303}", "\u{41}\u{308}",

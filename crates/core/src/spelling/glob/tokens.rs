@@ -87,10 +87,11 @@ impl Named {
     }
 }
 
-/// `c` in the cases a Windows name compares by: its first lower and upper
-/// case character. An ASCII character's are its ASCII ones, found without
-/// the tables of every character, which a pattern matched against many names
-/// asks for at each character.
+/// `c` in the cases a Windows name compares by.
+///
+/// That is its first lower and upper case character. An ASCII character's are
+/// its ASCII ones. They are found without the tables of every character, which
+/// a pattern matched against many names asks for at each character.
 pub(super) fn cases(c: char) -> (char, char) {
     if c.is_ascii() {
         return (c.to_ascii_lowercase(), c.to_ascii_uppercase());
@@ -139,8 +140,9 @@ impl Token {
     }
 }
 
-/// How a POSIX bracket is read: a pattern on POSIX may be read by bash or by
-/// zsh, which differ only there.
+/// How a POSIX bracket is read.
+///
+/// A pattern on POSIX may be read by bash or by zsh, which differ only there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Brackets {
     /// As bash reads it: `[=a=]` and `[.a.]` are elements.
@@ -227,9 +229,11 @@ pub(super) fn tokens_in(
     out
 }
 
-/// The class that starts just after a `[`, and how many characters it takes
-/// up to its `]`; `None` when no `]` closes it. On Windows `!` and `^` first
-/// in it are members, and a backtick makes the next character a member.
+/// The class that starts just after a `[`, and how many characters it takes.
+///
+/// It takes up to its `]`. It is `None` when no `]` closes it. On Windows `!`
+/// and `^` first in it are members, and a backtick makes the next character a
+/// member.
 ///
 /// On POSIX `[:alpha:]` inside the brackets is a class of its own. The forms
 /// `[=a=]` and `[.a.]` are an equivalence class and a collating symbol. The
@@ -310,8 +314,9 @@ struct Members {
 }
 
 impl Members {
-    /// Read the POSIX element that starts at `here`, if one does, and give
-    /// the place after it.
+    /// Read the POSIX element that starts at `here`, if one does.
+    ///
+    /// It gives the place after it.
     fn element(&mut self, chars: &[char], here: usize, brackets: Brackets) -> Option<usize> {
         let BracketElement { kind, inner, end } = element(chars, here, brackets)?;
         let name: String = inner.iter().collect();

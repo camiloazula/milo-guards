@@ -1,5 +1,7 @@
-//! What a guard's tests share: sample directories, and a table check that
-//! names every row that came out wrong at once.
+//! What a guard's tests share.
+//!
+//! That is sample directories, and a table check that names every row that came
+//! out wrong at once.
 //!
 //! Available with the `__testing` feature, as a dev-dependency:
 //!
@@ -16,8 +18,9 @@ use crate::{Assessment, Flavour, Paths, Place, Resolver, RuleName, Spelling};
 /// mounts and links.
 pub const MOST_WORK: usize = crate::resolve::MOST_WORK;
 
-/// The most links a path is followed through (what Windows follows, the
-/// most of any system).
+/// The most links a path is followed through.
+///
+/// It is what Windows follows, the most of any system.
 pub const MOST_HOPS: usize = crate::resolve::MOST_HOPS;
 
 /// The longest link target read, in bytes.
@@ -41,21 +44,23 @@ pub const MOST_CLIMBING: usize = crate::resolve::MOST_CLIMBING;
 /// The most rounds the places of links named below links are worked out in.
 pub const MOST_ROUNDS: usize = crate::resolve::MOST_ROUNDS;
 
-/// The work of placing one path through the links and the drive mounts the
-/// caller names.
+/// The work of placing one path through the named links and drive mounts.
 ///
 /// It is given as counts that are the same on every machine, for a test that
 /// holds it to a bound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkWork {
-    /// The counted work `place` spent of the resolver's budget: each part a
-    /// walk read, each name a pattern was matched against.
+    /// The counted work `place` spent of the resolver's budget.
+    ///
+    /// It counts each part a walk read, and each name a pattern was matched
+    /// against.
     pub work: usize,
     /// How many places `place` read the path as, the most serious of which
     /// it answers.
     pub readings: usize,
-    /// Whether the resolver read the tree of links kept with them, not one
-    /// built for the call.
+    /// Whether the resolver read the tree of links kept with them.
+    ///
+    /// Otherwise it built one for the call.
     pub kept: bool,
 }
 
@@ -65,9 +70,10 @@ pub fn link_work(paths: &Paths, path: &str, flavour: Flavour) -> LinkWork {
     Resolver::link_work(paths, Spelling::Plain(path), flavour)
 }
 
-/// The work each of `spellings` spends, asked in turn of one resolver which
-/// secret a pattern picks (`Resolver::picks_secret`), and the words each
-/// picks.
+/// The work each of `spellings` spends, and the words each picks.
+///
+/// They are asked in turn of one resolver, as `Resolver::picks_secret`: which
+/// secret a pattern picks.
 #[must_use]
 pub fn picks_work_of_each(
     paths: &Paths,
@@ -80,7 +86,7 @@ pub fn picks_work_of_each(
 /// The work each of `spellings` spends, and the place of each.
 ///
 /// They are placed in turn by one resolver, as in one judged call. The budget
-/// is shared, so past it a path is only known when it runs.
+/// is shared, so past it a path is dynamic.
 #[must_use]
 pub fn work_of_each(
     paths: &Paths,
@@ -90,8 +96,9 @@ pub fn work_of_each(
     Resolver::work_of_each(paths, spellings, flavour)
 }
 
-/// The counted work placing `path`, spelled for `flavour`, spends on a
-/// fresh resolver for `paths`; and the place.
+/// The counted work and the place of `path` on a fresh resolver for `paths`.
+///
+/// The path is spelled for `flavour`.
 ///
 /// The work counts each part a walk through a drive mount read, and each
 /// name a pattern was matched against. It is the same on every machine, for
@@ -226,8 +233,10 @@ pub fn rules<R: RuleName>(input: &str, judge: impl Fn(&str) -> Assessment<R>) ->
         .collect()
 }
 
-/// Every `safe` input is safe under `judge` and every `risky` input breaks
-/// its rule; the rows that do not are named together.
+/// Checks the `safe` and `risky` inputs under `judge`.
+///
+/// Every `safe` input is safe, and every `risky` input breaks its rule. The
+/// rows that do not are named together.
 ///
 /// # Panics
 ///

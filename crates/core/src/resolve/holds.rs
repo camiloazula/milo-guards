@@ -34,8 +34,10 @@ impl Resolver {
             .map(|workspace| PathBuf::from(workspace.spelled.render()))
     }
 
-    /// The caller's words for a protected path that a program can reach when
-    /// it changes files below `path` that the line does not name.
+    /// The caller's words for a protected path a program can reach below
+    /// `path`.
+    ///
+    /// The program changes files below `path` that the line does not name.
     ///
     /// Those files are the ones a search finds there, the ones a patch or an
     /// archive names, and what a recursive copy brings. The protected path is
@@ -45,10 +47,10 @@ impl Resolver {
     /// is already risky keeps its own words there, and what to say is the
     /// guard's.
     ///
-    /// A pattern is read as for `place`. It holds one when it can pick the
-    /// path or a folder that holds it, or go below a protected folder. It is
-    /// `None` when no protected path is there. It is also `None` for a path
-    /// known only when it runs, which `place` says.
+    /// A pattern is read as for `place`. It holds one when it can pick the path
+    /// or a folder that holds it, or go below a protected folder. It is `None`
+    /// when no protected path is there. It is also `None` for a dynamic path,
+    /// which `place` says.
     #[must_use]
     pub fn holds_protected(
         &self,

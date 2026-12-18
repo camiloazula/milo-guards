@@ -1,5 +1,5 @@
-//! The reasons, and the ways out, that the shell guard and the script guard
-//! say in the same words.
+//! Reasons and ways out the shell guard and the script guard share word for
+//! word.
 //!
 //! For the guards' own use: not covered by semver, and a caller should not
 //! compare a reason with these. They are sentence parts, not a list of
@@ -24,8 +24,9 @@ pub const UNREAD: &str = "runs code the guard does not read";
 /// Why a program started with an environment the code sets is `unknown`.
 pub const ENVIRONED: &str = "starts a program with an environment set in the code";
 
-/// Why a read of a file is `unknown`: the path is only known when the code
-/// runs, or in part, or cannot be placed.
+/// Why a read of a file is `unknown`.
+///
+/// The path is dynamic, or known in part, or cannot be placed.
 pub const PARTIAL: &str = "opens a file whose path is only known when the code runs";
 
 /// Why a read of a path is `unknown` when the path cannot be followed.
@@ -38,20 +39,20 @@ pub const LOST: &str = "reads a path only known when it runs";
 /// Why a path handed to a call the reader does not know is `unknown`.
 pub const HANDED: &str = "gives a path to a call the guard does not read";
 
-/// Why a path that counts from a directory only known when the code runs is
-/// `unknown`.
+/// Why a path that counts from a dynamic directory is `unknown`.
 pub const UNPLACED_READ: &str = "opens a file from a directory only known when the code runs";
 
-/// Why a program started with a word only known when the code runs, or known
-/// in part, is `unknown`.
+/// Why a program started with a dynamic word, or one known in part, is
+/// `unknown`.
 pub const UNKNOWN_WORD: &str = "runs a program with an argument only known when the code runs";
 
-/// Why a program or a script run from a directory only known when the code
-/// runs is `unknown`.
+/// Why a program or a script run from a dynamic directory is `unknown`.
 pub const UNPLACED_RUN: &str = "runs from a directory only known when the code runs";
 
-/// What the reason of a finding judged from a directory the code was in
-/// before a move that may have failed ends with.
+/// The ending of a finding's reason when judged from before a failed move.
+///
+/// The finding is judged from a directory the code was in before a move that
+/// may have failed.
 pub const MOVED_OFF: &str = " if a cd before it failed or did not run";
 
 /// What a delete beyond the workspace may do instead.
@@ -66,10 +67,10 @@ pub const RUNS_DOWNLOADED: &str = "runs code it downloads";
 /// Why code that loads code from a file beyond the workspace is `unknown`.
 pub const LOADS_OUTSIDE: &str = "loads code from outside the workspace";
 
-/// Why a script only known when it runs is `unknown`.
+/// Why a dynamic script is `unknown`.
 pub const UNSEEN_SCRIPT: &str = "runs a script only known when it runs";
 
-/// Why a program only known when it runs is `unknown`.
+/// Why a dynamic program is `unknown`.
 pub const UNSEEN_PROGRAM: &str = "runs a program only known when it runs";
 
 /// Why a line or code too long to read is `unreadable`.

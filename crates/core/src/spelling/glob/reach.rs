@@ -10,14 +10,15 @@ use super::{catch_all, Case};
 use crate::resolve::windows_name;
 use crate::Flavour;
 
-/// How many parts below `.git` [`path_can_reach_git_entry`] reads: the
-/// deepest of git's own paths that matter, `logs/refs/remotes/origin/main`,
+/// How many parts below `.git` [`path_can_reach_git_entry`] reads.
+///
+/// The deepest of git's own paths that matter, `logs/refs/remotes/origin/main`,
 /// has five.
 pub(super) const GIT_DEPTH: usize = 6;
 
-/// The characters [`path_can_reach_git_entry`] looks up in a table made for
-/// each pattern; any other character of the folder's path is asked of the
-/// token itself.
+/// The characters [`path_can_reach_git_entry`] looks up in a per-pattern table.
+///
+/// Any other character of the folder's path is asked of the token itself.
 pub(super) const TABLE_SIZE: usize = 128;
 
 /// Whether the POSIX pattern `pattern` can match a path below the folder
@@ -52,8 +53,9 @@ pub fn path_can_reach_git_entry(pattern: &str, git: &str, fold: bool) -> bool {
 /// The path of a repository's `.git` as a search spells it.
 struct GitFolder {
     prefix: Vec<char>,
-    /// The length of the part of the path before its last name, `.git`; none
-    /// when the path does not end in it.
+    /// The length of the path before its last name, `.git`.
+    ///
+    /// It is none when the path does not end in it.
     head: Option<usize>,
 }
 
@@ -84,8 +86,9 @@ impl GitPaths {
     }
 }
 
-/// A POSIX pattern read one way (bash's or zsh's), with what each of its
-/// tokens takes asked once rather than at each step.
+/// A POSIX pattern read one way, bash's or zsh's.
+///
+/// What each of its tokens takes is asked once rather than at each step.
 struct PatternReading {
     tokens: Vec<Token>,
     optional: Vec<bool>,
@@ -146,8 +149,10 @@ impl PatternReading {
         })
     }
 
-    /// Whether the pattern can match a path made of the names of what `.git`
-    /// holds below the folder `git`, or spells `.git` and goes on past it.
+    /// Whether the pattern can reach what `.git` holds below the folder `git`.
+    ///
+    /// It can when it matches a path made of the names of what `.git` holds
+    /// there, or spells `.git` and goes on past it.
     fn reaches_git_entry(&self, git: &GitFolder, paths: &GitPaths) -> bool {
         let mut start = vec![false; self.tokens.len() + 1];
         start[0] = true;
@@ -172,8 +177,10 @@ impl PatternReading {
         self.reaches_through_names(self.slash(states), paths)
     }
 
-    /// Whether the pattern can match a path of up to [`GIT_DEPTH`] of the
-    /// names and shapes in `paths`, from the positions live in `states`.
+    /// Whether the pattern can match a path made of the names in `paths`.
+    ///
+    /// The path has up to [`GIT_DEPTH`] of the names and shapes in `paths`. The
+    /// match starts from the positions live in `states`.
     fn reaches_through_names(&self, mut states: Vec<bool>, paths: &GitPaths) -> bool {
         let end = self.tokens.len();
         // The positions already read from, so that each is read once.
@@ -227,8 +234,10 @@ impl PatternReading {
     }
 }
 
-/// Whether, from the positions marked in `before`, `tokens` spell `.git`
-/// with plain characters and then can match a `/` and something after it.
+/// Whether `tokens` spell `.git` and can then match a `/` and more.
+///
+/// They start from the positions marked in `before`. They spell `.git` with
+/// plain characters, then can match a `/` and something after it.
 pub(super) fn spells_git_and_goes_on(
     tokens: &[Token],
     optional: &[bool],
@@ -256,8 +265,9 @@ pub(super) fn spells_git_and_goes_on(
     after[..tokens.len()].contains(&true)
 }
 
-/// The work [`path_can_reach_git_entry`] may take for `pattern` and `git`,
-/// in steps of one token and one character.
+/// The work [`path_can_reach_git_entry`] may take for `pattern` and `git`.
+///
+/// It is counted in steps of one token and one character.
 ///
 /// Take each reading of the pattern. Each of its tokens may be live for each
 /// character of `git`, of `.git`'s names and of the shapes of its objects,
@@ -279,8 +289,9 @@ pub fn path_reach_work(pattern: &str, git: &str) -> usize {
         .saturating_mul(per_token)
 }
 
-/// The readings of a POSIX pattern: bash's and, when it holds a bracket,
-/// zsh's, which differ only there (see [`matches()`]).
+/// The readings of a POSIX pattern: bash's, and zsh's for a bracket.
+///
+/// They differ only at a bracket (see [`matches()`]).
 pub(super) fn readings(pattern: &str) -> &'static [Brackets] {
     if pattern.contains('[') {
         &Brackets::BOTH
@@ -289,8 +300,10 @@ pub(super) fn readings(pattern: &str) -> &'static [Brackets] {
     }
 }
 
-/// Whether the pattern, whose first part is directly inside a repository's
-/// folder, can reach `.git`'s own entries.
+/// Whether a pattern directly inside a repository's folder can reach `.git`'s
+/// entries.
+///
+/// The pattern's first part is directly inside the repository's folder.
 ///
 /// `parts` are the pattern's parts from its first wildcard part on, to the
 /// end of the path. That part must match `.git`. If it is the last part it
