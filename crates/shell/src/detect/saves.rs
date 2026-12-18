@@ -96,11 +96,12 @@ fn landing(operands: &[SavedOperand], remote: fn(&Arg) -> bool) -> Vec<Arg> {
 }
 
 /// A word of a command that is no option.
-///
-/// Also whether an option the guard does not know the arity of comes right
-/// before it, which may have taken it as its value.
 struct SavedOperand {
+    /// The word itself.
     arg: Arg,
+    /// Whether an option of unknown arity comes right before it.
+    ///
+    /// That option may have taken the word as its value.
     shifted: bool,
 }
 

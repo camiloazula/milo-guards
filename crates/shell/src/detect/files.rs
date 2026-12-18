@@ -118,9 +118,11 @@ impl Checker<'_> {
             }
             // A dynamic argument may be the option that deletes (`-delete`,
             // `--delete`, `/MIR`) or edits in place (`-i`). Such an argument is
-            // taken as given, and the finding says it may. These are one that
-            // may split into words, one that starts with `-`, and in find's
-            // expression any that is not a test's value.
+            // taken as given, and the finding says it may. A dynamic argument
+            // may be that option when it is one of these:
+            // - one that may split into words;
+            // - one that starts with `-`;
+            // - in the expression of `find`, any that is not a test's value.
             "find" if shell == Shell::Posix => self.judge_find_deletes(unit),
             "del" | "erase" if shell == Shell::Cmd => self.judge_cmd_del(unit, key),
             "rd" | "rmdir" if shell == Shell::Cmd && has_switch(args, "s") => {

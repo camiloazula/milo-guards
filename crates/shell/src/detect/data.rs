@@ -355,10 +355,10 @@ impl Checker<'_> {
         up
     }
 
-    /// What a client of a database server is given.
+    /// Judges what a client of a database server is given.
     ///
-    /// Its statements are written in `language`. This also gives what it reads
-    /// from its input.
+    /// Its statements are written in `language`. What it reads from its input
+    /// counts as given too.
     fn judge_client_given(
         &mut self,
         at: usize,

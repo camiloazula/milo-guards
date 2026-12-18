@@ -220,7 +220,10 @@ impl Checker<'_> {
         for place in places {
             match place.as_ref() {
                 Arg::Input => {
-                    let (handed, down) = self.handed_by_stage_before(unit);
+                    let Handed {
+                        places: handed,
+                        down,
+                    } = self.handed_by_stage_before(unit);
                     let reach = WalkReach {
                         recursive: own.recursive || down.is_some(),
                         found: found || down == Some(true),
@@ -425,14 +428,12 @@ impl Checker<'_> {
         true
     }
 
-    /// What the stage before `unit` hands it.
+    /// Returns what the stage before `unit` hands it.
     ///
     /// It is the places a listing found, through any stage that only selects
-    /// or orders them. The second answer is whether the listing went all the
-    /// way down (`Some(true)`: the places are entries of the folders it
-    /// searched, as `find` lists them). Nothing when the stage is not one of
-    /// those, since a pipeline of text is not a list of paths.
-    fn handed_by_stage_before(&self, unit: &Unit) -> (Vec<Arg>, Option<bool>) {
+    /// or orders them. It is empty when the stage is not one of those, since
+    /// a pipeline of text is not a list of paths.
+    fn handed_by_stage_before(&self, unit: &Unit) -> Handed {
         let mut at = unit.stage;
         while let Some(stage) = at.filter(|stage| stage.index > 0) {
             let Some(producer) = self
@@ -440,16 +441,31 @@ impl Checker<'_> {
                 .first_unit_at((stage.pipeline, stage.index - 1))
                 .and_then(|index| self.split.unit(index))
             else {
-                return (Vec::new(), None);
+                return Handed::default();
             };
             if let Some(found) = lister(producer) {
-                return (found, lists_down(producer));
+                return Handed {
+                    places: found,
+                    down: lists_down(producer),
+                };
             }
             if !table::passes(producer) {
-                return (Vec::new(), None);
+                return Handed::default();
             }
             at = producer.stage;
         }
-        (Vec::new(), None)
+        Handed::default()
     }
+}
+
+/// The places a listing in an earlier stage hands to a command.
+#[derive(Default)]
+struct Handed {
+    /// The places the listing found.
+    places: Vec<Arg>,
+    /// Whether the listing went all the way down.
+    ///
+    /// `Some(true)` means the places are entries of the folders it searched,
+    /// as `find` lists them.
+    down: Option<bool>,
 }

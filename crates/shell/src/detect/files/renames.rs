@@ -21,7 +21,7 @@ pub(super) enum RenameTool {
 }
 
 impl Checker<'_> {
-    /// A link whose target is `source`.
+    /// Judges a link the line makes to `source`, by where `source` lands.
     ///
     /// A later write through the link lands on whatever it points at. So a target
     /// beyond the workspace is a finding.
