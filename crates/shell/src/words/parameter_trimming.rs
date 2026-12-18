@@ -186,9 +186,13 @@ enum Part {
     One,
     /// `*`.
     Any,
-    /// `[…]`: the ranges it holds, and whether it is negated (`[!…]`,
-    /// `[^…]`).
-    Set(Vec<(char, char)>, bool),
+    /// `[…]`: a set of characters.
+    Set {
+        /// The ranges it holds, low and high.
+        ranges: Vec<(char, char)>,
+        /// Whether it is negated (`[!…]`, `[^…]`).
+        negated: bool,
+    },
 }
 
 /// The parts of `pattern`.
@@ -246,7 +250,7 @@ fn set(chars: &[char], mut at: usize) -> Bracket {
             return Bracket::Open;
         };
         if c == ']' && !first {
-            return Bracket::Closed(Part::Set(ranges, negated), at + 1);
+            return Bracket::Closed(Part::Set { ranges, negated }, at + 1);
         }
         if c == '[' && matches!(chars.get(at + 1), Some(':' | '.' | '=')) {
             return Bracket::Unread;
@@ -277,7 +281,7 @@ fn matches(pattern: &[Part], text: &[char], work: &mut usize) -> Option<bool> {
         let one = match pattern.get(p) {
             Some(Part::Char(c)) => Some(*c == text[t]),
             Some(Part::One) => Some(true),
-            Some(Part::Set(ranges, negated)) => Some(
+            Some(Part::Set { ranges, negated }) => Some(
                 ranges
                     .iter()
                     .any(|(low, high)| (*low..=*high).contains(&text[t]))

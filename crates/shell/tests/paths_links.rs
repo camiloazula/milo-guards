@@ -12,7 +12,7 @@ use crate::common;
 
 use std::path::{Path, PathBuf};
 
-use common::{exact, glob, lists, posix, walk, windows};
+use common::{exact, glob, lists, posix, walk, walk_through_links, windows};
 use milo_guards_shell::{effect_paths, How, Paths, ReadPath, Shell};
 
 const ROOT: &str = "/home/me/work/repo";
@@ -170,35 +170,32 @@ fn the_dotdot_of_every_way_of_reading_is_kept() {
                 vec![glob("/home/me/work/repo/link/..", "*.rs")],
             ),
             // A walk starts at a path the shell opens.
-            (
-                "rg TODO link/..",
-                vec![walk("/home/me/work/repo/link/..", false)],
-            ),
+            ("rg TODO link/..", vec![walk("/home/me/work/repo/link/..")]),
             (
                 "find link/.. -name x",
-                vec![walk("/home/me/work/repo/link/..", false)],
+                vec![walk("/home/me/work/repo/link/..")],
             ),
             (
                 "grep -R x link/../src",
-                vec![walk("/home/me/work/repo/link/../src", true)],
+                vec![walk_through_links("/home/me/work/repo/link/../src")],
             ),
             (
                 "ls link/.. | xargs cat",
-                vec![walk("/home/me/work/repo/link/..", true)],
+                vec![walk_through_links("/home/me/work/repo/link/..")],
             ),
             (
                 "find link/.. -exec cat {} +",
-                vec![walk("/home/me/work/repo/link/..", true)],
+                vec![walk_through_links("/home/me/work/repo/link/..")],
             ),
             // `git` reads the repository where `-C` goes, each folder from
             // the one before it.
             (
                 "git -C link/.. status",
-                vec![walk("/home/me/work/repo/link/..", false)],
+                vec![walk("/home/me/work/repo/link/..")],
             ),
             (
                 "git -C link -C .. log",
-                vec![walk("/home/me/work/repo/link/..", false)],
+                vec![walk("/home/me/work/repo/link/..")],
             ),
             // A part that starts with a dot can pick `..`: the folder above
             // the one it is in, which the disk names.
@@ -285,7 +282,7 @@ fn a_cd_applies_its_own_dotdot_but_not_the_one_a_program_opens() {
                 "cd src && git -C ../link status",
                 vec![
                     exact("/home/me/work/repo/src"),
-                    walk("/home/me/work/repo/src/../link", false),
+                    walk("/home/me/work/repo/src/../link"),
                 ],
             ),
             (
@@ -388,11 +385,7 @@ fn an_absolute_operand_does_not_borrow_the_folder_a_cd_moved_to() {
                 "/etc/hosts",
             ),
             (format!("{cd} && ls {target}"), read(exact(e)), "/etc"),
-            (
-                format!("{cd} && grep -r x {target}"),
-                read(walk(e, false)),
-                "/etc",
-            ),
+            (format!("{cd} && grep -r x {target}"), read(walk(e)), "/etc"),
             (
                 format!("{cd} && cat {target}/*"),
                 read(glob(e, "*")),
@@ -400,7 +393,7 @@ fn an_absolute_operand_does_not_borrow_the_folder_a_cd_moved_to() {
             ),
             (
                 format!("{cd} && git -C {target} status"),
-                read(walk(e, false)),
+                read(walk(e)),
                 "/etc",
             ),
         ];
@@ -648,11 +641,11 @@ fn a_walk_over_the_same_spelling_is_kept_over_an_exact_path() {
             ),
             (
                 "rg x link/..; cat link/..",
-                vec![walk("/home/me/work/repo/link/..", false)],
+                vec![walk("/home/me/work/repo/link/..")],
             ),
             (
                 "rg x link/..; grep -R x link/..",
-                vec![walk("/home/me/work/repo/link/..", true)],
+                vec![walk_through_links("/home/me/work/repo/link/..")],
             ),
         ],
     );
@@ -700,7 +693,7 @@ fn powershell_and_cmd_paths_keep_their_dotdot_too() {
             ),
             (
                 r"Get-ChildItem link\.. -Recurse",
-                vec![walk(r"C:\Users\me\dev\repo\link\..", true)],
+                vec![walk_through_links(r"C:\Users\me\dev\repo\link\..")],
             ),
             (
                 r"cd link\..; Get-Content x",

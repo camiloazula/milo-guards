@@ -377,15 +377,15 @@ fn read_numbering<'a>(args: &'a [Arg], valued: &str) -> Numbering<'a> {
                 .split_once('=')
                 .map_or((long, None), |(name, value)| (name, Some(value)));
             match unit::long_named(name, &SPLIT_ALL) {
-                Some("numeric-suffixes") => numbering.set(false, value),
-                Some("hex-suffixes") => numbering.set(true, value),
+                Some("numeric-suffixes") => numbering.set(Digits::Decimal, value),
+                Some("hex-suffixes") => numbering.set(Digits::Hex, value),
                 _ => {}
             }
         } else if text.len() > 1 && text.starts_with('-') {
             for letter in text[1..].chars().take_while(|c| !valued.contains(*c)) {
                 match letter {
-                    'd' => numbering.set(false, None),
-                    'x' => numbering.set(true, None),
+                    'd' => numbering.set(Digits::Decimal, None),
+                    'x' => numbering.set(Digits::Hex, None),
                     _ => {}
                 }
             }
@@ -561,8 +561,19 @@ fn filter_commands(args: &[Arg]) -> Vec<Arg> {
     given
 }
 
+/// The digits an option says the names of the pieces are written in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Digits {
+    /// `-d`, `--numeric-suffixes`: the digits 0 to 9.
+    Decimal,
+    /// `-x`, `--hex-suffixes`: the digits 0 to 9 and `a` to `f`.
+    Hex,
+}
+
 impl<'a> Numbering<'a> {
-    fn set(&mut self, hex: bool, value: Option<&'a str>) {
+    /// Records an option that numbers the pieces in `digits`, from `value` if given.
+    fn set(&mut self, digits: Digits, value: Option<&'a str>) {
+        let hex = digits == Digits::Hex;
         self.numbered = true;
         self.hex = hex;
         if let Some(text) = value {

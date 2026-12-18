@@ -460,7 +460,7 @@ impl<'a> Speller<'a> {
 
     /// A `>` and what makes it a redirect or a pipe.
     fn redirect_out(&mut self) -> Result<(), Fail> {
-        if let Redirect::Pipe(at, plain) =
+        if let Redirect::Pipe { at, plain } =
             redirect_out(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?
         {
             self.set_last(at, Separator::plain_pipe_if(plain));
@@ -609,8 +609,13 @@ fn in_word(c: char) -> bool {
 enum Redirect {
     /// A write.
     Write,
-    /// A pipe, whose `|` is at the place, and is a plain `|` or not.
-    Pipe(usize, bool),
+    /// A pipe.
+    Pipe {
+        /// Where its `|` is.
+        at: usize,
+        /// Whether it is a plain `|`.
+        plain: bool,
+    },
 }
 
 /// A `>` outside quotes, with what follows it, is read.
@@ -653,7 +658,7 @@ fn redirect_out(chars: &mut FishChars<'_>, out: &mut String) -> Option<Redirect>
     let plain = !out.ends_with(['|', '&']);
     let at = out.len();
     out.push('|');
-    Some(Redirect::Pipe(at, plain))
+    Some(Redirect::Pipe { at, plain })
 }
 
 /// A single-quoted word of fish, after its opening quote, in POSIX.

@@ -1,7 +1,7 @@
 //! `script`, and the files it and `strace` write their output to.
 
 use super::{
-    after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, GetoptWord, Launch,
+    after_getopt, getopt, getopt_script, getopt_word, runs, Getopt, GetoptWord, Launch, Takes,
     WrapperWord, LTRACE_OPTIONS, STRACE_LONG, STRACE_SHORT, TIME_OPTIONS,
 };
 use crate::launch::read::wrappers::OptionPlaces;
@@ -134,23 +134,23 @@ pub(super) const SCRIPT_PIPE: Getopt = Getopt {
 
 /// util-linux `script`'s long options. `--timing` takes its file only after
 /// `=`, which [`script_option`] reads.
-pub(super) const SCRIPT_LONGS: &[(&str, bool)] = &[
-    ("append", false),
-    ("command", true),
-    ("echo", true),
-    ("flush", false),
-    ("force", false),
-    ("help", false),
-    ("log-in", true),
-    ("log-io", true),
-    ("log-out", true),
-    ("log-timing", true),
-    ("logging-format", true),
-    ("output-limit", true),
-    ("quiet", false),
-    ("return", false),
-    ("timing", false),
-    ("version", false),
+pub(super) const SCRIPT_LONGS: &[(&str, Takes)] = &[
+    ("append", Takes::Nothing),
+    ("command", Takes::Value),
+    ("echo", Takes::Value),
+    ("flush", Takes::Nothing),
+    ("force", Takes::Nothing),
+    ("help", Takes::Nothing),
+    ("log-in", Takes::Value),
+    ("log-io", Takes::Value),
+    ("log-out", Takes::Value),
+    ("log-timing", Takes::Value),
+    ("logging-format", Takes::Value),
+    ("output-limit", Takes::Value),
+    ("quiet", Takes::Nothing),
+    ("return", Takes::Nothing),
+    ("timing", Takes::Nothing),
+    ("version", Takes::Nothing),
 ];
 
 /// The options of `script` whose value is a file it writes.

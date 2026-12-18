@@ -12,27 +12,15 @@ use crate::arg::Arg;
 use crate::Shell;
 
 impl ShellResolver {
-    /// Where `arg` lands when `shell` runs it from `dir`.
+    /// Where `arg` lands when `shell` runs it in `scope`.
     ///
-    /// The folder `dir` is where an earlier `cd` moved. `hidden` says a
-    /// wildcard in `arg` may match a leading dot (`dotglob`). A device is the
-    /// same in any folder, so it is read as written, before `arg` is joined to
-    /// `dir`. In PowerShell that holds only in some cases (see [`Access`]).
-    pub(crate) fn place(
-        &self,
-        dir: Option<&Arg>,
-        arg: &Arg,
-        shell: Shell,
-        hidden: bool,
-        access: Access,
-    ) -> Place {
-        self.locate(
-            Scope { dir, hidden },
-            arg,
-            shell,
-            access,
-            LocateMode::Holding,
-        )
+    /// The folder `scope.dir` is where an earlier `cd` moved. `scope.hidden`
+    /// says a wildcard in `arg` may match a leading dot (`dotglob`). A device
+    /// is the same in any folder, so it is read as written, before `arg` is
+    /// joined to the folder. In PowerShell that holds only in some cases (see
+    /// [`Access`]).
+    pub(crate) fn place(&self, scope: Scope<'_>, arg: &Arg, shell: Shell, access: Access) -> Place {
+        self.locate(scope, arg, shell, access, LocateMode::Holding)
     }
 
     /// As [`place`](Self::place), for what a search finds (see [`FOUND`]).
@@ -42,19 +30,12 @@ impl ShellResolver {
     /// (see [`milo_guards_core::Resolver::holds_protected_picked`]).
     pub(crate) fn place_picked(
         &self,
-        dir: Option<&Arg>,
+        scope: Scope<'_>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
         picks: &dyn Fn(&str) -> bool,
     ) -> Place {
-        self.locate(
-            Scope { dir, hidden },
-            arg,
-            shell,
-            Access::Item,
-            LocateMode::Picked(picks),
-        )
+        self.locate(scope, arg, shell, Access::Item, LocateMode::Picked(picks))
     }
 
     /// As [`place`](Self::place), for a path something is written into.
@@ -62,13 +43,12 @@ impl ShellResolver {
     /// A folder that only holds a protected path is not a write of it.
     pub(crate) fn place_into(
         &self,
-        dir: Option<&Arg>,
+        scope: Scope<'_>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
         access: Access,
     ) -> Place {
-        self.locate(Scope { dir, hidden }, arg, shell, access, LocateMode::Into)
+        self.locate(scope, arg, shell, access, LocateMode::Into)
     }
 
     /// As [`place`](Self::place), for what acts on the name itself (`rm`,
@@ -78,10 +58,9 @@ impl ShellResolver {
     /// when a trailing separator says to go through it.
     pub(crate) fn place_name(
         &self,
-        dir: Option<&Arg>,
+        scope: Scope<'_>,
         arg: &Arg,
         shell: Shell,
-        hidden: bool,
         access: Access,
     ) -> Place {
         let through = arg.known().is_some_and(|text| text.ends_with(['/', '\\']));
@@ -90,7 +69,7 @@ impl ShellResolver {
         } else {
             LocateMode::Name
         };
-        self.locate(Scope { dir, hidden }, arg, shell, access, reading)
+        self.locate(scope, arg, shell, access, reading)
     }
 
     /// Where `arg` lands, a path already joined to where the line runs.

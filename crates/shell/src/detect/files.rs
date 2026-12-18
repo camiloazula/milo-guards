@@ -32,9 +32,12 @@ impl Checker<'_> {
     pub(super) fn written_in_home(&mut self, shell: Shell, scope: Scope<'_>, file: &Arg) -> bool {
         let windows = shell != Shell::Posix || self.split.on_windows();
         for home in Self::home_places(file, shell, windows) {
-            let place = self
-                .resolver
-                .place_into(None, &home, shell, scope.hidden, Access::Content);
+            let place = self.resolver.place_into(
+                Scope { dir: None, ..scope },
+                &home,
+                shell,
+                Access::Content,
+            );
             // A path under a folder the caller protects is `Protected` to core,
             // which hides a key it is. So the write keeps the caller's words,
             // as a write of the key written out does.

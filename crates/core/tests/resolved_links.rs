@@ -10,6 +10,7 @@
 //! does is tested here.
 
 use crate::common;
+use crate::common::flags::DOTGLOB_OFF;
 
 use std::path::PathBuf;
 
@@ -237,7 +238,11 @@ fn a_path_through_a_link_that_climbs_is_one_place_in_the_workspace() {
     let paths = common::cases::posix().with_links([Link::new("/home/me/work/repo/up", "..")]);
     let resolver = Resolver::new(&paths);
     assert_eq!(
-        resolver.places(Spelling::Plain(".vscode/tasks.json"), Flavour::Posix, false),
+        resolver.places(
+            Spelling::Plain(".vscode/tasks.json"),
+            Flavour::Posix,
+            DOTGLOB_OFF
+        ),
         [Place::Inside]
     );
 }

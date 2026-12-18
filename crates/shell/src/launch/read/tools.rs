@@ -12,7 +12,7 @@ use super::option_readers::{
     getopt_subcommand, getopt_word, join, runs, shell_word, shell_words, WrapperWord,
 };
 use super::wrappers::{
-    folder_option, getopt, running, Getopt, GetoptWord, ShortValue, ValuedOption,
+    folder_option, getopt, running, Getopt, GetoptWord, ShortValue, Takes, ValuedOption,
 };
 use crate::launch::Launch;
 use crate::located::Source;
@@ -40,20 +40,20 @@ const FLOCK_OPTIONS: Getopt = Getopt {
         ('E', "conflict-exit-code"),
     ],
     long: &[
-        ("shared", false),
-        ("exclusive", false),
-        ("unlock", false),
-        ("nb", false),
-        ("nonblock", false),
-        ("timeout", true),
-        ("wait", true),
-        ("conflict-exit-code", true),
-        ("no-fork", false),
-        ("close", false),
-        ("command", true),
-        ("verbose", false),
-        ("help", false),
-        ("version", false),
+        ("shared", Takes::Nothing),
+        ("exclusive", Takes::Nothing),
+        ("unlock", Takes::Nothing),
+        ("nb", Takes::Nothing),
+        ("nonblock", Takes::Nothing),
+        ("timeout", Takes::Value),
+        ("wait", Takes::Value),
+        ("conflict-exit-code", Takes::Value),
+        ("no-fork", Takes::Nothing),
+        ("close", Takes::Nothing),
+        ("command", Takes::Value),
+        ("verbose", Takes::Nothing),
+        ("help", Takes::Nothing),
+        ("version", Takes::Nothing),
     ],
 };
 
@@ -169,14 +169,14 @@ pub(super) fn cargo(args: &[Arg]) -> Launch {
 pub(super) const TIME_OPTIONS: Getopt = Getopt {
     short: &[('f', "format"), ('o', "output")],
     long: &[
-        ("append", false),
-        ("format", true),
-        ("help", false),
-        ("output", true),
-        ("portability", false),
-        ("quiet", false),
-        ("verbose", false),
-        ("version", false),
+        ("append", Takes::Nothing),
+        ("format", Takes::Value),
+        ("help", Takes::Nothing),
+        ("output", Takes::Value),
+        ("portability", Takes::Nothing),
+        ("quiet", Takes::Nothing),
+        ("verbose", Takes::Nothing),
+        ("version", Takes::Nothing),
     ],
 };
 

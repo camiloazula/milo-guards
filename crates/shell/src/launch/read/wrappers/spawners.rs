@@ -5,31 +5,39 @@ use crate::located::Source;
 use crate::unit::Arg;
 use crate::{unit, Shell};
 
-/// The long options of `xargs`, by whether each takes a value:
-///
-/// - `Some(true)`: as the next word or after `=`
-/// - `Some(false)`: only after `=` (`--eof`, `--max-lines` and `--replace`,
-///   whose value is optional)
-/// - `None`: none
-pub(super) const XARGS_LONG: &[(&str, Option<bool>)] = &[
-    ("arg-file", Some(true)),
-    ("delimiter", Some(true)),
-    ("eof", Some(false)),
-    ("exit", None),
-    ("help", None),
-    ("interactive", None),
-    ("max-args", Some(true)),
-    ("max-chars", Some(true)),
-    ("max-lines", Some(false)),
-    ("max-procs", Some(true)),
-    ("no-run-if-empty", None),
-    ("null", None),
-    ("open-tty", None),
-    ("process-slot-var", Some(true)),
-    ("replace", Some(false)),
-    ("show-limits", None),
-    ("verbose", None),
-    ("version", None),
+/// Where a long option of `xargs` takes its value from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum XargsValue {
+    /// As the next word or after `=`.
+    WordOrEquals,
+    /// Only after `=`, since the value is optional.
+    ///
+    /// These are `--eof`, `--max-lines` and `--replace`.
+    OnlyEquals,
+    /// The option takes no value.
+    Nothing,
+}
+
+/// The long options of `xargs`, each with where it takes a value from.
+pub(super) const XARGS_LONG: &[(&str, XargsValue)] = &[
+    ("arg-file", XargsValue::WordOrEquals),
+    ("delimiter", XargsValue::WordOrEquals),
+    ("eof", XargsValue::OnlyEquals),
+    ("exit", XargsValue::Nothing),
+    ("help", XargsValue::Nothing),
+    ("interactive", XargsValue::Nothing),
+    ("max-args", XargsValue::WordOrEquals),
+    ("max-chars", XargsValue::WordOrEquals),
+    ("max-lines", XargsValue::OnlyEquals),
+    ("max-procs", XargsValue::WordOrEquals),
+    ("no-run-if-empty", XargsValue::Nothing),
+    ("null", XargsValue::Nothing),
+    ("open-tty", XargsValue::Nothing),
+    ("process-slot-var", XargsValue::WordOrEquals),
+    ("replace", XargsValue::OnlyEquals),
+    ("show-limits", XargsValue::Nothing),
+    ("verbose", XargsValue::Nothing),
+    ("version", XargsValue::Nothing),
 ];
 
 /// What the options of an `xargs` line say:
@@ -128,7 +136,7 @@ impl XargsOptions {
                     2
                 }
             }
-            Some((_, Some(true))) if value.is_none() => 2,
+            Some((_, XargsValue::WordOrEquals)) if value.is_none() => 2,
             _ => 1,
         }
     }
@@ -210,7 +218,7 @@ pub(super) fn xargs_valued(arg: &Arg, names: &[&str]) -> bool {
             && unit::long_named(name, names)
                 .and_then(|full| XARGS_LONG.iter().find(|(known, _)| *known == full))
                 .is_some_and(|(full, value)| {
-                    value.is_some() && !matches!(*full, "replace" | "arg-file")
+                    *value != XargsValue::Nothing && !matches!(*full, "replace" | "arg-file")
                 });
     }
     let Some(bundle) = text.strip_prefix('-') else {

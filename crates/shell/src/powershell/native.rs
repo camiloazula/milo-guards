@@ -33,11 +33,16 @@ pub(crate) fn words(key: &str, before: &[Arg], text: &str) -> Vec<String> {
 /// Where cmd is on its command line, as it reads its switches.
 #[derive(Clone, Copy, PartialEq)]
 enum Cmd {
-    /// Reading switches; whether `/s` was one.
-    Switches(bool),
-    /// Right after `/c`, `/k` or `/r` (whether `/s` came before it): the
-    /// command starts here.
-    Command(bool),
+    /// Reading switches.
+    Switches {
+        /// Whether `/s` was one of them.
+        slash_s: bool,
+    },
+    /// Right after `/c`, `/k` or `/r`: the command starts here.
+    Command {
+        /// Whether `/s` came before it.
+        slash_s: bool,
+    },
     /// Inside the command.
     Within,
 }
@@ -47,19 +52,21 @@ impl Cmd {
     fn after(self, word: &str) -> Self {
         let lower = word.to_ascii_lowercase();
         match self {
-            Self::Switches(strip) if matches!(lower.as_str(), "/c" | "/k" | "/r") => {
-                Self::Command(strip)
+            Self::Switches { slash_s } if matches!(lower.as_str(), "/c" | "/k" | "/r") => {
+                Self::Command { slash_s }
             }
             // `/c"rd …"`: the command starts in the switch's word.
-            Self::Switches(_)
+            Self::Switches { .. }
                 if ["/c", "/k", "/r"]
                     .iter()
                     .any(|switch| lower.starts_with(switch) && !lower[2..].starts_with(':')) =>
             {
                 Self::Within
             }
-            Self::Switches(strip) => Self::Switches(strip || lower == "/s"),
-            Self::Command(_) | Self::Within => Self::Within,
+            Self::Switches { slash_s } => Self::Switches {
+                slash_s: slash_s || lower == "/s",
+            },
+            Self::Command { .. } | Self::Within => Self::Within,
         }
     }
 }
@@ -68,10 +75,12 @@ impl Cmd {
 fn cmd(before: &[Arg], text: &str) -> Vec<String> {
     let mut at = before
         .iter()
-        .fold(Cmd::Switches(false), |at, arg| at.after(arg.text()));
+        .fold(Cmd::Switches { slash_s: false }, |at, arg| {
+            at.after(arg.text())
+        });
     let mut words = Vec::new();
     let mut rest = text;
-    while let Cmd::Switches(_) = at {
+    while let Cmd::Switches { slash_s } = at {
         let start = rest.len() - rest.trim_start().len();
         let end = rest[start..]
             .find(char::is_whitespace)
@@ -80,21 +89,20 @@ fn cmd(before: &[Arg], text: &str) -> Vec<String> {
             return words;
         }
         let word = &rest[start..end];
-        let strip = at == Cmd::Switches(true);
         at = at.after(word);
         if at == Cmd::Within {
             // `/c"rd …"`: the rest of the word is the command, which
             // starts with what follows the switch.
             words.push(word[..2].to_string());
             rest = &rest[start + 2..];
-            at = Cmd::Command(strip);
+            at = Cmd::Command { slash_s };
             break;
         }
         words.push(word.to_string());
         rest = &rest[end..];
     }
     let line = match at {
-        Cmd::Command(strip) => cmd_quotes(rest, strip),
+        Cmd::Command { slash_s } => cmd_quotes(rest, slash_s),
         _ => rest.to_string(),
     };
     words.extend(cmd_words(&line));

@@ -258,15 +258,46 @@ pub(crate) struct TarRead<'a> {
     pub(crate) archives: Vec<Arg>,
 }
 
-/// The modes of `tar` that pack or unpack, and whether each extracts. Each has
-/// the fewest letters of a prefix no other long option of GNU tar or bsdtar
-/// starts with (`--ex` may be `--exclude`).
-const TAR_MODES: [(&str, usize, bool); 5] = [
-    ("create", 2, false),
-    ("append", 2, false),
-    ("update", 2, false),
-    ("extract", 3, true),
-    ("get", 2, true),
+/// A long option of `tar` that sets a mode which packs or unpacks.
+struct TarMode {
+    /// The option's name, without `--`.
+    name: &'static str,
+    /// The fewest letters of a prefix no other long option starts with.
+    ///
+    /// The other options are those of GNU tar and bsdtar (`--ex` may be
+    /// `--exclude`).
+    least: usize,
+    /// Whether the mode extracts, rather than packs.
+    extracts: bool,
+}
+
+impl TarMode {
+    /// A mode named `name` that packs and may be shortened to `least` letters.
+    const fn packing(name: &'static str, least: usize) -> Self {
+        Self {
+            name,
+            least,
+            extracts: false,
+        }
+    }
+
+    /// A mode named `name` that extracts and may be shortened to `least` letters.
+    const fn extracting(name: &'static str, least: usize) -> Self {
+        Self {
+            name,
+            least,
+            extracts: true,
+        }
+    }
+}
+
+/// The modes of `tar` that pack or unpack.
+const TAR_MODES: [TarMode; 5] = [
+    TarMode::packing("create", 2),
+    TarMode::packing("append", 2),
+    TarMode::packing("update", 2),
+    TarMode::extracting("extract", 3),
+    TarMode::extracting("get", 2),
 ];
 
 /// The long options of `tar` whose value is a command it runs through a shell:
@@ -439,11 +470,11 @@ impl<'a> TarRead<'a> {
     /// The long option `name` when it sets the mode. Whether it did.
     fn long_mode(&mut self, name: &str) -> bool {
         let is = |full: &str| long_option(name, full, 3);
-        if let Some((_, _, extracts)) = TAR_MODES
+        if let Some(mode) = TAR_MODES
             .iter()
-            .find(|(full, least, _)| long_option(name, full, *least))
+            .find(|mode| long_option(name, mode.name, mode.least))
         {
-            if *extracts {
+            if mode.extracts {
                 self.extract = true;
             } else {
                 self.other_mode = true;

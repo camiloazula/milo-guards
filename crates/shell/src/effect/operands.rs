@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 use super::paths::Landed;
 use super::reach::{self, Manner};
 use super::{git, git_subcommand, OptionKind};
-use crate::path::{Access, Place, ShellResolver};
+use crate::path::{Access, Place, Scope, ShellResolver};
 use crate::unit::{Arg, Stage, Unit};
 use crate::Shell;
 
@@ -105,7 +105,7 @@ pub(super) fn entered(
     } else {
         context
             .resolver
-            .place(dir, target, shell, hidden, Access::Item)
+            .place(Scope { dir, hidden }, target, shell, Access::Item)
     };
     context.entered.borrow_mut().insert(key, place.clone());
     place
@@ -185,7 +185,7 @@ pub(super) fn place_kind(
     {
         return (OptionKind::Unknown, None);
     }
-    let place = resolver.place(dir, arg, shell, hidden, Access::Item);
+    let place = resolver.place(Scope { dir, hidden }, arg, shell, Access::Item);
     if matches!(place, Place::Unknown) || resolver.other_home(text, shell) {
         (OptionKind::Unknown, Some(Place::Unknown))
     } else {

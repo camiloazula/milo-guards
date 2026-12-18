@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::detect::Judged;
-use crate::path::{Access, ShellResolver};
+use crate::path::{Access, Scope, ShellResolver};
 use crate::unit::{self, Arg, Split, Unit};
 use crate::{Assessment, Finding, Reading, Shell};
 
@@ -268,8 +268,8 @@ fn resolved(
 ) -> Option<String> {
     arg.known()?;
     let place = match landing {
-        Landing::Written => resolver.place_into(dir, arg, shell, hidden, Access::Item),
-        Landing::Argument => resolver.place(dir, arg, shell, hidden, Access::Item),
+        Landing::Written => resolver.place_into(Scope { dir, hidden }, arg, shell, Access::Item),
+        Landing::Argument => resolver.place(Scope { dir, hidden }, arg, shell, Access::Item),
     };
     Some(place.words().to_string())
 }

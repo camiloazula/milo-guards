@@ -103,14 +103,17 @@ pub(super) fn python_member(module: &str, name: &str, call: bool) -> bool {
     }
 }
 
-/// Python code that is read whole, and whether it imports a module.
-pub(super) fn python(code: &str, version: PythonVersion, budget: &Budget) -> Option<bool> {
+/// Whether Python `code` is read whole.
+///
+/// Any Python code read whole counts as importing a module (see the end of
+/// the body).
+pub(super) fn python(code: &str, version: PythonVersion, budget: &Budget) -> bool {
     let Parsed::Tree(tree) = crate::python::parse(budget, code) else {
-        return None;
+        return false;
     };
     let root = tree.root_node();
     if !has_statement(root, node_kinds::COMMENT) {
-        return None;
+        return false;
     }
     // The names the code sets, none of which may be a name the reader gives a
     // meaning to. And the modules it imports: a member of a module is only
@@ -149,7 +152,7 @@ pub(super) fn python(code: &str, version: PythonVersion, budget: &Budget) -> Opt
         clean
     });
     if !clean {
-        return None;
+        return false;
     }
     let known = KnownNames {
         code,
@@ -166,7 +169,7 @@ pub(super) fn python(code: &str, version: PythonVersion, budget: &Budget) -> Opt
     // statement: an uncaught exception imports `traceback`, the `idna` codec
     // imports `stringprep` and `unicodedata`. So any Python code read whole
     // counts as importing.
-    whole.then_some(true)
+    whole
 }
 
 /// What Python code names, for [`python_node`].

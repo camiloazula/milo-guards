@@ -57,6 +57,16 @@ pub(crate) struct Scope<'a> {
     pub(crate) hidden: bool,
 }
 
+/// The `hidden` argument of core's `glob::matches` that lets a wildcard match a leading dot.
+///
+/// PowerShell, cmd and `find` match a leading dot so.
+pub(crate) const WILDCARD_MATCHES_DOT: bool = true;
+
+/// The `hidden` argument of core's `glob::matches` for the POSIX rule.
+///
+/// Under it only a literal `.` at the start of a pattern matches a leading dot.
+pub(crate) const WILDCARD_SKIPS_DOT: bool = false;
+
 /// How `shell` spells paths: a POSIX shell's are POSIX ones, the others'
 /// are Windows ones.
 fn flavour(shell: Shell) -> Flavour {
@@ -896,7 +906,7 @@ fn plain_relative(text: &str, shell: Shell) -> bool {
             || text.split('/').all(|part| {
                 !(part.starts_with('.')
                     && glob::has_wildcard(part)
-                    && glob::matches(part, "..", Flavour::Posix, false))
+                    && glob::matches(part, "..", Flavour::Posix, WILDCARD_SKIPS_DOT))
             }))
 }
 

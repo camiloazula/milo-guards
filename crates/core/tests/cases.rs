@@ -33,6 +33,9 @@ use milo_guards_core::{Flavour, Link, Protected, Secret};
 
 use common::cases::format;
 
+/// The `quoted` argument of `decode` for text outside quotes.
+const OUTSIDE_QUOTES: bool = false;
+
 fn bare(word: &str) -> Word {
     Word::Bare(word.to_string())
 }
@@ -143,7 +146,11 @@ fn encode_and_decode_give_back_any_text() {
     ];
     for text in texts {
         let written = encode(text);
-        assert_eq!(decode(&written, false).as_deref(), Ok(text), "{written}");
+        assert_eq!(
+            decode(&written, OUTSIDE_QUOTES).as_deref(),
+            Ok(text),
+            "{written}"
+        );
         let record = one(format!("posix safe | {written}").trim_end_matches(' '));
         assert_eq!(record.text.as_deref(), Some(text), "{written}");
     }

@@ -138,17 +138,11 @@ impl Checker<'_> {
                     None => arg,
                 };
                 let place = match picks {
-                    Some(picks) => {
+                    Some(picks) => self.resolver.place_picked(scope, &arg, unit.shell, picks),
+                    None if link == LinkTarget::Itself => {
                         self.resolver
-                            .place_picked(scope.dir, &arg, unit.shell, scope.hidden, picks)
+                            .place_name(scope, &arg, unit.shell, Access::Item)
                     }
-                    None if link == LinkTarget::Itself => self.resolver.place_name(
-                        scope.dir,
-                        &arg,
-                        unit.shell,
-                        scope.hidden,
-                        Access::Item,
-                    ),
                     None => self.landing_of(unit.shell, scope, &arg, Access::Item),
                 };
                 match place {
@@ -201,7 +195,7 @@ impl Checker<'_> {
             let scope = unit.scope();
             let place = if link == LinkTarget::Itself {
                 self.resolver
-                    .place_name(scope.dir, source, unit.shell, scope.hidden, Access::Item)
+                    .place_name(scope, source, unit.shell, Access::Item)
             } else {
                 self.landing_of(unit.shell, scope, source, Access::Item)
             };

@@ -33,7 +33,8 @@ pub(in crate::launch) use gems::{bundle_note, bundle_opens, gem_opens, rvm_shell
 pub(crate) use gems::{gem_config_files, gem_local_files, rbenv_definition};
 use getopts::ENV_OPTIONS;
 pub(super) use getopts::{
-    folder_option, getopt, in_folder, Getopt, GetoptWord, OptionPlaces, ShortValue, ValuedOption,
+    folder_option, getopt, in_folder, Getopt, GetoptWord, OptionPlaces, ShortValue, Takes,
+    ValuedOption,
 };
 pub(crate) use locate::uv_script;
 use locate::{list_values, located, npm_explore, programs, uv_run};

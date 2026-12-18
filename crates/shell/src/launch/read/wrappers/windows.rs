@@ -156,7 +156,7 @@ pub(crate) fn powershell(args: &[Arg]) -> Launch {
         PowerShellEntry::Launch(launch @ Launch::Script(..)) => in_folder(folder, launch),
         PowerShellEntry::Launch(launch) => launch,
         PowerShellEntry::File(_) => Launch::Itself,
-        PowerShellEntry::Rest(rest, _) => in_folder(
+        PowerShellEntry::Rest { words: rest, .. } => in_folder(
             folder,
             Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
         ),
@@ -171,10 +171,11 @@ pub(crate) fn powershell(args: &[Arg]) -> Launch {
 pub(crate) fn powershell_file(args: &[Arg]) -> Option<Arg> {
     match powershell_entry(args).0 {
         PowerShellEntry::File(file) => Some(file),
-        PowerShellEntry::Rest([first, ..], moved) => {
-            first.known().map(|file| file_arg(file, moved))
-        }
-        PowerShellEntry::Launch(_) | PowerShellEntry::Rest(..) => None,
+        PowerShellEntry::Rest {
+            words: [first, ..],
+            moved,
+        } => first.known().map(|file| file_arg(file, moved)),
+        PowerShellEntry::Launch(_) | PowerShellEntry::Rest { .. } => None,
     }
 }
 
@@ -187,7 +188,12 @@ pub(super) enum PowerShellEntry<'a> {
     /// A first word that is not a parameter, with the words after it.
     ///
     /// They are run as a command.
-    Rest(&'a [Arg], bool),
+    Rest {
+        /// The first word and the words after it.
+        words: &'a [Arg],
+        /// Whether `-WorkingDirectory` moved the folder a file is read from.
+        moved: bool,
+    },
 }
 
 /// [`PowerShellEntry`], with the folder `-WorkingDirectory` (`-wd`) names, the last
@@ -207,7 +213,10 @@ pub(super) fn powershell_entry_in<'a>(
     let mut moved = false;
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
-            return PowerShellEntry::Rest(&args[at..], moved);
+            return PowerShellEntry::Rest {
+                words: &args[at..],
+                moved,
+            };
         };
         // pwsh takes `--wd` as `-wd`: a second dash after the first is
         // dropped before the name is matched.
@@ -216,7 +225,10 @@ pub(super) fn powershell_entry_in<'a>(
             .map(|name| name.strip_prefix('-').unwrap_or(name))
             .or_else(|| text.strip_prefix('/'))
         else {
-            return PowerShellEntry::Rest(&args[at..], moved);
+            return PowerShellEntry::Rest {
+                words: &args[at..],
+                moved,
+            };
         };
         // `-File:name`: the value joined to the parameter.
         if let Some((param, value)) = name.split_once(':') {

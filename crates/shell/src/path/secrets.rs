@@ -11,7 +11,7 @@ use milo_guards_core::{Place, Sensitivity, Spelling};
 use super::{
     brace_list, device, flavour, in_temp, in_unknown_folders, plain_relative,
     share_on_unknown_server, start, within, without_streams, Clear, Hold, ShellResolver, Start,
-    SYSTEM_SECRETS,
+    SYSTEM_SECRETS, WILDCARD_MATCHES_DOT,
 };
 use crate::arg::Arg;
 use crate::Shell;
@@ -274,7 +274,9 @@ impl ShellResolver {
             })
             .filter(|name| !name.is_empty())
             .collect();
-        let spells = |part: &&str, name: &&str| glob::matches(part, name, flavour(shell), true);
+        let spells = |part: &&str, name: &&str| {
+            glob::matches(part, name, flavour(shell), WILDCARD_MATCHES_DOT)
+        };
         // A POSIX system keeps what is below `/etc` below `/private/etc` too.
         let private = ["private"];
         SYSTEM_SECRETS

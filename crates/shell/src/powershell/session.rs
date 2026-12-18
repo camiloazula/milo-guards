@@ -14,6 +14,7 @@ use super::params::{Param, Params, NEW_ITEM, START_PROCESS};
 use super::variables;
 use super::Walker;
 use crate::launch;
+use crate::path::WILDCARD_MATCHES_DOT;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
@@ -99,7 +100,9 @@ impl SessionChanges {
         }
         let pattern = glob::has_wildcard(name);
         for place in drive.places() {
-            if *place == name || (pattern && glob::matches(name, place, Flavour::Windows, true)) {
+            if *place == name
+                || (pattern && glob::matches(name, place, Flavour::Windows, WILDCARD_MATCHES_DOT))
+            {
                 reassign(split, drive, place);
             }
         }
@@ -393,7 +396,7 @@ impl Walker<'_> {
         let is = |special: &str| {
             unknown
                 || special.eq_ignore_ascii_case(name)
-                || (pattern && glob::matches(name, special, Flavour::Windows, true))
+                || (pattern && glob::matches(name, special, Flavour::Windows, WILDCARD_MATCHES_DOT))
         };
         let mut argument = unit::argument_variable(name);
         if argument.is_none() && (unknown || pattern) {

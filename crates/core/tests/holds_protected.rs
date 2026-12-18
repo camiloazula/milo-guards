@@ -11,6 +11,7 @@
 //! tested here.
 
 use crate::common;
+use crate::common::flags::DOTGLOB_OFF;
 
 #[test]
 fn a_folder_holds_the_protected_paths_below_it() {
@@ -34,7 +35,7 @@ fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
     let logs = |name: &str| name == "debug.log";
     let rules = |name: &str| name == "rules.md";
     let held = |path: &str, acts_on: &dyn Fn(&str) -> bool| {
-        resolver.holds_protected_picked(Spelling::Plain(path), Flavour::Posix, false, acts_on)
+        resolver.holds_protected_picked(Spelling::Plain(path), Flavour::Posix, DOTGLOB_OFF, acts_on)
     };
     assert_eq!(held(".agent", &logs), None);
     assert_eq!(held("/home/me/work/repo/.agent", &logs), None);
@@ -47,7 +48,7 @@ fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
     assert_eq!(held(".", &logs), Some("the agent's settings".into()));
     assert_eq!(held("src", &rules), None);
     assert_eq!(
-        resolver.holds_protected(Spelling::Plain(".agent"), Flavour::Posix, false),
+        resolver.holds_protected(Spelling::Plain(".agent"), Flavour::Posix, DOTGLOB_OFF),
         Some("the agent's rules".into())
     );
 
@@ -57,7 +58,12 @@ fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
     )]);
     let resolver = Resolver::new(&windows);
     assert_eq!(
-        resolver.holds_protected_picked(Spelling::Plain(".agent"), Flavour::Windows, false, &logs),
+        resolver.holds_protected_picked(
+            Spelling::Plain(".agent"),
+            Flavour::Windows,
+            DOTGLOB_OFF,
+            &logs
+        ),
         Some("the agent's rules".into())
     );
 }

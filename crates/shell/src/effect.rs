@@ -17,7 +17,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 
-use crate::path::{self, Access, Place, ShellResolver};
+use crate::path::{self, Access, Place, Scope, ShellResolver};
 
 mod git;
 pub(crate) mod operands;
@@ -256,10 +256,12 @@ fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
     // changes a file, the rest add nothing.
     seen.changes |= split.writes().iter().any(|write| {
         let place = resolver.place(
-            write.dir.as_deref(),
+            Scope {
+                dir: write.dir.as_deref(),
+                hidden: write.hidden,
+            },
             &write.target,
             write.shell,
-            write.hidden,
             Access::Content,
         );
         !matches!(place, Place::Null)

@@ -122,7 +122,7 @@ fn a_folder_holding_a_protected_path_is_protected_when_it_would_be_harmless() {
     assert_eq!(at(&temp, "/tmp", POSIX), Place::Temp { exact: true });
     // A path written into is not a write of the folder's contents.
     let resolver = Resolver::new(&paths);
-    let into = |path| resolver.place_into(Spelling::Plain(path), POSIX, false);
+    let into = |path| resolver.place_into(Spelling::Plain(path), POSIX, DOTGLOB_OFF);
     assert_eq!(into("conf"), Place::Inside);
     assert_eq!(into("conf/app"), Place::Inside);
     assert_eq!(into("conf/app/x.yaml"), protected);
@@ -186,8 +186,8 @@ fn a_pattern_that_picks_a_protected_path_or_its_folder_is_protected() {
     let only_hidden = gated(testing::posix(), &["/home/me/work/repo/.agent"]);
     let resolver = Resolver::new(&only_hidden);
     let hidden = |path, hidden| resolver.place_hidden(Spelling::Plain(path), POSIX, hidden);
-    assert_eq!(hidden("*gent", false), Place::Inside);
-    assert_eq!(hidden("*gent", true), protected);
+    assert_eq!(hidden("*gent", DOTGLOB_OFF), Place::Inside);
+    assert_eq!(hidden("*gent", DOTGLOB_ON), protected);
     // A pattern in a temporary folder.
     let temp = gated(testing::posix(), &["/tmp/state/x"]);
     for (path, place) in [
@@ -260,7 +260,7 @@ fn globstar_stars_can_take_the_protected_name_itself() {
     let hidden = gated(testing::posix(), &["/home/me/work/repo/.cfg"]);
     assert_eq!(at(&hidden, "**/rules", POSIX), Place::Inside);
     let resolver = Resolver::new(&hidden);
-    let on = |path| resolver.place_hidden(Spelling::Plain(path), POSIX, true);
+    let on = |path| resolver.place_hidden(Spelling::Plain(path), POSIX, DOTGLOB_ON);
     assert_eq!(on("**/rules"), protected);
 }
 

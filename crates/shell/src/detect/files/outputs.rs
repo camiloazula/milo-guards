@@ -5,7 +5,7 @@
 
 use super::copy_tools::{tool_operands, AWS_VALUED};
 use crate::detect::Checker;
-use crate::path::{self, Access, Place};
+use crate::path::{self, Access, Place, Scope};
 use crate::unit::{option_values, Arg, Unit};
 use crate::Shell;
 
@@ -49,10 +49,12 @@ impl Checker<'_> {
                 !(text.starts_with('~') || key == "git" && git_unplaced(value))
                     && matches!(
                         self.resolver.place_name(
-                            dir,
+                            Scope {
+                                dir,
+                                hidden: unit.standing.hidden,
+                            },
                             value,
                             shell,
-                            unit.standing.hidden,
                             Access::Item
                         ),
                         Place::Home { exact: true }
