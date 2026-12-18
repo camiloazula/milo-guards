@@ -2191,7 +2191,7 @@ An assignment in `for (( ))` may have the next assignment as its value:
 right. It is a dynamic value. It is not walked whole for an
 expansion, nor kept as the text of the rest of the chain. It is kept as the
 name the next one sets. Walked and copied at each assignment, 8 KB of it
-took 1.4 s and 16 KB took 5 s. Now it takes 60 ms at the length limit.
+took 1.4 s and 16 KB took 5 s. Kept as a name, it takes 60 ms at the length limit.
 
 The place a spelling lands at is kept for the line. The drives the line
 makes are known before any path is placed, so a spelling lands at one place

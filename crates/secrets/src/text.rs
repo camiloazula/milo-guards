@@ -1,6 +1,7 @@
-//! Small readings of a text that several detectors share. Every function
-//! takes byte offsets on `char` boundaries and returns without slicing
-//! through a character.
+//! Small readings of a text that several detectors share.
+//!
+//! Every function takes byte offsets on `char` boundaries and returns without
+//! slicing through a character.
 
 /// The character that ends just before byte `at`.
 pub(crate) fn before(text: &str, at: usize) -> Option<char> {
@@ -23,10 +24,12 @@ pub(crate) fn next_boundary(text: &str, at: usize) -> usize {
     next
 }
 
-/// Whether `text[start..end]` stands alone: no ASCII letter or digit touches
-/// it on either side. A letter or digit beside a token means the token is a
-/// piece of something longer (a base64 blob, an identifier), which is not
-/// what the token's shape is.
+/// Whether `text[start..end]` stands alone: no ASCII letter or digit touches it
+/// on either side.
+///
+/// A letter or digit beside a token means the token is a piece of something
+/// longer (a base64 blob, an identifier), which is not what the token's shape
+/// is.
 ///
 /// Only ASCII counts, on purpose: text written without spaces (Chinese,
 /// Japanese) runs words together, and a key must still be found beside it.

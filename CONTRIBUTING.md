@@ -146,9 +146,9 @@ print the version in `rust-toolchain.toml`. A Homebrew-installed Rust earlier on
 `PATH` ignores that pin, uses its own clippy, and has no `llvm-tools-preview`.
 Put `~/.cargo/bin` before Homebrew on `PATH`, or remove the Homebrew Rust.
 
-A clone made since `.gitattributes` came in has every text file with LF line
-endings, on Windows too. The tests read the case files and the sources as
-text. A clone made before it, with `core.autocrlf=true` (Git for Windows'
+The repository's `.gitattributes` gives every text file LF line endings in a
+clone, on Windows too. The tests read the case files and the sources as
+text. A clone older than that file, with `core.autocrlf=true` (Git for Windows'
 default), keeps the CRLF files it has. Yet `git status` still shows them
 clean. To fix it, do one of these:
 - clone again;

@@ -23,9 +23,9 @@
 //! ci.yml installs it, and overrides `RUSTUP_TOOLCHAIN` with it, alone in its
 //! own `env:`. No other job overrides the toolchain.
 //!
-//! A workflow is read line by line, keys as `ci_jobs.rs` reads them. Every line
-//! but a comment and a `name:` is read for what could pick a Rust, whether a
-//! key reads it or not:
+//! A workflow is read line by line, keys as the `ci_jobs` test reads them.
+//! Every line but a comment and a `name:` is read for what could pick a Rust,
+//! whether a key reads it or not:
 //! - `RUSTUP_TOOLCHAIN` or a `toolchain` anywhere but in the keys above;
 //! - `cargo +…` and `rustc +…`, with white space and joined lines made one;
 //! - `rustup`, but to add a component or a target, or to show the toolchain.

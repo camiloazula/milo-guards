@@ -257,8 +257,9 @@ impl RubyReader<'_, '_> {
         self.each(args, 1, TakenBy::Change, Act::Write);
     }
 
-    /// `IO.copy_stream(src, dst)`. Only paths: an `IO` given is no file the
-    /// call opens.
+    /// Reads the act of `IO.copy_stream(src, dst)`.
+    ///
+    /// Only paths: an `IO` given is no file the call opens.
     fn copy_stream(&mut self, args: &[Node<'_>]) {
         if let Some(from) = args.first().filter(|arg| arg.kind() == node_kinds::STRING) {
             let source = self.read_arg(*from);

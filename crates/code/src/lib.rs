@@ -103,15 +103,18 @@ pub enum Language {
     Python,
     /// JavaScript, as Node, Bun and Deno read it.
     JavaScript,
-    /// Ruby, as the reference interpreter (`CRuby`) reads it. Read only with
-    /// the crate's `ruby` feature (on by default): without it, Ruby code is
-    /// not read (an [`Act::Unread`] alone, not understood, not taken to
-    /// parse).
+    /// Ruby, as the reference interpreter (`CRuby`) reads it.
+    ///
+    /// Read only with the crate's `ruby` feature (on by default): without it,
+    /// Ruby code is not read (an [`Act::Unread`] alone, not understood, not
+    /// taken to parse).
     Ruby,
-    /// Perl, as `perl` 5 reads it. Read only with the crate's `perl` feature
-    /// (on by default): without it, Perl code is not read (an
-    /// [`Act::Unread`] alone, not understood, not taken to parse). With it,
-    /// the acts it is certain to do are found; it is not understood yet.
+    /// Perl, as `perl` 5 reads it.
+    ///
+    /// Read only with the crate's `perl` feature (on by default): without it,
+    /// Perl code is not read (an [`Act::Unread`] alone, not understood, not
+    /// taken to parse). With it, the acts it is certain to do are found; it is
+    /// not understood yet.
     Perl,
 }
 
@@ -133,10 +136,11 @@ pub enum Act {
     /// It is judged as `grep -r` is. So a folder that holds a key, or the home
     /// directory, is a read of one.
     ReadTree(Arg),
-    /// A path handed to a call the reader does not know. The call may read it,
-    /// write it or delete it, so the caller cannot take the code for
-    /// understood. A path that is a key is the exception: it is judged as `cat
-    /// PATH` is.
+    /// A path handed to a call the reader does not know.
+    ///
+    /// The call may read it, write it or delete it, so the caller cannot take
+    /// the code for understood. A path that is a key is the exception: it is
+    /// judged as `cat PATH` is.
     Opaque(Arg),
     /// `mv FROM TO`.
     Move {
@@ -377,8 +381,10 @@ pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, pars
     counted(code, |budget| budget.gives_input(language, code))
 }
 
-/// Whether `code` in `language` may hand a shell a list of words. It answers
-/// "may": yes wherever the reader cannot tell that no shell is given one.
+/// Whether `code` in `language` may hand a shell a list of words.
+///
+/// It answers "may": yes wherever the reader cannot tell that no shell is given
+/// one.
 ///
 /// - Python: a call whose first argument, or `args=`, is a list or a tuple.
 ///   The call is given `shell=` with anything but `False`

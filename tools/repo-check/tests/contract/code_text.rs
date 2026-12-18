@@ -2,9 +2,10 @@
 
 // ---- reading the code, not the comments ----
 
-/// `source` with comments, and the inside of string and character
-/// literals, blanked out, keeping its lines. What a comment or a string
-/// says is no use of a forbidden API.
+/// `source` with comments, and the inside of string and character literals,
+/// blanked out, keeping its lines.
+///
+/// What a comment or a string says is no use of a forbidden API.
 pub(crate) fn code_of(source: &str) -> String {
     let chars: Vec<char> = source.chars().collect();
     let mut out = String::with_capacity(source.len());

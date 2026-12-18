@@ -545,9 +545,10 @@ fn posix_target(text: &str, link: &Loc) -> Target {
     }
 }
 
-/// The target `text` of a link at `link` on Windows. The raw forms a
-/// junction holds are read too, and a root with no drive is the link's own
-/// drive.
+/// The target `text` of a link at `link` on Windows.
+///
+/// The raw forms a junction holds are read too, and a root with no drive is the
+/// link's own drive.
 fn windows_target(text: String, link: &Loc) -> Target {
     // The NT prefix a junction holds is the object namespace a long path's
     // `\\?\` is.

@@ -4,9 +4,13 @@
 //! - sentences over 40 words, which no comment should hold;
 //! - sentences over 30 words, past the guideline's limit.
 //!
-//! Two more counts are kept per crate, over the same comments:
+//! Four more counts are kept per crate, over the same comments:
 //! - doc comments without a short summary: their first sentence is over 15
 //!   words, or they open with no sentence at all;
+//! - doc comments whose summary runs on: their first paragraph, before a blank
+//!   comment line, holds more than one sentence;
+//! - doc comments whose summary uses a link as its verb: it opens with a link
+//!   followed by "of" (``[`Self::write`] of a redirect``);
 //! - compressed sentences: a link followed by at most five words, or a
 //!   sentence that holds "is that one".
 //!
@@ -39,11 +43,10 @@ use std::path::{Path, PathBuf};
 /// The most words a comment sentence has before it is counted as too long.
 const MOST_WORDS: usize = 40;
 
-/// The most sentences over [`MOST_WORDS`] each crate may hold: the count of
-/// today. Lower a ceiling when a change brings its count down.
+/// The most sentences over [`MOST_WORDS`] each crate may hold.
 ///
-/// The two in `code` are comments inside function bodies of
-/// `pre_parse_scan.rs`, which are frozen.
+/// Each ceiling is the count of today. Lower it when a change brings the count
+/// down.
 const CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -58,14 +61,10 @@ const CEILINGS: [(&str, usize); 8] = [
 /// The most words the guideline allows a comment sentence.
 const GUIDELINE_WORDS: usize = 30;
 
-/// The most sentences over [`GUIDELINE_WORDS`] each crate may hold: the count
-/// of today. Lower a ceiling when a change brings its count down.
+/// The most sentences over [`GUIDELINE_WORDS`] each crate may hold.
 ///
-/// What is left is in frozen function bodies:
-/// - in `code`, two comments of `pre_parse_scan.rs`;
-/// - in `shell`, two comments of the pipe count in
-///   `pre_parse_limits/pipelines.rs`, split out of the frozen lexer file and
-///   left as they were.
+/// Each ceiling is the count of today. Lower it when a change brings the count
+/// down.
 const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -77,9 +76,10 @@ const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
     ("url", 0),
 ];
 
-/// The most sentences over [`GUIDELINE_WORDS`] the test and tool code of
-/// each folder may hold: the count of today. Lower a ceiling when a change
-/// brings its count down.
+/// The most sentences over [`GUIDELINE_WORDS`] each test or tool folder may hold.
+///
+/// Each ceiling is the count of today. Lower it when a change brings the count
+/// down.
 ///
 /// A folder is a crate's `tests` or `examples`, or a package under `tools/`.
 const TEST_AND_TOOL_CEILINGS: [(&str, usize); 13] = [
@@ -102,8 +102,8 @@ const TEST_AND_TOOL_CEILINGS: [(&str, usize); 13] = [
 /// counted, by their path under the repository.
 ///
 /// They hold the hand-written quote and heredoc lexers, which are not
-/// touched. The shell guard's lexers are in `pre_parse_limits/`, apart from
-/// the module's root, which is counted.
+/// touched. The shell guard's frozen lexers are the two `*_literals.rs` files
+/// in `pre_parse_limits/`. The module's root and its other files are counted.
 const FROZEN: [&str; 4] = [
     "crates/shell/src/pre_parse_limits/posix_literals.rs",
     "crates/shell/src/pre_parse_limits/cmd_literals.rs",
@@ -231,8 +231,10 @@ fn long_sentences(source: &str, most: usize) -> usize {
         .count()
 }
 
-/// The sum of `count` over the files of `folder`, a path under the
-/// repository with `/` for separators. Frozen files are not counted.
+/// The sum of `count` over the files of `folder`, a path under the repository
+/// with `/` for separators.
+///
+/// Frozen files are not counted.
 fn count_of(root: &Path, folder: &str, count: impl Fn(&str) -> usize) -> Result<usize, String> {
     let mut files = Vec::new();
     sources(&root.join(folder), &mut files)?;
@@ -458,6 +460,36 @@ const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
     ("url", 0),
 ];
 
+/// The most doc comments each crate may hold whose summary runs into more text.
+///
+/// [`run_on_summaries`] says which doc comments those are. Each ceiling is the
+/// count of today. Lower it when a change brings the count down.
+const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
+    ("code", 0),
+    ("core", 0),
+    ("file", 0),
+    ("guards", 0),
+    ("script", 0),
+    ("secrets", 0),
+    ("shell", 404),
+    ("url", 0),
+];
+
+/// The most doc comments each crate may hold whose summary uses a link as its verb.
+///
+/// [`link_as_verb_summaries`] says which doc comments those are. Each ceiling
+/// is the count of today. Lower it when a change brings the count down.
+const LINK_AS_VERB_CEILINGS: [(&str, usize); 8] = [
+    ("code", 0),
+    ("core", 0),
+    ("file", 0),
+    ("guards", 0),
+    ("script", 0),
+    ("secrets", 0),
+    ("shell", 8),
+    ("url", 0),
+];
+
 /// The most words of a sentence that starts with a link and is still
 /// compressed: one that short rarely names what it says of the link.
 const MOST_LINK_WORDS: usize = 6;
@@ -496,13 +528,12 @@ fn doc_blocks(source: &str) -> Vec<Vec<&str>> {
     blocks
 }
 
-/// The first sentence of a doc comment, or `None` when it opens with no
-/// sentence.
+/// The first paragraph of a doc comment, or `None` when it opens with no prose.
 ///
-/// The summary is cut from the first paragraph: the lines before the first
-/// blank line, list item, table row or fenced block. A comment that opens
-/// with one of those, or with a heading, has no summary sentence.
-fn summary<'a>(block: &[&'a str]) -> Option<String> {
+/// The first paragraph is the lines before the first blank line, list item,
+/// table row or fenced block. A comment that opens with one of those, or with
+/// a heading, has no first paragraph of prose.
+fn first_paragraph(block: &[&str]) -> Option<String> {
     let opens_with_prose = block.first().is_some_and(|first| {
         !first.is_empty()
             && !first.starts_with("```")
@@ -512,7 +543,7 @@ fn summary<'a>(block: &[&'a str]) -> Option<String> {
     if !opens_with_prose {
         return None;
     }
-    let paragraph: Vec<&'a str> = block
+    let paragraph: Vec<&str> = block
         .iter()
         .enumerate()
         .take_while(|&(at, line)| {
@@ -520,7 +551,16 @@ fn summary<'a>(block: &[&'a str]) -> Option<String> {
         })
         .map(|(_, line)| *line)
         .collect();
-    let text = paragraph.join(" ");
+    Some(paragraph.join(" "))
+}
+
+/// The first sentence of a doc comment, or `None` when it opens with no
+/// sentence.
+///
+/// The summary is cut from the first paragraph, as [`first_paragraph`] reads
+/// it.
+fn summary(block: &[&str]) -> Option<String> {
+    let text = first_paragraph(block)?;
     sentences(&text)
         .first()
         .map(|sentence| (*sentence).to_string())
@@ -536,6 +576,55 @@ fn long_summaries(source: &str) -> usize {
                 .is_none_or(|sentence| sentence.split_whitespace().count() > SUMMARY_WORDS)
         })
         .count()
+}
+
+/// How many doc comments of `source` run their summary into more sentences.
+///
+/// The guideline puts the summary alone in the first paragraph, and the
+/// details after a blank comment line. A first paragraph of two sentences runs
+/// the summary into its details. A sentence that starts with a link counts as
+/// a sentence of its own, as [`cut_before_links`] cuts it.
+fn run_on_summaries(source: &str) -> usize {
+    doc_blocks(source)
+        .iter()
+        .filter_map(|block| first_paragraph(block))
+        .filter(|text| {
+            let parts: usize = sentences(text)
+                .into_iter()
+                .map(|sentence| cut_before_links(sentence).len())
+                .sum();
+            parts > 1
+        })
+        .count()
+}
+
+/// How many doc comments of `source` open with a link followed by "of".
+///
+/// An example is ``[`Self::write`] of a redirect``. The summary has no verb:
+/// the reader must guess that it means "runs `write` for a redirect". A comma
+/// between the link and "of" counts too.
+fn link_as_verb_summaries(source: &str) -> usize {
+    doc_blocks(source)
+        .iter()
+        .filter_map(|block| summary(block))
+        .filter(|sentence| uses_link_as_verb(sentence))
+        .count()
+}
+
+/// Whether `sentence` opens with a link, then "of", as [`link_as_verb_summaries`] says.
+fn uses_link_as_verb(sentence: &str) -> bool {
+    let Some(rest) = sentence.strip_prefix('[') else {
+        return false;
+    };
+    let Some((_, rest)) = rest.split_once(']') else {
+        return false;
+    };
+    let rest = match rest.strip_prefix('(') {
+        Some(target) => target.split_once(')').map_or("", |(_, after)| after),
+        None => rest,
+    };
+    let rest = rest.strip_prefix(',').unwrap_or(rest);
+    rest.starts_with(" of ")
 }
 
 /// How many comment sentences of `source` are compressed past easy reading.
@@ -639,11 +728,38 @@ fn no_crate_holds_more_compressed_sentences_than_its_ceiling() -> Result<(), Str
 }
 
 #[test]
-fn every_crate_has_a_summary_and_a_compressed_ceiling() -> Result<(), String> {
+fn no_crate_holds_more_doc_comments_whose_summary_runs_on_than_its_ceiling() -> Result<(), String> {
+    let problems = over_source_ceilings(
+        &RUN_ON_SUMMARY_CEILINGS,
+        run_on_summaries,
+        "doc comments with more than one sentence before the first blank line: \
+         put a blank `///` or `//!` line after the new one's summary",
+    )?;
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn no_crate_holds_more_doc_comments_that_use_a_link_as_a_verb_than_its_ceiling(
+) -> Result<(), String> {
+    let problems = over_source_ceilings(
+        &LINK_AS_VERB_CEILINGS,
+        link_as_verb_summaries,
+        "doc comments whose summary is a link followed by \"of\": \
+         give the new one a verb, such as \"Runs [`x`] for …\"",
+    )?;
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn every_crate_has_a_ceiling_for_each_summary_count() -> Result<(), String> {
     let folders = packages(&root().join("crates"))?;
     for (table, ceilings) in [
         ("SUMMARY_CEILINGS", &SUMMARY_CEILINGS),
         ("COMPRESSED_CEILINGS", &COMPRESSED_CEILINGS),
+        ("RUN_ON_SUMMARY_CEILINGS", &RUN_ON_SUMMARY_CEILINGS),
+        ("LINK_AS_VERB_CEILINGS", &LINK_AS_VERB_CEILINGS),
     ] {
         let named: Vec<&str> = ceilings.iter().map(|(name, _)| *name).collect();
         assert_eq!(folders, named, "{table} names each crate under `crates/`");
@@ -703,4 +819,32 @@ fn a_short_sentence_that_opens_with_a_link_or_points_back_is_compressed() {
     assert!(!is_compressed("See [`split_on`]."));
     let source = "/// Splits it.\n/// [`split_on`] a host.\n/// [`Place`]: x\n";
     assert_eq!(compressed_sentences(source), 1);
+}
+
+#[test]
+fn a_summary_runs_on_when_a_second_sentence_follows_it_before_a_blank_line() {
+    assert_eq!(run_on_summaries("/// Splits it.\n///\n/// Then more.\n"), 0);
+    assert_eq!(run_on_summaries("/// Splits it. Then more.\n"), 1);
+    assert_eq!(run_on_summaries("/// Splits it.\n/// Then more.\n"), 1);
+    assert_eq!(
+        run_on_summaries("/// Splits it.\n/// [`split_on`] reads it.\n"),
+        1
+    );
+    // A summary may wrap over lines, and a list may follow it.
+    assert_eq!(run_on_summaries("/// Splits it\n/// in two.\n"), 0);
+    assert_eq!(run_on_summaries("/// Cases:\n/// - one.\n/// - Two.\n"), 0);
+    // A comment that opens with no prose has no summary to run on.
+    assert_eq!(run_on_summaries("/// - One. Two.\n"), 0);
+}
+
+#[test]
+fn a_summary_that_opens_with_a_link_then_of_uses_the_link_as_a_verb() {
+    assert!(uses_link_as_verb("[`Self::write`], of a redirect."));
+    assert!(uses_link_as_verb("[`fetch_args`] of `rclone`: its verbs."));
+    assert!(uses_link_as_verb("[`holds`](Self::holds) of one place."));
+    assert!(!uses_link_as_verb("[`split_on`] splits a line."));
+    assert!(!uses_link_as_verb("Runs [`write`] of a redirect."));
+    assert!(!uses_link_as_verb("[`Place`]: core::Place"));
+    let source = "/// [`write`] of a file.\nfn f() {}\n/// Runs [`write`].\nfn g() {}\n";
+    assert_eq!(link_as_verb_summaries(source), 1);
 }

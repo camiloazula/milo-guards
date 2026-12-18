@@ -167,8 +167,9 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The strings `value` sets a name to. For a loop (`for f in ['a',
-    /// 'b']`) these are each in turn.
+    /// The strings `value` sets a name to.
+    ///
+    /// For a loop (`for f in ['a', 'b']`) these are each in turn.
     fn values_set(&mut self, value: Node<'_>, looped: bool) -> PythonValuesSet {
         let mut set = PythonValuesSet {
             values: Vec::new(),

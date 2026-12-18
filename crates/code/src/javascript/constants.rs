@@ -144,8 +144,9 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// The strings `value` sets a name to. For a loop (`for (const f of
-    /// ['a', 'b'])`) these are each in turn.
+    /// The strings `value` sets a name to.
+    ///
+    /// For a loop (`for (const f of ['a', 'b'])`) these are each in turn.
     fn values_set(&mut self, value: Node<'_>, looped: bool) -> JavaScriptValuesSet {
         let mut set = JavaScriptValuesSet {
             values: Vec::new(),

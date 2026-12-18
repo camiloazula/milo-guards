@@ -106,7 +106,9 @@ impl RubyReader<'_, '_> {
     }
 
     /// Whether the mode `open` is given, as the second argument or as `mode:`,
-    /// may write. A dynamic mode, or flags, may.
+    /// may write.
+    ///
+    /// A dynamic mode, or flags, may.
     fn open_mode_writes(&mut self, args: &[Node<'_>]) -> bool {
         let given = args.iter().skip(1).find_map(|arg| match arg.kind() {
             node_kinds::PAIR => arg
@@ -209,8 +211,9 @@ impl RubyReader<'_, '_> {
     }
 
     /// A `Pathname`'s method `name` given one argument, for the path `here`.
-    /// A rename moves `here` to it. A link (`make_symlink`, `make_link`)
-    /// links `here` to it. A `chmod` gives `here` it as a mode.
+    ///
+    /// A rename moves `here` to it. A link (`make_symlink`, `make_link`) links
+    /// `here` to it. A `chmod` gives `here` it as a mode.
     fn pathname_given(&mut self, name: &str, args: &[Node<'_>], here: Arg) {
         let Some(given) = args.first() else {
             return;

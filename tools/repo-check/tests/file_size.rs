@@ -24,6 +24,7 @@ fn root() -> PathBuf {
 }
 
 /// Every `.rs` file under `dir`, but those in a folder named `target`.
+///
 /// An entry that cannot be read fails the walk rather than being skipped.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;

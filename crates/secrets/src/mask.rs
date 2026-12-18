@@ -10,8 +10,10 @@ pub(crate) enum Mask {
     /// The prefix is followed by the length: `AKIA… (20 chars)`. It is only for
     /// a key whose first characters are the same on every key of its kind.
     Prefix(usize),
-    /// The length alone: `… (8 chars)`. For what begins with the secret
-    /// itself: a password, a card number, an address.
+    /// The length alone: `… (8 chars)`.
+    ///
+    /// For what begins with the secret itself: a password, a card number, an
+    /// address.
     Length,
     /// The end of the text a finding shows, from the start of the match.
     ///

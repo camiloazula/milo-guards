@@ -78,14 +78,17 @@ pub const MAX_TREE_DEPTH: usize = 400;
 /// reads, less the words around it.
 pub const MAX_LEN: usize = 64 * 1024;
 
-/// The longest code the budget's counts were measured to: 64 KiB. The reader's own
-/// tests of the budget read code to it, so the budget stays held at every
-/// length it was measured at. The reader's limit may not fall below it.
+/// The longest code the budget's counts were measured to: 64 KiB.
+///
+/// The reader's own tests of the budget read code to it, so the budget stays held
+/// at every length it was measured at. The reader's limit may not fall below it.
 pub(crate) const MEASURED_LEN: usize = 64 * 1024;
 
-/// The longest code a reading takes, [`MAX_LEN`]. No feature and no test
-/// changes it: the budget's own tests read code to [`MEASURED_LEN`], which
-/// the limit may not fall below (checked as the crate builds).
+/// The longest code a reading takes, [`MAX_LEN`].
+///
+/// No feature and no test changes it: the budget's own tests read code to
+/// [`MEASURED_LEN`], which the limit may not fall below (checked as the crate
+/// builds).
 pub(crate) const fn longest() -> usize {
     MAX_LEN
 }
@@ -270,13 +273,14 @@ pub(crate) const LISTED_BYTES: usize = 16;
 /// words as much as in their bytes.
 pub(crate) const LISTED_WORD: usize = 8;
 
-/// See [`LISTED_BYTES`]: what any code may build whatever its length. It is as
-/// much as one call may hold in its lists, so a call alone is built whole. That
-/// is `MAX_LISTED_BYTES`, plus as much again for [`LISTED_WORD`] on the words
-/// shorter than it, which `MAX_LISTED` bounds. A call may spend more than this.
-/// Its lists are bounded by what is left, and by `MAX_LISTED_BYTES`. A word it
-/// replaces by a dynamic one spends the bytes of its shortened text: 60
-/// characters and an ellipsis, up to 243 bytes. The names' expansions
+/// See [`LISTED_BYTES`]: what any code may build whatever its length.
+///
+/// It is as much as one call may hold in its lists, so a call alone is built
+/// whole. That is `MAX_LISTED_BYTES`, plus as much again for [`LISTED_WORD`] on
+/// the words shorter than it, which `MAX_LISTED` bounds. A call may spend more
+/// than this. Its lists are bounded by what is left, and by `MAX_LISTED_BYTES`.
+/// A word it replaces by a dynamic one spends the bytes of its shortened text:
+/// 60 characters and an ellipsis, up to 243 bytes. The names' expansions
 /// (`MAX_EXPANDED`) bound how many such words there are.
 pub(crate) const LISTED_BASE: usize = 256 * 1024;
 
@@ -318,9 +322,11 @@ pub(crate) struct Spent {
     /// The units of the reader's own work.
     pub(crate) walked: usize,
     /// The bytes of argument lists built for the calls that start a program
-    /// (see [`LISTED_BYTES`]). This is what was spent. It may be more than the
-    /// budget allows, by the lists of one call, and of one call for each
-    /// reading a shell line shares the budget with.
+    /// (see [`LISTED_BYTES`]).
+    ///
+    /// This is what was spent. It may be more than the budget allows, by the
+    /// lists of one call, and of one call for each reading a shell line shares
+    /// the budget with.
     pub(crate) listed: usize,
     /// The most bytes of names (with their entries) a reader held at once
     /// (see `NAMES_KEPT`).
@@ -340,10 +346,11 @@ pub(crate) struct Spent {
     pub(crate) stopped: bool,
 }
 
-/// The work the reader may do for code, or for a line that holds code. There is
-/// one budget for every reading a caller makes of it. So reading the same code
-/// again, or the code inside it, draws from the same work and does not multiply
-/// it.
+/// The work the reader may do for code, or for a line that holds code.
+///
+/// There is one budget for every reading a caller makes of it. So reading the
+/// same code again, or the code inside it, draws from the same work and does
+/// not multiply it.
 ///
 /// [`crate::read`] and the reader's other functions make one for the code they
 /// are given. A caller may ask several questions of a piece of code (`read`,
@@ -477,9 +484,10 @@ impl Budget {
         bytes < WALK_NAME_BYTES || self.walk(bytes / WALK_NAME_BYTES)
     }
 
-    /// Spend `bytes` of argument lists built for a call that starts a
-    /// program. Never stops the reading: what is left (see
-    /// [`Self::listed_left`]) bounds the lists the calls after it fork into.
+    /// Spend `bytes` of argument lists built for a call that starts a program.
+    ///
+    /// Never stops the reading: what is left (see [`Self::listed_left`]) bounds
+    /// the lists the calls after it fork into.
     pub(crate) fn list(&self, bytes: usize) {
         let mut spent = self.spent.get();
         spent.listed = spent.listed.saturating_add(bytes);
@@ -521,10 +529,12 @@ pub(crate) enum Refusal {
     Stopped,
 }
 
-/// Parse `code` with `language`, within what is left of `budget`. The tree is
-/// what the budget kept for the same code, if any. Otherwise the parse runs
-/// first without the log. Unless that reads the code to its end or meets an
-/// error, it runs again from the start with the log (see [`MAX_QUIET`]).
+/// Parse `code` with `language`, within what is left of `budget`.
+///
+/// The tree is what the budget kept for the same code, if any. Otherwise the
+/// parse runs first without the log. Unless that reads the code to its end or
+/// meets an error, it runs again from the start with the log (see
+/// [`MAX_QUIET`]).
 ///
 /// Code longer than [`MAX_LEN`] is not read, and nor is code `pre_parse_scan`
 /// refuses: it is not parsed, and is code with an error or code not read,

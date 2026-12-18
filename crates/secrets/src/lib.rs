@@ -80,8 +80,9 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 /// can show (`holds an AWS access key`).
 pub type Finding = milo_guards_core::Finding<Rule>;
 
-/// The kinds of secret and personal data a text is read for. Each finding
-/// names one.
+/// The kinds of secret and personal data a text is read for.
+///
+/// Each finding names one.
 ///
 /// A rule is a kind, and a kind is as wide as what a caller would treat
 /// alike: all the keys of providers are [`Rule::ApiKey`] and the reason says
@@ -173,8 +174,10 @@ impl Rule {
         Self::PublicIp,
     ];
 
-    /// The rule's stable name on the wire. It never changes once a caller
-    /// uses it, whatever the variant is called in code.
+    /// The rule's stable name on the wire.
+    ///
+    /// It never changes once a caller uses it, whatever the variant is called
+    /// in code.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {

@@ -54,9 +54,11 @@ pub(crate) fn is_numeric_id(text: &str) -> bool {
     (17..=21).contains(&bytes.len()) && bytes.iter().all(u8::is_ascii_digit)
 }
 
-/// Whether `text` is the base64 of `user:password`: printable text with a
-/// colon in it. Any word is base64, so this is what tells a credential from
-/// the word after the word "basic".
+/// Whether `text` is the base64 of `user:password`: printable text with a colon
+/// in it.
+///
+/// Any word is base64, so this is what tells a credential from the word after
+/// the word "basic".
 pub(crate) fn is_user_and_password(text: &str) -> bool {
     let Some(bytes) = decode(text) else {
         return false;

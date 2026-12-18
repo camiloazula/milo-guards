@@ -437,10 +437,11 @@ impl PythonReader<'_> {
         }
     }
 
-    /// `timeit.timeit(stmt, setup)`, `cProfile.run(statement)`. The code they
-    /// run is read as Python when it is a literal. A callable (`lambda`) is
-    /// walked where it is written. Anything else (a name, a computed string,
-    /// `*args`) is dynamic code.
+    /// Reads the code run by `timeit.timeit(stmt, setup)` or `cProfile.run(statement)`.
+    ///
+    /// The code they run is read as Python when it is a literal. A callable
+    /// (`lambda`) is walked where it is written. Anything else (a name, a
+    /// computed string, `*args`) is dynamic code.
     pub(super) fn runs_code(&mut self, args: &PythonArgs<'_>, call: Node<'_>, setup: bool) {
         const CODE: [&str; 4] = ["stmt", "statement", "command", "expression"];
         let mut pieces = Vec::new();

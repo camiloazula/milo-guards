@@ -263,8 +263,9 @@ pub(crate) fn parse(workflow: &str, name: &str, failure_step: bool) -> Result<Ve
     Ok(entries)
 }
 
-/// The commands of every `run:` step of the job `name` in `workflow`, in
-/// order. A `run:` anywhere but on a step is refused.
+/// The commands of every `run:` step of the job `name` in `workflow`, in order.
+///
+/// A `run:` anywhere but on a step is refused.
 pub(crate) fn runs(workflow: &str, name: &str) -> Result<Vec<String>, String> {
     let entries = job(workflow, name)?;
     let mut found = Vec::new();

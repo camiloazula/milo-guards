@@ -158,8 +158,10 @@ pub(crate) fn pid(literal: &str) -> Option<String> {
 }
 
 /// What `os.kill(PID, …)` and `process.kill(PID, …)` do: the `kill` command
-/// with that process id. A dynamic process id may be every process (`-1`) or
-/// the first (`1`). So it comes back as code the reader does not follow.
+/// with that process id.
+///
+/// A dynamic process id may be every process (`-1`) or the first (`1`). So it
+/// comes back as code the reader does not follow.
 pub(crate) fn kill(literal: &str) -> Act {
     match pid(literal) {
         Some(pid) => Act::Program(vec![
