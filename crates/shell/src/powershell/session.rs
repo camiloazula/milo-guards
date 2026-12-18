@@ -225,48 +225,7 @@ impl Walker<'_> {
             return;
         }
         let name = name.to_string();
-        let right = node.child_by_field_name("value");
-        let plain = right.is_some_and(|right| {
-            self.source
-                .get(left.end_byte()..right.start_byte())
-                .is_some_and(|between| between.trim() == "=")
-        });
-        let value = match right {
-            Some(right) if plain => {
-                let right = string_or_innermost(right);
-                match self.expr(right) {
-                    // A `~` a string starts with is a folder of that name,
-                    // not the home directory, which PowerShell does not
-                    // expand in a string (`$env:GIT_CONFIG_GLOBAL =
-                    // '~\.gitconfig'`).
-                    Arg::Known(text)
-                        if right.kind() == node_kinds::STRING_LITERAL
-                            && terraform
-                                .as_deref()
-                                .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
-                            && unit::text(&right, self.source)
-                                .trim_start_matches(['\'', '"', '@'])
-                                .starts_with('~') =>
-                    {
-                        Arg::Known(format!(".\\{text}"))
-                    }
-                    known @ Arg::Known(_) if right.kind() == node_kinds::STRING_LITERAL => known,
-                    // `$env:BASH_ENV = $null` removes the variable, and so
-                    // does `$env:PAGER = $null` (a command a program runs).
-                    Arg::Null
-                        if startup
-                            || function
-                            || terraform
-                                .as_deref()
-                                .is_some_and(|name| launch::command_variable(name).is_some()) =>
-                    {
-                        Arg::Null
-                    }
-                    _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
-                }
-            }
-            _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
-        };
+        let value = self.env_value(node, left, terraform.as_deref(), startup || function);
         if let Some(name) = &terraform {
             self.split
                 .program_env
@@ -292,6 +251,60 @@ impl Walker<'_> {
                     Certainty::of(sure),
                 );
             }
+        }
+    }
+
+    /// The value `$env:NAME = …` (the `node`, `left` its name) gives the
+    /// variable, known only for a plain `=` of a string written out.
+    ///
+    /// `terraform` is the name the variable has for the programs that read
+    /// it as arguments. A `$null` is kept when it `removes` the variable
+    /// from a shell's startup, or from a program that runs it as a command.
+    fn env_value(
+        &self,
+        node: Node<'_>,
+        left: Node<'_>,
+        terraform: Option<&str>,
+        removes: bool,
+    ) -> Arg {
+        let right = node.child_by_field_name("value");
+        let plain = right.is_some_and(|right| {
+            self.source
+                .get(left.end_byte()..right.start_byte())
+                .is_some_and(|between| between.trim() == "=")
+        });
+        match right {
+            Some(right) if plain => {
+                let right = string_or_innermost(right);
+                match self.expr(right) {
+                    // A `~` a string starts with is a folder of that name,
+                    // not the home directory, which PowerShell does not
+                    // expand in a string (`$env:GIT_CONFIG_GLOBAL =
+                    // '~\.gitconfig'`).
+                    Arg::Known(text)
+                        if right.kind() == node_kinds::STRING_LITERAL
+                            && terraform
+                                .is_some_and(|name| unit::SETTINGS_VARIABLES.contains(&name))
+                            && unit::text(&right, self.source)
+                                .trim_start_matches(['\'', '"', '@'])
+                                .starts_with('~') =>
+                    {
+                        Arg::Known(format!(".\\{text}"))
+                    }
+                    known @ Arg::Known(_) if right.kind() == node_kinds::STRING_LITERAL => known,
+                    // `$env:BASH_ENV = $null` removes the variable, and so
+                    // does `$env:PAGER = $null` (a command a program runs).
+                    Arg::Null
+                        if removes
+                            || terraform
+                                .is_some_and(|name| launch::command_variable(name).is_some()) =>
+                    {
+                        Arg::Null
+                    }
+                    _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
+                }
+            }
+            _ => Arg::Unknown(unit::text(&node, self.source).to_string()),
         }
     }
 
@@ -572,6 +585,26 @@ impl Walker<'_> {
             _ => {}
         });
         let mut location = [false; 2];
+        let (mut changes, changing) = self.item_changes(commands, &mut location);
+        self.add_listed_changes(chains, &changing, &mut changes);
+        let mut changed = SessionChanges::default();
+        for (words, moves) in &changes {
+            self.note_item_change(&mut changed, words, *moves, location);
+        }
+        self.env_location = location[Session::Environment as usize];
+        self.variable_location = location[Session::Variables as usize];
+    }
+
+    /// Each item cmdlet's words that may name an item, with whether it moves
+    /// one, and the item cmdlets by node, for the stages before them.
+    ///
+    /// A location cmdlet's folder on a session drive marks the drive in
+    /// `location`.
+    fn item_changes(
+        &mut self,
+        commands: Vec<Node<'_>>,
+        location: &mut [bool; 2],
+    ) -> (Vec<(Vec<Arg>, bool)>, HashSet<usize>) {
         // Each item cmdlet's words that may name an item, and whether it
         // moves one.
         let mut changes: Vec<(Vec<Arg>, bool)> = Vec::new();
@@ -595,49 +628,56 @@ impl Walker<'_> {
                 changing.insert(node.id());
             }
         }
-        self.add_listed_changes(chains, &changing, &mut changes);
-        let mut changed = SessionChanges::default();
-        for (words, moves) in &changes {
-            let on = |drive: Session| {
-                words.iter().any(|word| {
-                    word.known()
-                        .and_then(session_drive)
-                        .is_some_and(|(on, _)| on == drive)
-                })
+        (changes, changing)
+    }
+
+    /// Notes in `changed` what an item cmdlet's `words` change. A plain name
+    /// is an item of each drive the line may be on (`location`), or of one
+    /// the cmdlet `moves` an item of.
+    fn note_item_change(
+        &mut self,
+        changed: &mut SessionChanges,
+        words: &[Arg],
+        moves: bool,
+        location: [bool; 2],
+    ) {
+        let on = |drive: Session| {
+            words.iter().any(|word| {
+                word.known()
+                    .and_then(session_drive)
+                    .is_some_and(|(on, _)| on == drive)
+            })
+        };
+        let plain: Vec<Session> = Session::BOTH
+            .into_iter()
+            .filter(|&drive| location[drive as usize] || (moves && on(drive)))
+            .collect();
+        for word in words {
+            let Some(text) = word.known() else {
+                for drive in Session::BOTH {
+                    changed.all(self.split, drive);
+                }
+                continue;
             };
-            let plain: Vec<Session> = Session::BOTH
-                .into_iter()
-                .filter(|&drive| location[drive as usize] || (*moves && on(drive)))
-                .collect();
-            for word in words {
-                let Some(text) = word.known() else {
-                    for drive in Session::BOTH {
-                        changed.all(self.split, drive);
-                    }
-                    continue;
-                };
-                match session_drive(text) {
-                    Some((drive, name)) => changed.name(self.split, drive, &name),
-                    // A plain name, not a path that goes elsewhere (`~\\x`,
-                    // `..\\x`): the drives hold no folders.
-                    None if !plain.is_empty() => {
-                        let name = text.to_ascii_lowercase();
-                        let name = name
-                            .strip_prefix(".\\")
-                            .or_else(|| name.strip_prefix("./"))
-                            .unwrap_or(&name);
-                        if !name.contains([':', '\\', '/']) && !name.starts_with('~') {
-                            for &drive in &plain {
-                                changed.name(self.split, drive, name);
-                            }
+            match session_drive(text) {
+                Some((drive, name)) => changed.name(self.split, drive, &name),
+                // A plain name, not a path that goes elsewhere (`~\\x`,
+                // `..\\x`): the drives hold no folders.
+                None if !plain.is_empty() => {
+                    let name = text.to_ascii_lowercase();
+                    let name = name
+                        .strip_prefix(".\\")
+                        .or_else(|| name.strip_prefix("./"))
+                        .unwrap_or(&name);
+                    if !name.contains([':', '\\', '/']) && !name.starts_with('~') {
+                        for &drive in &plain {
+                            changed.name(self.split, drive, name);
                         }
                     }
-                    None => {}
                 }
+                None => {}
             }
         }
-        self.env_location = location[Session::Environment as usize];
-        self.variable_location = location[Session::Variables as usize];
     }
 
     /// Add what each listing before an item cmdlet in a pipeline names,
