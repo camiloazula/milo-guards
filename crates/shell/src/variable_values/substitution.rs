@@ -39,50 +39,59 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
         let ifs = sets.get(set).copied().flatten();
         let words = chosen_words(enclosing, &chosen);
         let args = substituted_args(unit, &words, ifs)?;
-        // A value with blanks, expanded unquoted, is more words: the words
-        // of the unit are no longer in step with its arguments.
-        let split = args.len() != unit.args.len();
         let again = sets.len() > 1 && made.contains(&args);
         if sets.len() > 1 && !again {
             made.push(args.clone());
         }
         if !again {
-            copies.push(Unit {
-                args,
-                arg_marks: if split {
-                    unit.arg_marks.with_lookalikes(Vec::new())
-                } else {
-                    unit.arg_marks.clone()
-                },
-                words: if split {
-                    crate::located::Worded::default()
-                } else {
-                    unit.words.clone()
-                },
-                ..unit.clone()
-            });
+            copies.push(copy_with(unit, args));
         }
         // The next combination, as an odometer, then the next value of `IFS`.
-        let mut place = 0;
-        loop {
-            let Some(digit) = chosen.get_mut(place) else {
-                set += 1;
-                if set < sets.len() {
-                    break;
-                }
+        if !next_combination(&mut chosen, enclosing) {
+            set += 1;
+            if set >= sets.len() {
                 return Some(copies);
-            };
-            *digit += 1;
-            if enclosing
-                .get(place)
-                .is_some_and(|binding| *digit < binding.words.len())
-            {
-                break;
             }
-            *digit = 0;
-            place += 1;
         }
     }
+}
+
+/// A copy of `unit` with the arguments `args`.
+///
+/// A value with blanks, expanded unquoted, is more words: the words of the
+/// unit are then no longer in step with its arguments.
+fn copy_with(unit: &Unit, args: Vec<Arg>) -> Unit {
+    let split = args.len() != unit.args.len();
+    Unit {
+        args,
+        arg_marks: if split {
+            unit.arg_marks.with_lookalikes(Vec::new())
+        } else {
+            unit.arg_marks.clone()
+        },
+        words: if split {
+            crate::located::Worded::default()
+        } else {
+            unit.words.clone()
+        },
+        ..unit.clone()
+    }
+}
+
+/// Step `chosen` on to the next combination of the words of `enclosing`, as
+/// an odometer does. `false` when it has gone round to the first again.
+fn next_combination(chosen: &mut [usize], enclosing: &[&Binding]) -> bool {
+    for (place, digit) in chosen.iter_mut().enumerate() {
+        *digit += 1;
+        if enclosing
+            .get(place)
+            .is_some_and(|binding| *digit < binding.words.len())
+        {
+            return true;
+        }
+        *digit = 0;
+    }
+    false
 }
 
 /// The values of `IFS` each combination is read split at: the default, then
