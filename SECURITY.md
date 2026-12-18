@@ -28,9 +28,9 @@ than runs.
 
 A report is in scope when:
 
-- a line is judged Safe that should not be: it deletes, overwrites or sends
-  something beyond the workspace, or runs something the line does not show,
-  and no rule says so;
+- a line is judged Safe that should not be. It deletes, overwrites or sends
+  something beyond the workspace, or runs something the line does not show.
+  And no rule says so.
 - a guard panics, hangs or exhausts the machine on a crafted input;
 - a guard reads a file or the environment, or gives a different answer for the
   same input.
