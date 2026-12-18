@@ -19,7 +19,7 @@ pub(crate) struct Variables {
     /// written, the part before its `=` is not a plain name:
     /// `export "PATH=./bin"`, `export PA''TH=./bin`, `export {PATH,X}=./bin`,
     /// `export "$v=./bin"`. So it may set any variable.
-    pub(crate) declares_unread: bool,
+    pub(in crate::unit) declares_unread: bool,
     /// Variables a `for` loop or a `read` sets, in lower case.
     ///
     /// Each holds one item of what the loop walks. So a rule that counts what
@@ -27,7 +27,7 @@ pub(crate) struct Variables {
     pub(in crate::unit) loop_variables: Vec<String>,
     /// What a POSIX line sets its variables to, for the places bash reads a
     /// value again as code (arithmetic, `${!x}`, `${x@P}`).
-    pub(crate) values: crate::variable_values::Values,
+    pub(in crate::unit) values: crate::variable_values::Values,
     /// The variables the line made read-only, whose later assignments fail
     /// (`readonly`, `declare -r`), so what an assignment gives one is not
     /// surely what it holds after.
@@ -45,6 +45,29 @@ pub(crate) struct Variables {
 }
 
 impl Variables {
+    /// What a POSIX line sets its variables to, for the places bash reads a
+    /// value again as code.
+    pub(crate) fn values(&self) -> &crate::variable_values::Values {
+        &self.values
+    }
+
+    /// What a POSIX line sets its variables to, for the POSIX walk to note
+    /// each value as it reads it.
+    pub(crate) fn values_mut(&mut self) -> &mut crate::variable_values::Values {
+        &mut self.values
+    }
+
+    /// Whether a POSIX declaration has a word whose name the guard does not
+    /// read, so it may set any variable.
+    pub(crate) fn declares_unread(&self) -> bool {
+        self.declares_unread
+    }
+
+    /// Note that a POSIX declaration has a word whose name the guard does not
+    /// read, when `unread` is true.
+    pub(crate) fn note_declares_unread(&mut self, unread: bool) {
+        self.declares_unread |= unread;
+    }
     /// Record that the line sets the variable `name`.
     pub(crate) fn reassign(&mut self, name: &str) {
         let name = name.to_ascii_lowercase();

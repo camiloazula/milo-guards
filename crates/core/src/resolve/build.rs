@@ -11,16 +11,10 @@ use super::mount::{Budget, Mounts, MOST_WORK};
 use super::tables::{
     POSIX_SECRETS, POSIX_SYSTEM, ROOT_HOMES, SENSITIVE, WINDOWS_SECRETS, WINDOWS_SYSTEM,
 };
-use super::{above, below, is_mac, CwdClear, Loc, Resolver, Root, Workspace};
+use super::{
+    above, below, is_mac, CwdClear, Loc, NamedPlace, Resolver, Root, SensitivePlace, Workspace,
+};
 use crate::{Paths, ProtectedKind, Sensitivity};
-
-/// A sensitive place of a home directory or of the system: where it is, the
-/// words a reason calls it by, and how serious it is.
-type SensitivePlace = (Loc, Cow<'static, str>, Sensitivity);
-
-/// A named path as the resolver keeps it: its place, its words, and whether
-/// it is a folder.
-type NamedPlace = (Loc, Cow<'static, str>, bool);
 
 /// The mounts and links a build lands paths through, and the budget it
 /// spends doing so.
@@ -155,23 +149,22 @@ impl Folders {
     fn add_windows_side(&mut self, windows_home: Option<&Loc>) {
         let drive = Loc::at(windows_home.map_or(Root::Drive('C'), |home| home.root.clone()));
         if let Some(windows) = windows_home {
-            self.sensitive.extend(
-                SENSITIVE.iter().map(|(parts, words, kind)| {
-                    (windows.join(parts), Cow::Borrowed(*words), *kind)
-                }),
-            );
+            self.sensitive
+                .extend(SENSITIVE.iter().map(|(parts, words, kind)| SensitivePlace {
+                    loc: windows.join(parts),
+                    words: Cow::Borrowed(*words),
+                    kind: *kind,
+                }));
             self.temps.push(windows.join(&["AppData", "Local", "Temp"]));
             if let Some(folder) = parent_folder(windows) {
                 self.neighbours.push(folder);
             }
         }
         self.sensitive
-            .extend(WINDOWS_SECRETS.iter().map(|(parts, words)| {
-                (
-                    drive.join(parts),
-                    Cow::Borrowed(*words),
-                    Sensitivity::Secret,
-                )
+            .extend(WINDOWS_SECRETS.iter().map(|(parts, words)| SensitivePlace {
+                loc: drive.join(parts),
+                words: Cow::Borrowed(*words),
+                kind: Sensitivity::Secret,
             }));
         self.temps.push(drive.join(&["Windows", "Temp"]));
         self.system
@@ -231,19 +224,27 @@ fn temporary_and_system_folders(home: &Loc) -> (Vec<Loc>, Vec<Loc>) {
 fn sensitive_places(home: &Loc, root: &Loc) -> Vec<SensitivePlace> {
     let mut sensitive: Vec<SensitivePlace> = SENSITIVE
         .iter()
-        .map(|(parts, words, kind)| (home.join(parts), Cow::Borrowed(*words), *kind))
+        .map(|(parts, words, kind)| SensitivePlace {
+            loc: home.join(parts),
+            words: Cow::Borrowed(*words),
+            kind: *kind,
+        })
         .collect();
     if home.windows() {
-        sensitive.extend(
-            WINDOWS_SECRETS.iter().map(|(parts, words)| {
-                (root.join(parts), Cow::Borrowed(*words), Sensitivity::Secret)
-            }),
-        );
+        sensitive.extend(WINDOWS_SECRETS.iter().map(|(parts, words)| SensitivePlace {
+            loc: root.join(parts),
+            words: Cow::Borrowed(*words),
+            kind: Sensitivity::Secret,
+        }));
     } else {
         for (parts, words) in POSIX_SECRETS {
             for under in [&[][..], &["private"]] {
                 let at = root.join(under).join(parts);
-                sensitive.push((at, Cow::Borrowed(words), Sensitivity::Secret));
+                sensitive.push(SensitivePlace {
+                    loc: at,
+                    words: Cow::Borrowed(words),
+                    kind: Sensitivity::Secret,
+                });
             }
         }
     }
@@ -319,6 +320,28 @@ struct NamedPaths {
 }
 
 impl NamedPaths {
+    /// The protected paths `paths` names.
+    fn protected(paths: &Paths, landing: &Landing) -> Self {
+        Self::of(
+            paths
+                .protected
+                .iter()
+                .map(|entry| (entry.path.as_path(), &entry.words, entry.kind)),
+            landing,
+        )
+    }
+
+    /// The paths `paths` names secrets.
+    fn secrets(paths: &Paths, landing: &Landing) -> Self {
+        Self::of(
+            paths
+                .secrets
+                .iter()
+                .map(|entry| (entry.path.as_path(), &entry.words, entry.kind)),
+            landing,
+        )
+    }
+
     fn of<'a>(
         entries: impl IntoIterator<Item = (&'a Path, &'a Cow<'static, str>, ProtectedKind)>,
         landing: &Landing,
@@ -328,7 +351,12 @@ impl NamedPaths {
             wild: false,
         };
         for (path, words, kind) in entries {
-            let folder = kind == ProtectedKind::Folder;
+            let is_folder = kind == ProtectedKind::Folder;
+            let place = |loc: Loc| NamedPlace {
+                loc,
+                words: words.clone(),
+                is_folder,
+            };
             let text = path.to_string_lossy();
             named.wild |= text.contains('[') || text.contains('*') || text.contains('?');
             let spelled = Loc::absolute(&text).firm();
@@ -336,9 +364,9 @@ impl NamedPaths {
             let moved = !(landed.is(&spelled) && landed.root.same(&spelled.root));
             for loc in std::iter::once(landed).chain(moved.then_some(spelled)) {
                 if let Some(other) = loc.other_spelling() {
-                    named.places.push((other, words.clone(), folder));
+                    named.places.push(place(other));
                 }
-                named.places.push((loc, words.clone(), folder));
+                named.places.push(place(loc));
             }
         }
         named
@@ -396,20 +424,8 @@ impl Resolver {
         if !home.windows() && (windows_home.is_some() || landing.tree.any()) {
             folders.add_windows_side(windows_home.as_ref());
         }
-        let protected = NamedPaths::of(
-            paths
-                .protected
-                .iter()
-                .map(|entry| (entry.path.as_path(), &entry.words, entry.kind)),
-            &landing,
-        );
-        let secrets = NamedPaths::of(
-            paths
-                .secrets
-                .iter()
-                .map(|entry| (entry.path.as_path(), &entry.words, entry.kind)),
-            &landing,
-        );
+        let protected = NamedPaths::protected(paths, &landing);
+        let secrets = NamedPaths::secrets(paths, &landing);
         let mounts = mount_folders(paths, &cwd);
         let mut resolver = Self {
             cwd,
@@ -474,7 +490,7 @@ impl Resolver {
             let folder = workspace.loc.clone().firm();
             self.secrets
                 .iter()
-                .any(|(secret, ..)| above(&folder, secret) || below(&folder, secret))
+                .any(|secret| above(&folder, &secret.loc) || below(&folder, &secret.loc))
         };
         if in_kernel_folder(landed_cwd) || !self.workspaces.iter().any(own) {
             CwdClear::No

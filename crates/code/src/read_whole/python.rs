@@ -7,7 +7,7 @@ use tree_sitter::Node;
 use crate::parse_budget::{Budget, Parsed};
 use crate::{walk, Ancestor};
 
-use super::{has_statement, plain_name, shallow, text};
+use super::{has_statement, plain_name, shallow, text, PythonVersion};
 use crate::python::node_kinds;
 
 /// The calls of a name alone that compute and touch nothing, and `open`,
@@ -79,11 +79,10 @@ pub(super) const PYTHON_MODULES: [&str; 4] = ["errno", "itertools", "sys", "time
 pub(super) const PYTHON2_MODULES: [&str; 2] = ["errno", "sys"];
 
 /// The modules an import may name, for Python 2 or Python 3.
-pub(super) fn python_modules(python2: bool) -> &'static [&'static str] {
-    if python2 {
-        &PYTHON2_MODULES
-    } else {
-        &PYTHON_MODULES
+pub(super) fn python_modules(version: PythonVersion) -> &'static [&'static str] {
+    match version {
+        PythonVersion::Two => &PYTHON2_MODULES,
+        PythonVersion::Three => &PYTHON_MODULES,
     }
 }
 
@@ -105,7 +104,7 @@ pub(super) fn python_member(module: &str, name: &str, call: bool) -> bool {
 }
 
 /// Python code that is read whole, and whether it imports a module.
-pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool> {
+pub(super) fn python(code: &str, version: PythonVersion, budget: &Budget) -> Option<bool> {
     let Parsed::Tree(tree) = crate::python::parse(budget, code) else {
         return None;
     };
@@ -156,7 +155,7 @@ pub(super) fn python(code: &str, python2: bool, budget: &Budget) -> Option<bool>
         code,
         assigned: &assigned,
         imported: &imported,
-        python2,
+        version,
     };
     let mut whole = true;
     walk(budget, root, |node, field, above| {
@@ -178,8 +177,8 @@ pub(super) struct KnownNames<'a> {
     assigned: &'a HashSet<String>,
     /// The modules the code imports.
     imported: &'a HashSet<String>,
-    /// Whether the code is Python 2.
-    python2: bool,
+    /// The Python the code is for.
+    version: PythonVersion,
 }
 
 #[allow(clippy::too_many_lines, reason = "a table of node kinds, one arm each")]
@@ -194,7 +193,7 @@ pub(super) fn python_node(
     if !node.is_named() {
         return true;
     }
-    let modules = python_modules(known.python2);
+    let modules = python_modules(known.version);
     let parent = above.last().map(|ancestor| ancestor.node.kind());
     match node.kind() {
         node_kinds::MODULE
@@ -330,7 +329,7 @@ fn python_attribute(
         return false;
     }
     if object.kind() == node_kinds::IDENTIFIER
-        && python_modules(known.python2).contains(&text(object, code))
+        && python_modules(known.version).contains(&text(object, code))
     {
         return python_member(text(object, code), name, call);
     }

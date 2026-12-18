@@ -7,20 +7,28 @@ wrapper off (`sudo rm` is `rm`) and judges the program it runs. It also
 reads the scripts a line hands to a shell, the commands a variable or an
 option names, and the limits past which a line is unreadable.
 
-Contents:
+## Read this first
 
-- [Package runners](#package-runners)
-- [bun and deno](#bun-and-deno)
-- [Words that start a command of their own](#words-that-start-a-command-of-their-own)
-- [Brace lists and sequences among arguments](#brace-lists-and-sequences-among-arguments)
-- [Tools that run their arguments as a command](#tools-that-run-their-arguments-as-a-command)
-- [The files a wrapper writes its own output to](#the-files-a-wrapper-writes-its-own-output-to)
-- [What fish keeps for later shells](#what-fish-keeps-for-later-shells)
-- [parallel, env -S and the scripts they hand on](#parallel-env--s-and-the-scripts-they-hand-on)
-- [Shells and interpreters started from cmd](#shells-and-interpreters-started-from-cmd)
-- [Scripts handed to a shell](#scripts-handed-to-a-shell)
-- [A command a variable or an option names](#a-command-a-variable-or-an-option-names)
-- [The limits of a line](#the-limits-of-a-line)
+This page is long: it is the reference for commands that run other commands.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [Wrappers that come off](#wrappers-that-come-off) | `sudo`, `env`, `xargs`, `Start-Process`, and the words that run the command after them | First hour |
+| [Package runners](#package-runners) | `npx`, `uvx` and the other runners, with their own options skipped | Reference |
+| [bun and deno](#bun-and-deno) | Two interpreters whose inline code is read | Reference |
+| [Words that start a command of their own](#words-that-start-a-command-of-their-own) | `coproc`, assignments, `time`, groups and negations | Reference |
+| [Brace lists and sequences among arguments](#brace-lists-and-sequences-among-arguments) | How many words a brace list makes, and where it is cut | Reference |
+| [Tools that run their arguments as a command](#tools-that-run-their-arguments-as-a-command) | Tracers, launchers, Nix, `wsl` and other runners | Reference |
+| [The files a wrapper writes its own output to](#the-files-a-wrapper-writes-its-own-output-to) | Files a wrapper writes beside the command it runs | Reference |
+| [What fish keeps for later shells](#what-fish-keeps-for-later-shells) | Files of fish's configuration folder a line writes | Reference |
+| [parallel, env -S and the scripts they hand on](#parallel-env--s-and-the-scripts-they-hand-on) | Commands built from values, and the scripts handed on | Reference |
+| [Shells and interpreters started from cmd](#shells-and-interpreters-started-from-cmd) | What a cmd line starts, read with the same tables | Reference |
+| [Scripts handed to a shell](#scripts-handed-to-a-shell) | A script handed to a shell, split again in its own grammar | First hour |
+| [A command a variable or an option names](#a-command-a-variable-or-an-option-names) | Variables and options that name a program to run | Reference |
+| [The limits of a line](#the-limits-of-a-line) | The bounds past which a line is unreadable | First hour |
+
+## Wrappers that come off
 
 Wrappers come off: `sudo`, `env`, `nice`, `timeout`, `xargs`, `find -exec`,
 `Start-Process`, `start`.

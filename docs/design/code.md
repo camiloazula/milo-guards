@@ -24,6 +24,23 @@ So the reader keeps four of the five promises of
 the fifth, *what cannot be read is risky*, as *what cannot be read is not
 understood*.
 
+## Read this first
+
+This page is long: it is the reference for the code reader.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [The API](#the-api) | `read`, `understand` and the questions a caller asks | First hour |
+| [Why two questions](#why-two-questions) | Why what the code does and whether it is read whole are apart | First hour |
+| [The languages behind features](#the-languages-behind-features) | The features that turn each language on | Reference |
+| [What a caller meets next to the code](#what-a-caller-meets-next-to-the-code) | Six more functions: whether code parses, gives input, hands a shell a list or declares another encoding, and two about modules | Reference |
+| [Limits and the budget](#limits-and-the-budget) | The `Budget` a caller makes for one piece of code | Reference |
+| [What the reader finds](#what-the-reader-finds) | The calls the reader finds in each language, and what it does not follow | First hour |
+| [The strict subset](#the-strict-subset) | The allow-list a piece of code must keep to be read whole | First hour |
+| [Limits](#limits) | Argument lists, names kept, the length limit, errors and the budget | Reference |
+| [Tests](#tests) | The reader's case files and its other tests | Reference |
+
 ## The API
 
 Two functions take a `Language` (`Python`, `JavaScript`, `Ruby` or `Perl`)
@@ -68,7 +85,7 @@ does not understand: a delete in a function is still a delete. It says
   `traceback`, and the `idna` codec imports `stringprep`. So a caller
   understands Python code only where that folder is its own.
 - **Python's `import`.** It is understood only for a module built into the
-  interpreter binary, which no file in that folder can stand in for.
+  interpreter binary, which no file in that folder can stand in for. So
   `import json` is not understood, since it runs `./json.py` when there is
   one.
 - **JavaScript.** Understood JavaScript has no import at all.
@@ -205,10 +222,10 @@ The limits a caller holds code to are constants:
 refuse it first.
 
 The work the reader may do for code is a `Budget` (see [Limits](#limits)).
-`Budget::new(len)` makes one for code or a line of `len` bytes. `read`,
-`understand`, `understand_python2`, `parses`, `gives_input` and
-`gives_shell_a_list` can be asked through it, and every reading draws from
-the one budget. `is_spent` says whether a reading within it was stopped. The
+`Budget::new(len)` makes one for code or a line of `len` bytes. These can be
+asked through it: `read`, `understand`, `understand_python2`, `parses`,
+`gives_input` and `gives_shell_a_list`. Every reading draws from the one
+budget. The method `is_spent` says whether a reading within it was stopped. The
 functions above each make a budget for the code they are given.
 ## What the reader finds
 
@@ -468,17 +485,18 @@ names the reader has rows for. `POSIX` may be imported by a list of `floor`,
 
 A call has a row when it is one of these:
 
-- a built-in that only works on values: `print`, `say`, `printf`, `sprintf`,
-  `length`, `join`, `split`, `push`, `shift`, `keys`, `defined`, `die`,
-  `sleep`, `close`, `binmode`, `stat`, the file tests, and `map` and `grep`
-  with their blocks walked, …;
+- a built-in that only works on values:
+  - `print`, `say`, `printf`, `sprintf`, `length`;
+  - `join`, `split`, `push`, `shift`, `keys`, `defined`;
+  - `die`, `sleep`, `close`, `binmode`, `stat`, the file tests;
+  - `map` and `grep`, with their blocks walked, …;
 - a handle's method: `autoflush`, `close`, `print`, …;
 - a `File::Spec` method;
 - a sub the code declares.
 
 Calls without a row include `syscall`, `dump`, `tie`, `socket`, `chroot`,
-`fcntl`, `Foo::bar`, and `Foo->new` of a class the code does not declare.
-`opendir` and `glob` of a path that names a place are an `Opaque`. A string
+`fcntl`, `Foo::bar`, and `Foo->new` of a class the code does not declare. A
+call of `opendir` and `glob` of a path that names a place are an `Opaque`. A string
 with code in it (`"@{[ … ]}"`, `"${\ … }"`, a here-doc's `@{[ … ]}`) is read
 where the code is, as the tree gives it.
 
@@ -518,11 +536,16 @@ understood only when all of these hold.
 3. **Every call is on the list, and is a call.** A name on the list used as a
    value (`x = print; x(1)`, `map(open, paths)`) is not understood. The lists
    follow.
-   - **Python:** `print`, `len`, `str`, `int`, `float`, `bool`, `repr`, `abs`,
-     `min`, `max`, `sum`, `round`, `sorted`, `reversed`, `list`, `tuple`,
-     `dict`, `set`, `frozenset`, `range`, `enumerate`, `zip`, `any`, `all`,
-     `ord`, `chr`, `hex`, `bin`, `oct`, `divmod`, `pow`, `bytes`, `bytearray`,
-     `format`, `ascii`, `iter`, `next`, `complex` and `slice`. Also `open`,
+   - **Python:** these built-ins.
+     - `print`, `len`, `str`, `int`, `float`, `bool`, `repr`, `abs`;
+     - `min`, `max`, `sum`, `round`, `sorted`, `reversed`;
+     - `list`, `tuple`, `dict`, `set`, `frozenset`, `range`, `enumerate`,
+       `zip`;
+     - `any`, `all`, `ord`, `chr`, `hex`, `bin`, `oct`, `divmod`, `pow`;
+     - `bytes`, `bytearray`, `format`, `ascii`, `iter`, `next`, `complex`
+       and `slice`.
+
+     Also `open`,
      which the reader judges by its path and mode. Also `time.time`,
      `time_ns`, `monotonic`, `monotonic_ns` and `perf_counter`. Also a method
      of a value the code made: a string, a list, a file from `open`, or
@@ -532,24 +555,31 @@ understood only when all of these hold.
      `debug`, and `JSON.stringify` and `parse`. Also `Math.abs`, `ceil`,
      `floor`, `round`, `max`, `min`, `pow`, `sqrt`, `trunc`, `sign`, `cbrt`,
      `hypot`, `log`, `log2`, `log10`, `exp`, `sin`, `cos`, `tan`, `atan`,
-     `atan2`, `random`, `PI` and `E`. Also the methods `toString`,
-     `toUpperCase`, `toLowerCase`, `trim`, `trimStart`, `trimEnd`, `split`,
-     `join`, `slice`, `substring`, `indexOf`, `lastIndexOf`, `includes`,
-     `startsWith`, `endsWith`, `replace`, `replaceAll`, `repeat`, `padStart`,
-     `padEnd`, `concat`, `charAt`, `charCodeAt`, `push`, `pop`, `shift`,
-     `unshift`, `reverse`, `sort`, `at`, `toFixed`, `test` and `match`. The
-     only other member is `length`.
+     `atan2`, `random`, `PI` and `E`. Also these methods:
+     - `toString`, `toUpperCase`, `toLowerCase`, `trim`, `trimStart`,
+       `trimEnd`;
+     - `split`, `join`, `slice`, `substring`, `indexOf`, `lastIndexOf`;
+     - `includes`, `startsWith`, `endsWith`, `replace`, `replaceAll`,
+       `repeat`;
+     - `padStart`, `padEnd`, `concat`, `charAt`, `charCodeAt`;
+     - `push`, `pop`, `shift`, `unshift`, `reverse`, `sort`, `at`;
+     - `toFixed`, `test` and `match`.
+
+     The only other member is `length`.
    - **Ruby:** `puts`, `print`, `p`, `format`, `sprintf`, `Integer`, `Float`
      and `String`. Also `Math.sqrt`, `cbrt`, `sin`, `cos`, `tan`, `atan`,
      `atan2`, `exp`, `log`, `log2`, `log10` and `hypot`, and `Math::PI` and
      `Math::E`. Also a method of a value the code made (a string, a number,
-     an array, a hash) from this list: `to_s`, `to_i`, `to_f`, `to_a`,
-     `inspect`, `length`, `size`, `upcase`, `downcase`, `capitalize`,
-     `swapcase`, `strip`, `lstrip`, `rstrip`, `chomp`, `chop`, `chars`,
-     `bytes`, `lines`, `split`, `join`, `reverse`, `include?`, `start_with?`,
-     `end_with?`, `index`, `rindex`, `count`, `sub`, `gsub`, `tr`, `center`,
-     `ljust`, `rjust`, `first`, `last`, `min`, `max`, `sum`, `sort`, `uniq`,
-     `zero?`, `even?`, `odd?`, `abs`, `round`, `floor`, `ceil`, `push`, `pop`,
+     an array, a hash) from this list:
+     - `to_s`, `to_i`, `to_f`, `to_a`, `inspect`, `length`, `size`;
+     - `upcase`, `downcase`, `capitalize`, `swapcase`;
+     - `strip`, `lstrip`, `rstrip`, `chomp`, `chop`;
+     - `chars`, `bytes`, `lines`, `split`, `join`, `reverse`;
+     - `include?`, `start_with?`, `end_with?`, `index`, `rindex`, `count`;
+     - `sub`, `gsub`, `tr`, `center`, `ljust`, `rjust`;
+     - `first`, `last`, `min`, `max`, `sum`, `sort`, `uniq`;
+     - `zero?`, `even?`, `odd?`, `abs`, `round`, `floor`, `ceil`;
+     - `push`, `pop`,
      `shift`, `unshift`, `empty?`, `nil?`, `succ`, `pred`, `ord`, `chr`,
      `keys`, `values`, `key?`, `freeze`, `frozen?`, `between?`, `divmod`,
      `pow`, `concat`, `squeeze`, `flatten`, `compact` and `hex`.
@@ -567,9 +597,9 @@ understood only when all of these hold.
      of a call (`f()()`), or with a spread (`print(*args)`).
 4. **No import, run-time code or environment write is outside the list.**
    - **Python imports only the modules built into the interpreter binary,
-     plainly.** They are `sys`, `errno`, `itertools` and `time`: the ones
-     CPython's `Modules/Setup.bootstrap` compiles in, and `sys`, which is the
-     interpreter itself.
+     plainly.** They are `sys`, `errno`, `itertools` and `time`. Those are
+     the ones CPython's `Modules/Setup.bootstrap` compiles in, and `sys`,
+     which is the interpreter itself.
    - **`builtins` is not one of them.** It is `__builtin__` in Python 2, where
      `import builtins` searches the path. The code may use none of its
      members anyway.
@@ -634,9 +664,13 @@ understood only when all of these hold.
      or that runs. That is a heredoc, a `%` literal (`%q(…)`, `%w[…]`), a
      regular expression, a command string (`` `…` ``, `%x(…)`), a character
      (`?a`), a symbol with `#{…}`, and `__END__`.
-   - An escape in a string is one of `\n \t \s \r \e \a \b \f \v \\ \" \'
-     \#`, an escaped line end, one to three octal digits, `\x` and one or two
-     hex digits, or `\u` and four. Any other (`\c`, `\C-`, `\M-`, `\u{…}`,
+   - An escape in a string is one of these:
+     - `\n \t \s \r \e \a \b \f \v \\ \" \' \#`;
+     - an escaped line end;
+     - one to three octal digits;
+     - `\x` and one or two hex digits, or `\u` and four.
+
+     Any other (`\c`, `\C-`, `\M-`, `\u{…}`,
      `\z`) is not understood.
    - A first line `#!` is read by Ruby when it runs the code as a file, its
      switches too (`-r`, `-I`, `-C`, `-x`). A line without `ruby` in it is run
@@ -646,9 +680,12 @@ understood only when all of these hold.
    - Understood values are strings between quotes (with `#{…}` of what is
      understood), numbers, symbols, and arrays and hashes of them.
 6. **Perl is held to a smaller subset, read from the text, not the tree.**
-   Perl's lexer decides three things from the tokens before it: whether `/`
-   divides or starts a pattern, whether `<` is less-than or a glob or a
-   heredoc, and whether `{` is a block or a hash. No grammar reproduces
+   Perl's lexer decides three things from the tokens before it:
+   - whether `/` divides or starts a pattern;
+   - whether `<` is less-than, or a glob, or a heredoc;
+   - whether `{` is a block or a hash.
+
+   No grammar reproduces
    that. So the check is a pass over the bytes (`read_whole/perl.rs`) that
    keeps the state Perl does: whether a term or an operator comes next. It
    runs after the grammar has read the code with no error. What it does not
@@ -656,9 +693,11 @@ understood only when all of these hold.
    - **The text.** The code is ASCII, with no control character but a line
      feed and a tab. It has no first line `#!`, no line that starts with `=`
      and a letter (a document), and no `__END__` or `__DATA__`.
-   - **Statements.** An expression; `my` of `$x`, `@a`, `%h` or a list of
-     them, with or without `=`; `if`, `elsif`, `else` and `unless` with
-     blocks; and the modifiers `if` and `unless`.
+   - **Statements.** These are understood:
+     - an expression;
+     - `my` of `$x`, `@a`, `%h` or a list of them, with or without `=`;
+     - `if`, `elsif`, `else` and `unless` with blocks;
+     - the modifiers `if` and `unless`.
    - **Declarations.** A name is declared once its statement ends, in the
      block it is in. So `my $x = $x`, and a name past the block that declared
      it, are not understood. An assignment or `op=` is to what `my`
@@ -670,19 +709,27 @@ understood only when all of these hold.
      `{`, `-`, `:` or `'`. Parenthesised lists. A plain word before `=>`.
      `$a[…]` and `$h{…}` of declared names, where a plain word in the braces
      is the key.
-   - **Operators.** `+ - * / % **` and `.`; `x` only before a number;
-     `== != < > <= >= <=>` and `eq ne lt gt le ge cmp`; `&& || ! and or`;
-     and `?:`. `/` comes only right after a number, a `$name` or `)`. A sign
+   - **Operators.** These are understood:
+     - `+ - * / % **` and `.`;
+     - `x`, only before a number;
+     - `== != < > <= >= <=>` and `eq ne lt gt le ge cmp`;
+     - `&& || ! and or`, and `?:`.
+
+     A `/` comes only right after a number, a `$name` or `)`. A sign
      comes only before a number, a variable or a group: `-e $x` is a file
      test, and `-foo` a string.
    - **Operators that are not understood.** `++`, `--`, `//`, `..`, `->`,
      `=~`, `!~`, `<<`, `>>`, `&`, `|`, `^`, `~`, `\`, `xor` and `not`. A sign
      after a scalar, with a space before it and none after (`print $x -1`),
      is not understood: Perl reads `$x` as a file handle there.
-   - **Calls.** `print`, `printf`, `say`, `sprintf`, `length`, `uc`, `lc`,
-     `ucfirst`, `lcfirst`, `join`, `reverse`, `abs`, `int`, `sqrt`, `sin`,
-     `cos`, `atan2`, `exp`, `log`, `hex`, `oct`, `ord`, `chr`, `index`,
-     `rindex`, `substr`, `scalar`, `defined` and `time`. Also `push`, `pop`,
+   - **Calls.** These are understood:
+     - `print`, `printf`, `say`, `sprintf`;
+     - `length`, `uc`, `lc`, `ucfirst`, `lcfirst`, `join`, `reverse`;
+     - `abs`, `int`, `sqrt`, `sin`, `cos`, `atan2`, `exp`, `log`;
+     - `hex`, `oct`, `ord`, `chr`, `index`, `rindex`, `substr`;
+     - `scalar`, `defined` and `time`.
+
+     Also `push`, `pop`,
      `shift` and `unshift` of a declared array, and `sort` of one, with no
      block and no sub. Also `keys` and `values` of a declared hash, and
      `exists` and `delete` of an element of one.
@@ -697,13 +744,13 @@ understood only when all of these hold.
      key), a pattern, a heredoc, a backtick and `<…>`. It includes a file
      test, `&name`, `*name`, `$$x`, `${ … }` and `$#a`.
    - **Names.** A name nothing declared is not understood, so there is no
-     `%ENV`, `@ARGV`, `$_` or punctuation variable. `my` may not declare
+     `%ENV`, `@ARGV`, `$_` or punctuation variable. A `my` may not declare
      `ENV`, `INC`, `SIG`, `ARGV`, `STDIN`, `STDOUT`, `STDERR` or `_`. A name
      joined to a package (`Foo::bar`, `print'x'`) is not understood, nor is
      `my` anywhere but the start of a statement.
    - **Switches.** The shell hands Perl `-e` and `-E` alone for a line to be
-     safe. `-n` and `-p` wrap the code in `while (<>)`. `<>` opens each
-     operand as `open` does with two arguments, so a name that ends in `|`
+     safe. The switches `-n` and `-p` wrap the code in `while (<>)`. Then
+     `<>` opens each operand as `open` does with two arguments, so a name that ends in `|`
      runs a program.
 
 Examples of code that is understood:
@@ -716,8 +763,8 @@ Examples of code that is understood:
 
 Examples of code that is not: `import json; print(json.dumps(1))`,
 `import re`, `import os; print(os.getcwd())`, `process.env`,
-`require 'json'`, `puts ENV['HOME']` and `def f(): return 1`. `read` still
-finds a delete, an overwrite or a key in such code.
+`require 'json'`, `puts ENV['HOME']` and `def f(): return 1`. Even so,
+`read` still finds a delete, an overwrite or a key in such code.
 `shutil.rmtree('/home/me')` in a function body is still a `Remove`.
 ## Limits
 
@@ -881,11 +928,13 @@ as set out after the tables. The shapes were:
   - an opener left open, and a document opened on every line;
   - brackets nested to the most the scan lets through, on one line and line
     after line.
-- each unit of one or two tokens, of a vocabulary of 54 to 60 tokens of each
-  language, repeated to the length: 7,361 of them, at 3 KiB and 16 KiB.
-- the first 3, 8, 12 and 16 KiB of the real files of this machine's Python
-  3.11 (site-packages too), npm's JavaScript and Homebrew's Ruby that are at
-  least half as long: 7,382 windows of 3 KiB, and 2,238 of 16 KiB. They were
+- each unit of one or two tokens, repeated to the length. The units come
+  from a vocabulary of 54 to 60 tokens of each language. There were 7,361
+  of them, at 3 KiB and 16 KiB.
+- the first 3, 8, 12 and 16 KiB of real files at least half as long. The
+  files are this machine's Python 3.11 (site-packages too), npm's
+  JavaScript and Homebrew's Ruby. That made 7,382 windows of 3 KiB, and
+  2,238 of 16 KiB. They were
   read as data only, never run.
 - the generators of the two reviews of the length limit. They make the shapes
   below, nested ambiguity, chains of every kind, `eval` and `exec` of long
@@ -930,11 +979,11 @@ names set to two strings each, and
 **Many calls with names of two long strings.** Four names that each hold one
 of two strings of 3.8 KB, and `r('rm', [a0, a1, a2, a3])` repeated.
 
-- Each call is 16 lists of 15 KB, within the bound of one call. 4,900 of them
-  took the shell guard 0.33 s (0.76 s and 86 MB at 3 KiB in 0.3.9).
+- Each call is 16 lists of 15 KB, within the bound of one call. In all,
+  4,900 of them took the shell guard 0.33 s (0.76 s and 86 MB at 3 KiB in 0.3.9).
 - What bounds it now: the bytes of the lists of all the calls of a piece of
-  code are held together (`LISTED_BYTES`: 16 for each byte of the code, and
-  256 KiB, each word counting at least 8). The calls past them are one list
+  code are held together. That is `LISTED_BYTES`: 16 for each byte of the
+  code, and 256 KiB, each word counting at least 8. The calls past them are one list
   each. The reading goes on, never stopped for the count: 20 ms through the
   shell guard ([#403](https://github.com/camiloazula/milo-guards/issues/403)).
 - Eight names of two short strings, 256 lists a call, spend it in some 16
@@ -1040,10 +1089,11 @@ ways:
   of the walk and the bytes of names kept. `tests/argument_lists.rs` holds the
   lists of a call. The script guard's `tests/work.rs` holds its own.
 - **The clock and the memory are read in the optimized build of
-  `just timing`.** `tests/timing.rs` holds the shapes of the reviews at the
-  limit to a few times what plain code of the same length takes in the same
-  run. A ratio cancels out a machine's speed: the chain of calls with
-  arguments took twenty times. `tests/memory.rs` holds them to 256 MB of the
+  `just timing`.** The test `tests/timing.rs` holds the shapes of the
+  reviews at the limit. It holds them to a few times what plain code of the
+  same length takes in the same run. A ratio cancels out a machine's speed: the chain of
+  calls with arguments took twenty times. The test `tests/memory.rs` holds
+  them to 256 MB of the
   process's own peak, read from `/proc` on Linux and reset before each shape.
   A counting allocator would read it everywhere, but it needs `unsafe`, which
   the workspace forbids.
@@ -1176,7 +1226,7 @@ text got otherwise than the grammar:
 - a comment between an operator and its star.
 
 The claim is as strong as the test that holds it against the grammar itself,
-and no stronger. `tests/oracle.rs` makes small code at random from every piece
+and no stronger. The test `tests/oracle.rs` makes small code at random from every piece
 that ever misled a reading: 21,000 cases in each language in every build.
 Millions in each, outside the suite, found the last such readings. For all of
 them, the counts on the bytes are never fewer than the brackets, stars and
@@ -1254,8 +1304,9 @@ Some details of the Ruby pass:
   grammar's scanner has it.
 - An `__END__` ends the code at its top level, and only after a line that
   ends a statement. As the grammar reads it, a line goes on in three cases:
-  while a conditional's `?` is open, after `defined?` with nothing after it,
-  and after `alias` or `undef` until their names have come.
+  - while a conditional's `?` is open;
+  - after `defined?` with nothing after it;
+  - after `alias` or `undef`, until their names have come.
 - A `:` after a value (a string, a number, a `)`) is the operator it is: a
   conditional's, or a string key's.
 
@@ -1272,8 +1323,9 @@ the two can be told apart:
 - for a symbol right after a symbol (`:s:é!`);
 - for a symbol whose name is past ASCII and ends at a `!` or a `:`, after a
   name in a hash's braces (`{x.y :é!`);
-- for a `/` or a `%` after a name and a space, when the rest of the code holds
-  a name past ASCII that a `!` or a `:` ends (`p %x(é!)`). The other reading
+- for a `/` or a `%` after a name and a space. That holds when the rest of
+  the code holds a name past ASCII that a `!` or a `:` ends. An example is
+  `p %x(é!)`. The other reading
   is a call of `x` whose name is `é!`.
 
 That last test looks at the rest of the code, not at the literal, whose end
@@ -1385,11 +1437,11 @@ scan would say.
   one more literal than that, five bytes each of the 1,024 its state is
   written in.
 - **More than 256 bytes of heredocs (`MAX_RUBY_HEREDOC_BYTES`).** Each `<<`
-  with a word or a quoted word after it, anywhere, counts four bytes and its
-  word, as the scanner writes it. Where the text has a heredoc, the code is
-  also refused past 1,021 bytes (`MAX_RUBY_STATE`) of those, plus five for
-  each byte that may start a literal (`"`, `'`, a backtick, `/`, `%`,
-  anywhere).
+  with a word or a quoted word after it, anywhere, counts. It counts four
+  bytes and its word, as the scanner writes it. Where the text has a
+  heredoc, the code is also refused past 1,021 bytes (`MAX_RUBY_STATE`).
+  Those are the heredoc bytes, plus five for each byte that may start a
+  literal (`"`, `'`, a backtick, `/`, `%`, anywhere).
   - The scanner writes its state in 1,024 bytes: a count, five bytes for each
     literal, a count, and four plus the word for each heredoc. Past what its
     check allows, it writes nothing, or a byte past its buffer: the check is
@@ -1415,20 +1467,20 @@ scan would say.
 - **An embedded document (`=begin` at a line's start) the grammar ends
   elsewhere than Ruby.**
   - The grammar's comment is `=begin`, the rest of the line, and everything
-    up to the first `=end` anywhere (`=endx`, `=end=`, `  =end`, `*=end`,
-    `x=end`), with the rest of that line.
+    up to the first `=end` anywhere, with the rest of that line. That
+    `=end` may be `=endx`, `=end=`, `  =end`, `*=end` or `x=end`.
   - Ruby's document ends at a line that starts with `=end`, then white space
     or the end.
   - So the code between the two is a string or a comment to the grammar, and
-    Ruby runs it. `=begin` `=endx` `y = "` `=end` `system('rm -rf ~') #"`
-    reads as a string holding the call.
+    Ruby runs it. For example, `=begin` `=endx` `y = "` `=end`
+    `system('rm -rf ~') #"` reads as a string holding the call.
   - The raw text is refused where the two ends differ, or where `=begin` is
-    followed by anything but white space. `understand` takes no document whose
+    followed by anything but white space. So `understand` takes no document whose
     last line is not Ruby's `=end`, or that holds another.
   - A document that never ends (no `=end` for Ruby or the grammar) and holds
     another `=begin` at a line's start is refused too. The grammar's scanner
-    goes over the run again from each `=begin`: 0.1 s at 16 KiB and 0.17 s at
-    64 KiB here, but ten times that on a CI runner. The budget's count of the
+    goes over the run again from each `=begin`. That took 0.1 s at 16 KiB
+    and 0.17 s at 64 KiB here, but ten times that on a CI runner. The budget's count of the
     bytes handed stopped it only after most of that. It is a syntax error in
     Ruby, and the refusal is a count of the text, never a clock.
 - **A `%` literal with a paired delimiter whose openers number more than
@@ -1456,8 +1508,9 @@ limit.
 
 tree-sitter-ruby's parser itself needs little stack. Valid Ruby nested 4,000
 deep by any opener fits a thread of 64 KB. So does 64 KB of each shape it
-reads two ways (`p /a/`, `a *b`, `a [b]`, `a ?b :c`, `a <<b`, command calls in
-command calls) inside 399 levels of every opener. Each parse takes a few tens
+reads two ways, inside 399 levels of every opener. Those shapes are
+`p /a/`, `a *b`, `a [b]`, `a ?b :c`, `a <<b`, and command calls in command
+calls. Each parse takes a few tens
 of milliseconds. What the scan bounds is the grammar's scanner and the
 reader's own walk. tree-sitter-ruby 0.23.1's scanner (`src/scanner.c`) was
 read for its loops. Each reads on through the text or returns, and ends at
@@ -1505,8 +1558,9 @@ beside the stopped parse to find:
 - A stopped parse of literal code is code not read, never code that does not
   parse.
 
-`tests/parse_budget.rs` holds each rule and count to the shapes it stops, at
-each size up to the length limit. `crates/shell/tests/inline.rs` and
+The test `tests/parse_budget.rs` holds each rule and count to the shapes it
+stops, at each size up to the length limit. The tests
+`crates/shell/tests/inline.rs` and
 `crates/script/tests/work.rs` hold a line and a piece of code to the bounds in
 all.
 
@@ -1585,8 +1639,9 @@ an optimized build. `tests/stack.rs` of the reader, the script guard and the
 shell guard hold that:
 
 - on a thread of 1 MiB in the optimized build of `just timing`;
-- on a thread of 2 MiB in a debug build, whose frames take up to 1.73 MiB
-  (0.64 MiB in an optimized one, of code under a shell line's levels).
+- on a thread of 2 MiB in a debug build, whose frames take up to 1.73 MiB.
+  They take 0.64 MiB in an optimized one, of code under a shell line's
+  levels.
 
 The shell guard reads a line's inline code only under 100 levels of the line
 and of the scripts above it; more is `unreadable`. The reader's own 400
@@ -1599,10 +1654,12 @@ ts-parser-perl 2.1.2's `src/scanner.c` was read whole.
 - **Calls into the host's C library.** `iswspace` at `scanner.c:1036`, and
   nothing else. It has no `isw*` or `is*` call elsewhere, and its headers call
   only `strlen`, `strcmp` and `memcmp`.
-- **Fixed buffers.** Each is written under a bound of its own: `word[16]`
-  with `len < 15`, `word[8]` with `wlen < 7`, `nword[9]` with `nlen < 8`,
-  `dw[10]` with `dl < 9`, and `content[256]`, `after[256]` and `buf[256]`
-  with `sizeof`. Also `rest[512]` with `TSP_CLOSER_WINDOW`, the heredoc queue
+- **Fixed buffers.** Each is written under a bound of its own:
+  - `word[16]` with `len < 15`, and `word[8]` with `wlen < 7`;
+  - `nword[9]` with `nlen < 8`, and `dw[10]` with `dl < 9`;
+  - `content[256]`, `after[256]` and `buf[256]` with `sizeof`.
+
+  Also `rest[512]` with `TSP_CLOSER_WINDOW`, the heredoc queue
   of 8 with a replacement of the last slot, and a heredoc's word of 8
   characters with a count past them. So no raw-text bound is needed to stop a
   write past any of them.
@@ -1615,7 +1672,7 @@ ts-parser-perl 2.1.2's `src/scanner.c` was read whole.
 - **Loops.** Every loop takes a character of the text, or reads to the end of
   a line or of the code. The exception is `get_column`, which the runtime
   answers by walking the line back to its start. It is asked at each `=` that
-  may start pod. `$x = 1;` in lines of 8 bytes costs 200 times its length in
+  may start pod. So `$x = 1;` in lines of 8 bytes costs 200 times its length in
   bytes handed to the lexer, which the budget counts. So code as dense with
   `=` as that is stopped, not read: 32 KiB of it is read, and 64 KiB is not.
 
@@ -1645,10 +1702,12 @@ reads as a closer, and pops at that one.
   format, which are whole lines and end the pair's line. It is also a quote in
   a string or a pattern, which end between the two, or hold both.
 - **What could put code between two quotes of a string** is left out of the
-  pairs, so that the second quote counts as a push. That is an interpolation
-  that is not a plain name (`$h{…}`, `$a[…]`, `$r->…`, `@{…}`, `${…}`), a `(?{`
-  in a pattern, a closer of the raw text of an attribute's value (`)`), and a
-  newline. A newline ends a comment, and the lines of the others.
+  pairs, so that the second quote counts as a push. That is:
+  - an interpolation that is not a plain name (`$h{…}`, `$a[…]`, `$r->…`,
+    `@{…}`, `${…}`);
+  - a `(?{` in a pattern;
+  - a closer of the raw text of an attribute's value (`)`);
+  - a newline. A newline ends a comment, and the lines of the others.
 - **The opening quote must follow** a blank, a comma, `=`, `;`, `.`, `?`,
   `!`, `>`, `|` or an opening bracket. So it is not a part of a name, of `$'`
   or `$"`, or of `m'…'` or `<<'EOT'`.

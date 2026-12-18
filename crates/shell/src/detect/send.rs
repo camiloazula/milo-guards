@@ -301,7 +301,7 @@ impl Checker<'_> {
         let enclosing: Vec<_> = self
             .split
             .output
-            .bindings
+            .bindings()
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();

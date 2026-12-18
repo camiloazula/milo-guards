@@ -480,81 +480,101 @@ impl Tree {
     /// system keeps, and one that names no drive or share (a volume, a
     /// device).
     pub(super) fn target(&self, text: Option<&Path>, link: &Loc) -> Target {
-        let lost = Target {
+        let Some(text) = text.map(|text| text.to_string_lossy().into_owned()) else {
+            return Target::lost();
+        };
+        if text.is_empty() || text.len() > MOST_TARGET {
+            return Target::lost();
+        }
+        if self.machine.windows {
+            windows_target(text, link)
+        } else {
+            posix_target(&text, link)
+        }
+    }
+}
+
+impl Target {
+    /// A target that is lost: no place it names can be read.
+    fn lost() -> Self {
+        Self {
             start: Start::Lost,
             parts: Vec::new(),
             posix: false,
-        };
-        let Some(text) = text.map(|text| text.to_string_lossy().into_owned()) else {
-            return lost;
-        };
-        if text.is_empty() || text.len() > MOST_TARGET {
-            return lost;
         }
-        if !self.machine.windows {
-            // On WSL, a link on a Windows drive Windows made holds a Windows
-            // path: a drive and a separator.
-            if link.windows() {
-                if let Some((root @ Root::Drive(_), rest)) = windows_root(&text) {
-                    if rest.starts_with(Flavour::Windows.separators()) {
-                        return Target {
-                            start: Start::Root(root),
-                            parts: split(rest, Flavour::Windows),
-                            posix: false,
-                        };
-                    }
-                }
+    }
+}
+
+/// The target `text` of a link at `link` on a POSIX machine: a POSIX path,
+/// from `/` or from the folder the link is in.
+fn posix_target(text: &str, link: &Loc) -> Target {
+    // On WSL, a link on a Windows drive Windows made holds a Windows path:
+    // a drive and a separator.
+    if link.windows() {
+        if let Some((root @ Root::Drive(_), rest)) = windows_root(text) {
+            if rest.starts_with(Flavour::Windows.separators()) {
+                return Target {
+                    start: Start::Root(root),
+                    parts: split(rest, Flavour::Windows),
+                    posix: false,
+                };
             }
-            let start = if text.starts_with('/') {
-                Start::Root(Root::Unix)
-            } else {
-                Start::Parent
-            };
-            return Target {
-                start,
-                parts: split(&text, Flavour::Posix),
-                posix: true,
-            };
         }
-        // The NT prefix a junction holds is the object namespace a long
-        // path's `\\?\` is.
-        let text = match text.strip_prefix(r"\??\") {
-            Some(rest) => format!(r"\\?\{rest}"),
-            None => text,
-        };
-        // The device namespace, which names no drive or share.
-        if prefix(&text, '.').is_some() {
-            return lost;
+    }
+    let start = if text.starts_with('/') {
+        Start::Root(Root::Unix)
+    } else {
+        Start::Parent
+    };
+    Target {
+        start,
+        parts: split(text, Flavour::Posix),
+        posix: true,
+    }
+}
+
+/// The target `text` of a link at `link` on Windows. The raw forms a
+/// junction holds are read too, and a root with no drive is the link's own
+/// drive.
+fn windows_target(text: String, link: &Loc) -> Target {
+    // The NT prefix a junction holds is the object namespace a long path's
+    // `\\?\` is.
+    let text = match text.strip_prefix(r"\??\") {
+        Some(rest) => format!(r"\\?\{rest}"),
+        None => text,
+    };
+    // The device namespace, which names no drive or share.
+    if prefix(&text, '.').is_some() {
+        return Target::lost();
+    }
+    if let Some((root, rest)) = windows_root(&text) {
+        // `C:x` is from that drive's own working directory, which no link
+        // shows.
+        if matches!(root, Root::Drive(_))
+            && !rest.is_empty()
+            && !rest.starts_with(Flavour::Windows.separators())
+        {
+            return Target::lost();
         }
-        if let Some((root, rest)) = windows_root(&text) {
-            // `C:x` is from that drive's own working directory, which no link
-            // shows.
-            if matches!(root, Root::Drive(_))
-                && !rest.is_empty()
-                && !rest.starts_with(Flavour::Windows.separators())
-            {
-                return lost;
-            }
-            return Target {
-                start: Start::Root(root),
-                parts: split(rest, Flavour::Windows),
-                posix: false,
-            };
-        }
-        // A long path to no drive or share.
-        if verbatim(&text).is_some() {
-            return lost;
-        }
-        let start = if text.starts_with(Flavour::Windows.separators()) {
-            Start::Root(link.root.clone())
-        } else {
-            Start::Parent
-        };
-        Target {
-            start,
-            parts: split(&text, Flavour::Windows),
+        return Target {
+            start: Start::Root(root),
+            parts: split(rest, Flavour::Windows),
             posix: false,
-        }
+        };
+    }
+    // A long path to no drive or share.
+    if verbatim(&text).is_some() {
+        return Target::lost();
+    }
+    let start = if text.starts_with(Flavour::Windows.separators()) {
+        Start::Root(link.root.clone())
+    } else {
+        Start::Parent
+    };
+    Target {
+        start,
+        parts: split(&text, Flavour::Windows),
+        posix: false,
     }
 }
 

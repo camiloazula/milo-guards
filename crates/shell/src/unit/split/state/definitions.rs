@@ -12,7 +12,7 @@ use crate::unit::Names;
 pub(crate) struct Definitions {
     /// Each function the line defines, by name, with the units of its body:
     /// a call runs them, handed the call's input.
-    pub(crate) function_bodies: Vec<(String, Range<usize>)>,
+    pub(in crate::unit) function_bodies: Vec<(String, Range<usize>)>,
     /// The functions the line defines, for a `GLOBIGNORE=x f` in front of a
     /// call.
     pub(in crate::unit) functions: Vec<String>,
@@ -31,11 +31,11 @@ pub(crate) struct Definitions {
     pub(in crate::unit) alias_commands: HashMap<String, Option<Vec<usize>>>,
     /// How many words the uses of aliases have taken from the aliases'
     /// commands so far (see [`MAX_ALIAS_WORDS`]).
-    pub(crate) alias_words: usize,
+    pub(in crate::unit) alias_words: usize,
     /// The units of the last command the last POSIX script read ran, its
     /// own and not those of its substitutions: an alias's value's last
     /// command (see [`Split::alias_command`]).
-    pub(crate) last_read: Range<usize>,
+    pub(in crate::unit) last_read: Range<usize>,
     /// The functions whose body moves the line, or whose definition is
     /// redirected, which a call reaches from a folder the walk cannot always
     /// name.
@@ -60,6 +60,29 @@ pub(crate) struct Definitions {
 }
 
 impl Definitions {
+    /// Each function the line defines, by name, with the units of its body.
+    pub(crate) fn function_bodies(&self) -> &[(String, Range<usize>)] {
+        &self.function_bodies
+    }
+
+    /// Count `words` more that the uses of aliases took from the aliases'
+    /// commands; `false` once past `most`.
+    pub(crate) fn count_alias_words(&mut self, words: usize, most: usize) -> bool {
+        self.alias_words += words;
+        self.alias_words <= most
+    }
+
+    /// Note `units`, those of the last command the POSIX script just read ran.
+    pub(crate) fn note_last_read(&mut self, units: Range<usize>) {
+        self.last_read = units;
+    }
+
+    /// Take the units of the last command the last POSIX script read ran,
+    /// and forget them.
+    pub(crate) fn take_last_read(&mut self) -> Range<usize> {
+        std::mem::take(&mut self.last_read)
+    }
+
     /// Note that `units` are the body of the function or alias `name`.
     ///
     /// A call may run any body of its name the line defines. Past

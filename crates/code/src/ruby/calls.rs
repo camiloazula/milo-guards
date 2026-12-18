@@ -3,11 +3,12 @@
 use tree_sitter::Node;
 
 use crate::parse_budget::Arg;
-use crate::ruby_perl_shared::ScriptReader;
+use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{kill, named_path, Act};
 
 use super::known::{known, Known, Owner};
 use super::node_kinds;
+use super::opens::Opener;
 use super::strings::arguments;
 use super::tables::{
     is_fileutils, EVALS, INDIRECT, INDIRECT_RECEIVERS, LOADS, READS_ENVIRONMENT, TRAP_WORDS,
@@ -106,61 +107,23 @@ impl Reader<'_, '_> {
             Known::Spawn => self.spawn(call, args),
             Known::Pipelines => self.pipelines(call, args),
             Known::Popen => self.popen(call, args),
-            Known::Kill => {
-                for pid in args.iter().skip(1) {
-                    let text = self.text(*pid).to_string();
-                    self.act(kill(&text));
-                }
-            }
-            Known::Trap => {
-                let command = args.get(1).map(|arg| self.parts(*arg, 1));
-                if command.is_some_and(|command| !TRAP_WORDS.contains(&command.text.as_str())) {
-                    self.unread(call);
-                }
-            }
-            Known::Delete => {
-                for arg in args {
-                    for path in self.paths(*arg, false) {
-                        self.act(Act::Remove(path));
-                    }
-                }
-            }
-            Known::Remove => self.each(args, 0, false, Act::Remove),
-            Known::Write => {
-                if !self.piped(call, args, owner.is_io()) && !self.command_path(call, args) {
-                    self.each(args, 0, false, Act::Write);
-                }
-            }
+            Known::Kill => self.kill_pids(args),
+            Known::Trap => self.trap(call, args),
+            Known::Delete => self.delete_all(args),
+            Known::Remove => self.each(args, 0, TakenBy::Change, Act::Remove),
+            Known::Write => self.write_files(call, owner, args),
             Known::Read => self.read_file(call, owner, args),
-            Known::Open => self.open(call, args, false),
-            Known::OpenUrl => self.open(call, args, true),
-            Known::Make => self.each(args, 0, false, Act::Write),
+            Known::Open => self.open(call, args, Opener::File),
+            Known::OpenUrl => self.open(call, args, Opener::KernelOrUri),
+            Known::Make => self.each(args, 0, TakenBy::Change, Act::Write),
             Known::Copy => self.copy_files(name, args),
             Known::CopyStream => self.copy_stream(args),
             Known::Move => self.move_files(args),
-            Known::Symlink => {
-                if let (Some(target), Some(link)) = (args.first(), args.get(1)) {
-                    let target = self.arg(*target);
-                    let link = self.arg(*link);
-                    self.act(Act::Link { target, link });
-                }
-            }
+            Known::Symlink => self.symlink(args),
             Known::Link => self.link_files(args),
             Known::Chmod => self.chmod_files(args),
-            Known::Chown => {
-                for arg in args.iter().skip(2) {
-                    for path in self.paths(*arg, false) {
-                        self.act(Act::Chown(path));
-                    }
-                }
-            }
-            Known::Chdir => {
-                let to = match args.first() {
-                    Some(dir) => self.arg(*dir),
-                    None => Arg::Known("~".to_string()),
-                };
-                self.act(Act::Chdir(to));
-            }
+            Known::Chown => self.chown_files(args),
+            Known::Chdir => self.chdir(args),
             Known::Environment => {
                 if !READS_ENVIRONMENT.contains(&name) {
                     self.act(Act::Environment);
@@ -168,6 +131,71 @@ impl Reader<'_, '_> {
             }
             Known::Nothing => {}
         }
+    }
+
+    /// `Process.kill(signal, *pids)`: each process after the signal.
+    fn kill_pids(&mut self, args: &[Node<'_>]) {
+        for pid in args.iter().skip(1) {
+            let text = self.text(*pid).to_string();
+            self.act(kill(&text));
+        }
+    }
+
+    /// `trap(signal, command)`: a command other than the words that ignore
+    /// or reset the signal is code the reader does not follow.
+    fn trap(&mut self, call: Node<'_>, args: &[Node<'_>]) {
+        let command = args.get(1).map(|arg| self.parts(*arg, 1));
+        if command.is_some_and(|command| !TRAP_WORDS.contains(&command.text.as_str())) {
+            self.unread(call);
+        }
+    }
+
+    /// `File.delete(*paths)` and `File.unlink`: every argument is removed.
+    fn delete_all(&mut self, args: &[Node<'_>]) {
+        for arg in args {
+            for path in self.paths(*arg, TakenBy::Change) {
+                self.act(Act::Remove(path));
+            }
+        }
+    }
+
+    /// `File.write(path, …)` and `IO.write`: the first argument is written,
+    /// unless the
+    /// call runs a command in its place.
+    fn write_files(&mut self, call: Node<'_>, owner: Owner<'_>, args: &[Node<'_>]) {
+        if !self.piped(call, args, owner.is_io()) && !self.command_path(call, args) {
+            self.each(args, 0, TakenBy::Change, Act::Write);
+        }
+    }
+
+    /// `File.symlink(target, link)` and `File.link`: a link at `link` to
+    /// `target`.
+    fn symlink(&mut self, args: &[Node<'_>]) {
+        if let (Some(target), Some(link)) = (args.first(), args.get(1)) {
+            let target = self.arg(*target);
+            let link = self.arg(*link);
+            self.act(Act::Link { target, link });
+        }
+    }
+
+    /// `File.chown(owner, group, *paths)`: each path after the owner and
+    /// the group.
+    fn chown_files(&mut self, args: &[Node<'_>]) {
+        for arg in args.iter().skip(2) {
+            for path in self.paths(*arg, TakenBy::Change) {
+                self.act(Act::Chown(path));
+            }
+        }
+    }
+
+    /// `Dir.chdir(dir)` and `FileUtils.cd`: to `dir`, or home when it is
+    /// given none.
+    fn chdir(&mut self, args: &[Node<'_>]) {
+        let to = match args.first() {
+            Some(dir) => self.arg(*dir),
+            None => Arg::Known("~".to_string()),
+        };
+        self.act(Act::Chdir(to));
     }
 
     /// `Open3`'s pipelines: each command is a line, or an array of what
@@ -202,9 +230,9 @@ impl Reader<'_, '_> {
             return;
         }
         if self.opens_for_write(args) {
-            self.each(args, 0, false, Act::Write);
+            self.each(args, 0, TakenBy::Change, Act::Write);
         } else {
-            self.each(args, 0, true, Act::Read);
+            self.each(args, 0, TakenBy::Read, Act::Read);
         }
     }
 
@@ -212,7 +240,7 @@ impl Reader<'_, '_> {
     fn copy_files(&mut self, name: &str, args: &[Node<'_>]) {
         let tree = matches!(name, "cp_r" | "copy_entry" | "cp_lr");
         if let Some(from) = args.first() {
-            for source in self.paths(*from, true) {
+            for source in self.paths(*from, TakenBy::Read) {
                 self.act(if tree {
                     Act::ReadTree(source)
                 } else {
@@ -220,7 +248,7 @@ impl Reader<'_, '_> {
                 });
             }
         }
-        self.each(args, 1, false, Act::Write);
+        self.each(args, 1, TakenBy::Change, Act::Write);
     }
 
     /// `IO.copy_stream(src, dst)`. Only paths: an `IO` given is no file the
@@ -241,7 +269,7 @@ impl Reader<'_, '_> {
     fn move_files(&mut self, args: &[Node<'_>]) {
         if let (Some(from), Some(to)) = (args.first(), args.get(1)) {
             let target = self.arg(*to);
-            for source in self.paths(*from, false) {
+            for source in self.paths(*from, TakenBy::Change) {
                 self.act(Act::Move {
                     from: source,
                     to: target.clone(),
@@ -254,7 +282,7 @@ impl Reader<'_, '_> {
     fn link_files(&mut self, args: &[Node<'_>]) {
         if let (Some(targets), Some(link)) = (args.first(), args.get(1)) {
             let link = self.arg(*link);
-            for target in self.paths(*targets, false) {
+            for target in self.paths(*targets, TakenBy::Change) {
                 self.act(Act::Link {
                     target,
                     link: link.clone(),
@@ -268,7 +296,7 @@ impl Reader<'_, '_> {
         if let Some(given) = args.first() {
             let given_mode = self.mode_of(*given);
             for arg in args.iter().skip(1) {
-                for path in self.paths(*arg, false) {
+                for path in self.paths(*arg, TakenBy::Change) {
                     self.act(Act::Chmod {
                         path,
                         mode: given_mode.clone(),

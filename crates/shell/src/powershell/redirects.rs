@@ -194,7 +194,7 @@ impl Walker<'_> {
         }
         // The units of the arguments walked since the last redirect: each
         // is read once, however many redirects there are.
-        let len = self.split.output.units.len();
+        let len = self.split.output.next_unit();
         state.moved |= self.split.output.moves_in(state.seen..len);
         state.seen = len;
         let from = if let Some(mover) = state.then {

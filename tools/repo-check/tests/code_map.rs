@@ -6,12 +6,13 @@
 //! are in [`MAPS`]. The maps of the code reader and of core are also held to
 //! name only source paths that exist.
 //!
-//! The shell guard's map is also checked in three more ways:
+//! The shell guard's map is also checked in four more ways:
 //! - each module is in one row of "The layers", and its files name only what
 //!   that row allows;
 //! - "`Checker`'s methods by file" names every method of each `impl Checker`
 //!   block under `detect/`, and no other;
-//! - no file of `launch/read/` names `Split`.
+//! - no file of `launch/read/` names `Split`;
+//! - no file of the answers writes the line's `Split`.
 
 #![allow(
     clippy::disallowed_methods,
@@ -204,6 +205,45 @@ fn the_launch_readers_never_name_the_walks_state() -> Result<(), String> {
         .map(|file| file.display().to_string())
         .collect();
     assert!(naming.is_empty(), "these readers name Split: {naming:?}");
+    Ok(())
+}
+
+/// The answers only read the line's `Split`. The code map says so, and this
+/// keeps it true: no file of `detect`, `effect`, `located` or `explain` takes
+/// a `&mut Split`. Only `located/split_ranges.rs` adds steps to `Split`,
+/// which the walk calls.
+#[test]
+fn the_answers_never_write_the_walks_state() -> Result<(), String> {
+    let src = root().join("crates/shell/src");
+    let mut files = Vec::new();
+    for module in ["detect", "effect", "located", "explain"] {
+        let file = src.join(format!("{module}.rs"));
+        if file.exists() {
+            files.push(file);
+        }
+        let dir = src.join(module);
+        if dir.is_dir() {
+            sources(&dir, &mut files)?;
+        }
+    }
+    assert!(
+        files.len() > 4,
+        "too few answer files under {}",
+        src.display()
+    );
+    let ranges = src.join("located/split_ranges.rs");
+    let mut writing = Vec::new();
+    for file in &files {
+        let text =
+            fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
+        if text.contains("&mut Split") || (file != &ranges && text.contains("impl Split")) {
+            writing.push(file.display().to_string());
+        }
+    }
+    assert!(
+        writing.is_empty(),
+        "these answer files write Split; give its group a `&self` method instead: {writing:?}"
+    );
     Ok(())
 }
 

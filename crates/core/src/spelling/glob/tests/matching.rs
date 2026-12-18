@@ -1,7 +1,7 @@
 //! Tests of how a pattern part matches a name, and of its shape.
 
 use super::*;
-use crate::spelling::glob::tokens::{class, Token};
+use crate::spelling::glob::tokens::{class, Brackets, Token};
 
 #[test]
 fn a_name_in_any_case_is_matched_with_case_for_each_of_its_cases() {
@@ -110,7 +110,12 @@ enum Marks {
     Fresh,
 }
 
-fn brackets(pattern: &str, windows: bool, zsh: bool, marks: Marks) -> Vec<Option<(Token, usize)>> {
+fn brackets(
+    pattern: &str,
+    windows: bool,
+    reading: Brackets,
+    marks: Marks,
+) -> Vec<Option<(Token, usize)>> {
     let chars: Vec<char> = pattern.chars().collect();
     let last_close = chars.iter().rposition(|c| *c == ']');
     let mut dead = vec![false; chars.len()];
@@ -126,7 +131,7 @@ fn brackets(pattern: &str, windows: bool, zsh: bool, marks: Marks) -> Vec<Option
                     Marks::Shared => &mut dead,
                     Marks::Fresh => &mut clean,
                 };
-                let read = class(&chars[at..], windows, zsh, &mut held[at..]);
+                let read = class(&chars[at..], windows, reading, &mut held[at..]);
                 if let Some((_, used)) = &read {
                     at += used;
                 }
@@ -158,11 +163,15 @@ fn a_failed_scan_marks_only_what_fails_the_same_way_from_elsewhere() {
         from = to;
     }
     for pattern in &patterns {
-        for (windows, zsh) in [(false, false), (false, true), (true, false)] {
+        for (windows, reading) in [
+            (false, Brackets::Bash),
+            (false, Brackets::Zsh),
+            (true, Brackets::Bash),
+        ] {
             assert_eq!(
-                brackets(pattern, windows, zsh, Marks::Shared),
-                brackets(pattern, windows, zsh, Marks::Fresh),
-                "{pattern:?} windows: {windows} zsh: {zsh}"
+                brackets(pattern, windows, reading, Marks::Shared),
+                brackets(pattern, windows, reading, Marks::Fresh),
+                "{pattern:?} windows: {windows} reading: {reading:?}"
             );
         }
     }

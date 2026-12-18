@@ -449,7 +449,7 @@ impl Walker<'_> {
                 now: self.split.locations.opens_now(),
                 moved: self.split.cds.moved_so_far(),
                 moves: self.split.cds.moves_so_far(),
-                first: self.split.output.units.len(),
+                first: self.split.output.next_unit(),
             });
         }
         if reading.link.is_none() {

@@ -57,7 +57,7 @@ impl Walker<'_> {
                 msys.fix(&mut spelled.args);
                 spelled
             });
-        self.split.platform.slashed.extend(msys.slashed);
+        self.split.platform.note_slashed(msys.slashed);
         let mut unit = Unit::new(Shell::Posix, program, args, stage);
         unit.arg_marks.set_lookalikes(looks);
         unit.form.plain_time = plain_time;
@@ -161,11 +161,11 @@ impl Walker<'_> {
     /// It is read as a brace-list reading is: what it would change twice is
     /// left out.
     fn add_valued(&mut self, unit: Unit) {
-        let valued = std::mem::replace(&mut self.split.readings.valued, true);
+        let valued = self.split.readings.enter_valued();
         self.with_spelled(true, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
-        self.split.readings.valued = valued;
+        self.split.readings.back_to_valued(valued);
     }
 
     /// Add `unit`, the command read with the words its brace lists make, if

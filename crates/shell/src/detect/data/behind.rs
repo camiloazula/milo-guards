@@ -166,12 +166,12 @@ impl Checker<'_> {
         inner.found.extend(
             split
                 .output
-                .findings
+                .findings()
                 .iter()
                 .filter(|finding| matches!(finding.rule, Rule::Unknown | Rule::Unreadable))
                 .cloned(),
         );
-        for (index, unit) in split.output.units.iter().enumerate() {
+        for (index, unit) in split.output.units().iter().enumerate() {
             if let Some(key) = unit.key() {
                 inner.databases(index, unit, &key);
             }

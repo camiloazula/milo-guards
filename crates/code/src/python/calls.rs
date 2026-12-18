@@ -41,7 +41,7 @@ impl Reader<'_> {
         ) {
             self.reading.acts.push(Act::Environment);
         }
-        // What starts a program is run from where `cwd` says.
+        // The acts this call adds start here.
         let before = self.reading.acts.len();
         let call = Call { node, args, name };
         match kind {
@@ -72,6 +72,7 @@ impl Reader<'_> {
         }
         if matches!(kind, Some(Kind::Script | Kind::Subprocess | Kind::Exec)) {
             self.environed(&call.args, before);
+            // What starts a program is run from where `cwd` says.
             self.within(&call.args, before);
         }
     }
@@ -467,78 +468,72 @@ impl Reader<'_> {
         if args.splat || args.positional.len() > 1 {
             self.reading
                 .unread("subprocess call with arguments passed on");
-            if args.get(0, &["args"]).is_none() {
-                return;
-            }
         }
         let Some(command) = args.get(0, &["args"]) else {
             return;
         };
-        let shell = args
-            .keywords
-            .iter()
-            .find(|(name, _)| name == "shell")
-            .map(|(_, value)| *value);
-        let shell = shell.is_some_and(|value| !matches!(self.text(value), "False" | "None" | "0"));
+        let shell = keyword(args, "shell")
+            .is_some_and(|value| !matches!(self.text(value), "False" | "None" | "0"));
         // `executable=` is the program that runs, whatever the first word of
         // the command says (with a shell, the shell is that program).
-        let executable = args
-            .keywords
-            .iter()
-            .find(|(name, _)| name == "executable")
-            .map(|(_, value)| *value)
-            .filter(|value| self.text(*value) != "None");
+        let executable = keyword(args, "executable").filter(|value| self.text(*value) != "None");
         if let Some(executable) = executable {
-            let program = self.arg(executable);
-            if shell || program.known().is_none() {
-                self.reading.unread(self.text(executable));
-            } else if matches!(command.kind(), node_kinds::LIST | node_kinds::TUPLE) {
-                let mut cursor = command.walk();
-                let elements: Vec<Node<'_>> = command
-                    .named_children(&mut cursor)
-                    .filter(|element| element.kind() != node_kinds::COMMENT)
-                    .collect();
-                if elements
-                    .iter()
-                    .any(|element| element.kind() == node_kinds::LIST_SPLAT)
-                {
-                    self.reading.unread(self.text(command));
-                    return;
-                }
-                let mut words = vec![vec![program]];
-                words.extend(elements.into_iter().skip(1).map(|node| self.word(node)));
-                self.programs(words);
-            } else {
-                self.reading.acts.push(Act::Program(vec![program]));
-            }
+            self.run_executable(executable, command, shell);
             return;
         }
-        if matches!(command.kind(), node_kinds::LIST | node_kinds::TUPLE) {
-            let mut cursor = command.walk();
-            let elements: Vec<Node<'_>> = command
-                .named_children(&mut cursor)
-                .filter(|element| element.kind() != node_kinds::COMMENT)
-                .collect();
-            if elements
-                .iter()
-                .any(|element| matches!(element.kind(), node_kinds::LIST_SPLAT))
-            {
-                self.reading.unread(self.text(command));
-                return;
-            }
-            if shell {
-                if let Some(first) = elements.first() {
-                    let script = self.arg(*first);
-                    self.reading.acts.push(Act::Script(script));
-                }
-            } else {
-                let words = self.argv(elements);
-                self.programs(words);
-            }
-        } else {
+        if !is_sequence(command) {
             let script = self.arg(command);
             self.reading.acts.push(Act::Script(script));
+            return;
         }
+        let Some(elements) = self.command_elements(command) else {
+            return;
+        };
+        if shell {
+            if let Some(first) = elements.first() {
+                let script = self.arg(*first);
+                self.reading.acts.push(Act::Script(script));
+            }
+        } else {
+            let words = self.argv(elements);
+            self.programs(words);
+        }
+    }
+
+    /// A `subprocess` call given `executable=`: that program runs, with the
+    /// words of `command` after its first.
+    fn run_executable(&mut self, executable: Node<'_>, command: Node<'_>, shell: bool) {
+        let program = self.arg(executable);
+        if shell || program.known().is_none() {
+            self.reading.unread(self.text(executable));
+        } else if is_sequence(command) {
+            let Some(elements) = self.command_elements(command) else {
+                return;
+            };
+            let mut words = vec![vec![program]];
+            words.extend(elements.into_iter().skip(1).map(|node| self.word(node)));
+            self.programs(words);
+        } else {
+            self.reading.acts.push(Act::Program(vec![program]));
+        }
+    }
+
+    /// The elements of the list or tuple `command`; `None`, with the command
+    /// unread, when one of them is unpacked (`*rest`).
+    fn command_elements<'t>(&mut self, command: Node<'t>) -> Option<Vec<Node<'t>>> {
+        let mut cursor = command.walk();
+        let elements: Vec<Node<'t>> = command
+            .named_children(&mut cursor)
+            .filter(|element| element.kind() != node_kinds::COMMENT)
+            .collect();
+        if elements
+            .iter()
+            .any(|element| element.kind() == node_kinds::LIST_SPLAT)
+        {
+            self.reading.unread(self.text(command));
+            return None;
+        }
+        Some(elements)
     }
 
     /// The words of a call that starts a program: the first is the program,
@@ -586,4 +581,17 @@ impl Reader<'_> {
             self.reading.acts.push(Act::Program(list));
         }
     }
+}
+
+/// The value of the keyword argument `name`, when the call gives it.
+fn keyword<'t>(args: &Args<'t>, name: &str) -> Option<Node<'t>> {
+    args.keywords
+        .iter()
+        .find(|(keyword, _)| keyword == name)
+        .map(|(_, value)| *value)
+}
+
+/// Whether `command` is a list or a tuple of words, not one string.
+fn is_sequence(command: Node<'_>) -> bool {
+    matches!(command.kind(), node_kinds::LIST | node_kinds::TUPLE)
 }

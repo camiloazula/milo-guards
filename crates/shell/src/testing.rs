@@ -117,8 +117,7 @@ pub fn lexed(line: &str, shell: Shell, paths: &Paths) -> Lexed {
     let reader = reading
         .split
         .work
-        .reader
-        .as_ref()
+        .inline_reader()
         .map(milo_guards_code::testing::spent);
     Lexed {
         handed,

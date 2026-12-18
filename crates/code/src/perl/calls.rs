@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::parse_budget::Arg;
-use crate::ruby_perl_shared::ScriptReader;
+use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{kill, mode, named_path, Act};
 
 use super::node_kinds;
@@ -22,6 +22,15 @@ const UTIME_FILES_AT: usize = 2;
 enum Handled {
     Yes,
     No,
+}
+
+/// Which of a call's arguments from a place on are the files it writes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Written {
+    /// The one at that place (`truncate`).
+    OneFile,
+    /// That one and every one after it (`utime`).
+    AllFiles,
 }
 
 impl Reader<'_, '_> {
@@ -48,8 +57,8 @@ impl Reader<'_, '_> {
             "unlink" => self.unlink(args),
             "rmdir" => self.act_on_first(args, Act::Remove),
             "mkdir" => self.act_on_first(args, Act::Write),
-            "truncate" => self.write_at(args, 0, false),
-            "utime" => self.write_at(args, UTIME_FILES_AT, true),
+            "truncate" => self.write_at(args, 0, Written::OneFile),
+            "utime" => self.write_at(args, UTIME_FILES_AT, Written::AllFiles),
             "rmtree" | "remove_tree" => self.tree_paths(args, Act::Remove),
             "mkpath" | "make_path" => self.tree_paths(args, Act::Write),
             "open" => self.open(call),
@@ -82,7 +91,7 @@ impl Reader<'_, '_> {
             self.act(Act::Remove(Arg::Unknown(TOPIC.to_string())));
         }
         for at in 0..args.len() {
-            self.each(args, at, false, Act::Remove);
+            self.each(args, at, TakenBy::Change, Act::Remove);
         }
     }
 
@@ -91,23 +100,27 @@ impl Reader<'_, '_> {
         if args.is_empty() {
             self.act(act(Arg::Unknown(TOPIC.to_string())));
         }
-        self.each(&args[..args.len().min(1)], 0, false, act);
+        self.each(&args[..args.len().min(1)], 0, TakenBy::Change, act);
     }
 
-    /// `truncate` and `utime`: the file at `at` is written, and with `many` the
-    /// ones after it.
-    fn write_at(&mut self, args: &[Node<'_>], at: usize, many: bool) {
+    /// `truncate` and `utime`: the file at `at` is written, and with
+    /// [`Written::AllFiles`] the ones after it.
+    fn write_at(&mut self, args: &[Node<'_>], at: usize, written: Written) {
         // A file handle (`truncate FH, 0`) is no path.
         let given = args
             .get(at)
             .filter(|arg| arg.kind() != node_kinds::BAREWORD);
         if let Some(given) = given {
-            for path in self.paths(*given, false) {
+            for path in self.paths(*given, TakenBy::Change) {
                 self.act(Act::Write(path));
             }
         }
-        for arg in args.iter().skip(at + 1).filter(|_| many) {
-            for path in self.paths(*arg, false) {
+        for arg in args
+            .iter()
+            .skip(at + 1)
+            .filter(|_| written == Written::AllFiles)
+        {
+            for path in self.paths(*arg, TakenBy::Change) {
                 self.act(Act::Write(path));
             }
         }
@@ -118,7 +131,7 @@ impl Reader<'_, '_> {
         if let (Some(from), Some(to)) = (args.first(), args.get(1)) {
             if !self.handle(*from) && !self.handle(*to) {
                 let target = self.arg(*to);
-                for source in self.paths(*from, false) {
+                for source in self.paths(*from, TakenBy::Change) {
                     self.act(Act::Move {
                         from: source,
                         to: target.clone(),
@@ -142,7 +155,7 @@ impl Reader<'_, '_> {
         if let Some(given) = args.first() {
             let given_mode = self.mode_of(*given);
             for arg in args.iter().skip(1) {
-                for path in self.paths(*arg, false) {
+                for path in self.paths(*arg, TakenBy::Change) {
                     self.act(Act::Chmod {
                         path,
                         mode: given_mode.clone(),
@@ -155,7 +168,7 @@ impl Reader<'_, '_> {
     /// `chown USER, GROUP, FILES`.
     fn chown_files(&mut self, args: &[Node<'_>]) {
         for arg in args.iter().skip(2) {
-            for path in self.paths(*arg, false) {
+            for path in self.paths(*arg, TakenBy::Change) {
                 self.act(Act::Chown(path));
             }
         }
@@ -243,7 +256,7 @@ impl Reader<'_, '_> {
             {
                 continue;
             }
-            for path in self.paths(*arg, false) {
+            for path in self.paths(*arg, TakenBy::Change) {
                 self.act(act(path));
             }
         }
@@ -265,7 +278,7 @@ impl Reader<'_, '_> {
     /// is no file.
     pub(super) fn copy(&mut self, args: &[Node<'_>]) {
         if let Some(from) = args.first().filter(|from| !self.handle(**from)) {
-            for source in self.paths(*from, true) {
+            for source in self.paths(*from, TakenBy::Read) {
                 self.act(Act::Read(source));
             }
         }

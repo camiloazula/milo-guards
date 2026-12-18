@@ -1,12 +1,36 @@
 //! The files a tool runs on its own (the `STARTUP` list) and the test of
 //! whether a path or a pattern is one.
 
-use super::matching::{fold, pattern_matches, picks, picks_from_each, same_name};
+use super::matching::{fold, pattern_matches, picks, picks_from_each, same_name, Reach};
 use super::{Flavour, Loc};
 use crate::spelling::glob::Dotglob;
 
 /// What a reason calls a file a tool runs on its own.
 pub(super) const STARTUP_WORDS: &str = "a file a tool runs on its own";
+
+/// A place on the [`STARTUP`] list.
+pub(super) struct StartupPlace {
+    /// Its names, from the workspace folder down.
+    names: &'static [&'static str],
+    /// Whether it is a folder, everything below which counts.
+    is_folder: bool,
+}
+
+/// A file on the [`STARTUP`] list.
+const fn file(names: &'static [&'static str]) -> StartupPlace {
+    StartupPlace {
+        names,
+        is_folder: false,
+    }
+}
+
+/// A folder on the [`STARTUP`] list.
+const fn folder(names: &'static [&'static str]) -> StartupPlace {
+    StartupPlace {
+        names,
+        is_folder: true,
+    }
+}
 
 /// Places in a workspace that something runs on its own, without anyone
 /// typing a command.
@@ -18,7 +42,7 @@ pub(super) const STARTUP_WORDS: &str = "a file a tool runs on its own";
 /// - A container builds from its folder.
 /// - An editor starts the servers an MCP file names.
 ///
-/// Each is a run of names and whether it is a folder. For a folder,
+/// Each is a run of names, a file or a folder. For a folder,
 /// everything below it counts, and a pattern can go below it. They are found
 /// at any depth below a workspace folder, as a `.git` is. They compare as
 /// every sensitive name does: without case, by Windows short name on
@@ -31,73 +55,73 @@ pub(super) const STARTUP_WORDS: &str = "a file a tool runs on its own";
 /// line that does is judged then. This lists the places known to run code.
 /// It is not a proof that nowhere else does: `.vscode/settings.json` and a
 /// tool's own config are not in it.
-pub(super) const STARTUP: &[(&[&str], bool)] = &[
+pub(super) const STARTUP: &[StartupPlace] = &[
     // An editor's tasks and launch configurations, and the servers it starts.
-    (&[".vscode", "tasks.json"], false),
-    (&[".vscode", "launch.json"], false),
-    (&[".vscode", "mcp.json"], false),
+    file(&[".vscode", "tasks.json"]),
+    file(&[".vscode", "launch.json"]),
+    file(&[".vscode", "mcp.json"]),
     // Its settings run what they name: a terminal profile, a formatter, a
     // language server, an interpreter path.
-    (&[".vscode", "settings.json"], false),
-    (&[".zed", "tasks.json"], false),
-    (&[".cursor", "mcp.json"], false),
-    (&[".mcp.json"], false),
+    file(&[".vscode", "settings.json"]),
+    file(&[".zed", "tasks.json"]),
+    file(&[".cursor", "mcp.json"]),
+    file(&[".mcp.json"]),
     // Other agent tools' hooks and servers, which run a command of their own:
     // each starts what its configuration names when the tool is opened or
     // calls a tool.
-    (&[".cursor", "hooks.json"], false),
-    (&[".windsurf", "hooks.json"], false),
-    (&[".claude", "settings.json"], false),
-    (&[".claude", "settings.local.json"], false),
-    (&[".gemini", "settings.json"], false),
-    (&[".codex", "config.toml"], false),
-    (&[".roo", "mcp.json"], false),
-    (&[".amazonq", "mcp.json"], false),
-    (&[".kiro", "settings", "mcp.json"], false),
-    (&[".kiro", "hooks"], true),
-    (&[".continue", "mcpServers"], true),
+    file(&[".cursor", "hooks.json"]),
+    file(&[".windsurf", "hooks.json"]),
+    file(&[".claude", "settings.json"]),
+    file(&[".claude", "settings.local.json"]),
+    file(&[".gemini", "settings.json"]),
+    file(&[".codex", "config.toml"]),
+    file(&[".roo", "mcp.json"]),
+    file(&[".amazonq", "mcp.json"]),
+    file(&[".kiro", "settings", "mcp.json"]),
+    folder(&[".kiro", "hooks"]),
+    folder(&[".continue", "mcpServers"]),
     // A JetBrains editor's run configurations, which a person starts by name
     // and a before-launch step or a startup task can start by itself.
-    (&[".idea", "runConfigurations"], true),
+    folder(&[".idea", "runConfigurations"]),
     // direnv loads it on `cd`, and mise runs its hooks and sets its
     // environment from its files on `cd`.
-    (&[".envrc"], false),
-    (&["mise.toml"], false),
-    (&[".mise.toml"], false),
-    (&["mise.local.toml"], false),
-    (&[".mise.local.toml"], false),
+    file(&[".envrc"]),
+    file(&["mise.toml"]),
+    file(&[".mise.toml"]),
+    file(&["mise.local.toml"]),
+    file(&[".mise.local.toml"]),
     // Hooks git runs.
-    (&[".husky"], true),
-    (&[".githooks"], true),
-    (&[".pre-commit-config.yaml"], false),
-    (&["lefthook.yml"], false),
-    (&["lefthook.yaml"], false),
-    (&[".lefthook.yml"], false),
-    (&[".lefthook.yaml"], false),
-    (&["lefthook-local.yml"], false),
-    (&["lefthook-local.yaml"], false),
-    (&[".lefthook-local.yml"], false),
-    (&[".lefthook-local.yaml"], false),
+    folder(&[".husky"]),
+    folder(&[".githooks"]),
+    file(&[".pre-commit-config.yaml"]),
+    file(&["lefthook.yml"]),
+    file(&["lefthook.yaml"]),
+    file(&[".lefthook.yml"]),
+    file(&[".lefthook.yaml"]),
+    file(&["lefthook-local.yml"]),
+    file(&["lefthook-local.yaml"]),
+    file(&[".lefthook-local.yml"]),
+    file(&[".lefthook-local.yaml"]),
     // What CI runs, with the repository's secrets.
-    (&[".github", "workflows"], true),
-    (&[".github", "actions"], true),
-    (&[".gitea", "workflows"], true),
-    (&[".forgejo", "workflows"], true),
-    (&[".woodpecker"], true),
-    (&[".woodpecker.yml"], false),
-    (&[".gitlab-ci.yml"], false),
-    (&[".circleci"], true),
-    (&[".buildkite"], true),
-    (&[".travis.yml"], false),
-    (&[".drone.yml"], false),
-    (&["Jenkinsfile"], false),
-    (&["azure-pipelines.yml"], false),
-    (&["bitbucket-pipelines.yml"], false),
+    folder(&[".github", "workflows"]),
+    folder(&[".github", "actions"]),
+    folder(&[".gitea", "workflows"]),
+    folder(&[".forgejo", "workflows"]),
+    folder(&[".woodpecker"]),
+    file(&[".woodpecker.yml"]),
+    file(&[".gitlab-ci.yml"]),
+    folder(&[".circleci"]),
+    folder(&[".buildkite"]),
+    file(&[".travis.yml"]),
+    file(&[".drone.yml"]),
+    file(&["Jenkinsfile"]),
+    file(&["azure-pipelines.yml"]),
+    file(&["bitbucket-pipelines.yml"]),
     // A cloud workspace runs the tasks its file names when it starts.
-    (&[".gitpod.yml"], false),
+    file(&[".gitpod.yml"]),
     // What builds a development container, and runs in it.
-    (&[".devcontainer"], true),
-    (&[".devcontainer.json"], false),
+    folder(&[".devcontainer"]),
+    file(&[".devcontainer.json"]),
 ];
 
 /// Names that end like this are on the list whatever comes before: an editor
@@ -169,58 +193,98 @@ pub(super) fn runs_on_its_own(
                 !bare(part) && picks_startup_suffix(part, flavour, hidden, windows)
             })
         });
+    let matching = StartupMatch {
+        flavour,
+        hidden,
+        windows,
+        below,
+    };
     suffixed
-        || STARTUP.iter().any(|(entry, is_folder)| {
-            // The place is among the names (a pattern is below it, or is it).
-            let spelled = entry.len() <= names.len()
-                && names.windows(entry.len()).any(|run| {
-                    run.iter()
-                        .zip(*entry)
-                        .all(|(part, name)| same_name(part, name, windows))
-                });
-            if spelled {
-                return true;
+        || STARTUP
+            .iter()
+            .any(|place| place.reached(names, tail, &matching))
+}
+
+/// How [`runs_on_its_own`] matches a path against a place on the list.
+struct StartupMatch {
+    /// How the path is spelled.
+    flavour: Flavour,
+    /// Whether a wildcard matches a leading dot.
+    hidden: Dotglob,
+    /// Whether names compare as on Windows.
+    windows: bool,
+    /// Whether a write can replace anything below the path.
+    below: bool,
+}
+
+impl StartupPlace {
+    /// Whether the path `names`, and the pattern `tail` from there, is this
+    /// place or can pick it (see [`runs_on_its_own`]).
+    fn reached(&self, names: &[String], tail: Option<&[String]>, matching: &StartupMatch) -> bool {
+        let entry = self.names;
+        let windows = matching.windows;
+        // The place is among the names (a pattern is below it, or is it).
+        let spelled = entry.len() <= names.len()
+            && names.windows(entry.len()).any(|run| {
+                run.iter()
+                    .zip(entry)
+                    .all(|(part, name)| same_name(part, name, windows))
+            });
+        if spelled {
+            return true;
+        }
+        // The names end in the first `k` names of the place (none, for a
+        // pattern that starts above it), and what is left of it is below.
+        (0..entry.len()).any(|k| {
+            let held = k <= names.len()
+                && names[names.len() - k..]
+                    .iter()
+                    .zip(entry)
+                    .all(|(part, name)| same_name(part, name, windows));
+            if !held {
+                return false;
             }
-            // The names end in the first `k` names of the place (none, for a
-            // pattern that starts above it), and what is left of it is below.
-            (0..entry.len()).any(|k| {
-                let held = k <= names.len()
-                    && names[names.len() - k..]
-                        .iter()
-                        .zip(*entry)
-                        .all(|(part, name)| same_name(part, name, windows));
-                if !held {
-                    return false;
-                }
-                match tail {
-                    Some(tail) => {
-                        let rest: Vec<String> =
-                            entry[k..].iter().map(|n| (*n).to_string()).collect();
-                        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-                        let hidden = hidden.on(flavour);
-                        let matches = |part: &str, name: &str| {
-                            pattern_matches(part, name, flavour, hidden, windows)
-                        };
-                        // The pattern starts where the names end, so it reads the
-                        // rest of the place from its first part. From above the
-                        // place it can go down any number of folders first. A
-                        // pattern of nothing but wildcards (`src/*`) takes
-                        // whatever is there without naming a place.
-                        // Every start is read from one table (see
-                        // [`picks_from_each`]), so a long pattern costs time
-                        // in its length, not in its square.
-                        if k > 0 {
-                            return picks(&tail, &rest, !below, *is_folder, &matches);
-                        }
-                        let each = picks_from_each(&tail, &rest, !below, *is_folder, &matches);
-                        let mut all_bare = true;
-                        (0..tail.len()).rev().any(|from| {
-                            all_bare &= bare(tail[from]);
-                            each[from] && !all_bare
-                        })
-                    }
-                    None => below && k > 0,
-                }
-            })
+            match tail {
+                Some(tail) => self.picked_after(k, tail, matching),
+                None => matching.below && k > 0,
+            }
         })
+    }
+
+    /// Whether the pattern `tail` picks the rest of this place, after its
+    /// first `k` names.
+    ///
+    /// The pattern starts where the names end, so it reads the rest of the
+    /// place from its first part. From above the place it can go down any
+    /// number of folders first. A pattern of nothing but wildcards (`src/*`)
+    /// takes whatever is there without naming a place. Every start is read
+    /// from one table (see [`picks_from_each`]), so a long pattern costs time
+    /// in its length, not in its square.
+    fn picked_after(&self, k: usize, tail: &[String], matching: &StartupMatch) -> bool {
+        let StartupMatch {
+            flavour,
+            hidden,
+            windows,
+            below,
+        } = *matching;
+        let rest: Vec<String> = self.names[k..].iter().map(|n| (*n).to_string()).collect();
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        let hidden = hidden.on(flavour);
+        let matches =
+            |part: &str, name: &str| pattern_matches(part, name, flavour, hidden, windows);
+        let reach = if below {
+            Reach::OrAFolderAbove
+        } else {
+            Reach::AllNames
+        };
+        if k > 0 {
+            return picks(&tail, &rest, reach, self.is_folder, &matches);
+        }
+        let each = picks_from_each(&tail, &rest, reach, self.is_folder, &matches);
+        let mut all_bare = true;
+        (0..tail.len()).rev().any(|from| {
+            all_bare &= bare(tail[from]);
+            each[from] && !all_bare
+        })
+    }
 }

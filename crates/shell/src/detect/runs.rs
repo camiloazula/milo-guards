@@ -568,7 +568,7 @@ impl Checker<'_> {
         let split = self.split;
         let index = self.descriptors.get_or_insert_with(|| {
             let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
-            for (at, opening) in split.redirections.openings.iter().enumerate() {
+            for (at, opening) in split.redirections.openings().iter().enumerate() {
                 last.entry(opening.number)
                     .or_default()
                     .insert((opening.units.start, opening.units.end, opening.width), at);
@@ -588,7 +588,7 @@ impl Checker<'_> {
         let opened = index.get(&number).and_then(|all| {
             all.iter()
                 .rev()
-                .map(|at| &split.redirections.openings[*at])
+                .map(|at| &split.redirections.openings()[*at])
                 .filter(|opening| opening.units.contains(&at))
                 .min_by_key(|opening| opening.width)
         });
@@ -599,15 +599,15 @@ impl Checker<'_> {
         // commands after it get, whatever a group opened.
         let redirect = opened
             .and_then(|opening| opening.redirect)
-            .map(|at| &split.redirections.files[at])
-            .filter(|redirect| redirect.input && !split.redirections.reopened.contains(&number));
+            .map(|at| &split.redirections.redirects()[at])
+            .filter(|redirect| redirect.input && !split.redirections.is_reopened(number));
         let Some(redirect) = redirect else {
             self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(script));
             return;
         };
         let file = &redirect.target;
         let Some(text) = file.known() else {
-            if split.output.downloads.contains(file.text()) {
+            if split.output.is_download(file.text()) {
                 self.add(Rule::RunDownloaded, Message::run_downloaded(), None);
             } else {
                 self.add(Rule::Unknown, UNSEEN_SCRIPT, Some(file));
@@ -831,7 +831,7 @@ impl Checker<'_> {
     /// `key` is `None` for a program only known when it runs. A file that is
     /// the null device runs nothing.
     pub(super) fn startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
-        if (unit.startup.is_empty() && self.split.program_env.startup.is_empty())
+        if (unit.startup.is_empty() && self.split.program_env.startup().is_empty())
             || key.is_some_and(|key| STARTS_NOTHING.contains(&key))
             || (!self.respelled && starts_no_shell(unit))
         {
@@ -858,7 +858,7 @@ impl Checker<'_> {
         for entry in unit
             .startup
             .iter()
-            .chain(self.split.program_env.startup.iter())
+            .chain(self.split.program_env.startup().iter())
         {
             if entry.sh_only
                 && !key

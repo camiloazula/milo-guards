@@ -46,7 +46,7 @@ impl Checker<'_> {
         batches.extend(
             self.split
                 .redirections
-                .files
+                .redirects()
                 .iter()
                 .filter(|redirect| redirect.text && redirect.units.contains(&at))
                 .filter_map(|redirect| ansi_c(redirect.target.text())),
@@ -62,12 +62,12 @@ impl Checker<'_> {
         for nested in self
             .split
             .output
-            .nested
+            .nested()
             .iter()
             .filter(|nested| nested.command.contains(&at))
         {
             for inside in nested.inside.clone() {
-                if let Some(text) = self.split.output.units.get(inside).and_then(printed) {
+                if let Some(text) = self.split.output.unit(inside).and_then(printed) {
                     batches.push(text);
                 }
             }
@@ -90,7 +90,7 @@ impl Checker<'_> {
     fn printed_before(&self, unit: &Unit) -> Option<String> {
         let stage = unit.stage.filter(|stage| stage.index > 0)?;
         let at = *self.producers.get(&(stage.pipeline, stage.index - 1))?;
-        printed(self.split.output.units.get(at)?)
+        printed(self.split.output.unit(at)?)
     }
 
     /// `scp`, `rsync`, `sftp`, `rclone` and the cloud copiers given a
@@ -216,7 +216,7 @@ impl Checker<'_> {
         let producer = self
             .source_stage(unit)
             .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.output.units.get(at));
+            .and_then(|&at| self.split.output.unit(at));
         producer.is_none_or(|producer| {
             producer.key().as_deref() != Some("ls")
                 || has_flag(&producer.args, Some('a'), Some("all"))

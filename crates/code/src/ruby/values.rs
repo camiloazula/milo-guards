@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::parse_budget::{Arg, Budget};
-use crate::ruby_perl_shared::ScriptReader;
+use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{environment, Parts, Reading};
 
 use super::node_kinds;
@@ -128,43 +128,48 @@ impl Reader<'_, '_> {
                     .and_then(environment)
                     .map_or_else(Parts::unknown, Parts::whole)
             }
-            (Some("File"), "join") => {
-                let mut joined = Parts::whole(String::new());
-                for (at, arg) in args.iter().enumerate() {
-                    let next = self.parts(*arg, level + 1);
-                    if at > 0 && !joined.text.ends_with('/') && !next.text.starts_with('/') {
-                        joined.text.push('/');
-                    }
-                    joined.text.push_str(
-                        next.text.trim_start_matches(|c| {
-                            c == '/' && at > 0 && joined.text.ends_with('/')
-                        }),
-                    );
-                    if !next.whole {
-                        joined.whole = false;
-                        break;
-                    }
-                }
-                joined
-            }
-            (Some("File"), "expand_path" | "absolute_path") => {
-                let Some(first) = args.first() else {
-                    return Parts::unknown();
-                };
-                let path = self.parts(*first, level + 1);
-                match args.get(1) {
-                    Some(dir) if path.whole && !path.text.starts_with(['/', '~']) => {
-                        let base = self.parts(*dir, level + 1);
-                        self.joined(base, &[*first])
-                    }
-                    _ => path,
-                }
-            }
+            (Some("File"), "join") => self.file_join(&args, level),
+            (Some("File"), "expand_path" | "absolute_path") => self.expand_path(&args, level),
             (Some(_), _) => Parts::unknown(),
             (None, "to_s" | "to_str" | "to_path" | "freeze" | "dup") if receiver.is_some() => {
                 receiver.map_or_else(Parts::unknown, |receiver| self.parts(receiver, level + 1))
             }
             _ => Parts::unknown(),
+        }
+    }
+
+    /// `File.join(a, b, …)`: the parts with one `/` between each two.
+    fn file_join(&mut self, args: &[Node<'_>], level: usize) -> Parts {
+        let mut joined = Parts::whole(String::new());
+        for (at, arg) in args.iter().enumerate() {
+            let next = self.parts(*arg, level + 1);
+            if at > 0 && !joined.text.ends_with('/') && !next.text.starts_with('/') {
+                joined.text.push('/');
+            }
+            joined.text.push_str(
+                next.text
+                    .trim_start_matches(|c| c == '/' && at > 0 && joined.text.ends_with('/')),
+            );
+            if !next.whole {
+                joined.whole = false;
+                break;
+            }
+        }
+        joined
+    }
+
+    /// `File.expand_path(path, dir)`: a relative path is joined to `dir`.
+    fn expand_path(&mut self, args: &[Node<'_>], level: usize) -> Parts {
+        let Some(first) = args.first() else {
+            return Parts::unknown();
+        };
+        let path = self.parts(*first, level + 1);
+        match args.get(1) {
+            Some(dir) if path.whole && !path.text.starts_with(['/', '~']) => {
+                let base = self.parts(*dir, level + 1);
+                self.joined(base, &[*first])
+            }
+            _ => path,
         }
     }
 
@@ -212,14 +217,13 @@ impl Reader<'_, '_> {
         Parts::whole(text)
     }
 
-    pub(super) fn path_of(&mut self, node: Node<'_>, read: bool) -> Arg {
+    pub(super) fn path_of(&mut self, node: Node<'_>, taken: TakenBy) -> Arg {
         if node.kind() == node_kinds::SPLAT_ARGUMENT {
             return Arg::Unknown(crate::shorten(self.text(node)));
         }
-        if read {
-            self.read_arg(node)
-        } else {
-            self.arg(node)
+        match taken {
+            TakenBy::Read => self.read_arg(node),
+            TakenBy::Change => self.arg(node),
         }
     }
 }
@@ -294,7 +298,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
 
     /// Each path `node` names: the elements of an array (`%w[a b]` too), or
     /// the one path.
-    fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
+    fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING_ARRAY {
             let mut cursor = node.walk();
             let words: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -319,9 +323,9 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
             let elements: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
             return elements
                 .into_iter()
-                .map(|element| self.path_of(element, read))
+                .map(|element| self.path_of(element, taken))
                 .collect();
         }
-        vec![self.path_of(node, read)]
+        vec![self.path_of(node, taken)]
     }
 }

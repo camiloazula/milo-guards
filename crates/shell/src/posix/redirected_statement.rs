@@ -149,7 +149,7 @@ impl Walker<'_> {
             after: Vec::new(),
         };
         for part in &parts {
-            let first = self.split.output.units.len();
+            let first = self.split.output.next_unit();
             if Some(part.id()) == run.body_id {
                 self.redirected_body(*part, stage, level, &mut run);
             } else if let (Some(pipeline), true) = (run.pipeline, piped_heredoc(*part)) {
@@ -169,7 +169,7 @@ impl Walker<'_> {
         level: usize,
         run: &mut RedirectedRun<'_>,
     ) {
-        let first = self.split.output.units.len();
+        let first = self.split.output.next_unit();
         let chained = run.body == Body::LastOfChain;
         let outer_lists = std::mem::replace(
             &mut self.tail_of,
@@ -189,7 +189,7 @@ impl Walker<'_> {
         }
         self.tail_of = outer_lists;
         run.tail = std::mem::replace(&mut self.tail, outer_tail);
-        run.own = first..self.split.output.units.len();
+        run.own = first..self.split.output.next_unit();
         if chained {
             run.placed = self.last_command.clone();
         }
@@ -208,19 +208,19 @@ impl Walker<'_> {
     ) {
         let mover = run.mover();
         let mut inside = Vec::new();
-        let first = self.split.output.units.len();
+        let first = self.split.output.next_unit();
         self.with_start(&mover, false, |walker| walker.heredoc_backticks(heredoc));
-        inside.push(first..self.split.output.units.len());
+        inside.push(first..self.split.output.next_unit());
         let mut cursor = heredoc.walk();
         for part in heredoc.named_children(&mut cursor) {
-            let first = self.split.output.units.len();
+            let first = self.split.output.next_unit();
             if part.kind() == node_kinds::PIPELINE {
                 self.pipeline_in(part, pipeline, run.next, level + 1);
             } else {
                 self.with_start(&mover, plain(part), |walker| {
                     walker.walk(part, None, level + 1);
                 });
-                inside.push(first..self.split.output.units.len());
+                inside.push(first..self.split.output.next_unit());
             }
         }
         run.after.push(PartUnits {
@@ -277,7 +277,7 @@ impl Walker<'_> {
         });
         run.after.push(PartUnits {
             node: part,
-            inside: std::iter::once(first..self.split.output.units.len()).collect(),
+            inside: std::iter::once(first..self.split.output.next_unit()).collect(),
         });
     }
 

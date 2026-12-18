@@ -42,7 +42,7 @@ impl CommandScope {
         let hidden = split.options.scope_hidden(hides);
         let values = split.program_env.variables_mark();
         // Inline code is not read whole by a program given an environment.
-        split.program_env.own_environments += environed;
+        split.program_env.enter_own_environments(environed);
         Self {
             hidden,
             values,
@@ -65,7 +65,7 @@ impl CommandScope {
 
     /// Put back what the command took of `split`.
     pub(super) fn close(self, split: &mut Split) {
-        split.program_env.own_environments -= self.environed;
+        split.program_env.leave_own_environments(self.environed);
         if let Some(words) = &self.words {
             split.options.restore_qualified(words.qualified);
             split.program_env.carry_since(&words.boundary);
@@ -79,18 +79,18 @@ impl CommandScope {
 impl Walker<'_> {
     /// Run `body` with `count` more redirects that may fail open.
     pub(super) fn with_failing<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
-        self.split.depth.failing += count;
+        self.split.depth.enter_failing(count);
         let result = body(self);
-        self.split.depth.failing -= count;
+        self.split.depth.leave_failing(count);
         result
     }
 
     /// Run `body` with the reading of the words a brace list makes on or off
-    /// (see [`Readings::spelled`]).
+    /// (see [`Readings::is_spelled`]).
     pub(super) fn with_spelled<R>(&mut self, on: bool, body: impl FnOnce(&mut Self) -> R) -> R {
-        let before = std::mem::replace(&mut self.split.readings.spelled, on);
+        let before = self.split.readings.enter_spelled(on);
         let result = body(self);
-        self.split.readings.spelled = before;
+        self.split.readings.back_to_spelled(before);
         result
     }
 
@@ -100,9 +100,9 @@ impl Walker<'_> {
         count: usize,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.split.depth.branches += count;
+        self.split.depth.enter_branches(count);
         let result = body(self);
-        self.split.depth.branches -= count;
+        self.split.depth.leave_branches(count);
         result
     }
 

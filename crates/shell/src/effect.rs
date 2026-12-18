@@ -170,7 +170,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
     add_beside_units(&mut seen, split, resolver);
     let context = Context {
         resolver,
-        producers: first_at_each_stage(&split.output.units),
+        producers: first_at_each_stage(split.output.units()),
         beyond: Cell::new(false),
         lost: Cell::new(false),
         landed: collect.then(|| RefCell::new(Vec::new())),
@@ -182,7 +182,7 @@ fn read(split: &Split, findings: &[Finding], resolver: &ShellResolver, collect: 
         placed: RefCell::default(),
         entered: RefCell::default(),
     };
-    for read in &split.output.reads {
+    for read in split.output.reads() {
         context
             .dir
             .replace(read.dir.as_deref().and_then(Arg::known).map(str::to_string));
@@ -220,13 +220,17 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
 /// Add what the line does that is read but not a unit: the variables it
 /// sets, its loops and its redirects.
 fn add_beside_units(seen: &mut Seen, split: &Split, resolver: &ShellResolver) {
-    seen.unknown |= split.effect_only.opaque;
-    seen.changes |= split.effect_only.changes;
-    seen.unknown |= split.effect_only.sets.iter().any(|name| !harmless(name));
-    seen.unknown |= split.effect_only.loops.iter().any(|name| !plain_loop(name));
+    seen.unknown |= split.effect_only.holds_opaque();
+    seen.changes |= split.effect_only.wrapper_changes();
+    seen.unknown |= split.effect_only.sets().iter().any(|name| !harmless(name));
+    seen.unknown |= split
+        .effect_only
+        .loops()
+        .iter()
+        .any(|name| !plain_loop(name));
     // A redirect is written from each folder the line may be in: once one
     // changes a file, the rest add nothing.
-    seen.changes |= split.output.writes.iter().any(|write| {
+    seen.changes |= split.output.writes().iter().any(|write| {
         let place = resolver.place(
             write.dir.as_deref(),
             &write.target,
@@ -254,12 +258,12 @@ fn first_at_each_stage(units: &[Unit]) -> HashMap<(usize, usize), &Unit> {
 /// Add the effect of each unit, read from each folder it may run in and
 /// with a loop's words in place of its variable.
 fn add_unit_effects(seen: &mut Seen, split: &Split, context: &Context<'_>) {
-    for (at, first) in split.output.units.iter().enumerate() {
+    for (at, first) in split.output.units().iter().enumerate() {
         // A `for` loop over words written out is read with each word in place
         // of its variable, as if the body were written out.
         let enclosing: Vec<_> = split
             .output
-            .bindings
+            .bindings()
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();

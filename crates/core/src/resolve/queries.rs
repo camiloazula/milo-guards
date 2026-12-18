@@ -79,7 +79,7 @@ impl Resolver {
                 .protected
                 .iter()
                 .chain(&self.secrets)
-                .any(|(loc, ..)| on(loc))
+                .any(|named| on(&named.loc))
     }
 
     /// Whether `path` is spelled from an administrative share (`\\host\C$`,

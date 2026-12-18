@@ -1,39 +1,46 @@
 //! The walk of a line: [`Split`] holds everything it learns of the line, unit
 //! by unit, in groups of what belongs together. Each field is a group.
 //!
-//! A method that needs one group is on that group's type, in `split/state/`:
-//! `split.options.hide()`, `split.locations.places()`. So a call says which
-//! state it touches. `Split`'s own methods, in `split/steps/`, are the steps
-//! that join groups: `push`, `problem`, `write_at`, `begin_body` and more.
+//! A group keeps its fields to `unit`. The rest of the crate reaches a group
+//! only through its methods, in `split/state/`, so a call says what it does:
+//! - a method on `&mut self` is how the walk writes the group
+//!   (`split.depth.enter_branches(1)`);
+//! - a method on `&self` is how anyone reads it (`split.output.units()`).
 //!
-//! | Group | What it holds | Who reads it |
-//! |---|---|---|
-//! | `work` | how much work the walk has done, counted against the limits | `launch`, the walkers, brace expansion |
-//! | `platform` | what the caller and the line say of the machine | the rules, `launch` |
-//! | `output` | what the walk collects: units, writes, reads, findings | the rules, the walkers, `effect`, `locate` |
-//! | `redirections` | redirects, here-strings and the descriptors they open | the walkers, the rules |
-//! | `locations` | the folder the `cd`s moved the line to, and the others it may be in | the walkers, `launch`, `effect` |
-//! | `powershell` | PowerShell's location stacks, aliases, default parameter values, drives | the PowerShell walk, the rules |
-//! | `cmd` | cmd's current drive; whether command extensions are on | the cmd walk |
-//! | `variables` | which shell variables the line sets, reads into, locks or gives attributes | the walkers, the rules |
-//! | `options` | shell options that change what a word reaches: dotglob, extendedglob, autocd | the POSIX walk, `launch` |
-//! | `program_env` | what the programs the line starts get in their environment | the walkers, `launch`, inline code |
-//! | `readings` | which reading of a command is being added: as written, braces spelled out, with values | the POSIX walk, `launch`, the rules |
-//! | `reading_shell` | the shell whose commands are being read, saved across a script of another shell | `launch`, the POSIX walk |
-//! | `notices` | limit findings already said, each once | the steps |
-//! | `depth` | how deep the walk is inside what may not run, runs again or runs apart | the walkers, `launch` |
-//! | `lists` | the `&&`/`\|\|` list being read | the POSIX and cmd walks |
-//! | `definitions` | functions and aliases the line defines, and calls of them | the rules, the POSIX walk, `launch` |
-//! | `bodies` | loops, function bodies and later actions read so far, and what each added | the steps, the driver |
-//! | `cds` | the `cd`s read, and where each is among the units | the walkers, the rules |
-//! | `zsh_repeat` | zsh `repeat` bodies and the groups the grammar did not see | the POSIX walk, `launch` |
-//! | `effect_only` | what only `effect` needs; filled only when the line is read for `effect` | `effect`, the walkers, `launch` |
-//! | `placing` | what `locate` needs for ranges ([`Ranges`]); `None` unless asked | `locate`, the walkers, `launch` |
-//! | `grammar` | whether the grammar read the line whole; only with `__testing` | the crate's tests |
+//! The answers (`detect`, `effect`, `located`, `explain`) are handed a
+//! `&Split`, so they only read. The methods of the type `Split`, in
+//! `split/steps/`, are the steps that join groups: `push`, `problem`,
+//! `write_at`, `begin_body` and more. Two kinds of code in the answers make a
+//! `Split` of their own; see `docs/design/shell/code-map.md`, "The layers".
 //!
-//! "The walkers" are the walks of `posix/`, `powershell/` and `cmd/`; "the
-//! rules" are `detect/`; "the steps" are `split/steps/`. Every group is also
-//! read by the steps.
+//! | Group | What it holds | The walk writes it with | The answers read |
+//! |---|---|---|---|
+//! | `work` | how much work the walk has done, counted against the limits | `fork` and the `count_` methods; `start_command_words`, `inline_budget` | nothing |
+//! | `platform` | what the caller and the line say of the machine | `note_slashed`, `note_mounted_start` | `on_windows`, `mounted`, `slashed`, `has_mounted_start` |
+//! | `output` | what the walk collects: units, writes, reads, findings | the steps (`push`, `problem`); `nest`, `assign`, `note_download` | `units`, `unit`, `writes`, `reads`, `findings` and the like |
+//! | `redirections` | redirects, here-strings and the descriptors they open | `open_from`, `text_fed`; the steps | `redirects`, `openings`, `is_reopened`, `fed_to` |
+//! | `locations` | the folder the `cd`s moved the line to, and the others it may be in | `statement`, `pwd_used`, `note_end`; the steps | `physical` |
+//! | `powershell` | PowerShell's location stacks, aliases, default parameter values, drives | `aliases_mut`, `defaults_mut`, `note_sets_defaults`, `take_locations` and the like | `aliases`, `sets_defaults`, `drives`, `template` |
+//! | `cmd` | cmd's current drive; whether command extensions are on | the steps | nothing |
+//! | `variables` | which shell variables the line sets, reads into, locks or gives attributes | `reassign`, `loop_variable`, `lock`, `values_mut`, `note_declares_unread` | `reassigned`, `looped`, `values`, `declares_unread` |
+//! | `options` | shell options that change what a word reaches: dotglob, extendedglob, autocd | `hide`, `extend_glob`, `turn_autocd_on`, `scope_hidden` and the like | nothing |
+//! | `program_env` | what the programs the line starts get in their environment | the `add_`, `note_`, `enter_` and `leave_` methods; `set_zip_variable` | `startup` |
+//! | `readings` | which reading of a command is being added: as written, braces spelled out, with values | `enter_spelled`, `enter_valued` and their `back_to_` | `in_valued_other` |
+//! | `reading_shell` | the shell whose commands are being read, saved across a script of another shell | `read_named_shell`, `read_users_shell`, `restore` and the like | nothing |
+//! | `notices` | limit findings already said, each once | the steps | nothing |
+//! | `depth` | how deep the walk is inside what may not run, runs again or runs apart | `enter_` and `leave_` pairs; `enter_tree_level` | nothing |
+//! | `lists` | the `&&`/`\|\|` list being read | `list_head`; the steps | nothing |
+//! | `definitions` | functions and aliases the line defines, and calls of them | `define_function`, `alias_body`, `note_last_read`, `count_alias_words` | `defines_function`, `function_bodies`, `is_alias`, `bodies_of`, `renames_builtins` |
+//! | `bodies` | loops, function bodies and later actions read so far, and what each added | the steps | nothing |
+//! | `cds` | the `cd`s read, and where each is among the units | the steps | `ever_moves` |
+//! | `zsh_repeat` | zsh `repeat` bodies and the groups the grammar did not see | `note_open_groups`, `close_group`, `expect_do` and the like | nothing |
+//! | `effect_only` | what only `effect` needs; filled only when the line is read for `effect` | `set`, `kept_loop`, `opaque`, `wrapped` | `sets`, `loops`, `holds_opaque`, `wrapper_changes` |
+//! | `placing` | what `locate` needs for ranges ([`Ranges`]); `None` unless asked | `enter_command`, `leave_command`, `spot_in` and the like; `located/split_ranges.rs` | `is_some`, `as_deref` |
+//! | `grammar` | whether the grammar read the line whole; only with `__testing` | the driver | the crate's tests |
+//!
+//! "The walk" is `posix/`, `powershell/`, `cmd/`, `launch/` and the other
+//! modules of the split layer; "the steps" are `split/steps/`. Every group is
+//! also read and written by the steps.
 
 #[cfg(feature = "__testing")]
 use super::driver::Parsed;

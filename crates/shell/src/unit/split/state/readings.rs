@@ -10,14 +10,14 @@ pub(crate) struct Readings {
     /// Whether the units being added are the reading of a command with the
     /// words the shell makes of its brace lists, besides the one as the line
     /// writes it.
-    pub(crate) spelled: bool,
+    pub(in crate::unit) spelled: bool,
     /// Whether the units being added are a reading of a command with values.
     ///
     /// In that reading, the values the line gives the variables stand in
     /// place of them. It is besides the reading as the line writes it, and a
     /// spelled one too. What changes the line or a variable is not read
     /// twice, and says nothing.
-    pub(crate) valued: bool,
+    pub(in crate::unit) valued: bool,
     /// Whether the line's other folder comes only from the command as written.
     ///
     /// The other folder is the one the line may be in since its last `cd`.
@@ -31,5 +31,47 @@ pub(crate) struct Readings {
     /// They are there only because the command as written leads to that
     /// folder (see [`Readings::valued_other`]). A finding from there does not
     /// say a `cd` failed or did not run.
-    pub(crate) valued_others: HashSet<usize>,
+    pub(in crate::unit) valued_others: HashSet<usize>,
+}
+
+impl Readings {
+    /// Whether the units being added are the reading of a command with the
+    /// words its brace lists make.
+    pub(crate) fn is_spelled(&self) -> bool {
+        self.spelled
+    }
+
+    /// Whether the units being added are a reading of a command with the
+    /// values of its variables.
+    pub(crate) fn is_valued(&self) -> bool {
+        self.valued
+    }
+
+    /// Turn the reading with brace lists spelled out on or off, and give
+    /// back what it was, for [`Self::back_to_spelled`].
+    pub(crate) fn enter_spelled(&mut self, on: bool) -> bool {
+        std::mem::replace(&mut self.spelled, on)
+    }
+
+    /// Put back what [`Self::enter_spelled`] gave back.
+    pub(crate) fn back_to_spelled(&mut self, before: bool) {
+        self.spelled = before;
+    }
+
+    /// Turn the reading with the values of variables on, and give back what
+    /// it was, for [`Self::back_to_valued`].
+    pub(crate) fn enter_valued(&mut self) -> bool {
+        std::mem::replace(&mut self.valued, true)
+    }
+
+    /// Put back what [`Self::enter_valued`] gave back.
+    pub(crate) fn back_to_valued(&mut self, before: bool) {
+        self.valued = before;
+    }
+
+    /// Whether the unit at `at` may be in another folder only because the
+    /// command as written leads there.
+    pub(crate) fn in_valued_other(&self, at: usize) -> bool {
+        self.valued_others.contains(&at)
+    }
 }

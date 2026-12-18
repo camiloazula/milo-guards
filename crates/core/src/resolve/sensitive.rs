@@ -51,9 +51,7 @@ impl Resolver {
     /// sensitive place of this home directory, another user's home
     /// directory, or the root user's. Names compare as `sensitive_at` does.
     pub(super) fn holds_sensitive(&self, folder: &Loc) -> bool {
-        self.sensitive
-            .iter()
-            .any(|(entry, ..)| above(folder, entry))
+        self.sensitive.iter().any(|entry| above(folder, &entry.loc))
             || self.root_homes.iter().any(|home| above(folder, home))
             || self.neighbours.iter().any(|homes| {
                 let shorter = folder.parts.len().min(homes.parts.len());
@@ -76,8 +74,8 @@ impl Resolver {
     /// on Windows.
     pub(super) fn sensitive_at(&self, loc: &Loc) -> Option<(Cow<'static, str>, Sensitivity)> {
         let windows = loc.windows();
-        if let Some((_, words, kind)) = self.sensitive.iter().find(|(file, ..)| below(loc, file)) {
-            return Some((words.clone(), *kind));
+        if let Some(place) = self.sensitive.iter().find(|file| below(loc, &file.loc)) {
+            return Some((place.words.clone(), place.kind));
         }
         let tail = |home: &Loc, skip: usize| {
             let at = home.parts.len() + skip;

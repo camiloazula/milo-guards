@@ -679,14 +679,13 @@ impl Walker<'_> {
         if let Some(Arg::Known(name)) = &named {
             let value = Arg::Unknown(unit::text(&node, self.source).to_string());
             if name.eq_ignore_ascii_case("NODE_OPTIONS") {
-                self.split.program_env.node_options.push(value.clone());
+                self.split.program_env.add_node_option(value.clone());
             }
             shell_startup::environment(self.split, Some(name), value.clone(), self.depth);
             let sure = self.split.depth.sure();
             self.split
                 .program_env
-                .zip_env
-                .set(name, &value, Names::Folded, sure);
+                .set_zip_variable(name, &value, Names::Folded, sure);
         } else {
             // A name only known when it runs may be `BASH_ENV`.
             shell_startup::environment(

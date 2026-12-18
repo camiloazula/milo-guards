@@ -6,7 +6,7 @@ use super::device::device;
 use super::matching::named_matches;
 use super::windows::windows_name;
 use super::windows::{drive, known_when_run, without_stream};
-use super::{below, respell, Flavour, Loc, Resolver, Spelling};
+use super::{below, respell, Flavour, Loc, NamedPlace, Resolver, Spelling};
 use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
@@ -18,7 +18,9 @@ impl Resolver {
     /// path is protected.
     #[must_use]
     pub fn any_protected(&self) -> Option<Cow<'static, str>> {
-        self.protected.first().map(|(_, words, _)| words.clone())
+        self.protected
+            .first()
+            .map(|protected| protected.words.clone())
     }
 
     /// The caller's words for a protected path that `path` is or is under.
@@ -51,8 +53,8 @@ impl Resolver {
         self.literal(path, flavour).iter().find_map(|loc| {
             self.protected
                 .iter()
-                .find(|(protected, ..)| below(loc, protected))
-                .map(|(_, words, _)| words.clone())
+                .find(|protected| below(loc, &protected.loc))
+                .map(|protected| protected.words.clone())
         })
     }
 
@@ -154,7 +156,7 @@ impl Resolver {
         self.literal(path, flavour).iter().find_map(|loc| {
             let stripped = loc.stripped();
             let strip = stripped.as_ref().unwrap_or(loc);
-            if !self.protected.iter().any(|(file, ..)| below(strip, file)) {
+            if !self.protected.iter().any(|file| below(strip, &file.loc)) {
                 return None;
             }
             match self.judge_plain(loc, strip, flavour) {
@@ -244,7 +246,12 @@ impl Resolver {
             return None;
         }
         let hidden = hidden.on(flavour);
-        self.secrets.iter().find_map(|(entry, words, is_folder)| {
+        self.secrets.iter().find_map(|secret| {
+            let NamedPlace {
+                loc: entry,
+                words,
+                is_folder,
+            } = secret;
             let windows = entry.windows();
             let spells = |k: usize| {
                 let ends = &entry.parts[entry.parts.len() - k..];

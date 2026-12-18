@@ -389,9 +389,9 @@ impl Walker<'_> {
         count: usize,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.split.depth.branches += count;
+        self.split.depth.enter_branches(count);
         let result = body(self);
-        self.split.depth.branches -= count;
+        self.split.depth.leave_branches(count);
         result
     }
 
@@ -402,13 +402,13 @@ impl Walker<'_> {
     }
 
     fn walk(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        if level + self.split.depth.tree_base > unit::MAX_TREE_DEPTH {
+        if self.split.depth.too_deep_at(level) {
             self.split.problem(Rule::Unreadable, TOO_DEEP, None);
             return;
         }
-        let above = std::mem::replace(&mut self.split.depth.tree_level, level);
+        let above = self.split.depth.enter_tree_level(level);
         self.walk_kind(node, stage, level);
-        self.split.depth.tree_level = above;
+        self.split.depth.back_to_tree_level(above);
     }
 
     fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
@@ -526,10 +526,10 @@ impl Walker<'_> {
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn command_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        let first = self.split.output.units.len();
+        let first = self.split.output.next_unit();
         self.split.placing.enter_command(node.byte_range());
         let keys = self.command(node, stage);
-        let own = first..self.split.output.units.len();
+        let own = first..self.split.output.next_unit();
         let outer = self.item;
         // The block of `ForEach-Object` and `Where-Object` runs once
         // for each item of its input.
@@ -538,7 +538,7 @@ impl Walker<'_> {
             .any(|key| matches!(key.as_str(), "foreach-object" | "where-object"));
         if each {
             self.item = stage;
-            self.split.depth.repeats += 1;
+            self.split.depth.enter_repeats(1);
             self.split.begin_body();
         }
         // The block of an event, and a breakpoint's action, runs
@@ -567,16 +567,16 @@ impl Walker<'_> {
         self.item = outer;
         if each {
             self.split.end_body(None);
-            self.split.depth.repeats -= 1;
+            self.split.depth.leave_repeats(1);
         }
         // What a sub-expression in its arguments runs is handed to it.
         self.split
             .output
-            .nest(own.clone(), own.end..self.split.output.units.len());
+            .nest(own.clone(), own.end..self.split.output.next_unit());
         // What each reading sets: the name's own, and each
         // command an alias may make it run.
         for at in own.clone() {
-            let key = self.split.output.units.get(at).and_then(Unit::key);
+            let key = self.split.output.unit(at).and_then(Unit::key);
             if at == own.start || key.as_ref().is_some_and(|key| keys.contains(key)) {
                 self.sets_variables(key.as_deref(), at);
             }
@@ -601,11 +601,11 @@ impl Walker<'_> {
         if node.kind() == node_kinds::FUNCTION_STATEMENT && self.names_location(node) {
             self.split.powershell.lose_locations();
         }
-        self.split.depth.repeats += 1;
+        self.split.depth.enter_repeats(1);
         self.split.begin_body();
         self.children(node, stage, level);
         self.end_body(node);
-        self.split.depth.repeats -= 1;
+        self.split.depth.leave_repeats(1);
     }
 
     /// What a condition guards, or a `try` may stop short of. An arm of
@@ -629,9 +629,9 @@ impl Walker<'_> {
         // A method call is no unit, and the rules know only some of
         // them: `effect` cannot say what it does.
         self.split.effect_only.opaque();
-        let first = self.split.output.units.len();
+        let first = self.split.output.next_unit();
         let sends = self.dotnet(node, stage);
-        let own = first..self.split.output.units.len();
+        let own = first..self.split.output.next_unit();
         // A hook's block, set by its method, runs later, and so does
         // a default parameter value.
         let defaults = self.adds_default(node);
@@ -646,7 +646,7 @@ impl Walker<'_> {
         if sends {
             self.split
                 .output
-                .nest(own.clone(), own.end..self.split.output.units.len());
+                .nest(own.clone(), own.end..self.split.output.next_unit());
         }
     }
 
@@ -673,7 +673,7 @@ impl Walker<'_> {
             || defaults
             || self.variables.runs_later(node))
         .then(|| self.split.begin_later());
-        let first = self.split.output.units.len();
+        let first = self.split.output.next_unit();
         self.children(node, stage, level);
         if let Some(began) = later {
             self.split.end_later(began, false);
@@ -689,12 +689,12 @@ impl Walker<'_> {
     /// of these arms is a method of its own. So the frame of [`Self::walk`],
     /// which nests as deep as the tree, stays small.
     fn foreach(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.depth.repeats += 1;
+        self.split.depth.enter_repeats(1);
         self.split.begin_body();
         let mut names = Vec::new();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            let first = self.split.output.units.len();
+            let first = self.split.output.next_unit();
             self.walk(child, stage, level + 1);
             match child.kind() {
                 node_kinds::VARIABLE => {
@@ -710,7 +710,7 @@ impl Walker<'_> {
             }
         }
         self.split.end_body(None);
-        self.split.depth.repeats -= 1;
+        self.split.depth.leave_repeats(1);
     }
 
     /// `switch (…) { … }`.
@@ -720,12 +720,12 @@ impl Walker<'_> {
     /// [`Self::switch_file`]). It reads the item as `$_` (or `$PSItem`). What
     /// a condition guards may not run.
     fn switch(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        self.split.depth.branches += 1;
-        self.split.depth.repeats += 1;
+        self.split.depth.enter_branches(1);
+        self.split.depth.enter_repeats(1);
         self.split.begin_body();
         let mut cursor = node.walk();
         for child in node.named_children(&mut cursor) {
-            let first = self.split.output.units.len();
+            let first = self.split.output.next_unit();
             let condition = child.kind() == node_kinds::SWITCH_CONDITION;
             if condition {
                 self.switch_file(child);
@@ -737,8 +737,8 @@ impl Walker<'_> {
             }
         }
         self.split.end_body(None);
-        self.split.depth.repeats -= 1;
-        self.split.depth.branches -= 1;
+        self.split.depth.leave_repeats(1);
+        self.split.depth.leave_branches(1);
     }
 
     /// An assignment whose value ran the units from `first` on.

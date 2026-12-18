@@ -40,13 +40,13 @@ pub(crate) struct ZshRepeat {
     /// So it reads each `{` as a word, and each `}` that closes one as a
     /// command of its own. The walk takes such a `}` off as it closes one,
     /// and runs nothing for it.
-    pub(crate) open_groups: usize,
+    pub(in crate::unit) open_groups: usize,
     /// How many lists a zsh `repeat N do` opened that the grammar did not see.
     ///
     /// The grammar reads `do` as a word, and the `done` that closes the list
     /// as a command of its own. The walk takes that `done` off as it closes
     /// one, and runs nothing for it.
-    pub(crate) open_dos: usize,
+    pub(in crate::unit) open_dos: usize,
     /// Each zsh `repeat` whose body the walk is reading (see
     /// [`Split::begin_repeat`]).
     pub(in crate::unit) repeating: Vec<Repeating>,
@@ -61,16 +61,66 @@ pub(crate) struct ZshRepeat {
     ///
     /// Examples are `repeat 3; do …; done`, and `repeat 3` with a group on
     /// the line after it. The walk reads the statement after it as its body.
-    pub(crate) bare_count: bool,
+    pub(in crate::unit) bare_count: bool,
     /// Set when the walk reads a statement that starts with `do` as the list
     /// of a `repeat N` before it.
     ///
     /// An example is `repeat 3; do …; done`. That `do` runs the command after
     /// it.
-    pub(crate) do_next: bool,
+    pub(in crate::unit) do_next: bool,
 }
 
 impl ZshRepeat {
+    /// Note `count` more groups a command's first word opened that the
+    /// grammar did not see.
+    pub(crate) fn note_open_groups(&mut self, count: usize) {
+        self.open_groups += count;
+    }
+
+    /// Whether a group the grammar did not see is open.
+    pub(crate) fn has_open_groups(&self) -> bool {
+        self.open_groups > 0
+    }
+
+    /// Note that the walk took off a `}` that closes a group the grammar did
+    /// not see.
+    pub(crate) fn close_group(&mut self) {
+        self.open_groups -= 1;
+    }
+
+    /// Whether a list a `repeat N do` opened is open.
+    pub(crate) fn has_open_dos(&self) -> bool {
+        self.open_dos > 0
+    }
+
+    /// Note that a `repeat N` ends its command, when `bare` is true: the
+    /// statement after it is its body.
+    pub(crate) fn note_bare_count(&mut self, bare: bool) {
+        self.bare_count |= bare;
+    }
+
+    /// Whether the command just read was a `repeat N` that ends its command;
+    /// the flag is off after.
+    pub(crate) fn take_bare_count(&mut self) -> bool {
+        std::mem::take(&mut self.bare_count)
+    }
+
+    /// Note that the next statement that starts with `do` is the list of the
+    /// `repeat N` before it.
+    pub(crate) fn expect_do(&mut self) {
+        self.do_next = true;
+    }
+
+    /// Note that no `do` is expected: a command was read.
+    pub(crate) fn expect_no_do(&mut self) {
+        self.do_next = false;
+    }
+
+    /// Whether a `do` was expected; it is not after.
+    pub(crate) fn take_expected_do(&mut self) -> bool {
+        std::mem::take(&mut self.do_next)
+    }
+
     /// Note where the `repeat` body at `at` ends (see `Split::begin_repeat`).
     ///
     /// It ends with the statement whose node id is `node`, when the walk

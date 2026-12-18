@@ -341,80 +341,100 @@ impl Mounts {
     /// `more`.
     fn walk(
         &self,
-        walk: Walk,
+        mut walk: Walk,
         parts: &[String],
         budget: &Budget,
         more: &mut Vec<Walk>,
     ) -> Option<Loc> {
-        let Walk {
-            mut out,
-            mut base,
-            mut nodes,
-            mut mapping,
-            mut entered,
-            at,
-        } = walk;
-        for (index, part) in parts.iter().enumerate().skip(at) {
-            let part = part.clone();
+        for (index, part) in parts.iter().enumerate().skip(walk.at) {
             if !budget.spend(1) {
                 return None;
             }
             if part == ".." {
-                if out.parts.pop().is_some() {
-                    nodes.pop();
-                } else if let Some((folder, root)) = entered.take() {
-                    if !budget.spend(folder.parts.len()) {
-                        return None;
-                    }
-                    base = self.root(&folder.root);
-                    nodes.clear();
-                    let mut at = base;
-                    for part in &folder.parts {
-                        at = at.and_then(|node| self.child(node, part, &folder.root, budget));
-                        nodes.push(at);
-                    }
-                    out = folder;
-                    mapping = Some(root);
-                }
+                self.climb(&mut walk, budget)?;
                 continue;
             }
-            let at = match nodes.last() {
+            let at = match walk.nodes.last() {
                 Some(node) => *node,
-                None => base,
+                None => walk.base,
             };
-            if let (Some(node), Some(root)) = (at, &mapping) {
-                if self.nodes[node].mount && out.root.same(root) {
-                    if let Some(letter) = letter(&part) {
-                        // The folder is also the way to a mount below it.
-                        let below = self.child(node, &part, &out.root, budget);
-                        if below.is_some() {
-                            let mut folder = out.clone();
-                            folder.parts.push(part.clone());
-                            let mut held = nodes.clone();
-                            held.push(below);
-                            more.push(Walk {
-                                out: folder,
-                                base,
-                                nodes: held,
-                                mapping: mapping.clone(),
-                                entered: entered.clone(),
-                                at: index + 1,
-                            });
-                        }
-                        entered = Some((out, root.clone()));
-                        out = Loc::at(Root::Drive(letter));
-                        base = self.root(&out.root);
-                        nodes.clear();
-                        mapping = None;
-                        continue;
-                    }
-                }
+            if let Some(drive) = self.drive_at(&walk, at, part) {
+                more.extend(self.enter_drive(&mut walk, drive, part, index + 1, budget));
+                continue;
             }
-            let node = at.and_then(|node| self.child(node, &part, &out.root, budget));
-            out.parts.push(part);
-            nodes.push(node);
+            let node = at.and_then(|node| self.child(node, part, &walk.out.root, budget));
+            walk.out.parts.push(part.clone());
+            walk.nodes.push(node);
         }
-        Some(out)
+        Some(walk.out)
+    }
+
+    /// Apply a `..` to `walk`: one folder up, or from a drive's root back to
+    /// the mount's folder it was entered from. `None` past the budget.
+    fn climb(&self, walk: &mut Walk, budget: &Budget) -> Option<()> {
+        if walk.out.parts.pop().is_some() {
+            walk.nodes.pop();
+        } else if let Some((folder, root)) = walk.entered.take() {
+            if !budget.spend(folder.parts.len()) {
+                return None;
+            }
+            walk.base = self.root(&folder.root);
+            walk.nodes.clear();
+            let mut at = walk.base;
+            for part in &folder.parts {
+                at = at.and_then(|node| self.child(node, part, &folder.root, budget));
+                walk.nodes.push(at);
+            }
+            walk.out = folder;
+            walk.mapping = Some(root);
+        }
+        Some(())
+    }
+
+    /// The drive `part` names, when the walk is at a mount (node `at`) on
+    /// the root a POSIX path is read on, and `part` is one letter.
+    fn drive_at(&self, walk: &Walk, at: Option<usize>, part: &str) -> Option<DriveAt> {
+        let (node, root) = (at?, walk.mapping.as_ref()?);
+        if !self.nodes[node].mount || !walk.out.root.same(root) {
+            return None;
+        }
+        Some(DriveAt {
+            node,
+            letter: letter(part)?,
+        })
+    }
+
+    /// Walk on into the drive `part` names. When the folder is also the way
+    /// to a mount below it, that walk is the answer, to go on from `next`.
+    fn enter_drive(
+        &self,
+        walk: &mut Walk,
+        drive: DriveAt,
+        part: &str,
+        next: usize,
+        budget: &Budget,
+    ) -> Option<Walk> {
+        let root = walk.mapping.take()?;
+        let below = self.child(drive.node, part, &walk.out.root, budget);
+        let other = below.is_some().then(|| {
+            let mut folder = walk.out.clone();
+            folder.parts.push(part.to_string());
+            let mut held = walk.nodes.clone();
+            held.push(below);
+            Walk {
+                out: folder,
+                base: walk.base,
+                nodes: held,
+                mapping: Some(root.clone()),
+                entered: walk.entered.clone(),
+                at: next,
+            }
+        });
+        let out = std::mem::replace(&mut walk.out, Loc::at(Root::Drive(drive.letter)));
+        walk.entered = Some((out, root));
+        walk.base = self.root(&walk.out.root);
+        walk.nodes.clear();
+        other
     }
 
     /// The readings of a pattern whose parts `tail` can pick a drive under a
@@ -470,18 +490,17 @@ impl Mounts {
             let pattern = if globstar { "*" } else { part.as_str() };
             // Where a part after the stars or after this one starts.
             let from = if globstar { depth } else { depth + 1 };
-            if self.nodes[node].mount {
-                for &letter in letters {
-                    if !budget.spend(1) {
-                        readings.push(None);
-                        return readings;
-                    }
-                    let name = letter.to_ascii_lowercase().to_string();
-                    if matches(pattern, &name, windows) && picked.insert((letter, from)) {
-                        let drive = Loc::at(Root::Drive(letter));
-                        readings.push(self.reading(drive, &tail[from..], budget));
-                    }
-                }
+            let part = LetterPart {
+                pattern,
+                from,
+                rest: &tail[from..],
+                windows,
+                matches,
+            };
+            if self.nodes[node].mount
+                && !self.pick_letters(&part, letters, budget, &mut picked, &mut readings)
+            {
+                return readings;
             }
             for &child in self.nodes[node].children.values() {
                 if !budget.spend(1) {
@@ -489,11 +508,38 @@ impl Mounts {
                     return readings;
                 }
                 if matches(pattern, &self.nodes[child].name, windows) {
-                    stack.push((child, if globstar { depth } else { depth + 1 }));
+                    stack.push((child, from));
                 }
             }
         }
         readings
+    }
+
+    /// Match `part` against each of `letters` at a mount: each drive it
+    /// picks is read once for each place the rest of the pattern starts.
+    /// It is `false` once the budget is spent.
+    fn pick_letters(
+        &self,
+        part: &LetterPart<'_>,
+        letters: &[char],
+        budget: &Budget,
+        picked: &mut HashSet<(char, usize)>,
+        readings: &mut Vec<Picked>,
+    ) -> bool {
+        for &letter in letters {
+            if !budget.spend(1) {
+                readings.push(None);
+                return false;
+            }
+            let name = letter.to_ascii_lowercase().to_string();
+            if (part.matches)(part.pattern, &name, part.windows)
+                && picked.insert((letter, part.from))
+            {
+                let drive = Loc::at(Root::Drive(letter));
+                readings.push(self.reading(drive, part.rest, budget));
+            }
+        }
+        true
     }
 
     /// `raw` with the plain parts of `rest` up to its next wildcard part,
@@ -526,12 +572,41 @@ impl Node {
 /// Where a walk of a path through the mounts is: what it has walked, the
 /// node of each part, and the part it goes on from.
 struct Walk {
+    /// The path walked so far.
     out: Loc,
+    /// The node of the path's root, when it has one.
     base: Option<usize>,
+    /// The node of each part walked, when it has one.
     nodes: Vec<Option<usize>>,
+    /// Where a POSIX path is read as a drive's; none once on a drive.
     mapping: Option<Root>,
+    /// The mount's folder the walk entered a drive from, and its mapping.
     entered: Option<(Loc, Root)>,
+    /// The part the walk goes on from.
     at: usize,
+}
+
+/// One part of a pattern, as [`Mounts::picked`] matches it at a folder.
+struct LetterPart<'a> {
+    /// The part, with `**` read as `*`.
+    pattern: &'a str,
+    /// Where the parts after it start in the pattern.
+    from: usize,
+    /// The parts after it.
+    rest: &'a [String],
+    /// Whether names are matched as Windows matches them.
+    windows: bool,
+    /// Whether a part matches a name.
+    matches: &'a dyn Fn(&str, &str, bool) -> bool,
+}
+
+/// A drive a walk comes to under a mount.
+#[derive(Clone, Copy)]
+struct DriveAt {
+    /// The mount's node.
+    node: usize,
+    /// The drive's letter.
+    letter: char,
 }
 
 /// The folder a drive mount names: an absolute POSIX path, its empty and

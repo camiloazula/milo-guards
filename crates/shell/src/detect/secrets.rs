@@ -38,7 +38,7 @@ impl Checker<'_> {
     /// A file a `<` redirect reads: `base64 < ~/.ssh/id_rsa`, `< file`.
     pub(super) fn redirected_read(&mut self, at: usize) {
         let split = self.split;
-        if let Some(read) = split.output.reads.get(at) {
+        if let Some(read) = split.output.reads().get(at) {
             let scope = ReadOrigin {
                 shell: read.shell,
                 dir: read.dir.as_deref(),
@@ -48,13 +48,13 @@ impl Checker<'_> {
             // the variable: as a unit whose one argument is the target.
             let enclosing: Vec<_> = split
                 .output
-                .bindings
+                .bindings()
                 .iter()
                 .filter(|binding| binding.reads.contains(&at))
                 .collect();
             // With the values the line gives the variables in the target.
             let held = crate::variable_values::held(
-                &split.variables.values,
+                split.variables.values(),
                 std::slice::from_ref(&read.target),
             );
             if held.lost {
@@ -170,7 +170,7 @@ impl Checker<'_> {
         // its variable, as if the body were written out.
         let enclosing: Vec<_> = split
             .output
-            .bindings
+            .bindings()
             .iter()
             .filter(|binding| binding.units.contains(&at))
             .collect();
@@ -407,7 +407,7 @@ impl Checker<'_> {
             let Some(producer) = self
                 .producers
                 .get(&(stage.pipeline, stage.index - 1))
-                .and_then(|&index| self.split.output.units.get(index))
+                .and_then(|&index| self.split.output.unit(index))
             else {
                 return (Vec::new(), None);
             };

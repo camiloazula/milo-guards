@@ -149,10 +149,10 @@ fn spell_as(source: &str, split: &mut Split, alone: bool) -> BraceSpelling {
     // A command makes as many words as one of its length can hold: a word is
     // at least a byte and a space.
     let full = Room {
-        bytes: MAX_SPELLED.saturating_sub(split.work.spelled_bytes),
-        words: (split.work.line_len / 2)
+        bytes: MAX_SPELLED.saturating_sub(split.work.spelled_bytes()),
+        words: (split.work.line_len() / 2)
             .max(MAX_BRACES)
-            .saturating_sub(split.work.spelled_words),
+            .saturating_sub(split.work.spelled_words()),
     };
     let mut room = full;
     let (mut found, mut listed) = (Vec::new(), false);
@@ -162,8 +162,9 @@ fn spell_as(source: &str, split: &mut Split, alone: bool) -> BraceSpelling {
         && full.bytes > 0
         && expand(chars, &mut found, &mut listed, &mut room).is_some();
     let words = if exact {
-        split.work.spelled_bytes += full.bytes - room.bytes;
-        split.work.spelled_words += full.words - room.words;
+        split
+            .work
+            .count_spelled(full.bytes - room.bytes, full.words - room.words);
         found
     } else {
         // Each element alone, within what the line may spend on it: the
@@ -172,17 +173,16 @@ fn spell_as(source: &str, split: &mut Split, alone: bool) -> BraceSpelling {
         if chars.len() > MAX_APPROXIMATED || full.bytes == 0 {
             return BraceSpelling::Unknown;
         }
-        let most = (split.work.line_len)
+        let most = (split.work.line_len())
             .max(MAX_BRACES)
-            .saturating_sub(split.work.alone_words);
+            .saturating_sub(split.work.alone_words());
         let Some(words) = approximate(chars, MAX_BRACES.min(most)) else {
             return BraceSpelling::Unknown;
         };
         let bytes: usize = words.iter().map(String::len).sum();
-        split.work.alone_words += words.len();
-        split.work.spelled_bytes += bytes.min(full.bytes);
+        split.work.count_alone(words.len(), bytes.min(full.bytes));
         if bytes > full.bytes {
-            split.work.spelled_bytes = MAX_SPELLED;
+            split.work.use_up_spelled(MAX_SPELLED);
             return BraceSpelling::Unknown;
         }
         // Their order is lost and so is what goes with what, unless the word

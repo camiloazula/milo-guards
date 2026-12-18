@@ -20,7 +20,7 @@ impl Checker<'_> {
         let stage = self.source_stage(unit);
         let producer = stage
             .and_then(|stage| self.producers.get(&stage))
-            .and_then(|&at| self.split.output.units.get(at));
+            .and_then(|&at| self.split.output.unit(at));
         let mut hidden =
             producer.is_some_and(|producer| producer.standing.hidden || lists_hidden(producer));
         let Some(mut found) = producer.and_then(listed) else {
@@ -31,7 +31,7 @@ impl Checker<'_> {
             .into_iter()
             .flatten()
             .skip(1)
-            .filter_map(|&at| self.split.output.units.get(at));
+            .filter_map(|&at| self.split.output.unit(at));
         for other in others {
             if let Some(more) = listed(other) {
                 found.extend(more);

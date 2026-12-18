@@ -4,10 +4,11 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
+use crate::constants::{Bindings, CodeScope};
 use crate::parse_budget::Parsed;
 use crate::{parse_budget, MAX_ROUNDS};
 
-use super::args::{is_function, record, Args};
+use super::args::{is_function, Args};
 use super::call_kinds::{kind, Kind, GLOBAL, THIS};
 use super::node_kinds;
 use super::{end_hashbang, parse, Reader};
@@ -22,6 +23,15 @@ struct Bound {
     callable: bool,
 }
 
+/// What a declaration, an assignment or a loop sets a name to, for
+/// [`Reader::note_round`].
+struct ValuesSet {
+    /// The strings, each in turn for a loop.
+    values: Vec<String>,
+    /// Whether every value is a string the reader gives whole.
+    whole: bool,
+}
+
 impl Reader<'_> {
     /// Note each string a name is set to anywhere in the code, for the reads of
     /// files ([`Self::read_target`]): by an assignment, or by a loop over
@@ -33,13 +43,12 @@ impl Reader<'_> {
     pub(super) fn collect_constants(&mut self, root: Node<'_>) {
         // Every way a name is bound other than the ones read below as a
         // string it is set to: those names are not worked out whole.
-        let mut all = Vec::new();
-        let mut loose = Vec::new();
-        if self.bindings(root, false, &mut all, &mut loose) {
+        let bindings = self.bindings(root, CodeScope::Top);
+        if bindings.too_deep {
             self.constants.everything();
         }
-        self.bound.extend(all);
-        for name in loose {
+        self.bound.extend(bindings.all);
+        for name in bindings.loose {
             self.constants.mark(&name);
         }
         let mut found = Vec::new();
@@ -76,79 +85,91 @@ impl Reader<'_> {
     pub(super) fn note_round<'t>(&mut self, found: &[Node<'t>], ends: &HashMap<usize, Node<'t>>) {
         self.cache.constants_on = true;
         for &node in found {
-            let looped = node.kind() == node_kinds::FOR_IN_STATEMENT;
-            let (name, value) = if node.kind() == node_kinds::VARIABLE_DECLARATOR {
-                (
-                    node.child_by_field_name("name"),
-                    node.child_by_field_name("value"),
-                )
-            } else {
-                (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                )
-            };
-            let (Some(mut name), Some(mut value)) = (name, value) else {
-                continue;
-            };
-            // `(x) = …`
-            while name.kind() == node_kinds::PARENTHESIZED_EXPRESSION {
-                let Some(inner) = name.named_child(0) else {
-                    break;
-                };
-                name = inner;
-            }
-            if name.kind() != node_kinds::IDENTIFIER {
-                continue;
-            }
-            let name = self.text(name);
-            if node.kind() == node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION {
-                // `k += '/id_rsa'`: a string the reader does not work out.
-                self.constants.mark(name);
-                self.constants.drop_name(name);
-                continue;
-            }
-            // `a = b = 'x'` sets `a` to the string too.
-            value = parse_budget::chain_end(value, node_kinds::ASSIGNMENT_EXPRESSION, ends);
-            self.constants.lost = false;
-            let mut values = Vec::new();
-            // Whether every value the name is set to is a string the reader
-            // gives whole.
-            let mut whole = true;
-            if !looped {
-                for parts in self.all_parts(value) {
-                    whole &= parts.whole;
-                    values.extend(parts.value());
-                }
-            } else if value.kind() == node_kinds::ARRAY {
-                // `for (const f of ['a', 'b'])`: each in turn.
-                let mut cursor = value.walk();
-                let items: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
-                for item in items {
-                    if item.kind() == node_kinds::COMMENT {
-                        continue;
-                    }
-                    for parts in self.all_parts(item) {
-                        whole &= parts.whole;
-                        values.extend(parts.value());
-                    }
-                }
-            } else {
-                whole = false;
-            }
-            if std::mem::take(&mut self.constants.lost) {
-                self.constants.mark(name);
-                self.constants.drop_name(name);
-                continue;
-            }
-            if !whole {
-                self.constants.mark(name);
-            }
-            for value in values {
-                self.constants.note(name, value);
-            }
+            self.note_binding(node, ends);
         }
         self.cache.constants_on = false;
+    }
+
+    /// Note the strings one declaration, assignment or loop `node` sets its
+    /// name to, for [`Self::note_round`].
+    fn note_binding<'t>(&mut self, node: Node<'t>, ends: &HashMap<usize, Node<'t>>) {
+        let looped = node.kind() == node_kinds::FOR_IN_STATEMENT;
+        let (name, value) = if node.kind() == node_kinds::VARIABLE_DECLARATOR {
+            (
+                node.child_by_field_name("name"),
+                node.child_by_field_name("value"),
+            )
+        } else {
+            (
+                node.child_by_field_name("left"),
+                node.child_by_field_name("right"),
+            )
+        };
+        let (Some(mut name), Some(mut value)) = (name, value) else {
+            return;
+        };
+        // `(x) = …`
+        while name.kind() == node_kinds::PARENTHESIZED_EXPRESSION {
+            let Some(inner) = name.named_child(0) else {
+                break;
+            };
+            name = inner;
+        }
+        if name.kind() != node_kinds::IDENTIFIER {
+            return;
+        }
+        let name = self.text(name);
+        if node.kind() == node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION {
+            // `k += '/id_rsa'`: a string the reader does not work out.
+            self.constants.mark(name);
+            self.constants.drop_name(name);
+            return;
+        }
+        // `a = b = 'x'` sets `a` to the string too.
+        value = parse_budget::chain_end(value, node_kinds::ASSIGNMENT_EXPRESSION, ends);
+        self.constants.lost = false;
+        let set = self.values_set(value, looped);
+        if std::mem::take(&mut self.constants.lost) {
+            self.constants.mark(name);
+            self.constants.drop_name(name);
+            return;
+        }
+        if !set.whole {
+            self.constants.mark(name);
+        }
+        for value in set.values {
+            self.constants.note(name, value);
+        }
+    }
+
+    /// The strings `value` sets a name to. For a loop (`for (const f of
+    /// ['a', 'b'])`) these are each in turn.
+    fn values_set(&mut self, value: Node<'_>, looped: bool) -> ValuesSet {
+        let mut set = ValuesSet {
+            values: Vec::new(),
+            whole: true,
+        };
+        if !looped {
+            for parts in self.all_parts(value) {
+                set.whole &= parts.whole;
+                set.values.extend(parts.value());
+            }
+        } else if value.kind() == node_kinds::ARRAY {
+            let mut cursor = value.walk();
+            let items: Vec<Node<'_>> = value.named_children(&mut cursor).collect();
+            for item in items {
+                if item.kind() == node_kinds::COMMENT {
+                    continue;
+                }
+                for parts in self.all_parts(item) {
+                    set.whole &= parts.whole;
+                    set.values.extend(parts.value());
+                }
+            }
+        } else {
+            set.whole = false;
+        }
+        set
     }
 
     /// The names a binding pattern sets: `x`, `[x, ...y]`, `{ a: x, ...r }`,
@@ -196,16 +217,9 @@ impl Reader<'_> {
     ///
     /// A name set by a plain declaration, assignment, `for` or augmented
     /// assignment is left to [`Self::note_round`]. That reads what it is set
-    /// to. `nested` is set for code inside `eval`, where every name is loose.
-    /// The function also returns whether the code nests too deeply to list
-    /// them.
-    pub(super) fn bindings(
-        &mut self,
-        root: Node<'_>,
-        nested: bool,
-        all: &mut Vec<String>,
-        loose: &mut Vec<String>,
-    ) -> bool {
+    /// to. In code that `eval` runs ([`CodeScope::Nested`]) every name is
+    /// loose.
+    pub(super) fn bindings(&mut self, root: Node<'_>, scope: CodeScope) -> Bindings {
         let mut found = Vec::new();
         parse_budget::for_each_node(self.budget, root, |node| match node.kind() {
             node_kinds::VARIABLE_DECLARATOR
@@ -229,36 +243,31 @@ impl Reader<'_> {
             }
             _ => {}
         });
-        let mut deep = false;
+        let mut bindings = Bindings::default();
         for node in found {
-            let Some(mut bound) = self.bound_by(node, all, loose, &mut deep) else {
+            let Some(bound) = self.bound_by(node, &mut bindings) else {
                 continue;
             };
             if bound.callable {
                 self.callables.extend(bound.names.iter().cloned());
             }
-            record(&mut bound.names, all, loose, nested, bound.read);
+            bindings.record(bound.names, scope, bound.read);
         }
-        deep
+        bindings
     }
 
     /// What one node of [`Self::bindings`] binds, or nothing when it binds
     /// no name a read can see.
     ///
-    /// It notes the methods and calls on the way. The flag `deep` is set
-    /// when a name set on the global object may be any name.
-    fn bound_by(
-        &mut self,
-        node: Node<'_>,
-        all: &mut Vec<String>,
-        loose: &mut Vec<String>,
-        deep: &mut bool,
-    ) -> Option<Bound> {
+    /// It notes the methods and calls on the way, and the names bound by
+    /// code a call runs. They are too deep when a name set on the global
+    /// object may be any name.
+    fn bound_by(&mut self, node: Node<'_>, bindings: &mut Bindings) -> Option<Bound> {
         let mut bound = Bound::default();
         match node.kind() {
             node_kinds::VARIABLE_DECLARATOR => self.declarator_bound(node, &mut bound)?,
             node_kinds::ASSIGNMENT_EXPRESSION | node_kinds::AUGMENTED_ASSIGNMENT_EXPRESSION => {
-                self.assignment_bound(node, &mut bound, deep);
+                self.assignment_bound(node, &mut bound, &mut bindings.too_deep);
             }
             node_kinds::FOR_IN_STATEMENT => {
                 if let Some(left) = node.child_by_field_name("left") {
@@ -288,7 +297,7 @@ impl Reader<'_> {
                 return None;
             }
             node_kinds::CALL_EXPRESSION => {
-                *deep |= self.call_bindings(node, all, loose);
+                self.call_bindings(node, bindings);
                 return None;
             }
             _ => {}
@@ -324,20 +333,18 @@ impl Reader<'_> {
             bound.read = plain.kind() == node_kinds::IDENTIFIER;
             // `globalThis.x = …`, `this.x = …`: the global `x`;
             // `globalThis[k] = …` is any name.
-            if let (Some(object), true) = (
-                left.child_by_field_name("object"),
-                matches!(
-                    left.kind(),
-                    node_kinds::MEMBER_EXPRESSION | node_kinds::SUBSCRIPT_EXPRESSION
-                ),
-            ) {
+            let member = matches!(
+                left.kind(),
+                node_kinds::MEMBER_EXPRESSION | node_kinds::SUBSCRIPT_EXPRESSION
+            );
+            if let Some(object) = left.child_by_field_name("object").filter(|_| member) {
                 let global = self
                     .qualified(object, 0)
                     .is_some_and(|name| name == GLOBAL || name == THIS);
                 if global && left.kind() == node_kinds::SUBSCRIPT_EXPRESSION {
                     *deep = true;
-                } else if let (true, Some(property)) =
-                    (global, left.child_by_field_name("property"))
+                } else if let Some(property) =
+                    left.child_by_field_name("property").filter(|_| global)
                 {
                     bound.names.push(self.text(property).to_string());
                 }
@@ -366,72 +373,53 @@ impl Reader<'_> {
             || node
                 .child_by_field_name("value")
                 .is_some_and(|value| is_function(value.kind()));
-        if let (true, Some(key)) = (
-            function,
-            node.child_by_field_name("name")
-                .or_else(|| node.child_by_field_name("key")),
-        ) {
+        if !function {
+            return;
+        }
+        if let Some(key) = node
+            .child_by_field_name("name")
+            .or_else(|| node.child_by_field_name("key"))
+        {
             self.methods.insert(self.text(key).to_string());
         }
     }
 
-    /// What a call binds, and whether it hands the global object over.
-    fn call_bindings(
-        &mut self,
-        node: Node<'_>,
-        all: &mut Vec<String>,
-        loose: &mut Vec<String>,
-    ) -> bool {
-        let mut deep = self.nested_bindings(node, all, loose);
+    /// Add what a call binds to `bindings`, too deep when it hands the
+    /// global object over.
+    fn call_bindings(&mut self, node: Node<'_>, bindings: &mut Bindings) {
+        self.nested_bindings(node, bindings);
         // The global object handed to a call (`Object.assign(
         // globalThis, {…})`) may have any name set on it.
         let args = Args::read(node);
         for argument in args.positional {
-            deep |= self
+            bindings.too_deep |= self
                 .qualified(argument, 0)
                 .is_some_and(|name| name == GLOBAL);
         }
-        deep
     }
 
-    /// The names bound by literal code that the call `node` runs in this
-    /// code's scope (`eval('x = 1')`), at any depth. Whether the nesting is
-    /// too deep to list them.
-    pub(super) fn nested_bindings(
-        &mut self,
-        node: Node<'_>,
-        all: &mut Vec<String>,
-        loose: &mut Vec<String>,
-    ) -> bool {
-        let Some(function) = node.child_by_field_name("function") else {
-            return false;
-        };
-        let name = self.qualified(function, 0);
-        if name.as_deref().and_then(kind) != Some(Kind::Eval) {
-            return false;
-        }
-        let args = Args::read(node);
-        let Some(piece) = args
-            .get(0)
-            .filter(|piece| piece.kind() == node_kinds::STRING)
-        else {
-            return false;
-        };
-        let Some(text) = self.value(piece, 0) else {
-            return false;
+    /// Add to `bindings` the names bound by literal code that the call
+    /// `node` runs in this code's scope (`eval('x = 1')`), at any depth. They
+    /// are too deep when the nesting is too deep to list them.
+    pub(super) fn nested_bindings(&mut self, node: Node<'_>, bindings: &mut Bindings) {
+        let Some(text) = self.eval_text(node) else {
+            return;
         };
         if self.nesting + 1 >= parse_budget::MAX_DEPTH {
-            return true;
+            bindings.too_deep = true;
+            return;
         }
         let ended = end_hashbang(&text);
         let tree = match parse(self.budget, &ended) {
             Parsed::Tree(tree) => tree,
             // Code not read may bind any name.
-            Parsed::Stopped => return true,
+            Parsed::Stopped => {
+                bindings.too_deep = true;
+                return;
+            }
             // Code that does not parse raises before it runs a thing.
-            Parsed::Error | Parsed::Failed => return false,
+            Parsed::Error | Parsed::Failed => return,
         };
-        let inner_root = tree.root_node();
         let mut inner = Reader::new(
             &ended,
             self.budget,
@@ -439,14 +427,25 @@ impl Reader<'_> {
             self.modules.clone(),
             self.nesting + 1,
         );
-        let mut inner_all = Vec::new();
-        let mut inner_loose = Vec::new();
-        let deep = inner.bindings(inner_root, true, &mut inner_all, &mut inner_loose);
+        let nested = inner.bindings(tree.root_node(), CodeScope::Nested);
         self.callables.extend(inner.callables);
         self.methods.extend(inner.methods);
         // Every name the nested code binds is one of this code's.
-        all.extend(inner_all);
-        loose.extend(inner_loose);
-        deep
+        bindings.extend(nested);
+    }
+
+    /// The string of code the call `node` runs when it is an `eval` of a
+    /// string the reader works out.
+    fn eval_text(&mut self, node: Node<'_>) -> Option<String> {
+        let function = node.child_by_field_name("function")?;
+        let name = self.qualified(function, 0);
+        if name.as_deref().and_then(kind) != Some(Kind::Eval) {
+            return None;
+        }
+        let args = Args::read(node);
+        let piece = args
+            .get(0)
+            .filter(|piece| piece.kind() == node_kinds::STRING)?;
+        self.value(piece, 0)
     }
 }

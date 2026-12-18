@@ -37,8 +37,7 @@ fn arg(value: reader::Arg) -> Arg {
 /// the one budget. The budget is made for the line's length at its first
 /// reading. So nesting does not multiply the work.
 fn budget<'s>(split: &'s mut Split, code: &str) -> &'s Budget {
-    let len = split.work.line_len.max(code.len());
-    split.work.reader.get_or_insert_with(|| Budget::new(len))
+    split.work.inline_budget(code.len())
 }
 
 /// Read `pieces` of code in `language`, run `depth` levels deep, from the
@@ -154,7 +153,7 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, unplac
     if !unit::within_limits(split, code, depth) {
         return;
     }
-    if split.depth.tree_base + split.depth.tree_level > unit::MAX_LEVELS_ABOVE_CODE {
+    if split.depth.levels_above() > unit::MAX_LEVELS_ABOVE_CODE {
         split.problem(Rule::Unreadable, TOO_DEEP, None);
         return;
     }
@@ -440,17 +439,17 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, unplace
             instead: None,
         });
     let name = program.known().map(str::to_string);
-    let before = split.output.units.len();
+    let before = split.output.next_unit();
     launch::add(split, Unit::new(Shell::Posix, program, words, None), depth);
     if let Some(finding) = finding {
-        let unit = split.output.units.get(before..).and_then(|added| {
+        let unit = split.output.units().get(before..).and_then(|added| {
             added
                 .iter()
                 .position(|unit| unit.key().is_some() && unit.key() == name)
         });
         match unit {
             Some(at) => {
-                split.output.loose_reads.insert(before + at, finding);
+                split.output.note_loose_read(before + at, finding);
             }
             None => split.add_finding(finding),
         }
@@ -517,7 +516,7 @@ fn opened(
 ) {
     let shown = path.text().to_string();
     args.push(path);
-    let before = split.output.units.len();
+    let before = split.output.next_unit();
     run(split, program, args, depth);
     let Some(reason) = doubt else {
         return;
@@ -528,14 +527,14 @@ fn opened(
         target: Some(shown),
         instead: None,
     };
-    let unit = split.output.units.get(before..).and_then(|added| {
+    let unit = split.output.units().get(before..).and_then(|added| {
         added
             .iter()
             .position(|unit| unit.key().as_deref() == Some(program))
     });
     match unit {
         Some(at) => {
-            split.output.loose_reads.insert(before + at, finding);
+            split.output.note_loose_read(before + at, finding);
         }
         // The program was not added as itself: nothing says what the file is.
         None => split.add_finding(finding),

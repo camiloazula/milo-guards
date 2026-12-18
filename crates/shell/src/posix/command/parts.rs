@@ -152,8 +152,7 @@ impl Walker<'_> {
             if arg.kind() == node_kinds::PROCESS_SUBSTITUTION && self.downloads(*arg) {
                 self.split
                     .output
-                    .downloads
-                    .insert(unit::text(arg, self.source).to_string());
+                    .note_download(unit::text(arg, self.source));
             }
         }
     }
@@ -164,14 +163,14 @@ impl Walker<'_> {
     /// There are two such ends. One is the `}` that closes a group a `coproc`
     /// opened. The other is the `done` that closes the list of a `repeat N do`.
     pub(super) fn ends_group(&mut self, name: Node<'_>, nodes: &[Node<'_>]) -> bool {
-        if self.split.zsh_repeat.open_groups > 0
+        if self.split.zsh_repeat.has_open_groups()
             && nodes.is_empty()
             && bare_word(name, self.source, "}")
         {
-            self.split.zsh_repeat.open_groups -= 1;
+            self.split.zsh_repeat.close_group();
             return true;
         }
-        if self.split.zsh_repeat.open_dos > 0
+        if self.split.zsh_repeat.has_open_dos()
             && nodes.is_empty()
             && bare_word(name, self.source, "done")
         {

@@ -640,65 +640,25 @@ fn parse_once(
     quiet: Option<usize>,
 ) -> Parsed {
     use std::cell::Cell;
-    use std::ops::ControlFlow;
     use std::rc::Rc;
     let spent = budget.spent.get();
     let read_to = Rc::new(Cell::new(0_usize));
     let logged = start_log(parser, spent.level, &read_to, quiet.is_none());
-    let weight = if quiet.is_none() { LOGGED_WEIGHT } else { 1 };
-    let bytes = code.as_bytes();
-    let handed = Cell::new(spent.handed);
-    let over_handed = || handed.get() > budget.handed;
-    let selected = spent.selected;
-    let over_logged = || {
-        let log = logged.borrow();
-        log.level > TANGLE_BASE * 1024
-            || log.selected > MAX_SELECTED
-            || selected.saturating_add(log.selected) > SELECTED_IN_ALL
+    let run = Run {
+        budget,
+        code,
+        quiet,
+        logged,
+        read_to,
+        selected_before: spent.selected,
+        handed: Cell::new(spent.handed),
+        reports: Cell::new(spent.reports),
+        steps: Cell::new(0),
+        past: Cell::new(false),
+        in_error: Cell::new(false),
     };
-    let erred = || logged.borrow().erred;
-    let mut read = |at: usize, _: tree_sitter::Point| -> &[u8] {
-        // Past the budget the text ends here, so a lexer that reads on
-        // stops at once, not at the next report.
-        if over_handed() {
-            handed.set(handed.get().saturating_add(1));
-            return &[];
-        }
-        let stop = (at.saturating_add(PIECE)..=bytes.len())
-            .find(|stop| code.is_char_boundary(*stop))
-            .unwrap_or(bytes.len());
-        let piece = bytes.get(at..stop).unwrap_or_default();
-        read_to.set(read_to.get().max(stop));
-        handed.set(
-            handed
-                .get()
-                .saturating_add(piece.len().max(1).saturating_mul(weight)),
-        );
-        piece
-    };
-    let reports = Cell::new(spent.reports);
-    let steps = Cell::new(0_usize);
-    let past = Cell::new(false);
-    let in_error = Cell::new(false);
-    let mut progress = |state: &tree_sitter::ParseState| {
-        reports.set(reports.get().saturating_add(1));
-        steps.set(steps.get().saturating_add(1));
-        if reports.get() > budget.reports || over_handed() || over_logged() {
-            past.set(true);
-            return ControlFlow::Break(());
-        }
-        // The flag is on once a recovery left every version in error, which
-        // the log sees earlier, as the recovery starts.
-        if state.has_error() || erred() {
-            in_error.set(true);
-            return ControlFlow::Break(());
-        }
-        // A run without the log stops past its reports.
-        if quiet.is_some_and(|quiet| steps.get() > quiet) {
-            return ControlFlow::Break(());
-        }
-        ControlFlow::Continue(())
-    };
+    let mut read = |at: usize, _: tree_sitter::Point| run.piece(at);
+    let mut progress = |state: &tree_sitter::ParseState| run.progress(state);
     let options = tree_sitter::ParseOptions::new().progress_callback(&mut progress);
     let tree = parser.parse_with_options(&mut read, None, Some(options));
     if quiet.is_none() {
@@ -706,18 +666,109 @@ fn parse_once(
     }
     // A text cut short by the bytes handed may still give a tree, of less
     // than the code.
-    let stopped = past.get() || over_handed() || over_logged();
+    let stopped = run.past.get() || run.over_handed() || run.over_logged();
     let ended = Ended {
-        reports: reports.get(),
-        handed: handed.get(),
-        quiet_steps: quiet.map(|_| steps.get()),
-        in_error: in_error.get(),
+        reports: run.reports.get(),
+        handed: run.handed.get(),
+        quiet_steps: quiet.map(|_| run.steps.get()),
+        in_error: run.in_error.get(),
         stopped,
     };
-    let log = logged.borrow();
+    let log = run.logged.borrow();
     let parsed = settle(budget, spent, &log, ended, tree);
     drop(log);
     parsed
+}
+
+/// What one run of [`parse_once`] counts as the parser reads the code.
+struct Run<'a> {
+    /// The budget the run is within.
+    budget: &'a Budget,
+    /// The code parsed.
+    code: &'a str,
+    /// The most reports of a run without the log; `None` for a run with it.
+    quiet: Option<usize>,
+    /// The record the parser's log fills in.
+    logged: std::rc::Rc<std::cell::RefCell<Logged>>,
+    /// How far into the code the parser was handed text.
+    read_to: std::rc::Rc<std::cell::Cell<usize>>,
+    /// The selections of the parses before this one.
+    selected_before: usize,
+    /// The bytes handed to the parser, weighted, with the parses before.
+    handed: std::cell::Cell<usize>,
+    /// The progress reports, with the parses before.
+    reports: std::cell::Cell<usize>,
+    /// The progress reports of this run alone.
+    steps: std::cell::Cell<usize>,
+    /// Whether the run went past the budget.
+    past: std::cell::Cell<bool>,
+    /// Whether the run stopped at an error.
+    in_error: std::cell::Cell<bool>,
+}
+
+impl<'a> Run<'a> {
+    /// Whether the bytes handed went past the budget.
+    fn over_handed(&self) -> bool {
+        self.handed.get() > self.budget.handed
+    }
+
+    /// Whether the log went past what the budget allows a tangle.
+    fn over_logged(&self) -> bool {
+        let log = self.logged.borrow();
+        log.level > TANGLE_BASE * 1024
+            || log.selected > MAX_SELECTED
+            || self.selected_before.saturating_add(log.selected) > SELECTED_IN_ALL
+    }
+
+    /// The piece of the code the parser asks for at `at`, counted.
+    fn piece(&self, at: usize) -> &'a [u8] {
+        // Past the budget the text ends here, so a lexer that reads on
+        // stops at once, not at the next report.
+        if self.over_handed() {
+            self.handed.set(self.handed.get().saturating_add(1));
+            return &[];
+        }
+        let code = self.code;
+        let bytes = code.as_bytes();
+        let stop = (at.saturating_add(PIECE)..=bytes.len())
+            .find(|stop| code.is_char_boundary(*stop))
+            .unwrap_or(bytes.len());
+        let piece = bytes.get(at..stop).unwrap_or_default();
+        self.read_to.set(self.read_to.get().max(stop));
+        let weight = if self.quiet.is_none() {
+            LOGGED_WEIGHT
+        } else {
+            1
+        };
+        self.handed.set(
+            self.handed
+                .get()
+                .saturating_add(piece.len().max(1).saturating_mul(weight)),
+        );
+        piece
+    }
+
+    /// Whether the parse goes on past a progress report.
+    fn progress(&self, state: &tree_sitter::ParseState) -> std::ops::ControlFlow<()> {
+        use std::ops::ControlFlow;
+        self.reports.set(self.reports.get().saturating_add(1));
+        self.steps.set(self.steps.get().saturating_add(1));
+        if self.reports.get() > self.budget.reports || self.over_handed() || self.over_logged() {
+            self.past.set(true);
+            return ControlFlow::Break(());
+        }
+        // The flag is on once a recovery left every version in error, which
+        // the log sees earlier, as the recovery starts.
+        if state.has_error() || self.logged.borrow().erred {
+            self.in_error.set(true);
+            return ControlFlow::Break(());
+        }
+        // A run without the log stops past its reports.
+        if self.quiet.is_some_and(|quiet| self.steps.get() > quiet) {
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
+    }
 }
 
 /// Start the parse log for [`parse_once`] when `logging`: the shared record

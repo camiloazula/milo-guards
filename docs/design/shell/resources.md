@@ -7,17 +7,25 @@ It covers containers, clusters, infrastructure stacks, hosted repositories and s
 It also covers what a container may reach on this machine: its mounts, its builds and its privileges.
 Listing, describing, creating and building are safe.
 
-Contents:
+## Read this first
 
-- [Containers](#containers)
-- [Mounts](#mounts)
-- [Builds, host access and copies](#builds-host-access-and-copies)
-- [Clusters](#clusters)
-- [Infrastructure](#infrastructure)
-- [Cloud](#cloud)
-- [The clouds' PowerShell modules](#the-clouds-powershell-modules)
-- [Verbs that destroy under another name](#verbs-that-destroy-under-another-name)
-- [Words only known when they run, and what is not read](#words-only-known-when-they-run-and-what-is-not-read)
+This page is long: it is the reference for the rule `destroy_resources`.
+Each row says whether a newcomer reads the section in the first hour, or keeps it as reference for a change that touches its subject.
+
+| Section | What it holds | Read |
+| --- | --- | --- |
+| [What the rule covers](#what-the-rule-covers) | What `destroy_resources` finds, and what stays safe | First hour |
+| [Containers](#containers) | The container programs, and their commands that destroy | First hour |
+| [Mounts](#mounts) | What a container may reach of this machine through a mount | Reference |
+| [Builds, host access and copies](#builds-host-access-and-copies) | What a build sends, access to the host, and copies | Reference |
+| [Clusters](#clusters) | kubectl, oc, helm and the tools that deploy to a cluster | Reference |
+| [Infrastructure](#infrastructure) | terraform, tofu, terragrunt, and the values that change what `apply` does | Reference |
+| [Cloud](#cloud) | The cloud CLIs, hosted repositories and sites, and object stores | Reference |
+| [The clouds' PowerShell modules](#the-clouds-powershell-modules) | The cmdlets of the clouds that remove, clear, reset or disable | Reference |
+| [Verbs that destroy under another name](#verbs-that-destroy-under-another-name) | Scaling to nothing, complete deployments and rehearsal flags | Reference |
+| [Words only known when they run, and what is not read](#words-only-known-when-they-run-and-what-is-not-read) | Command words only known when they run, and what the rule does not read | Reference |
+
+## What the rule covers
 
 `destroy_resources` is for what a delete verb removes that is not a path:
 

@@ -217,7 +217,7 @@ pub(super) fn stars_are_counted_only_where_python_allows_none() {
     //
     // A string ends where Python ends it. In a raw string, a backslash keeps
     // the quote after it. A format string's field may hold strings of its own.
-    let stars = |code: &str| testing::scan(Python, code).1;
+    let stars = |code: &str| testing::scan(Python, code).marks;
     for code in [
         "[*a]",
         "f(*a, **k)",
@@ -303,7 +303,7 @@ pub(super) fn real_python_with_stars_in_its_strings_is_read() {
     ];
     for row in rows {
         let code = format!("import shutil\n{row}shutil.rmtree('/home/me')\n");
-        assert_eq!(testing::scan(Python, &code).1, 0, "{row}");
+        assert_eq!(testing::scan(Python, &code).marks, 0, "{row}");
         let (reading, work) = testing::read(Python, &code);
         assert!(!work.stopped && work.errors == 0, "{row}: {work:?}");
         assert_eq!(shown(&reading.acts), "remove /home/me", "{row}");

@@ -75,8 +75,8 @@ pub(crate) enum Expansion {
 /// thousands of times past the bound is not thousands of acts.
 #[derive(Debug, Default)]
 pub(crate) struct Collapsed {
-    /// The paths kept, each as whether it is a folder, and its text.
-    pub(super) kept: HashSet<(bool, String)>,
+    /// The paths kept.
+    pub(super) kept: HashSet<KeptPath>,
     /// The names whose strings were kept.
     pub(super) names: HashSet<String>,
     pub(super) bytes: usize,
@@ -132,6 +132,24 @@ pub(crate) const MAX_CHOICES: usize = 256;
 
 pub(crate) const MAX_EVALUATIONS: usize = 64 * 1024;
 
+/// A path [`Collapsed`] kept: a whole path, or a folder a path is below.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub(super) enum KeptPath {
+    /// A path known whole.
+    File(String),
+    /// A folder a path is somewhere below.
+    Folder(String),
+}
+
+impl KeptPath {
+    /// The text of the path or folder.
+    fn text(&self) -> &str {
+        match self {
+            Self::File(text) | Self::Folder(text) => text,
+        }
+    }
+}
+
 impl Collapsed {
     /// Keep `path` as an [`Act::Opaque`] of `acts`.
     ///
@@ -140,11 +158,11 @@ impl Collapsed {
     /// runs, or when it is past the bytes all paths may hold.
     pub(crate) fn keep(&mut self, acts: &mut Vec<Act>, path: Arg) {
         let key = match &path {
-            Arg::Known(text) => (false, text.clone()),
-            Arg::Below { folder, .. } => (true, folder.clone()),
+            Arg::Known(text) => KeptPath::File(text.clone()),
+            Arg::Below { folder, .. } => KeptPath::Folder(folder.clone()),
             Arg::Unknown(_) => return,
         };
-        let bytes = self.bytes + key.1.len();
+        let bytes = self.bytes + key.text().len();
         if bytes > MAX_NOTED || !self.kept.insert(key) {
             return;
         }
@@ -238,21 +256,17 @@ impl Constants {
         if let Some(string) = self.picks.get(name).and_then(|at| noted.strings.get(*at)) {
             return Holds::One(string.clone());
         }
-        match (
-            noted.dropped,
-            noted.strings.as_slice(),
-            noted.folders.as_slice(),
-        ) {
-            (true, _, _) => {
-                self.lost = true;
-                Holds::Lost
-            }
-            (false, [one], []) => Holds::One(one.clone()),
-            (false, [], [folder]) => Holds::Below(folder.clone()),
-            (false, [], []) => Holds::Nothing,
+        if noted.dropped {
+            self.lost = true;
+            return Holds::Lost;
+        }
+        match (noted.strings.as_slice(), noted.folders.as_slice()) {
+            ([one], []) => Holds::One(one.clone()),
+            ([], [folder]) => Holds::Below(folder.clone()),
+            ([], []) => Holds::Nothing,
             // More than one string: the value is worked out again for each,
             // by [`Self::advance`]; for now it is none.
-            (false, [_, _, ..], []) => {
+            ([_, _, ..], []) => {
                 if !self.multi.iter().any(|met| met == name) {
                     self.multi.push(name.to_string());
                 }
@@ -418,4 +432,46 @@ impl Constants {
         }
         Expansion::Paths(paths)
     }
+}
+
+/// The names some code binds, as the readers' `bindings` list them.
+#[derive(Default)]
+pub(crate) struct Bindings {
+    /// Every name the code binds.
+    pub(crate) all: Vec<String>,
+    /// Those of them that are loose: not set to a string the reader can work
+    /// out whole.
+    pub(crate) loose: Vec<String>,
+    /// Whether the code nests too deeply to list them all, or may bind any
+    /// name.
+    pub(crate) too_deep: bool,
+}
+
+impl Bindings {
+    /// Note the names one binding sets. All of them are bound. They are
+    /// loose unless the reader reads what they are set to (`read`) and the
+    /// code is not run by other code.
+    pub(crate) fn record(&mut self, names: Vec<String>, scope: CodeScope, read: bool) {
+        self.all.extend(names.iter().cloned());
+        if scope == CodeScope::Nested || !read {
+            self.loose.extend(names);
+        }
+    }
+
+    /// Add the names bound by code that this code runs in its own names.
+    pub(crate) fn extend(&mut self, nested: Self) {
+        self.all.extend(nested.all);
+        self.loose.extend(nested.loose);
+        self.too_deep |= nested.too_deep;
+    }
+}
+
+/// Where the code whose names are listed runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CodeScope {
+    /// It is the code given to the reader.
+    Top,
+    /// It is a string that `exec` or `eval` runs in the names of the code
+    /// around it. Every name it binds is loose.
+    Nested,
 }

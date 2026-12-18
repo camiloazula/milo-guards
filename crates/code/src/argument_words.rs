@@ -43,7 +43,7 @@ pub(crate) fn argument_lists(
     budget: &Budget,
     collapsed: &mut Vec<Arg>,
 ) -> Vec<Vec<Arg>> {
-    let lists = argument_lists_counted(words, budget.listed_left(), collapsed).0;
+    let lists = argument_lists_counted(words, budget.listed_left(), collapsed).lists;
     budget.list(
         lists
             .iter()
@@ -75,16 +75,25 @@ pub(crate) const MAX_LISTED: usize = 32 * 1024;
 /// together.
 pub(crate) const MAX_LISTED_BYTES: usize = 256 * 1024;
 
+/// The lists [`argument_lists_counted`] builds, and the work it did.
+pub(crate) struct Listed {
+    /// One list of arguments for each choice of strings.
+    pub(crate) lists: Vec<Vec<Arg>>,
+    /// How many arguments it put in a list, copied or for the first time.
+    pub(crate) put: usize,
+    /// The bytes the lists hold.
+    held: usize,
+}
+
 /// [`argument_lists`] with `left` bytes of the lists' budget to spend.
 ///
-/// It also returns the work it did: how many arguments it put in a list,
-/// copied or for the first time. Some words it turns into words only known
+/// It also counts the work it did. Some words it turns into words only known
 /// when the code runs. Their paths are put in `collapsed`.
 pub(crate) fn argument_lists_counted(
     words: Vec<Vec<Arg>>,
     left: usize,
     collapsed: &mut Vec<Arg>,
-) -> (Vec<Vec<Arg>>, usize) {
+) -> Listed {
     let count = words.len();
     // Each word at its longest, as the budget counts it: what each list
     // would spend at most.
@@ -92,47 +101,66 @@ pub(crate) fn argument_lists_counted(
         .iter()
         .map(|choices| choices.iter().map(charged).max().unwrap_or_default())
         .fold(0_usize, usize::saturating_add);
-    let mut lists: Vec<Vec<Arg>> = vec![Vec::new()];
-    let mut put = 0_usize;
-    // The bytes the lists hold.
-    let mut held = 0_usize;
+    let mut listed = Listed {
+        lists: vec![Vec::new()],
+        put: 0,
+        held: 0,
+    };
     for choices in words {
         let forks = choices.len() > 1 && {
-            let next = lists.len().saturating_mul(choices.len());
+            let next = listed.lists.len().saturating_mul(choices.len());
             next <= MAX_CHOICES
                 && next.saturating_mul(count) <= MAX_LISTED
                 && next.saturating_mul(longest) <= MAX_LISTED_BYTES.min(left)
         };
-        let mut choices = if choices.is_empty() || (choices.len() > 1 && !forks) {
-            let shown = choices.first().map_or("an argument", Arg::text);
-            let unknown = vec![Arg::Unknown(shorten(shown))];
-            collapsed.extend(choices);
-            unknown
-        } else {
-            choices
-        };
-        if choices.len() == 1 {
-            if let Some(mut only) = choices.pop() {
-                // Some words are only known when the code runs. One is a word
-                // that would take the lists past the bytes they may hold.
-                // Another is a long word once the lists' budget is spent.
-                if held.saturating_add(lists.len().saturating_mul(charged(&only)))
-                    > MAX_LISTED_BYTES
-                    || (left == 0 && only.text().len() > LONG_WORD)
-                {
-                    let unknown = Arg::Unknown(shorten(only.text()));
-                    collapsed.push(std::mem::replace(&mut only, unknown));
-                }
-                held = held.saturating_add(lists.len().saturating_mul(charged(&only)));
-                for list in &mut lists {
-                    list.push(only.clone());
-                }
-                put = put.saturating_add(lists.len());
+        if forks {
+            listed.fork(&choices);
+        } else if choices.len() == 1 {
+            if let Some(only) = choices.into_iter().next() {
+                listed.push_one(only, left, collapsed);
             }
-            continue;
+        } else {
+            let shown = choices.first().map_or("an argument", Arg::text);
+            let unknown = Arg::Unknown(shorten(shown));
+            collapsed.extend(choices);
+            listed.push_one(unknown, left, collapsed);
         }
-        let before = lists.len();
-        lists = lists
+    }
+    listed
+}
+
+impl Listed {
+    /// Put `only` at the end of every list.
+    ///
+    /// Some words are made words only known when the code runs, with their
+    /// path put in `collapsed`. One is a word that would take the lists past
+    /// the bytes they may hold. Another is a long word once the lists'
+    /// budget is spent (`left` is 0).
+    fn push_one(&mut self, mut only: Arg, left: usize, collapsed: &mut Vec<Arg>) {
+        let lists = self.lists.len();
+        if self
+            .held
+            .saturating_add(lists.saturating_mul(charged(&only)))
+            > MAX_LISTED_BYTES
+            || (left == 0 && only.text().len() > LONG_WORD)
+        {
+            let unknown = Arg::Unknown(shorten(only.text()));
+            collapsed.push(std::mem::replace(&mut only, unknown));
+        }
+        self.held = self
+            .held
+            .saturating_add(lists.saturating_mul(charged(&only)));
+        for list in &mut self.lists {
+            list.push(only.clone());
+        }
+        self.put = self.put.saturating_add(lists);
+    }
+
+    /// Fork each list into one for each of `choices`, in turn.
+    fn fork(&mut self, choices: &[Arg]) {
+        let before = self.lists.len();
+        self.lists = self
+            .lists
             .iter()
             .flat_map(|list| {
                 choices.iter().map(move |choice| {
@@ -146,10 +174,12 @@ pub(crate) fn argument_lists_counted(
         // the end of each of the lists it came from.
         let copies = choices.len();
         let added: usize = choices.iter().map(charged).sum();
-        held = held
+        self.held = self
+            .held
             .saturating_mul(copies)
             .saturating_add(before.saturating_mul(added));
-        put = put.saturating_add(lists.iter().map(Vec::len).sum::<usize>());
+        self.put = self
+            .put
+            .saturating_add(self.lists.iter().map(Vec::len).sum::<usize>());
     }
-    (lists, put)
 }

@@ -205,11 +205,11 @@ impl<'a> Checker<'a> {
             descriptors: None,
             pipelines: HashMap::new(),
             flow: send::Flow::default(),
-            respelled: split.variables.declares_unread
+            respelled: split.variables.declares_unread()
                 || split
                     .variables
                     .reassigned_any(|name| !leaves_programs(name))
-                || split.output.units.iter().any(respells),
+                || split.output.units().iter().any(respells),
             whole: Vec::new(),
             owners: Owners::default(),
             current: None,
@@ -220,7 +220,7 @@ impl<'a> Checker<'a> {
             checker.owners = Owners::of(split);
             checker.idents = Some(HashMap::new());
         }
-        for (at, unit) in split.output.units.iter().enumerate() {
+        for (at, unit) in split.output.units().iter().enumerate() {
             let Some(stage) = unit.stage else {
                 continue;
             };
@@ -280,7 +280,7 @@ impl Checker<'_> {
         // place of the POSIX rules. What one reading finds that another found
         // too is said once.
         if self.split.platform.on_windows() || self.resolver.mounted() {
-            let views = crate::git_bash::views(unit, &self.split.platform.slashed, self.resolver);
+            let views = crate::git_bash::views(unit, self.split.platform.slashed(), self.resolver);
             if !views.is_empty() {
                 let before = self.found.len();
                 for view in &views {

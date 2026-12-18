@@ -645,8 +645,7 @@ impl Walker<'_> {
         if destination.kind() == node_kinds::PROCESS_SUBSTITUTION && self.downloads(destination) {
             self.split
                 .output
-                .downloads
-                .insert(unit::text(&destination, self.source).to_string());
+                .note_download(unit::text(&destination, self.source));
         }
         let end = cut_chain(destination, self.source).end;
         let file = self.spot(destination.start_byte()..end, &target, true);

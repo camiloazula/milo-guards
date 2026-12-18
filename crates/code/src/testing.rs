@@ -63,9 +63,28 @@ pub const MAX_ODD_SPACES: usize = crate::pre_parse_scan::MAX_ODD_SPACES;
 /// a `/`. And it is the spaces other than ASCII ones outside its strings and
 /// comments, and, in Python, its backticks there.
 #[must_use]
-pub fn scan(language: Language, code: &str) -> (usize, usize, usize, usize) {
+pub fn scan(language: Language, code: &str) -> ScanCounts {
     let scanned = scanned(language, code);
-    (scanned.depth, scanned.marks, scanned.odd, scanned.backticks)
+    ScanCounts {
+        depth: scanned.depth,
+        marks: scanned.marks,
+        odd_spaces: scanned.odd,
+        backticks: scanned.backticks,
+    }
+}
+
+/// What [`scan`] counts, each up to one past its bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScanCounts {
+    /// How deep the openers nest.
+    pub depth: usize,
+    /// The marks of a costly shape: stars in Python, `await`s before a `/`
+    /// in JavaScript.
+    pub marks: usize,
+    /// The spaces other than ASCII ones outside strings and comments.
+    pub odd_spaces: usize,
+    /// The backticks outside strings and comments, in Python.
+    pub backticks: usize,
 }
 
 /// The depth and the marks the scan of `code` in `language` counts on its
@@ -74,9 +93,22 @@ pub fn scan(language: Language, code: &str) -> (usize, usize, usize, usize) {
 /// The marks are the stars after an operator in Python, and the `await`s
 /// before a `/` in JavaScript. Each is counted up to one past its bound.
 #[must_use]
-pub fn raw(language: Language, code: &str) -> (usize, usize) {
+pub fn raw(language: Language, code: &str) -> RawCounts {
     let scanned = scanned(language, code);
-    (scanned.raw_depth, scanned.raw_marks)
+    RawCounts {
+        depth: scanned.raw_depth,
+        marks: scanned.raw_marks,
+    }
+}
+
+/// What [`raw`] counts on the bytes alone, each up to one past its bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RawCounts {
+    /// How deep the brackets left open nest.
+    pub depth: usize,
+    /// The stars after an operator in Python, the `await`s before a `/` in
+    /// JavaScript.
+    pub marks: usize,
 }
 
 /// The stars after an operator Python may hold, counted on its bytes alone,

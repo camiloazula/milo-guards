@@ -19,24 +19,6 @@ pub(super) fn is_function(kind: &str) -> bool {
     )
 }
 
-/// Note the names one binding sets.
-///
-/// All of them are bound. They are not worked out as strings (`loose`),
-/// unless one plain identifier is set by a declaration or assignment the
-/// reader reads (`read`).
-pub(super) fn record(
-    names: &mut Vec<String>,
-    all: &mut Vec<String>,
-    loose: &mut Vec<String>,
-    nested: bool,
-    read: bool,
-) {
-    all.extend(names.iter().cloned());
-    if nested || !read {
-        loose.append(names);
-    }
-}
-
 /// The argument a `require` call names its module in, when there is one.
 pub(super) struct Source<'t>(pub(super) Option<Node<'t>>);
 

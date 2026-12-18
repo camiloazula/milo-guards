@@ -108,10 +108,10 @@ impl Walker<'_> {
         self.split
             .program_env
             .note_assigned(node.kind() == node_kinds::FOR_STATEMENT);
-        self.split.depth.branches += 1;
-        self.split.depth.always_taken += usize::from(taken);
-        self.split.depth.bodies += usize::from(body);
-        self.split.depth.repeats += usize::from(body);
+        self.split.depth.enter_branches(1);
+        self.split.depth.enter_always_taken(usize::from(taken));
+        self.split.depth.enter_bodies(usize::from(body));
+        self.split.depth.enter_repeats(usize::from(body));
         let start = self.split.loop_start();
         if body {
             self.split.begin_body();
@@ -135,11 +135,13 @@ impl Walker<'_> {
         // A function defined here may stand for a program of the same
         // name (`node() { NODE_OPTIONS=… command node "$@"; }`) from
         // here on.
-        self.split.program_env.assigned_earlier |= node.kind() == node_kinds::FUNCTION_DEFINITION;
-        self.split.depth.repeats -= usize::from(body);
-        self.split.depth.bodies -= usize::from(body);
-        self.split.depth.always_taken -= usize::from(taken);
-        self.split.depth.branches -= 1;
+        self.split
+            .program_env
+            .note_assigned_earlier(node.kind() == node_kinds::FUNCTION_DEFINITION);
+        self.split.depth.leave_repeats(usize::from(body));
+        self.split.depth.leave_bodies(usize::from(body));
+        self.split.depth.leave_always_taken(usize::from(taken));
+        self.split.depth.leave_branches(1);
     }
 
     /// A test, kept out of `node`, which the walk recurses through.
@@ -177,9 +179,9 @@ impl Walker<'_> {
     pub(super) fn apart_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         self.substituted(node);
         let saved = self.save_apart();
-        self.split.depth.subshell += 1;
+        self.split.depth.enter_subshells(1);
         self.children(node, stage, level);
-        self.split.depth.subshell -= 1;
+        self.split.depth.leave_subshells(1);
         self.restore_apart(saved);
     }
 

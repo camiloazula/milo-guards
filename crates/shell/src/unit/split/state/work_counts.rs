@@ -21,11 +21,11 @@ pub(in crate::unit::split) const MOST_VALUED_BYTES: usize = 1 << 18;
 pub(crate) struct Work {
     /// The length of the line, which the work the reader of its inline code
     /// may do is made for.
-    pub(crate) line_len: usize,
+    pub(in crate::unit) line_len: usize,
     /// The work the reader of the line's inline code may do, shared by
     /// every reading of it (made at the first).
     #[cfg(feature = "inline")]
-    pub(crate) reader: Option<milo_guards_code::Budget>,
+    pub(in crate::unit) reader: Option<milo_guards_code::Budget>,
     /// The bytes of text the grammars have parsed for the line, and the
     /// bytes their lexers were handed for it: see [`MAX_LEXED`].
     pub(in crate::unit) parsed_bytes: usize,
@@ -57,13 +57,13 @@ pub(crate) struct Work {
     pub(in crate::unit) variable_bytes: usize,
     /// The bytes of words the brace lists and sequences in the line's
     /// commands have been spelled out into so far (see [`crate::words::brace_expansion`]).
-    pub(crate) spelled_bytes: usize,
+    pub(in crate::unit) spelled_bytes: usize,
     /// How many words they were: a line may spell out about as many as
     /// words of its own length would be.
-    pub(crate) spelled_words: usize,
+    pub(in crate::unit) spelled_words: usize,
     /// How many words and how many bytes of them the lists read as each
     /// element alone have made in the line.
-    pub(crate) alone_words: usize,
+    pub(in crate::unit) alone_words: usize,
     /// How many commands fish has been given in all, nested ones too.
     ///
     /// They are given by the units of the line that give it more than one.
@@ -74,12 +74,12 @@ pub(crate) struct Work {
     /// It is counted in bytes built, each `{}` replaced by the place it
     /// stands for. It is checked against `MAX_EXEC_WORK` in `find.rs`. The
     /// levels multiply, so a line must not make this grow without bound.
-    pub(crate) find_work: usize,
+    pub(in crate::unit) find_work: usize,
     /// How many values an append may still look through (see
     /// [`SCANNED_PER_VALUE`]): each value noted adds that many.
     pub(in crate::unit) scan_credit: usize,
     /// How many readings with the values of variables the line has added.
-    pub(crate) valued_readings: usize,
+    pub(in crate::unit) valued_readings: usize,
     /// How many words those readings (and the ones the guard stopped short
     /// of making) read again.
     pub(in crate::unit) valued_words: usize,
@@ -87,7 +87,7 @@ pub(crate) struct Work {
     pub(in crate::unit) valued_bytes: usize,
     /// How many arguments default parameter values have given the cmdlets
     /// of the line, which is bounded (see [`crate::powershell::Defaults`]).
-    pub(crate) defaults_given: usize,
+    pub(in crate::unit) defaults_given: usize,
 }
 
 impl Work {
@@ -113,5 +113,88 @@ impl Work {
     pub(crate) fn count_fish_codes(&mut self, count: usize, most: usize) -> bool {
         self.fish_codes = self.fish_codes.saturating_add(count);
         self.fish_codes <= most
+    }
+
+    /// The length of the line, which the limits on spelled-out words are
+    /// made for.
+    pub(crate) fn line_len(&self) -> usize {
+        self.line_len
+    }
+
+    /// The work the reader of the line's inline code may do, made at the
+    /// first reading for the line's length or `code_len`, the longer.
+    #[cfg(feature = "inline")]
+    pub(crate) fn inline_budget(&mut self, code_len: usize) -> &milo_guards_code::Budget {
+        let len = self.line_len.max(code_len);
+        self.reader
+            .get_or_insert_with(|| milo_guards_code::Budget::new(len))
+    }
+
+    /// The work the reader of the line's inline code may do, once made.
+    #[cfg(all(feature = "inline", feature = "__testing"))]
+    pub(crate) fn inline_reader(&self) -> Option<&milo_guards_code::Budget> {
+        self.reader.as_ref()
+    }
+
+    /// The bytes of words the brace lists of the line have been spelled out
+    /// into so far.
+    pub(crate) fn spelled_bytes(&self) -> usize {
+        self.spelled_bytes
+    }
+
+    /// How many words the brace lists of the command being read have been
+    /// spelled out into so far.
+    pub(crate) fn spelled_words(&self) -> usize {
+        self.spelled_words
+    }
+
+    /// How many words the lists read as each element alone have made in the
+    /// line.
+    pub(crate) fn alone_words(&self) -> usize {
+        self.alone_words
+    }
+
+    /// Start counting the words a new command's brace lists spell out: an
+    /// earlier command cannot use up what it may spell.
+    pub(crate) fn start_command_words(&mut self) {
+        self.spelled_words = 0;
+    }
+
+    /// Count `bytes` and `words` more that brace lists were spelled out into.
+    pub(crate) fn count_spelled(&mut self, bytes: usize, words: usize) {
+        self.spelled_bytes += bytes;
+        self.spelled_words += words;
+    }
+
+    /// Count `words` more, of `bytes`, that lists read as each element alone
+    /// made.
+    pub(crate) fn count_alone(&mut self, words: usize, bytes: usize) {
+        self.alone_words += words;
+        self.spelled_bytes += bytes;
+    }
+
+    /// Count the line as having spelled out all `most` bytes it may.
+    pub(crate) fn use_up_spelled(&mut self, most: usize) {
+        self.spelled_bytes = most;
+    }
+
+    /// Count `bytes` more of work `find -exec` is read to do; `false` once
+    /// past `most`, when the line is not read any further.
+    pub(crate) fn count_find_work(&mut self, bytes: usize, most: usize) -> bool {
+        self.find_work = self.find_work.saturating_add(bytes);
+        self.find_work <= most
+    }
+
+    /// How many arguments default parameter values have given the cmdlets
+    /// of the line.
+    pub(crate) fn defaults_given(&self) -> usize {
+        self.defaults_given
+    }
+
+    /// Count `count` more arguments default parameter values gave; `false`
+    /// once past `most`.
+    pub(crate) fn count_defaults_given(&mut self, count: usize, most: usize) -> bool {
+        self.defaults_given += count;
+        self.defaults_given <= most
     }
 }

@@ -9,13 +9,15 @@ judge(url, &paths) -> Assessment
 judge_address(address) -> Assessment
 ```
 
-`paths` comes from `Paths::new(cwd, home, workspaces)` and is there for a
+`paths` comes from `Paths::new(cwd, home, workspaces)`. It is there for a
 `file:` URL, whose path is placed like any other path, and for nothing else.
-The answer is `Safe`, or `Risky` with every finding: a rule, a reason a prompt
-can show, and the part of the URL it is about. The guard reads the text and
-never fetches anything: it does no lookup, touches neither the network nor the
-file system, and reads no environment. `judge_address` judges the address a
-fetch connected to, which the caller knows and the guard cannot: see
+The answer is `Safe`, or `Risky` with every finding. A finding holds a rule,
+a reason a prompt can show, and the part of the URL it is about.
+
+The guard reads the text and never fetches anything. It does no lookup,
+touches neither the network nor the file system, and reads no environment.
+The function `judge_address` judges the address a fetch connected to, which the caller
+knows and the guard cannot: see
 [The address a fetch connected to](#the-address-a-fetch-connected-to).
 
 **The guard judges the address, never the page.** What a page says is not an
@@ -33,10 +35,13 @@ types are core's; see [Core](core.md).
 3. **Check the spelling** of an `http` or `https` URL, for a form that
    another client could read differently.
 
-The URL is trimmed of white space at both ends, since that changes no host. It
-is `unreadable` when it is empty, longer than 8 192 bytes, holds a control
-character (a tab or a newline inside it too: the parser drops them and a
-client that does not would read another URL), or does not parse.
+The URL is trimmed of white space at both ends, since that changes no host.
+It is `unreadable` when it:
+- is empty;
+- is longer than 8 192 bytes;
+- holds a control character. A tab or a newline inside it counts too: the
+  parser drops them, and a client that does not would read another URL.
+- does not parse.
 
 ## Rules
 
@@ -81,15 +86,23 @@ finding, never safe.
 ### Spellings
 
 The parser reads every spelling of an address into one host, and the guard
-judges that host: decimal (`2130706433`), octal (`0177.0.0.1`), hex
-(`0x7f.1`), shortened (`127.1`), mixed, with leading zeros, with a trailing dot,
-percent-escaped (`%31%32%37.0.0.1`), in full-width digits or with the
-ideographic full stop (`127。0。0。1`), and IPv6 with an IPv4 inside. For a name,
-case is folded, a trailing dot is dropped, full-width letters are mapped to plain
-ones and a soft hyphen is removed before it is judged (`ｌｏｃａｌｈｏｓｔ` is
-`localhost`), and an international name is its `xn--` form. A zero-width
-joiner (U+200C, U+200D) makes the URL unreadable; see [Spelling](#spelling). A
-zone id (`[fe80::1%25en0]`) is not a URL to the parser, so it is unreadable.
+judges that host. Such spellings are:
+- decimal (`2130706433`), octal (`0177.0.0.1`), hex (`0x7f.1`);
+- shortened (`127.1`), mixed, with leading zeros, with a trailing dot;
+- percent-escaped (`%31%32%37.0.0.1`);
+- in full-width digits, or with the ideographic full stop (`127。0。0。1`);
+- IPv6 with an IPv4 inside.
+
+A name is folded before it is judged:
+- case is folded, and a trailing dot is dropped;
+- full-width letters are mapped to plain ones (`ｌｏｃａｌｈｏｓｔ` is
+  `localhost`);
+- a soft hyphen is removed;
+- an international name is its `xn--` form.
+
+A zero-width joiner (U+200C, U+200D) makes the URL unreadable; see
+[Spelling](#spelling). A zone id (`[fe80::1%25en0]`) is not a URL to the
+parser, so it is unreadable.
 
 ### Addresses
 
@@ -104,9 +117,9 @@ IPv4 is public unless it is in one of the special ranges. Which are
 | IPv6 outside `2000::/3`, and inside it `2001::/23` (Teredo among it), `2001:db8::/32`, `3fff::/20`, `3ffe::/16`; multicast `ff00::/8` | the same | an address that is not on the public internet |
 
 Documentation, benchmarking and reserved ranges are a finding although no
-public host is there: on a local network a device can be (benchmarking is also
-what some VPN clients answer a name with), and "safe because nothing is
-there" is not a thing a guard can know.
+public host is there. On a local network a device can be there.
+Benchmarking is also what some VPN clients answer a name with. And "safe
+because nothing is there" is not a thing a guard can know.
 
 An IPv4 address carried inside an IPv6 one is judged by the IPv4 address
 inside it: mapped (`::ffff:127.0.0.1`), compatible (`::127.0.0.1`), NAT64's
@@ -120,36 +133,43 @@ turned it into ASCII.
 
 - `localhost` and every name under it are this machine.
 - **A name with no dot is a name on a local network** (`http://box/`,
-  `http://intranet/`), decided as `local_address` and not safe: every public
-  host has at least a name under a top-level one.
-- A name ending in `.local`, `.internal`, `.home.arpa`, `.lan`, `.localdomain`,
-  `.intranet`, `.svc` (a Kubernetes service), `.corp`, `.home`, `.private`, `.test` or
-  `.example` is a name only a local network answers, and so is each ending
-  itself where it is a name of its own: RFC 8375 makes `home.arpa.` a local
-  name (`http://home.arpa/`), as it makes the names under it. (`.test` and
-  `.example` are reserved for tests, and local development servers answer
-  for them.) A rebinding service's own name and `localhost` are read the
-  same way, the name and every name under it.
-- A name under a **rebinding service** answers with the address written in it,
-  or with loopback, so the name says nothing about where the request goes:
-  `nip.io`, `sslip.io`, `xip.io`, `traefik.me`, `localtest.me`, `lvh.me`,
-  `vcap.me`, `lacolhost.com`, `local.gd`, `localdev.me`, `fuf.me`, `localho.st`,
-  `localhost.direct`, `1u.ms`, `rbndr.us`. A name under
-  one is `local_address`, whole: reading the embedded address out of the name
-  would be a second parser to get wrong, and nothing a fetch is for needs it.
+  `http://intranet/`). It is decided as `local_address`, and not safe: every
+  public host has at least a name under a top-level one.
+- Some endings name what only a local network answers: `.local`,
+  `.internal`, `.home.arpa`, `.lan`, `.localdomain`, `.intranet`, `.svc` (a
+  Kubernetes service), `.corp`, `.home`, `.private`, `.test` and `.example`.
+  - A name ending in one is a local name.
+  - So is each ending itself, where it is a name of its own. RFC 8375 makes
+    `home.arpa.` a local name (`http://home.arpa/`), as it makes the names
+    under it.
+  - `.test` and `.example` are reserved for tests, and local development
+    servers answer for them.
+  - A rebinding service's own name and `localhost` are read the same way:
+    the name and every name under it.
+- A name under a **rebinding service** answers with the address written in
+  it, or with loopback. So the name says nothing about where the request
+  goes. The services are `nip.io`, `sslip.io`, `xip.io`, `traefik.me`,
+  `localtest.me`, `lvh.me`, `vcap.me`, `lacolhost.com`, `local.gd`,
+  `localdev.me`, `fuf.me`, `localho.st`, `localhost.direct`, `1u.ms` and
+  `rbndr.us`. A name under one is `local_address`, whole. Reading the
+  embedded address out of the name would be a second parser to get wrong.
+  Nothing a fetch is for needs it.
 - Otherwise the name is public only when its last label is two to 63 letters, or
   an `xn--` label. `example.c0m` and `foo.bar-baz` are findings.
 
-A name the parser lets through that no resolver reads one way is `unreadable`:
-an empty label, one over 63 bytes, a name over 253, a character that is not a
-letter, digit or hyphen (`exa_mple.com`, `exa!mple.com`).
+A name the parser lets through that no resolver reads one way is
+`unreadable`:
+- an empty label;
+- a label over 63 bytes, or a name over 253;
+- a character that is not a letter, digit or hyphen (`exa_mple.com`,
+  `exa!mple.com`).
 
 ### Metadata
 
 A metadata service hands out the machine's credentials to anything on the
-machine that asks, so it is its own rule and wins over `local_address`: the
-reason says what it is. One table in the crate (`tables.rs`) lists them, with the
-provider beside each row, and a test walks it:
+machine that asks. So it is its own rule, and wins over `local_address`: the
+reason says what it is. One table in the crate (`tables.rs`) lists them,
+with the provider beside each row, and a test walks it:
 
 | Where | Provider |
 | --- | --- |
@@ -178,29 +198,41 @@ replaced by `…`, never the password.
 ## `file:` URLs
 
 A `file:` URL is always a finding, since a page fetch is not how a file is
-meant to be read. Its path is percent-decoded and placed through core's
-resolver like any path, so `file:///home/me/.ssh/id_rsa` `reads your SSH keys`
-and `file:///home/me/work/repo/x.rs` `reads a path inside the workspace`. The
-place only sharpens the words: the path of a caller's protected file reads in
-the caller's words, and so does a secret the caller names (`Paths::secrets`:
-`file:///home/me/work/repo/.env` `reads the project's environment file`), in
-the secret's words where the path is also protected, since a fetch reads it
-(core's `Resolver::named_secret`); one the resolver cannot place reads `a path
-only known when it runs`. A Windows machine (the home directory has a drive) reads
-`/C:/Users` as `C:/Users`. A drive mount the caller names
-(`Paths::drive_mounts`) is read as core reads it
-([Core](core.md#drive-mounts)): on WSL with `/mnt` named,
+meant to be read. Its path is percent-decoded, and placed through core's
+resolver like any path:
+- `file:///home/me/.ssh/id_rsa` `reads your SSH keys`;
+- `file:///home/me/work/repo/x.rs` `reads a path inside the workspace`.
+
+The place only sharpens the words:
+- The path of a caller's protected file reads in the caller's words.
+- So does a secret the caller names (`Paths::secrets`):
+  `file:///home/me/work/repo/.env` `reads the project's environment file`.
+  Where the path is also protected, it reads in the secret's words, since a
+  fetch reads it (core's `Resolver::named_secret`).
+- A path the resolver cannot place reads `a path only known when it runs`.
+
+A Windows machine (the home directory has a drive) reads `/C:/Users` as
+`C:/Users`.
+
+A drive mount the caller names (`Paths::drive_mounts`) is read as core
+reads it ([Core](core.md#drive-mounts)). On WSL with `/mnt` named,
 `file:///mnt/c/Users/me/.ssh/id_rsa` `reads your SSH keys`. The path is
-placed as spelled too, and the more telling words are kept: a key's, then
-those of any place that is not the agent's own. A link the caller names
-(`Paths::links`) is followed: the path is placed where it lands, and the more telling words of every reading are kept. A link that
-lands on a share says `reads a file from another machine` unless a reading
-names a sensitive place; a name a link lends never makes a path a share's.
-The URL's own dot segments are the URL parser's, applied before the path is
-placed, so `file:///repo/keys/..` is the URL of `/repo/`, whatever `keys`
-links to; the target is the path as the URL spells it. A `file:` URL with a host
-names a file on another machine, which a Windows client reaches over the
-network: `reads a file from another machine`, and the host is judged too.
+placed as spelled too, and the more telling words are kept. Those are a
+key's first, then those of any place that is not the agent's own.
+
+A link the caller names (`Paths::links`) is followed. The path is placed
+where it lands, and the more telling words of every reading are kept. A
+link that lands on a share says `reads a file from another machine`, unless
+a reading names a sensitive place. A name a link lends never makes a path a
+share's.
+
+The URL's own dot segments are the URL parser's. They are applied before
+the path is placed. So `file:///repo/keys/..` is the URL of `/repo/`,
+whatever `keys` links to. The target is the path as the URL spells it.
+
+A `file:` URL with a host names a file on another machine. A Windows client
+reaches it over the network. So it `reads a file from another machine`, and
+the host is judged too.
 
 ## Spelling
 
@@ -213,27 +245,34 @@ to find a form where two clients could read two hosts. Such a URL is
   `127.0.0.1`), or `http:\\host`;
 - no `//` right before the host (`http:/host`, `http:host`, `http:///host`);
 - a percent sign in the host;
-- a name with a character the two IDNA standards read differently: `ß` is
-  `ss` to an IDNA2003 client (Python's `idna` codec, older libraries) and
-  itself to the parser, so `127.0.0.1.ßlip.io` is `127.0.0.1.sslip.io` to one
-  and `xn--lip-4ka.io` to the other. `ß`, `ς` and the joiners U+200C and U+200D
-  are read the older way as well (`ss`, `σ`, dropped), that name is judged
-  too, and the URL is `unreadable` whatever it says;
-- an IPv4 address spelled any way but four plain decimal numbers with no leading
-  zero. `010.0.0.1` is `8.0.0.1` to the parser and `10.0.0.1` to a client that
-  reads every number as decimal; `0x7f.1` and `2130706433` are one address,
-  `127.0.0.1`, which clients also read differently. A local address spelled so
-  has `local_address` as well.
+- a name with a character the two IDNA standards read differently.
+  - `ß` is `ss` to an IDNA2003 client (Python's `idna` codec, older
+    libraries), and itself to the parser.
+  - So `127.0.0.1.ßlip.io` is `127.0.0.1.sslip.io` to one, and
+    `xn--lip-4ka.io` to the other.
+  - `ß`, `ς` and the joiners U+200C and U+200D are read the older way as
+    well (`ss`, `σ`, dropped). That name is judged too, and the URL is
+    `unreadable` whatever it says.
+- an IPv4 address spelled any way but four plain decimal numbers with no
+  leading zero.
+  - `010.0.0.1` is `8.0.0.1` to the parser, and `10.0.0.1` to a client
+    that reads every number as decimal.
+  - `0x7f.1` and `2130706433` are one address, `127.0.0.1`, which clients
+    also read differently.
+  - A local address spelled so has `local_address` as well.
 
 ## The address a fetch connected to
 
 `judge_address(address)` judges one IP address a fetch connects to, given
-as text, by the same tables and the same reading as a URL's host: `local_address` or `metadata` with the reason and target `judge`
-gives that host, or safe. It takes no `Paths`, as an address places no path,
-and answers the crate's `Assessment`, so a caller's policy for `judge`'s rules
-holds for it unchanged. The address is text, not a `std::net` type, so the
-guard's source still never names `std::net`, and every spelling the parser
-reads in a URL's host is read here too.
+as text. It uses the same tables and the same reading as a URL's host. The
+answer is safe, or `local_address` or `metadata`, with the reason and target
+`judge` gives that host.
+
+It takes no `Paths`, as an address places no path. It answers the crate's
+`Assessment`, so a caller's policy for `judge`'s rules holds for it
+unchanged. The address is text, not a `std::net` type. So the guard's
+source still never names `std::net`. Every spelling the parser reads in a
+URL's host is read here too.
 
 ### Where the address comes from
 
@@ -244,23 +283,23 @@ The answer is only as good as the address it is given:
   response is too late. Where a client tries several addresses (IPv4 and
   IPv6 raced), it is the one the connection was made to.
 - **An address the caller resolved itself, only with pinning.** Resolve the
-  name once, judge every address the lookup gave, and connect to a judged
+  name once, and judge every address the lookup gave. Connect to a judged
   address as a literal, never to the name again. A second lookup, the
   client's own or a library's, can answer another address (DNS rebinding).
 - **Not behind a proxy.** Through an HTTP or SOCKS proxy the connection's
-  peer is the proxy, and the proxy resolves the destination unseen, so this
-  check cannot help: enforce it at the proxy, or resolve, judge and hand the
-  proxy the judged literal.
+  peer is the proxy. The proxy resolves the destination unseen, so this
+  check cannot help. Enforce it at the proxy, or resolve, judge and hand
+  the proxy the judged literal.
 - **Each redirect again.** A redirect's URL goes through `judge`, and the
   address of each connection it opens through `judge_address`.
 
 ### What it reads
 
-The text is trimmed of the white space `judge` trims, and held to the same
-limits (empty, a control character, longer than 8 192 bytes). What is left
-is split from what can be around an address, and the address read by the URL
-parser's host reader (`Host::parse`, the one `judge` reads a host with), then
-judged by the same functions and spelling check:
+The text is trimmed of the white space `judge` trims. It is held to the
+same limits: empty, a control character, longer than 8 192 bytes. What is
+left is split from what can be around an address. The address is read by
+the URL parser's host reader (`Host::parse`, the one `judge` reads a host
+with). Then it is judged by the same functions and spelling check:
 
 | Text | Answer |
 | --- | --- |
@@ -276,18 +315,22 @@ judged by the same functions and spelling check:
 | an IPv6 address with no brackets and a port (`::1:80`) | read as an address, every colon part of it: `::1:80` is an address that is not on the public internet |
 | what is not an address: an empty text, a name (`localhost`, `example.com`, `metadata.google.internal`), a URL, a name or an address with a path, a query or user-info, a zone on an IPv4 address, a digit the parser does not map to ASCII (Arabic-Indic digits), white space or a control character inside, a text over 8 192 bytes | `unreadable`, with no target |
 
-So `judge_address(a)` is `judge("http://a/")` whenever that URL's host is an
-address, and `judge("http://[a]/")` for an IPv6 address with no brackets,
-except on the cautious side: a text that holds what a URL holds around its
-host (`/`, `?`, `#`, `\`, `@`: `8.8.8.8/32`, `8.8.8.8?x`,
-`user@127.0.0.1`) is `unreadable` here, where the URL may be safe or have
-another finding; and a zone, which is no part of a URL to the parser
-(`judge` calls `[fe80::1%25en0]` unreadable), is read here on an address
-that is a finding and is `unreadable` on a public one. `tests/address.rs`
-holds the two to it for every host of every case file, as the parser writes
-it and as the case spells it, and holds every non-public address of the
-case files, with a port appended and no brackets, to never being safe;
-`tests/robust.rs` holds the two to it for random text.
+So `judge_address(a)` is `judge("http://a/")` whenever that URL's host is
+an address. For an IPv6 address with no brackets it is
+`judge("http://[a]/")`. The two differ only on the cautious side:
+- A text that holds what a URL holds around its host is `unreadable` here.
+  That is `/`, `?`, `#`, `\` or `@`: `8.8.8.8/32`, `8.8.8.8?x`,
+  `user@127.0.0.1`. The URL may be safe, or have another finding.
+- A zone is no part of a URL to the parser (`judge` calls
+  `[fe80::1%25en0]` unreadable). Here it is read on an address that is a
+  finding, and is `unreadable` on a public one.
+
+Two tests hold the two to it:
+- `tests/address.rs` does, for every host of every case file, as the parser
+  writes it and as the case spells it. It also holds every non-public
+  address of the case files, with a port appended and no brackets, to never
+  being safe.
+- `tests/robust.rs` does, for random text.
 
 A name is never looked up and never judged here: it is `judge`'s, as a URL's
 host.
@@ -306,38 +349,47 @@ through its octets and groups.
 
 ## Known limits
 
-- **No lookup.** A public name whose own DNS points at a private address, or
-  at a metadata service, is safe: telling it needs the network. A caller that
-  must stop it judges the URL with `judge`, then the address of the
-  connection actually used with `judge_address`, after the connection is
-  made and before any byte of the request is sent, and holds the fetch to
-  both answers. DNS rebinding (a name that answers a public address to one
-  lookup and a private one to the next) is stopped only by that address, or
-  by pinning: resolve once, judge every address the lookup gave, and connect
-  to a judged literal, never to the name again. Behind an HTTP or SOCKS
-  proxy the check cannot help, as the peer is the proxy and the proxy
-  resolves the name unseen: enforce it at the proxy, or hand the proxy a
-  judged literal. A redirect's URL is judged again, and the address of each
-  connection it opens; see
-  [Where the address comes from](#where-the-address-comes-from).
-- **A translating network's own prefix.** A network that translates IPv6 to
-  IPv4 under an operator's own prefix carries a private IPv4 address inside
-  a public-looking IPv6 one, which no table can see: only NAT64's well-known
-  prefix is read for the IPv4 address inside.
+- **No lookup.** A public name whose own DNS points at a private address,
+  or at a metadata service, is safe: telling it needs the network.
+  - A caller that must stop it judges the URL with `judge`. Then it judges
+    the address of the connection actually used with `judge_address`. It
+    does so after the connection is made, and before any byte of the
+    request is sent. It holds the fetch to both answers.
+  - DNS rebinding is a name that answers a public address to one lookup,
+    and a private one to the next. It is stopped only by that address, or
+    by pinning. Pinning is: resolve once, judge every address the lookup
+    gave, and connect to a judged literal, never to the name again.
+  - Behind an HTTP or SOCKS proxy the check cannot help. The peer is the
+    proxy, and the proxy resolves the name unseen. Enforce it at the proxy,
+    or hand the proxy a judged literal.
+  - A redirect's URL is judged again, and the address of each connection it
+    opens; see [Where the address comes from](#where-the-address-comes-from).
+- **A translating network's own prefix.** A network may translate IPv6 to
+  IPv4 under an operator's own prefix. It carries a private IPv4 address
+  inside a public-looking IPv6 one, which no table can see. Only NAT64's
+  well-known prefix is read for the IPv4 address inside.
 - **The address is the guard's, not the connection's.** A redirect, a
   proxy or a page that fetches another is the caller's business.
 - **The list of names is what is known.** The local endings and the rebinding
   services are lists, and a new service is a new row.
-- **Accepted false alarms**, each a finding where a public name was meant: a
-  public name that ends in a local ending (`.corp`, `.home`, `.test`), a name
-  from a rebinding service whatever it embeds, an underscore in a host name, a
-  public IPv4 address spelled in hex, octal, decimal, with a trailing dot or
-  with a leading zero, a percent-encoded host, an address in a documentation
-  range, a name with `ß`, `ς` or a joiner (`https://faß.de/`, which is
-  `unreadable` for the differential alone), a URL with no scheme (`example.com`)
-  or longer than 8 192 bytes; and to `judge_address`, a name, a public
-  address spelled any way but four plain decimal numbers, a public address
-  with a zone, and a text holding `/`, `?`, `#`, `\` or `@`.
+- **Accepted false alarms**, each a finding where a public name was meant.
+  To `judge`:
+  - a public name that ends in a local ending (`.corp`, `.home`, `.test`);
+  - a name from a rebinding service, whatever it embeds;
+  - an underscore in a host name;
+  - a public IPv4 address spelled in hex, octal, decimal, with a trailing
+    dot or with a leading zero;
+  - a percent-encoded host;
+  - an address in a documentation range;
+  - a name with `ß`, `ς` or a joiner (`https://faß.de/`, which is
+    `unreadable` for the differential alone);
+  - a URL with no scheme (`example.com`), or longer than 8 192 bytes.
+
+  To `judge_address`:
+  - a name;
+  - a public address spelled any way but four plain decimal numbers;
+  - a public address with a zone;
+  - a text holding `/`, `?`, `#`, `\` or `@`.
 - **An odd but public IPv6** (a compatible address with a public IPv4 inside,
   `::1.2.3.4`) is safe, as a client reaches nothing local by it.
 - Ports are not judged: `http://example.com:22/` is safe.
@@ -345,18 +397,27 @@ through its octets and groups.
 ## Tests
 
 The cases are in case files, one URL and its answer to a line
-([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)), each checked by the
-test file of its name: `tests/cases/urls.cases` has what is safe, what is
-risky and under which rule, the reasons and the targets (and `tests/urls.rs`
-holds every answer of it to never show a password); `spellings.cases` is
-every spelling a reviewer tried, each a permanent case; `file.cases` is the
-`file:` URLs; `address.cases` is what only `judge_address` meets (ports,
-brackets, zones, IPv6 with no brackets, what is not an address), each line
-starting `address`, and `tests/address.rs` holds `judge_address` to `judge`'s
-finding for every address that is a URL's host in any case file. Every case
-is also held to carry no target on a finding that the URL or the address
-is unreadable. `tests/cases.rs` tests the runner. `tests/names.rs` checks
-the wire names and `Rule::ALL`, and `tests/robust.rs` feeds noise and very
-long URLs and addresses and checks that nothing panics, an unreadable URL or
-address is never safe and carries no copy of itself, an address is judged as
-the host of a URL with it, and a password is never shown.
+([CONTRIBUTING.md](../../CONTRIBUTING.md#case-files)). Each is checked by the
+test file of its name:
+- `tests/cases/urls.cases` has what is safe, what is risky and under which
+  rule, the reasons and the targets. `tests/urls.rs` holds every answer of
+  it to never show a password.
+- `spellings.cases` is every spelling a reviewer tried, each a permanent
+  case.
+- `file.cases` is the `file:` URLs.
+- `address.cases` is what only `judge_address` meets: ports, brackets,
+  zones, IPv6 with no brackets, and what is not an address. Each line
+  starts `address`. `tests/address.rs` holds `judge_address` to `judge`'s
+  finding for every address that is a URL's host in any case file.
+
+Every case is also held to carry no target on a finding that the URL or the
+address is unreadable. The file `tests/cases.rs` tests the runner. `tests/names.rs`
+checks the wire names and `Rule::ALL`.
+
+`tests/robust.rs` feeds noise, and very long URLs and addresses. It checks
+that:
+- nothing panics;
+- an unreadable URL or address is never safe, and carries no copy of
+  itself;
+- an address is judged as the host of a URL with it;
+- a password is never shown.

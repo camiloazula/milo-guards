@@ -71,7 +71,7 @@ pub(super) fn accepts(code: &str) -> bool {
         previous: Previous::Other,
         assignable: false,
     };
-    parser.statements(false).is_some() && parser.statements > 0
+    parser.statements(Scope::Code).is_some() && parser.statements > 0
 }
 
 /// Whether a line of `code` starts with `=` and a letter: Perl reads the
@@ -218,25 +218,25 @@ impl<'a> Parser<'a> {
     // Statements.
 
     /// Statements up to the end of the code, or in a block up to its `}`.
-    fn statements(&mut self, block: bool) -> Done {
+    fn statements(&mut self, scope: Scope) -> Done {
         loop {
             self.blank();
             match self.peek() {
-                None => return (!block).then_some(()),
-                Some(b'}') => return block.then_some(()),
-                _ => self.statement(block)?,
+                None => return (scope == Scope::Code).then_some(()),
+                Some(b'}') => return (scope == Scope::Block).then_some(()),
+                _ => self.statement(scope)?,
             }
         }
     }
 
-    fn statement(&mut self, block: bool) -> Done {
+    fn statement(&mut self, scope: Scope) -> Done {
         self.enter()?;
-        let done = self.statement_inner(block);
+        let done = self.statement_inner(scope);
         self.leave();
         done
     }
 
-    fn statement_inner(&mut self, block: bool) -> Done {
+    fn statement_inner(&mut self, scope: Scope) -> Done {
         if self.peek() == Some(b';') {
             self.i += 1;
             return Some(());
@@ -266,7 +266,7 @@ impl<'a> Parser<'a> {
                 Some(())
             }
             None => Some(()),
-            Some(b'}') if block => Some(()),
+            Some(b'}') if scope == Scope::Block => Some(()),
             _ => None,
         }
     }
@@ -317,7 +317,7 @@ impl<'a> Parser<'a> {
         self.i += 1;
         self.enter()?;
         let mark = self.log.len();
-        self.statements(true)?;
+        self.statements(Scope::Block)?;
         self.leave();
         // Names declared in the block are out of scope past it.
         while self.log.len() > mark {
@@ -422,36 +422,33 @@ impl<'a> Parser<'a> {
         };
         let next = self.at(1);
         let third = self.at(2);
-        // The longest operator that starts here: its length, whether it
-        // sets its left side, and what follows.
-        let (length, sets, step) = match (byte, next, third) {
-            (b',', _, _) => (1, false, Step::Comma),
-            (b'=', Some(b'>'), _) => (2, false, Step::Comma),
+        // The longest operator that starts here.
+        let Operator { length, sets, step } = match (byte, next, third) {
+            (b',', _, _) => plain(1, Step::Comma),
+            (b'=', Some(b'>'), _) => plain(2, Step::Comma),
             (b'=' | b'!', Some(b'~'), _) => return None,
-            (b'=', Some(b'='), _) => (2, false, Step::Operand),
-            (b'=', _, _) => (1, true, Step::Operand),
-            (b'!', Some(b'='), _) => (2, false, Step::Operand),
-            (b'*', Some(b'*'), Some(b'=')) => (3, true, Step::Operand),
-            (b'|', Some(b'|'), Some(b'=')) | (b'&', Some(b'&'), Some(b'=')) => {
-                (3, true, Step::Operand)
-            }
+            (b'=', Some(b'='), _) => plain(2, Step::Operand),
+            (b'=', _, _) => assignment(1),
+            (b'!', Some(b'='), _) => plain(2, Step::Operand),
+            (b'*', Some(b'*'), Some(b'=')) => assignment(3),
+            (b'|', Some(b'|'), Some(b'=')) | (b'&', Some(b'&'), Some(b'=')) => assignment(3),
             (b'*', Some(b'*'), _) | (b'|', Some(b'|'), _) | (b'&', Some(b'&'), _) => {
-                (2, false, Step::Operand)
+                plain(2, Step::Operand)
             }
-            (b'+' | b'-' | b'*' | b'%' | b'.', Some(b'='), _) => (2, true, Step::Operand),
-            (b'/', Some(b'='), _) => (2, true, Step::Operand),
-            (b'<', Some(b'='), Some(b'>')) => (3, false, Step::Operand),
-            (b'<' | b'>', Some(b'='), _) => (2, false, Step::Operand),
+            (b'+' | b'-' | b'*' | b'%' | b'.', Some(b'='), _) => assignment(2),
+            (b'/', Some(b'='), _) => assignment(2),
+            (b'<', Some(b'='), Some(b'>')) => plain(3, Step::Operand),
+            (b'<' | b'>', Some(b'='), _) => plain(2, Step::Operand),
             (b'<', Some(b'<'), _) | (b'>', Some(b'>'), _) | (b'/', Some(b'/'), _) => return None,
-            (b'<' | b'>' | b'*' | b'%' | b'/', _, _) => (1, false, Step::Operand),
+            (b'<' | b'>' | b'*' | b'%' | b'/', _, _) => plain(1, Step::Operand),
             (b'+', Some(b'+'), _) | (b'-', Some(b'-' | b'>'), _) => return None,
-            (b'+' | b'-', _, _) => (1, false, Step::Operand),
+            (b'+' | b'-', _, _) => plain(1, Step::Operand),
             (b'.', Some(b'.'), _) => return None,
             (b'.', Some(digit), _) if digit.is_ascii_digit() => return None,
-            (b'.', _, _) => (1, false, Step::Operand),
-            (b'?', _, _) => (1, false, Step::Operand),
+            (b'.', _, _) => plain(1, Step::Operand),
+            (b'?', _, _) => plain(1, Step::Operand),
             (b':', Some(b':'), _) => return None,
-            (b':', _, _) => (1, false, Step::Operand),
+            (b':', _, _) => plain(1, Step::Operand),
             (b'a'..=b'z', _, _) => return self.word_operator(),
             _ => return Some(Step::End),
         };
@@ -776,21 +773,32 @@ impl<'a> Parser<'a> {
         }
         self.i += word.len();
         if word == "time" {
-            self.blank();
-            if self.peek() == Some(b'(') {
-                self.i += 1;
-                self.blank();
-                if self.peek() != Some(b')') {
-                    return None;
-                }
-                self.i += 1;
-            }
-            self.previous = Previous::Other;
-            return Some(());
+            return self.time_call();
         }
         if !(CALLS.contains(&word) || matches!(word, "keys" | "values" | "exists" | "delete")) {
             return None;
         }
+        self.listed_call(word)
+    }
+
+    /// `time` or `time()`, past the word: no arguments.
+    fn time_call(&mut self) -> Done {
+        self.blank();
+        if self.peek() == Some(b'(') {
+            self.i += 1;
+            self.blank();
+            if self.peek() != Some(b')') {
+                return None;
+            }
+            self.i += 1;
+        }
+        self.previous = Previous::Other;
+        Some(())
+    }
+
+    /// The arguments of a call on the list, past its name `word`: with or
+    /// without parentheses, and a first argument of the kind it takes.
+    fn listed_call(&mut self, word: &str) -> Done {
         self.blank();
         let parenthesised = self.peek() == Some(b'(');
         if parenthesised {
@@ -848,6 +856,44 @@ impl<'a> Parser<'a> {
         self.i += word.len();
         Some(())
     }
+}
+
+/// An operator the reader knows.
+struct Operator {
+    /// How many bytes it is.
+    length: usize,
+    /// Whether it sets its left side (`=`, `+=`).
+    sets: bool,
+    /// What follows it.
+    step: Step,
+}
+
+/// An operator `length` bytes long that sets nothing, with `step` after it.
+const fn plain(length: usize, step: Step) -> Operator {
+    Operator {
+        length,
+        sets: false,
+        step,
+    }
+}
+
+/// An operator `length` bytes long that sets its left side, with an
+/// operand after it.
+const fn assignment(length: usize) -> Operator {
+    Operator {
+        length,
+        sets: true,
+        step: Step::Operand,
+    }
+}
+
+/// Where a run of statements is: the whole code, or a block.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    /// The whole code, which ends at its end.
+    Code,
+    /// A block, which ends at its `}`.
+    Block,
 }
 
 /// What an operator is followed by.
