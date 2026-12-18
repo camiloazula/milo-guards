@@ -51,17 +51,11 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
 
 /// Read `joined`, a line with its backslash-newlines joined, into `split`.
 fn read(split: &mut Split, joined: &Joined, depth: usize) {
-    let Joined {
-        text,
-        marks,
-        near,
-        open,
-        ..
-    } = joined;
-    let (text, near, open) = (text.as_str(), *near, *open);
-    let Some(tree) = parse_joined(split, text, near, open, depth) else {
+    let Some(tree) = parse_joined(split, joined, depth) else {
         return;
     };
+    let Joined { text, marks, .. } = joined;
+    let text = text.as_str();
     let mut walker = PosixWalker::new(text, marks, depth, split);
     // One walk of the tree finds the variables the line sets and the values
     // it gives them.
@@ -99,17 +93,15 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     walker.split.note_last_read(walker.last_command.clone());
 }
 
-/// The tree of `text`, read `depth` shells deep.
+/// Returns the tree of the `joined` line, read `depth` shells deep.
 ///
-/// The `text` is a line with its backslash-newlines joined. The `near` and
-/// `open` arguments are as [`Joined`] says.
-fn parse_joined(
-    split: &mut Split,
-    text: &str,
-    near: bool,
-    open: bool,
-    depth: usize,
-) -> Option<tree_sitter::Tree> {
+/// The line has its backslash-newlines joined. What [`Joined`] says of its
+/// here-documents and quotes is reported as a problem.
+fn parse_joined(split: &mut Split, joined: &Joined, depth: usize) -> Option<tree_sitter::Tree> {
+    let Joined {
+        text, near, open, ..
+    } = joined;
+    let (text, near, open) = (text.as_str(), *near, *open);
     // The grammar ends such a here-document at the near line, where the shell
     // does not: what the program reads is not what the guard reads.
     if near {

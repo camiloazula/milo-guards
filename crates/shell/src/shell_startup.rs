@@ -423,7 +423,14 @@ fn read_runs_later(
     let AssignmentForm { expanded, pwd } = written;
     let bash_env = name == "BASH_ENV";
     let command = name == PROMPT_COMMAND;
-    let (Prompt { text, undecoded }, code) = run_text(split, value, bash_env, command, depth);
+    let read_as = if bash_env {
+        ValueForm::StartupFile
+    } else if command {
+        ValueForm::Script
+    } else {
+        ValueForm::Prompt
+    };
+    let (Prompt { text, undecoded }, code) = run_text(split, value, read_as, depth);
     // A `PS4` of text and the shell's own numbers is a prompt; any other
     // expansion can hold code, which the shell runs each time. A script
     // given an expansion is one the line does not show whole.
@@ -458,20 +465,29 @@ fn read_runs_later(
     }
 }
 
-/// The text of a variable's `value` as the shell reads it.
+/// Names what a shell reads the value of one of the [`VARIABLES`] as.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ValueForm {
+    /// Marks `BASH_ENV`, whose value names a startup file.
+    StartupFile,
+    /// Marks `PROMPT_COMMAND`, whose value is a script.
+    Script,
+    /// Marks any other, whose value is a prompt with its escapes decoded first.
+    Prompt,
+}
+
+/// Returns the text of a variable's `value` as the shell reads it.
 ///
 /// It comes with whether the value runs code. That code is read as a script the
-/// line runs later.
-///
-/// A `PROMPT_COMMAND` (`command`) is a script and `BASH_ENV` a file name;
-/// any other is a prompt, whose escapes are decoded first.
+/// line runs later. The shell reads the value `read_as` says.
 fn run_text<'v>(
     split: &mut Split,
     value: &'v Arg,
-    bash_env: bool,
-    command: bool,
+    read_as: ValueForm,
     depth: usize,
 ) -> (Prompt<'v>, bool) {
+    let bash_env = read_as == ValueForm::StartupFile;
+    let command = read_as == ValueForm::Script;
     let text = match value {
         Arg::Known(text) | Arg::Template { text, .. } => text.as_str(),
         // An ANSI-C string holds its escapes undecoded, so it is not read.

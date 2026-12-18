@@ -27,7 +27,7 @@ too-many-arguments-threshold = 6
 # Bool fields in a struct and bool parameters of a function. It only goes
 # down, never up.
 max-struct-bools = 3
-max-fn-params-bools = 2
+max-fn-params-bools = 1
 
 # unwrap/expect/panic are idiomatic inside tests; only flag them in
 # production code paths.

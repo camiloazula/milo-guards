@@ -451,7 +451,7 @@ fn meaning_while(chars: &[(char, bool)], either: EitherReading) -> Option<Extglo
             return Some(ExtglobMeaning::Unknown);
         }
     }
-    spelling_shell_of(word.changed, word.group, word.hidden, word.out)
+    word.into_meaning()
 }
 
 /// The character an element is, when it is one character.
@@ -649,23 +649,19 @@ impl<'a> WordRead<'a> {
     }
 }
 
-/// The reading of a word read as `out`, with dot names read as `hidden`.
-///
-/// Dot names are the names that start with a dot.
-///
-/// It is `None` when nothing in it was `changed`, and unknown when it holds a
-/// `group`.
-fn spelling_shell_of(
-    changed: bool,
-    group: bool,
-    hidden: Option<String>,
-    out: String,
-) -> Option<ExtglobMeaning> {
-    match (changed, group, hidden) {
-        (false, _, _) => None,
-        (true, true, _) => Some(ExtglobMeaning::Unknown),
-        (true, false, Some(hidden)) => Some(ExtglobMeaning::Either(hidden, out)),
-        (true, false, None) => Some(ExtglobMeaning::Pattern(out)),
+impl WordRead<'_> {
+    /// Returns the reading of the word once every element is read.
+    ///
+    /// It is read as `out`, with the names that start with a dot read as
+    /// `hidden`. It is `None` when nothing in it was `changed`. It is unknown
+    /// when it holds a `group`.
+    fn into_meaning(self) -> Option<ExtglobMeaning> {
+        match (self.changed, self.group, self.hidden) {
+            (false, _, _) => None,
+            (true, true, _) => Some(ExtglobMeaning::Unknown),
+            (true, false, Some(hidden)) => Some(ExtglobMeaning::Either(hidden, self.out)),
+            (true, false, None) => Some(ExtglobMeaning::Pattern(self.out)),
+        }
     }
 }
 

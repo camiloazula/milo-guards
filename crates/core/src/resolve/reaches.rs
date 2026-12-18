@@ -39,6 +39,10 @@ impl Resolver {
     /// wildcards match a leading dot (`dotglob`); Windows wildcards always do.
     /// A dynamic path may reach any secret, so it does.
     #[must_use]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "public API: the two bools stay for semver"
+    )]
     pub fn reaches_secret(
         &self,
         path: Spelling<'_>,

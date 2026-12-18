@@ -247,6 +247,15 @@ fn chain(kind: &str) -> bool {
     ) || blocks::WRAPPERS.contains(&kind)
 }
 
+/// Holds what a command's words and place say of its reach to the defaults.
+#[derive(Clone, Copy)]
+struct CommandReach {
+    /// A word of the command may name a variable.
+    words_name_variable: bool,
+    /// What the command gets is only printed (see [`printed`]).
+    only_printed: bool,
+}
+
 impl PowerShellWalker<'_> {
     /// Read the defaults the tree under `root` sets, and add them to the
     /// session's.
@@ -512,10 +521,12 @@ impl PowerShellWalker<'_> {
         if keys.is_empty() {
             return false;
         }
-        let words = self.words_may_name_variable(node);
-        let printed = printed(node);
+        let reach = CommandReach {
+            words_name_variable: self.words_may_name_variable(node),
+            only_printed: printed(node),
+        };
         keys.iter()
-            .any(|key| self.key_reaches_table(node, key, words, printed))
+            .any(|key| self.key_reaches_table(node, key, reach))
     }
 
     /// Whether the command `node`, run as the cmdlet `key`, may reach the
@@ -523,9 +534,13 @@ impl PowerShellWalker<'_> {
     ///
     /// The defaults are a table (see [`Self::reaches_table`]).
     ///
-    /// The flag `words` says whether a word of it may name a variable. The
-    /// flag `printed` says whether what it gets is only printed.
-    fn key_reaches_table(&self, node: Node<'_>, key: &str, words: bool, printed: bool) -> bool {
+    /// The `reach` says whether a word of it may name a variable, and whether
+    /// what it gets is only printed.
+    fn key_reaches_table(&self, node: Node<'_>, key: &str, reach: CommandReach) -> bool {
+        let CommandReach {
+            words_name_variable: words,
+            only_printed: printed,
+        } = reach;
         let by_name = by_name(key);
         let gets = key.starts_with("get-") || key == "gv";
         // A location cmdlet goes to the drive, which reaches nothing

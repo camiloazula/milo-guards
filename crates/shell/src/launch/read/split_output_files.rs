@@ -279,7 +279,12 @@ pub(super) fn piece_suffixes(
     }
     let (hex, from) = (numbering.hex, numbering.from);
     let numbered = csplit || numbering.numbered;
-    let alphabet = alphabet(numbered, hex && !csplit);
+    let digits = numbered.then_some(if hex && !csplit {
+        Digits::Hex
+    } else {
+        Digits::Decimal
+    });
+    let alphabet = alphabet(digits);
     let radix = alphabet.len();
     let room = radix.checked_pow(length).unwrap_or(usize::MAX);
     let width = usize::try_from(length).unwrap_or(2);
@@ -328,13 +333,12 @@ fn suffix_length(key: &str, args: &[Arg], short: &str, long: &str) -> u32 {
 
 /// The characters a piece's suffix is made of.
 ///
-/// They are letters, or digits when the pieces are `numbered` (hex digits when
-/// `hex`).
-fn alphabet(numbered: bool, hex: bool) -> Vec<char> {
-    match (numbered, hex) {
-        (true, false) => ('0'..='9').collect(),
-        (true, true) => ('0'..='9').chain('a'..='f').collect(),
-        (false, _) => ('a'..='z').collect(),
+/// They are the `digits` the pieces are numbered in, or letters without them.
+fn alphabet(digits: Option<Digits>) -> Vec<char> {
+    match digits {
+        Some(Digits::Decimal) => ('0'..='9').collect(),
+        Some(Digits::Hex) => ('0'..='9').chain('a'..='f').collect(),
+        None => ('a'..='z').collect(),
     }
 }
 

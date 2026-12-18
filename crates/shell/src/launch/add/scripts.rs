@@ -476,13 +476,7 @@ fn leave_script(
         }
         split.end_later(began, run.inherited);
     }
-    restore_script_options(
-        split,
-        run.launching.key,
-        before.hidden,
-        before.autocd,
-        run.stage.is_some(),
-    );
+    restore_script_options(split, run, before.hidden, before.autocd);
 }
 
 /// The shell options a shell started with them on turns on for its script.
@@ -527,18 +521,19 @@ fn runs_per_item(unit: &Unit, key: &str) -> bool {
             .any(|wrapper| matches!(wrapper.as_str(), "xargs" | "parallel"))
 }
 
-/// Put back the shell options a script of `key` changed, once it is read.
+/// Puts back the shell options the script of `run` changed, once it is read.
 ///
 /// A script in a process of its own sets them for itself. The builtins `eval`
-/// and `trap` run in this shell, or in a subshell when `in_pipeline`. That can
-/// turn an option on but not off.
+/// and `trap` run in this shell, or in a subshell when they are a pipeline
+/// stage. That can turn an option on but not off.
 fn restore_script_options(
     split: &mut Split,
-    key: &str,
+    run: &ScriptRun<'_>,
     outer: Hidden,
     outer_autocd: bool,
-    in_pipeline: bool,
 ) {
+    let key = run.launching.key;
+    let in_pipeline = run.stage.is_some();
     if !matches!(key, "eval" | "trap" | "alias") {
         split.back_to_autocd(outer_autocd);
     }

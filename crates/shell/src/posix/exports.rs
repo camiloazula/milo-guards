@@ -559,7 +559,7 @@ impl PosixWalker<'_> {
                     .get(name.len()..)
                     .is_some_and(|rest| rest.starts_with("+="));
                 let sure = !locked && (scoped || self.split.surely_runs_here());
-                self.note_zip_env(name, &value, appends, sure);
+                self.note_zip_env(name, &value, appends, Certainty::of(sure));
             }
         }
     }
@@ -636,13 +636,15 @@ impl PosixWalker<'_> {
     /// Note a value given `ZIPOPT` or `ZIP`.
     ///
     /// With `appends`, it is added to the value the line gave it with `+=`.
-    fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, sure: bool) {
+    /// The `certainty` says whether the value surely takes the place of the
+    /// one before.
+    fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, certainty: Certainty) {
         if appends {
             self.split
-                .append_zip_variable(name, value, Names::Exact, Certainty::of(sure));
+                .append_zip_variable(name, value, Names::Exact, certainty);
         } else {
             self.split
-                .set_zip_variable(name, value, Names::Exact, Certainty::of(sure));
+                .set_zip_variable(name, value, Names::Exact, certainty);
         }
     }
 
