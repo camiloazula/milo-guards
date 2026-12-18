@@ -198,7 +198,7 @@ Every guard keeps these five promises.
 4. **What cannot be read is risky.** All of these come back risky, with a
    reason:
    - a program that is dynamic;
-   - a script a guard does not read;
+   - a script the line itself writes and then runs;
    - a line the grammar cannot parse;
    - input that is too deep or too long.
 

@@ -42,7 +42,7 @@ submit a change. How the code is organised, and the rules it follows, are in
 ### Your first hour
 
 The repository is large: the shell guard's source alone is about 140,000
-lines, and the design pages over 25,000. You need only a few of them to start. Read
+lines, and the design pages about 24,000. You need only a few of them to start. Read
 these in order:
 
 1. [README.md](README.md): what the guards do, and how a caller uses them.

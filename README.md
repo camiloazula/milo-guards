@@ -27,7 +27,7 @@ words a permission prompt can show.
 | `cargo build && rm -rf target`, inside the project | safe |
 | `rm -rf ~` | risky: `delete`, "deletes your home directory" |
 | `cat ~/.ssh/id_ed25519` | risky: `read_secret`, "reads your SSH keys" |
-| `./script.sh` | cannot be told, so it is not called safe |
+| `echo 'rm -rf ~' > x.sh; ./x.sh` | cannot be told: the line writes the script it runs, so it is not called safe |
 
 The guards are built for agents that run with small local models, so they ask
 nothing of a model and nothing of the network. A guard is a plain function. It
@@ -216,9 +216,9 @@ on its design page: [shell](docs/design/shell.md), [file](docs/design/file.md),
 
 ### The promises
 
-Every guard keeps five promises. Tests enforce three of them: no I/O, what
-cannot be read is risky, and never panics. The other two, deterministic and no
-policy, follow from no I/O and from an API that only reports. How is in
+Every guard keeps five promises. Tests enforce four of them: no I/O,
+deterministic, what cannot be read is risky, and never panics. The fifth, no
+policy, follows from an API that only reports. How is in
 [the architecture page](docs/design/architecture.md#the-contract).
 
 1. **No I/O and no environment.** A guard never reads a file, a variable, the
