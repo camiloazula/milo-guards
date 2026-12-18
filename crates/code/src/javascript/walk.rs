@@ -9,7 +9,7 @@ use super::node_kinds;
 use super::JavaScriptReader;
 
 impl JavaScriptReader<'_> {
-    /// Read every node under `root`, once the names `require`, `import` and
+    /// Reads every node under `root`, once the names `require`, `import` and
     /// destructuring bound are known.
     ///
     /// The walk stops once the code is found to nest too deeply to read: the

@@ -184,7 +184,7 @@ impl<'s> JavaScriptReader<'s> {
         }
     }
 
-    /// Bind what `name` (an identifier or a destructuring pattern) takes
+    /// Binds what `name` (an identifier or a destructuring pattern) takes
     /// from `value`.
     pub(super) fn bind(&mut self, name: Node<'_>, value: Node<'_>) {
         let Some(from) = self.qualified(value, 0) else {

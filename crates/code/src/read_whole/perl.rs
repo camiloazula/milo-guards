@@ -145,7 +145,7 @@ impl<'a> Parser<'a> {
         self.s.get(self.i + offset).copied()
     }
 
-    /// Skip white space (a space, a tab, a line feed) and comments.
+    /// Skips white space (a space, a tab, a line feed) and comments.
     fn blank(&mut self) {
         while let Some(byte) = self.peek() {
             match byte {

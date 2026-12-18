@@ -227,12 +227,12 @@ impl Loc {
         joined
     }
 
-    /// Apply `rest`, split at the separators of `flavour`, to this location.
+    /// Applies `rest`, split at the separators of `flavour`, to this location.
     fn walk(self, rest: &str, flavour: Flavour) -> Self {
         self.walk_dots(rest, flavour, Dots::Applied)
     }
 
-    /// Apply `rest` like [`walk`](Self::walk), but with [`Dots::Kept`] a
+    /// Applies `rest` like [`walk`](Self::walk), but with [`Dots::Kept`] a
     /// `..` is not applied.
     ///
     /// The `..` stays in the parts where it was written. What it names depends

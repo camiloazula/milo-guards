@@ -152,7 +152,7 @@ impl<'s> PythonReader<'s> {
         parse_budget::text(&node, src)
     }
 
-    /// Note literal code `exec`, `eval` or a profiler runs, by the call `call`.
+    /// Notes literal code `exec`, `eval` or a profiler runs, by the call `call`.
     ///
     /// When it shares names with this code, the line is unread.
     pub(super) fn literal_code(&mut self, text: String, call: Node<'_>) {
@@ -192,7 +192,7 @@ impl<'s> PythonReader<'s> {
         }
     }
 
-    /// Bind the name an assignment or a walrus gives a module or a call.
+    /// Binds the name an assignment or a walrus gives a module or a call.
     fn bind_assigned(&mut self, node: Node<'_>) {
         let (left, right) = if node.kind() == node_kinds::ASSIGNMENT {
             (
@@ -214,7 +214,7 @@ impl<'s> PythonReader<'s> {
         }
     }
 
-    /// Bind the names an `import` statement gives its modules.
+    /// Binds the names an `import` statement gives its modules.
     fn bind_imported(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         for name in node.children_by_field_name("name", &mut cursor) {
@@ -236,7 +236,7 @@ impl<'s> PythonReader<'s> {
         }
     }
 
-    /// Bind the names a `from … import` statement gives what it imports.
+    /// Binds the names a `from … import` statement gives what it imports.
     fn bind_imported_from(&mut self, node: Node<'_>) {
         let mut cursor = node.walk();
         let Some(module) = node.child_by_field_name("module_name") else {
@@ -269,7 +269,7 @@ impl<'s> PythonReader<'s> {
         }
     }
 
-    /// Record that `name` stands for `value`.
+    /// Records that `name` stands for `value`.
     ///
     /// A name is one thing in the reader's table wherever and however often it
     /// is written. A name may be bound again to something else (`import os`,

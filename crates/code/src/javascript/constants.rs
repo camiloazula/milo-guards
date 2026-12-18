@@ -33,7 +33,7 @@ struct JavaScriptValuesSet {
 }
 
 impl JavaScriptReader<'_> {
-    /// Note each string a name is set to anywhere in the code.
+    /// Notes each string a name is set to anywhere in the code.
     ///
     /// The strings are for the reads of files ([`Self::read_target`]). A name
     /// is set by an assignment, or by a loop over strings written out. Every
@@ -92,7 +92,7 @@ impl JavaScriptReader<'_> {
         self.cache.constants_on = false;
     }
 
-    /// Note the strings one declaration, assignment or loop `node` sets its
+    /// Notes the strings one declaration, assignment or loop `node` sets its
     /// name to, for [`Self::note_round`].
     fn note_binding<'t>(&mut self, node: Node<'t>, ends: &HashMap<usize, Node<'t>>) {
         let looped = node.kind() == node_kinds::FOR_IN_STATEMENT;
@@ -375,7 +375,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// Note the name of an object's or a class's method.
+    /// Notes the name of an object's or a class's method.
     ///
     /// Examples are `{ run() {} }`, a class's method, and `{ run: () => 1 }`.
     fn note_method(&mut self, node: Node<'_>) {
@@ -394,7 +394,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// Add what a call binds to `bindings`.
+    /// Adds what a call binds to `bindings`.
     ///
     /// It is too deep when it hands the global object over.
     fn call_bindings(&mut self, node: Node<'_>, bindings: &mut Bindings) {
@@ -409,7 +409,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// Add the names literal `eval` code binds to `bindings`.
+    /// Adds the names literal `eval` code binds to `bindings`.
     ///
     /// The call `node` runs the code in this code's scope (`eval('x = 1')`), at
     /// any depth. They are too deep when the nesting is too deep to list them.

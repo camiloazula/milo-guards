@@ -228,7 +228,7 @@ impl PerlReader<'_, '_> {
         }
     }
 
-    /// Read `opendir` and `glob`: a literal path is one the code lists.
+    /// Reads `opendir` and `glob`: a literal path is one the code lists.
     ///
     /// The `opendir` call takes it after its handle.
     fn list_dir(&mut self, args: &[Node<'_>], after_handle: bool) {

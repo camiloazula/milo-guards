@@ -12,7 +12,7 @@ use super::values::is_plain_string;
 use super::PerlReader;
 
 impl<'s> PerlReader<'s, '_> {
-    /// Note what the walk needs ahead of it.
+    /// Notes what the walk needs ahead of it.
     ///
     /// That is the subs the code declares, and whether it can make a call the
     /// reader does not name (`AUTOLOAD`).
@@ -41,7 +41,7 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// Read one node of the walk: what it does, by its kind.
+    /// Reads one node of the walk: what it does, by its kind.
     pub(super) fn visit(
         &mut self,
         node: Node<'_>,

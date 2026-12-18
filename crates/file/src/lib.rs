@@ -193,7 +193,7 @@ const WILDCARD_MATCHES_DOT: bool = true;
 /// A longer one is [`Rule::Unreadable`].
 pub const MAX_PATH_LEN: usize = 4096;
 
-/// Judge `access` to `path`, a file API's one literal path, against the
+/// Judges `access` to `path`, a file API's one literal path, against the
 /// directories in `paths`.
 ///
 /// ```
@@ -227,7 +227,7 @@ pub fn judge(access: Access, path: &str, paths: &Paths) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// Run [`judge`] on `paths` alone.
+/// Runs [`judge`] on `paths` alone.
 fn judge_on(access: Access, path: &str, paths: &Paths) -> Assessment {
     let resolver = Resolver::new(paths);
     let flavour = resolver.flavour();
@@ -325,7 +325,7 @@ struct Found {
 }
 
 impl Found {
-    /// Add a finding of `rule`, unless one of that rule is already found.
+    /// Adds a finding of `rule`, unless one of that rule is already found.
     fn add(&mut self, rule: Rule, reason: String) {
         if !self
             .findings
@@ -342,7 +342,7 @@ impl Found {
     }
 }
 
-/// Add writes to a git folder, or a file a tool runs on its own.
+/// Adds writes to a git folder, or a file a tool runs on its own.
 fn add_code_folder_writes(
     add: &mut dyn FnMut(Rule, String),
     resolver: &Resolver,
@@ -368,7 +368,7 @@ fn add_code_folder_writes(
     }
 }
 
-/// Add a read or a write of a file the kernel serves.
+/// Adds a read or a write of a file the kernel serves.
 ///
 /// Such a file is a file only by name. To read it is to read what it holds,
 /// and to write it is to write whatever it is. So `/dev/fd/3` is any file

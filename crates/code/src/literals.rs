@@ -50,7 +50,7 @@ pub(crate) fn judged_variable(name: &str) -> bool {
         .any(|prefix| name.starts_with(prefix))
 }
 
-/// Mark the programs `acts` start as given an environment.
+/// Marks the programs `acts` start as given an environment.
 ///
 /// It marks them when the code writes to its own environment anywhere.
 ///

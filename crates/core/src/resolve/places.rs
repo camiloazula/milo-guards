@@ -447,7 +447,7 @@ impl Resolver {
         self.place_cut(&link, None, text, rules, touch)
     }
 
-    /// Place each reading a pattern's parts `picked`.
+    /// Places each reading a pattern's parts `picked`.
     ///
     /// Each is the place it lands with the rest of the pattern, or unknown for
     /// one not known.
@@ -826,7 +826,7 @@ struct Cuts {
 }
 
 impl Cuts {
-    /// Keep `cut` unless it is kept already; keep one `None` at most.
+    /// Keeps `cut` unless it is kept already; keep one `None` at most.
     fn push(&mut self, cut: Option<Cut>) {
         match cut {
             Some(cut) => {
@@ -847,7 +847,7 @@ impl Cuts {
         }
     }
 
-    /// Keep the cuts of one landing, and of each name links give or lend it.
+    /// Keeps the cuts of one landing, and of each name links give or lend it.
     ///
     /// The cuts are where it lands, each name of it a link gives, and each name
     /// a link lends it.

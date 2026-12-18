@@ -142,7 +142,7 @@ impl Folders {
         }
     }
 
-    /// Add the Windows side of a POSIX machine that sees Windows.
+    /// Adds the Windows side of a POSIX machine that sees Windows.
     ///
     /// The machine sees Windows drives, or names the user's Windows home.
     ///

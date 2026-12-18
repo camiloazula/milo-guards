@@ -229,7 +229,7 @@ fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, parse_budget::S
     (answer, budget.spent())
 }
 
-/// Read `code` in `language`: what it does to files and what it runs.
+/// Reads `code` in `language`: what it does to files and what it runs.
 ///
 /// What the reader finds is kept wherever the code comes from and however it
 /// is written. That it found nothing says nothing of whether the code does

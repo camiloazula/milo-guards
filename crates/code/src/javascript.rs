@@ -148,7 +148,7 @@ pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     found || budget.is_spent()
 }
 
-/// Parse `code` as JavaScript, within what is left of `budget`.
+/// Parses `code` as JavaScript, within what is left of `budget`.
 ///
 /// Some code is not read. That is code whose brackets and templates nest deeper
 /// than [`MAX_TREE_DEPTH`], as the text is read or on its bytes alone. It is

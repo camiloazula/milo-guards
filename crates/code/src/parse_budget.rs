@@ -428,7 +428,7 @@ impl Budget {
         self.spent.get()
     }
 
-    /// Note a parse that met an error without being run (see
+    /// Notes a parse that met an error without being run (see
     /// `pre_parse_scan::python`).
     pub(crate) fn met_error(&self) {
         let mut spent = self.spent.get();
@@ -436,7 +436,7 @@ impl Budget {
         self.spent.set(spent);
     }
 
-    /// Stop the readings within it.
+    /// Stops the readings within it.
     ///
     /// The code is not read, and no reading after it starts.
     pub(crate) fn stop(&self) {
@@ -445,14 +445,14 @@ impl Budget {
         self.spent.set(spent);
     }
 
-    /// Note the bytes of names a reader holds.
+    /// Notes the bytes of names a reader holds.
     pub(crate) fn names_held(&self, bytes: usize) {
         let mut spent = self.spent.get();
         spent.names = spent.names.max(bytes);
         self.spent.set(spent);
     }
 
-    /// Note what a scan of code before its parse found.
+    /// Notes what a scan of code before its parse found.
     fn scanned(&self, scanned: Scanned) {
         let mut spent = self.spent.get();
         spent.depth = spent.depth.max(scanned.depth);
@@ -460,7 +460,7 @@ impl Budget {
         self.spent.set(spent);
     }
 
-    /// Spend `units` of the reader's own work.
+    /// Spends `units` of the reader's own work.
     ///
     /// It is `false`, and the budget spent, when that is more than it may do.
     ///
@@ -476,7 +476,7 @@ impl Budget {
         within
     }
 
-    /// Spend the units a worked-out name of `bytes` costs.
+    /// Spends the units a worked-out name of `bytes` costs.
     ///
     /// See [`WALK_NAME_BYTES`]. It is `false`, and the budget spent, when that
     /// is more than it may do.
@@ -484,7 +484,7 @@ impl Budget {
         bytes < WALK_NAME_BYTES || self.walk(bytes / WALK_NAME_BYTES)
     }
 
-    /// Spend `bytes` of argument lists built for a call that starts a program.
+    /// Spends `bytes` of argument lists built for a call that starts a program.
     ///
     /// Never stops the reading: what is left (see [`Self::listed_left`]) bounds
     /// the lists the calls after it fork into.
@@ -529,7 +529,7 @@ pub(crate) enum Refusal {
     Stopped,
 }
 
-/// Parse `code` with `language`, within what is left of `budget`.
+/// Parses `code` with `language`, within what is left of `budget`.
 ///
 /// The tree is what the budget kept for the same code, if any. Otherwise the
 /// parse runs first without the log. Unless that reads the code to its end or
@@ -592,7 +592,7 @@ pub(crate) fn parse(
     parsed
 }
 
-/// Parse `code` with `language` (see [`parse`]), keeping nothing.
+/// Parses `code` with `language` (see [`parse`]), keeping nothing.
 fn parse_anew(budget: &Budget, language: &tree_sitter::Language, code: &str) -> Parsed {
     let mut parser = tree_sitter::Parser::new();
     if parser.set_language(language).is_err() {
@@ -638,7 +638,7 @@ struct Logged {
 }
 
 impl Logged {
-    /// Read one entry of the log of the parser (not of the lexer).
+    /// Reads one entry of the log of the parser (not of the lexer).
     fn parse_entry(&mut self, message: &str) {
         if message.starts_with("resume version") {
             // tree-sitter writes this when the best version of the parse has
@@ -664,7 +664,7 @@ impl Logged {
     }
 }
 
-/// Run `parser` over `code` once, within what is left of `budget`.
+/// Runs `parser` over `code` once, within what is left of `budget`.
 ///
 /// The run is without the log for at most `quiet` reports, stopping at an
 /// error, or with it. It gives:
@@ -811,7 +811,7 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Start the parse log for [`parse_once`] when `logging`.
+/// Starts the parse log for [`parse_once`] when `logging`.
 ///
 /// The log is the shared record the parser's logger fills in, starting at
 /// `level`.
@@ -853,7 +853,7 @@ struct Ended {
     stopped: bool,
 }
 
-/// Add what a parse spent to the budget and say what it gave.
+/// Adds what a parse spent to the budget and say what it gave.
 fn settle(
     budget: &Budget,
     mut spent: Spent,
@@ -938,7 +938,7 @@ pub(crate) fn chain_end<'t>(
     value
 }
 
-/// Visit every node under `root`, within what is left of `budget`.
+/// Visits every node under `root`, within what is left of `budget`.
 ///
 /// It does not recurse, so a deep tree cannot overflow the stack.
 pub(crate) fn for_each_node<'tree>(

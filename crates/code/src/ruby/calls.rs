@@ -16,7 +16,7 @@ use super::tables::{
 use super::{Receiver, RubyReader};
 
 impl RubyReader<'_, '_> {
-    /// Read a call: what it does to files, or what it runs.
+    /// Reads a call: what it does to files, or what it runs.
     pub(super) fn call(&mut self, call: Node<'_>) {
         let Some(method) = call.child_by_field_name("method") else {
             // `x.()`: a call of what the value holds.
@@ -96,7 +96,7 @@ impl RubyReader<'_, '_> {
             || unsafe_load
     }
 
-    /// Do what the call `name` on `owner`, which the reader has a row for,
+    /// Does what the call `name` on `owner`, which the reader has a row for,
     /// does.
     fn perform(
         &mut self,

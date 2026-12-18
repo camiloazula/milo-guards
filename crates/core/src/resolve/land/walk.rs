@@ -374,7 +374,7 @@ impl Tree {
         })
     }
 
-    /// Match each name below the folder of `step` against the pattern part.
+    /// Matches each name below the folder of `step` against the pattern part.
     ///
     /// A link it matches is followed. Any other name it matches is one more
     /// step on `stack`. It is `false` once the budget is spent.
@@ -425,7 +425,7 @@ impl Tree {
             .map(|target| &self.targets[target as usize])
     }
 
-    /// Read each drive letter a mount may hold that `part` picks.
+    /// Reads each drive letter a mount may hold that `part` picks.
     ///
     /// Each is read once for each place in the pattern. It returns `false`
     /// once the budget is spent. The readings then end with one that is not
@@ -654,7 +654,7 @@ impl<'t> Following<'t> {
         }
     }
 
-    /// Walk `part`, taken from the front of the queue.
+    /// Walks `part`, taken from the front of the queue.
     ///
     /// It is `None` when the walk cannot go on. That is when the budget is
     /// spent, or the path goes through a lost link or more links than are
@@ -686,7 +686,7 @@ impl<'t> Following<'t> {
         }
     }
 
-    /// Walk a `..`: up a part, or out of a drive to its mount's folder.
+    /// Walks a `..`: up a part, or out of a drive to its mount's folder.
     ///
     /// The drive is one entered through a mount's folder, and the walk is at
     /// its root.
@@ -729,7 +729,7 @@ impl<'t> Following<'t> {
         true
     }
 
-    /// Follow the link just walked, whose target is `target`.
+    /// Follows the link just walked, whose target is `target`.
     ///
     /// Its parts are walked next, from where its start says.
     fn follow(&mut self, target: u32) -> Option<()> {

@@ -167,7 +167,7 @@ impl KeptPath {
 }
 
 impl Collapsed {
-    /// Keep `path` as an [`Act::Opaque`] of `acts`.
+    /// Keeps `path` as an [`Act::Opaque`] of `acts`.
     ///
     /// A bound made `path` a dynamic word. It is not kept when it was kept
     /// already, when it is dynamic itself, or when it is past the bytes all
@@ -186,7 +186,7 @@ impl Collapsed {
         acts.push(Act::Opaque(path));
     }
 
-    /// Keep each path `name` holds once a read of it goes past
+    /// Keeps each path `name` holds once a read of it goes past
     /// [`MAX_EXPANDED`].
     ///
     /// It keeps them the first time (see [`Constants::noted`]).
@@ -201,7 +201,7 @@ impl Collapsed {
 }
 
 impl Constants {
-    /// Note `value` as a string `name` is set to.
+    /// Notes `value` as a string `name` is set to.
     pub(crate) fn note(&mut self, name: &str, value: String) {
         let noted = self.names.entry(name.to_string()).or_default();
         if noted.dropped || noted.seen.contains(&value) {
@@ -216,7 +216,7 @@ impl Constants {
         noted.strings.push(value);
     }
 
-    /// Note that `name` stands for a path somewhere under `folder`.
+    /// Notes that `name` stands for a path somewhere under `folder`.
     pub(crate) fn note_folder(&mut self, name: &str, folder: String) {
         let noted = self.names.entry(name.to_string()).or_default();
         if noted.dropped || noted.folders.contains(&folder) {
@@ -326,7 +326,7 @@ impl Constants {
         self.changed
     }
 
-    /// Note the strings again from nothing, keeping what is unresolved.
+    /// Notes the strings again from nothing, keeping what is unresolved.
     pub(crate) fn start_round(&mut self) {
         self.names.clear();
         self.bytes = 0;
@@ -337,7 +337,7 @@ impl Constants {
         self.begin();
     }
 
-    /// Start working a value out.
+    /// Starts working a value out.
     ///
     /// No name that holds more than one string is read as any of them yet.
     pub(crate) fn begin(&mut self) {
@@ -353,7 +353,7 @@ impl Constants {
         self.multi.iter().any(|name| !self.picks.contains_key(name))
     }
 
-    /// Move to the next choice of strings for the names holding several.
+    /// Moves to the next choice of strings for the names holding several.
     ///
     /// The last name moves first.
     ///
@@ -402,7 +402,7 @@ impl Constants {
         false
     }
 
-    /// Count `count` more paths read out of names.
+    /// Counts `count` more paths read out of names.
     ///
     /// It is `false` when that is more than a piece of code may read
     /// ([`MAX_EXPANDED`]). Then they are not counted.
@@ -483,7 +483,7 @@ pub(crate) struct Bindings {
 }
 
 impl Bindings {
-    /// Note the names one binding sets.
+    /// Notes the names one binding sets.
     ///
     /// All of them are bound. They are loose unless the reader reads what they
     /// are set to (`read`) and the code is not run by other code.
@@ -494,7 +494,7 @@ impl Bindings {
         }
     }
 
-    /// Add the names bound by code that this code runs in its own names.
+    /// Adds the names bound by code that this code runs in its own names.
     pub(crate) fn extend(&mut self, nested: Self) {
         self.all.extend(nested.all);
         self.loose.extend(nested.loose);

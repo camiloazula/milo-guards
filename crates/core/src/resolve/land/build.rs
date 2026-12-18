@@ -112,7 +112,7 @@ fn same_places(next: &[Option<Loc>], places: &[Option<Loc>]) -> bool {
     })
 }
 
-/// Mark as lost each link that one more round would move.
+/// Marks as lost each link that one more round would move.
 ///
 /// It is marked where it is named and where it would be placed next.
 fn lose_moving_links(places: &mut [Option<Loc>], lost: &mut [bool], next: Vec<Option<Loc>>) {
@@ -210,7 +210,7 @@ impl Tree {
         Some(named)
     }
 
-    /// Place every link, round after round, until none moves.
+    /// Places every link, round after round, until none moves.
     ///
     /// Each round places every link through the tree of the round before,
     /// all at once, each from its own name. So the answer is the same for
@@ -400,7 +400,7 @@ impl Tree {
         self.aliases = list;
     }
 
-    /// Mark each name a link is at or below.
+    /// Marks each name a link is at or below.
     pub(super) fn mark_links(&mut self) {
         // Children always come after their parents in `nodes`, so one pass
         // from the end carries each mark up.

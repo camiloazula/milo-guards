@@ -23,7 +23,7 @@ struct PythonCall<'t> {
 }
 
 impl PythonReader<'_> {
-    /// Read a call: what it does to files and what it runs.
+    /// Reads a call: what it does to files and what it runs.
     pub(super) fn call<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let Some(function) = node.child_by_field_name("function") else {
             return;
@@ -83,7 +83,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Add a read of each source the argument at `at` or named `names` has.
+    /// Adds a read of each source the argument at `at` or named `names` has.
     fn read_sources(&mut self, args: &PythonArgs<'_>, at: usize, names: &[&str]) {
         for source in self.read_target(args, at, names) {
             self.reading.acts.push(Act::Read(source));
@@ -345,7 +345,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Run what the call at `before` added from the directory its `cwd` names.
+    /// Runs what the call at `before` added from the directory its `cwd` names.
     ///
     /// That is as if the line had gone there first. A dynamic directory cannot
     /// be told, so the call is `unknown` besides.
@@ -599,7 +599,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Run the programs the words give, one for each choice of strings.
+    /// Runs the programs the words give, one for each choice of strings.
     pub(super) fn programs(&mut self, words: Vec<Vec<Arg>>) {
         let mut collapsed = Vec::new();
         let lists = crate::argument_lists(words, self.budget, &mut collapsed);

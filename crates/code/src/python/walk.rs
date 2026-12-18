@@ -122,7 +122,7 @@ pub(super) fn unescape(text: &str) -> Option<String> {
 }
 
 impl PythonReader<'_> {
-    /// Read every node under `root`, once the names `import` bound are known.
+    /// Reads every node under `root`, once the names `import` bound are known.
     ///
     /// The walk stops once the code is found to nest too deeply to read: the
     /// line is unreadable whatever else is in it.

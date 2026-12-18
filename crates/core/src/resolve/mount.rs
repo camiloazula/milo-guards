@@ -40,7 +40,7 @@ impl Budget {
         }
     }
 
-    /// Spend `work`: `false`, spending nothing, when not that much is left.
+    /// Spends `work`: `false`, spending nothing, when not that much is left.
     pub(super) fn spend(&self, work: usize) -> bool {
         let left = self.left.load(Ordering::Relaxed);
         let Some(rest) = left.checked_sub(work) else {
@@ -379,7 +379,7 @@ impl Mounts {
         Some(walk.out)
     }
 
-    /// Apply a `..` to `walk`.
+    /// Applies a `..` to `walk`.
     ///
     /// It goes one folder up, or from a drive's root back to the mount's folder
     /// it was entered from. It is `None` past the budget.
@@ -417,7 +417,7 @@ impl Mounts {
         })
     }
 
-    /// Walk on into the drive `part` names.
+    /// Walks on into the drive `part` names.
     ///
     /// When the folder is also the way to a mount below it, that walk is the
     /// answer, to go on from `next`.
@@ -532,7 +532,7 @@ impl Mounts {
         readings
     }
 
-    /// Match `part` against each of `letters` at a mount.
+    /// Matches `part` against each of `letters` at a mount.
     ///
     /// Each drive it picks is read once for each place the rest of the pattern
     /// starts. It is `false` once the budget is spent.

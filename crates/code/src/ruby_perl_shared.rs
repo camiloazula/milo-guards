@@ -46,7 +46,7 @@ pub(crate) trait ScriptReader<'s> {
         parse_budget::text(&node, self.src())
     }
 
-    /// Add `act` to the reading.
+    /// Adds `act` to the reading.
     fn act(&mut self, act: Act) {
         self.reading_mut().acts.push(act);
     }

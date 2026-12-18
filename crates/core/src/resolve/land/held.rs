@@ -94,7 +94,7 @@ impl Tree {
         names
     }
 
-    /// Work out what each folder holds through the links at or below it.
+    /// Works out what each folder holds through the links at or below it.
     ///
     /// It is for a tool that follows the links.
     ///
@@ -165,7 +165,7 @@ impl Tree {
         self.gather(&links, &held);
     }
 
-    /// Set what each node holds from what each link holds.
+    /// Sets what each node holds from what each link holds.
     pub(super) fn gather(&mut self, links: &[(u32, Held, Option<Loc>)], held: &[Held]) {
         for node in &mut self.nodes {
             node.held = None;

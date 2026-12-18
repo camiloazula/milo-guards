@@ -28,7 +28,7 @@ struct JavaScriptCall<'t> {
 }
 
 impl JavaScriptReader<'_> {
-    /// Read a call: what it does to files and what it runs.
+    /// Reads a call: what it does to files and what it runs.
     pub(super) fn call<'t>(&mut self, node: Node<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let function = if node.kind() == node_kinds::NEW_EXPRESSION {
             node.child_by_field_name("constructor")
@@ -478,7 +478,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// Run what the call at `before` added from the directory `cwd` names.
+    /// Runs what the call at `before` added from the directory `cwd` names.
     ///
     /// That is as if the line had gone there first. A dynamic directory cannot
     /// be told, so the call is `unknown` besides.
@@ -754,7 +754,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// Run the programs the words give, one for each choice of strings.
+    /// Runs the programs the words give, one for each choice of strings.
     pub(super) fn programs(&mut self, words: Vec<Vec<Arg>>) {
         let mut collapsed = Vec::new();
         let lists = crate::argument_lists(words, self.budget, &mut collapsed);

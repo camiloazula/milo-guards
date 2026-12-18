@@ -11,7 +11,7 @@ use super::tables::MAX_FETCH_ROUNDS;
 use super::{Receiver, RubyReader};
 
 impl RubyReader<'_, '_> {
-    /// Note what the walk needs ahead of it.
+    /// Notes what the walk needs ahead of it.
     ///
     /// That is the names set to a fetch from the network, and an `include
     /// FileUtils`.
@@ -89,7 +89,7 @@ impl RubyReader<'_, '_> {
         found
     }
 
-    /// Read the code Ruby runs past an `__END__` the grammar ends at.
+    /// Reads the code Ruby runs past an `__END__` the grammar ends at.
     ///
     /// It is read again, as a `Code` act.
     ///

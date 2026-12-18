@@ -449,7 +449,7 @@ fn credentials(parsed: &Url) -> Option<Finding> {
     ))
 }
 
-/// Judge the host of `parsed`, and return whether it is an IPv4 address.
+/// Judges the host of `parsed`, and return whether it is an IPv4 address.
 ///
 /// It pushes what it finds to `findings`.
 fn judge_host(parsed: &Url, findings: &mut Vec<Finding>) -> HostKind {
@@ -475,7 +475,7 @@ fn judge_host(parsed: &Url, findings: &mut Vec<Finding>) -> HostKind {
     push_verdict(&host, findings)
 }
 
-/// Judge `host`, and return whether it is an IPv4 address.
+/// Judges `host`, and return whether it is an IPv4 address.
 ///
 /// It pushes what it finds to `findings`.
 fn push_verdict(host: &Host<String>, findings: &mut Vec<Finding>) -> HostKind {

@@ -334,7 +334,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Add a read of the file `receiver` names.
+    /// Adds a read of the file `receiver` names.
     fn read_receiver(&mut self, receiver: Node<'_>) {
         for source in self.read_arg(receiver) {
             self.reading.acts.push(Act::Read(source));
