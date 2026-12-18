@@ -25,6 +25,7 @@ use env::npm_call_readings;
 pub(in crate::launch) use env::{
     env, env_sets, env_unset, node_options, python_path, rsh, tf_cli_args, zip_env,
 };
+pub(crate) use gems::CasedValue;
 use gems::{
     bundle_command, bundle_console, bundle_word, gem_file, gemfile_folder, rake_values,
     requires_bundler, variable_values, RVM_COMMANDS,

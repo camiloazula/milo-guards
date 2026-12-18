@@ -11,8 +11,8 @@ use crate::shell_startup::Startup;
 use crate::unit::split::{Notice, Split};
 use crate::unit::variables::{
     argument_variable, holds_command_line, literal_settings_tilde, matters_to_ruby, names_one_path,
-    read_as_arguments, unread, MOST_JOINED, MOST_OTHER_BYTES, OVERFLOW_MAIN, OVERFLOW_OTHER,
-    SCANNED_PER_VALUE,
+    read_as_arguments, unread, RubyOverflow, MOST_JOINED, MOST_OTHER_BYTES, OVERFLOW_MAIN,
+    OVERFLOW_OTHER, SCANNED_PER_VALUE,
 };
 use crate::unit::Arg;
 use crate::unit::Certainty;
@@ -148,7 +148,10 @@ impl Split {
         for (name, value, sure) in carried.variables {
             self.note_argument_variable_as(name, value, Certainty::of(sure));
         }
-        let (main, other) = carried.overflow;
+        let RubyOverflow {
+            same_case: main,
+            other_case: other,
+        } = carried.overflow;
         if main || other {
             self.program_env.argument_variables.mark_ruby_overflow(
                 if main { OVERFLOW_MAIN } else { 0 } | if other { OVERFLOW_OTHER } else { 0 },

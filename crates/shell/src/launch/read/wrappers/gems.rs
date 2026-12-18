@@ -452,7 +452,7 @@ pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
         return Some(false);
     }
     let mut found = None;
-    for (value, other_case) in variable_values(unit, "RUBYOPT") {
+    for CasedValue { value, other_case } in variable_values(unit, "RUBYOPT") {
         let Some(text) = value.known() else { continue };
         if crate::launch::rubyopt_loads(text).is_some_and(|loads| {
             loads.iter().any(|(kind, library)| {
@@ -494,35 +494,48 @@ pub(super) fn names_bundler(name: &str) -> bool {
         .is_some_and(|first| first.starts_with("bundler"))
 }
 
-/// Every value of the variable `name` the line gives, each once.
+/// A value a variable gives, and whether its name was written in another case.
 ///
-/// Each comes with whether it is given in another case than `name`. A
-/// machine that reads the names of variables in any case (a Windows one)
-/// hands Ruby one of those. Each is judged, for the line may have set it
-/// where it need not run (`… || export NAME=…`, in a group, in a function).
-/// The list holds few (see [`MOST_RUBY_VALUES`](crate::unit)).
-pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
-    let mut found: Vec<(Arg, bool)> = Vec::new();
+/// A machine that reads the names of variables in any case (a Windows one)
+/// hands a program a value named in another case. A POSIX machine does not.
+#[derive(Clone, PartialEq)]
+pub(crate) struct CasedValue {
+    /// The value, or what is made of it, such as the folder of a file it names.
+    pub(crate) value: Arg,
+    /// Whether the name is written in another case than the one looked for.
+    ///
+    /// Such a value only counts on a machine that reads names in any case.
+    pub(crate) other_case: bool,
+}
+
+/// Returns every value of the variable `name` the line gives, each once.
+///
+/// Each says whether it is given in another case than `name` (see
+/// [`CasedValue`]). Each is judged, for the line may have set it where it need
+/// not run (`… || export NAME=…`, in a group, in a function). The list holds
+/// few (see [`MOST_RUBY_VALUES`](crate::unit)).
+pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<CasedValue> {
+    let mut found: Vec<CasedValue> = Vec::new();
     for (written, value) in unit.argument_variables.ruby_values() {
         if !written.eq_ignore_ascii_case(name) {
             continue;
         }
-        let other = written != name;
-        if !found
-            .iter()
-            .any(|(known, was)| known == value && *was == other)
-        {
-            found.push((value.clone(), other));
+        let cased = CasedValue {
+            value: value.clone(),
+            other_case: written != name,
+        };
+        if !found.contains(&cased) {
+            found.push(cased);
         }
     }
     // Past what the list notes, a value is dynamic.
-    let (over, over_other) = unit.argument_variables.ruby_overflow();
-    for (is_over, other) in [(over, false), (over_other, true)] {
+    let overflow = unit.argument_variables.ruby_overflow();
+    for (is_over, other_case) in [(overflow.same_case, false), (overflow.other_case, true)] {
         if is_over {
-            found.push((
-                Arg::Unknown("variables set past what is read".to_string()),
-                other,
-            ));
+            found.push(CasedValue {
+                value: Arg::Unknown("variables set past what is read".to_string()),
+                other_case,
+            });
         }
     }
     found
@@ -530,10 +543,10 @@ pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
 
 /// The values `rake NAME=VALUE` gives the variable `name`, as [`variable_values`] does.
 ///
-/// `rails` hands what is not its own to rake. Each value comes with whether
-/// `NAME` is written in another case than `name`. rake sets them in its own
+/// `rails` hands what is not its own to rake. Each value says whether `NAME`
+/// is written in another case than `name`. rake sets them in its own
 /// environment, which the Ruby it runs reads.
-pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<(Arg, bool)> {
+pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<CasedValue> {
     let Some(args) = super::super::interpreters::rake_arguments(key, &unit.args) else {
         return Vec::new();
     };
@@ -541,7 +554,10 @@ pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<(Arg, bool)
         .variables
         .into_iter()
         .filter(|(written, _)| written.eq_ignore_ascii_case(name))
-        .map(|(written, value)| (value, written != name))
+        .map(|(written, value)| CasedValue {
+            value,
+            other_case: written != name,
+        })
         .collect()
 }
 

@@ -244,14 +244,14 @@ fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
 /// (a download, then any other).
 fn template_of_environment(unit: &Unit, rest: &[Arg]) -> Option<Launch> {
     let values = unit.argument_variables.ruby_values();
-    let (over, over_other) = unit.argument_variables.ruby_overflow();
+    let overflow = unit.argument_variables.ruby_overflow();
     let past = Arg::Unknown("variables set past what is read".to_string());
     let mut template = None;
     for location in values
         .iter()
         .filter(|(name, _)| name.eq_ignore_ascii_case("LOCATION"))
         .map(|(_, value)| *value)
-        .chain((over || over_other).then_some(&past))
+        .chain((overflow.same_case || overflow.other_case).then_some(&past))
     {
         if let Some(found) = interpreters::template_from(rest, Some(location)) {
             if matches!(found, Launch::Downloaded) {

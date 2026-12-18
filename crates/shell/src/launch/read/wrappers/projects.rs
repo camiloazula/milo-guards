@@ -2,8 +2,8 @@
 
 use super::{
     bundle_command, bundle_word, folder_option, gem_file, gemfile_folder, locate, located,
-    packages, rake_values, requires_bundler, uv_run, variable_values, RunnerOptions, ShortValue,
-    WrapperWord, UV_VALUES,
+    packages, rake_values, requires_bundler, uv_run, variable_values, CasedValue, RunnerOptions,
+    ShortValue, WrapperWord, UV_VALUES,
 };
 use crate::unit::{Arg, ArgMarks, Unit};
 use crate::Shell;
@@ -84,7 +84,7 @@ pub(crate) fn without_version(program: &Arg) -> Arg {
 /// Where the line names none, the folder is `.`, the one the line runs in:
 /// that runner finds its project there. `None` for a runner that sets none
 /// up.
-pub(crate) fn project_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
+pub(crate) fn project_folders(key: &str, unit: &Unit) -> Vec<CasedValue> {
     let mut found = project_folder(key, unit);
     // `RUBYGEMS_GEMDEPS` names the file RubyGems evaluates in any Ruby it
     // starts (`-`: the `Gemfile` found from the folder it runs in).
@@ -93,9 +93,12 @@ pub(crate) fn project_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         // rake and rails load the project of the folder they run in.
         if super::super::interpreters::loads_rake_project(key, &unit.args) {
             let folder = moved.clone().unwrap_or_else(|| Arg::Known(".".to_string()));
-            found.push((folder, false));
+            found.push(CasedValue {
+                value: folder,
+                other_case: false,
+            });
         }
-        for (value, other_case) in variable_values(unit, "RUBYGEMS_GEMDEPS")
+        for CasedValue { value, other_case } in variable_values(unit, "RUBYGEMS_GEMDEPS")
             .into_iter()
             .chain(rake_values(key, unit, "RUBYGEMS_GEMDEPS"))
         {
@@ -103,7 +106,10 @@ pub(crate) fn project_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
                 Some("-") => moved.clone().unwrap_or_else(|| Arg::Known(".".to_string())),
                 _ => joined(moved.as_ref(), gemfile_folder(&value), unit.shell),
             };
-            found.push((folder, other_case));
+            found.push(CasedValue {
+                value: folder,
+                other_case,
+            });
         }
     }
     found
@@ -141,14 +147,15 @@ pub(super) fn joined(moved: Option<&Arg>, path: Arg, shell: Shell) -> Arg {
 
 /// The folders of the projects a runner sets up (see [`project_folder`]'s reading).
 ///
-/// Each comes with whether it is only so when the machine reads the names
-/// of variables in any case, as a Windows one does. That is a variable
-/// named in another case than the one Ruby's tools read on a POSIX machine.
-pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
+/// Each says whether it is only so when the machine reads the names of
+/// variables in any case, as a Windows one does (see [`CasedValue`]). That is a
+/// variable named in another case than the one Ruby's tools read on a POSIX
+/// machine.
+pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<CasedValue> {
     // `gem install -g FILE` and `gem build FILE.gemspec` evaluate the file.
     if super::super::interpreters::is_gem(key) {
         if let Some(file) = gem_file(&unit.args) {
-            return vec![(gemfile_folder(&file), false)];
+            return vec![same_case(gemfile_folder(&file))];
         }
     }
     // Any other program may start a Ruby that evaluates the `Gemfile` the
@@ -165,7 +172,7 @@ pub(super) fn project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
 }
 
 /// [`project_folder`] for `bundle` and `bundler`, the program `key`.
-fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
+fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<CasedValue> {
     let args = unit.args.as_slice();
     // `bundle exec CMD` and every other subcommand but `version`, `help`,
     // `config` and `init` set up the bundle the `Gemfile` names. So does no
@@ -201,7 +208,7 @@ fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
                     value_words(values_list),
                 );
                 return gemspec
-                    .map(|gemspec| (gemfile_folder(&gemspec), false))
+                    .map(|gemspec| same_case(gemfile_folder(&gemspec)))
                     .into_iter()
                     .collect();
             }
@@ -214,14 +221,17 @@ fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
         ShortValue::NextWord,
         value_words(values_list),
     ) {
-        return vec![(gemfile_folder(&gemfile), false)];
+        return vec![same_case(gemfile_folder(&gemfile))];
     }
-    let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
+    let mut found: Vec<CasedValue> = variable_values(unit, "BUNDLE_GEMFILE")
         .into_iter()
-        .map(|(gemfile, other)| (gemfile_folder(&gemfile), other))
+        .map(|gemfile| CasedValue {
+            value: gemfile_folder(&gemfile.value),
+            other_case: gemfile.other_case,
+        })
         .collect();
-    if !found.iter().any(|(_, other)| !other) {
-        found.push((Arg::Known(".".to_string()), false));
+    if found.iter().all(|folder| folder.other_case) {
+        found.push(same_case(Arg::Known(".".to_string())));
     }
     found
 }
@@ -243,21 +253,22 @@ fn value_words(list: &'static [&'static str]) -> impl Fn(&str, Option<&Arg>) -> 
 ///
 /// It is the one `BUNDLE_GEMFILE` names, or the one of the folder it runs in
 /// when it requires `bundler`.
-fn ruby_gemfile_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
+fn ruby_gemfile_folders(key: &str, unit: &Unit) -> Vec<CasedValue> {
     let moved = ruby_moved(key, unit);
-    let mut found: Vec<(Arg, bool)> = variable_values(unit, "BUNDLE_GEMFILE")
+    let mut found: Vec<CasedValue> = variable_values(unit, "BUNDLE_GEMFILE")
         .into_iter()
         .chain(rake_values(key, unit, "BUNDLE_GEMFILE"))
-        .map(|(gemfile, other)| {
-            (
-                joined(moved.as_ref(), gemfile_folder(&gemfile), unit.shell),
-                other,
-            )
+        .map(|gemfile| CasedValue {
+            value: joined(moved.as_ref(), gemfile_folder(&gemfile.value), unit.shell),
+            other_case: gemfile.other_case,
         })
         .collect();
-    if let Some(other) = requires_bundler(key, unit) {
-        if !found.iter().any(|(_, other)| !other) {
-            found.push((moved.unwrap_or_else(|| Arg::Known(".".to_string())), other));
+    if let Some(other_case) = requires_bundler(key, unit) {
+        if found.iter().all(|folder| folder.other_case) {
+            found.push(CasedValue {
+                value: moved.unwrap_or_else(|| Arg::Known(".".to_string())),
+                other_case,
+            });
         }
     }
     found
@@ -267,7 +278,7 @@ fn ruby_gemfile_folders(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
 ///
 /// It is the one `--project` or `--directory` names, or the one it runs in for
 /// `uv run`.
-fn uv_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
+fn uv_project_folder(key: &str, unit: &Unit) -> Vec<CasedValue> {
     let args = unit.args.as_slice();
     let Some((_, program)) = located(key, args) else {
         return Vec::new();
@@ -304,5 +315,13 @@ fn uv_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
             .or(directory)
             .or_else(|| runs.then(|| Arg::Known(".".to_string()))),
     };
-    folder.map(|folder| (folder, false)).into_iter().collect()
+    folder.map(same_case).into_iter().collect()
+}
+
+/// Returns `folder`, found from a name written in the case looked for.
+fn same_case(folder: Arg) -> CasedValue {
+    CasedValue {
+        value: folder,
+        other_case: false,
+    }
 }

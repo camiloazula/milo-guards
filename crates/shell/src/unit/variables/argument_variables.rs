@@ -13,10 +13,20 @@ use crate::unit::Arg;
 /// The point is one of the walk (see `ProgramEnv::variables_mark`).
 pub(crate) struct VariablesMark {
     pub(in crate::unit) variables: usize,
-    pub(in crate::unit) overflow: (bool, bool),
+    pub(in crate::unit) overflow: RubyOverflow,
     pub(in crate::unit) node_options: usize,
     pub(in crate::unit) python_path: usize,
     pub(in crate::unit) zip: crate::programs::zip_env_options::ZipEnv,
+}
+
+/// Whether the line set more of the values Ruby's tools read than are noted.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RubyOverflow {
+    /// More values of names in the case every machine reads.
+    pub(crate) same_case: bool,
+    /// More values of names in other cases, which only a machine that reads
+    /// names in any case reads.
+    pub(crate) other_case: bool,
 }
 
 /// What a script run in this shell set (see `ProgramEnv::carry_since`).
@@ -26,7 +36,7 @@ pub(in crate::unit) struct Carried {
     pub(in crate::unit) variables: Vec<(String, Arg, bool)>,
     /// Whether the script set more of the values Ruby's tools read than are
     /// noted ([`ArgumentVariables::ruby_overflow`]).
-    pub(in crate::unit) overflow: (bool, bool),
+    pub(in crate::unit) overflow: RubyOverflow,
     pub(in crate::unit) node_options: Vec<Arg>,
     pub(in crate::unit) python_path: Vec<Arg>,
     pub(in crate::unit) zip: Option<crate::programs::zip_env_options::ZipEnv>,
@@ -38,7 +48,7 @@ impl Carried {
             && self.node_options.is_empty()
             && self.python_path.is_empty()
             && self.zip.is_none()
-            && self.overflow == (false, false)
+            && self.overflow == RubyOverflow::default()
     }
 }
 
@@ -239,14 +249,14 @@ impl ArgumentVariables {
         }
     }
 
-    /// Whether the line set more of the values Ruby's tools read than are
-    /// noted.
-    ///
-    /// The first answer is for names in the case every machine reads. The
-    /// second is for names in other cases.
-    pub(crate) fn ruby_overflow(&self) -> (bool, bool) {
+    /// Returns whether the line set more of the values Ruby's tools read than
+    /// are noted.
+    pub(crate) fn ruby_overflow(&self) -> RubyOverflow {
         let bits = self.0.as_ref().map_or(0, |value| value.overflow);
-        (bits & OVERFLOW_MAIN != 0, bits & OVERFLOW_OTHER != 0)
+        RubyOverflow {
+            same_case: bits & OVERFLOW_MAIN != 0,
+            other_case: bits & OVERFLOW_OTHER != 0,
+        }
     }
 
     /// Keep the first `len` values.
