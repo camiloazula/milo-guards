@@ -200,6 +200,28 @@ fn file_like(object: &str) -> bool {
     .any(|kind| object.contains(kind))
 }
 
+/// The units a .NET call stands for, as [`Walker::secret_call`] reads it.
+struct CallUnits {
+    /// The variables the call's arguments name.
+    names: Vec<String>,
+    /// Where the call sits in a pipeline.
+    stage: Option<Stage>,
+}
+
+impl CallUnits {
+    /// A PowerShell unit that runs `program` with `args`.
+    fn unit(&self, program: &str, args: Vec<Arg>) -> Unit {
+        let mut unit = Unit::new(
+            Shell::PowerShell,
+            Arg::Known(program.to_string()),
+            args,
+            self.stage,
+        );
+        unit.names = Some(self.names.clone());
+        unit
+    }
+}
+
 impl Walker<'_> {
     /// Whether `node` opens a network stream: it calls `GetStream()`
     /// somewhere (`$tcp.GetStream()`, `[Net.Security.SslStream]::new(
@@ -262,41 +284,25 @@ impl Walker<'_> {
     /// Whether it sends is returned. What its object and arguments run is
     /// then handed to it.
     fn secret_call(&mut self, method: &str, children: &[Node<'_>], stage: Option<Stage>) -> bool {
-        let names = children
-            .iter()
-            .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
-            .map(|list| variables(*list, self.source))
-            .unwrap_or_default();
-        let unit = |program: &str, args: Vec<Arg>| {
-            let mut unit = Unit::new(
-                Shell::PowerShell,
-                Arg::Known(program.to_string()),
-                args,
-                stage,
-            );
-            unit.names = Some(names.clone());
-            unit
+        let units = CallUnits {
+            names: children
+                .iter()
+                .find(|child| child.kind() == node_kinds::ARGUMENT_LIST)
+                .map(|list| variables(*list, self.source))
+                .unwrap_or_default(),
+            stage,
         };
-        let known = |text: &str| Arg::Known(text.to_string());
         // The type a static method is called on (`[IO.File]`), as written.
-        let type_name = children
-            .first()
-            .filter(|object| object.kind() == node_kinds::TYPE_LITERAL)
-            .map(|object| {
-                unit::text(object, self.source)
-                    .trim_matches(['[', ']'])
-                    .to_ascii_lowercase()
-            })
-            .unwrap_or_default();
+        let type_name = self.static_type(children);
         let opens_file = method == "new"
             && ["streamreader", "filestream", "fileinfo"]
                 .iter()
                 .any(|kind| type_name.ends_with(kind));
         let mut arguments = self.call_arguments(children);
-        let mut sends = false;
         if READS_FILE.contains(&method) || opens_file {
             if let Some(path) = arguments.first() {
-                self.split.push(unit("Get-Content", vec![path.clone()]));
+                self.split
+                    .push(units.unit("Get-Content", vec![path.clone()]));
             }
             // `$wc.OpenRead(url)` is also a request.
             if !method.starts_with("openread") || type_name.ends_with("file") {
@@ -307,15 +313,7 @@ impl Walker<'_> {
             && (REQUESTS.contains(&method)
                 || (matches!(method, "create" | "createhttp" | "createdefault")
                     && type_name.ends_with("webrequest")));
-        let parameter = if UPLOADS_FILE.contains(&method) {
-            Some("-InFile")
-        } else if UPLOADS_DATA.contains(&method)
-            || (WRITES.contains(&method) && children.first().is_some_and(|o| self.is_stream(*o)))
-        {
-            Some("-Body")
-        } else {
-            None
-        };
+        let parameter = self.upload_parameter(method, children);
         match method {
             // One variable is what `Get-ChildItem env:NAME` lists; a name
             // only known when it runs may be any of them.
@@ -326,26 +324,56 @@ impl Walker<'_> {
                     .filter(|_| method == "getenvironmentvariable");
                 let drive = format!("env:{}", name.unwrap_or_default());
                 self.split
-                    .push(unit("Get-ChildItem", vec![Arg::Known(drive)]));
+                    .push(units.unit("Get-ChildItem", vec![Arg::Known(drive)]));
+                false
             }
             _ if requests => {
                 self.split
-                    .push(unit("Invoke-WebRequest", std::mem::take(&mut arguments)));
-                sends = true;
+                    .push(units.unit("Invoke-WebRequest", std::mem::take(&mut arguments)));
+                true
             }
             _ => {
-                if let Some(parameter) = parameter {
-                    let mut args = vec![known("-Method"), known("Post")];
-                    for argument in arguments {
-                        args.push(known(parameter));
-                        args.push(argument);
-                    }
-                    self.split.push(unit("Invoke-RestMethod", args));
-                    sends = true;
+                let Some(parameter) = parameter else {
+                    return false;
+                };
+                let known = |text: &str| Arg::Known(text.to_string());
+                let mut args = vec![known("-Method"), known("Post")];
+                for argument in arguments {
+                    args.push(known(parameter));
+                    args.push(argument);
                 }
+                self.split.push(units.unit("Invoke-RestMethod", args));
+                true
             }
         }
-        sends
+    }
+
+    /// The type a static method is called on, as the first of `children`
+    /// writes it (`[IO.File]` is `io.file`); empty when it is no type.
+    fn static_type(&self, children: &[Node<'_>]) -> String {
+        children
+            .first()
+            .filter(|object| object.kind() == node_kinds::TYPE_LITERAL)
+            .map(|object| {
+                unit::text(object, self.source)
+                    .trim_matches(['[', ']'])
+                    .to_ascii_lowercase()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The parameter of `Invoke-RestMethod` the arguments of `method` are
+    /// sent as, when it uploads: a file or a body.
+    fn upload_parameter(&self, method: &str, children: &[Node<'_>]) -> Option<&'static str> {
+        if UPLOADS_FILE.contains(&method) {
+            Some("-InFile")
+        } else if UPLOADS_DATA.contains(&method)
+            || (WRITES.contains(&method) && children.first().is_some_and(|o| self.is_stream(*o)))
+        {
+            Some("-Body")
+        } else {
+            None
+        }
     }
 
     /// Judge a .NET call that unpacks an archive.
