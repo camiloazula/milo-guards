@@ -37,14 +37,14 @@ pub(crate) struct Cds {
     pub(in crate::unit) relative: usize,
     /// The units that move the line from a folder that is not certain.
     ///
-    /// They are kept by their place in `units`.
+    /// They are kept by their index in `units`.
     ///
     /// See [`Locations::maybe_moved`]. A loop or a function body runs again
     /// from where its last `cd` went.
     pub(in crate::unit) unsure_starts: HashSet<usize>,
     /// The units that move the line from a folder that may hold code.
     ///
-    /// They are kept by their place in `units`.
+    /// They are kept by their index in `units`.
     ///
     /// See [`Locations::dir_code`]. What the shell expands for one before it
     /// runs is read from there (see `Split::enter_start`).

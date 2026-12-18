@@ -18,7 +18,7 @@ impl Split {
     /// has a finding of its own.
     pub(crate) fn unread_code(&mut self, code: &str) {
         if self.output.unread.is_empty() {
-            self.place_unread();
+            self.locate_unread();
             self.output.unread.push(Self::unread_finding(code));
         }
     }
@@ -42,7 +42,7 @@ impl Split {
         allow(dead_code, reason = "only the reader of inline code notes an import")
     )]
     pub(crate) fn imports(&mut self, code: &str) {
-        let place = self.placing.placed_here();
+        let place = self.ranges.placed_here();
         self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
             runs: InlineCodeRuns {
@@ -71,7 +71,7 @@ impl Split {
         if self.depth.bodies == 0 {
             return;
         }
-        let place = self.placing.placed_here();
+        let place = self.ranges.placed_here();
         self.output.importing.push(Importing {
             dir: self.locations.dir.clone(),
             runs: InlineCodeRuns {
@@ -101,7 +101,7 @@ impl Split {
         windows_only: bool,
     ) {
         let dir = self.moved_to(self.locations.dir.as_deref(), folder, shell);
-        let place = self.placing.placed_here();
+        let place = self.ranges.placed_here();
         self.output.importing.push(Importing {
             dir: Some(Rc::new(dir)),
             runs: InlineCodeRuns {

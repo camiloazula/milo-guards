@@ -42,7 +42,7 @@ pub(crate) struct Pwd {
 /// is read from where it started (see [`Split::enter_start`]).
 #[derive(Debug)]
 pub(crate) struct Moved {
-    /// The unit that moves the line, by its place in [`Output::units`].
+    /// The unit that moves the line, by its index in [`Output::units`].
     pub(in crate::unit::split) mover: usize,
     /// How many `cd`s this shell had run then (see `Cds::moves_so_far`).
     pub(in crate::unit::split) moves: usize,

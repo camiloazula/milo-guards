@@ -122,7 +122,7 @@ pub(crate) struct Output {
     /// The finding for a unit that reads a file whose whole path is unknown.
     ///
     /// The code names the file without the guard knowing the whole path
-    /// (`open(n + '/x')`). The key is the unit's place in `units`. The
+    /// (`open(n + '/x')`). The key is the unit's index in `units`. The
     /// finding stands unless the unit finds a key in the part of the path
     /// that is known. Then `read_secret` says it more exactly.
     pub(in crate::unit) loose_reads: HashMap<usize, Finding>,

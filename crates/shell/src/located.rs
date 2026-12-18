@@ -21,12 +21,12 @@
 //! A rule that makes a finding about an argument it was handed tells
 //! [`crate::detect`] which argument by where it is in memory ([`Ident`]). The
 //! finding's range is that argument's word. A finding with no such word is
-//! placed at the part of the line it was found in ([`Here`]). That part is its
+//! located at the part of the line it was found in ([`Here`]). That part is its
 //! command, or the word that holds the script or code it was found in. No word
 //! is ever found by what it reads as.
 //!
 //! None of it is kept when no range is asked for. Then the split's
-//! `placing`, a [`KeptRanges`], holds `None`. The functions `judge`, `effect`
+//! `ranges`, a [`KeptRanges`], holds `None`. The functions `judge`, `effect`
 //! and `explain` read the line as before. A finding never depends on it, so
 //! `locate` gives `judge`'s findings.
 
@@ -74,7 +74,7 @@ struct Launcher {
 
 /// What the walk keeps for the ranges of a line's findings.
 #[derive(Debug, Default)]
-pub(crate) struct Placing {
+pub(crate) struct FindingRanges {
     /// The length of the caller's line.
     line: usize,
     texts: Vec<Text>,
@@ -92,7 +92,7 @@ pub(crate) struct Placing {
     /// The second range is the part of the line the redirect is read in (see
     /// `KeptRanges::hold_redirect`).
     holds: Vec<(Range<usize>, Range<usize>)>,
-    /// The work done to place the line, counted in steps.
+    /// The work done to locate the line's findings, counted in steps.
     ///
     /// A step is a spot kept, a piece of a map made, or an argument read for
     /// where a script comes from. The test `tests/robust/locate_work.rs` holds
@@ -100,7 +100,7 @@ pub(crate) struct Placing {
     pub(crate) work: usize,
 }
 
-impl Placing {
+impl FindingRanges {
     pub(crate) fn new(line: usize) -> Self {
         Self {
             line,
@@ -238,8 +238,8 @@ fn is_joined(words: &[(String, Option<usize>)], text: &str) -> bool {
 impl Map {
     /// Returns a text made of `words` joined by a space.
     ///
-    /// Each word is placed as a whole at its word of `spots`. Each space is
-    /// placed at what is between the two words.
+    /// Each word is located as a whole at its word of `spots`. Each space is
+    /// located at what is between the two words.
     fn joined(words: &[(String, Option<usize>)], spots: &[&Spot]) -> Self {
         let mut pieces = Vec::new();
         let mut from = 0;

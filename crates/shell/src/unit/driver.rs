@@ -11,7 +11,7 @@ use super::split::{
     Autocd, CmdState, ExtendedGlob, Platform, PowerShellState, ShellOptions, Split,
 };
 use super::{Arg, Unit};
-use crate::located::{KeptRanges, Placing};
+use crate::located::{FindingRanges, KeptRanges};
 use crate::{Purpose, Rule, Shell};
 
 /// Where a line runs: the drives of its folders, and whether they are mounted.
@@ -74,7 +74,7 @@ pub(crate) fn split_on(command: &str, shell: Shell, host: Host, purpose: Purpose
 fn first_pass(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Split {
     let mut split = Split::default();
     if purpose == Purpose::Locate {
-        split.placing = KeptRanges(Some(Box::new(Placing::new(command.len()))));
+        split.ranges = KeptRanges(Some(Box::new(FindingRanges::new(command.len()))));
     }
     start(&mut split, LineDrives::Unread, host);
     split.work.line_len = command.len();
@@ -217,10 +217,10 @@ pub(super) enum LineDrives {
 /// of a deeply nested line needs all of it.
 #[inline(never)]
 pub(super) fn start(split: &mut Split, drives: LineDrives, host: Host) {
-    let placing = split
-        .placing
+    let ranges = split
+        .ranges
         .as_deref()
-        .map(|placing| Box::new(placing.again()));
+        .map(|ranges| Box::new(ranges.again()));
     *split = Split {
         cmd: CmdState {
             current: host.cwd_drive,
@@ -236,7 +236,7 @@ pub(super) fn start(split: &mut Split, drives: LineDrives, host: Host) {
             psdrive: drives == LineDrives::Known,
             ..PowerShellState::default()
         },
-        placing: KeptRanges(placing),
+        ranges: KeptRanges(ranges),
         ..Split::default()
     };
 }
@@ -281,13 +281,13 @@ fn start_again_extended(split: &mut Split) {
         ..Split::default()
     };
     let effect = split.effect_only.on;
-    let placing = split
-        .placing
+    let ranges = split
+        .ranges
         .as_deref()
-        .map(|placing| Box::new(placing.again()));
+        .map(|ranges| Box::new(ranges.again()));
     *split = fresh;
     split.effect_only.on = effect;
-    split.placing = KeptRanges(placing);
+    split.ranges = KeptRanges(ranges);
 }
 
 /// Whether `text`, a script or inline code `depth` levels deep, may be read.

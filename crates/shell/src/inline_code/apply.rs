@@ -55,7 +55,7 @@ pub(crate) fn apply_all(
     start_code(split, code, depth);
     let pieces = decoded_pieces(split, code);
     for (at, piece) in pieces.iter().enumerate() {
-        // What each piece does is placed at the word it is in.
+        // What each piece does is located at the word it is in.
         let source = code.sources.get(at).copied().unwrap_or_default();
         split.launch(unit, source);
         match piece {
@@ -68,7 +68,7 @@ pub(crate) fn apply_all(
         }
     }
     let read = whole_reading(split, language, code, &pieces);
-    // What the code as a whole comes to is placed at its first piece.
+    // What the code as a whole comes to is located at its first piece.
     split.launch(unit, code.sources.first().copied().unwrap_or_default());
     match read {
         WholeReading::No => split.unread_code(pieces.first().map_or("", Arg::text)),
@@ -207,7 +207,7 @@ fn apply(split: &mut Split, language: Language, code: &str, depth: usize, start:
         split.problem(Rule::Unreadable, TOO_DEEP, None);
         return;
     }
-    // What the code does is placed at the word that holds it.
+    // What the code does is located at the word that holds it.
     split.enter_located_code();
     read_code(split, language, code, depth, start);
     split.leave_located_code();
@@ -526,7 +526,7 @@ fn run_program(split: &mut Split, words: Vec<reader::Arg>, depth: usize, start: 
 ///
 /// The start was in one ([`CodeStart::Unplaced`]) or was not.
 ///
-/// - An absolute folder places it.
+/// - An absolute folder locates it.
 /// - One below where it was, or above it (`..`), keeps it where it was.
 /// - A dynamic one leaves it unplaced.
 fn after(start: CodeStart, dirs: &[Arg]) -> CodeStart {

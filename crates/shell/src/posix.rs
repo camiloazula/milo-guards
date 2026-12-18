@@ -617,7 +617,7 @@ impl PosixWalker<'_> {
         let outer_lost = self.lost.take();
         self.redirected = self.redirects(node);
         self.lost = self.lost_words(node);
-        // A statement's redirects are read in it: a write is placed at the
+        // A statement's redirects are read in it: a write is located at the
         // statement, and the commands it redirects hold it (see
         // `Split::hold_redirect`).
         self.split.enter_located_command(node.byte_range());

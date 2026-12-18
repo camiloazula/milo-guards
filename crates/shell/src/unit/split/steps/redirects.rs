@@ -62,7 +62,7 @@ impl Split {
         spot: Option<usize>,
         written: RedirectForm,
     ) {
-        self.placing.hold_redirect(units.clone());
+        self.ranges.hold_redirect(units.clone());
         if let Some(number) = written.descriptor {
             self.note_opening(Opening {
                 units: written.placed.unwrap_or_else(|| units.clone()),
@@ -84,7 +84,7 @@ impl Split {
     /// Notes that the text `target` (a here-string, a here-document) is fed
     /// to `units`.
     pub(crate) fn feed(&mut self, units: Range<usize>, target: Arg) {
-        self.placing.hold_redirect(units.clone());
+        self.ranges.hold_redirect(units.clone());
         self.redirections.files.push(Redirect {
             units,
             target,
@@ -151,7 +151,7 @@ impl Split {
     /// See [`crate::located`] for what a spot is.
     pub(crate) fn write_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let dotglob = self.options.dotglob_on();
-        let line_part = self.placing.placed_here();
+        let line_part = self.ranges.placed_here();
         for RedirectDir {
             dir,
             in_other_folder,
@@ -221,7 +221,7 @@ impl Split {
     /// Runs [`Self::read`] for a redirect whose file the walk kept as `spot`.
     pub(crate) fn read_at(&mut self, shell: Shell, target: Arg, spot: Option<usize>) {
         let dotglob = self.options.dotglob_on();
-        let place = self.placing.placed_here();
+        let place = self.ranges.placed_here();
         for RedirectDir { dir, .. } in self.redirect_dirs() {
             if self.depth.bodies > 0 {
                 self.bodies.read_in_body.push(self.output.reads.len());

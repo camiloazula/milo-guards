@@ -104,7 +104,7 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
         (text, first)
     };
     if split.is_locating() {
-        begin_placing(split, [original, lowered.as_ref(), text], &quoted, &tree);
+        begin_locating(split, [original, lowered.as_ref(), text], &quoted, &tree);
     }
     walk(split, text, &tree, depth);
     split.end_located_text();
@@ -115,7 +115,7 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
 /// The `texts` are the line as written, with its numbers lowered, and as
 /// read: with quotes put in at `quoted` when it was read again with them.
 /// The `tree` says whether the grammar parsed it with no error.
-fn begin_placing(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &tree_sitter::Tree) {
+fn begin_locating(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &tree_sitter::Tree) {
     let [original, lowered, text] = texts;
     // The quotes are put in only when the line is read again with them.
     let quotes = if std::ptr::eq(text, lowered) {
@@ -513,7 +513,7 @@ impl PowerShellWalker<'_> {
     /// An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     fn pipeline_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
-        // A statement that is no command (`$x::Open(…)`) is placed at the
+        // A statement that is no command (`$x::Open(…)`) is located at the
         // pipeline.
         self.split.enter_located_command(node.byte_range());
         self.pipeline_stages(node, stage, level);

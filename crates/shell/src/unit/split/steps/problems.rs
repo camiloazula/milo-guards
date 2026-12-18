@@ -165,13 +165,13 @@ impl Split {
 
     /// Notes a finding of `rule` about `target`, as [`Message`] says it.
     pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Message>, target: Option<&str>) {
-        self.place_finding(target);
+        self.locate_finding(target);
         self.output
             .findings
             .push(said.into().finding(rule, target.map(str::to_string)));
     }
 
-    /// Adds `finding` to what splitting found, placed where the walk is.
+    /// Adds `finding` to what splitting found, located where the walk is.
     #[cfg_attr(
         not(feature = "inline"),
         allow(
@@ -180,7 +180,7 @@ impl Split {
         )
     )]
     pub(crate) fn add_finding(&mut self, finding: Finding) {
-        self.place_finding(None);
+        self.locate_finding(None);
         self.output.findings.push(finding);
     }
 }

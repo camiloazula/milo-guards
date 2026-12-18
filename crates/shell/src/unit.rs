@@ -708,7 +708,7 @@ pub(crate) struct Write {
     pub(crate) line_part: LinePart,
     /// The word of its file, when the line is read for its ranges.
     ///
-    /// It is given by its place in [`crate::located::Placing::spots`].
+    /// It is given by its index in [`crate::located::FindingRanges::spots`].
     pub(crate) spot: Option<usize>,
     /// Whether `dir` is one of the other folders the line may be in.
     ///

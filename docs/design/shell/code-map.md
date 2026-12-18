@@ -102,9 +102,9 @@ The answers only read the line's `Split`. `detect`, `effect` and `explain`
 are handed a `&Split`, and its `&self` methods are all they use. The test
 in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
 `impl Split` block. The file `located/split_ranges.rs` holds steps of
-`KeptRanges`, the `placing` group. The walk calls them through `Split`'s
-`launch`, `launch_at`, `place_finding` and `place_unread`, in
-`unit/split/steps/placing.rs`. One kind of code in the answers makes a
+`KeptRanges`, the `ranges` group. The walk calls them through `Split`'s
+`launch`, `launch_at`, `locate_finding` and `locate_unread`, in
+`unit/split/steps/ranges.rs`. One kind of code in the answers makes a
 `Split` of its own, in two files:
 
 - `detect/data/behind.rs` (`judge_remote_command`) and `detect/data/options.rs`
@@ -391,12 +391,12 @@ is in `unit/split/state/`, in the file named here.
 - `cds` (`cds.rs`): the `cd`s read, and where each is among the units.
 - `zsh_repeat` (`zsh_repeat.rs`): zsh's `repeat` bodies.
 - `effect_only` (`effect_only.rs`): what only `effect` reads.
-- `placing` (`located/ranges.rs`, type `KeptRanges`): the ranges `locate` asks
+- `ranges` (`located/ranges.rs`, type `KeptRanges`): the ranges `locate` asks
   for; empty otherwise.
 - `grammar` (`unit/driver.rs`): whether the grammar read the line cleanly; tests only.
 
 `unit/split/state/` also holds the types the groups are made of:
-`saved_places.rs` (`SavedLocation`, `Pwd`, `Moved`, `Exit`) and `location_stacks.rs`.
+`saved_locations.rs` (`SavedLocation`, `Pwd`, `Moved`, `Exit`) and `location_stacks.rs`.
 
 The steps that join groups are `impl Split` blocks in `unit/split/steps/`,
 one file to a kind of step:
@@ -410,7 +410,7 @@ one file to a kind of step:
 | `inline_code_notes.rs` | inline code: what it imports and reads, and code not read whole |
 | `lists_and_pipes.rs` | `&&` and `\|\|` lists and pipelines |
 | `opens_from.rs` | where a redirect or a started program opens its files from |
-| `placing.rs` | the ranges `locate` asks for: `launch`, `place_finding` and the `placing` group's methods |
+| `ranges.rs` | the ranges `locate` asks for: `launch`, `locate_finding` and the `ranges` group's methods |
 | `problems.rs` | findings: `problem` and the limits on readings with values |
 | `redirects.rs` | redirects: `write_at` and what a redirect reads |
 | `shell_flags.rs` | shell options that need more than their group: `extendedglob`, `autocd` |

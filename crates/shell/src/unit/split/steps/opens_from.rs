@@ -251,7 +251,7 @@ impl Split {
         }
     }
 
-    /// Returns the first of `units` that moves the line, by its place in
+    /// Returns the first of `units` that moves the line, by its index in
     /// [`Output::units`].
     ///
     /// Such a unit is a `cd`, `pushd` or `Set-Location`. The units are only

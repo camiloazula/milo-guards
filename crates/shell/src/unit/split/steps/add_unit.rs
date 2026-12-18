@@ -45,8 +45,8 @@ impl Split {
     /// It gives the folders it may be run from, the options it is read with,
     /// and the variables it is given.
     fn stamp(&mut self, unit: &mut Unit) {
-        if unit.line_part.0.is_none() && self.placing.is_some() {
-            unit.line_part = self.placing.placed_here();
+        if unit.line_part.0.is_none() && self.ranges.is_some() {
+            unit.line_part = self.ranges.placed_here();
         }
         self.locations.last_unit_shell = Some(unit.shell);
         unit.dir.clone_from(&self.locations.dir);

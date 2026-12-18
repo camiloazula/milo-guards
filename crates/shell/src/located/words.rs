@@ -14,7 +14,7 @@ use crate::Covers;
 pub(crate) struct Spot {
     /// Where the word is in the line.
     ///
-    /// It is the word as written. When the text holding the word is placed only
+    /// It is the word as written. When the text holding the word is located only
     /// as a whole, it is the part that holds the word.
     pub(crate) range: Range<usize>,
     /// Whether `range` is the word as written.
@@ -40,7 +40,7 @@ pub(crate) struct Spot {
     pub(crate) read_as: String,
 }
 
-/// The words a unit was read from, by their place in [`Placing::spots`].
+/// The words a unit was read from, by their index in [`FindingRanges::spots`].
 ///
 /// They are its program's word, and each argument's, in step with
 /// [`Unit::args`] (`crate::unit::Unit`). The walk that reads a command sets

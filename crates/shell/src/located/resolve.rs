@@ -3,11 +3,11 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Here, Placing, Spot, WordKind};
+use super::{FindingRanges, Here, Spot, WordKind};
 use crate::unit::Split;
 use crate::{Finding, JudgedLine};
 
-/// An argument of the split, by its place.
+/// An argument of the split, by its index.
 ///
 /// It is the program or an argument of a unit, or the file of a redirect.
 /// [`crate::detect`] tells which one a rule was handed by where it is in
@@ -21,7 +21,7 @@ pub(crate) enum Owned {
     Program(usize),
     Write(usize),
     Read(usize),
-    /// A file redirected onto units, by its place in `Split::redirects`.
+    /// A file redirected onto units, by its index in `Split::redirects`.
     Redirect(usize),
 }
 
@@ -37,7 +37,7 @@ pub(crate) enum Ident {
     Holds(Owned),
     /// The finding is about what two units do together.
     ///
-    /// The two are the one at this place in `Split::units`, and the one it was
+    /// The two are the one at this index in `Split::units`, and the one it was
     /// found in.
     ///
     /// For example one reads a secret and the other sends it. It holds both.
@@ -49,17 +49,17 @@ pub(crate) enum Ident {
 /// It gives the finding's range when no word of the line is what it judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
-    /// What splitting found, by its place in [`Split::findings`].
+    /// What splitting found, by its index in [`Split::findings`].
     Line(usize),
-    /// What the unit at this place in [`Split::units`] found.
+    /// What the unit at this index in [`Split::units`] found.
     Unit(usize),
-    /// What the read through `<` at this place in [`Split::redirect_reads`] found.
+    /// What the read through `<` at this index in [`Split::redirect_reads`] found.
     Read(usize),
-    /// What the write at this place in [`Split::writes`] found.
+    /// What the write at this index in [`Split::writes`] found.
     Write(usize),
-    /// Inline code not read whole, at this place in [`Split::unread_findings`].
+    /// Inline code not read whole, at this index in [`Split::unread_findings`].
     Unread(usize),
-    /// Inline Python that imports, at this place in [`Split::importing_code`].
+    /// Inline Python that imports, at this index in [`Split::importing_code`].
     Importing(usize),
     /// What a unit's step said of the whole line.
     Whole,
@@ -99,7 +99,7 @@ pub enum Covers {
     Line,
 }
 
-/// What each finding of one line is placed with.
+/// What each finding of one line is located with.
 #[derive(Clone, Copy)]
 pub(super) struct Locating<'a> {
     /// The line as the caller gave it.
@@ -107,7 +107,7 @@ pub(super) struct Locating<'a> {
     /// The line, split and judged.
     pub(super) judged_line: &'a JudgedLine,
     /// Where each word and part of the line is.
-    pub(super) placing: &'a Placing,
+    pub(super) ranges: &'a FindingRanges,
     /// For each unit, the part that holds its redirects (see [`held`]).
     pub(super) held: &'a [Option<Range<usize>>],
 }
@@ -125,11 +125,11 @@ pub(super) fn resolve(
     let Locating {
         line,
         judged_line,
-        placing,
+        ranges,
         held,
     } = locating;
     let split = &judged_line.split;
-    let spots = &placing.spots;
+    let spots = &ranges.spots;
     let target = finding.target.as_deref();
     // The word the rule judged, while it is in step with what it read.
     let (owned, is) = match ident {
@@ -204,21 +204,21 @@ pub(crate) fn locate(line: &str, judged_line: &JudgedLine) -> Vec<crate::Located
 
 /// Locates as [`locate`] does, and returns the steps it and the walk took.
 ///
-/// The steps are counted as [`Placing::work`] says. The test
+/// The steps are counted as [`FindingRanges::work`] says. The test
 /// `tests/robust/locate_work.rs` holds them to a bound through the `__testing` feature.
 pub(crate) fn counted(line: &str, judged_line: &JudgedLine) -> (Vec<crate::Located>, usize) {
     let found = &judged_line.judged.found;
-    let Some(placing) = judged_line.split.placing() else {
+    let Some(ranges) = judged_line.split.ranges() else {
         return (whole_line(line, found), 0);
     };
     let split = &judged_line.split;
     let origins = &judged_line.judged.origins;
     let idents = &judged_line.judged.idents;
-    let (held, swept) = held(split.units().len(), &placing.holds);
+    let (held, swept) = held(split.units().len(), &ranges.holds);
     let locating = Locating {
         line,
         judged_line,
-        placing,
+        ranges,
         held: &held,
     };
     let located = found
@@ -227,7 +227,7 @@ pub(crate) fn counted(line: &str, judged_line: &JudgedLine) -> (Vec<crate::Locat
         .map(|(at, finding)| {
             let unit;
             let here: Option<&Here> = match origins.get(at).copied() {
-                Some(Origin::Line(at)) => placing.findings.get(at).map(Rc::as_ref),
+                Some(Origin::Line(at)) => ranges.findings.get(at).map(Rc::as_ref),
                 Some(Origin::Unit(at)) => {
                     unit = unit_here(split, &held, at);
                     unit.as_ref()
@@ -240,7 +240,7 @@ pub(crate) fn counted(line: &str, judged_line: &JudgedLine) -> (Vec<crate::Locat
                     .writes()
                     .get(at)
                     .and_then(|write| write.line_part.0.as_deref()),
-                Some(Origin::Unread(at)) => placing.unread.get(at).map(Rc::as_ref),
+                Some(Origin::Unread(at)) => ranges.unread.get(at).map(Rc::as_ref),
                 Some(Origin::Importing(at)) => split
                     .importing_code()
                     .get(at)
@@ -256,12 +256,12 @@ pub(crate) fn counted(line: &str, judged_line: &JudgedLine) -> (Vec<crate::Locat
             }
         })
         .collect();
-    (located, placing.work + swept + found.len())
+    (located, ranges.work + swept + found.len())
 }
 
 /// Returns each of `found` as covering the whole of `line`.
 ///
-/// This is for a line whose words were not placed.
+/// This is for a line whose words were not located.
 fn whole_line(line: &str, found: &[Finding]) -> Vec<crate::Located> {
     found
         .iter()
@@ -275,7 +275,7 @@ fn whole_line(line: &str, found: &[Finding]) -> Vec<crate::Located> {
 
 /// Returns where the unit at `at` is.
 ///
-/// It is the unit's own place, and the redirects it holds (see [`held`]).
+/// It is the unit's own range, and the redirects it holds (see [`held`]).
 pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize) -> Option<Here> {
     let place = split.unit(at)?.line_part.0.as_deref()?;
     Some(match held.get(at).cloned().flatten() {
