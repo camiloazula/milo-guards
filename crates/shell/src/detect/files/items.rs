@@ -16,9 +16,9 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 /// Whether an argument is a splat (`@p`, `@args`). A splat is a hashtable of
-/// parameters only known when it runs, so it may bind any parameter, a path
-/// among them. The forms `@(...)`, `@{...}`, `@'...'` and `@"..."` are arrays,
-/// hashtables and strings, not splats.
+/// dynamic parameters, so it may bind any parameter, a path among them. The
+/// forms `@(...)`, `@{...}`, `@'...'` and `@"..."` are arrays, hashtables and
+/// strings, not splats.
 pub(super) fn is_splat(arg: &Arg) -> bool {
     matches!(arg, Arg::Unknown(text)
         if text.strip_prefix('@')
@@ -55,8 +55,7 @@ pub(super) fn content_params(key: &str) -> &'static [Param] {
 ///   unit does not know its lists, or a name that is none of the cmdlet's may
 ///   have taken a value.
 ///
-/// A splat (`@p`) may bind the path, so it is a path only known when it
-/// runs.
+/// A splat (`@p`) may bind the path, so it is a dynamic path.
 pub(crate) fn item_paths<'a>(unit: &'a Unit, params: &Params<'a>, names: &[&str]) -> Vec<&'a Arg> {
     let mut items = named_lists(unit, params, names);
     let mut positionals = positionals(unit, params).into_iter();
@@ -135,17 +134,16 @@ pub(super) fn dedup(items: Vec<&Arg>) -> Vec<&Arg> {
         .collect()
 }
 
-/// The path of the item `New-Item -Path PATH -Name NAME` makes: `PATH\NAME`,
-/// only known when either is.
-/// The most text the items `New-Item` makes, each path with its name, are
-/// read for: the length of a line.
+/// The most text read of the items `New-Item` makes, each path with its name.
+///
+/// It is the length of a line.
 pub(super) const MAX_ITEM_TEXT: usize = 64 * 1024;
 
 /// The one name a `[string]` parameter is given by `value`.
 ///
 /// It is the value, or the items of the list it starts joined by a space, as
-/// PowerShell makes a list into text (`-Name a,b` is `a b`). It is only
-/// known when it runs when an item is.
+/// PowerShell makes a list into text (`-Name a,b` is `a b`). It is dynamic when
+/// an item is.
 pub(super) fn one_name(unit: &Unit, value: &Arg) -> Arg {
     match unit.list(value) {
         Some(items) if items.len() > 1 => {
@@ -165,6 +163,9 @@ pub(super) fn one_name(unit: &Unit, value: &Arg) -> Arg {
     }
 }
 
+/// The path of the item `New-Item -Path PATH -Name NAME` makes: `PATH\NAME`.
+///
+/// It is dynamic when either part is.
 pub(super) fn item_path(path: &Arg, name: &Arg) -> Arg {
     match (path, name) {
         (Arg::Known(path), Arg::Known(name)) => {
@@ -180,8 +181,10 @@ pub(super) fn from_pipe(unit: &Unit) -> bool {
     unit.stage.is_some_and(|stage| stage.index > 0)
 }
 
-/// The operands of a `Copy-Item` or `Move-Item`, the paths its parameters
-/// name, and the readings of its positions.
+/// What a `Copy-Item` or `Move-Item` is given.
+///
+/// It holds the operands, the paths its parameters name, and the readings of
+/// its positions.
 #[derive(Clone, Copy)]
 struct ItemArgs<'a> {
     operands: &'a [&'a Arg],
@@ -298,8 +301,9 @@ impl Checker<'_> {
         );
     }
 
-    /// A copy with no destination to tell apart from its sources: each operand
-    /// may be the destination, or a source, of some reading.
+    /// A copy with no destination to tell apart from its sources.
+    ///
+    /// Each operand may be the destination, or a source, of some reading.
     fn copy_item_unsure(
         &mut self,
         unit: &Unit,
@@ -433,8 +437,10 @@ struct ItemCopy<'a> {
     recursive: bool,
 }
 
-/// The operands a `Move-Item` with no destination to tell apart moves, of
-/// `operands`, whose first `first` are sources in every reading.
+/// The operands a `Move-Item` moves when its destination cannot be told apart.
+///
+/// They are taken from `operands`, whose first `first` are sources in every
+/// reading.
 ///
 /// Each operand is a source of some reading when there are two readings or
 /// more, and with one, all but its destination are.
@@ -451,8 +457,9 @@ fn unsure_moved<'a>(operands: &[&'a Arg], first: usize) -> Vec<&'a Arg> {
         .collect()
 }
 
-/// How many of `own`, the names each operand lands at, give each name, and
-/// the names in the order first given.
+/// How many of `own` give each name, and the names in the order first given.
+///
+/// `own` holds the names each operand lands at.
 fn leaf_counts(own: &[Vec<String>]) -> (HashMap<&str, usize>, Vec<&str>) {
     let mut given: HashMap<&str, usize> = HashMap::new();
     let mut order: Vec<&str> = Vec::new();

@@ -1,5 +1,7 @@
-//! `atool` and its `aunpack`, `apack` and `arepack`: the modes and options it is given, read into
-//! what it unpacks and writes.
+//! `atool` and its `aunpack`, `apack` and `arepack`.
+//!
+//! The modes and options it is given are read into what it unpacks and
+//! writes.
 
 use super::here;
 use crate::detect::archives::{Archiving, Unpack};
@@ -20,8 +22,8 @@ use crate::Shell;
 /// - `--save-outdir` writes the file it names.
 /// - `-S` (`--simulate`) writes nothing.
 ///
-/// A word only known when it runs may be a mode of `atool`, which may write
-/// any operand. One that may be `-X` names a folder only known when it runs.
+/// A dynamic word may be a mode of `atool`, which may write any operand. One
+/// that may be `-X` names a dynamic folder.
 ///
 /// atool reads its options with Perl's `Getopt::Long`, which takes any
 /// unique prefix of a long name (`--extract-t`, `--ad`, `--rep`, `--sav`).
@@ -83,7 +85,7 @@ pub(super) struct AtoolSwitches {
 pub(super) struct AtoolReading {
     modes: AtoolModes,
     switches: AtoolSwitches,
-    /// Whether a word is only known when it runs.
+    /// Whether a word is dynamic.
     pub(super) unknown: bool,
     pub(super) folders: Vec<Arg>,
     pub(super) maybe: Vec<Arg>,
@@ -95,8 +97,9 @@ pub(super) struct AtoolReading {
 type AtoolWords<'a> = std::iter::Peekable<std::slice::Iter<'a, Arg>>;
 
 impl AtoolReading {
-    /// Reads a word only known when it runs, which may be an option, or an
-    /// operand, or the value of `-X`.
+    /// Reads a dynamic word.
+    ///
+    /// It may be an option, an operand, or the value of `-X`.
     fn unknown_word(&mut self, arg: &Arg, shell: Shell, iter: &mut AtoolWords<'_>) {
         self.unknown |= arg.is_unknown();
         let start = unknown_start(arg, shell);
@@ -191,8 +194,7 @@ impl AtoolReading {
         if self.switches.simulate {
             return Archiving::default();
         }
-        // `atool` with no mode read but a word only known when it runs may
-        // unpack, or add.
+        // `atool` with no mode read but a dynamic word may unpack, or add.
         let mode_unknown = key == "atool"
             && self.unknown
             && !extract
@@ -209,8 +211,7 @@ impl AtoolReading {
             self.written
                 .extend(self.operands.iter().skip(skip).cloned());
         }
-        // A mode only known when it runs may add to the first operand, or
-        // repack into any.
+        // A dynamic mode may add to the first operand, or repack into any.
         if mode_unknown {
             self.written.extend(self.operands.iter().cloned());
         }

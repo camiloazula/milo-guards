@@ -1,4 +1,7 @@
-//! The handlers of the arms of the system table that take more than a few lines: disks, permissions, power, the registry, boot settings, services and scheduled jobs.
+//! The handlers of the system table that take more than a few lines.
+//!
+//! They cover disks, permissions, power, the registry, boot settings,
+//! services and scheduled jobs.
 
 use milo_guards_core::reasons::{CHANGES_PERMISSIONS, EVERYONE_CHANGES};
 

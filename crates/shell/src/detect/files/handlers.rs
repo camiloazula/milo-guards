@@ -1,4 +1,6 @@
-//! The handlers of the arms of the files table that take more than a few lines: the programs that delete, move, copy, link and write files.
+//! The handlers of the files table that take more than a few lines.
+//!
+//! They are for the programs that delete, move, copy, link and write files.
 
 use super::cmd_commands::{builtin, folder_of, sdelete, valued, written, ROBOCOPY_LOGS};
 use super::copy_tools::{fetched, leaves};
@@ -48,11 +50,11 @@ impl Checker<'_> {
 
     /// `find` with `-delete`: delete what the search finds.
     ///
-    /// Some arguments only known when they run may be the option that
-    /// deletes (`-delete`, `--delete`, `/MIR`) or edits in place (`-i`). Such
-    /// an argument is taken as given, and the finding says it may. These are
-    /// one that may split into words, one that starts with `-`, and in find's
-    /// expression any that is not a test's value.
+    /// Some dynamic arguments may be the option that deletes (`-delete`,
+    /// `--delete`, `/MIR`) or edits in place (`-i`). Such an argument is taken
+    /// as given, and the finding says it may. These are one that may split into
+    /// words, one that starts with `-`, and in find's expression any that is
+    /// not a test's value.
     pub(super) fn find_deletes(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -246,8 +248,8 @@ impl Checker<'_> {
     /// The log and job files `robocopy` writes.
     ///
     /// A log or a job file it writes, and a job file it reads, are switches
-    /// with a value, not folders or files to copy. A value known only when it
-    /// runs (`/LOG:%X%`) is a write to a place known only then.
+    /// with a value, not folders or files to copy. A dynamic value (`/LOG:%X%`)
+    /// is a write to a dynamic place.
     fn robocopy_files(&mut self, unit: &Unit) {
         for arg in &unit.args {
             let Some(text) = written(arg) else {
@@ -535,8 +537,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The items a content cmdlet `key` writes, before `New-Item`'s `-Name`:
-    /// its paths, or what the stage before it lists.
+    /// The items a content cmdlet `key` writes, before `New-Item`'s `-Name`.
+    ///
+    /// They are its paths, or what the stage before it lists.
     fn content_targets(&self, unit: &Unit, key: &str, params: &Params<'_>) -> Vec<Arg> {
         if key == "new-item" {
             // Only `-Path` is positional, so with no `-Path` named
@@ -601,9 +604,9 @@ impl Checker<'_> {
                 self.write_as(shell, unit.scope(), target, verb, access);
             }
         }
-        // A link reaches what it names, as `ln` does. A type only
-        // known when it runs may be a link's. With no `-Value`, the
-        // target is what the stage before hands on.
+        // A link reaches what it names, as `ln` does. A dynamic type may be a
+        // link's. With no `-Value`, the target is what the stage before hands
+        // on.
         let link = params.values(&["itemtype"]).first().is_some_and(|kind| {
             kind.known().is_none_or(|kind| {
                 let kind = kind.to_ascii_lowercase();
@@ -652,8 +655,8 @@ impl Checker<'_> {
 
     /// `dd`: write the files its operands name.
     ///
-    /// An output only known when it runs may be a disk: an unknown
-    /// output of `cp` is a write, and one of `dd` writes over a disk.
+    /// A dynamic output may be a disk: an unknown output of `cp` is a write,
+    /// and one of `dd` writes over a disk.
     pub(super) fn dd_writes(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
@@ -817,7 +820,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Programs that write a file their line names, as `sort -o` and `git archive -o` do.
+    /// Judges a file a program writes because its line names it (`sort -o`).
     ///
     /// These are the file or folder a few programs write that their line
     /// names:
@@ -874,12 +877,11 @@ fn new_item_paths(unit: &Unit, params: &Params<'_>, targets: &[Arg]) -> Vec<Arg>
     if targets.is_empty() {
         targets.push(Arg::Known(".".to_string()));
     }
-    // The item is `Path\Name`, with any `..` in the name applied, so a
-    // device path is never the item itself.
-    // The `-Name` parameter is one name: a list given to it is joined
-    // into one, with a space between the items.
-    // Every path with a long name is more text than the line holds.
-    // Past that, the item is a path only known when it runs.
+    // The item is `Path\Name`, with any `..` in the name applied, so a device
+    // path is never the item itself. The `-Name` parameter is one name: a list
+    // given to it is joined into one, with a space between the items. Every
+    // path with a long name is more text than the line holds. Past that, the
+    // item is a dynamic path.
     if let Some(name) = params.values(&["name"]).first() {
         let name = one_name(unit, name);
         targets = if targets.len().saturating_mul(name.text().len()) > MAX_ITEM_TEXT {

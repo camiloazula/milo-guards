@@ -58,20 +58,23 @@ const UNSEEN: &str = "runs statements the line does not show";
 /// The reason for a client that runs a program the guard does not read.
 const PROGRAM: &str = "runs a program from a database client";
 
-/// The reason for a command in a container or on another machine run
-/// behind more of them than are read.
+/// The reason for a command run behind more containers and hosts than are read.
 const BEHIND: &str = "runs a command behind more containers and hosts than the guard reads";
 
-/// The reason for a command on another machine that is only known when it
-/// runs: the remote shell reads it as code.
+/// The reason for a dynamic command run on another machine.
+///
+/// The remote shell reads it as code.
 const REMOTE_UNKNOWN: &str = "runs a command on another machine only known when it runs";
 
-/// The most stages and commands the walk out from a client to its input
-/// follows; further is not read.
+/// The most stages and commands the walk from a client to its input follows.
+///
+/// Anything further is not read.
 const MAX_UPSTREAM: usize = 64;
 
-/// The most steps the walk out from a client to its input takes in all,
-/// through every call of the functions it runs in; more is not read.
+/// The most steps the walk from a client to its input takes in all.
+///
+/// The count runs through every call of the functions it runs in. More is not
+/// read.
 const MAX_WALK: usize = 256;
 
 /// The most containers and remote shells a client is read behind.
@@ -82,9 +85,9 @@ impl Checker<'_> {
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
     pub(super) fn databases(&mut self, at: usize, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
-        // `Start-Process` joins its arguments into one command line, which
-        // the client splits: a part only known when it runs may be any
-        // options, a statement among them.
+        // `Start-Process` joins its arguments into one command line, which the
+        // client splits: a dynamic part may be any options, a statement among
+        // them.
         if CLIENTS.contains(&key)
             && unit
                 .wrappers
@@ -171,9 +174,8 @@ impl Checker<'_> {
     }
 
     /// A statement as a reader of its text takes it. A PowerShell double-quoted
-    /// string whose expansions are only known when it runs is read as a
-    /// template. A POSIX one is read the same way (`psql -c "… WHERE id =
-    /// $id"`).
+    /// string whose expansions are dynamic is read as a template. A POSIX one
+    /// is read the same way (`psql -c "… WHERE id = $id"`).
     fn statement_as_read(&self, unit: &Unit, statement: &Arg) -> Arg {
         match statement {
             Arg::Unknown(source) if unit.shell == Shell::PowerShell => self
@@ -258,14 +260,14 @@ impl Checker<'_> {
 
     /// The files the database client of the unit at `at` writes on this machine.
     ///
-    /// They are written beside its database, and are kept for a script the
-    /// line then runs. They are those its options name (`psql -o`, `mysql
-    /// --tee`), and those its statements do (`\o`, `.output`, `.backup`). The
-    /// statements are the same ones [`Self::databases`] judges. Each file comes
-    /// with whether the client first moved to a folder the line does not say
-    /// (`\cd`). That puts every file its statements write somewhere only known
-    /// when it runs. What the programs it runs write is noted as the line's
-    /// own ([`Self::program_writes`]). A client in a container or on another
+    /// They are written beside its database, and are kept for a script the line
+    /// then runs. They are those its options name (`psql -o`, `mysql --tee`),
+    /// and those its statements do (`\o`, `.output`, `.backup`). The statements
+    /// are the same ones [`Self::databases`] judges. Each file comes with
+    /// whether the client first moved to a folder the line does not say
+    /// (`\cd`). That puts every file its statements write in a dynamic place.
+    /// What the programs it runs write is noted as the line's own
+    /// ([`Self::program_writes`]). A client in a container or on another
     /// machine writes nothing here.
     pub(super) fn client_writes(&mut self, at: usize, unit: &Unit) -> Vec<(Arg, bool)> {
         if self.data.behind > 0 {
@@ -334,8 +336,10 @@ impl Checker<'_> {
         up
     }
 
-    /// What a client of a database server is given, its statements written
-    /// in `language`, and what it reads from its input.
+    /// What a client of a database server is given.
+    ///
+    /// Its statements are written in `language`. This also gives what it reads
+    /// from its input.
     fn client_given(
         &mut self,
         at: usize,
@@ -394,8 +398,10 @@ impl Checker<'_> {
         self.judge_acts(unit, &acts);
     }
 
-    /// Judges what the stages before a client, at `stages`, feed it as
-    /// statements in `language`, and adds what they write and run to `acts`.
+    /// Judges what the stages before a client, at `stages`, feed it.
+    ///
+    /// They feed it statements in `language`. What they write and run is added to
+    /// `acts`.
     ///
     /// What the stage before it says is judged once: every client of the same
     /// language finds the same. What it writes and runs is judged where each
@@ -432,11 +438,10 @@ impl Checker<'_> {
     /// Judge what a client's statements write and run beside the database.
     ///
     /// They are gathered in `acts`. Each file is a write, judged as any write
-    /// from where the client runs: after a `\cd`, from a folder only known
-    /// when it runs. Each program is read as a line of its own (see
-    /// [`Self::run_program`]). A file a client in a container or on another
-    /// machine writes is not on this machine. But a database it replaces there
-    /// is not the agent's own.
+    /// from where the client runs: after a `\cd`, from a dynamic folder. Each
+    /// program is read as a line of its own (see [`Self::run_program`]). A file
+    /// a client in a container or on another machine writes is not on this
+    /// machine. But a database it replaces there is not the agent's own.
     fn judge_acts(&mut self, unit: &Unit, acts: &SqlFindings) {
         if acts.program {
             self.add(Rule::Unknown, PROGRAM, Some(&unit.program));
@@ -503,9 +508,10 @@ impl Checker<'_> {
         self.found.extend(found);
     }
 
-    /// Whether a program the client of `unit` runs, after what its
-    /// statements do (`acts`), is read as a line of its own (see
-    /// [`Self::run_program`]).
+    /// Whether a program a client runs is read as a line of its own.
+    ///
+    /// The client is that of `unit`, and the program runs after what its
+    /// statements do (`acts`). See [`Self::run_program`].
     fn reads_program(&self, unit: &Unit, acts: &Acts) -> bool {
         self.data.behind == 0
             && unit.shell == Shell::Posix
@@ -515,8 +521,9 @@ impl Checker<'_> {
             && !acts.environment
     }
 
-    /// Note the files a program the client of `unit` runs writes, as files the
-    /// line writes.
+    /// Note the files a program the client of `unit` runs writes.
+    ///
+    /// They are noted as files the line writes.
     ///
     /// A later run of one, by the line or by another program of the client,
     /// runs a script the same line writes. The program is read as

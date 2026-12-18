@@ -1,8 +1,9 @@
-//! The settings of the machine on macOS and Linux: security switches, the
-//! firewall, the services the system runs, backups, and machine-wide
-//! preferences. Each is `system_settings`; what stays everyday work (reading
-//! a setting, an application's own preferences, a user's own services) is
-//! left alone.
+//! The settings of the machine on macOS and Linux.
+//!
+//! They are security switches, the firewall, the services the system runs,
+//! backups, and machine-wide preferences. Each is `system_settings`. What
+//! stays everyday work is left alone: reading a setting, an application's own
+//! preferences, or a user's own services.
 
 pub(super) mod firewall;
 mod services;
@@ -27,9 +28,10 @@ use security::{BOOT_CHANGES, SELINUX_CHANGES};
 pub(super) use units::is_init_script;
 use valued::{networksetup_valued, scutil_valued};
 
-/// The reason for a firewall program given an option only known when it
-/// runs, said as what may happen (see [`hedged`]): only that option turns
-/// it on.
+/// The reason for a firewall program given a dynamic option.
+///
+/// It is said as what may happen (see [`hedged`]), since only that option
+/// turns it on.
 const FIREWALL_UNKNOWN: &str = "may change the firewall with an option only known when it runs";
 
 impl Checker<'_> {
@@ -172,9 +174,8 @@ impl Checker<'_> {
 }
 
 /// The text an argument starts with that is the same however it expands. For a
-/// known argument that is all of it. For one only known when it runs, it is
-/// what comes before its first expansion, quote or wildcard (`gui/` of
-/// `gui/$UID`).
+/// known argument that is all of it. For a dynamic one, it is what comes before
+/// its first expansion, quote or wildcard (`gui/` of `gui/$UID`).
 fn literal_start(arg: &Arg) -> &str {
     let text = match arg {
         Arg::Template { text, .. } => text.as_str(),

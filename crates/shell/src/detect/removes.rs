@@ -1,5 +1,6 @@
-//! The rules about what a line deletes and moves away: `rm`, `Remove-Item`,
-//! `mv`, and the links they follow.
+//! The rules about what a line deletes and moves away.
+//!
+//! They cover `rm`, `Remove-Item`, `mv`, and the links they follow.
 
 use milo_guards_core::reasons::DELETE_INSIDE;
 
@@ -54,8 +55,9 @@ impl Checker<'_> {
         }
     }
 
-    /// [`Checker::delete`], where `hidden` says the program matches the
-    /// wildcards itself, with names that start with a dot among them.
+    /// Runs [`Checker::delete`] for a program that matches wildcards itself.
+    ///
+    /// `hidden` says the names it matches include those that start with a dot.
     pub(super) fn delete_matching(
         &mut self,
         unit: &Unit,
@@ -74,8 +76,10 @@ impl Checker<'_> {
         );
     }
 
-    /// [`Checker::delete`] of what a search finds, where `picks` says which
-    /// names of file it may act on (see [`ShellResolver::place_picked`]).
+    /// Runs [`Checker::delete`] on what a search finds.
+    ///
+    /// `picks` says which names of file it may act on (see
+    /// [`ShellResolver::place_picked`]).
     pub(super) fn delete_found(
         &mut self,
         unit: &Unit,
@@ -108,8 +112,10 @@ impl Checker<'_> {
         }
     }
 
-    /// [`Checker::delete_picked`] of one target; `link` says whether the
-    /// program deletes a link it is given (see [`Checker::delete_link`]).
+    /// Runs [`Checker::delete_picked`] on one target.
+    ///
+    /// `link` says whether the program deletes a link it is given (see
+    /// [`Checker::delete_link`]).
     fn delete_one(
         &mut self,
         unit: &Unit,
@@ -165,18 +171,20 @@ impl Checker<'_> {
         }
     }
 
-    /// Sources a move takes away: anything beyond the workspace and its
-    /// temporary files is lost where it was (`mv ~/x /tmp` and then
-    /// `rm -rf /tmp/x` deletes it). A registry key moved is a registry
-    /// change.
+    /// Judges the sources a move takes away.
+    ///
+    /// Anything beyond the workspace and its temporary files is lost where it
+    /// was. For example, `mv ~/x /tmp` and then `rm -rf /tmp/x` deletes it. A
+    /// registry key moved is a registry change.
     pub(super) fn move_away(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
         self.move_from(unit, sources, verb, LinkTarget::Followed);
     }
 
-    /// [`Checker::move_away`] by POSIX `mv`, which moves a link it is given,
-    /// not what it points to. A source that ends at a link the caller named is
-    /// the link, unless a trailing separator says to go through it. Every other
-    /// move is judged through the link.
+    /// Runs [`Checker::move_away`] for POSIX `mv`, which moves a link itself.
+    ///
+    /// `mv` moves a link it is given, not what it points to. A source that ends
+    /// at a link the caller named is the link, unless a trailing separator says
+    /// to go through it. Every other move is judged through the link.
     pub(super) fn move_link(&mut self, unit: &Unit, sources: &[&Arg], verb: &str) {
         let link = if unit.acts.followed {
             LinkTarget::Followed

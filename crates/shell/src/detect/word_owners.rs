@@ -1,10 +1,13 @@
-//! Where each word of a line is in memory, to tell which of the split's words a rule was handed.
+//! Where each word of a line is in memory.
+//!
+//! This tells which of the split's words a rule was handed.
 
 use super::{Arg, Owned, Split};
 
-/// The unit [`Checker::judge_unit_with_views`] is judging, which may be a copy of the one at
-/// `at` run from another folder: where its arguments and its program are
-/// in memory.
+/// Where the arguments and program of the unit being judged are in memory.
+///
+/// The unit is the one [`Checker::judge_unit_with_views`] is judging. It may
+/// be a copy of the one at `at`, run from another folder.
 #[derive(Clone, Copy)]
 pub(super) struct Current {
     pub(super) args: usize,

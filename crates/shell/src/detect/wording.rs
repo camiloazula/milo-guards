@@ -1,4 +1,7 @@
-//! The wording of findings: a reason hedged for an option only known when it runs, and the words of a unit read by the file name they end in.
+//! The wording of findings.
+//!
+//! This hedges a reason for a dynamic option. It also reads the words of a
+//! unit by the file name they end in.
 
 use std::borrow::Cow;
 
@@ -6,18 +9,18 @@ use super::{path, Arg, Shell, Unit};
 
 /// The word `arg` with each unknown folder taken off the front of a written name.
 ///
-/// The folder is only known when it runs (`"$PWD/.env"` after a `cd` to a
-/// name that may hold code, `"$x/.env"`). The result is the name, as the
-/// rules that follow a secret read it. A secret is named by its file name
-/// wherever the folder is. `None` when no name is left to read, or the word
-/// holds another expansion past the last folder.
+/// The folder is dynamic (`"$PWD/.env"` after a `cd` to a name that may hold
+/// code, `"$x/.env"`). The result is the name, as the rules that follow a
+/// secret read it. A secret is named by its file name wherever the folder is.
+/// `None` when no name is left to read, or the word holds another expansion
+/// past the last folder.
 pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     let Arg::Template { text, .. } = arg else {
         return None;
     };
-    // A share of a server only known when it runs may be this machine's disk,
-    // which its name says (`//$HOST/C$/x`). So the word stays as it is for the
-    // path model to read.
+    // A share of a dynamic server may be this machine's disk, which its name
+    // says (`//$HOST/C$/x`). So the word stays as it is for the path model to
+    // read.
     if path::on_admin_share(text) {
         return Some(Arg::Known(text.clone()));
     }
@@ -39,10 +42,9 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     if name.contains(crate::arg::OPAQUE) {
         return None;
     }
-    // A `..` after a folder only known when it runs may leave it for any other.
-    // What stays a name is the file the word ends in, a name of one part
-    // (`"$x/../.env"` is `.env`).
-    // A `name/..` pair of the word goes first.
+    // A `..` after a dynamic folder may leave it for any other. What stays a
+    // name is the file the word ends in, a name of one part (`"$x/../.env"` is
+    // `.env`). A `name/..` pair of the word goes first.
     let mut parts: Vec<&str> = Vec::new();
     for part in name
         .split('/')
@@ -62,10 +64,12 @@ pub(super) fn named_in_unknown_folder(arg: &Arg) -> Option<Arg> {
     Some(Arg::Known(name))
 }
 
-/// `unit` with its words read by the name they end in, for the rules that
-/// follow a secret (`secret_read`, `secrets_sent`, `secrets`): `curl -T "$PWD/.env"`
-/// sends `.env` from wherever `$PWD` is. The words of any other rule stay as
-/// the line wrote them, only known when it runs.
+/// `unit` with its words read by the name they end in.
+///
+/// This is for the rules that follow a secret (`secret_read`,
+/// `secrets_sent`, `secrets`). So `curl -T "$PWD/.env"` sends `.env` from
+/// wherever `$PWD` is. The words of any other rule stay as the line wrote
+/// them, dynamic.
 pub(super) fn named(unit: &Unit) -> Cow<'_, Unit> {
     if unit.shell != Shell::Posix {
         return Cow::Borrowed(unit);
@@ -88,13 +92,15 @@ pub(super) fn named(unit: &Unit) -> Cow<'_, Unit> {
 
 /// How a reason ends when only an option the line hides makes it so.
 ///
-/// That option is an argument only known when it runs that may be it. An
-/// example is `may force a push with an option only known when it runs`.
-/// `effect` reads such a finding as not understood, not as a change.
+/// That option is a dynamic argument that may be it. An example is `may force a
+/// push with an option only known when it runs`. `effect` reads such a finding
+/// as not understood, not as a change.
 pub(crate) const UNREAD_OPTION: &str = " with an option only known when it runs";
 
-/// The verbs a reason may join to its first with `and` or `or` (`rewrites
-/// or deletes`), which [`hedged`] puts in their plain form too.
+/// The verbs a reason may join to its first with `and` or `or`.
+///
+/// An example is `rewrites or deletes`. [`hedged`] puts them in their plain
+/// form too.
 pub(super) const JOINED_VERBS: [&str; 6] = [
     "deletes",
     "recreates",
@@ -104,9 +110,11 @@ pub(super) const JOINED_VERBS: [&str; 6] = [
     "throws",
 ];
 
-/// `reason`, a finding's, said of what a program may do when only an option the
-/// line does not show turns it on. So `deletes a tag` becomes `may delete a tag
-/// with an option only known when it runs`.
+/// `reason`, a finding's, said as what a program may do.
+///
+/// It is said so when only an option the line does not show turns it on. So
+/// `deletes a tag` becomes `may delete a tag with an option only known when
+/// it runs`.
 pub(crate) fn hedged(reason: &str) -> String {
     if reason.ends_with(UNREAD_OPTION) {
         return reason.to_string();
@@ -131,8 +139,9 @@ pub(crate) fn hedged(reason: &str) -> String {
     out
 }
 
-/// A verb of the third person in its plain form: `deletes` is `delete`,
-/// `pushes` `push` and `empties` `empty`.
+/// A verb of the third person in its plain form.
+///
+/// So `deletes` is `delete`, `pushes` is `push` and `empties` is `empty`.
 pub(super) fn plain_verb(word: &str) -> Cow<'_, str> {
     if let Some(stem) = word.strip_suffix("ies") {
         return Cow::Owned(format!("{stem}y"));

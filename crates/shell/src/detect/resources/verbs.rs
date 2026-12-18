@@ -1,4 +1,6 @@
-//! Finding the delete verb of a CLI whose command is one word or the first few words.
+//! Finding the delete verb of a CLI.
+//!
+//! The CLI's command is one word or the first few words.
 
 use super::args::{command, words, written};
 use super::Say;
@@ -22,17 +24,20 @@ pub(super) fn first_word<'a>(
     }
 }
 
-/// How a cloud CLI names the verbs that delete: where among its first words
-/// one stands, and which words are one.
+/// How a cloud CLI names the verbs that delete.
+///
+/// It says where among its first words one stands, and which words are one.
 ///
 /// A verb that makes or sets something (see [`makes`]) takes names after it,
 /// never a verb: `argocd app create delete` makes an app named `delete`.
 pub(super) struct DeleteVerbs {
-    /// How many of the first words a delete verb may be among (`gcloud
-    /// compute instances delete vm`).
+    /// How many of the first words a delete verb may be among.
+    ///
+    /// An example is `gcloud compute instances delete vm`.
     pub(super) depth: usize,
-    /// Whether a `topic:command` word (`heroku config:set`) is a whole
-    /// command, so the words after it are operands.
+    /// Whether a `topic:command` word (`heroku config:set`) is a whole command.
+    ///
+    /// The words after it are then operands.
     pub(super) colon: bool,
     /// Whether a word is a delete verb, given the word before it.
     pub(super) hit: fn(Option<&str>, &str) -> bool,
@@ -48,8 +53,10 @@ pub(super) struct DeleteVerbs {
 }
 
 impl DeleteVerbs {
-    /// What a command line of the CLI destroys: the reason and the word after
-    /// the delete verb, or that a word is only known when it runs.
+    /// What a command line of the CLI destroys.
+    ///
+    /// It gives the reason and the word after the delete verb. Or it says that a
+    /// word is dynamic.
     pub(super) fn find<'a>(&self, args: &'a [Arg], values: &[&str]) -> Say<'a> {
         let words = words(args, values);
         let mut before = None;
@@ -82,11 +89,12 @@ impl DeleteVerbs {
     }
 }
 
-/// Verbs of the cloud CLIs that read, create, copy or change one thing and take
-/// operands after them. A word only known when it runs behind one is an
-/// operand, not the verb that might delete. A word that is a group in a CLI
-/// that reads it (`gcloud run`, `gcloud projects`) is not one: the word after
-/// it is a verb.
+/// Verbs of the cloud CLIs that read, create, copy or change one thing.
+///
+/// They take operands after them. A dynamic word behind one is an operand,
+/// not the verb that might delete. A word that is a group in a CLI that reads
+/// it (`gcloud run`, `gcloud projects`) is not one. The word after it is a
+/// verb.
 const LEAF_VERBS: &[&str] = &[
     "list",
     "ls",
@@ -144,10 +152,11 @@ const LEAF_VERBS: &[&str] = &[
     "resume",
 ];
 
-/// Whether a known word is a verb that reads, creates or changes one thing:
-/// one of [`LEAF_VERBS`], or a longer name for one (`get-credentials`,
-/// `add-metadata`, `create-kubeconfig`, `update-labels`, `set-iam-policy`,
-/// `list-tags`).
+/// Whether a known word is a verb that reads, creates or changes one thing.
+///
+/// It is one of [`LEAF_VERBS`], or a longer name for one. Examples are
+/// `get-credentials`, `add-metadata`, `create-kubeconfig`, `update-labels`,
+/// `set-iam-policy` and `list-tags`.
 fn leaf_verb(text: &str) -> bool {
     LEAF_VERBS.contains(&text)
         || ["get-", "add-", "create-", "update-", "set-", "list-"]
@@ -155,11 +164,12 @@ fn leaf_verb(text: &str) -> bool {
             .any(|prefix| text.starts_with(prefix))
 }
 
-/// Whether a known word is a verb that makes, writes or sets one thing, which
-/// no CLI here uses as a group. Examples are `create`, `new`, `put`, `set`, and
-/// a longer name for creating (`service-instance-create`, `bucket-create`,
-/// `create-key`). What follows it is a name, even one that reads like a delete
-/// verb.
+/// Whether a known word is a verb that makes, writes or sets one thing.
+///
+/// No CLI here uses such a verb as a group. Examples are `create`, `new`,
+/// `put`, `set`, and a longer name for creating (`service-instance-create`,
+/// `bucket-create`, `create-key`). What follows it is a name, even one that
+/// reads like a delete verb.
 fn makes(text: &str) -> bool {
     matches!(text, "create" | "new" | "put" | "set")
         || text.ends_with("-create")

@@ -18,7 +18,7 @@ pub(super) enum UploadName {
 }
 
 impl UploadName {
-    /// [`UploadName::Word`] when `word`, else [`UploadName::InWord`].
+    /// Gives [`UploadName::Word`] when `word`, else [`UploadName::InWord`].
     pub(super) fn word_if(word: bool) -> Self {
         if word {
             Self::Word
@@ -37,9 +37,11 @@ pub(super) fn named(text: &str, name: UploadName) -> Upload {
     }
 }
 
-/// What `curl` takes from a file: `-d @f` (also `--data`, `--data-binary`,
-/// `--data-ascii`, `--json`), `--data-urlencode name@f`, `-F name=@f` or
-/// `name=<f`, `-T f` and `-H @f`.
+/// What `curl` takes from a file.
+///
+/// That is `-d @f` (also `--data`, `--data-binary`, `--data-ascii`,
+/// `--json`), `--data-urlencode name@f`, `-F name=@f` or `name=<f`, `-T f`
+/// and `-H @f`.
 pub(super) fn curl_files(written: &[Arg]) -> Vec<Upload> {
     // curl's `--expand-NAME` is `--NAME`, its value as it is where it runs.
     let args = &crate::programs::downloaders::expanded("curl", written);
@@ -132,9 +134,9 @@ fn curl_value(
                 files.extend(curl_file(kind, &value, !attached));
             }
         }
-        // A value only known when it runs (`@"$F"`, `f=@$F`, a value an
-        // `--expand-…` option makes of a variable, `{{HOME}}`) names the
-        // files it names where it runs.
+        // A dynamic value (`@"$F"`, `f=@$F`, a value an `--expand-…` option
+        // makes of a variable, `{{HOME}}`) names the files it names where it
+        // runs.
         Some(value @ (Arg::Unknown(_) | Arg::Template { .. })) => {
             files.extend(unknown_curl_files(kind, &value, !attached));
         }
@@ -142,13 +144,12 @@ fn curl_value(
     }
 }
 
-/// The files one `curl` option's value names, when it is only known when it runs.
+/// The files one `curl` option's value names, when it is dynamic.
 ///
-/// See [`curl_file`]. The value is read as it is written. A file that holds
-/// an expansion is only known when it runs. So is any file of a value the
-/// guard cannot read, such as a word of the code an interpreter runs. Only a
-/// file written out beside an expansion elsewhere in the value is the file
-/// it names (`-F "$N=@.env"`).
+/// See [`curl_file`]. The value is read as it is written. A file that holds an
+/// expansion is dynamic. So is any file of a value the guard cannot read, such
+/// as a word of the code an interpreter runs. Only a file written out beside an
+/// expansion elsewhere in the value is the file it names (`-F "$N=@.env"`).
 fn unknown_curl_files(kind: char, value: &Arg, word: bool) -> Vec<Upload> {
     let (text, template) = match value {
         Arg::Template { text, .. } => (text.as_str(), true),
@@ -189,9 +190,11 @@ fn unknown_curl_files(kind: char, value: &Arg, word: bool) -> Vec<Upload> {
         .collect()
 }
 
-/// The files one `curl` option's value names, by the option's kind: `d`
-/// data, `u` `--data-urlencode`, `F` a form field, `T` an upload, `H` a
-/// header. Only `-T f` names its file as a word of its own (`word`).
+/// The files one `curl` option's value names, by the option's kind.
+///
+/// The kinds are `d` data, `u` `--data-urlencode`, `F` a form field, `T` an
+/// upload and `H` a header. Only `-T f` names its file as a word of its own
+/// (`word`).
 fn curl_file(kind: char, value: &str, word: bool) -> Vec<Upload> {
     match kind {
         'd' | 'H' => value
@@ -226,9 +229,11 @@ fn curl_file(kind: char, value: &str, word: bool) -> Vec<Upload> {
     }
 }
 
-/// The names curl makes of an upload's name by its own `{a,b}` lists:
-/// `{.env,README}` is `.env` and `README`. Past [`MAX_CURL_GLOB`] names, or
-/// with a list left open, the name as written.
+/// The names curl makes of an upload's name by its own `{a,b}` lists.
+///
+/// For example, `{.env,README}` is `.env` and `README`. Past
+/// [`MAX_CURL_GLOB`] names, or with a list left open, it is the name as
+/// written.
 fn curl_glob(value: &str) -> Vec<String> {
     let mut names = vec![String::new()];
     let mut rest = value;
@@ -252,9 +257,10 @@ fn curl_glob(value: &str) -> Vec<String> {
     names.into_iter().map(|name| name + rest).collect()
 }
 
-/// What `wget` posts from a file: `--post-file f` and `--body-file f`, each by
-/// any start of its name that no other option is. A file only known when it
-/// runs is read as curl's is (see [`unknown_curl_files`]).
+/// What `wget` posts from a file: `--post-file f` and `--body-file f`.
+///
+/// Each option counts by any start of its name that no other option is. A
+/// dynamic file is read as curl's is (see [`unknown_curl_files`]).
 pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     let mut files: Vec<Upload> = wget_commands(written)
         .into_iter()
@@ -315,8 +321,10 @@ pub(crate) fn wget_commands(args: &[Arg]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The file a request item names for `http` and `xh`: `field@f` uploads it,
-/// `field=@f` and `field:=@f` read it as a value, `@f` is the body.
+/// The file a request item names for `http` and `xh`.
+///
+/// `field@f` uploads it. `field=@f` and `field:=@f` read it as a value, and
+/// `@f` is the body.
 pub(super) fn item_file(text: &str) -> Option<&str> {
     if text.contains("://") {
         return None;
@@ -346,9 +354,11 @@ pub(super) fn parameter(args: &[Arg], name: &str) -> Vec<Arg> {
     values
 }
 
-/// The values of a PowerShell parameter that takes a list (`-Attachments a,b`,
-/// which the split reads as `-Attachments a b`): the words after it, up to the
-/// next parameter.
+/// The values of a PowerShell parameter that takes a list.
+///
+/// An example is `-Attachments a,b`, which the split reads as
+/// `-Attachments a b`. The values are the words after it, up to the next
+/// parameter.
 pub(super) fn parameter_list(args: &[Arg], name: &str) -> Vec<Arg> {
     let mut values = Vec::new();
     let mut taking = false;
@@ -365,8 +375,10 @@ pub(super) fn parameter_list(args: &[Arg], name: &str) -> Vec<Arg> {
     values
 }
 
-/// Whether `unit` sends its input on: a program that does whatever it is
-/// given, or one given an option that reads its body from the input.
+/// Whether `unit` sends its input on.
+///
+/// It does for a program that does whatever it is given. It also does for one
+/// given an option that reads its body from the input.
 pub(super) fn takes_input(unit: &Unit, key: &str) -> bool {
     let args = unit.args.as_slice();
     let stdin = |files: Vec<Upload>| files.iter().any(|file| file.arg.known() == Some("-"));

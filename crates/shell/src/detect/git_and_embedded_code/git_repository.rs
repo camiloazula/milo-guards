@@ -1,4 +1,6 @@
-//! The repository and the programs folder git works in, and whether it is on another machine.
+//! The repository and the programs folder git works in.
+//!
+//! This also says whether the repository is on another machine.
 
 use crate::detect::Checker;
 use crate::path::{pattern_folder, within, Access, Place};
@@ -12,9 +14,9 @@ impl Checker<'_> {
     /// `-C` moves git to, each from the one before. It is also the places
     /// `--git-dir`, `--work-tree`, `GIT_DIR` and `GIT_WORK_TREE` name, a
     /// relative one from where `-C` moved. A repository in a workspace is the
-    /// workspace's own, as a script there is. One outside it, or only known
-    /// when it runs, is config the guard does not read. Where the line is,
-    /// with none of these, is left alone.
+    /// workspace's own, as a script there is. One outside it, or a dynamic one,
+    /// is config the guard does not read. Where the line is, with none of
+    /// these, is left alone.
     pub(super) fn git_repository(&mut self, unit: &Unit, folders: &[&Arg], places: &[Arg]) {
         let shell = unit.shell;
         let empty = |arg: &Arg| matches!(arg, Arg::Known(text) if text.is_empty());
@@ -96,8 +98,10 @@ impl Checker<'_> {
                 == Place::Outside
     }
 
-    /// Whether `place`, a repository or a work tree git is pointed at, read
-    /// from `from`, is in a workspace, or names none.
+    /// Whether `place`, a repository or a work tree git is pointed at, is ours.
+    ///
+    /// It is read from `from`. It is ours when it is in a workspace, or names
+    /// none.
     fn git_place_ours(&self, unit: &Unit, from: Option<&Arg>, place: &Arg) -> bool {
         match place {
             Arg::Known(text) if text.is_empty() => true,
@@ -115,9 +119,9 @@ impl Checker<'_> {
     ///
     /// `fetch` starts `git-remote-https` and `git-upload-pack` from there. Any
     /// command git does not have is the program of its name there. A folder in
-    /// a workspace is the workspace's own. One outside, or only known when it
-    /// runs, is code the guard does not read. None, written as an empty value,
-    /// is git's own.
+    /// a workspace is the workspace's own. One outside, or a dynamic one, is
+    /// code the guard does not read. None, written as an empty value, is git's
+    /// own.
     pub(super) fn git_exec_path(&mut self, unit: &Unit, options: &[Arg]) {
         let variables = unit
             .argument_variables
@@ -137,8 +141,10 @@ impl Checker<'_> {
     }
 }
 
-/// Whether `repo`, a repository a tool clones, is on another machine: a URL
-/// (`https://…`, `ssh://…`, `git://…`) or git's `user@host:path` form.
+/// Whether `repo`, a repository a tool clones, is on another machine.
+///
+/// It is when it is a URL (`https://…`, `ssh://…`, `git://…`) or git's
+/// `user@host:path` form.
 pub(super) fn remote_repository(repo: &str) -> bool {
     repo.contains("://")
         || repo
@@ -146,11 +152,11 @@ pub(super) fn remote_repository(repo: &str) -> bool {
             .is_some_and(|(host, _)| host.contains('@') && !host.contains(['/', '\\']))
 }
 
-/// Why a repository outside the workspace, or one only known when it runs,
-/// is code the guard does not read: git reads its config, which can run a
-/// command.
+/// Why a repository outside the workspace is code the guard does not read.
+///
+/// The same holds for a dynamic repository. git reads its config, which can
+/// run a command.
 const GIT_REPOSITORY: &str = "takes git config from a repository the guard does not read";
 
-/// Why git's programs from a folder outside the workspace are code the guard
-/// does not read.
+/// Why git's programs from a folder outside the workspace are unread code.
 const GIT_EXEC_PATH_OUTSIDE: &str = "runs git programs from a folder the guard does not read";

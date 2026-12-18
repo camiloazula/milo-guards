@@ -1,4 +1,7 @@
-//! A rename or a link: the new name of each source, and where a write through a link lands.
+//! A rename or a link.
+//!
+//! This finds the new name of each source, and where a write through a link
+//! lands.
 
 use milo_guards_core::reasons::UNREAD;
 
@@ -18,9 +21,10 @@ pub(super) enum RenameTool {
 }
 
 impl Checker<'_> {
-    /// A link whose target is `source`: a later write through the link lands
-    /// on whatever it points at, so a target beyond the workspace is a
-    /// finding.
+    /// A link whose target is `source`.
+    ///
+    /// A later write through the link lands on whatever it points at. So a target
+    /// beyond the workspace is a finding.
     pub(super) fn links_to(&mut self, shell: Shell, scope: Scope<'_>, source: &Arg) {
         let place = self.landing_of(shell, scope, source, Access::Item);
         if !place.harmless() && !matches!(place, Place::Workspace { exact: true }) {
@@ -32,10 +36,11 @@ impl Checker<'_> {
         }
     }
 
-    /// A rename of `sources` to the name `name`: what is moved away is
-    /// judged as `mv` judges it, and the new name, in each source's folder,
-    /// is written. A name that is not known, or a source whose folder is
-    /// not, is a file only known when it runs.
+    /// A rename of `sources` to the name `name`.
+    ///
+    /// What is moved away is judged as `mv` judges it. The new name, in each
+    /// source's folder, is written. A name that is not known, or a source whose
+    /// folder is not, is a dynamic file.
     pub(super) fn rename(&mut self, unit: &Unit, sources: &[&Arg], name: Option<&Arg>) {
         let moved: Vec<&Arg> = sources
             .iter()
@@ -68,9 +73,10 @@ impl Checker<'_> {
         }
     }
 
-    /// The `rename` of util-linux (or perl's, as `tool` says), `rename FROM TO
-    /// file...`, whose new names are plain text. The first `FROM` in each name
-    /// becomes `TO`, or every one with `-a`.
+    /// The `rename` of util-linux, or perl's, as `tool` says.
+    ///
+    /// It is `rename FROM TO file...`, whose new names are plain text. The first
+    /// `FROM` in each name becomes `TO`, or every one with `-a`.
     ///
     /// Only these options are read: `-v`, `-n`, `-o`, `-s`, `-i`, `-a` and
     /// their long forms. Any other changes what the new name is. So does an
@@ -105,8 +111,8 @@ impl Checker<'_> {
         };
         let Some((from, to)) = pair else {
             // Every operand can be a file, and what it becomes is unknown: a
-            // `TO` only known when it runs is no better.
-            // The expression is the first operand, and no file.
+            // dynamic `TO` is no better. The expression is the first operand,
+            // and no file.
             let named = if code && !unread && !operands.is_empty() {
                 &operands[1..]
             } else {
@@ -144,8 +150,10 @@ pub(super) fn replace(text: &str, from: &str, to: &str, all: bool) -> String {
     }
 }
 
-/// The path of the name `name` in the folder `from` is in (`from` itself
-/// ends in a separator when it is the folder); unknown when either is.
+/// The path of the name `name` in the folder `from` is in.
+///
+/// `from` itself ends in a separator when it is the folder. It is unknown
+/// when either is.
 fn renamed(from: &Arg, name: &Arg) -> Arg {
     let (Some(from), Some(name)) = (from.known(), name.known()) else {
         return Arg::Unknown(name.text().to_string());

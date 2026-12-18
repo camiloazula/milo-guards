@@ -2,8 +2,9 @@
 
 use super::options::is_option;
 
-/// Short options of `systemctl` whose value is the rest of the bundle or the
-/// next argument.
+/// Short options of `systemctl` that take a value.
+///
+/// The value is the rest of the bundle or the next argument.
 pub(super) const SYSTEMCTL_SHORT: &str = "tpsHMnoPC";
 
 /// Long options of `systemctl` whose value is the next argument (or after
@@ -40,12 +41,14 @@ pub(super) const SYSTEMCTL_LONG: [&str; 26] = [
 /// Long options of `spctl` whose value is the next argument.
 pub(super) const SPCTL_LONG: [&str; 4] = ["type", "label", "context", "priority"];
 
-/// Short options of `pfctl` whose value is the rest of the bundle or the
-/// next argument.
+/// Short options of `pfctl` that take a value.
+///
+/// The value is the rest of the bundle or the next argument.
 pub(super) const PFCTL_VALUED: &str = "aDfFikKopsTtxX";
 
-/// Short options of `apparmor_parser` whose value is the rest of the bundle
-/// or the next argument.
+/// Short options of `apparmor_parser` that take a value.
+///
+/// The value is the rest of the bundle or the next argument.
 pub(super) const APPARMOR_SHORT: &str = "IbfmMoLODj";
 
 /// Long options of `apparmor_parser` whose value is the next argument.
@@ -67,17 +70,20 @@ pub(super) const APPARMOR_LONG: [&str; 15] = [
     "policy-features",
 ];
 
-/// Short options of `auditctl` whose value is the rest of the bundle or the
-/// next argument.
+/// Short options of `auditctl` that take a value.
+///
+/// The value is the rest of the bundle or the next argument.
 pub(super) const AUDITCTL_VALUED: &str = "aAbCdefFkmpqrRSwW";
 
-/// Short options of `semanage`'s subcommands (but `module`) whose value is
-/// the rest of the bundle or the next argument.
+/// Short options of `semanage`'s subcommands, but `module`, that take a value.
+///
+/// The value is the rest of the bundle or the next argument.
 pub(super) const SEMANAGE_VALUED: &str = "tsrfpLRPeT";
 
-/// Long options of `firewall-cmd` whose value is the next argument, unless
-/// it is written after `=`; the others take none (`--permanent`,
-/// `--reload`, `--state`).
+/// Long options of `firewall-cmd` whose value is the next argument.
+///
+/// That is so unless it is written after `=`. The others take none
+/// (`--permanent`, `--reload`, `--state`).
 const FIREWALL_CMD_VALUED: [&str; 44] = [
     "zone",
     "policy",
@@ -137,9 +143,11 @@ pub(super) fn firewall_cmd_valued(text: &str) -> bool {
     })
 }
 
-/// Whether a `socketfilterfw` option, as written, takes the next argument
-/// as its value: the path of an application. A setting's value (`--setstealthmode off`)
-/// is not skipped: only known when it runs, it may turn a protection off.
+/// Whether a `socketfilterfw` option, as written, takes the next argument.
+///
+/// That value is the path of an application. A setting's value
+/// (`--setstealthmode off`) is not skipped. When it is dynamic, it may turn a
+/// protection off.
 pub(super) fn socketfilterfw_valued(text: &str) -> bool {
     [
         "--getappblocked",
@@ -152,9 +160,10 @@ pub(super) fn socketfilterfw_valued(text: &str) -> bool {
     .any(|name| name.eq_ignore_ascii_case(text))
 }
 
-/// Whether a `scutil` option, as written, takes the next argument as its
-/// value: the preference `--get` reads, the host `-r` reaches, and the key
-/// and timeout of `-w` and `-t`.
+/// Whether a `scutil` option, as written, takes the next argument as its value.
+///
+/// That value is the preference `--get` reads or the host `-r` reaches. It is
+/// also the key and timeout of `-w` and `-t`.
 pub(super) fn scutil_valued(text: &str) -> bool {
     matches!(text, "--get" | "-r" | "-w" | "-t")
 }

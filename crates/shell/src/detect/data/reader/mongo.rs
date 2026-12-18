@@ -1,12 +1,15 @@
-//! The `MongoDB` shell script a client is given: the databases it drops and the files it reaches.
+//! The `MongoDB` shell script a client is given.
+//!
+//! This finds the databases it drops and the files it reaches.
 
 use super::commands::has_hole;
 use super::lexical::{hole_end, line};
 use super::{Program, SqlFindings};
 use std::collections::HashMap;
 
-/// What the `MongoDB` shell script in `text` does: drops a database or a
-/// collection, or deletes every document of one.
+/// What the `MongoDB` shell script in `text` does.
+///
+/// It may drop a database or a collection, or delete every document of one.
 pub(crate) fn mongo(text: &str, holes: bool) -> SqlFindings {
     let Some(tokens) = js_tokens(text, holes) else {
         return SqlFindings::UNREADABLE;
@@ -56,8 +59,9 @@ fn js_tokens(text: &str, holes: bool) -> Option<Vec<Js>> {
     Some(tokens)
 }
 
-/// What the string that opens at `at` holds, and `at` moved past it; `None`
-/// when it is never closed.
+/// What the string that opens at `at` holds.
+///
+/// `at` is moved past it. It is `None` when the string is never closed.
 fn string_body(chars: &[char], at: &mut usize) -> Option<String> {
     let quote = chars.get(*at).copied()?;
     let mut body = String::new();
@@ -151,8 +155,10 @@ struct MongoCall<'a> {
     usage: Usage,
     /// Where what it is called with starts.
     args: usize,
-    /// Whether the name is used as a value, not a key of an object
-    /// (`{process: 1}`): `const r = require`, `x ? require : 0`.
+    /// Whether the name is used as a value, not as a key of an object.
+    ///
+    /// A key is `{process: 1}`. Values are `const r = require` and
+    /// `x ? require : 0`.
     named: bool,
     /// Whether it stands alone, not as a method of something else.
     free: bool,
@@ -203,8 +209,10 @@ impl<'a> MongoCall<'a> {
         })
     }
 
-    /// Note what the call does: drops or deletes, or runs a program or code
-    /// the line does not show.
+    /// Note what the call does.
+    ///
+    /// It may drop or delete. It may also run a program or code the line does
+    /// not show.
     fn note(
         &self,
         reading: &mut SqlFindings,
@@ -250,10 +258,9 @@ impl<'a> MongoCall<'a> {
             // does not show, and so may `load` named as a value.
             "load" if called || (named && self.free) => reading.unseen = true,
             // A module may write files or run programs from what the script
-            // builds, which is not read (`child_process`, `fs`, `vm`). Only
-            // the few that cannot are read past. A module only known when it
-            // runs may be any. A `require` or `import` named but not called
-            // may load any module.
+            // builds, which is not read (`child_process`, `fs`, `vm`). Only the
+            // few that cannot are read past. A dynamic module may be any. A
+            // `require` or `import` named but not called may load any module.
             "require" | "import" if named => match script.literals(args) {
                 Some(names) if called && names.iter().all(|name| is_harmless_module(name)) => {}
                 _ => reading.program = true,
@@ -287,8 +294,10 @@ impl<'a> MongoCall<'a> {
     }
 }
 
-/// Whether the module `name` is one of Node's that cannot write a file or
-/// run a program, `node:` before it or not.
+/// Whether the module `name` is one of Node's that cannot do harm.
+///
+/// Such a module cannot write a file or run a program. The name may have
+/// `node:` before it or not.
 fn is_harmless_module(name: &str) -> bool {
     matches!(
         name.strip_prefix("node:").unwrap_or(name),
@@ -334,10 +343,11 @@ fn reaches_machine(name: &str) -> bool {
     )
 }
 
-/// Note the program a call runs with `words`, its arguments when each is a
-/// string: none, or one not written out, is a program the line does not show.
-/// A word with a shell expansion in it (`holes`), or a template literal's
-/// `${…}`, is only known when it runs.
+/// Note the program a call runs with `words`.
+///
+/// `words` are its arguments when each is a string. None, or one not written
+/// out, is a program the line does not show. A word with a shell expansion in
+/// it (`holes`), or a template literal's `${…}`, is dynamic.
 fn run_words(reading: &mut SqlFindings, words: Option<Vec<String>>, holes: bool) {
     match words {
         Some(words)
@@ -362,21 +372,27 @@ pub(super) enum Js {
     Symbol(char),
 }
 
-/// The tokens of a `MongoDB` shell script, with where each bracket closes and
-/// which bracket holds each token. They are found in one pass, so each question
-/// about the script is answered without reading it again.
+/// The tokens of a `MongoDB` shell script, with its brackets matched.
+///
+/// It holds where each bracket closes and which bracket holds each token.
+/// They are found in one pass, so each question about the script is answered
+/// without reading it again.
 pub(super) struct Script {
     pub(super) tokens: Vec<Js>,
-    /// For a `{`, `[` or `(`, the index just past the bracket that closes it
-    /// (or the end); for any other token, the index after it.
+    /// For each token, the index just past it or past its closing bracket.
+    ///
+    /// For a `{`, `[` or `(` it is the index just past the bracket that closes
+    /// it, or the end. For any other token it is the index after it.
     pub(super) close: Vec<usize>,
     /// The bracket each token is directly inside.
     parent: Vec<Option<usize>>,
 }
 
 impl Script {
-    /// The arguments of the call whose `(` is just before `args`, when each
-    /// is a string, as their text; `None` when any is anything else.
+    /// The text of the arguments of the call whose `(` is just before `args`.
+    ///
+    /// It is given when each argument is a string. It is `None` when any is
+    /// anything else.
     fn literals(&self, args: usize) -> Option<Vec<String>> {
         let open = args.checked_sub(1)?;
         let end = self.close.get(open)?.checked_sub(1)?;
@@ -450,7 +466,7 @@ impl Script {
     /// - an empty one (`{}`)
     /// - one with a spread from a value (`{...f}`, `{a: 1, ...f}`, where `f`
     ///   may hold any field)
-    /// - one only known when it runs (`f`, `$F`)
+    /// - a dynamic one (`f`, `$F`)
     pub(super) fn picks(&self, at: usize) -> bool {
         self.tokens.get(at) == Some(&Js::Symbol('{'))
             && matches!(self.tokens.get(at + 1), Some(Js::Name(_) | Js::Quoted(_)))
@@ -458,18 +474,20 @@ impl Script {
             && !self.spreads(at)
     }
 
-    /// The tokens written in the object from `open` (its `{`) at its own
-    /// level, and the bracket that closes it: a bracket in it stands for all
-    /// it holds.
+    /// The tokens written at the own level of the object from `open`.
+    ///
+    /// `open` is its `{`. The bracket that closes it is among them. A bracket in
+    /// it stands for all it holds.
     fn own(&self, open: usize) -> impl Iterator<Item = usize> + '_ {
         let end = self.past(open);
         std::iter::successors(Some(open + 1), move |at| Some(self.past(*at)))
             .take_while(move |at| *at < end)
     }
 
-    /// Whether the object from `open` spreads a value at its own level
-    /// (`{a: 1, ...o}`), which may set any key, or replace one written before
-    /// it.
+    /// Whether the object from `open` spreads a value at its own level.
+    ///
+    /// An example is `{a: 1, ...o}`. A spread may set any key, or replace one
+    /// written before it.
     fn spreads(&self, open: usize) -> bool {
         let dot = Some(&Js::Symbol('.'));
         self.own(open).any(|at| {
@@ -479,9 +497,10 @@ impl Script {
         })
     }
 
-    /// Where the value of the last key `name` written at the own level of
-    /// the object from `open` starts, as JavaScript takes the last of keys of
-    /// the same name. A spread is not looked into.
+    /// Where the value of the last key `name` of the object from `open` starts.
+    ///
+    /// The key is written at the object's own level. JavaScript takes the last of
+    /// keys of the same name. A spread is not looked into.
     fn key_of(&self, open: usize, name: &str) -> Option<usize> {
         self.own(open)
             .filter(|at| {
@@ -492,9 +511,10 @@ impl Script {
             .map(|at| at + 2)
     }
 
-    /// Where the value of the key `name` of the object from `open` starts, when
-    /// the line shows it. It is `None` when the object has no such key, or
-    /// spreads a value that may set it.
+    /// Where the value of the key `name` of the object from `open` starts.
+    ///
+    /// It is given when the line shows it. It is `None` when the object has no
+    /// such key, or spreads a value that may set it.
     fn value_of(&self, open: usize, name: &str) -> Option<usize> {
         if self.spreads(open) {
             return None;
@@ -502,8 +522,9 @@ impl Script {
         self.key_of(open, name)
     }
 
-    /// Whether the `{` at `open` is an item of a list (`[{…}, {…}]`), where
-    /// the operations of a `bulkWrite` are.
+    /// Whether the `{` at `open` is an item of a list (`[{…}, {…}]`).
+    ///
+    /// The operations of a `bulkWrite` are in such a list.
     fn in_list(&self, open: usize) -> bool {
         self.parent
             .get(open)
@@ -512,8 +533,9 @@ impl Script {
             .is_some_and(|list| self.tokens.get(list) == Some(&Js::Symbol('[')))
     }
 
-    /// The name of the call whose `(` is at `open`, if a name comes right
-    /// before it.
+    /// The name of the call whose `(` is at `open`.
+    ///
+    /// It is given if a name comes right before the `(`.
     fn call_name(&self, open: usize) -> Option<&str> {
         if self.tokens.get(open) != Some(&Js::Symbol('(')) {
             return None;
@@ -524,11 +546,12 @@ impl Script {
         }
     }
 
-    /// Whether the operation of a `bulkWrite` written as the object from `open`
-    /// deletes every document there may be. That is a `deleteMany` whose filter
-    /// picks none (`{deleteMany: {filter: {}}}`). In the client's `bulkWrite`
-    /// of mongosh 2.3, it is `{name: "deleteMany", filter: {}}`. An operation
-    /// with a spread that may make it one is read as one.
+    /// Whether a `bulkWrite` operation, the object from `open`, may delete everything.
+    ///
+    /// That is a `deleteMany` whose filter picks none
+    /// (`{deleteMany: {filter: {}}}`). In the client's `bulkWrite` of mongosh
+    /// 2.3, it is `{name: "deleteMany", filter: {}}`. An operation with a spread
+    /// that may make it one is read as one.
     fn bulk_deletes_all(&self, open: usize) -> bool {
         let named = self.key_of(open, "name");
         let operation = self.key_of(open, "deleteMany");
@@ -585,10 +608,11 @@ impl Script {
             }
     }
 
-    /// Whether the `delete` command written as the object from `open` deletes
-    /// every document there may be. It does when one of its `deletes` has a
-    /// filter that picks none ([`Script::picks`]) and no `limit` of 1. It also
-    /// does when the deletes are not written out.
+    /// Whether the `delete` command, the object from `open`, may delete everything.
+    ///
+    /// It does when one of its `deletes` has a filter that picks none
+    /// ([`Script::picks`]) and no `limit` of 1. It also does when the deletes are
+    /// not written out.
     fn deletes_all(&self, open: usize) -> bool {
         let Some(list) = self.value_of(open, "deletes") else {
             return true;
@@ -611,7 +635,7 @@ impl Script {
                     }
                     each = self.past(each);
                 }
-                // A delete only known when it runs.
+                // A dynamic delete.
                 _ => return true,
             }
         }

@@ -1,5 +1,7 @@
-//! The programs that copy to or from another machine or a bucket (`scp`, `rsync`, `rclone`, the
-//! cloud copiers): their options that take a value and the operands left.
+//! The programs that copy to or from another machine or a bucket.
+//!
+//! They are `scp`, `rsync`, `rclone` and the cloud copiers. This reads their
+//! options that take a value and the operands left.
 
 use crate::detect::CONTENTS;
 use crate::unit::{has_flag, operands, Arg, Unit};
@@ -29,19 +31,24 @@ pub(super) struct Fetched {
     pub(super) recursive: bool,
 }
 
-/// The options of each program that take a value as the next word: long
-/// ones by name, short ones by letter (in a cluster, the last).
+/// The options of each program that take a value as the next word.
+///
+/// Long ones are named, and short ones are letters. In a cluster, the last
+/// letter takes it.
 pub(super) struct Valued {
     pub(super) long: &'static [&'static str],
     short: &'static str,
     /// Long options known to take none.
     flags: &'static [&'static str],
-    /// The short letters known to take none, for a program whose short
-    /// options are all known: any other letter may take the next word.
+    /// The short letters known to take no value.
+    ///
+    /// It is for a program whose short options are all known. Any other letter
+    /// may take the next word.
     letters: Option<&'static str>,
-    /// The short letters that take a value after the program's command word
-    /// (`gsutil cp`), where its own options differ from those it takes before
-    /// it. The same as `short` when there are none.
+    /// The short letters that take a value after the program's command word.
+    ///
+    /// An example is `gsutil cp`, whose own options differ from those it takes
+    /// before it. It is the same as `short` when there are none.
     after_command: Option<&'static str>,
 }
 
@@ -427,9 +434,11 @@ pub(super) fn tool_operands(args: &[Arg], valued: &Valued) -> (Vec<Arg>, bool) {
 /// The words after a transfer tool's argument, still to read.
 type ToolWords<'a> = std::iter::Peekable<std::slice::Iter<'a, Arg>>;
 
-/// Takes the value of the long option `long` (its `--` taken off) from `iter`,
-/// for [`tool_operands`]. Gives whether the next word may be its value or
-/// an operand, which the line cannot tell.
+/// Takes the value of the long option `long` from `iter`.
+///
+/// `long` has its `--` taken off, and this is for [`tool_operands`]. It gives
+/// whether the next word may be its value or an operand, which the line
+/// cannot tell.
 fn skip_long_value(long: &str, valued: &Valued, iter: &mut ToolWords<'_>) -> bool {
     if long.contains('=') {
         return false;
@@ -457,10 +466,11 @@ fn skip_long_value(long: &str, valued: &Valued, iter: &mut ToolWords<'_>) -> boo
     false
 }
 
-/// Takes the value of the last letter of the bundle `bundle` (its `-` taken
-/// off) from `iter`, for [`tool_operands`]. `after_command` says an operand
-/// came before it. Gives whether the next word may be the value of a letter
-/// the guard does not know.
+/// Takes the value of the last letter of the bundle `bundle` from `iter`.
+///
+/// `bundle` has its `-` taken off, and this is for [`tool_operands`].
+/// `after_command` says an operand came before it. It gives whether the next
+/// word may be the value of a letter the guard does not know.
 fn skip_bundle_value(
     bundle: &str,
     valued: &Valued,
@@ -498,8 +508,9 @@ fn next_is_no_option(iter: &mut ToolWords<'_>) -> bool {
         .is_none_or(|next| !next.starts_with('-'))
 }
 
-/// What the transfer tool `key` copies down to this machine, or none when it
-/// is no such copy.
+/// What the transfer tool `key` copies down to this machine.
+///
+/// It is none when the command is no such copy.
 pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     let FetchArgs {
         mut operands,
@@ -560,9 +571,10 @@ pub(super) fn fetched(key: &str, args: &[Arg]) -> Option<Fetched> {
     })
 }
 
-/// The path on the other machine that `text`, a remote operand, names: the
-/// key of a `url` from its bucket's root (`s3://bucket/key`), or what
-/// follows the host (`host:path`).
+/// The path on the other machine that the remote operand `text` names.
+///
+/// For a `url` it is the key from its bucket's root (`s3://bucket/key`).
+/// Otherwise it is what follows the host (`host:path`).
 fn remote_path(text: &str, url: bool) -> &str {
     if url {
         text.split_once("://")
@@ -580,7 +592,9 @@ pub(crate) fn remote(arg: &Arg) -> bool {
     })
 }
 
-/// The name each source lands as inside a folder it is copied into: its last part.
+/// The name each source lands as inside a folder it is copied into.
+///
+/// That is its last part.
 ///
 /// Some sources land as a name that could be anything (`*`): one that is not
 /// known, what a pipeline hands on, or what `find` found (`-exec cp {} dest
@@ -621,8 +635,9 @@ pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
         .collect()
 }
 
-/// What rsync is given to copy and where: the operands, not the values of
-/// its options that take one.
+/// What rsync is given to copy and where.
+///
+/// That is the operands, not the values of its options that take one.
 pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
     operands(
         args,
@@ -655,8 +670,9 @@ pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
     )
 }
 
-/// The operands the transfer tool `key` is given, and what its command line
-/// says of them, or none when it is no copy of files.
+/// The operands the transfer tool `key` is given, and what its line says of them.
+///
+/// It is none when the command is no copy of files.
 fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
     match key {
         "scp" => {
@@ -724,8 +740,10 @@ fn azcopy_args(args: &[Arg]) -> Option<FetchArgs> {
     })
 }
 
-/// [`fetch_args`] of the clouds' tools: `aws s3`, `gcloud storage` and
-/// `gsutil`, and their `cp`, `mv`, `sync` and `rsync`.
+/// Runs [`fetch_args`] for the clouds' tools.
+///
+/// They are `aws s3`, `gcloud storage` and `gsutil`, with their `cp`, `mv`,
+/// `sync` and `rsync`.
 fn cloud_copy_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
     let valued = match key {
         "aws" => &AWS_VALUED,

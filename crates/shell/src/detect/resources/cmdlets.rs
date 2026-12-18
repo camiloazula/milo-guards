@@ -1,5 +1,6 @@
-//! What a cloud's PowerShell cmdlets destroy: a cmdlet is read as a cloud's by its noun, and
-//! as destroying by its verb.
+//! What a cloud's PowerShell cmdlets destroy.
+//!
+//! A cmdlet is read as a cloud's by its noun, and as destroying by its verb.
 
 use super::cmdlet_tables::{
     AWS_DESTROYS, AWS_PREFIXES, AZURE_KEEPS, AZURE_LOCAL, ENTRA_KEEPS, EXCHANGE_DEVICES,
@@ -203,9 +204,9 @@ fn keeps(rest: &str) -> bool {
 /// it then does not change.
 ///
 /// A value bound with a colon says which: `$false` or `0` is off, `$true` or
-/// `1` on, and one only known when it runs may be either. A splat (`@p`) may
-/// hold the switch. A variable given as an argument (`-InstanceId $id`)
-/// cannot: its value is a value whatever it holds.
+/// `1` on, and a dynamic one may be either. A splat (`@p`) may hold the switch.
+/// A variable given as an argument (`-InstanceId $id`) cannot: its value is a
+/// value whatever it holds.
 ///
 /// PowerShell also binds what the line does not write for the cmdlet. It
 /// binds a default parameter value, which the caller reads (see
@@ -246,8 +247,10 @@ fn terminates(args: &[Arg]) -> (Flagged, bool) {
     (Flagged::Absent.or_unread(unread), named)
 }
 
-/// Whether the unit's program, after its folder or module qualifier, has a `.`
-/// in it (`clear-cache.cmd`, `Remove-Old.ps1`). Such a program is a program or
+/// Whether the unit's program has a `.` in it.
+///
+/// The `.` is looked for after its folder or module qualifier
+/// (`clear-cache.cmd`, `Remove-Old.ps1`). Such a program is a program or
 /// script found on the path. It is never a module's cmdlet, whose noun has no
 /// `.`. Its key has the extension taken off, so the name as written is read.
 pub(super) fn has_extension(unit: &Unit) -> bool {

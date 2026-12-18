@@ -1,4 +1,6 @@
-//! What a container build sends to the builder: its context, its extra contexts and its secrets.
+//! What a container build sends to the builder.
+//!
+//! That is its context, its extra contexts and its secrets.
 
 use super::mounts::{spelled_option, starts_as_option, unknown_source, value_of};
 use crate::detect::resources::{self, ENGINE_VALUES};
@@ -13,8 +15,8 @@ impl Checker<'_> {
     /// runs the steps of the file. The build sends the context folder (`docker
     /// build ~`), the file `-f` names as the Dockerfile, and the keys or the
     /// agent `--ssh` gives the build. The context and the file are judged as a
-    /// mount of them is: `unreadable` beyond the workspace, or when only known
-    /// when it runs. The `--ssh` option is judged as a mount of the SSH keys.
+    /// mount of them is: `unreadable` beyond the workspace, or when dynamic.
+    /// The `--ssh` option is judged as a mount of the SSH keys.
     pub(crate) fn builds(&mut self, unit: &Unit, key: &str) {
         let Some(options) = build_options(resources::read_as(key), &unit.args) else {
             return;
@@ -87,12 +89,14 @@ pub(super) fn build_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]>
 /// options, and the value is not the context.
 const BUILD_VALUED_SHORT: &str = "cfmotv";
 
-/// The long options of a build that take a value as their own word or after
-/// `=` (docker's, buildx's, podman's and buildah's), which are not the
-/// context. Any other option is read as a flag: a word after it is an operand,
-/// so one missed makes its value a context the guard judges, never hides the
-/// context. An option that takes a value or none (`--pull`, `--tls-verify`)
-/// is left out.
+/// The long options of a build that take a value.
+///
+/// The value is their own next word or comes after `=`. The options are
+/// docker's, buildx's, podman's and buildah's, and their values are
+/// not the context. Any other option is read as a flag, so a word after it is
+/// an operand. One missed then makes its value a context the guard judges. It
+/// never hides the context. An option that takes a value or none (`--pull`,
+/// `--tls-verify`) is left out.
 const BUILD_VALUED: &[&str] = &[
     "add-host",
     "allow",
@@ -240,7 +244,7 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
     sent
 }
 
-/// What the word `arg`, only known when it runs, sends to the builder.
+/// What the dynamic word `arg` sends to the builder.
 ///
 /// `--ssh="$X"` and `--file="$F"` are the option and the value written with
 /// it. Any other option written so is a mount's to read.
@@ -254,8 +258,10 @@ fn unknown_sent(unit: &Unit, arg: &Arg) -> Option<Sent> {
     }
 }
 
-/// Adds to `sent` what the long option `long` (its `--` taken off), the word
-/// at `at` of `options`, sends. Gives how many words after it its value took.
+/// Adds to `sent` what the long option `long` sends.
+///
+/// `long` has its `--` taken off, and it is the word at `at` of `options`.
+/// This gives how many words after it its value took.
 fn long_sent(unit: &Unit, options: &[Arg], at: usize, long: &str, sent: &mut Vec<Sent>) -> usize {
     let (name, attached) = long
         .split_once('=')
@@ -279,9 +285,10 @@ fn long_sent(unit: &Unit, options: &[Arg], at: usize, long: &str, sent: &mut Vec
     used - 1
 }
 
-/// Adds to `sent` what the bundle of short options `bundle` (its `-` taken
-/// off), the word at `at` of `options`, sends. Gives how many words after it
-/// its value took.
+/// Adds to `sent` what the bundle of short options `bundle` sends.
+///
+/// `bundle` has its `-` taken off, and it is the word at `at` of `options`.
+/// This gives how many words after it its value took.
 fn bundle_sent(
     unit: &Unit,
     options: &[Arg],
@@ -312,10 +319,12 @@ fn bundle_sent(
     used - 1
 }
 
-/// The folder `--build-context NAME=PATH` sends as a second context, judged
-/// as the context is (a URL, `docker-image://` and `oci-layout://` are no
-/// folder of the machine, as the context's are not). A value only known when
-/// it runs with no `=` in it may be the whole of `NAME=PATH`, so any path.
+/// The folder `--build-context NAME=PATH` sends as a second context.
+///
+/// It is judged as the context is. A URL, `docker-image://` and
+/// `oci-layout://` are no folder of the machine, as the context's are not. A
+/// dynamic value with no `=` in it may be the whole of `NAME=PATH`, so any
+/// path.
 fn build_context(value: Arg) -> Option<Sent> {
     let Some((_, path)) = value.text().split_once('=') else {
         return value.known().is_none().then_some(Sent::Context(value));
@@ -328,14 +337,17 @@ fn build_context(value: Arg) -> Option<Sent> {
     }))
 }
 
-/// The value of a build's option as a context when it may be several words
-/// when it runs (`--tag $T`), any of which may be options or the context.
+/// The value of a build's option as a context, when it may be several words.
+///
+/// An example is `--tag $T`. Once it runs, any of its words may be options
+/// or the context.
 fn split_value(unit: &Unit, value: Arg) -> Option<Sent> {
     (value.known().is_none() && may_split(&value, unit.shell)).then_some(Sent::Context(value))
 }
 
-/// The name of the long option a word only known when it runs spells, and the
-/// value written with it, as it is written (`--ssh="$X"`).
+/// The name of the long option a dynamic word spells, and the value with it.
+///
+/// The value is as it is written (`--ssh="$X"`).
 pub(super) fn spelled_long(arg: &Arg, shell: Shell) -> Option<(&str, Option<&str>)> {
     let long = spelled_option(arg, shell)?.strip_prefix("--")?;
     Some(

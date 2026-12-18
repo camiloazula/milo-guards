@@ -1,5 +1,6 @@
-//! The rules about what a line runs: a file it writes and then runs, a program
-//! it runs from outside the workspace, and the script a shell or interpreter runs.
+//! The rules about what a line runs. They judge a file it writes and then
+//! runs, a program it runs from outside the workspace, and the script a shell or
+//! interpreter runs.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -21,8 +22,8 @@ use crate::programs::downloaders::separators;
 use crate::unit::{Arg, Dir, InputReader, Scope, Split, Unit};
 use crate::{path, shell_startup, Rule, Shell};
 
-/// The script a shell or interpreter runs from a file: its first operand
-/// after its options and their values; `None` for a module (`python -m`).
+/// The script a shell or interpreter runs from a file. It is its first operand
+/// after its options and their values. It is `None` for a module (`python -m`).
 fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, Arg>> {
     if is_shell(key) {
         return shell_scripts(key, args);
@@ -33,8 +34,8 @@ fn script_operands<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Vec<Cow<'a, 
     script_operand(key, args, shell).into_iter().collect()
 }
 
-/// The script an interpreter runs, or a shell's, by the reading that takes no
-/// word for a letter it does not know (see [`shell_scripts`]).
+/// The script an interpreter runs, or a shell's. A shell's is read by the
+/// reading that takes no word for a letter it does not know (see [`shell_scripts`]).
 pub(super) fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Option<Cow<'a, Arg>> {
     if matches!(key, "source" | ".") {
         return crate::launch::sourced(args).into_iter().next();
@@ -73,12 +74,12 @@ pub(super) fn script_operand<'a>(key: &str, args: &'a [Arg], shell: Shell) -> Op
     None
 }
 
-/// The script a POSIX shell runs from a file, or the program a `-c` string
-/// runs when that is a path (`bash -c /opt/x.sh`): its first operand after
-/// its options. A shell given `-c` runs the string, and one given `-s` reads
-/// what to run from its input: neither runs a file. The words a cluster of
-/// flags takes are the shell's (see [`cluster`]). fish runs each command it
-/// is given.
+/// The script a POSIX shell runs from a file, or a `-c` path's program. That
+/// program is what a `-c` string runs when the string is a path (`bash -c /opt/x.sh`).
+/// It is the first operand after the options. A shell given `-c` runs the string,
+/// and one given `-s` reads what to run from its input. Neither runs a file. The
+/// words a cluster of flags takes are the shell's (see [`cluster`]). fish runs
+/// each command it is given.
 fn shell_scripts<'a>(key: &str, args: &'a [Arg]) -> Vec<Cow<'a, Arg>> {
     if ShellFamily::of(key) == Some(ShellFamily::Fish) {
         let FishCodes {
@@ -210,8 +211,8 @@ fn command_program(text: &str) -> Option<String> {
     }
 }
 
-/// Whether code in a temporary folder is the line's own, which a script
-/// run from outside the workspace is not.
+/// Whether code in a temporary folder is the line's own. A script run from
+/// outside the workspace is not.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum TempFolders {
     /// A path in a temporary folder is not flagged.
@@ -225,13 +226,13 @@ pub(super) enum TempFolders {
 pub(super) enum PathKind {
     /// A file.
     File,
-    /// A folder given as an argument is one of the workspace, not one that
+    /// A folder given as an argument is one of the workspace. It is not one that
     /// holds it (`..`).
     Folder,
 }
 
-/// The script files `key`, one of PowerShell's ways to run a file, runs,
-/// and what to say of one outside the workspace.
+/// The script files `key` runs, and what to say of one outside the workspace.
+/// The program `key` is one of PowerShell's ways to run a file.
 fn script_files(unit: &Unit, key: &str) -> (Vec<Arg>, &'static str) {
     match key {
         "powershell" | "pwsh" => (
@@ -271,8 +272,8 @@ fn script_files(unit: &Unit, key: &str) -> (Vec<Arg>, &'static str) {
     }
 }
 
-/// The folders a list names, split at `separator`; a list only known when
-/// it runs stands for itself.
+/// The folders a list names, split at `separator`. A dynamic list stands for
+/// itself.
 fn split_list(list: Arg, separator: char) -> Vec<Arg> {
     match list.known() {
         Some(text) => text
@@ -319,15 +320,15 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges `path`, a file or folder code is loaded from, as code the line
-    /// does not show. The workspace's own is the exception, and a temporary
-    /// folder does not count as the workspace's own.
+    /// Judges `path`, a file or folder code is loaded from, as unseen code. The
+    /// line does not show that code. The workspace's own is the exception, and a
+    /// temporary folder does not count as the workspace's own.
     fn loads_from(&mut self, unit: &Unit, path: &Arg, kind: PathKind) {
         self.runs_outside(unit, path, TempFolders::Refused, LOADS_OUTSIDE, kind);
     }
 
-    /// The separator of a list of folders a tool takes: `:` for a POSIX
-    /// shell on a machine that has it, `;` otherwise.
+    /// The separator of a list of folders a tool takes. It is `:` for a POSIX
+    /// shell on a machine that has it, and `;` otherwise.
     fn list_separator(&self, unit: &Unit) -> char {
         if unit.shell == Shell::Posix && !self.resolver.windows_machine() {
             ':'
@@ -336,8 +337,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The folder ruby's `-C`, `-X` and `-x` move to, when only known when
-    /// it runs.
+    /// The folder ruby's `-C`, `-X` and `-x` move to, when it is dynamic.
     fn ruby_folders(&mut self, unit: &Unit, key: &str) {
         if !is_ruby(key) {
             return;
@@ -369,8 +369,8 @@ impl Checker<'_> {
         }
     }
 
-    /// The files and folders the tools of Ruby read code from beside the
-    /// script: `gem`, `rake`, `rvm`, `rbenv`, `rails`, `rspec` and `rubocop`.
+    /// The files and folders the tools of Ruby read code from beside the script.
+    /// The tools are `gem`, `rake`, `rvm`, `rbenv`, `rails`, `rspec` and `rubocop`.
     fn ruby_tool_loads(&mut self, unit: &Unit, key: &str) {
         // The configuration file `gem` reads first is read as `GEMRC` is.
         if crate::launch::is_gem(key) {
@@ -437,9 +437,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The libraries, load paths and files of rspec's and rubocop's options are
-    /// code the guard does not read. So are the spec files rspec runs. Each
-    /// counts only where it is not the workspace's own.
+    /// Judges the libraries, load paths and files of rspec's and rubocop's options.
+    /// They are code the guard does not read. So are the spec files rspec runs.
+    /// Each counts only where it is not the workspace's own.
     fn tool_option_loads(&mut self, unit: &Unit, key: &str) {
         let Some(read) = crate::launch::tool_loads(key, &unit.args) else {
             return;
@@ -473,8 +473,8 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge the script files a command runs by `why`: one the line writes,
-    /// one with an executable extension, or one outside the workspace.
+    /// Judge the script files a command runs by `why`. A file may be one the line
+    /// writes, one with an executable extension, or one outside the workspace.
     fn run_files(&mut self, unit: &Unit, files: &[Arg], why: &'static str) {
         for file in files {
             let before = self.found.len();
@@ -488,8 +488,8 @@ impl Checker<'_> {
         }
     }
 
-    /// The modules a shell or an interpreter loads first, and the scripts
-    /// it runs, judged as the line writes them or as outside the workspace.
+    /// The modules a shell or an interpreter loads first, and the scripts it runs.
+    /// Each is judged as the line writes it or as outside the workspace.
     fn run_scripts(&mut self, at: usize, unit: &Unit, key: &str) {
         // `node -r ./s.js main.js`: a module loaded before the script runs as
         // the script does.
@@ -557,13 +557,13 @@ impl Checker<'_> {
     /// its input, when that is what the redirect opens.
     ///
     /// Some descriptors were opened where the line does not show, so what they
-    /// hold is only known when it runs:
+    /// hold is dynamic:
     /// - a descriptor the command does not open a file on;
     /// - one a here-document or a here-string fills;
     /// - one opened on another descriptor.
     ///
-    /// What it holds is also only known when it runs when its file is. It is
-    /// a download when the redirect is a process substitution that downloads.
+    /// What it holds is also dynamic when its file is. It is a download when
+    /// the redirect is a process substitution that downloads.
     fn runs_descriptor(
         &mut self,
         at: usize,
@@ -626,8 +626,8 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges `unit` running the script `file` a redirect opens, from each
-    /// folder in `from` until one of them gives a finding.
+    /// Judges `unit` running the script `file` a redirect opens. It judges from
+    /// each folder in `from` until one of them gives a finding.
     fn runs_redirected_file(&mut self, unit: &Unit, file: &Arg, from: Vec<Option<&Arg>>) {
         let before = self.found.len();
         for dir in from {
@@ -654,10 +654,10 @@ impl Checker<'_> {
     ///
     /// A shell or an interpreter runs it (`bash ~/.ssh/x`, `python3
     /// /opt/x.py`). It is not the workspace's own code, which a script file in
-    /// the workspace is, and the guard does not read it. A path only known
-    /// when it runs is said so elsewhere. A library a Ruby is told to load
-    /// first (`ruby -r /tmp/x`) is code the line does not show wherever it
-    /// is. That includes a temporary folder (`temp` is `Refused`).
+    /// the workspace is, and the guard does not read it. A dynamic path is said
+    /// so elsewhere. A library a Ruby is told to load first (`ruby -r /tmp/x`)
+    /// is code the line does not show wherever it is. That includes a temporary
+    /// folder (`temp` is `Refused`).
     pub(super) fn runs_outside(
         &mut self,
         unit: &Unit,
@@ -670,9 +670,10 @@ impl Checker<'_> {
         self.runs_outside_from(unit, unit.scope(), script, outside);
     }
 
-    /// [`Self::runs_outside`], for a path read from the folder `scope` says,
-    /// not the one `unit` runs in. Such a path is a file a redirect opens. The
-    /// shell opens it before its command moves the line to another folder.
+    /// Runs [`Self::runs_outside`] for a path read from another folder. That is
+    /// the folder `scope` says, not the one `unit` runs in. Such a path is a file a
+    /// redirect opens. The shell opens it before its command moves the line to
+    /// another folder.
     fn runs_outside_from(&mut self, unit: &Unit, scope: Scope<'_>, script: &Arg, outside: Outside) {
         let Outside { temp, why, kind } = outside;
         let temp_ok = temp == TempFolders::Allowed;
@@ -761,9 +762,9 @@ impl Checker<'_> {
         }
     }
 
-    /// `script`, a name with no extension, run on a Windows shell: it may be
-    /// the file the line writes with one of the executable extensions, and
-    /// PowerShell tries `.ps1` first.
+    /// Judges `script`, a name with no extension, run on a Windows shell. It may
+    /// be the file the line writes with one of the executable extensions. PowerShell
+    /// tries `.ps1` first.
     fn extension_then_run(&mut self, unit: &Unit, script: &Arg) {
         let Some(name) = script.known() else {
             return;
@@ -782,9 +783,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether the line writes the file `name` names from where `unit` runs,
-    /// or from any other folder the line may be in then (see
-    /// [`Unit::elsewhere`] and [`Unit::stayed`]).
+    /// Whether the line writes the file `name` names, from any folder `unit` may
+    /// run in. That is where `unit` runs, or any other folder the line may be in
+    /// then (see [`Unit::elsewhere`] and [`Unit::stayed`]).
     fn names_written(&self, unit: &Unit, name: &str) -> bool {
         std::iter::once(unit.dir.as_deref())
             .chain(unit.elsewhere.iter().map(Option::as_deref))
@@ -829,8 +830,8 @@ impl Checker<'_> {
     /// - in PowerShell and cmd, a cmdlet or a built-in command, but not
     ///   `start` and `call`, which run a program.
     ///
-    /// `key` is `None` for a program only known when it runs. A file that is
-    /// the null device runs nothing.
+    /// `key` is `None` for a dynamic program. A file that is the null device
+    /// runs nothing.
     pub(super) fn startup_then_run(&mut self, at: usize, unit: &Unit, key: Option<&str>) {
         if (unit.startup.is_empty() && self.split.startup_files().is_empty())
             || key.is_some_and(|key| STARTS_NOTHING.contains(&key))
@@ -920,8 +921,8 @@ impl Checker<'_> {
         }
     }
 
-    /// `unit` runs `script`, with the line in `dir`: say so when the line
-    /// writes it, or may.
+    /// Judges `unit` running `script`, with the line in `dir`. It says so when
+    /// the line writes the script, or may.
     fn runs_written_from(&mut self, unit: &Unit, script: &Arg, dir: Option<&Arg>) {
         // A script path the guard cannot place may be the one the line writes.
         // The path cannot be placed after a `cd` to somewhere unknown, or on a
@@ -949,8 +950,9 @@ impl Checker<'_> {
     }
 }
 
-/// Whether `key` is a cmdlet or a built-in command of `shell` itself, which
-/// starts no shell. cmd's `start` and `call` run a program, so they are not.
+/// Whether `key` is a cmdlet or a built-in command of `shell` itself. Such a
+/// command starts no shell. cmd's `start` and `call` run a program, so they are
+/// not.
 fn shell_own(shell: Shell, key: Option<&str>) -> bool {
     match shell {
         Shell::Posix => false,
@@ -963,8 +965,8 @@ fn shell_own(shell: Shell, key: Option<&str>) -> bool {
     }
 }
 
-/// The redirects that open each descriptor, by number: for each command or
-/// group and width, the last one, in line order.
+/// The redirects that open each descriptor, by number. For each command or
+/// group and width, it holds the last one, in line order.
 fn descriptor_index(split: &Split) -> HashMap<u64, Vec<usize>> {
     let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
     for (at, opening) in split.descriptor_openings().iter().enumerate() {

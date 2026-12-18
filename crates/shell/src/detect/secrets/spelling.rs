@@ -1,4 +1,6 @@
-//! The paths a word can be: a brace list spelled out, a name partly known and `~alice`.
+//! The paths a word can be.
+//!
+//! This covers a brace list spelled out, a name partly known and `~alice`.
 
 use crate::detect::listed;
 use crate::effect::operands as table;
@@ -47,8 +49,9 @@ pub(super) fn lister(unit: &Unit) -> Option<Vec<Arg>> {
     Some(found)
 }
 
-/// Whether a word is the one path it is written as: no brace list, no `~name`,
-/// no partly known value.
+/// Whether a word is the one path it is written as.
+///
+/// It has no brace list, no `~name` and no partly known value.
 pub(super) fn one_path(arg: &Arg, shell: Shell) -> bool {
     shell != Shell::Posix
         || matches!(arg, Arg::Known(text)
@@ -62,9 +65,8 @@ pub(super) fn one_path(arg: &Arg, shell: Shell) -> bool {
 /// - A brace list in a POSIX shell (`~/.ssh/{id_rsa,x}`), spelled out.
 /// - Another user's home directory (`~alice/.ssh/id_rsa`), wherever a
 ///   system keeps one.
-/// - The folder a word is under when it only ends in something known when
-///   the line runs (`~/.ssh/$f`). That lands in that folder whatever `$f`
-///   is.
+/// - The folder a word is under when it only ends in something dynamic
+///   (`~/.ssh/$f`). That lands in that folder whatever `$f` is.
 pub(super) fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
     if shell != Shell::Posix {
         return vec![arg.clone()];
@@ -91,10 +93,9 @@ pub(super) fn candidates(arg: &Arg, shell: Shell, split: &Split) -> Vec<Arg> {
 
 /// The folder a word is a name in, when the name is only partly known.
 ///
-/// The name is only partly known when the line runs. The folder is what is
-/// written up to the last separator before the part that is not. It is `None`
-/// for any other word, and for one whose name is wholly unknown, which
-/// [`candidates`] reads.
+/// Part of the name is dynamic. The folder is what is written up to the last
+/// separator before the part that is not. It is `None` for any other word, and
+/// for one whose name is wholly unknown, which [`candidates`] reads.
 pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
     let Arg::Template { text, .. } = arg else {
         return None;
@@ -111,10 +112,11 @@ pub(super) fn partial_folder(arg: &Arg, shell: Shell) -> Option<Arg> {
         .map(|at| Arg::Known(known[..=at].to_string()))
 }
 
-/// The arguments of a unit in a POSIX shell with each brace list spelled out
-/// into the words it makes. That is what the program is given: `cp
-/// ~/.ssh/id_rsa{,.bak} /tmp` has three operands, not two. It is `None` when
-/// none has one.
+/// The arguments of a POSIX unit with each brace list spelled out.
+///
+/// Each list becomes the words it makes, which is what the program is given.
+/// So `cp ~/.ssh/id_rsa{,.bak} /tmp` has three operands, not two. It is
+/// `None` when no argument has a brace list.
 pub(super) fn spelled_args(unit: &Unit, split: &Split, literal: bool) -> Option<Vec<Arg>> {
     let braced = |arg: &Arg| match arg {
         Arg::Known(text) => text.contains('{'),
@@ -150,7 +152,7 @@ pub(super) fn spelled_args(unit: &Unit, split: &Split, literal: bool) -> Option<
     changed.then_some(args)
 }
 
-/// The words a POSIX word stands for when the shell spells out a brace list in it.
+/// The words a POSIX word stands for once the shell spells out its brace list.
 ///
 /// `~/.ssh/id_rsa{,.pub}` is `~/.ssh/id_rsa` and `~/.ssh/id_rsa.pub`. They
 /// are read as the read rule reads them, for a sender handed one. `None` for
@@ -164,17 +166,21 @@ pub(crate) fn brace_words(arg: &Arg, split: &Split) -> Option<Vec<Arg>> {
     (!list.is_empty() && list.as_slice() != std::slice::from_ref(arg)).then_some(list)
 }
 
-/// The words a brace list in `text`, a word whose quotes are off, stands for:
-/// a brace in it is read as a bare one, as the shell reads `{a,b}`.
+/// The words a brace list in `text` stands for.
+///
+/// `text` is a word whose quotes are off. A brace in it is read as a bare one,
+/// as the shell reads `{a,b}`.
 pub(super) fn words(text: &str) -> Option<Vec<Arg>> {
     let chars: Vec<(char, bool)> = text.chars().map(|c| (c, true)).collect();
     spelled_out(&chars).map(|found| found.into_iter().map(Arg::Known).collect())
 }
 
-/// `~alice/.ssh/id_rsa` as the paths it can be (see
-/// [`crate::path::user_homes`]), and `~-/.ssh/id_rsa`, a folder only known
-/// when it runs, as the home directory it may be (see
-/// [`crate::path::stack_home`]). Any other word is itself.
+/// The paths a word that starts with `~` can be.
+///
+/// `~alice/.ssh/id_rsa` stands for the paths it can be (see
+/// [`crate::path::user_homes`]). `~-/.ssh/id_rsa`, a dynamic folder, stands
+/// for the home directory it may be (see [`crate::path::stack_home`]). Any
+/// other word is itself.
 pub(super) fn homes(arg: Arg) -> Vec<Arg> {
     let Arg::Known(text) = &arg else {
         return vec![arg];

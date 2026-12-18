@@ -1,5 +1,7 @@
-//! The security switches of Linux and macOS: `SELinux`, `AppArmor`, audit rules, Gatekeeper, the
-//! boot loader and kernel settings.
+//! The security switches of Linux and macOS.
+//!
+//! They are `SELinux`, `AppArmor`, audit rules, Gatekeeper, the boot loader
+//! and kernel settings.
 
 use super::options::{
     first_word, getopt_operands, getopt_walk, has_long, is_long_of, is_option, long_names,
@@ -112,7 +114,7 @@ impl Checker<'_> {
     /// - letting the terminal's programs skip Gatekeeper (`developer-mode
     ///   enable-terminal`)
     ///
-    /// An option or a command word only known when it runs may be any of them.
+    /// A dynamic option or command word may be any of them.
     pub(super) fn spctl(&mut self, args: &[Arg]) {
         let reason = if has_long(args, "master-disable", 8)
             || has_long(args, "global-disable", 8)
@@ -124,8 +126,8 @@ impl Checker<'_> {
             Some("lets programs skip Gatekeeper".to_string())
         } else {
             let walk = getopt_walk(args, "t", &SPCTL_LONG);
-            // The action after the command word, in lower case, or `None`
-            // when it is only known when it runs.
+            // The action after the command word, in lower case, or `None` when
+            // it is dynamic.
             let action = walk
                 .operands
                 .get(1)
@@ -193,8 +195,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `apparmor_parser -R` removes a profile and `-C` loads it in complain
-    /// mode, where it no longer enforces anything.
+    /// Judges `apparmor_parser`.
+    ///
+    /// `-R` removes a profile. `-C` loads it in complain mode, where it no
+    /// longer enforces anything.
     pub(super) fn apparmor_parser(&mut self, args: &[Arg]) {
         let off = short_options(args, APPARMOR_SHORT)
             .iter()
@@ -262,10 +266,11 @@ impl Checker<'_> {
         self.add(Rule::SystemSettings, reason, None);
     }
 
-    /// `semanage`: a subcommand that adds, deletes or modifies a piece of
-    /// `SELinux`'s policy (`permissive -a`, `boolean -m`, `module -r`), and
-    /// `import`, change it; listing and `export` do not. A word only known
-    /// when it runs may be any of them.
+    /// Judges `semanage`.
+    ///
+    /// A subcommand that adds, deletes or modifies a piece of `SELinux`'s policy
+    /// changes it (`permissive -a`, `boolean -m`, `module -r`). So does
+    /// `import`. Listing and `export` do not. A dynamic word may be any of them.
     pub(super) fn semanage(&mut self, args: &[Arg]) {
         let Some(first) = args.first() else { return };
         let changes = match first.known().map(str::to_ascii_lowercase) {
@@ -297,9 +302,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `sysctl` sets a kernel setting with `-w` or a `name=value` operand,
-    /// and loads them from a file with `-p` (`-f` on the BSDs) or
-    /// `--system`; a name alone reads it.
+    /// Judges `sysctl`.
+    ///
+    /// It sets a kernel setting with `-w` or a `name=value` operand. It loads
+    /// them from a file with `-p` (`-f` on the BSDs) or `--system`. A name alone
+    /// reads it.
     pub(super) fn sysctl(&mut self, args: &[Arg]) {
         let walk = getopt_walk(args, "r", &["pattern"]);
         let writes = short_options(args, "r")
@@ -319,9 +326,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `grubby` reads the boot entries with `--info` and the `--default-…`
-    /// options; any other option changes them (`--update-kernel ALL --args
-    /// selinux=0`, `--set-default`).
+    /// Judges `grubby`.
+    ///
+    /// It reads the boot entries with `--info` and the `--default-…` options. Any
+    /// other option changes them (`--update-kernel ALL --args selinux=0`,
+    /// `--set-default`).
     pub(super) fn grubby(&mut self, args: &[Arg]) {
         let mut iter = args.iter();
         let mut reads = true;
@@ -354,9 +363,10 @@ impl Checker<'_> {
         }
     }
 
-    /// `efibootmgr` lists the boot entries, alone or with `-v` or `-q`; any
-    /// other option changes them (`-B` deletes one, `-o` the order, `-n`
-    /// the next).
+    /// Judges `efibootmgr`.
+    ///
+    /// It lists the boot entries alone or with `-v` or `-q`. Any other option
+    /// changes them: `-B` deletes one, `-o` sets the order and `-n` the next.
     pub(super) fn efibootmgr(&mut self, args: &[Arg]) {
         let reads = args.iter().all(|arg| {
             arg.known().is_some_and(|text| {
@@ -371,10 +381,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `semodule` installs, upgrades, enables, disables and removes the
-    /// modules of `SELinux`'s policy (`-r`, as `semanage module -r` runs
-    /// it); listing them does not. An option only known when it runs may
-    /// be any of them.
+    /// Judges `semodule`.
+    ///
+    /// It installs, upgrades, enables, disables and removes the modules of
+    /// `SELinux`'s policy. Its `-r` is what `semanage module -r` runs. Listing
+    /// them does not change them. A dynamic option may be any of them.
     pub(super) fn semodule(&mut self, args: &[Arg]) {
         // The short options that take a value; `-l` takes one only in its
         // bundle (`-lfull`).
@@ -423,10 +434,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `grub-editenv FILE set NAME=VALUE` (and `unset`) changes the boot
-    /// loader's variables, the entry it starts next (`next_entry`, what
-    /// `grub-reboot` sets) or always (`saved_entry`) among them; `list` and
-    /// `create` do not. A command only known when it runs may be `set`.
+    /// Judges `grub-editenv FILE set NAME=VALUE`, and `unset`.
+    ///
+    /// They change the boot loader's variables. Among them is the entry it starts
+    /// next (`next_entry`, what `grub-reboot` sets) or always (`saved_entry`).
+    /// `list` and `create` do not change them. A dynamic command may be `set`.
     pub(super) fn grub_editenv(&mut self, args: &[Arg]) {
         let words = operands(args, &[]);
         let sets = words.get(1).is_some_and(|command| {
@@ -439,9 +451,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `bootctl` installs, updates and removes the boot loader, and sets
-    /// the entry the computer starts always or next; `status` and `list`
-    /// read. A command only known when it runs may be any of them.
+    /// Judges `bootctl`.
+    ///
+    /// It installs, updates and removes the boot loader. It also sets the entry
+    /// the computer starts always or next. `status` and `list` read. A dynamic
+    /// command may be any of them.
     pub(super) fn bootctl(&mut self, args: &[Arg]) {
         const LONGS: [&str; 12] = [
             "esp-path",

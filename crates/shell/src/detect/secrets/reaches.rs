@@ -1,5 +1,6 @@
-//! How far down a place a read reaches: a program that goes through every folder below the ones it
-//! is given.
+//! How far down a place a read reaches.
+//!
+//! A program may go through every folder below the ones it is given.
 
 use crate::powershell::Params;
 use crate::unit::{has_flag, Arg, Unit};
@@ -21,9 +22,10 @@ pub(super) struct ReadOrigin<'a> {
 pub(super) struct WalkReach {
     pub(super) recursive: bool,
     pub(super) found: bool,
-    /// Whether the program opens what it finds through the links it meets
-    /// (`grep -R`, `find -L`, `cp -rL`): then a folder holds what the links
-    /// below it land on.
+    /// Whether the program follows the links it meets (`grep -R`, `find -L`, `cp -rL`).
+    ///
+    /// It then opens what it finds through them. A folder then holds what the
+    /// links below it land on.
     pub(super) follows: bool,
 }
 
@@ -61,9 +63,10 @@ pub(super) fn recursive(unit: &Unit, key: &str) -> bool {
     }
 }
 
-/// Whether a `findstr` argument is the switch `s`, which searches every
-/// folder below, alone or run on to others (`/sI`, `-s`, `/s/b`), with `/` or
-/// `-`.
+/// Whether a `findstr` argument is the switch `s`, which searches every folder below.
+///
+/// The switch may stand alone or run on to others (`/sI`, `-s`, `/s/b`). It
+/// may start with `/` or `-`.
 fn findstr_recursive(args: &[Arg]) -> bool {
     args.iter().filter_map(Arg::known).any(|text| {
         text.strip_prefix(['/', '-']).is_some_and(|body| {

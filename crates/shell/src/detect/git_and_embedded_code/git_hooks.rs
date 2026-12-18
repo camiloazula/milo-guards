@@ -72,9 +72,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `husky` (alone, `install`, or `init`) sets `core.hooksPath` to the
-    /// folder of hooks it makes, as `git config core.hooksPath` does: git
-    /// runs what is there at every later commit.
+    /// Judges `husky` (alone, `install`, or `init`).
+    ///
+    /// It sets `core.hooksPath` to the folder of hooks it makes, as
+    /// `git config core.hooksPath` does. git runs what is there at every later
+    /// commit.
     pub(super) fn husky(&mut self, unit: &Unit) {
         let sub = unit
             .args
@@ -87,7 +89,7 @@ impl Checker<'_> {
                 .filter_map(Arg::known)
                 .any(|text| matches!(text, "-h" | "--help" | "-v" | "--version")),
             Some(Some(sub)) => matches!(sub, "install" | "init"),
-            // A subcommand only known when it runs may be one that does.
+            // A dynamic subcommand may be one that does.
             Some(None) => true,
         };
         if sets {
@@ -99,8 +101,9 @@ impl Checker<'_> {
         }
     }
 
-    /// A program that writes the git hooks under `hooks` (a hook or the
-    /// folder of them, from where it runs), as a write there is judged.
+    /// Judges a program that writes the git hooks under `hooks`, as a write there.
+    ///
+    /// `hooks` is a hook or the folder of them, from where the program runs.
     ///
     /// The program finds the repository's `.git` by going up from where it
     /// runs. So from inside a workspace folder, the hooks are the
@@ -131,8 +134,9 @@ impl Checker<'_> {
     }
 }
 
-/// The values `args` give the options `names`: the next word, or for a long
-/// option, the value written after `=`.
+/// The values `args` give the options `names`.
+///
+/// That is the next word, or for a long option, the value written after `=`.
 fn pre_commit_values(args: &[Arg], names: &[&str]) -> Vec<Arg> {
     let mut found = Vec::new();
     let mut iter = args.iter();
