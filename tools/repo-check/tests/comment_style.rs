@@ -9,8 +9,9 @@
 //! package under `tools/`. A folder named `target` is not read.
 //!
 //! A count above its ceiling fails. A pull request that shortens comments
-//! lowers the ceiling to its new count, so the limit only goes down. The
-//! frozen lexer files, whose comments stay as they are, are not counted.
+//! lowers the ceiling to its new count, so the limit only goes down. Frozen
+//! files, whose comments stay as they are, are not counted. Frozen function
+//! bodies inside files that are counted still are, so their comments count.
 //!
 //! A sentence is the text of a run of comment lines, cut where a full stop,
 //! question mark or exclamation mark is followed by a space and a capital
