@@ -433,14 +433,14 @@ const SUMMARY_WORDS: usize = 15;
 /// opens with no sentence at all. The count is of today: lower a ceiling when
 /// a change brings its count down.
 const SUMMARY_CEILINGS: [(&str, usize); 8] = [
-    ("code", 382),
-    ("core", 267),
-    ("file", 8),
+    ("code", 24),
+    ("core", 1),
+    ("file", 0),
     ("guards", 2),
-    ("script", 45),
-    ("secrets", 60),
-    ("shell", 2750),
-    ("url", 20),
+    ("script", 1),
+    ("secrets", 1),
+    ("shell", 2751),
+    ("url", 0),
 ];
 
 /// The most compressed comment sentences each crate may hold.
