@@ -7,8 +7,10 @@ use crate::launch::Launch;
 use crate::unit::Arg;
 use crate::{unit, Shell};
 
-/// The letters and the names of the options of `split` (GNU's and BSD's)
-/// and of `csplit` that take a value.
+/// The option letters of `split` and `csplit` that take a value.
+///
+/// `SPLIT_LONG`, below, holds the long names of those options. Both lists cover
+/// GNU's and BSD's `split`, and `csplit`.
 pub(super) const SPLIT_SHORT: &str = "abClntp";
 
 pub(super) const SPLIT_LONG: [&str; 8] = [
@@ -58,8 +60,10 @@ pub(super) const CSPLIT_ALL: [&str; 10] = [
     "version",
 ];
 
-/// The operands of `split` or `csplit`, past its options as `getopt` reads
-/// them (`split -db 100 FILE`, `csplit -sf PREFIX FILE`).
+/// The operands of `split` or `csplit`, past its options.
+///
+/// The options are read as `getopt` reads them (`split -db 100 FILE`, `csplit
+/// -sf PREFIX FILE`).
 pub(super) fn pieces_operands<'a>(key: &str, args: &'a [Arg]) -> Vec<&'a Arg> {
     if key == "csplit" {
         unit::operands_clustered(args, CSPLIT_SHORT, &CSPLIT_LONG, &CSPLIT_ALL)
@@ -68,8 +72,9 @@ pub(super) fn pieces_operands<'a>(key: &str, args: &'a [Arg]) -> Vec<&'a Arg> {
     }
 }
 
-/// The file `split` or `csplit` reads: its first operand, or its input for
-/// none or `-`.
+/// The file `split` or `csplit` reads.
+///
+/// It is its first operand, or its input for none or `-`.
 pub(crate) fn split_input(key: &str, args: &[Arg]) -> Option<Arg> {
     pieces_operands(key, args)
         .first()
@@ -80,9 +85,10 @@ pub(crate) fn split_input(key: &str, args: &[Arg]) -> Option<Arg> {
 /// The most names of pieces the guard judges for one command.
 pub(super) const MOST_PIECES: usize = 32;
 
-/// The values of an option of `split` or `csplit`, by its letter and its long
-/// name. The long name may be written as any prefix that no other long option
-/// starts with. The value is attached after `=` or is the next word.
+/// The values of an option of `split` or `csplit`, by its letter and long name.
+///
+/// The long name may be written as any prefix that no other long option starts
+/// with. The value is attached after `=` or is the next word.
 pub(super) fn piece_option(key: &str, args: &[Arg], short: &str, long: &str) -> Vec<Arg> {
     let (all, valued) = if key == "csplit" {
         (&CSPLIT_ALL[..], CSPLIT_SHORT)
@@ -93,7 +99,7 @@ pub(super) fn piece_option(key: &str, args: &[Arg], short: &str, long: &str) -> 
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
-            // `--name=$VALUE`: the value is only known when it runs.
+            // `--name=$VALUE`: the value is dynamic.
             found.extend(unit::unknown_joined(arg, |name| {
                 name.strip_prefix("--")
                     .is_some_and(|name| unit::long_named(name, all) == Some(long))
@@ -223,8 +229,9 @@ fn formatted_number(
     digits
 }
 
-/// What the options `-d`, `-x`, `--numeric-suffixes` and `--hex-suffixes` of
-/// `split` have said so far of the names of its pieces.
+/// What `split` options have said so far of the names of its pieces.
+///
+/// The options are `-d`, `-x`, `--numeric-suffixes` and `--hex-suffixes`.
 #[derive(Default)]
 pub(super) struct Numbering<'a> {
     /// The names are numbers or hex digits.
@@ -308,8 +315,9 @@ pub(super) fn piece_suffixes(
     Some((suffixes, complete, width, extra))
 }
 
-/// How many characters a piece's suffix has, as the option `short` or
-/// `long` says, or two without it.
+/// How many characters a piece's suffix has.
+///
+/// It is as the option `short` or `long` says, or two without it.
 fn suffix_length(key: &str, args: &[Arg], short: &str, long: &str) -> u32 {
     piece_option(key, args, short, long)
         .pop()
@@ -318,8 +326,10 @@ fn suffix_length(key: &str, args: &[Arg], short: &str, long: &str) -> u32 {
         .clamp(1, 8)
 }
 
-/// The characters a piece's suffix is made of: letters, or digits when the
-/// pieces are `numbered` (hex digits when `hex`).
+/// The characters a piece's suffix is made of.
+///
+/// They are letters, or digits when the pieces are `numbered` (hex digits when
+/// `hex`).
 fn alphabet(numbered: bool, hex: bool) -> Vec<char> {
     match (numbered, hex) {
         (true, false) => ('0'..='9').collect(),
@@ -384,8 +394,9 @@ fn read_numbering<'a>(args: &'a [Arg], valued: &str) -> Numbering<'a> {
     numbering
 }
 
-/// The number of pieces `split -n` asks for, if it names one it reads; an
-/// error when they go to the output (`-n K/N`).
+/// The number of pieces `split -n` asks for, if it names one it reads.
+///
+/// It is an error when the pieces go to the output (`-n K/N`).
 fn split_count(key: &str, args: &[Arg]) -> Result<Option<usize>, ()> {
     let mut count = None;
     if let Some(text) = piece_option(key, args, "n", "number").pop() {
@@ -422,11 +433,12 @@ pub(super) fn csplit_pieces(args: &[Arg]) -> Option<usize> {
     Some(pieces)
 }
 
-/// What the pieces of `split` or `csplit` are named, each as a path. A name is
-/// the prefix and a suffix, in the folder the line is in. The prefix of `split`
-/// is its own, or `x`, and that of `csplit` is `-f`'s, or `xx`. A prefix only
-/// known when it runs makes the name so. None when no piece is written to a
-/// file.
+/// What the pieces of `split` or `csplit` are named, each as a path.
+///
+/// A name is the prefix and a suffix, in the folder the line is in. The prefix
+/// of `split` is its own, or `x`, and that of `csplit` is `-f`'s, or `xx`. A
+/// dynamic prefix makes the name dynamic. There are none when no piece is
+/// written to a file.
 pub(crate) fn pieces_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     let prefix = if key == "csplit" {
         piece_option(key, args, "f", "prefix")
@@ -440,8 +452,8 @@ pub(crate) fn pieces_names(key: &str, args: &[Arg]) -> Vec<Arg> {
     let Some(prefix) = prefix.known() else {
         return vec![prefix];
     };
-    // A format `csplit` is given for the suffix: the names it makes, or only
-    // known when it runs for one that is not a simple integer.
+    // A format `csplit` is given for the suffix gives the names it makes. One
+    // that is not a simple integer makes them dynamic.
     if key == "csplit" {
         if let Some(format) = piece_option(key, args, "b", "suffix-format").pop() {
             let unknown = Arg::Unknown(format!("{prefix}${{SPLIT_PIECE_SUFFIX}}"));
@@ -492,8 +504,8 @@ pub(super) fn split_filter(args: &[Arg]) -> Launch {
         match command.known() {
             Some(text) if text.contains("$FILE") || text.contains("${FILE}") => {
                 for name in &names {
-                    // A name only known when it runs is a variable the
-                    // command is given that nothing sets.
+                    // A dynamic name is a variable the command is given that
+                    // nothing sets.
                     let name = name
                         .known()
                         .filter(|text| {
@@ -525,8 +537,8 @@ fn filter_commands(args: &[Arg]) -> Vec<Arg> {
     let mut given = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
-        // A long option by any unambiguous prefix of its name; one only
-        // known when it runs may be the option, and its value a command.
+        // A long option by any unambiguous prefix of its name. A dynamic one
+        // may be the option, and its value a command.
         let text = arg.known().unwrap_or_else(|| arg.text());
         if text == "--" && arg.known().is_some() {
             break;
