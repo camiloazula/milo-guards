@@ -52,9 +52,10 @@ fn always(_: &Candidate<'_>) -> bool {
 struct Spec {
     rule: Rule,
     reason: &'static str,
-    /// Lowercase texts of which at least one must be in the text for the row
-    /// to run at all: a cheap way to skip a row the text cannot hold. Empty
-    /// means the row always runs.
+    /// Lowercase texts the row needs: one must be in the text for it to run.
+    ///
+    /// It is a cheap way to skip a row the text cannot hold. Empty means the
+    /// row always runs.
     needles: &'static [&'static str],
     pattern: &'static str,
     /// The pattern's group that holds the secret; 0 is the whole match.
@@ -63,8 +64,9 @@ struct Spec {
     context: usize,
     check: Check,
     mask: Mask,
-    /// Whether the secret must stand alone: no ASCII letter or digit
-    /// touching it on either side.
+    /// Whether the secret must stand alone, with no letter or digit beside it.
+    ///
+    /// No ASCII letter or digit may touch it on either side.
     alone: bool,
     /// Whether the pattern also runs over the text as it was written.
     ///
@@ -72,8 +74,10 @@ struct Spec {
     /// the `/` that ends it. The read text is still run, to find what is
     /// written in escapes.
     raw: bool,
-    /// Whether a match that is no hit lets the search go on one character
-    /// after its start, and not after its end.
+    /// Whether a match that is no hit resumes the search one character on.
+    ///
+    /// The search goes on one character after the match's start, not after its
+    /// end.
     ///
     /// It is for a row whose matches are short, and whose check can reject a
     /// decoy that hides a real token.
@@ -141,8 +145,9 @@ impl Spec {
 /// A row, with its pattern compiled.
 pub(crate) struct Row {
     spec: Spec,
-    /// `None` only if the pattern fails to compile, which a test rules out;
-    /// the row then finds nothing.
+    /// `None` only if the pattern fails to compile.
+    ///
+    /// A test rules that out. The row then finds nothing.
     regex: Option<Regex>,
 }
 
@@ -184,7 +189,7 @@ fn compile(specs: Vec<Spec>) -> Vec<Row> {
         .collect()
 }
 
-/// Adds a hit for each match of each row of `rows` in the text of `reading`.
+/// Adds a hit for each match of each row of `rows` in `reading`'s text.
 pub(crate) fn scan(rows: &[Row], reading: &Reading<'_>, lower: &str, out: &mut Vec<Hit>) {
     let written_lower = reading
         .changed()
@@ -289,8 +294,9 @@ fn near(candidate: &Candidate<'_>, words: &[&str]) -> bool {
     })
 }
 
-/// A Telegram token: random enough, not a piece of a longer word, except
-/// after `bot`, where the API puts it.
+/// A Telegram token: random enough, and not a piece of a longer word.
+///
+/// It may follow `bot`, where the API puts it.
 fn telegram(candidate: &Candidate<'_>) -> bool {
     let head = candidate.text.get(..candidate.start).unwrap_or_default();
     let left = match text::before(candidate.text, candidate.start) {
@@ -305,8 +311,10 @@ fn telegram(candidate: &Candidate<'_>) -> bool {
     left && right && varied(candidate)
 }
 
-/// A Discord bot token: its first part is the base64url of a user's id, it
-/// varies as a signature does, and it is not the tail of a longer word.
+/// A Discord bot token.
+///
+/// Its first part is the base64url of a user's id. It varies as a signature
+/// does, and it is not the tail of a longer word.
 ///
 /// Up to three letters or digits may touch its front. A decoy match
 /// (`NMTIz…`) starts one letter too early, and that letter must not hide the
@@ -343,8 +351,10 @@ fn strip_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
         .and_then(|_| text.get(..at))
 }
 
-/// A `.netrc` password: after the word `password` that begins a word, in
-/// an entry that names a machine or a login, and not a stand-in.
+/// A `.netrc` password.
+///
+/// It comes after the word `password` that begins a word, in an entry that
+/// names a machine or a login. It is not a stand-in.
 fn netrc(candidate: &Candidate<'_>) -> bool {
     let Some(head) = candidate.text.get(..candidate.start) else {
         return false;

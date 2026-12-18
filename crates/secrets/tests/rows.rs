@@ -1,8 +1,9 @@
-//! One sample per row of the table: each finds exactly its secret, with the
-//! rule and the reason of its row, and a finding never repeats the secret.
-//! The samples are built in `tests/common`, so that no value shaped like a
-//! real key sits in the repository; the plain texts are in
-//! `tests/cases/rows.cases`.
+//! One sample per row of the table.
+//!
+//! Each finds exactly its secret, with the rule and the reason of its row. A
+//! finding never repeats the secret. The samples are built in `tests/common`,
+//! so that no value shaped like a real key sits in the repository. The plain
+//! texts are in `tests/cases/rows.cases`.
 
 use crate::common;
 
@@ -53,8 +54,9 @@ fn every_rule_has_a_sample() {
     }
 }
 
-/// The longest run of characters a target shares with the secret at its
-/// start: what a finding gives away of the front of a secret.
+/// The longest run a target shares with the secret's start.
+///
+/// That is what a finding gives away of the front of a secret.
 fn shared_front(target: &str, secret: &str) -> usize {
     secret
         .chars()

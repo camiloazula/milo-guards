@@ -108,14 +108,17 @@ pub enum Rule {
     ///   signatures;
     /// - DigitalOcean.
     CloudKey,
-    /// A key or token of a service: Anthropic, OpenAI, GitHub, GitLab,
-    /// Slack, Discord, Telegram, Stripe, SendGrid, Twilio, npm, PyPI, crates.io, Hugging Face
+    /// A key or token of a service.
+    ///
+    /// The services are Anthropic, OpenAI, GitHub, GitLab, Slack, Discord,
+    /// Telegram, Stripe, SendGrid, Twilio, npm, PyPI, crates.io, Hugging Face
     /// and Shopify.
     ApiKey,
     /// A JSON web token: `eyJ…` header, payload and signature.
     Jwt,
-    /// The base64 of `user:password` after the word `Basic`, or as the
-    /// `auth` of a Docker config.
+    /// The base64 of `user:password`.
+    ///
+    /// It is after the word `Basic`, or the `auth` of a Docker config.
     BasicAuth,
     /// A token after the word `Bearer`, that no other rule already found.
     BearerToken,
@@ -130,18 +133,24 @@ pub enum Rule {
     /// `password` in a `.netrc`. From [`find_high_entropy`], it is a run of
     /// characters that looks random.
     GenericSecret,
-    /// A payment card number: thirteen to nineteen digits of a card
-    /// network that pass the Luhn check.
+    /// A payment card number.
+    ///
+    /// It is thirteen to nineteen digits of a card network that pass the Luhn
+    /// check.
     CreditCard,
-    /// A government's id number: a US social security number, a UK national
-    /// insurance number, a Brazilian CPF.
+    /// A government's id number.
+    ///
+    /// That is a US social security number, a UK national insurance number, or
+    /// a Brazilian CPF.
     GovernmentId,
     /// An email address, but not one on a name reserved for examples.
     Email,
     /// A phone number in the international form (`+` and a country code).
     Phone,
-    /// A public IP address, v4 or v6: not private, shared, loopback,
-    /// link-local, documentation, benchmarking, multicast or reserved.
+    /// A public IP address, v4 or v6.
+    ///
+    /// It is not private, shared, loopback, link-local, documentation,
+    /// benchmarking, multicast or reserved.
     PublicIp,
 }
 
@@ -241,8 +250,9 @@ pub fn find(text: &str) -> Assessment {
         .collect()
 }
 
-/// The byte ranges of everything [`find`] finds, in the order the text
-/// reads, so a caller can scrub them.
+/// The byte ranges of everything [`find`] finds, so a caller can scrub them.
+///
+/// They come in the order the text reads.
 ///
 /// The same text gives the same ranges as the findings of [`find`], one for
 /// one.
@@ -262,8 +272,9 @@ pub fn find_spans(text: &str) -> Vec<Span> {
         .collect()
 }
 
-/// The runs of `text` that look random, for a secret with no shape of its
-/// own. Never part of [`find`]: a caller that wants the guess calls it.
+/// The runs of `text` that look random: secrets with no shape of their own.
+///
+/// It is never part of [`find`]: a caller that wants the guess calls it.
 ///
 /// A run is a stretch of letters, digits, `+`, `/`, `_` and `-` that:
 ///
@@ -293,9 +304,10 @@ pub fn find_high_entropy(text: &str, bits: f64) -> Vec<Span> {
         .collect()
 }
 
-/// The README's example, compiled and run with the doctests so it cannot
-/// drift from the code. Only rustdoc's doctest pass reads the file, so
-/// building this crate never needs the README.
+/// The README's example, compiled and run with the doctests.
+///
+/// So the example cannot drift from the code. Only rustdoc's doctest pass reads
+/// the file, so building this crate never needs the README.
 #[cfg(doctest)]
 #[allow(
     clippy::disallowed_macros,

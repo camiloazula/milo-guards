@@ -1,5 +1,7 @@
-//! Checks for personal data: a government id's own rules, an email address
-//! that is not a placeholder, a phone number.
+//! Checks for personal data.
+//!
+//! They read a government id's own rules, an email address that is not a
+//! placeholder, and a phone number.
 
 use crate::rows::Candidate;
 use crate::text;
@@ -33,8 +35,10 @@ pub(crate) fn is_ssn(candidate: &Candidate<'_>) -> bool {
         && serial != "0000"
 }
 
-/// A UK national insurance number: two letters that are not one of the
-/// prefixes never issued, six digits, a letter from A to D.
+/// A UK national insurance number.
+///
+/// It is two letters that are not one of the prefixes never issued, six digits,
+/// and a letter from A to D.
 pub(crate) fn is_nino(candidate: &Candidate<'_>) -> bool {
     let prefix: String = candidate.secret.chars().take(2).collect();
     !matches!(
@@ -135,9 +139,10 @@ fn in_url_authority(text: &str, start: usize) -> bool {
         })
 }
 
-/// A phone number in the international form: `+`, a country code and the
-/// number, nine to fifteen digits (eight when written in groups), not a
-/// piece of a longer token.
+/// A phone number in the international form.
+///
+/// It is `+`, a country code and the number: nine to fifteen digits, or eight
+/// when written in groups. It is not a piece of a longer token.
 pub(crate) fn is_phone(candidate: &Candidate<'_>) -> bool {
     let count = digits(candidate.secret).len();
     let grouped = candidate

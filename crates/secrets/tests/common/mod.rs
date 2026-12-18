@@ -22,8 +22,9 @@ pub fn fill(seed: &str, length: usize) -> String {
     seed.chars().cycle().take(length).collect()
 }
 
-/// Whether every byte of the first `secret` in `text` is in a span, and what
-/// the findings say if a part is not.
+/// Whether every byte of the first `secret` in `text` is in a span.
+///
+/// If a part is not, it also gives what the findings say.
 pub fn covered(text: &str, secret: &str) -> Result<(), String> {
     let Some(at) = text.find(secret) else {
         return Err("the secret is not in the text".to_string());
@@ -99,8 +100,9 @@ pub fn discord(id: &str) -> String {
     .join(".")
 }
 
-/// One sample: the text around a secret, the secret itself and the rule and
-/// reason a finding about it must have.
+/// One sample: the text around a secret, and the secret itself.
+///
+/// It also holds the rule and reason a finding about it must have.
 pub struct Sample {
     pub rule: Rule,
     pub reason: &'static str,
