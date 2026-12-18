@@ -10,7 +10,7 @@ use super::writes::writes_by_cmdlet;
 use super::{data, Checker, WrittenRuns};
 use crate::located::{Ident, Origin};
 use crate::path::ShellResolver;
-use crate::programs::written_files::{written_with, Written};
+use crate::programs::written_files::{written_with, WrittenFiles};
 use crate::unit::{Arg, Split, Unit, Write};
 use crate::{Finding, Shell};
 
@@ -459,7 +459,7 @@ impl Checker<'_> {
         for unit in split.units() {
             let by_cmdlet = writes_by_cmdlet(unit);
             let handed = || self.handed_files(unit);
-            let Written {
+            let WrittenFiles {
                 files: targets,
                 unnamed,
             } = written_with(unit, Some(&handed));

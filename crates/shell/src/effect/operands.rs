@@ -28,7 +28,7 @@ use self::specs::{
     GPG, GREP, HEAD, HEXDUMP, LESS, LS, NL, NONE, OD, PASTE, REALPATH, RG, SED, SORT, STAT,
     STRINGS, TAC, TAIL, TAR, UNIQ, WC, XXD, ZIP,
 };
-use crate::arg::{dashed, shape, Shape};
+use crate::arg::{dashed, shape, FlagShape};
 use crate::words::expansions::expansions;
 
 /// What judging a unit needs besides the unit.
@@ -587,7 +587,7 @@ fn paths_of<'a>(args: &'a [Arg], spec: &OperandSpec) -> Opened<'a> {
     while let Some(arg) = iter.next() {
         let flag =
             shape(arg).filter(|flag| options && flag.head.starts_with('-') && flag.head.len() > 1);
-        let Some(Shape {
+        let Some(FlagShape {
             head,
             dynamic_tail: tail,
         }) = flag

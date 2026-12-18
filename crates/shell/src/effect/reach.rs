@@ -32,7 +32,7 @@ use milo_guards_core::Sensitivity;
 use super::operands::{takes_no_paths, Context, Opened};
 use super::paths::Landed;
 use super::OptionKind;
-use crate::arg::{shape, Shape};
+use crate::arg::{shape, FlagShape};
 use crate::path::{self, PathReads, Place};
 use crate::unit::{moves_to, Arg, Unit};
 use crate::Shell;
@@ -663,7 +663,7 @@ fn implicit(unit: &Unit, key: &str, opened: &Opened<'_>) -> bool {
 /// argument could ask for them.
 fn asks(args: &[Arg], letters: &str, longs: &[&str]) -> bool {
     args.iter().any(|arg| {
-        let Some(Shape {
+        let Some(FlagShape {
             head,
             dynamic_tail: tail,
         }) = shape(arg)

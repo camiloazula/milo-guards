@@ -676,25 +676,25 @@ pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
 
 /// An argument read for its flag: its known start, and whether more follows.
 #[derive(Clone, Copy)]
-pub(crate) struct Shape<'a> {
+pub(crate) struct FlagShape<'a> {
     /// What is known of the argument up to its first expansion.
     pub(crate) head: &'a str,
     /// Whether a dynamic part follows the head.
     pub(crate) dynamic_tail: bool,
 }
 
-/// Returns one argument read for its flag (see [`Shape`]).
+/// Returns one argument read for its flag (see [`FlagShape`]).
 ///
 /// It is `None` for an argument with no known start.
-pub(crate) fn shape(arg: &Arg) -> Option<Shape<'_>> {
+pub(crate) fn shape(arg: &Arg) -> Option<FlagShape<'_>> {
     match arg {
-        Arg::Known(text) => Some(Shape {
+        Arg::Known(text) => Some(FlagShape {
             head: text,
             dynamic_tail: false,
         }),
         Arg::Template { text, .. } => {
             let opaque = text.find(crate::arg::OPAQUE).unwrap_or(text.len());
-            Some(Shape {
+            Some(FlagShape {
                 head: &text[..opaque],
                 dynamic_tail: true,
             })
@@ -708,7 +708,7 @@ pub(crate) fn shape(arg: &Arg) -> Option<Shape<'_>> {
 /// Then a mislisted option could swallow a real one, so such a line is
 /// `Unknown`. A number (`head -n -5`) and a lone `-` are values.
 pub(crate) fn dashed(arg: &Arg) -> bool {
-    shape(arg).is_some_and(|Shape { head, .. }| {
+    shape(arg).is_some_and(|FlagShape { head, .. }| {
         head.starts_with('-') && head != "-" && !head[1..].chars().all(|c| c.is_ascii_digit())
     })
 }
