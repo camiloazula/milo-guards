@@ -497,8 +497,7 @@ The shell's syntax adds these:
   So the guard puts it in double quotes before it reads the line.
 - An ANSI-C string is a value known when the line is read, so it is read.
   So `cat $'\x2f'home/me/.ssh/id_rsa` and `cat ~/.ssh/$'id_rsa'` read the key.
-  - A
-    `~` it makes is a plain character, as it is in a quoted word of the shell.
+  - A `~` it makes is a plain character, as it is in a quoted word of the shell.
     So `cat $'\x7e'/.ssh/id_rsa` names a folder called `~`, and is not a finding.
   - `$HOME`, `${HOME}`, `$PWD` and `$TMPDIR` in such a word, or in a brace list, are the places they name, unless the line sets them.
 - PowerShell's `. FILE` and `& FILE`, and a file given as the program
@@ -990,8 +989,7 @@ Others are `x = g()`, `x = KEY if c else 'b'`, `x = '%s/…' % h`, and any of th
 The strings it was set to whole are read besides, as before.
 They are `read_secret` when one is a key.
 
-- So
-  `x = '/home/me/.ssh/id_rsa'` followed by `x = sys.argv[1]` is a read of the key.
+- So `x = '/home/me/.ssh/id_rsa'` followed by `x = sys.argv[1]` is a read of the key.
 - And `x = 'a.txt'` followed by it is `unknown`.
 
 A path worked out from such a name is `unknown` as well, whatever the order the code writes them in.
@@ -1098,15 +1096,13 @@ These send `.env` from wherever the folder is:
   after a `cd` that leaves `$PWD` not plain (`cd -P sub`, `cd "$x"`, `cd d*`).
 
 The folder may be the home directory, so a name that core marks as a secret there is one.
-So
-`curl -T "$x/.ssh/id_rsa"` sends `~/.ssh/id_rsa`.
+So `curl -T "$x/.ssh/id_rsa"` sends `~/.ssh/id_rsa`.
 The file an option names after its `=` is read so too.
 Examples are `wget --post-file=$x/.ssh/id_rsa`, and in PowerShell `wget.exe --post-file=$x\.ssh\id_rsa` (see
 [Paths](paths.md#paths)).
 
 A folder the line sets a variable to is not followed.
-So
-`d=~/.ssh; wget --post-file=$d/id_rsa` sends a file named `id_rsa`, wherever `$d` is.
+So `d=~/.ssh; wget --post-file=$d/id_rsa` sends a file named `id_rsa`, wherever `$d` is.
 
 #### The whole environment
 
@@ -1347,8 +1343,7 @@ What the call's object and arguments run is handed to it, as for a command's sub
   `gsutil` and `gcloud storage` (`cp`, `mv`, `rsync`, also behind the release track `alpha`, `beta` or `preview`) to a `s3://` or `gs://` one.
 
 On POSIX there are no drives, so a one-letter host is a host.
-So
-`scp .env h:` and `rsync -av .env h:/backup` send.
+So `scp .env h:` and `rsync -av .env h:/backup` send.
 
 A source that is a secret goes.
 So does the home directory itself, and a folder that holds it, the root of the disk included, which hold them (`scp -r ~ host:`, `scp -r / host:`).
@@ -1446,8 +1441,7 @@ A stage reads a secret when it is any of these:
   `Get-Content` of it.
   That is `[IO.File]::ReadAllText`, `ReadAllLines`,
   `ReadAllBytes`, `ReadLines`, `OpenRead`, `OpenText` and their `Async` forms, named by the method whatever it is called on.
-  So
-  `[IO.File]::ReadAllText('.env') | irm …` sends `.env`;
+  So `[IO.File]::ReadAllText('.env') | irm …` sends `.env`;
 - a reader or stream its constructor opens on a file: `[IO.StreamReader]::new(f)`,
   `[IO.FileStream]::new(f, …)` and `[IO.FileInfo]::new(f)`;
 - the file

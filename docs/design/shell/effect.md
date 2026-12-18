@@ -693,8 +693,7 @@ The places may pass through stages that only select or order:
 
 So `ls | xargs cat` and `Get-ChildItem | Get-Content` read only.
 But `echo a | xargs cat` and `'\\evil\share' | Test-Path` do not.
-A
-`Select-String` also takes the text of `Get-Content` or another search.
+A `Select-String` also takes the text of `Get-Content` or another search.
 Programs that only print their operands (`echo`, `printf`, `basename`, `test`,
 `Write-Output`) are not readers of them.
 

@@ -759,8 +759,7 @@ wildcard part directly in a workspace folder can pick `.git` (`*git`, `?git`,
   - `ORIG_HEAD`, `MERGE_HEAD`, `rebase-merge`, `rebase-apply` or
     `sequencer`.
 
-  So
-  `*\objects`, `*\modules` and `????\HEAD` reach it, and `*\bin` and `*\obj`
+  So `*\objects`, `*\modules` and `????\HEAD` reach it, and `*\bin` and `*\obj`
   do not.
 - Only the part after the one that matches `.git` is read. So `*\logs` or
   `*\config` at the workspace root is judged risky, even if the `*` picks a

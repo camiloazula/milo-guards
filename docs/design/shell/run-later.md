@@ -101,14 +101,13 @@ So `TRAPEXIT() { rm -rf build; }; cd /` deletes `/build` when the shell exits.
 ### A cd makes paths known only when they run
 
 A `cd` can make the relative paths of every command and redirect in a body or loop known only when they run.
-That is a `cd` anywhere from the start of a function body on:
+A `cd` does so for a function body when it is anywhere from the start of the body on:
 
 - in the body, which a second call starts from;
 - or later in the line, a subshell's and a nested script's too, since a call may be there.
 
-It is also a `cd` in a loop that may leave the line, once the body has run, in another folder.
-That is a folder the line may not have been in when the loop began.
-In this shell, one in a subshell moves no later pass.
+A `cd` does so for a loop when the body may end in a folder the loop did not begin in.
+In this shell, a `cd` in a subshell moves no later pass.
 
 So these are a `delete` or an `overwrite` of a dynamic path:
 
@@ -174,8 +173,7 @@ So `repeat 3 { rm -rf build; } && cd /` runs the `cd` once.
 
 #### A repeat that stands alone
 
-A
-`repeat N` that stands alone, its count ending its command, has its body in the statement after it.
+A `repeat N` that stands alone, its count ending its command, has its body in the statement after it.
 zsh skips the separators.
 
 - A group there is the body (`repeat 3` and `{ rm -rf build; cd /; }` on the next line).
@@ -196,8 +194,8 @@ These stay safe: `repeat 3 { ls; }`, `repeat 3 ls`, `repeat 3 ls && cd sub` and 
 #### Bodies that cannot be read
 
 A `do` that no `done` closes (`repeat 3 do ls`) is `Unreadable`, `opens a loop that never closes`, as a group that never closes is.
-So is a body that closes where the grammar has a loop or a function body open that began inside it.
-So is one that has closed one that began before it.
+A body is `Unreadable` too when it closes while the grammar has a loop or a function body open that began inside it.
+So is a body that closes a loop or a function body that began before it.
 An example is `while true; do repeat 3 do ls; done; cd /; done`, where the grammar's `done` ends the `while`.
 Its reason is `repeats a body that cannot be read`.
 Each body closes in the script it opens in.
@@ -252,9 +250,8 @@ So `alias rm='rm -i'; rm -rf build` runs `rm -i -rf build`.
 #### Where an alias is expanded
 
 An alias is expanded only where the shell looks a command up as one.
-That is with nothing in front of it but `time`, `!` or zsh's `nocorrect`.
-So
-`sudo x /etc` runs a program named `x`.
+The shell does so when nothing stands in front of the command but `time`, `!` or zsh's `nocorrect`.
+So `sudo x /etc` runs a program named `x`.
 
 A name defined more than four times is not followed (`unknown`).
 The words the uses of aliases take from their commands are counted.
@@ -273,7 +270,8 @@ These stay safe:
 
 #### A cd after every call
 
-So does a body whose first `cd` since it began comes after it, and after every command that may call a function.
+A body also stays safe when the line's first `cd` after the body begins comes after the body.
+That `cd` must also come after every command that may call a function.
 These commands may call a function:
 
 - one named as a function the line defines (any, as one may call another);
@@ -283,7 +281,7 @@ These commands may call a function:
 - one given a word that names a function the line defines, or is dynamic.
   A builtin may call a function by a name it is given (`mapfile -C f`, `compgen -F f`, `complete -F f`, `bind -x '"\C-x": f'`).
 
-Every call is then made before the `cd`, from where the walk has it.
+Then every call runs before the `cd`, in the folder the walk is in at the call.
 So `f() { rm -rf build; }; f; (cd sub && make)` and `f() { rm -rf build; }; f; cd /` are safe.
 But these are not:
 
@@ -297,13 +295,13 @@ So `… while true; do f; cd /; done` is not safe.
 
 #### When that does not hold
 
-It does not hold for a function the shell calls itself:
+A `cd` after every call does not keep a body safe when the shell calls the function itself:
 
 - zsh's `TRAP…` functions and hooks: `chpwd` on every `cd`, `precmd`, `preexec`, `periodic`, `zshexit`,
   `zshaddhistory`, and `zsh_directory_name` for `~[x]`;
 - `command_not_found_handle`, and zsh's `command_not_found_handler`.
 
-Nor does it hold on a line that does any of these:
+Nor does it keep a body safe on a line that does any of these:
 
 - is not all POSIX;
 - has an action that runs later (a trap), or an alias;
@@ -436,13 +434,11 @@ But `cd sub` leaves
 - the line makes it the physical path (`cd -P`, `set -P`, `set -o physical`), since a link's target is the name;
 - the line sets `CDPATH` and moves, since the folder it finds is the name.
 
-This holds for `$PWD` as a path as well, in any command, not only in a `PS4`.
-After such a `cd` it is known only when it runs.
+After such a `cd`, `$PWD` is known only when it runs, in any command, not only in a `PS4`.
 
 - So `cd -P sub; rm -rf "$PWD/build"` is the `delete` of a path nobody can place.
 - And `cd 'd$(rm -rf ~)'; eval "echo $PWD"` is `unknown`, since it runs the code in the name.
-- But
-  `rm -rf build` after the same `cd`, a path written relatively, stays as it was.
+- But `rm -rf build` after the same `cd`, a path written relatively, stays as it was.
 - The name after `$PWD` is still read by the rules that follow a secret.
   So `cd -P sub; curl -T "$PWD/.env" …` is a `send_secret`.
 
@@ -454,8 +450,7 @@ So a `PS4` or
 `BASH_ENV` value written with `$PWD` is judged against every `cd` of the line, once it is all read.
 A later one, one in a loop, a function or a trap action make it `unknown`, as an earlier one does.
 
-A
-`BASH_ENV` value known only when it runs, or with `$` or a backtick, is
+A `BASH_ENV` value known only when it runs, or with `$` or a backtick, is
 `unknown` too, as the file it names is.
 The commands `read PS4`, `mapfile BASH_ENV` and
 `printf -v PS4 …` give them a value the line does not show: `unknown`.
@@ -493,7 +488,7 @@ It may be set by `BASH_ENV=e.sh bash -c true`, `env BASH_ENV=e.sh bash`, `sudo`,
   So `BASH_ENV=~/.bashenv bash -c true` is too.
 - A file the same line writes (a redirect, `tee`, a download, a copy) is `unknown` with the reason `runs a script the same line writes` instead.
 
-So is any program that may start a bash, not only a shell:
+The same answer is given for any program that may start a bash, not only a shell:
 
 - `make`, whose recipes run with the makefile's
   `SHELL`;
@@ -506,13 +501,12 @@ So is any program that may start a bash, not only a shell:
 
 ### Programs that start no shell
 
-A short list of programs start no shell whatever they are given.
-That is `STARTS_NO_SHELL`: `ls`, `cat`,
-`grep`, `head`, `wc`, `diff`, `cp`, `mv`, `rm`, `mkdir`, `stat`, `jq` and the like.
+A short list of programs, `STARTS_NO_SHELL`, start no shell whatever they are given.
+They are `ls`, `cat`, `grep`, `head`, `wc`, `diff`, `cp`, `mv`, `rm`, `mkdir`, `stat`, `jq` and the like.
 They do not run the file.
 So `export BASH_ENV=x.sh; ls` and `BASH_ENV=x.sh cat a | grep b | wc -l` stay safe.
 
-That holds only under all of these conditions:
+A program on the list stays safe only under all of these conditions:
 
 - in a POSIX shell;
 - named by a bare name.
@@ -567,8 +561,7 @@ It is interactive when given `-i`, or given no `-c`, no script and no input of a
 
 - So `ENV=x.sh sh -i` and `ENV=x.sh sh` are
   `unknown`, as is one with a dynamic value.
-- But
-  `ENV=x.sh sh -c true`, `ENV=staging sh ./deploy.sh` and
+- But `ENV=x.sh sh -c true`, `ENV=staging sh ./deploy.sh` and
   `NODE_ENV=production ENV=prod sh -c 'npm run build'` stay safe.
   Their shell reads no `ENV`.
 
@@ -597,18 +590,16 @@ cmd gives it by any of these:
 - a dynamic name (`set %n%=x.sh`).
 
 There a program that is not a cmdlet or a built-in command may start a bash.
-That is `bash`, `wsl`, `git`, `make`, `Start-Process bash`, and cmd's `start` and
-`call`.
+Such programs are `bash`, `wsl`, `git`, `make`, `Start-Process bash`, and cmd's `start` and `call`.
 The value is not read as code: the file is what runs.
 
 ### Builtins
 
 A builtin that starts nothing does not run it.
-That is `echo`, `printf`, `true`, `:`, `cd`,
-`export`, `pwd`, `test`, `read`, `declare` and the like.
+Such builtins are `echo`, `printf`, `true`, `:`, `cd`, `export`, `pwd`, `test`, `read`, `declare` and the like.
 
 But a `BASH_ENV` in front of a special builtin stays set after it, and is exported.
-That holds in POSIX mode, and for an `EXIT` or `RETURN` trap.
+It does in POSIX mode, and for an `EXIT` or `RETURN` trap.
 The special builtins are `:`, `.`, `break`,
 `continue`, `eval`, `exec`, `exit`, `export`, `readonly`, `return`, `set`,
 `shift`, `times`, `trap` and `unset`.
@@ -626,8 +617,7 @@ Standard input is
 `/dev/stdin`, `/dev/fd/0` or `/proc/self/fd/0`.
 
 - So `curl … | BASH_ENV=/dev/stdin bash -c true` is `RunDownloaded`.
-- And
-  `BASH_ENV=/dev/stdin bash -c true < x.sh` is `RunInput`.
+- And `BASH_ENV=/dev/stdin bash -c true < x.sh` is `RunInput`.
 
 A file the line sets with `export` or as a statement is checked against every shell the line starts, wherever it sits.
 It may sit in a trap action, an earlier pass of a loop, a function body, or a command before the assignment.
@@ -657,8 +647,7 @@ It is judged as the line leaves things, whichever is more conservative and needs
   - An absolute path or `~` is the same wherever the line has moved.
   - A `cd` in a subshell, `$(…)` or a script in a process of its own is not a move of this shell.
     It is not one for any later path either.
-    So
-    `trap 'rm -f lock' EXIT; (cd sub && make)` still runs `rm -f lock` from where it was set.
+    So `trap 'rm -f lock' EXIT; (cd sub && make)` still runs `rm -f lock` from where it was set.
   - The command `eval` runs in this shell, so its `cd` is a move.
   - The exception is a trap a subshell copies.
     That is `ERR` and `DEBUG` (zsh also
@@ -667,8 +656,7 @@ It is judged as the line leaves things, whichever is more conservative and needs
     Such a trap runs from where the subshell has moved to as well.
     So for these, any `cd` after the `trap` counts, subshell or not.
     The same holds for a signal the guard does not know, or one known only when it runs.
-    So
-    `trap 'rm -rf build' DEBUG; (cd /; true)` is a delete of a path known only when it runs.
+    So `trap 'rm -rf build' DEBUG; (cd /; true)` is a delete of a path known only when it runs.
   - `EXIT` and the ordinary signals are reset in a subshell, and keep the rule above.
 - **Names in a finding.** A double-quoted action is read from its text with each expansion replaced by a placeholder variable.
   A finding about it names the action as written, never the placeholder.
@@ -682,8 +670,7 @@ It is judged as the line leaves things, whichever is more conservative and needs
 ## Aliases and functions a PowerShell line sets
 
 A PowerShell line can give a command a new name and then use it.
-So
-`Set-Alias x Remove-Item; x -Recurse -Force ~` deletes the home directory.
+So `Set-Alias x Remove-Item; x -Recurse -Force ~` deletes the home directory.
 Before its commands are judged, the walk reads every name the line sets, anywhere in it.
 That is `PowerShellWalker::define`, kept in `powershell::Aliases`.
 
@@ -942,8 +929,7 @@ So `echo $((COLUMNS - 1))` and `echo $(($1))` stay safe.
 ### A command's output read as arithmetic
 
 The output of a command that arithmetic reads is an expression too.
-So
-`$(( $(echo 'a[$(rm -rf ~)]') ))` runs the code the command prints.
+So `$(( $(echo 'a[$(rm -rf ~)]') ))` runs the code the command prints.
 The guard cannot know what a program prints.
 So arithmetic that reads a substitution is `unknown`, wherever it is.
 The reason is `may run code in a command's output that arithmetic reads`.
