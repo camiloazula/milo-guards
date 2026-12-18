@@ -244,6 +244,68 @@ pub(super) fn unknown_assignment(split: &mut Split, own: &[Arg]) {
     }
 }
 
+/// Note the groups and the `repeat` body that the wrapper `key` of `unit`
+/// opens, with its own words `own`.
+fn open_groups(split: &mut Split, unit: &Unit, key: &str, own: &[Arg]) {
+    // To the grammar, the `}` that closes a group is a command of its own, and
+    // it runs nothing. Examples are `coproc { … }`, `time { … }`, `! { … }` and
+    // `repeat 3 { … }`.
+    // So is the `done` that closes the list of a `do` the walk read as a
+    // `repeat`'s (`repeat 3; do { …; }; done`).
+    if unit.shell == Shell::Posix
+        && (key == "coproc" || key == "do" || starts_command(key, split.reading_shell.family()))
+    {
+        // zsh's `repeat N` runs what comes after its count again and again:
+        // a loop whose body the grammar does not see. Its body is a group
+        // or a list after `do` when one follows the count, or else the
+        // chain of `&&`, `||` and `|` the command after it starts.
+        if key == "repeat" {
+            let after = own.get(1).and_then(Arg::known);
+            split.begin_repeat(if after == Some("do") {
+                RepeatBody::Do
+            } else if after.is_some_and(opens_group) {
+                RepeatBody::Group
+            } else {
+                RepeatBody::Short
+            });
+        }
+        let program = if opens_group(key) {
+            key.matches('{').count()
+        } else {
+            0
+        };
+        split
+            .zsh_repeat
+            .note_open_groups(program + coproc_groups(own));
+        unknown_assignment(split, own);
+    }
+}
+
+/// Note the environment the wrapper `key` of `unit` hands the program at
+/// `start`: whether it sets one, and the values of `NODE_OPTIONS`,
+/// `PYTHONPATH`, `ZIPOPT` and `ZIP` it gives.
+fn hand_environment(split: &mut Split, key: &str, unit: &Unit, start: usize) {
+    split
+        .program_env
+        .enter_own_environments(usize::from(sets_environment(
+            key,
+            &unit,
+            start,
+            split.reading_shell.family(),
+        )));
+    split
+        .program_env
+        .add_node_options(wrappers::node_options(&unit.args, start));
+    split
+        .program_env
+        .add_python_paths(wrappers::python_path(&unit.args, start));
+    for (name, value) in wrappers::zip_env(&unit.args, start) {
+        split
+            .program_env
+            .set_zip_variable(name, &value, Names::Exact, Certainty::Sure);
+    }
+}
+
 /// What `unit` runs, after noting what it hands that program. The unit is a
 /// wrapper `key` that runs the program at `start` with the arguments after it
 /// (`sudo rm -rf x`, `env X=1 cmd`).
@@ -260,61 +322,12 @@ pub(super) fn runs_after(
 ) -> Unit {
     note_wrapper(split, &key, &unit, start);
     let own = unit.args.get(..start).unwrap_or_default();
-    // To the grammar, the `}` that closes a group is a command of its own, and
-    // it runs nothing. Examples are `coproc { … }`, `time { … }`, `! { … }` and
-    // `repeat 3 { … }`.
-    // So is the `done` that closes the list of a `do` the walk read as a
-    // `repeat`'s (`repeat 3; do { …; }; done`).
-    if unit.shell == Shell::Posix
-        && (key == "coproc" || key == "do" || starts_command(&key, split.reading_shell.family()))
-    {
-        // zsh's `repeat N` runs what comes after its count again and again:
-        // a loop whose body the grammar does not see. Its body is a group
-        // or a list after `do` when one follows the count, or else the
-        // chain of `&&`, `||` and `|` the command after it starts.
-        if key == "repeat" {
-            let after = own.get(1).and_then(Arg::known);
-            split.begin_repeat(if after == Some("do") {
-                RepeatBody::Do
-            } else if after.is_some_and(opens_group) {
-                RepeatBody::Group
-            } else {
-                RepeatBody::Short
-            });
-        }
-        let program = if opens_group(&key) {
-            key.matches('{').count()
-        } else {
-            0
-        };
-        split
-            .zsh_repeat
-            .note_open_groups(program + coproc_groups(own));
-        unknown_assignment(split, own);
-    }
+    open_groups(split, &unit, &key, own);
     // `env X=$(f) cmd`, `env PATH=$PATH:/x make`: as `time` does.
     if key == "env" && unit.shell == Shell::Posix {
         unknown_assignment(split, own);
     }
-    split
-        .program_env
-        .enter_own_environments(usize::from(sets_environment(
-            &key,
-            &unit,
-            start,
-            split.reading_shell.family(),
-        )));
-    split
-        .program_env
-        .add_node_options(wrappers::node_options(&unit.args, start));
-    split
-        .program_env
-        .add_python_paths(wrappers::python_path(&unit.args, start));
-    for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split
-            .program_env
-            .set_zip_variable(name, &value, Names::Exact, Certainty::Sure);
-    }
+    hand_environment(split, &key, &unit, start);
     // `env -u ZIPOPT zip`: the variable is out of the program's environment.
     if key == "env" {
         for name in wrappers::env_unset(&unit.args, start) {
@@ -366,25 +379,7 @@ pub(super) fn runs_from_input(
             split.redirect_input(at..at + 1, file);
         }
     }
-    split
-        .program_env
-        .enter_own_environments(usize::from(sets_environment(
-            &key,
-            &unit,
-            start,
-            split.reading_shell.family(),
-        )));
-    split
-        .program_env
-        .add_node_options(wrappers::node_options(&unit.args, start));
-    split
-        .program_env
-        .add_python_paths(wrappers::python_path(&unit.args, start));
-    for (name, value) in wrappers::zip_env(&unit.args, start) {
-        split
-            .program_env
-            .set_zip_variable(name, &value, Names::Exact, Certainty::Sure);
-    }
+    hand_environment(split, &key, &unit, start);
     for (name, value) in wrappers::tf_cli_args(&unit.args, start) {
         // The wrapper's own, which the program has and the line does not.
         split.note_argument_variable_as(name, value, Certainty::Unsure);
