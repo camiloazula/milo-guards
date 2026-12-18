@@ -11,13 +11,13 @@ impl Checker<'_> {
     /// Judges the repository git works in, whose config it reads and whose programs it runs.
     ///
     /// The programs are `core.fsmonitor` and hooks. The repository is where
-    /// `-C` moves git to, each from the one before. It is also the places
+    /// `-C` moves git to, each from the one before. It is also the folders
     /// `--git-dir`, `--work-tree`, `GIT_DIR` and `GIT_WORK_TREE` name, a
     /// relative one from where `-C` moved. A repository in a workspace is the
     /// workspace's own, as a script there is. One outside it, or a dynamic one,
     /// is config the guard does not read. Where the line is, with none of
     /// these, is left alone.
-    pub(super) fn judge_git_repository(&mut self, unit: &Unit, folders: &[&Arg], places: &[Arg]) {
+    pub(super) fn judge_git_repository(&mut self, unit: &Unit, folders: &[&Arg], targets: &[Arg]) {
         let shell = unit.shell;
         let empty = |arg: &Arg| matches!(arg, Arg::Known(text) if text.is_empty());
         let moves: Vec<&Arg> = folders.iter().copied().filter(|arg| !empty(arg)).collect();
@@ -50,12 +50,12 @@ impl Checker<'_> {
             .into_iter()
             .filter(|(name, _)| matches!(name.as_str(), "GIT_DIR" | "GIT_WORK_TREE"))
             .map(|(_, value)| value);
-        let outside = places
+        let outside = targets
             .iter()
             .chain(variables)
-            .find(|place| !self.is_git_target_ours(unit, from, place));
-        if let Some(place) = outside {
-            self.add_finding(Rule::Unknown, GIT_REPOSITORY, Some(place));
+            .find(|target| !self.is_git_target_ours(unit, from, target));
+        if let Some(target) = outside {
+            self.add_finding(Rule::Unknown, GIT_REPOSITORY, Some(target));
         }
     }
 

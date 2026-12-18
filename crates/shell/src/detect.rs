@@ -257,10 +257,10 @@ impl Checker<'_> {
         self.judge_unit_as_read(at, unit, runs);
     }
 
-    /// Judges `unit` as one reading of it, with its words' addresses noted.
+    /// Judges `unit`, or one parsing of it, with its words' addresses noted.
     ///
-    /// [`Self::judge_unit_in_each_parsing`] calls it for the unit or for each parsing
-    /// of it. While the rules run, the unit is the current one, so a finding
+    /// [`Self::judge_unit_in_each_parsing`] calls it for the unit or for each
+    /// parsing of it. While the rules run, the unit is the current one, so a finding
     /// about one of its words points at that word. It calls
     /// [`Self::judge_unit`].
     fn judge_unit_as_read(&mut self, at: usize, unit: &Unit, runs: WrittenRuns) {

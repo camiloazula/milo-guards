@@ -65,7 +65,7 @@ pub(super) enum PathKind {
     Folder,
 }
 
-/// Returns the script files `key` runs, and what to say of one outside the workspace.
+/// Returns the script files `key` runs, and the reason for one outside the workspace.
 ///
 /// The program `key` is one of PowerShell's ways to run a file.
 fn script_files(unit: &Unit, key: &str) -> (Vec<Arg>, &'static str) {

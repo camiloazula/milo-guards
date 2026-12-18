@@ -53,7 +53,7 @@ impl Checker<'_> {
             );
         }
         self.judge_awk_libraries(&libraries);
-        let in_place = in_place_of(&libraries);
+        let in_place = edits_in_place(&libraries);
         // Each file awk reads, but `-` (its input) and an assignment
         // (`x=1`), which it reads as one.
         self.judge_when_flagged(in_place, |checker| {
@@ -510,10 +510,10 @@ fn awk_runs_commands(code: &str) -> bool {
     })
 }
 
-/// Returns what the libraries an awk program includes say of editing in place.
+/// Returns whether the libraries an awk program includes make it edit files in place.
 ///
 /// An `inplace` library does so, and one the guard does not read may.
-fn in_place_of(libraries: &[Library<'_>]) -> Flagged {
+fn edits_in_place(libraries: &[Library<'_>]) -> Flagged {
     if libraries.contains(&Library::InPlace) {
         Flagged::Written
     } else if libraries

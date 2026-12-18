@@ -788,7 +788,7 @@ fn secret_name(text: &str, shell: Shell, matching: Matching) -> Option<&'static 
     dotenv.then_some(DOTENV)
 }
 
-/// What a word's text and place say of the secret it names.
+/// What a word's text and place tell about the secret it names.
 enum PlaceWords {
     /// A secret, told in these words.
     Secret(Cow<'static, str>),
