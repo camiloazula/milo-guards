@@ -58,15 +58,7 @@ impl Walker<'_> {
         let Some(range) = span(&word) else {
             return false;
         };
-        // cmd skips the `,`, `;` and `=` before the name and ends it at the
-        // first one after, as at a space (see `Self::word`): `ca^ll,,rd` is
-        // `call rd`.
-        let whole = source_text::slice(self.source, range.clone());
-        let raw = whole.trim_start_matches(DELIMITERS);
-        let (raw, rest) = match find_unquoted(raw, |c| DELIMITERS.contains(&c)) {
-            Some(end) => (&raw[..end], raw[end..].trim_start_matches(DELIMITERS)),
-            None => (raw, ""),
-        };
+        let (raw, rest) = name_and_rest(source_text::slice(self.source, range.clone()));
         let bare = unescape(raw);
         let is =
             |text: &str, names: &[&str]| names.iter().any(|name| name.eq_ignore_ascii_case(text));
@@ -249,5 +241,16 @@ impl Walker<'_> {
                 self.open_loop(node);
             }
         }
+    }
+}
+
+/// The name a command's word `whole` starts with, and the rest of it. cmd
+/// skips the `,`, `;` and `=` before the name and ends it at the first one
+/// after, as at a space (see `Walker::word`): `ca^ll,,rd` is `call rd`.
+fn name_and_rest(whole: &str) -> (&str, &str) {
+    let raw = whole.trim_start_matches(DELIMITERS);
+    match find_unquoted(raw, |c| DELIMITERS.contains(&c)) {
+        Some(end) => (&raw[..end], raw[end..].trim_start_matches(DELIMITERS)),
+        None => (raw, ""),
     }
 }
