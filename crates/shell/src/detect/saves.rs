@@ -206,7 +206,7 @@ fn kubectl_cp(args: &[Arg]) -> Vec<Arg> {
 
 /// Returns whether a word is a pod's path, `[NAMESPACE/]POD:PATH`.
 ///
-/// It is when a `:` comes before any `/` that is not the namespace's.
+/// A word is one when a `:` comes before any `/` that is not the namespace's.
 fn is_pod_path(arg: &Arg) -> bool {
     let Some(text) = arg.known() else {
         return false;
@@ -296,7 +296,7 @@ fn git(args: &[Arg], shell: Shell) -> Vec<Arg> {
 /// Returns the arguments with each long option prefix read by its whole name.
 ///
 /// An option written as the start of one of `names`, and no other of them, is
-/// read so. That is how git takes it.
+/// read so. Git takes it the same way.
 fn whole(args: &[Arg], names: &[&str]) -> Vec<Arg> {
     let mut ended = false;
     args.iter()

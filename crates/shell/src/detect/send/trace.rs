@@ -138,7 +138,7 @@ impl Checker<'_> {
                         self.secret_unit_reads(&unit.in_folder(dir), flow.stdin(at), &flow.written)
                     })
                 })
-                // A `for` over words written out reads each in place of its
+                // A `for` over words written out reads each instead of its
                 // variable, as the read rule reads it.
                 .or_else(|| {
                     let enclosing: Vec<_> = self
@@ -213,7 +213,7 @@ impl Checker<'_> {
     /// It is found once for each body, however many calls run it. A body that
     /// calls another does what that one does. The calls between bodies are
     /// followed to any depth, each body once. Each call then reads what its
-    /// bodies read, in its own place in the line (`f | nc host 1`, `curl -d
+    /// bodies read, at its own position in the line (`f | nc host 1`, `curl -d
     /// "$(f)"`, `k=$(f)`). It is noted as sending when one of its bodies sends.
     fn trace_calls(&self, flow: &mut Flow, calls: &[(usize, &[Range<usize>])]) {
         if calls.is_empty() {
@@ -605,7 +605,7 @@ pub(super) fn sourced(flow: &Flow, at: usize, unit: &Unit) -> Option<Hit> {
 
 /// Returns whether a word of `export` or `declare` sets names from a substitution's output.
 ///
-/// The substitution's output is read as `NAME=VALUE` words (`export $(cat .env
+/// The substitution's output is taken as `NAME=VALUE` words (`export $(cat .env
 /// | xargs)`). Such a word is not an assignment of its own (`export k=$(cat
 /// .env)`, which sets `k` alone). The same holds for their like.
 fn sets_from_output(arg: &Arg) -> bool {
@@ -811,7 +811,7 @@ fn spread_to_callers(callers: &[Vec<usize>], read: &mut [Option<Hit>], sends: &m
     }
 }
 
-/// Gives each call what its bodies read, in its own place in the line.
+/// Gives each call what its bodies read, at its own position in the line.
 ///
 /// A call is marked as sending when one of its bodies sends.
 fn apply_to_calls(

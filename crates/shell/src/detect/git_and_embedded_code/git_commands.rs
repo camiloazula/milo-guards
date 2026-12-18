@@ -367,7 +367,7 @@ impl Subcommand<'_> {
 
     /// Returns whether a `git checkout` is given paths to overwrite.
     ///
-    /// That is any path after `--`, or the whole folder (`.`).
+    /// It is given them when it names any path after `--`, or the whole folder (`.`).
     fn discards_paths(&self) -> bool {
         self.rest
             .iter()
@@ -378,7 +378,7 @@ impl Subcommand<'_> {
 
     /// Returns the finding of a `git gc` that prunes at once.
     ///
-    /// That is `--prune=now` or `--prune=all`, also as a prefix of the option.
+    /// It prunes at once with `--prune=now` or `--prune=all`, also as a prefix of the option.
     /// An argument that may be one of them counts too.
     fn gc_said(&self, maybe: bool) -> Option<(Rule, Message)> {
         let prunes = (maybe && self.unread(None, Some("prune")))
@@ -397,8 +397,8 @@ impl Subcommand<'_> {
 
     /// Returns the finding of a push that rewrites or deletes.
     ///
-    /// That is a force (in any form), a mirror, a delete or a prune. It is also a
-    /// refspec that forces or deletes.
+    /// Such a push is a force (in any form), a mirror, a delete or a prune. It
+    /// is also one with a refspec that forces or deletes.
     fn push_said(&self, maybe: bool) -> Option<(Rule, Message)> {
         let pushes = self.may(maybe, Some('f'), Some("force"))
             || self.flag(None, Some("force-with-lease"))
@@ -418,7 +418,7 @@ impl Subcommand<'_> {
     /// - A force says to lease instead.
     /// - A lease alone (`git push --force-with-lease`) rewrites a branch only
     ///   when nobody pushed to it since, and says so.
-    /// - A lease beside anything that forces, deletes or is dynamic is read as
+    /// - A lease beside anything that forces, deletes or is dynamic is taken as
     ///   a plain force, with no advice.
     ///
     /// The lease is already written there, and leasing a delete still deletes.
@@ -539,7 +539,7 @@ fn clean_dry_run(args: &[Arg]) -> Option<String> {
 /// git reads them in order, so the last of `-n`, `--dry-run` and
 /// `--no-dry-run` wins. Each may also be given as a prefix (`--dry`,
 /// `--no-d`). A prefix of `--no-` names several options, so git refuses it,
-/// and it is read as a dry run off. The value of `-e`/`--exclude` is not an
+/// and it is taken as a dry run off. The value of `-e`/`--exclude` is not an
 /// option: in `-enx` and in `-e -n` the `n` is a pattern.
 fn git_dry_run(args: &[Arg]) -> bool {
     let mut dry = false;

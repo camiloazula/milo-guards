@@ -199,7 +199,7 @@ impl Checker<'_> {
     ///
     /// `-Path` is position 0 and `-Destination` position 1. A comma list of
     /// sources is flattened into the arguments. So an operand after the first
-    /// destination may be one more source. Each operand is read as the
+    /// destination may be one more source. Each operand is taken as the
     /// destination in turn, with the rest as sources, and a risky reading
     /// wins.
     ///

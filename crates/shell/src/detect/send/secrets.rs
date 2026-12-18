@@ -20,7 +20,7 @@ use std::collections::HashMap;
 /// How a word is looked up for a secret.
 #[derive(Clone, Copy)]
 pub(super) struct Lookup {
-    /// Whether the home directory and any folder holding it count for a copy.
+    /// Whether the home folder and any folder holding it count for a copy.
     ///
     /// They hold secrets, so they count for what copies a folder.
     pub(super) home: bool,
@@ -124,7 +124,7 @@ impl Checker<'_> {
 
     /// Returns what `tar` or `zip` packs onto its output that no name calls a secret.
     ///
-    /// That is the home directory, or the workspace, which may hold an `.env`
+    /// It packs the home folder, or the workspace, which may hold an `.env`
     /// file. It is none when an exclude leaves every secret name out
     /// (`tar czf - . | ssh host …`). `tar -C dist .` packs `dist`.
     fn archived_secret(
@@ -150,21 +150,21 @@ impl Checker<'_> {
     /// Returns `unit` with words under an unknown folder read by the name they end in.
     ///
     /// The folder is dynamic (see [`crate::detect::named`]). So `curl -T
-    /// "$PWD/.env"` sends `.env`. The folder may be the home directory, so a
+    /// "$PWD/.env"` sends `.env`. The folder may be the home folder, so a
     /// name that is a secret there is read as there: `"$x/.ssh/id_rsa"` is
     /// `~/.ssh/id_rsa`. So is the file an option names after its `=`
     /// (`--post-file=$x/.ssh/id_rsa`). In PowerShell that is
     /// `--post-file=$x\.ssh\id_rsa`, which its walk reads so.
     ///
     /// A word that is a share of a dynamic server (`\\%X%\\C$\\x`) may be this
-    /// machine's disk, and is read as the drive's path.
+    /// machine's disk, and is taken as the drive's path.
     pub(super) fn unit_with_unknown_folders_named<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let named = self.unit_with_words_named(unit);
         if unit.shell == Shell::Posix && !self.split.on_windows() {
             return named;
         }
         // A dynamic folder below the share is the drive's, and a key below it a
-        // key in the home directory, which that folder may be
+        // key in the home folder, which that folder may be
         // (`\\%X%\C$\%Y%\.ssh\id_rsa`).
         let shares: Vec<Option<Arg>> = named
             .args
@@ -269,7 +269,7 @@ impl Checker<'_> {
                 if aws.then(|| aws_file(arg)).flatten().is_some() {
                     return None;
                 }
-                // A key below a dynamic folder is a key in the home directory,
+                // A key below a dynamic folder is a key in the home folder,
                 // which that folder may be. For curl, a value an option reads a
                 // file from is read as the option reads it.
                 let via = if curl {
@@ -437,7 +437,7 @@ impl Checker<'_> {
             .then(|| crate::path::share_on_unknown_server(arg, unit.shell))
             .flatten();
         let arg = share.as_ref().unwrap_or(arg);
-        // A key below a dynamic folder is a key in the home directory, which
+        // A key below a dynamic folder is a key in the home folder, which
         // that folder may be.
         let homed = self.home_path_of(
             arg,
@@ -545,7 +545,7 @@ impl Checker<'_> {
     ///
     /// A pattern in a protected path is read so wherever it is written, as its
     /// place says (`curl -d @.*/.*/.ssh/id_rsa`). From a dynamic folder, a name
-    /// may be one in the home directory, which that folder may be.
+    /// may be one in the home folder, which that folder may be.
     fn words_of_pattern(
         &self,
         unit: &Unit,
@@ -576,7 +576,7 @@ impl Checker<'_> {
             // The read rule's own lookup. A Windows name the spelling does not
             // settle (a stream, a part that ends in a space or a dot) is the
             // file it is a name of. So is a device path a POSIX line on
-            // Windows hands on.
+            // Windows passes on.
             .or_else(|| {
                 windows
                     .then(|| {
@@ -639,7 +639,7 @@ impl Checker<'_> {
 
 /// Returns what `gpg --export-secret-keys` (or `--export-secret-subkeys`) is told to print.
 ///
-/// That is the private keys of the keyring, which no path names.
+/// It prints the private keys of the keyring, which no path names.
 fn exports_secret_keys(unit: &Unit, key: &str) -> Option<String> {
     if !matches!(key, "gpg" | "gpg2") {
         return None;

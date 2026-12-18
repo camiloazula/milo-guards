@@ -135,8 +135,8 @@ struct Outside {
 impl Checker<'_> {
     /// Judges a shell or interpreter that runs a script the same line writes.
     ///
-    /// What that script does is not in the line. PowerShell runs a file by `-File`. So does `pwsh` when its first word is
-    /// not a parameter. PowerShell also runs one by `Invoke-Command -FilePath`,
+    /// What that script does is not in the line. PowerShell runs a file by
+    /// `-File`. So does `pwsh` when its first word is not a parameter. PowerShell also runs one by `Invoke-Command -FilePath`,
     /// and `Start-Job` and `Start-ThreadJob` take it the same way. A name with
     /// no extension may be the `.ps1` PowerShell tries first.
     pub(super) fn judge_write_then_run(&mut self, at: usize, unit: &Unit, key: &str) {
@@ -624,7 +624,7 @@ impl Checker<'_> {
 
     /// Returns whether the line writes a file named `name`, from where `unit` may run.
     ///
-    /// That is where `unit` runs, or any other folder the line may be in then
+    /// It may run where the walk has it, or in any other folder the line may be in then
     /// (see [`Unit::elsewhere`] and [`Unit::stayed`]).
     fn writes_named_file(&self, unit: &Unit, name: &str) -> bool {
         std::iter::once(unit.dir.as_deref())

@@ -68,7 +68,7 @@ const MAX_PASSES: usize = 4;
 
 /// The most names curl's own `{a,b}` lists expand one `curl -T` value into.
 ///
-/// Past this, the value is read as written.
+/// Past this, the value is taken as written.
 const MAX_CURL_GLOB: usize = 256;
 
 /// What a send of a dynamic path is called, on its way through a link.
@@ -157,7 +157,7 @@ struct Copy {
     /// The key of the file it lands in, and that file as written.
     to: String,
     target: String,
-    /// Whether a whole folder is copied: then the home directory counts as
+    /// Whether a whole folder is copied: then the home folder counts as
     /// a secret.
     whole: bool,
     /// Whether the workspace, which may hold an `.env` file, counts too.
@@ -317,14 +317,14 @@ impl Checker<'_> {
         self.add_flow_given_up();
         // A call of a function or an alias sends what it is given when its body
         // sends. A use of an alias with words of its own is followed by the
-        // command it runs. That is the alias's last command with the words
-        // after its own, judged as such.
+        // command it runs: the alias's last command with the words after its
+        // own, judged as such.
         self.judge_sending_call(at);
         // A file named under a dynamic folder is sent by its name (`curl -T
         // "$PWD/.env"`).
         let named = self.unit_with_unknown_folders_named(unit);
         let unit: &Unit = &named;
-        // A `for` over words written out sends each word in place of its
+        // A `for` over words written out sends each word instead of its
         // variable (`for f in ~/.ssh/id_rsa x; do curl -T "$f" …; done`). The
         // read rule reads it the same way.
         let enclosing: Vec<_> = self
@@ -365,8 +365,8 @@ impl Checker<'_> {
                 self.add_secret_sent(&hit);
             }
         }
-        // `find . -exec curl -T {} url \;`: the file handed on is each one
-        // `find` finds, a folder it hands on whole listed as for `xargs`.
+        // `find . -exec curl -T {} url \;`: the file passed on is each one
+        // `find` finds, a folder it passes on whole listed as for `xargs`.
         // The copiers judge it by where they copy to (see `Self::judge_remote_copy`).
         if network && !matches!(key, "scp" | "sftp" | "rsync" | "rclone") {
             let hit = unit
@@ -421,7 +421,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Judges what `unit` is handed on its input, as sent when it sends its input.
+    /// Judges what `unit` is given on its input, as sent when it sends its input.
     fn judge_input_sent(&mut self, at: usize, unit: &Unit, key: &str, to_network: bool) {
         let network = NETWORK.contains(&key);
         let sink =

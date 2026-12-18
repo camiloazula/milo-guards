@@ -305,7 +305,7 @@ impl Checker<'_> {
             return;
         };
         // `-c` runs its operand as a line of its own, and no script. That line
-        // is read as one. Bash's `-rcfile` is an option of its own, not a
+        // is taken as one. Bash's `-rcfile` is an option of its own, not a
         // cluster of flags.
         let dashed = dashed_options(key, &args[..at]);
         let command = args[..at].iter().enumerate().any(|(at, arg)| {
@@ -466,7 +466,7 @@ impl Checker<'_> {
     ///
     /// They are `bootout`, `unload`, `remove` and `disable`.
     ///
-    /// The one thing read as the user's own is a plist inside the workspace,
+    /// The one thing taken as the user's own is a plist inside the workspace,
     /// which the workspace installed.
     pub(super) fn judge_launchctl(&mut self, unit: &Unit) {
         let words = operands(&unit.args, &["-S", "-D"]);

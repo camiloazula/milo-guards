@@ -163,7 +163,7 @@ const MANAGER_OUTSIDE: &str = "runs a program a version manager takes from outsi
 
 /// Returns whether the template `location` is fetched from the network.
 ///
-/// It is when it is a URL of `http:` or `https:`, its scheme in any case.
+/// It is fetched when it is a URL of `http:` or `https:`, its scheme in any case.
 fn is_fetched(location: &str) -> bool {
     location
         .split_once(':')

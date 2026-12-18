@@ -89,7 +89,7 @@ impl Checker<'_> {
             unread,
             operands,
         } = RenameArgs::read(&unit.args);
-        // An expression is perl's: it takes the place of `FROM TO`, so there
+        // An expression is perl's: it stands instead of `FROM TO`, so there
         // are fewer than three operands, or the first is not plain text.
         let code = tool == RenameTool::Perl
             || operands.len() < 3

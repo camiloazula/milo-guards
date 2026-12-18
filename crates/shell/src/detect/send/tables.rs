@@ -174,7 +174,7 @@ pub(super) const LOGIN_OPTIONS: &[&str] = &[
 
 /// The options that take a value, for each program that copies to another machine.
 ///
-/// A value is then not read as a file to send.
+/// A value is then not taken as a file to send.
 pub(super) const SCP_VALUES: [&str; 9] = ["-c", "-D", "-F", "-i", "-J", "-l", "-o", "-P", "-S"];
 
 pub(super) const SFTP_VALUES: [&str; 13] = [

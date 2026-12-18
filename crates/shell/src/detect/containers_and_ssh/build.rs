@@ -1,6 +1,6 @@
 //! What a container build sends to the builder.
 //!
-//! That is its context, its extra contexts and its secrets.
+//! It sends its context, its extra contexts and its secrets.
 
 use super::mounts::{dynamic_option_text, starts_as_option, unknown_source, value_of};
 use crate::detect::resources::{self, ENGINE_VALUES};
@@ -85,7 +85,7 @@ pub(super) fn build_options<'a>(key: &str, args: &'a [Arg]) -> Option<&'a [Arg]>
 /// The short options of a build that take a value.
 ///
 /// They are `-t`, `-f`, `-v` and `-o` of docker's and nerdctl's, and `-c`
-/// and `-m`. So the letters of a value in a cluster are not read as
+/// and `-m`. So the letters of a value in a cluster are not taken as
 /// options, and the value is not the context.
 const BUILD_VALUED_SHORT: &str = "cfmotv";
 
@@ -93,7 +93,7 @@ const BUILD_VALUED_SHORT: &str = "cfmotv";
 ///
 /// The value is their own next word or comes after `=`. The options are
 /// docker's, buildx's, podman's and buildah's, and their values are
-/// not the context. Any other option is read as a flag, so a word after it is
+/// not the context. Any other option is taken as a flag, so a word after it is
 /// an operand. One missed then makes its value a context the guard judges. It
 /// never hides the context. An option that takes a value or none (`--pull`,
 /// `--tls-verify`) is left out.

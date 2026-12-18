@@ -214,7 +214,7 @@ impl Checker<'_> {
 
 /// Returns whether a git config `key=value` makes git run a command.
 ///
-/// That is an alias body starting `!`, or a key whose value git executes.
+/// It does with an alias body starting `!`, or a key whose value git executes.
 pub(super) fn config_executes(config: &str) -> bool {
     let Some((key, value)) = config.split_once('=') else {
         return false;
@@ -253,10 +253,10 @@ fn is_config_reader(text: &str) -> bool {
 ///
 /// `git config set KEY VALUE` (git 2.46) counts too. Such a key is an alias that
 /// runs a command, or a program git calls. The other subcommands, the options that
-/// read, and a key alone only read. A dynamic argument keeps its place. Such a key
+/// read, and a key alone only read. A dynamic argument keeps its position. Such a key
 /// may be any key. Such a value is judged by its key, as the known form is for a
 /// key git runs the value of, and as `-c` is for any other (see [`harmless_key`]).
-/// A dynamic option may be one that reads, and is read as none.
+/// A dynamic option may be one that reads, and is taken as none.
 pub(super) fn config_set(rest: &[Arg], shell: Shell) -> Option<(Rule, &'static str)> {
     if rest.iter().filter_map(Arg::known).any(is_config_reader) {
         return None;

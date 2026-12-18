@@ -12,7 +12,7 @@ use crate::Shell;
 /// Returns what atool is asked to do.
 ///
 /// - `aunpack` (`atool -x`, `--extract`) unpacks into the folder `-X`
-///   (`--extract-to`) names, or the working directory.
+///   (`--extract-to`) names, or the working folder.
 /// - `apack` (`atool -a`, `--add`) writes the archive its first operand
 ///   names.
 /// - `arepack` (`atool -r`, `--repack`) writes the archive its second

@@ -157,7 +157,7 @@ impl Checker<'_> {
             ..unit.scope()
         };
         for arg in found {
-            // A folder handed on whole is deleted whole, in its own words.
+            // A folder passed on whole is deleted whole, in its own words.
             let arg = match arg.known().and_then(path::whole_folder) {
                 Some(folder) => Arg::Known(folder.to_string()),
                 None => arg,
@@ -171,10 +171,7 @@ impl Checker<'_> {
                 None => self.landing_of(unit.shell, scope, &arg, Access::Item),
             };
             match place {
-                Place::Inside
-                | Place::Temp { exact: false }
-                | Place::Null
-                | Place::Session(_) => {}
+                Place::Inside | Place::Temp { exact: false } | Place::Null | Place::Session(_) => {}
                 Place::Registry => {
                     self.add_finding(Rule::SystemSettings, "changes the registry", Some(&arg));
                 }

@@ -59,10 +59,10 @@ use crate::unit::{Arg, Flagged, Split, Unit};
 use crate::{Finding, Rule, Shell};
 
 use judge::nested;
-use note_finding::FindingsMark;
 pub(crate) use judge::{findings, Judged};
 use landings::beyond_workspace;
 use listings::{hidden_matches, listed, Pattern};
+use note_finding::FindingsMark;
 use pipeline_index::PipelineIndex;
 use runs::script_operand;
 use shell_starts::{interactive, leaves_programs, respells, starts_no_shell, WINDOWS_EXTENSIONS};

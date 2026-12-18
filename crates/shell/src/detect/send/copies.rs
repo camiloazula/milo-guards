@@ -176,7 +176,11 @@ impl Checker<'_> {
             }
             let hit = self
                 .secret_named_by(unit, source, Lookup::FOLDER)
-                .or_else(|| whole.then(|| self.hit_if_holds_workspace(unit, source)).flatten())
+                .or_else(|| {
+                    whole
+                        .then(|| self.hit_if_holds_workspace(unit, source))
+                        .flatten()
+                })
                 .or_else(|| self.secret_found_by_find(unit, source));
             if let Some(hit) = hit {
                 self.add_secret_sent(&hit);
@@ -187,7 +191,7 @@ impl Checker<'_> {
 
     /// Returns the secret a name the stage before `unit` lists is.
     ///
-    /// It is the name itself. For a folder it hands on whole (`find .env`,
+    /// It is the name itself. For a folder it passes on whole (`find .env`,
     /// `find .`), it is the folder too. That folder is the secret it names
     /// (`find .env`). Or it holds the workspace and its `.env` file (`find .`,
     /// `find ..`), when the listing shows names that start with a dot
@@ -209,9 +213,9 @@ impl Checker<'_> {
         })
     }
 
-    /// Returns the workspace a file `find -exec` hands on stands for.
+    /// Returns the workspace a file `find -exec` passes on stands for.
     ///
-    /// `{}` is each file found. For a folder `find` hands on whole (`find .`,
+    /// `{}` is each file found. For a folder `find` passes on whole (`find .`,
     /// `find ..`), the folder holds the workspace and its `.env` file, as
     /// `find` lists names that start with a dot. A secret named as that folder
     /// (`find .env`) is the unit's own read, for the senders that read one.
@@ -220,7 +224,7 @@ impl Checker<'_> {
         runs_for_find(unit).then(|| self.hit_if_holds_workspace(unit, &root))?
     }
 
-    /// Returns the secret a file `find -exec` hands on stands for.
+    /// Returns the secret a file `find -exec` passes on stands for.
     ///
     /// It is for a copier that names that file in its sources. It is the listing
     /// the piped form is (see [`Self::listed_secret`]), with the names that
@@ -254,7 +258,7 @@ impl Checker<'_> {
     /// Judges the files a copy that reads its sources from its input uploads.
     ///
     /// They are the ones the stage before it lists, as for `xargs`. A secret
-    /// among them is sent, a folder that holds the home directory included. A
+    /// among them is sent, a folder that holds the home folder included. A
     /// dynamic list may hold any.
     fn judge_input_sources(&mut self, unit: &Unit) {
         let listed = self.pipeline_places(unit, &Arg::Input).places;
@@ -438,7 +442,7 @@ pub(super) fn leaves_out_secrets(patterns: &[String]) -> bool {
 
 /// Returns the file a program that prints names reads its list of names from.
 ///
-/// That is `file -f` (`--files-from`), and `--files0-from` of `du` and `wc`.
+/// The options are `file -f` (`--files-from`), and `--files0-from` of `du` and `wc`.
 pub(super) fn list_file(args: &[Arg], key: &str) -> Option<Arg> {
     let mut iter = args.iter();
     let mut found = None;
@@ -765,7 +769,7 @@ pub(super) fn candidates<'u>(unit: &'u Unit, key: &str) -> Vec<Cow<'u, Arg>> {
 
 /// Returns whether the interpreter `key`'s option or command takes its code as the next word.
 ///
-/// That is an option that carries code (see [`crate::launch::code_options`]),
+/// It does for an option that carries code (see [`crate::launch::code_options`]),
 /// alone or ending a bundle of short options (`perl -lne`). It is not one after
 /// an option that takes a value of its own (`php -d e`, `python3 -Wignore`).
 /// The `-F` of php names a file it runs, which it reads. Both `deno eval` and

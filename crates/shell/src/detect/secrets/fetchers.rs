@@ -112,7 +112,7 @@ pub(crate) fn option_files(key: &str, args: &[Arg]) -> Vec<Arg> {
         )
     } else {
         // wget's `--conf` is `--config`, and a value attached to its option
-        // is read as a word of its own.
+        // is taken as a word of its own.
         let args = &crate::programs::downloaders::expanded(key, args);
         option_values(
             args,
@@ -306,7 +306,7 @@ fn letters_before_variable(text: &str) -> Option<(&str, &str)> {
 
 /// Returns what a word of a program is written as, up to its first expansion.
 ///
-/// That is the text before the part that holds the variable. An expansion of
+/// It is the text before the part that holds the variable. An expansion of
 /// PowerShell or cmd stands there as [`crate::arg::OPAQUE`].
 fn written_head(text: &str, shell: Shell) -> &str {
     let held;
@@ -459,7 +459,7 @@ fn peel_name(arg: &Arg, via: Via, shell: Shell, kind: Option<char>) -> Peeled {
         return peeled;
     };
     // A dynamic word of PowerShell or cmd is kept as written, with its quotes.
-    // A quoted option is read as the option (`"--upload-file=$d\…"` as
+    // A quoted option is taken as the option (`"--upload-file=$d\…"` as
     // `--upload-file=$d\…`).
     let text = match arg {
         Arg::Unknown(_) => text.trim_matches(['"', '\'']),

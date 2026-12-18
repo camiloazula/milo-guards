@@ -1,6 +1,6 @@
 //! The repository and the programs folder git works in.
 //!
-//! This also says whether the repository is on another machine.
+//! It also decides whether the repository is on another machine.
 
 use crate::detect::Checker;
 use crate::path::{pattern_folder, within, Access, Place, Scope};
@@ -61,12 +61,12 @@ impl Checker<'_> {
 
     /// Returns whether `folder`, where `-C` moves git to, is next to the workspace.
     ///
-    /// That is a folder, or one below it, in the one that holds the workspace
-    /// folder the line runs in. An example is `git -C ../other status` from
+    /// It is next to it when it, or a folder above it, sits in the folder that
+    /// holds the workspace folder the line runs in. An example is `git -C ../other status` from
     /// `/work/app`, for `/work/other`. These are the repositories an agent
     /// works on beside each other. Such a folder is the user's own, as the
     /// workspace is. The folder that holds them all is not (`git -C ..
-    /// status`). Nor is a temporary folder, a home directory or a system
+    /// status`). Nor is a temporary folder, a home folder or a system
     /// folder, which the place of the folder says.
     fn is_beside_workspace(&self, unit: &Unit, folder: &Arg) -> bool {
         let shell = unit.shell;
@@ -150,7 +150,7 @@ impl Checker<'_> {
 
 /// Returns whether `repo`, a repository a tool clones, is on another machine.
 ///
-/// It is when it is a URL (`https://…`, `ssh://…`, `git://…`) or git's
+/// It is remote when it is a URL (`https://…`, `ssh://…`, `git://…`) or git's
 /// `user@host:path` form.
 pub(super) fn remote_repository(repo: &str) -> bool {
     repo.contains("://")

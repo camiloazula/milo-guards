@@ -12,7 +12,7 @@ impl Checker<'_> {
     /// library `-i` or `@include` loads, a variable. So is a shared library
     /// `-l` or `@load` loads, native code whatever its name. gawk's `inplace`
     /// library (`-i inplace`) edits each file awk reads, so each is a write.
-    /// So is the file `-o`, `-p` or `-d` is given. The options are read as
+    /// So is the file `-o`, `-p` or `-d` is given. The options are taken as
     /// gawk's `getopt_long` reads them (see [`awk_options`]).
     pub(super) fn judge_awk(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
@@ -257,7 +257,7 @@ struct AwkOptions<'a> {
     pub(super) options: Vec<(&'static str, Option<AwkValue<'a>>)>,
     /// The first word that is an option the guard cannot tell.
     ///
-    /// That is a long one that more than one name starts with, or a dynamic
+    /// Such an option is a long one that more than one name starts with, or a dynamic
     /// `-W` one.
     pub(super) unread: Option<&'a Arg>,
     /// Where the operands start: past the options, `--` and `-E`'s file.
@@ -274,7 +274,7 @@ struct AwkOptions<'a> {
 ///   next word. One that may take one takes only the rest.
 /// - A long option is read by any prefix only one name starts with
 ///   (`--incl=inplace`). Its value is after `=` or in the next word.
-/// - `-W name` is read as `--name`.
+/// - `-W name` is taken as `--name`.
 ///
 /// `-E` is the last option gawk reads.
 fn awk_options(args: &[Arg]) -> AwkOptions<'_> {

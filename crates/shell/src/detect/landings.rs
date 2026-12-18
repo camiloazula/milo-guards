@@ -12,7 +12,7 @@ use crate::{Rule, Shell};
 
 /// Returns whether `place` is beyond the workspace.
 ///
-/// That is the home directory, a top-level or system folder, a folder holding
+/// A place beyond it is the home folder, a top-level or system folder, a folder holding
 /// the workspace, or anywhere else outside it. It is not the workspace
 /// itself. It is not a sensitive or protected path, which may sit inside it.
 /// It is not a place that is dynamic either.
@@ -26,7 +26,7 @@ pub(super) fn beyond_workspace(place: Place) -> bool {
 impl Checker<'_> {
     /// Returns whether inline Python that imports runs in a workspace folder.
     ///
-    /// The folder is the one the line had moved to, or the working directory when
+    /// The folder is the one the line had moved to, or the working folder when
     /// it had not. Code in a function body or a loop runs again after any `cd` of
     /// the line. So the folder is not known when the line has one.
     pub(super) fn imports_in_workspace(&self, code: &Importing) -> bool {

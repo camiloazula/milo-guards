@@ -161,7 +161,7 @@ fn patches_anywhere(sub: &str, rest: &[Arg]) -> bool {
 ///   (`--no-checkout`, or no revision).
 ///
 /// A dynamic word may be one or none, or several. So a `checkout` with one is
-/// read as a move. Only an option as written stops a move. `-h` and `--help`
+/// taken as a move. Only an option as written stops a move. `-h` and `--help`
 /// stop every one, since git then only shows how to use it.
 fn moves_branch(sub: &str, rest: &[Arg]) -> bool {
     let flag = |long: &str| git_flag(rest, None, Some(long));
@@ -279,7 +279,7 @@ enum PathspecStart {
 /// The paths are what follows `--`, or every operand.
 /// A revision among them is a name that holds nothing. A pathspec with a
 /// wildcard matches at any depth below the folder it starts in, since git's
-/// `*` matches `/` too. Magic is read as the whole folder, the top of the
+/// `*` matches `/` too. Magic is taken as the whole folder, the top of the
 /// work tree for `:/` and `:(top)`.
 fn pathspecs(sub: &str, rest: &[Arg]) -> Vec<Pathspec> {
     let value_options: &[&str] = if sub == "checkout" {

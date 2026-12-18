@@ -22,7 +22,7 @@ pub(super) struct Upload {
 /// Returns the program a bare `curl` or `wget` in PowerShell may be besides `Invoke-WebRequest`.
 ///
 /// It is an alias of `Invoke-WebRequest` in Windows PowerShell. pwsh has no
-/// such alias and runs the program itself. So the word is read as both, and
+/// such alias and runs the program itself. So the word is taken as both, and
 /// what either sends counts.
 pub(crate) fn native_web(unit: &Unit, key: &str) -> Option<&'static str> {
     if unit.shell != Shell::PowerShell || key != "invoke-webrequest" {

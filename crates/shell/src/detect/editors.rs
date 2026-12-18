@@ -314,7 +314,7 @@ enum Target {
 
 /// Returns where a write command's argument writes.
 ///
-/// That is past its `++opt` words and a `>>`, if any.
+/// The target comes after its `++opt` words and a `>>`, if any.
 ///
 /// A `%` (not `%:` and a modifier) is `current`, the one file the editor edits,
 /// when there is one.

@@ -393,15 +393,15 @@ impl Checker<'_> {
     pub(super) fn judge_rename_item(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let shell = unit.shell;
-        // `-NewName` (and what abbreviates it) is read as `-Name`,
+        // `-NewName` (and what abbreviates it) is taken as `-Name`,
         // which takes a value: the shared list of value parameters
         // is not changed for one cmdlet's own.
         let renamed_args: Vec<Arg> = args.iter().map(new_name_as_name).collect();
         let params = Params::read(&renamed_args);
         // Every path and positional is the item or the new name. A new name
         // made at run time (`$name`, `($a + 'x')`) after the first positional
-        // is not a place of the item, unless the guard cannot tell which is
-        // which. It cannot with a bare `-n`, which, read as a switch, leaves
+        // is not where the item is, unless the guard cannot tell which is
+        // which. It cannot with a bare `-n`, which, taken as a switch, leaves
         // its value among the positionals. Nor can it with a `--`, or a splat
         // (`@p` may bind `-Path` or `-NewName`).
         let doubtful = params
@@ -439,7 +439,7 @@ impl Checker<'_> {
             .or_else(|| positional.next());
         self.judge_renamed_to(unit, &sources, name);
         // The new name is a name, not a path; one that holds a
-        // separator is also a place the item is moved to.
+        // separator also names a folder the item is moved to.
         if let Some(name) = name.filter(|name| {
             name.known()
                 .is_some_and(|name| name.contains(['\\', '/', ':']))
@@ -462,7 +462,7 @@ impl Checker<'_> {
         };
         let params = Params::read(args);
         // `Set-Item Env:JAVA_HOME 'C:\Program Files\Java'`: on the
-        // session's own drives the place after the item is its value,
+        // session's own drives the word after the item is its value,
         // as `-Value` is, and no path.
         let items = item_paths(unit, &params, &["path", "literalpath"]);
         let session = key == "set-item"
@@ -642,7 +642,7 @@ impl Checker<'_> {
         // The first positional and every known one are judged. Every
         // positional is judged when the guard cannot tell which is the path.
         // It cannot with a bare named parameter that may take a value: `-n`,
-        // read as a switch, leaves its value among the positionals. Nor can it
+        // taken as a switch, leaves its value among the positionals. Nor can it
         // with a `--` or a splat (`@p` may bind `-Path`).
         let doubtful = params.unclear() || params.ended || splatted(args);
         targets.extend(
@@ -654,7 +654,7 @@ impl Checker<'_> {
                 .filter(|(at, arg)| *at == 0 || doubtful || arg.known().is_some())
                 .map(|(_, arg)| arg),
         );
-        // With no path, the items the stage before hands on.
+        // With no path, the items the stage before passes on.
         for target in self.listed_paths(unit, targets) {
             self.judge_write_as(shell, unit.scope(), &target, "changes", Access::Item);
         }
@@ -672,7 +672,7 @@ impl Checker<'_> {
                 continue;
             }
             let place = self.write_landing_of(shell, unit.scope(), &file, Access::Content);
-            // Another user's home directory may be kept anywhere, in
+            // Another user's home folder may be kept anywhere, in
             // `/dev` too.
             let other = file
                 .known()
@@ -858,7 +858,7 @@ impl Checker<'_> {
     }
 }
 
-/// Returns `arg` of `Rename-Item` with `-NewName`, or what abbreviates it, read as `-Name`.
+/// Returns `arg` of `Rename-Item` with `-NewName`, or what abbreviates it, taken as `-Name`.
 fn new_name_as_name(arg: &Arg) -> Arg {
     let named = arg.known().and_then(|text| text.strip_prefix('-'));
     let (name, colon) = match named {

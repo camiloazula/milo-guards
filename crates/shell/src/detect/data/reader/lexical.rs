@@ -1,6 +1,6 @@
 //! Scanning a text for what a reader skips or reads whole.
 //!
-//! That is a shell expansion, a quoted string, a comment or a client command.
+//! It finds a shell expansion, a quoted string, a comment or a client command.
 
 use super::tokenize::SqlQuoted;
 use super::Nesting;

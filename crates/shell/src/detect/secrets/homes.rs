@@ -1,4 +1,4 @@
-//! A word as a path in the home directory it may be.
+//! A word as a path in the home folder it may be.
 
 use super::fetchers::{before_file, is_variable_option, Via};
 use crate::detect::Checker;
@@ -7,12 +7,12 @@ use crate::Shell;
 use std::borrow::Cow;
 
 impl Checker<'_> {
-    /// Returns `arg` as the path in the home directory it may be.
+    /// Returns `arg` as the path in the home folder it may be.
     ///
-    /// This is when it is a name below a dynamic folder, and that path is a key
+    /// It may be one when it is a name below a dynamic folder, and that path is a key
     /// or a credential (see [`crate::path::below_unknown_folder`]). The folder
-    /// is any folder, the home directory or one that holds it or sits below it
-    /// among them. What stands before the file in the word stays. That is an
+    /// is any folder, the home folder or one that holds it or sits below it
+    /// among them. What stands before the file in the word stays: an
     /// option's name and `=`, and what curl puts before the name of a file in a
     /// value (see [`Via`]). Nothing when the word names no file, as a value of
     /// a curl option that reads none does not.
@@ -38,8 +38,8 @@ impl Checker<'_> {
                 .into_iter()
                 .partition(|home| !home.contains(crate::arg::OPAQUE));
         // A field whose file is a name only partly known, in a folder of the
-        // home directory that holds keys (`f=@$X/.ssh/id_$U`), is a name in
-        // that folder. That is how the read rule reads it (see
+        // home folder that holds keys (`f=@$X/.ssh/id_$U`), is a name in
+        // that folder. The read rule reads it the same way (see
         // [`Self::home_places`]). The word is that path, with its name as
         // written, which names a file in that folder.
         if matches!(via, Via::Plain) {
@@ -55,7 +55,7 @@ impl Checker<'_> {
             })
             .cloned()
             // Or one the system keeps, below the root of its disk or a folder
-            // on the way to it. A POSIX word is read as that path. Otherwise
+            // on the way to it. A POSIX word is taken as that path. Otherwise
             // the name it ends in would be read from the folder the line is in
             // (`cat "$X"/etc/shadow`).
             .or_else(|| {
@@ -68,7 +68,7 @@ impl Checker<'_> {
 
     /// Returns the first of `partly` whose folder holds keys or credentials.
     ///
-    /// `partly` are the paths in the home directory `arg` may be whose name
+    /// `partly` are the paths in the home folder `arg` may be whose name
     /// is only partly known (see [`Self::home_path_of`]). Each expansion in it is as
     /// `arg` spells it (`~/.ssh/id_$U`).
     fn first_name_in_secret_folder(
@@ -94,10 +94,10 @@ impl Checker<'_> {
         })
     }
 
-    /// Returns the paths in the home directory `arg` may be a name below (see
+    /// Returns the paths in the home folder `arg` may be a name below (see
     /// [`Self::home_path_of`]).
     ///
-    /// A name only partly known in them is read as the folder it is a name in,
+    /// A name only partly known in them is taken as the folder it is a name in,
     /// whatever the rest is.
     pub(crate) fn home_places(arg: &Arg, shell: Shell, windows: bool) -> Vec<Arg> {
         crate::path::below_unknown_folder(arg, shell, windows)
@@ -112,9 +112,9 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// Returns `unit` with each key below a dynamic folder put in the home directory.
+    /// Returns `unit` with each key below a dynamic folder put in the home folder.
     ///
-    /// Each such word becomes the path in the home directory it may be (see
+    /// Each such word becomes the path in the home folder it may be (see
     /// [`Self::home_path_of`]).
     pub(crate) fn unit_with_homes_placed<'u>(&self, unit: &'u Unit) -> Cow<'u, Unit> {
         let curl = unit.key().as_deref() == Some("curl");

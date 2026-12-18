@@ -46,8 +46,8 @@ impl Judged {
     ///
     /// `other` is a judging of the same split. The findings are added for the
     /// line, for each unit and for each redirect. A finding `other` adds keeps
-    /// where it came from and what its rule judged there. That is in `other`'s
-    /// reading of the same split (see [`crate::located`]).
+    /// where it came from and what its rule judged there. Both are as `other`
+    /// read the same split (see [`crate::located`]).
     pub(crate) fn merge(&mut self, other: Self) {
         fn add(into: &mut Vec<Finding>, from: Vec<Finding>) {
             for finding in from {
@@ -96,7 +96,7 @@ pub(crate) fn findings(split: &Split, resolver: &ShellResolver) -> Judged {
 
 /// Returns what the rules find in `split`, a program a database client runs.
 ///
-/// The program is read as a line of its own, `nest` deep in such programs. It
+/// The program is taken as a line of its own, `nest` deep in such programs. It
 /// runs where the line `outer` judges started, and after it. So a file that
 /// line writes is one this program may run.
 pub(super) fn nested(split: &Split, outer: &Checker<'_>, nest: data::Nest) -> Vec<Finding> {
@@ -209,7 +209,7 @@ impl<'a> Judging<'a> {
 
     /// Judges each unit from every folder it may be run from.
     ///
-    /// That is the folder the walk has it in, and every other folder.
+    /// The folders are the one the walk has it in, and every other folder.
     fn judge_units(&mut self) {
         let split = self.split;
         let mut found_so_far: HashSet<Finding> = self.checker.found.iter().cloned().collect();
@@ -445,7 +445,7 @@ impl Origins {
 
     /// Marks where the findings past those already marked came from.
     ///
-    /// They came from the step that just ran. Each gets `origin` of its place in
+    /// They came from the step that just ran. Each gets `origin` of its position in
     /// that step's list. A step only ever adds to the end of `found`.
     fn mark(&mut self, found: &[Finding], origin: impl Fn(usize) -> Origin) {
         if !self.on {

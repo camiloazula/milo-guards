@@ -1,6 +1,6 @@
 //! Judges containers, images and clusters.
 //!
-//! That is docker and its kin, compose, kubectl and the small clusters.
+//! The programs are docker and its kin, compose, kubectl and the small clusters.
 
 use super::args::{
     command, computed, dry_run, flags, given, helped, is_one_of, rehearsal, turned_on, words,

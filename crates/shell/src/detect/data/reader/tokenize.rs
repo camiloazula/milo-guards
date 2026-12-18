@@ -9,7 +9,7 @@ use super::{Backslash, Dialect, Dollar};
 
 /// What a quoted string or identifier holds.
 ///
-/// It is kept for the few places where the text of a string is read as more
+/// It is kept for the few places where the text of a string is taken as more
 /// SQL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SqlQuoted {

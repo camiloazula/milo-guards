@@ -86,7 +86,7 @@ pub(super) fn asks_help(args: &[Arg]) -> bool {
 /// The parameters of `Invoke-Sqlcmd`, each with whether it takes a value.
 ///
 /// `Invoke-Sqlcmd` is the `SqlServer` module's. The list also has the common
-/// parameters. A switch read as taking a value would hide the query after it.
+/// parameters. A switch taken as taking a value would hide the query after it.
 const INVOKE_SQLCMD: &[(&str, OptionArity)] = &[
     ("query", OptionArity::Valued),
     ("inputfile", OptionArity::Valued),
@@ -161,7 +161,7 @@ const INVOKE_SQLCMD: &[(&str, OptionArity)] = &[
 ///
 /// A parameter is any start of one name, in any case. PowerShell refuses one
 /// that starts several names, and one that names none takes no value. So the
-/// argument after either is read as a query too.
+/// argument after either is taken as a query too.
 pub(super) fn invoke_sqlcmd_queries(args: &[Arg]) -> ClientStatements {
     let mut given = ClientStatements::default();
     let found = &mut given.statements;

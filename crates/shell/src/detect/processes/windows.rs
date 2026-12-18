@@ -204,7 +204,7 @@ impl Checker<'_> {
     ///
     /// See [`Self::judge_stop_process`].
     fn judge_stop_picked(&mut self, unit: &Unit, params: &Params<'_>) {
-        // Picked by id or by object: judged by what they hold. That is a
+        // Picked by id or by object: judged by what they hold, which is a
         // listing written in the argument, or `$_` in a block that is a stage
         // after one. After a `Get-Process`, some values built on `$_` are
         // another process, which is dynamic. They are the ones that are not the
@@ -436,7 +436,7 @@ impl Checker<'_> {
     ///
     /// The stages between the two may narrow what is listed.
     fn judge_get_process_listing(&mut self, listing: &[Arg], between: &[Between]) {
-        // A stage that may hand on processes the listing did not.
+        // A stage that may pass on processes the listing did not.
         if between.iter().any(|stage| matches!(stage, Between::Other)) {
             self.add_finding(
                 Rule::StopUnknown,
@@ -527,12 +527,12 @@ fn between(unit: &Unit) -> Between {
 
 /// Returns the name a `Where-Object` stage picks processes by, and how it reads it.
 ///
-/// This is when the stage is only a comparison of `Name` or `ProcessName`
+/// It returns one only when the stage is a comparison of `Name` or `ProcessName`
 /// with `-eq`, `-like` or `-match`. Examples are `Where-Object Name -eq
 /// node` and `-Property ProcessName -Like -Value 'node*'`. The splitter
 /// reads a block of the same into this form. A name `-match` is given is a
 /// pattern searched for in each name, as `pkill` reads it. So `-match
-/// 'node'` is read as `-like '*node*'`.
+/// 'node'` is taken as `-like '*node*'`.
 fn filter_name(args: &[Arg]) -> Option<(&Arg, ProcessNames)> {
     let mut property = None;
     let mut value = None;

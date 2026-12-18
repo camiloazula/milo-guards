@@ -252,7 +252,7 @@ fn shown<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
         );
     }
     // A search that goes down into folders and is given none is of the
-    // working directory, unless a pipeline gives it its text.
+    // working folder, unless a pipeline gives it its text.
     if places.is_empty() && recursive(unit, key) && !from_pipe(unit) {
         places.push(Cow::Owned(Arg::Known(".".to_string())));
     }
@@ -262,7 +262,7 @@ fn shown<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
 /// Returns the files of the repository's history git shows by their path:
 ///
 /// - `show`, `cat-file` and `grep`'s `REV:path` (`HEAD:.env`, `:.env` for the
-///   index), read from the working directory as git reads a `./` path
+///   index), read from the working folder as git reads a `./` path
 /// - the file `blame` names
 ///
 /// A secret there is in the history as it is in the work tree.
@@ -337,7 +337,7 @@ fn cmd<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
         // `curl.exe` and `wget.exe` are the programs themselves.
         "curl" | "wget" => fetched(unit.shell, key, args),
         // `copy a+b dest`, and `copy a dest`: every operand but the last is
-        // read; one alone is copied to the working directory.
+        // read; one alone is copied to the working folder.
         "copy" | "xcopy" => {
             let operands = split_operands(&plain(args));
             let sources = match operands.split_last() {
@@ -379,7 +379,7 @@ fn cmd<'u>(unit: &'u Unit, key: &str, args: &'u [Arg]) -> Vec<Cow<'u, Arg>> {
 /// `file:///etc/shadow`, `file://localhost/etc/shadow` and `file:/etc/shadow`
 /// are `/etc/shadow`. A word may be the URL or hold it after an `=`
 /// (`--url=file://...`). `$HOME` in it is already `~` (`file://$HOME/.ssh/x`),
-/// which is the home directory as in a plain path. In PowerShell and cmd a
+/// which is the home folder as in a plain path. In PowerShell and cmd a
 /// drive stands after the slashes (`file:///C:/Users/me`). The path is then
 /// the drive's (`C:/Users/me`).
 pub(super) fn file_url(text: &str, shell: Shell) -> Option<String> {

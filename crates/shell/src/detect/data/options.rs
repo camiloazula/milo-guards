@@ -186,7 +186,7 @@ impl Client {
     /// `getopt_long` and the clients' own parsers read any unique
     /// abbreviation. So `psql --co` is `--command`, and `--c` is ambiguous
     /// with `--csv` and runs nothing. Where no option has the name as it is
-    /// written, `_` is read as `-`.
+    /// written, `_` is taken as `-`.
     fn resolve(&self, name: &str) -> Option<&'static str> {
         // `mysql --init_command` is `--init-command`.
         self.resolve_as_written(name).or_else(|| {
@@ -248,8 +248,8 @@ impl Client {
 
     /// Takes the statement an option is given.
     ///
-    /// Where a word that starts with `-` is no value, it is read as the
-    /// statement too. It is then read as the option it may be, and neither
+    /// Where a word that starts with `-` is no value, it is taken as the
+    /// statement too. It is then taken as the option it may be, and neither
     /// reading hides it from the other.
     fn statement_value(&self, iter: &mut std::slice::Iter<'_, Arg>, found: &mut Vec<Arg>) {
         let loose = matches!(self.loose, Loose::Every);
@@ -276,7 +276,7 @@ impl Client {
                 has_expansions: holes,
             }) = view(arg)
             else {
-                // What `xargs` hands on is a dynamic operand.
+                // What `xargs` passes on is a dynamic operand.
                 if self.operands == Operands::Statements && matches!(arg, Arg::Input) {
                     walk.given.statements.push(arg.clone());
                 }
@@ -378,7 +378,7 @@ impl Client {
         {
             Self::value(&mut walk.iter, long == ClientLong::Loose);
         }
-        // An optional value is left where it is read as an operand
+        // An optional value is left where it is taken as an operand
         // too: `clickhouse-client --password 'DROP TABLE t'` may run
         // the statement.
     }

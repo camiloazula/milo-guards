@@ -32,7 +32,7 @@ pub(super) struct Spec {
     suffix: &'static str,
     /// The suffixes it replaces in the name of a file it compresses.
     ///
-    /// Each comes with what stands in its place: `pixz` writes `x.tar` as
+    /// Each comes with what replaces it: `pixz` writes `x.tar` as
     /// `x.tpxz`.
     renames: &'static [(&'static str, &'static str)],
     /// The long options that choose the format it writes.
@@ -41,7 +41,7 @@ pub(super) struct Spec {
     formats: &'static [(&'static str, &'static str)],
     /// The suffixes it takes off a file it decompresses.
     ///
-    /// Each comes with what stands in its place: `.tgz` becomes `.tar`.
+    /// Each comes with what replaces it: `.tgz` becomes `.tar`.
     strips: &'static [(&'static str, &'static str)],
     /// What it adds when decompressing a name that has none of those suffixes.
     ///

@@ -1,12 +1,12 @@
 //! SQL inside a string of SQL.
 //!
-//! That is the body of a function, a `dblink` call and a dynamic statement.
+//! Such SQL is the body of a function, a `dblink` call or a dynamic statement.
 
 use super::deletes::STARTS_A_STATEMENT;
 use super::tokenize::{is_word, SqlQuoted, Token};
 use super::{read_sql, Backslash, Dialect, SqlFindings};
 
-/// How a read of SQL is placed.
+/// Where a read of SQL comes from.
 ///
 /// It holds the client's dialect and whether the text came from a
 /// double-quoted shell word. It also holds how the text came to be read.
@@ -129,7 +129,7 @@ const TABLE_KINDS: [&str; 7] = [
 
 /// Returns whether the `REPLACE` at `at` replaces a table.
 ///
-/// It then replaces the rows the table held too. That is
+/// It then replaces the rows the table held too. The forms are
 /// `CREATE OR REPLACE TABLE` (`MariaDB`, `DuckDB`, `ClickHouse`) and
 /// `ClickHouse`'s `REPLACE TABLE`. A `REPLACE INTO` adds rows, and
 /// `replace(…)` is a function.
@@ -144,7 +144,7 @@ pub(super) fn replaces_table(tokens: &[Token], at: usize) -> bool {
 
 /// Returns whether the `RESTORE` at `at` writes a backup over a database.
 ///
-/// That is `RESTORE DATABASE` or `RESTORE LOG` with a `FROM` after it.
+/// It does with `RESTORE DATABASE` or `RESTORE LOG` and a `FROM` after it.
 pub(super) fn restores_backup(tokens: &[Token], at: usize) -> bool {
     matches!(tokens.get(at + 1), Some(Token::Word(w)) if matches!(w.as_str(), "DATABASE" | "LOG"))
         && tokens

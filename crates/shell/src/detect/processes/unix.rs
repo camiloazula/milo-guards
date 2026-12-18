@@ -20,7 +20,7 @@ enum OneDash {
     Letters,
     /// A long option when it fits one, and letters otherwise.
     ///
-    /// That is psmisc's `killall`, as `getopt_long_only` reads it.
+    /// This is how psmisc's `killall` reads options, with `getopt_long_only`.
     LongFirst,
 }
 

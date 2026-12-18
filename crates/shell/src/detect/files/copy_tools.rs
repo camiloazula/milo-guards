@@ -606,10 +606,10 @@ pub(crate) fn remote(arg: &Arg) -> bool {
 
 /// Returns the name each source lands as inside a folder it is copied into.
 ///
-/// That is its last part.
+/// The name is its last part.
 ///
 /// Some sources land as a name that could be anything (`*`): one that is not
-/// known, what a pipeline hands on, or what `find` found (`-exec cp {} dest
+/// known, what a pipeline passes on, or what `find` found (`-exec cp {} dest
 /// \;`). Others have no name of their own the line shows, and each is
 /// [`CONTENTS`]: `.` or `..` (the contents of a folder), `~` and the root.
 pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
@@ -649,7 +649,7 @@ pub(super) fn leaves(unit: &Unit, sources: &[&Arg]) -> Vec<String> {
 
 /// Returns what rsync is given to copy and where.
 ///
-/// That is the operands, not the values of its options that take one.
+/// It copies its operands, not the values of its options that take one.
 pub(crate) fn rsync_operands(args: &[Arg]) -> Vec<&Arg> {
     operands(
         args,
@@ -699,7 +699,7 @@ fn fetch_args(key: &str, args: &[Arg]) -> Option<FetchArgs> {
         "sftp" => {
             let ToolOperands { operands, unsure } = tool_operands(args, &SFTP_VALUED);
             // `sftp host:file [local]`: with no local name the file lands in
-            // the working directory under its own.
+            // the working folder under its own.
             if operands.len() < 2 {
                 return None;
             }

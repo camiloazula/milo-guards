@@ -26,7 +26,7 @@ pub(super) fn first_word<'a>(
 
 /// How a cloud CLI names the verbs that delete.
 ///
-/// It says where among its first words one stands, and which words are one.
+/// It records where among its first words one stands, and which words are one.
 ///
 /// A verb that makes or sets something (see [`makes`]) takes names after it,
 /// never a verb: `argocd app create delete` makes an app named `delete`.

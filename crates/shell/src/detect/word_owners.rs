@@ -19,10 +19,10 @@ pub(super) struct CurrentUnit {
 /// What an argument handed to a rule is, by where it is in memory.
 ///
 /// It holds each unit's arguments, each unit's program and each redirect's
-/// file of the split, sorted by where they start. A rule hands on the
+/// file of the split, sorted by where they start. A rule passes on the
 /// argument it judged by reference. So its address is that argument's, and
-/// no other argument has it. No two equal words are told apart by what they
-/// read as, but by which one the rule was handed.
+/// no other argument has it. Two equal words are told apart by which one
+/// the rule was given, not by their text.
 #[derive(Default)]
 pub(super) struct Owners {
     /// Where each starts and ends, and what it is.
@@ -38,7 +38,7 @@ pub(super) enum Owner {
     Redirect(usize),
 }
 
-/// The size of an [`Arg`], which places one in a unit's arguments.
+/// The size of an [`Arg`], which gives the position of one in a unit's arguments.
 const ARG: usize = size_of::<Arg>();
 
 /// Returns where `arg` is in memory.

@@ -15,7 +15,7 @@
 //! named on the line, judged like the operands of `rm`. Such options are
 //! `tar --remove-files`, `zip -m`, `7z a -sdel` and `rar m`. The commands
 //! `tar` and `zip` run through a shell
-//! ([`commands`](crate::programs::archives::commands)) are read as lines of
+//! ([`commands`](crate::programs::archives::commands)) are taken as lines of
 //! their own when the line is split. How `tar` and `zip` read their
 //! arguments is in `programs/archives/`.
 
@@ -112,7 +112,7 @@ impl Checker<'_> {
         // `-R` and names inside the archive. So there `zip -m x.zip 'a*'`
         // deletes nothing. A line cannot show which shell's expansion a name
         // went through. So every member is judged with names that start with a
-        // dot among the matches. That is a cautious choice, not how `zip`
+        // dot among the matches. This is a cautious choice, not how `zip`
         // behaves on Unix.
         self.judge_delete_matching(
             unit,

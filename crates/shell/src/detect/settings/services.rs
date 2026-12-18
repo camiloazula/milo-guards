@@ -60,7 +60,7 @@ fn is_enable(name: &str) -> bool {
 /// It does when it:
 /// - sets a `NAME_enable` to a value that is not on ([`is_yes`]);
 /// - changes it with `+=` or `-=`, which leaves a value `rc.subr` does not
-///   read as on;
+///   taken as on;
 /// - removes it (`removes`, under `-x` or `-X`).
 ///
 /// A dynamic word is such a variable, unless what is known of it names another
@@ -101,7 +101,7 @@ fn ends(signal: &str) -> bool {
 
 /// Returns whether a signal `s6-svc -s` sends pauses the service.
 ///
-/// That is `STOP`, with or without `SIG`. It is also its number on Linux (19)
+/// It does for `STOP`, with or without `SIG`. It also does for its number on Linux (19)
 /// and on the BSDs and macOS (17).
 fn pauses(signal: &str) -> bool {
     let upper = signal.to_ascii_uppercase();

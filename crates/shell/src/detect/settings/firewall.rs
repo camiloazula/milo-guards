@@ -1,6 +1,6 @@
 //! What the firewall programs load and add beyond a flush or a policy.
 //!
-//! That is a ruleset loaded from a file or from the program's input, which
+//! They load a ruleset from a file or from the program's input, which
 //! replaces the rules, and a rule that lets everything in.
 
 use super::filters::{nft_commands, NftWord};
@@ -47,7 +47,7 @@ impl<'a> FirewallValue<'a> {
 /// Returns whether an address list (`a,b`) matches every address.
 ///
 /// It does with `any` or `anywhere`, or with an address whose mask keeps no
-/// bit of it. That is a prefix length of 0 (`/0`, `/00`) or a mask of zeros
+/// bit of it. Such a mask is a prefix length of 0 (`/0`, `/00`) or a mask of zeros
 /// (`/0.0.0.0`), whatever the address before it says (`1.2.3.4/0`,
 /// `::0/0`).
 fn anywhere(text: &str) -> bool {
@@ -399,7 +399,7 @@ pub(super) fn nft_opens(commands: &[Vec<NftWord>]) -> bool {
 ///
 /// A dynamic policy counts as accepting. The hook is the one named in the same
 /// chain, unless that is `output` or `postrouting`. The chain's type must not
-/// be `nat` or `route`, which do not filter. What a chain says ends with the
+/// be `nat` or `route`, which do not filter. What a chain sets ends with the
 /// command it is in, or at the next `chain` word. So a hook of one chain does
 /// not carry over to another.
 fn policy_opens(pieces: &[RulePiece<'_>]) -> bool {
@@ -574,7 +574,7 @@ pub(super) fn ufw_opens(words: &[&Arg]) -> bool {
 
 /// Returns whether `netsh advfirewall firewall` operands add a rule that lets everything in.
 ///
-/// That is `add rule` with `dir=in` and `action=allow`, not disabled
+/// They add one with `add rule`, `dir=in` and `action=allow`, not disabled
 /// (`enable=no`). Nothing may narrow it:
 /// - no program;
 /// - no service, port, address or interface type but `any`;
@@ -710,7 +710,7 @@ impl Checker<'_> {
     ///
     /// It is given when the line shows all of it.
     ///
-    /// That is a here-string or here-document of plain text, or what the
+    /// The text is a here-string or here-document of plain text, or what the
     /// `echo` and `printf` of the stage before it say.
     ///
     /// `None` when any of it is a file, is dynamic, or nothing on the line

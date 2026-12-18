@@ -21,8 +21,8 @@ use milo_guards_core::spelling::glob;
 
 /// The name a copied source lands as when the line shows none of its own.
 ///
-/// That is so for a folder's contents (`.`, `..`), the home folder and the
-/// root. It may be any name.
+/// The line shows none for a folder's contents (`.`, `..`), the home folder and
+/// the root. The source may land as any name.
 pub(super) const CONTENTS: &str = ".";
 
 /// Returns what `place` says, when it is a protected place.
@@ -353,8 +353,8 @@ impl Checker<'_> {
             // The file lands at its own name, which can be one a tool runs on
             // its own (`cp lefthook.yml sub/`). Only a destination that is a
             // folder for certain is read here. A destination that may be a file
-            // as well as a folder (`cp .envrc .envrc.bak`) is not read as a
-            // folder. Nor is a source that is a pattern read as a name.
+            // as well as a folder (`cp .envrc .envrc.bak`) is not taken as a
+            // folder. Nor is a source that is a pattern taken as a name.
             let started = self
                 .startup_file_words(
                     shell,
@@ -389,7 +389,7 @@ impl Checker<'_> {
 
 /// Returns whether a copy's destination `text` can only be a folder.
 ///
-/// That is one with a trailing separator, `.` or `..`. Several sources make
+/// It can when it has a trailing separator or is `.` or `..`. Several sources make
 /// one a folder too, and `-t` is made one by `sources_and_destination`.
 fn surely_folder(text: &str, separators: &[char]) -> bool {
     text.ends_with(separators) || matches!(text.rsplit(separators).next(), Some("." | ".."))

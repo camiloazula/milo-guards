@@ -144,7 +144,7 @@ impl Checker<'_> {
             // say that the command it belongs to reads it, since it takes a
             // program's operands for what it reads. A word of the sending
             // command, or a redirect's file, is that word. One of another
-            // command places the finding at both commands.
+            // command points the finding at both commands.
             let ident = owned.map(|owned| match owned {
                 Owned::Arg { unit, .. } | Owned::Program(unit) if Some(unit) != at => {
                     Ident::Spans(unit)
