@@ -25,23 +25,23 @@ that guards build on, and the front door:
   [Its design](docs/design/core.md).
 - `crates/code` (`milo-guards-code`) - a reader, not a guard: `read` and
   `understand`. It reads Python, JavaScript, Ruby and Perl and says what the code
-  is certain to do, or that it does not understand it. It judges nothing; the
+  is certain to do, or that it does not understand it. It judges nothing. The
   shell guard builds on it for inline code, behind its `inline` feature, and
-  the script guard for the code it judges. It shows its own tests the count
-  of the work its parses do behind its `__testing` feature, which is not for
-  callers.
+  the script guard builds on it for the code it judges. Behind its
+  `__testing` feature, which is not for callers, it tells its own tests how
+  much work its parses do.
   [Its design](docs/design/code.md).
 - `crates/shell` (`milo-guards-shell`) - the shell guard, `judge`. It
   parses POSIX shell, PowerShell and cmd and judges programs, flags, operands
-  and redirects; `locate` says where in the line each finding is. It shows
-  its own tests the count of what its grammars' lexers read, and of the work
-  `locate` does, behind its `__testing` feature, which is not for callers.
+  and redirects; `locate` says where in the line each finding is. Behind its
+  `__testing` feature, which is not for callers, it tells its own tests how
+  much its grammars' lexers read and how much work `locate` does.
   [Its design](docs/design/shell.md).
 - `crates/file` (`milo-guards-file`) - the file guard, `judge`. It judges one
   read or write of a path through a file API. [Its design](docs/design/file.md).
 - `crates/url` (`milo-guards-url`) - the URL guard, `judge`. It reads a URL
-  with a WHATWG parser. It judges the host the parser reads, never the
-  spelling, with its scheme and user-info. Its `judge_address` judges the
+  with a WHATWG parser. It judges the host, the scheme and the user-info
+  as the parser reads them, never as they are spelled. Its `judge_address` judges the
   address a fetch connected to, with the same tables.
   [Its design](docs/design/url.md).
 - `crates/secrets` (`milo-guards-secrets`) - the secrets guard, `find`. It reads
@@ -49,15 +49,15 @@ that guards build on, and the front door:
   masked, never the secret. [Its design](docs/design/secrets.md).
 - `crates/script` (`milo-guards-script`) - the script guard, `judge`. It
   judges Python, JavaScript, Ruby or Perl code an agent runs directly, act
-  by act, with the shell guard's rule names and reasons. A program the code
-  starts is `run_program`. Its target is the command line, for the caller to
-  ask the shell guard about. [Its design](docs/design/script.md).
+  by act, with the shell guard's rule names and reasons. When the code starts a
+  program, the finding is `run_program`. Its target is the command line,
+  which the caller can then ask the shell guard about. [Its design](docs/design/script.md).
 - `crates/guards` (`milo-guards`) - the one crate a caller depends on.
   It re-exports each guard behind a feature; `secrets` is the one that is off by
   default.
 
 A caller hands a guard what the agent wants to do and the places it may work
-in, and gets an assessment back. What to do with it is the caller's. How the
+in, and gets an assessment back. The caller decides what to do with it. How the
 crates depend on each other and how that is enforced is in
 [docs/design/architecture.md](docs/design/architecture.md).
 
@@ -96,9 +96,9 @@ crates depend on each other and how that is enforced is in
 - **Every shell rule reads structure, never raw text**: the program, its flags,
   operands and redirects, and where each path lands. [Shell](docs/design/shell.md)
 - **A finding's range is what its rule judged, never a search.** It is the
-  word of the argument the rule was handed, told by where it is in memory.
-  Or else it is the part of the line it was found in. No word is found by
-  what it reads as.
+  word of the argument the rule was handed, identified by its place in
+  memory. Otherwise it is the part of the line the finding came from. No
+  range is found by searching the line for a word's text.
   [Shell](docs/design/shell/finding-ranges.md#where-a-finding-is)
 - **The secrets guard judges the value, never the spelling, and never shows
   it.** Escapes are read before the table runs. A shape that is common never
@@ -183,13 +183,13 @@ crates depend on each other and how that is enforced is in
   - ` | ` and the line exactly as written, with a few fixed escapes.
 
   The runner refuses a malformed line, an unknown field and a case that
-  repeats another. Rust
-  keeps generated cases, timing, tests of the API and of a structure, and the
-  secrets guard's credential-shaped values, which it builds so that none sits
-  in the repository. [CONTRIBUTING.md](CONTRIBUTING.md#case-files)
+  repeats another. These stay in Rust:
+  generated cases, timing, tests of the API and of a structure, and the
+  secrets guard's credential-shaped values. Rust builds those values, so
+  that none sits in the repository. [CONTRIBUTING.md](CONTRIBUTING.md#case-files)
 - **A fix adds a case line, not Rust**: the line that was judged wrong, with
-  the answer it must get, in the case file of what it checks. It writes Rust
-  only when the case cannot be one line of a case file.
+  the answer it must get, in the case file of what it checks. Write Rust only
+  when the case cannot be one line of a case file.
   [CONTRIBUTING.md](CONTRIBUTING.md#case-files)
 - **Do not re-enable the disabled clippy lints**, and gate a deliberate panic
   behind `#[allow(..., reason = "...")]`.
