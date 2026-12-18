@@ -5,7 +5,7 @@
 //! - does every match of it hold a letter or digit it spells out;
 //! - can it match a given name.
 //!
-//! Anything it does not know exactly is read as matching more. `.`, a set
+//! Anything it does not know exactly is taken as matching more. `.`, a set
 //! and an escape are any one character, and a quantifier is a run of them.
 //! So an answer of "no" is always right, and "yes" may be too many.
 
@@ -375,7 +375,7 @@ pub(super) fn dotnet_only(pattern: &str) -> bool {
 ///
 /// The expression must spell out that letter or digit. One that does not
 /// matches every process: `.`, `.*`, `^`, the empty one, `a*`, `(a|)`. What
-/// cannot be read as a regular expression counts as not needing one.
+/// cannot be taken as a regular expression counts as not needing one.
 pub(super) fn needs_literal(pattern: &str) -> bool {
     parse(pattern, Slash::Plain).is_some_and(|re| needs(&re))
 }
@@ -604,9 +604,9 @@ fn required(re: &Re) -> Option<char> {
 /// So a run allocates nothing once the first has grown it. It holds:
 /// - the name's characters;
 /// - the generation each instruction was last reached in;
-/// - the places entered before the next character;
-/// - the places it can be at;
-/// - the places still to follow.
+/// - the positions entered before the next character;
+/// - the positions it can be at;
+/// - the positions still to follow.
 struct Scratch {
     seen: Vec<u32>,
     generation: u32,
@@ -619,7 +619,7 @@ struct Scratch {
 /// Runs the program over `scratch.name`.
 ///
 /// It takes time proportional to the program's size times the name's length.
-/// The places it can be at after each character are kept as a set, never
+/// The positions it can be at after each character are kept as a set, never
 /// followed one by one. With [`MatchReach::CommandLine`], the name is only the
 /// start of what is searched. A match that began in it and can go on into a
 /// space and what follows counts.
@@ -668,13 +668,13 @@ fn run(
 }
 
 impl Scratch {
-    /// Puts in `threads` the places the program can be at position `at`.
+    /// Puts in `threads` the positions the program can be at, at character `at`.
     ///
-    /// They are the places before it reads the character there.
+    /// They are the positions before it reads the character there.
     ///
-    /// They are what each place it entered at leads to. A search starts
+    /// They are what each position it entered at leads to. A search starts
     /// anywhere, and an exact match only at the start. Gives how many of
-    /// `threads` come from the places it entered at; the rest started here.
+    /// `threads` come from the positions it entered at; the rest started here.
     fn step(&mut self, program: &[Inst<'_>], at: usize, exact: bool) -> usize {
         let Self {
             seen,

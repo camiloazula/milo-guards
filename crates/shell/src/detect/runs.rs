@@ -65,7 +65,7 @@ pub(super) enum PathKind {
     Folder,
 }
 
-/// The script files `key` runs, and what to say of one outside the workspace.
+/// Returns the script files `key` runs, and the reason for one outside the workspace.
 ///
 /// The program `key` is one of PowerShell's ways to run a file.
 fn script_files(unit: &Unit, key: &str) -> (Vec<Arg>, &'static str) {
@@ -133,10 +133,10 @@ struct Outside {
 }
 
 impl Checker<'_> {
-    /// A shell or interpreter that runs a script the same line writes.
+    /// Judges a shell or interpreter that runs a script the same line writes.
     ///
-    /// What that script does is not in the line. PowerShell runs a file by `-File`. So does `pwsh` when its first word is
-    /// not a parameter. PowerShell also runs one by `Invoke-Command -FilePath`,
+    /// What that script does is not in the line. PowerShell runs a file by
+    /// `-File`. So does `pwsh` when its first word is not a parameter. PowerShell also runs one by `Invoke-Command -FilePath`,
     /// and `Start-Job` and `Start-ThreadJob` take it the same way. A name with
     /// no extension may be the `.ps1` PowerShell tries first.
     pub(super) fn judge_write_then_run(&mut self, at: usize, unit: &Unit, key: &str) {
@@ -167,7 +167,7 @@ impl Checker<'_> {
     /// Returns the separator of a list of folders a tool takes.
     ///
     /// It is `:` for a POSIX shell on a machine that has it, and `;` otherwise.
-    fn list_separator(&self, unit: &Unit) -> char {
+    fn path_list_separator(&self, unit: &Unit) -> char {
         if unit.shell == Shell::Posix && !self.resolver.windows_machine() {
             ':'
         } else {
@@ -175,7 +175,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The folder ruby's `-C`, `-X` and `-x` move to, when it is dynamic.
+    /// Judges the folder ruby's `-C`, `-X` and `-x` move to, when it is dynamic.
     fn judge_ruby_folders(&mut self, unit: &Unit, key: &str) {
         if !is_ruby(key) {
             return;
@@ -207,7 +207,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The files and folders Ruby's tools read code from beside the script.
+    /// Judges the files and folders Ruby's tools read code from beside the script.
     ///
     /// The tools are `gem`, `rake`, `rvm`, `rbenv`, `rails`, `rspec` and `rubocop`.
     fn judge_ruby_tool_loads(&mut self, unit: &Unit, key: &str) {
@@ -247,7 +247,7 @@ impl Checker<'_> {
         self.judge_tool_option_loads(unit, key);
     }
 
-    /// The files, folders and libraries rake's options name.
+    /// Judges the files, folders and libraries rake's options name.
     fn judge_rake_loads(&mut self, unit: &Unit, key: &str) {
         let Some(args) = crate::launch::rake_arguments(key, &unit.args) else {
             return;
@@ -268,7 +268,7 @@ impl Checker<'_> {
             self.judge_ruby_loader_value(unit, key, name, value, windows);
         }
         // `-R` takes a list of folders.
-        let separator = self.list_separator(unit);
+        let separator = self.path_list_separator(unit);
         for list in read.lists {
             for part in split_list(list, separator) {
                 self.judge_loads_from(unit, &part, PathKind::Folder);
@@ -284,7 +284,7 @@ impl Checker<'_> {
         let Some(read) = crate::launch::tool_loads(key, &unit.args) else {
             return;
         };
-        let separator = self.list_separator(unit);
+        let separator = self.path_list_separator(unit);
         for library in read.libraries {
             // A library by name is one of the installed ones.
             if library.known().is_none_or(ruby_path) {
@@ -330,7 +330,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The modules a shell or interpreter loads first, and the scripts it runs.
+    /// Judges the modules a shell or interpreter loads first, and the scripts it runs.
     ///
     /// Each is judged as the line writes it or as outside the workspace.
     fn judge_run_scripts(&mut self, at: usize, unit: &Unit, key: &str) {
@@ -550,7 +550,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A program started by a path, checked against the files the line writes.
+    /// Judges a program started by a path, checked against the files the line writes.
     ///
     /// A path (`./x.sh`, `x/run`, `/tmp/x`) runs that file as `sh x.sh` runs
     /// it, so it is checked the same way. A bare name is looked up in `PATH`,
@@ -624,7 +624,7 @@ impl Checker<'_> {
 
     /// Returns whether the line writes a file named `name`, from where `unit` may run.
     ///
-    /// That is where `unit` runs, or any other folder the line may be in then
+    /// It may run where the walk has it, or in any other folder the line may be in then
     /// (see [`Unit::elsewhere`] and [`Unit::stayed`]).
     fn writes_named_file(&self, unit: &Unit, name: &str) -> bool {
         std::iter::once(unit.dir.as_deref())
@@ -647,7 +647,7 @@ impl Checker<'_> {
         );
     }
 
-    /// A program that starts a bash runs the file `BASH_ENV` names first.
+    /// Judges a program that starts a bash, which runs the file `BASH_ENV` names first.
     ///
     /// The line does not show that file. The unit is unknown, with the reason
     /// that the same line writes the file when it does. Such a program is a

@@ -239,10 +239,10 @@ const BITS_SWITCHES: [&str; 12] = [
 
 /// Returns whether `word` is a `Start-BitsTransfer` parameter that takes the next word.
 ///
-/// That is one of [`BITS_VALUES`] by its name, or by an abbreviation that no
+/// It is one of [`BITS_VALUES`] by its name, or by an abbreviation that no
 /// switch also begins with. It is also any parameter bound to the next word
 /// by a colon (`-Asynchronous:$true`). A parameter the guard does not know is
-/// not one, so the word after it is read as a source.
+/// not one, so the word after it is taken as a source.
 fn bits_takes_value(word: &str) -> bool {
     let Some(param) = word.strip_prefix('-') else {
         return false;

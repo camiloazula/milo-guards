@@ -57,9 +57,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The stage whose output `unit` is handed, as its pipeline and index.
+    /// Returns the stage whose output `unit` is handed, as its pipeline and index.
     ///
-    /// It is the stage before `unit`. Stages between that only hand on some of
+    /// It is the stage before `unit`. Stages between that only pass on some of
     /// the same objects they are handed are skipped: `Where-Object`,
     /// `Sort-Object`, a `Select-Object` that only picks, `Get-Unique`. So
     /// `Get-ChildItem src | Where-Object { … } | Remove-Item` deletes some of

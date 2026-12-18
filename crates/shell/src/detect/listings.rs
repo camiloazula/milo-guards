@@ -1,4 +1,4 @@
-//! What a listing hands on.
+//! What a listing passes on.
 //!
 //! The listings are `Get-ChildItem`, `Get-Item` and the other PowerShell
 //! stages that list files. This also covers the hidden files and patterns they
@@ -26,7 +26,7 @@ fn read_listing(unit: &Unit) -> Params<'_> {
     }
 }
 
-/// Returns whether a PowerShell listing hands on the hidden files and folders (`.git`) as well.
+/// Returns whether a PowerShell listing passes on the hidden files and folders (`.git`) as well.
 ///
 /// It does when it is `-Force` or `-Hidden` (`-ah`), or has an `-Attributes`
 /// value that may name hidden files. Any value it cannot read may.
@@ -58,9 +58,9 @@ fn holds_hidden(text: &str) -> bool {
         .any(|term| term.starts_with(['h', 'H']))
 }
 
-/// Returns `name` inside the folder a listing of `text` hands on.
+/// Returns `name` inside the folder a listing of `text` passes on.
 ///
-/// The folder's last part, a wildcard or not, is read as the folder itself.
+/// The folder's last part, a wildcard or not, is taken as the folder itself.
 fn inside(text: &str, name: &str) -> String {
     let last = text.rfind(['/', '\\']).map_or(0, |at| at + 1);
     let folder = if glob::has_wildcard(&text[last..]) {
@@ -76,7 +76,7 @@ fn inside(text: &str, name: &str) -> String {
     format!("{folder}{separator}{name}")
 }
 
-/// Returns the hidden files of a folder a listing hands on whole, read as `.*`.
+/// Returns the hidden files of a folder a listing passes on whole, taken as `.*`.
 fn hidden_files_of(arg: Arg) -> Arg {
     match &arg {
         Arg::Known(text) => Arg::Known(inside(path::whole_folder(text).unwrap_or(text), ".*")),
@@ -111,22 +111,22 @@ impl Pattern {
     }
 }
 
-/// Returns the hidden files a `-Force` or `-Hidden` listing with a filter hands on.
+/// Returns the hidden files a `-Force` or `-Hidden` listing with a filter passes on.
 ///
-/// It hands on each pattern as written, and `.git` itself when the pattern
+/// It passes on each pattern as written, and `.git` itself when the pattern
 /// can match it (`*`, `.g*`, `.git`). The file system matches a `-Filter`
 /// against the 8.3 short name too. So one that can match `GIT~1` (`g*`,
-/// `*~1`, `?????`) hands on `.git` as well. `-Include` is matched against
+/// `*~1`, `?????`) passes on `.git` as well. `-Include` is matched against
 /// the long name only.
 ///
 /// When the listing recurses, the folders below are searched too. So `.git`
-/// is handed on when a pattern can match one of the names it holds:
+/// is passed on when a pattern can match one of the names it holds:
 /// - a top-level entry or a well-known file (`config` finds `.git\config`);
 /// - a well-known folder (`pack`, `heads`, `tags`, `remotes`, `origin`);
 /// - an object by the shape of its name (`??` finds a loose object's folder,
 ///   `1*` a loose object or a pack).
 ///
-/// A pattern that is not known hands on every hidden folder. What the
+/// A pattern that is not known passes on every hidden folder. What the
 /// pattern keeps that is not hidden is judged as written, so `*.tmp` stays
 /// the files of the folder.
 pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: bool) -> Vec<Arg> {
@@ -135,7 +135,7 @@ pub(super) fn hidden_matches(places: &[Arg], patterns: &[Pattern], recurses: boo
         return found;
     }
     // Every place is matched with every pattern, and each path is resolved:
-    // a long list of both is not read, and is handed on as unknown.
+    // a long list of both is not read, and is passed on as unknown.
     if places.len().saturating_mul(patterns.len()) > MAX_HIDDEN_MATCHES {
         return vec![Arg::Unknown("<hidden listing>".to_string())];
     }
@@ -247,7 +247,7 @@ fn item_listing(unit: &Unit) -> ItemListing {
             patterns.extend(params.positional.iter().copied().map(Pattern::include));
         }
     } else {
-        // A listing that hands on no hidden file keeps its reading:
+        // A listing that passes on no hidden file keeps its reading:
         // a filter or `-Exclude` narrows it to files inside the
         // folder, which `found_by` reads.
         patterns.clear();
@@ -264,7 +264,7 @@ fn item_listing(unit: &Unit) -> ItemListing {
     }
 }
 
-/// Returns the paths a listing stage hands on.
+/// Returns the paths a listing stage passes on.
 pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
     if unit.key()?.as_str() == "find" && unit.shell == Shell::Posix {
         return Some(find_targets(&unit.args));
@@ -307,7 +307,7 @@ pub(super) fn listed(unit: &Unit) -> Option<Vec<Arg>> {
 
 /// Returns whether the stage of `stage_units` passes on some objects unchanged.
 ///
-/// It must be one PowerShell command that hands on only some of the objects
+/// It must be one PowerShell command that passes on only some of the objects
 /// it is handed, unchanged:
 ///
 /// - `Where-Object`
@@ -351,7 +351,7 @@ impl Checker<'_> {
     /// They are its `-Path` or `-LiteralPath`, else its first positional
     /// argument, else what the stage before it lists. In a `ForEach-Object`
     /// block, `$_` is that too. A listing that takes in the whole workspace
-    /// hands on what is inside it, so those are not the workspace itself.
+    /// passes on what is inside it, so those are not the workspace itself.
     pub(super) fn item_cmdlet_targets(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
         let mut paths = params.values(&["path", "literalpath"]);
         if paths.is_empty() {
@@ -368,9 +368,9 @@ impl Checker<'_> {
     /// in a `ForEach-Object` block.
     ///
     /// A positional may be the rest of a list (`-Path a,b`, `a, b`). It may
-    /// also be an item pushed out of the first place by `--` or by a parameter
+    /// also be an item pushed out of the first position by `--` or by a parameter
     /// the guard reads as a switch (`-n`). So each is judged. A value or a new
-    /// name that is a place of its own (`Set-Item src\a HKLM:\x`) makes the
+    /// name that is a position of its own (`Set-Item src\a HKLM:\x`) makes the
     /// cmdlet fail. So judging it costs only commands that do nothing.
     pub(super) fn items_of_list_cmdlet(&self, unit: &Unit, params: &Params<'_>) -> Vec<Arg> {
         let mut paths = params.values(&["path", "literalpath"]);
@@ -392,9 +392,9 @@ impl Checker<'_> {
     ///
     /// A listing (`Get-ChildItem`, `ls`, `dir`) of the whole workspace hands
     /// on what is inside it, so that place is dropped. The exception is a
-    /// listing with `-Force` or `-Hidden`, which hands on the hidden files too
+    /// listing with `-Force` or `-Hidden`, which passes on the hidden files too
     /// (`.git`). They are kept as the hidden files of the workspace.
-    /// `Get-Item` hands on the item itself. So only a pattern of its
+    /// `Get-Item` passes on the item itself. So only a pattern of its
     /// (`Get-Item *`) is dropped, and a workspace root named as written is
     /// kept.
     fn listed_items(&self, unit: &Unit, arg: &Arg) -> Vec<Arg> {
@@ -432,7 +432,7 @@ impl Checker<'_> {
 
     /// Returns whether the stage that hands `unit` its input is `Get-Item`.
     ///
-    /// `Get-Item` hands on the items it names, not what is in them.
+    /// `Get-Item` passes on the items it names, not what is in them.
     fn is_handed_by_get_item(&self, unit: &Unit) -> bool {
         self.feeding_stage(unit)
             .and_then(|stage| self.pipeline_index.first_unit_at(stage))
@@ -443,7 +443,7 @@ impl Checker<'_> {
 
     /// Returns the files the stage before hands `unit`, as a copy would name them.
     ///
-    /// That is each item `Get-Item` names, and a pattern a listing matches by
+    /// They are each item `Get-Item` names, and a pattern a listing matches by
     /// (`Get-ChildItem C:\x\*.ps1`). What else a listing finds is in a folder it
     /// names, by dynamic names.
     pub(super) fn handed_files(&self, unit: &Unit) -> Vec<Arg> {

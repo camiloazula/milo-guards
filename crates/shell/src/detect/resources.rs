@@ -330,7 +330,7 @@ fn is_select_string_alias(unit: &Unit) -> bool {
 
 /// Returns the article before a program's name: `an aws command`, `a docker command`.
 ///
-/// Programs read as letters (`sst`) count by the sound of the first one.
+/// Programs taken as letters (`sst`) count by the sound of the first one.
 fn article(program: &str) -> &'static str {
     if program.starts_with(['a', 'e', 'i', 'o', 'u'])
         || matches!(program, "sst" | "sls" | "scw" | "s3cmd" | "mc" | "mcli")
@@ -341,7 +341,7 @@ fn article(program: &str) -> &'static str {
     }
 }
 
-/// Returns the program a front end, a renamed build or a copy is read as.
+/// Returns the program a front end, a renamed build or a copy is taken as.
 ///
 /// A renamed build is a build of another name, and a copy is a second copy.
 ///

@@ -39,7 +39,7 @@ pub(super) fn named(text: &str, name: UploadName) -> Upload {
 
 /// Returns what `curl` takes from a file.
 ///
-/// That is `-d @f` (also `--data`, `--data-binary`, `--data-ascii`,
+/// It takes a file for `-d @f` (also `--data`, `--data-binary`, `--data-ascii`,
 /// `--json`), `--data-urlencode name@f`, `-F name=@f` or `name=<f`, `-T f`
 /// and `-H @f`.
 pub(super) fn curl_files(written: &[Arg]) -> Vec<Upload> {
@@ -271,7 +271,7 @@ fn curl_glob(value: &str) -> Vec<String> {
 /// Returns what `wget` posts from a file: `--post-file f` and `--body-file f`.
 ///
 /// Each option counts by any start of its name that no other option is. A
-/// dynamic file is read as curl's is (see [`unknown_curl_files`]).
+/// dynamic file is taken as curl's is (see [`unknown_curl_files`]).
 pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     let mut files: Vec<Upload> = wget_commands(written)
         .into_iter()
@@ -315,7 +315,7 @@ pub(super) fn wget_files(written: &[Arg]) -> Vec<Upload> {
     files
 }
 
-/// The wgetrc commands `wget -e` (`--execute`) runs, as wget reads them.
+/// Returns the wgetrc commands `wget -e` (`--execute`) runs, as wget reads them.
 ///
 /// Each is a name and its value after `=`, with white space around either taken
 /// off. The case of the name, and `_` and `-` in it, do not count (`post_file`,

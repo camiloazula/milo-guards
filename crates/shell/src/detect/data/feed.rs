@@ -34,9 +34,9 @@ pub(crate) struct Cache {
     ///
     /// Another client of the same language finds the same.
     pub(super) judged: HashSet<(StageKey, ClientLanguage)>,
-    /// The stages that hand on what the line does not show.
+    /// The stages that pass on what the line does not show.
     ///
-    /// That is a file, or the output of a program the rule does not read.
+    /// Such input is a file, or the output of a program the rule does not read.
     pub(super) unseen: HashSet<StageKey>,
     /// For each unit, the innermost command it runs for, once worked out.
     ///
@@ -45,7 +45,7 @@ pub(crate) struct Cache {
     /// For each unit, whether a file is redirected onto its input, once
     /// worked out.
     files_in: Option<Vec<bool>>,
-    /// How many stages deep the text being worked out was handed on.
+    /// How many stages deep the text being worked out was passed on.
     depth: usize,
     /// For each unit, the innermost function whose body holds it, once worked out.
     ///
@@ -77,7 +77,7 @@ pub(crate) struct Cache {
     pub(super) gathered: HashSet<Program>,
 }
 
-/// The most programs of database clients read as lines of their own, per line.
+/// The most programs of database clients taken as lines of their own, per line.
 ///
 /// The programs are as their text shows them. Past this count each is
 /// `unknown`. Each is split and judged in full, so this bounds the work.
@@ -157,7 +157,7 @@ pub(super) type StageReading = (Rc<Vec<Arg>>, Rc<Vec<SqlFindings>>);
 
 /// The input a command is given.
 ///
-/// It holds the texts the line shows. It also says whether the command is
+/// It holds the texts the line shows. It also records whether the command is
 /// given what the line does not show.
 #[derive(Default)]
 pub(super) struct Input {
@@ -176,8 +176,8 @@ pub(super) struct Upstream {
     pub(super) texts: Vec<Arg>,
     /// Whether the command is given input the line does not show.
     ///
-    /// That is a file redirected onto it, or onto a command it runs for. It is
-    /// also a walk outward that went further than it is read.
+    /// Such input is a file redirected onto it, or onto a command it runs for.
+    /// It is also input from a walk outward that went further than it is read.
     pub(super) unseen: bool,
 }
 
@@ -216,17 +216,17 @@ pub(super) fn is_stdin(arg: &Arg) -> bool {
 enum Producer {
     /// It prints a text of its own: `echo`, `printf`, `Write-Output`.
     Says,
-    /// It hands on what it is given (`cat`, `tee`, `Out-String`).
+    /// It passes on what it is given (`cat`, `tee`, `Out-String`).
     ///
     /// `changes` is set when it leaves some of it out or changes it (`grep`,
     /// `sed`), so that the client gets a text the line does not show. The flag
-    /// `files` is set when it also hands on files.
+    /// `files` is set when it also passes on files.
     Passes { changes: bool, files: bool },
     /// It prints nothing: `true`, `test`, `sleep`.
     Silent,
     /// It prints what the line does not show.
     ///
-    /// That is files, a download, or anything the rule does not read.
+    /// It prints files, a download, or anything the rule does not read.
     Unseen,
 }
 
@@ -279,7 +279,7 @@ fn stage_kind(unit: &Unit) -> Producer {
     }
 }
 
-/// Returns whether a `ForEach-Object` hands on each item as it is.
+/// Returns whether a `ForEach-Object` passes on each item as it is.
 ///
 /// It does when its one argument is the block `{ $_ }`.
 fn hands_on_item(unit: &Unit) -> bool {
@@ -374,8 +374,8 @@ impl Checker<'_> {
     ///
     /// It is what the `echo`, `printf` and `Write-Output` of every program of
     /// the stage print (`{ echo 'BEGIN;'; echo 'DELETE FROM t;'; } | psql`). It
-    /// is also what a `cat`, `tee` or `Out-String` hands on. The stage may also
-    /// hand on what the line does not show: a file, or the output of a program
+    /// is also what a `cat`, `tee` or `Out-String` passes on. The stage may also
+    /// pass on what the line does not show: a file, or the output of a program
     /// the rule does not read.
     fn read_stage_output(&mut self, key: StageKey) -> Input {
         let producers = self.pipeline_index.units_at(key).to_vec();
@@ -389,7 +389,7 @@ impl Checker<'_> {
         let mut found = Vec::new();
         let mut printed = Vec::new();
         let mut unseen = false;
-        // The programs that hand on what they are given.
+        // The programs that pass on what they are given.
         let mut passes = 0usize;
         // What the stage may still print; once it has printed more the rest is
         // not decoded.
@@ -430,8 +430,8 @@ impl Checker<'_> {
             left -= size;
             printed.push(each);
         }
-        // What one program hands on and another prints, one after the other, is
-        // a text that is not read as one.
+        // What one program passes on and another prints, one after the other, is
+        // a text that is not taken as one.
         if passes > 0 && passes + printed.len() > 1 {
             unseen = true;
         }
@@ -447,7 +447,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Returns what a program that hands on its input (`cat`, `tee`) is given.
+    /// Returns what a program that passes on its input (`cat`, `tee`) is given.
     ///
     /// It is the text fed to it, and what the stage before it prints. That may be
     /// more than the line shows.
@@ -486,7 +486,7 @@ impl Checker<'_> {
         printed
     }
 
-    /// Returns whether the stage `key` hands on what the line does not show.
+    /// Returns whether the stage `key` passes on what the line does not show.
     pub(super) fn stage_prints_unseen_text(&mut self, key: StageKey) -> bool {
         self.stage_output(key);
         self.database_cache.unseen.contains(&key)
@@ -607,7 +607,7 @@ impl Checker<'_> {
         })
     }
 
-    /// The input of the line at the unit at `at`, which reads it.
+    /// Adds the line's input to what the unit at `at` reads.
     ///
     /// It is what an `exec` before it redirected, or what the command that runs
     /// this line in a container or on another machine is given.

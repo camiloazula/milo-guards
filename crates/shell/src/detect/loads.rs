@@ -163,7 +163,7 @@ const MANAGER_OUTSIDE: &str = "runs a program a version manager takes from outsi
 
 /// Returns whether the template `location` is fetched from the network.
 ///
-/// It is when it is a URL of `http:` or `https:`, its scheme in any case.
+/// It is fetched when it is a URL of `http:` or `https:`, its scheme in any case.
 fn is_fetched(location: &str) -> bool {
     location
         .split_once(':')
@@ -242,7 +242,7 @@ impl Checker<'_> {
         })
     }
 
-    /// The template `LOCATION` runs where the line has a template task.
+    /// Judges the template `LOCATION` that a template task on the line runs.
     ///
     /// `value` is that `LOCATION`. It is a download when it is a URL, and code
     /// the guard does not read otherwise. This matches how `rails
@@ -359,8 +359,9 @@ impl Checker<'_> {
         }
     }
 
-    /// The folders a loader variable, set to `text`, loads code from: each
-    /// path `separator` parts.
+    /// Judges the folders a loader variable, set to `text`, loads code from.
+    ///
+    /// The folders are the paths `separator` parts `text` into.
     fn judge_loader_folders(
         &mut self,
         unit: &Unit,
@@ -398,7 +399,7 @@ impl Checker<'_> {
         }
     }
 
-    /// What the options `text` of the loader `loader` load, worked out once.
+    /// Returns what the options `text` of the loader `loader` load, worked out once.
     ///
     /// `loader` is `SPEC_OPTS`, `RUBOCOP_OPTS`, or one of rake's test task.
     /// The answer is as [`spec_loads`] and the like give it. It is worked out

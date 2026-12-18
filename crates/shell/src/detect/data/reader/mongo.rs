@@ -553,10 +553,10 @@ impl Script {
 
     /// Returns whether a `bulkWrite` operation, the object from `open`, may delete everything.
     ///
-    /// That is a `deleteMany` whose filter picks none
+    /// It may with a `deleteMany` whose filter picks none
     /// (`{deleteMany: {filter: {}}}`). In the client's `bulkWrite` of mongosh
     /// 2.3, it is `{name: "deleteMany", filter: {}}`. An operation with a spread
-    /// that may make it one is read as one.
+    /// that may make it one is taken as one.
     fn bulk_deletes_all(&self, open: usize) -> bool {
         let named = self.key_of(open, "name");
         let operation = self.key_of(open, "deleteMany");

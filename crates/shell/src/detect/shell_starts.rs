@@ -1,7 +1,7 @@
 //! Which programs start a shell, and so run the file that `BASH_ENV` or `ENV`
 //! names.
 //!
-//! It also says whether a line may change which program a name runs.
+//! It also decides whether a line may change which program a name runs.
 
 use crate::shell_startup;
 use crate::unit::Unit;

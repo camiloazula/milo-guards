@@ -18,7 +18,7 @@ impl Checker<'_> {
     ///   makes from `DIR`.
     /// - `autoupdate` and `migrate-config` rewrite the config (`-c`,
     ///   `--config`, or `.pre-commit-config.yaml`), the first from the
-    ///   network. That is judged as a write of it is.
+    ///   network. Each is judged as a write of the config.
     /// - `run` and the others write neither.
     /// - `try-repo REPO` clones a repository of hooks and runs them. When the
     ///   repository is remote, that is a script it downloads. When it is a
@@ -138,7 +138,7 @@ impl Checker<'_> {
 
 /// Returns the values `args` give the options `names`.
 ///
-/// That is the next word, or for a long option, the value written after `=`.
+/// A value is the next word, or for a long option, the value written after `=`.
 fn pre_commit_values(args: &[Arg], names: &[&str]) -> Vec<Arg> {
     let mut found = Vec::new();
     let mut iter = args.iter();

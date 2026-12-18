@@ -166,7 +166,7 @@ fn do_bodies(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     }
 }
 
-/// The token after the first `word` outside parentheses, and its index.
+/// Returns the token after the first `word` outside parentheses, and its index.
 ///
 /// The search runs over `tokens` from `from` on.
 fn after_word<'a>(tokens: &'a [Token], from: usize, word: &str) -> Option<(usize, &'a Token)> {
@@ -184,7 +184,7 @@ fn after_word<'a>(tokens: &'a [Token], from: usize, word: &str) -> Option<(usize
     None
 }
 
-/// The files a statement writes and the programs it runs that it shows.
+/// Notes the files a statement writes and the programs it runs, as it shows them.
 ///
 /// - `COPY … TO 'FILE'`, `INTO OUTFILE` and `INTO DUMPFILE`, `VACUUM INTO`,
 ///   `EXPORT DATABASE`;
@@ -204,8 +204,9 @@ fn statement_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings
     call_acts(tokens, scope, reading);
 }
 
-/// What the first words of a statement do: `COPY`, `INSTALL`, `CAPTURE`,
-/// `VACUUM` and `EXPORT`.
+/// Notes what the first words of a statement do.
+///
+/// The words are `COPY`, `INSTALL`, `CAPTURE`, `VACUUM` and `EXPORT`.
 fn verb_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     let first = tokens.first();
     // `COPY t TO 'FILE'`. Here `TO STDOUT` is the client's output, and `TO
@@ -253,7 +254,7 @@ fn verb_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     }
 }
 
-/// What the functions and clauses anywhere in a statement do.
+/// Notes what the functions and clauses anywhere in a statement do.
 fn call_acts(tokens: &[Token], scope: SqlContext, reading: &mut SqlFindings) {
     let shell_functions = matches!(scope.dialect, Dialect::Sqlite | Dialect::DuckDb);
     // Where each `(` closes, worked out once for the first call that needs
@@ -354,7 +355,7 @@ fn write_name(
     }
 }
 
-/// For each `(` in `tokens`, the index of the `)` that closes it.
+/// Returns for each `(` in `tokens`, the index of the `)` that closes it.
 ///
 /// It is found in one pass. It is `None` for any other token, and for a `(`
 /// never closed.

@@ -36,7 +36,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A rename of `sources` to the name `name`.
+    /// Judges a rename of `sources` to the name `name`.
     ///
     /// What is moved away is judged as `mv` judges it. The new name, in each
     /// source's folder, is written. A name that is not known, or a source whose
@@ -51,7 +51,7 @@ impl Checker<'_> {
         self.judge_renamed_to(unit, sources, name);
     }
 
-    /// The new name of a rename, in each source's folder: written.
+    /// Judges the write of a rename's new name, in each source's folder.
     pub(super) fn judge_renamed_to(&mut self, unit: &Unit, sources: &[&Arg], name: Option<&Arg>) {
         let Some(name) = name else { return };
         let none = Arg::Known(String::new());
@@ -73,7 +73,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The `rename` of util-linux, or perl's, as `tool` says.
+    /// Judges the `rename` of util-linux, or perl's, as `tool` says.
     ///
     /// It is `rename FROM TO file...`, whose new names are plain text. The first
     /// `FROM` in each name becomes `TO`, or every one with `-a`.
@@ -89,7 +89,7 @@ impl Checker<'_> {
             unread,
             operands,
         } = RenameArgs::read(&unit.args);
-        // An expression is perl's: it takes the place of `FROM TO`, so there
+        // An expression is perl's: it stands instead of `FROM TO`, so there
         // are fewer than three operands, or the first is not plain text.
         let code = tool == RenameTool::Perl
             || operands.len() < 3

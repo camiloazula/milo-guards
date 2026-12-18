@@ -82,7 +82,7 @@ pub(super) const SEMANAGE_VALUED: &str = "tsrfpLRPeT";
 
 /// Long options of `firewall-cmd` whose value is the next argument.
 ///
-/// That is so unless it is written after `=`. The others take none
+/// The value is the next argument unless it is written after `=`. The others take none
 /// (`--permanent`, `--reload`, `--state`).
 const FIREWALL_CMD_VALUED: [&str; 44] = [
     "zone",

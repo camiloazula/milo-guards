@@ -57,7 +57,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The command after the container of an `exec`.
+    /// Judges the command after the container of an `exec`.
     ///
     /// The options of the `exec` end at the container. With `podman`'s `-l`
     /// (`--latest`) there is no container, and the command starts after the
@@ -162,7 +162,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A command run in a container or on another machine, as its words.
+    /// Judges a command run in a container or on another machine, as its words.
     ///
     /// It is read as the line would read it here: wrappers come off, and a
     /// shell's `-c` line is split. Each database client in it is judged as

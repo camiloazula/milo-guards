@@ -199,7 +199,7 @@ impl Checker<'_> {
     ///
     /// `-Path` is position 0 and `-Destination` position 1. A comma list of
     /// sources is flattened into the arguments. So an operand after the first
-    /// destination may be one more source. Each operand is read as the
+    /// destination may be one more source. Each operand is taken as the
     /// destination in turn, with the rest as sources, and a risky reading
     /// wins.
     ///
@@ -274,7 +274,7 @@ impl Checker<'_> {
         self.judge_copy_item_unsure(unit, key, &params, &readings, recursive);
     }
 
-    /// A copy of `operands` to `destination`, which the line names.
+    /// Judges a copy of `operands` to `destination`, which the line names.
     fn judge_copy_item_to(
         &mut self,
         unit: &Unit,
@@ -303,7 +303,7 @@ impl Checker<'_> {
         );
     }
 
-    /// A copy with no destination to tell apart from its sources.
+    /// Judges a copy with no destination to tell apart from its sources.
     ///
     /// Each operand may be the destination, or a source, of some reading.
     fn judge_copy_item_unsure(
@@ -371,7 +371,7 @@ impl Checker<'_> {
         }
     }
 
-    /// A file method that `ForEach-Object` calls by name on each item it is handed.
+    /// Judges a file method that `ForEach-Object` calls by name on each item it is handed.
     ///
     /// Examples are `% CopyTo C:\x` and `-MemberName Open`.
     ///
@@ -406,7 +406,7 @@ impl Checker<'_> {
         }
     }
 
-    /// What `Move-Item` moves away: `moved`, or with none, what the stage
+    /// Judges what `Move-Item` moves away: `moved`, or with none, what the stage
     /// before lists.
     fn judge_moved_items(&mut self, unit: &Unit, params: &Params<'_>, moved: &[&Arg]) {
         let piped = if moved.is_empty() {
@@ -459,7 +459,7 @@ fn unsure_moved<'a>(operands: &[&'a Arg], first: usize) -> Vec<&'a Arg> {
         .collect()
 }
 
-/// How many of `own` give each name, and the names in the order first given.
+/// Returns how many of `own` give each name, and the names in first-given order.
 ///
 /// `own` holds the names each operand lands at.
 fn leaf_counts(own: &[Vec<String>]) -> (HashMap<&str, usize>, Vec<&str>) {

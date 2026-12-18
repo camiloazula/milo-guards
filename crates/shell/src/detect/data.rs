@@ -12,11 +12,11 @@
 //! Statements the line does not show may drop anything, and are risky: a
 //! file, `psql -f`, `< seed.sql`, a stage the rule does not read. A client
 //! in a container or on another machine (`docker exec`, `kubectl exec`,
-//! `ssh`) is read as the client.
+//! `ssh`) is taken as the client.
 //!
 //! A client also writes the files its commands name (`\o FILE`, `.output
 //! FILE`, `COPY … TO 'FILE'`), judged as any write. It also runs programs
-//! (`\! ls`, `.shell ls`). A command line the text shows is read as a line
+//! (`\! ls`, `.shell ls`). A command line the text shows is taken as a line
 //! of its own and judged by every rule. One it does not show is `unknown`.
 
 use super::{resources, Checker};
@@ -199,7 +199,7 @@ impl Checker<'_> {
     /// Returns the arguments of a client as [`Checker::statement_as_read`] reads each.
     ///
     /// A PowerShell double-quoted word is a template, so an option and its
-    /// value in one word is read as a POSIX shell's is (`"--execute=DROP TABLE
+    /// value in one word is taken as a POSIX shell's is (`"--execute=DROP TABLE
     /// $t"`, `"-c$q"`).
     fn client_args_as_read(&self, unit: &Unit, args: &[Arg]) -> Vec<Arg> {
         args.iter()
@@ -277,9 +277,9 @@ impl Checker<'_> {
     /// and those its statements do (`\o`, `.output`, `.backup`). The statements
     /// are the same ones [`Self::judge_databases`] judges. A client may first
     /// move to a folder the line does not say (`\cd`). That puts every file its
-    /// statements write in a dynamic place. What the programs it runs write is noted as the line's own
-    /// ([`Self::note_client_program_writes`]). A client in a container or on another
-    /// machine writes nothing here.
+    /// statements write in a dynamic folder. What the programs it runs write
+    /// is noted as the line's own ([`Self::note_client_program_writes`]). A
+    /// client in a container or on another machine writes nothing here.
     pub(super) fn files_client_writes(&mut self, at: usize, unit: &Unit) -> Vec<ClientWrite> {
         if self.database_cache.behind > 0 {
             return Vec::new();
@@ -458,7 +458,7 @@ impl Checker<'_> {
     ///
     /// They are gathered in `acts`. Each file is a write, judged as any write
     /// from where the client runs: after a `\cd`, from a dynamic folder. Each
-    /// program is read as a line of its own (see [`Self::judge_client_program`]). A file
+    /// program is taken as a line of its own (see [`Self::judge_client_program`]). A file
     /// a client in a container or on another machine writes is not on this
     /// machine. But a database it replaces there is not the agent's own.
     fn judge_client_acts(&mut self, unit: &Unit, acts: &SqlFindings) {
@@ -499,9 +499,9 @@ impl Checker<'_> {
         }
     }
 
-    /// A program a client runs, as its text shows it, judged by every rule.
+    /// Judges a program a client runs, as its text shows it, by every rule.
     ///
-    /// It is read as a line of its own: a command line split by the POSIX
+    /// It is taken as a line of its own: a command line split by the POSIX
     /// grammar, or a program and its words. It is judged as `sh -c` is. It
     /// runs where the client runs. So its program is read only when the
     /// client:
@@ -527,7 +527,7 @@ impl Checker<'_> {
         self.found.extend(found);
     }
 
-    /// Returns whether a program a client runs is read as a line of its own.
+    /// Returns whether a program a client runs is taken as a line of its own.
     ///
     /// The client is that of `unit`, and the program runs after what its
     /// statements do (`acts`). See [`Self::judge_client_program`].
@@ -545,7 +545,7 @@ impl Checker<'_> {
     /// They are noted as files the line writes.
     ///
     /// A later run of one, by the line or by another program of the client,
-    /// runs a script the same line writes. The program is read as
+    /// runs a script the same line writes. The program is taken as
     /// [`Self::judge_client_program`] reads it, with what it writes and what the
     /// programs of its own clients write. It has a budget of its own as large
     /// as theirs, and one past it may write any file. A program that is not

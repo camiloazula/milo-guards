@@ -111,7 +111,7 @@ pub(super) fn starts_as_option(arg: &Arg, shell: Shell) -> bool {
     option_start(arg, shell).is_some_and(|start| start.starts_with('-'))
 }
 
-/// The value of the option at `at`, and how many words the two take.
+/// Returns the value of the option at `at`, and how many words the two take.
 ///
 /// The value is `attached` when it is written with the word: after the `=` of
 /// `--volume=`, or the rest of a cluster. Otherwise it is the next word. In
@@ -186,7 +186,7 @@ pub(super) enum MountedBy {
 ///
 /// The value is read as docker reads it, as CSV with the names and the type
 /// in any case. A `--secret` is a file of the machine too when it says
-/// `type=file`. That is docker's own name for one, which no `--mount` has.
+/// `type=file`. `type=file` is docker's own name for one, which no `--mount` has.
 pub(super) fn mount_source(value: &Arg, folders: FolderWrites, option: MountedBy) -> Option<Arg> {
     let Some(text) = value.known() else {
         return Some(unknown_mount(value, folders));
@@ -321,8 +321,8 @@ fn plain_mount(text: &str, shell: Shell) -> bool {
 
 /// Returns whether a field of a mount may hold an expansion.
 ///
-/// That is a variable or a command in any shell, cmd's `%` and `!`, and
-/// PowerShell's parenthesis.
+/// An expansion is a variable or a command in any shell, cmd's `%` and `!`,
+/// or PowerShell's parenthesis.
 fn holds_expansion(field: &str, shell: Shell) -> bool {
     field.contains(['$', '`', '%', '!']) || (shell == Shell::PowerShell && field.contains('('))
 }

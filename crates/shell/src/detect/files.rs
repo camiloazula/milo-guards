@@ -26,7 +26,7 @@ impl Checker<'_> {
     ///
     /// The file is a key, a credential or a file a tool runs on its own
     /// (`of=$X/.ssh/authorized_keys`). The write is a write to that file in
-    /// the home directory, which the folder may be. The finding says so, in
+    /// the home folder, which the folder may be. The finding says so, in
     /// the words of the place, as a read of the key does. The answer is
     /// whether it found one. A name that is no such file (`of=$X/out`) is not.
     pub(super) fn judge_if_write_in_home(

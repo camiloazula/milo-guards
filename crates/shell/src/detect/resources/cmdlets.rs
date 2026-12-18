@@ -1,6 +1,6 @@
 //! What a cloud's PowerShell cmdlets destroy.
 //!
-//! A cmdlet is read as a cloud's by its noun, and as destroying by its verb.
+//! A cmdlet is taken as a cloud's by its noun, and as destroying by its verb.
 
 use super::cmdlet_tables::{
     AWS_DESTROYS, AWS_PREFIXES, AZURE_KEEPS, AZURE_LOCAL, ENTRA_KEEPS, EXCHANGE_DEVICES,
@@ -8,7 +8,7 @@ use super::cmdlet_tables::{
 };
 use crate::unit::{Arg, Flagged, Unit};
 
-/// What a cmdlet of a cloud's PowerShell modules destroys.
+/// Returns what a cmdlet of a cloud's PowerShell modules destroys.
 ///
 /// The cmdlet is found by its name and, for a stop, its `-Terminate` switch.
 /// The name is the key: lower case, without a module's qualifier. The answer
@@ -28,7 +28,7 @@ use crate::unit::{Arg, Flagged, Unit};
 ///   are the nouns of those modules that only set a setting back, flush a
 ///   cache of responses, reset a counter or reboot a gateway
 ///   ([`AZURE_KEEPS`], [`ENTRA_KEEPS`]). A noun of such a prefix that no list
-///   names stays read as one that wipes.
+///   names is still taken as one that wipes.
 /// - `Clear-` and `Reset-` of AWS, by the whole noun. The AWS prefixes are
 ///   short, so other modules' nouns start like them (`Clear-SPLogLevel`, of
 ///   the `SharePoint` module, like `SP`). AWS's own `Reset-` cmdlets mostly
@@ -125,7 +125,7 @@ pub(super) fn cloud_cmdlet(
     Some((Flagged::Written, reason))
 }
 
-/// The cloud a cmdlet's noun is of, and what is left after the cloud's prefix.
+/// Returns the cloud of a cmdlet's noun, and the noun past the cloud's prefix.
 ///
 /// The noun is the key's part after the verb's dash. The prefixes are:
 /// - `Az` (with `AzureRM`, `Azure` and `AzureAD`) for Azure;
@@ -190,8 +190,8 @@ enum Cloud {
 
 /// Returns whether a `Disable-` cmdlet's noun, after its cloud's prefix, names what keeps data.
 ///
-/// That is a key (`KMSKey`, ending in `key` or `keys`), a backup or a
-/// retention. Disabling one makes it unreadable or stops keeping it.
+/// It names one when it names a key (`KMSKey`, ending in `key` or `keys`), a
+/// backup or a retention. Disabling one makes it unreadable or stops keeping it.
 fn keeps(rest: &str) -> bool {
     rest.ends_with("key")
         || rest.ends_with("keys")

@@ -1,6 +1,6 @@
 //! Scanning a text for what a reader skips or reads whole.
 //!
-//! That is a shell expansion, a quoted string, a comment or a client command.
+//! It finds a shell expansion, a quoted string, a comment or a client command.
 
 use super::tokenize::SqlQuoted;
 use super::Nesting;
@@ -182,7 +182,7 @@ pub(super) fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// The line starting at `at`, and the index of its end.
+/// Returns the line starting at `at`, and the index of its end.
 pub(super) fn line(chars: &[char], at: usize) -> (String, usize) {
     let end = chars
         .get(at..)
@@ -191,7 +191,7 @@ pub(super) fn line(chars: &[char], at: usize) -> (String, usize) {
     (chars.get(at..end).unwrap_or_default().iter().collect(), end)
 }
 
-/// The `psql` backslash command that starts at `at`, and the index after it.
+/// Returns the `psql` backslash command that starts at `at`, and the index after it.
 ///
 /// It ends at the end of its line, or at the next backslash outside a quote,
 /// which starts the next command (or is `\\`, and the SQL goes on).
