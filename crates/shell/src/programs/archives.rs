@@ -16,14 +16,18 @@ use milo_guards_core::Flavour;
 use tar::tar;
 use zip::{readable, zip};
 
-/// The commands the archiver `key` runs through a shell, as its arguments
-/// give them: `tar --to-command`, `-I` and `--use-compress-program`,
-/// `--checkpoint-action=exec=`, `-F`, `--info-script`,
-/// `--new-volume-script` and `--rsh-command`, and `zip -TT`
-/// (`--unzip-command`). One only known when it runs comes as it is. With
-/// them, whether `tar` changes folder (`-C`) before it may run one: a
-/// filter or a checkpoint's command runs from where the `-C` before it left
-/// `tar`.
+/// The commands the archiver `key` runs through a shell, as its arguments give
+/// them.
+///
+/// The options that give them are:
+/// - `tar --to-command`, `-I` and `--use-compress-program`;
+/// - `tar --checkpoint-action=exec=`, `-F`, `--info-script`,
+///   `--new-volume-script` and `--rsh-command`;
+/// - `zip -TT` (`--unzip-command`).
+///
+/// A dynamic one comes as it is. With them comes whether `tar` changes folder
+/// (`-C`) before it may run one. A filter or a checkpoint's command runs from
+/// where the `-C` before it left `tar`.
 pub(crate) fn commands(key: &str, args: &[Arg], shell: Shell) -> (Vec<Arg>, bool) {
     match key {
         "tar" | "gtar" | "bsdtar" => {
@@ -36,14 +40,17 @@ pub(crate) fn commands(key: &str, args: &[Arg], shell: Shell) -> (Vec<Arg>, bool
     }
 }
 
-/// Whether `name`, a long option as written, is `full` or a prefix of it of
-/// at least `least` letters: GNU tar and bsdtar take a unique prefix.
+/// Whether `name`, a long option as written, is `full` or a long prefix of it.
+///
+/// The prefix has at least `least` letters. GNU tar and bsdtar take a unique
+/// prefix.
 pub(crate) fn long_option(name: &str, full: &str, least: usize) -> bool {
     name.len() >= least && full.starts_with(name)
 }
 
-/// Which names an archiver matches in every folder below the one it is given,
-/// `.git` among them.
+/// Which names an archiver matches in every folder below the one it is given.
+///
+/// `.git` is among them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Recursion {
     /// None: a name is matched where it is.
@@ -110,9 +117,10 @@ pub(crate) fn git_reached(
     found
 }
 
-/// Whether an argument can be nothing but a switch, however it expands. That is
-/// when it is only known when it runs, and no letter of its start is plain text
-/// that rules a switch out.
+/// Whether an argument can be nothing but a switch, however it expands.
+///
+/// That is when it is dynamic, and no letter of its start is plain text that
+/// rules a switch out.
 pub(crate) fn may_be_switch(arg: &Arg) -> bool {
     arg.known().is_none()
         && !readable(arg)

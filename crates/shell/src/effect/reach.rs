@@ -354,7 +354,7 @@ impl Context<'_> {
     }
 }
 
-/// Whether a POSIX `text` has a part after a `..` that climbed out of a part.
+/// Whether a POSIX `text` has a part following a `..` that climbed out of one.
 ///
 /// The part may be anywhere in it, and may or may not still be there at the
 /// end. Examples are `link/../etc`, `link/../etc/..`, `a/../b/..` and

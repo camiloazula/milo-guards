@@ -1,5 +1,7 @@
-//! The files a program names as the ones it writes: a download, a copy, a
-//! `tee`, a `dd`, a cmdlet that writes content or makes an item.
+//! The files a program names as the ones it writes.
+//!
+//! Such a program is a download, a copy, a `tee`, a `dd`, or a cmdlet that
+//! writes content or makes an item.
 //!
 //! The split stage reads them to match a script the line runs to a file it
 //! wrote ([`written_by`]). The rules judge where each lands, in
@@ -14,8 +16,10 @@ use crate::programs::item_cmdlets::{named_lists, positionals};
 use crate::unit::Unit;
 use crate::Shell;
 
-/// A destination given by `-t`, which is a folder: spelled with a trailing
-/// separator, so that what lands in it is read as landing in a folder.
+/// A destination given by `-t`, which is a folder.
+///
+/// It is spelled with a trailing separator, so that what lands in it is read as
+/// landing in a folder.
 pub(crate) fn folder(arg: &Arg) -> Arg {
     match arg {
         Arg::Known(text) if !text.ends_with('/') => Arg::Known(format!("{text}/")),
@@ -23,17 +27,19 @@ pub(crate) fn folder(arg: &Arg) -> Arg {
     }
 }
 
-/// The options of `cp`, `install`, `mv` and `ln` that take a value, which is
-/// not an operand.
+/// The options of `cp`, `install`, `mv` and `ln` that take a value.
+///
+/// That value is not an operand.
 pub(crate) const COPY_VALUED: [&str; 8] = [
     "-S", "--suffix", "-m", "--mode", "-o", "--owner", "-g", "--group",
 ];
 
-/// `mv`/`cp`-style operands: the sources and the destination, with `-t
-/// DIR` (`-tDIR`, `--target-directory[=]DIR`) naming the destination when
-/// given. The value of an option that may split into words when it runs
-/// (`-S $X`, see [`may_split`]) is an operand too, since a word after the
-/// first is one.
+/// `mv`/`cp`-style operands: the sources and the destination.
+///
+/// When given, `-t DIR` (`-tDIR`, `--target-directory[=]DIR`) names the
+/// destination. The value of an option that may split into words when it runs
+/// (`-S $X`, see [`may_split`]) is an operand too, since a word after the first
+/// is one.
 pub(crate) fn sources_and_destination<'a>(
     args: &'a [Arg],
     takes_value: &[&str],
@@ -90,10 +96,11 @@ pub(crate) fn sources_and_destination<'a>(
     }
 }
 
-/// The destination folder an argument only known when it runs names, when its
-/// readable start is `-t` given its value. Examples are
-/// `--target-directory=$T`, `--target-directory="$T"`, `-t"$T"` and `-rt$T`. It
-/// is a folder only known when it runs, with the value as written.
+/// The destination folder a dynamic argument names, when it starts with `-t`.
+///
+/// The `-t` must be given its value in the argument's readable start. Examples
+/// are `--target-directory=$T`, `--target-directory="$T"`, `-t"$T"` and
+/// `-rt$T`. It is a dynamic folder, with the value as written.
 fn unread_target(arg: &Arg, shell: Shell) -> Option<Arg> {
     let start = unknown_start(arg, shell)?;
     let written = arg.text();
@@ -123,10 +130,12 @@ pub(crate) fn written_by(unit: &Unit) -> Vec<Arg> {
     written_with(unit, None).0
 }
 
-/// [`written_by`], with `handed`, which gives what the stage before hands
-/// `unit` on: a `Copy-Item` or `Move-Item` given no path copies those items
-/// (without it, items only known when it runs). Also whether it writes a
-/// file it does not name: an item handed on that the guard cannot name.
+/// [`written_by`], with `handed`, which gives what the stage before hands on.
+///
+/// The stage before hands it to `unit`. A `Copy-Item` or `Move-Item` given no
+/// path copies those items. Without `handed`, the items are dynamic. It also
+/// gives whether it writes a file it does not name: an item handed on that the
+/// guard cannot name.
 pub(crate) fn written_with(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> (Vec<Arg>, bool) {
     let Some(key) = unit.key() else {
         return (Vec::new(), false);
@@ -207,17 +216,16 @@ fn copy_written(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> (Vec<Arg>
 
 /// The files `dd` writes.
 ///
-/// These are the value of each `of=` operand, and a file only known when it
-/// runs for each operand that may be an `of=`:
-/// - an `of=` whose value is only known then (`of=$DISK`, `of="$(…)"`);
-/// - an operand wholly only known then (`"$OUT"`);
-/// - one that may split into words when it runs (`bs=$B`, see
-///   [`may_split`]).
+/// These are the value of each `of=` operand, and a dynamic file for each
+/// operand that may be an `of=`:
+/// - an `of=` whose value is dynamic (`of=$DISK`, `of="$(…)"`);
+/// - an operand that is wholly dynamic (`"$OUT"`);
+/// - one that may split into words when it runs (`bs=$B`, see [`may_split`]).
 ///
 /// An `of=` whose value is a string with an expansion in it stays one in a
-/// POSIX shell. So a name below a folder only known when it runs is read as a
-/// name there (`of=$X/.ssh/authorized_keys`). The other shells' words are
-/// read from their source text.
+/// POSIX shell. So a name below a dynamic folder is read as a name there
+/// (`of=$X/.ssh/authorized_keys`). The other shells' words are read from their
+/// source text.
 pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
     args.iter()
         .filter_map(|arg| {
@@ -258,13 +266,12 @@ pub(crate) fn dd_outputs(args: &[Arg], shell: Shell) -> Vec<Arg> {
 ///
 /// That is the one `-Path`, `-LiteralPath` or `-FilePath` names. With none
 /// given, it is the first operand (`Set-Content i.ps1 x`). The parser hands a
-/// list of paths (`a.ps1,b.ps1`) over as separate words. These cannot be
-/// told from a file and its value (`a.txt x.ps1`), so any other operand is a
-/// file too. That holds for one only known when it runs as well:
-/// `Set-Content a.txt,$x y` names a file that cannot be placed (see
-/// `writes_by_cmdlet` in `detect/writes.rs`). Any operand is also a file
-/// when a parameter may have taken the first, and the guard cannot tell
-/// whether it takes a value.
+/// list of paths (`a.ps1,b.ps1`) over as separate words. These cannot be told
+/// from a file and its value (`a.txt x.ps1`), so any other operand is a file
+/// too. That holds for a dynamic one as well: `Set-Content a.txt,$x y` names a
+/// file that cannot be placed (see `writes_by_cmdlet` in `detect/writes.rs`).
+/// Any operand is also a file when a parameter may have taken the first, and
+/// the guard cannot tell whether it takes a value.
 fn content_files(args: &[Arg]) -> Vec<Arg> {
     let params = Params::read(args);
     let mut files: Vec<Arg> = params
@@ -282,8 +289,10 @@ fn content_files(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// Whether `arg` is a word that can be a file's name: one the guard reads, or
-/// one only known when it runs. Not the pipeline's input or `$null`.
+/// Whether `arg` is a word that can be a file's name.
+///
+/// It is one the guard reads, or a dynamic one. It is not the pipeline's input
+/// or `$null`.
 fn is_name(arg: &Arg) -> bool {
     matches!(arg, Arg::Known(_) | Arg::Unknown(_) | Arg::Template { .. })
 }
@@ -295,9 +304,9 @@ fn is_name(arg: &Arg) -> bool {
 ///   folder when no path is given
 ///
 /// Any other operand is one more path, or one more name (a list is handed over
-/// as separate words). A part only known when it runs is kept as it is. The
-/// file cannot then be placed, and any run of a script on the line is judged
-/// for it (see `writes_by_cmdlet` in `detect/writes.rs`).
+/// as separate words). A dynamic part is kept as it is. The file cannot then be
+/// placed, and any run of a script on the line is judged for it (see
+/// `writes_by_cmdlet` in `detect/writes.rs`).
 fn new_item_files(args: &[Arg]) -> Vec<Arg> {
     let params = Params::read(args);
     let mut folders = params.values(&["path", "literalpath"]);
@@ -341,8 +350,10 @@ fn new_item_files(args: &[Arg]) -> Vec<Arg> {
 /// each name, so a line of many of both is read as one file that is not known.
 const MAX_NEW_ITEMS: usize = 64;
 
-/// A `$null` destination of `Copy-Item` or `Move-Item` is no destination, so
-/// the item goes to the folder the line is in.
+/// Where a `Copy-Item` or `Move-Item` to `destination` puts the item.
+///
+/// A `$null` destination is no destination, so the item goes to the folder the
+/// line is in.
 pub(crate) fn or_here(destination: &Arg) -> Arg {
     match destination {
         Arg::Null => Arg::Known(".".to_string()),
@@ -350,11 +361,13 @@ pub(crate) fn or_here(destination: &Arg) -> Arg {
     }
 }
 
-/// What a copy to `destination` writes: the destination itself, or, as a
-/// folder, each source's name inside it, each name once (a name given twice
-/// is the one file). Also whether it writes files it does not name: more
-/// names, with the folder in front of each, than [`landings_in_bound`]
-/// reads, which may be any file of the folder.
+/// What a copy to `destination` writes.
+///
+/// It writes the destination itself or, as a folder, each source's name inside
+/// it. Each name counts once, since a name given twice is the one file. It also
+/// gives whether it writes files it does not name. That happens when the names,
+/// with the folder in front of each, are more than [`landings_in_bound`] reads.
+/// Then it may write any file of the folder.
 fn into_folder(destination: &Arg, sources: &[&Arg]) -> (Vec<Arg>, bool) {
     let mut written = vec![destination.clone()];
     if let Arg::Known(folder) = destination {
@@ -380,8 +393,10 @@ fn into_folder(destination: &Arg, sources: &[&Arg]) -> (Vec<Arg>, bool) {
     (written, false)
 }
 
-/// Whether the paths `names` land at in `folder`, each the folder and a
-/// name, add up to no more than [`MAX_LANDING_BYTES`].
+/// Whether the landing paths of `names` in `folder` fit the byte bound.
+///
+/// Each path is the folder and a name. Together they must add up to no more
+/// than [`MAX_LANDING_BYTES`].
 pub(crate) fn landings_in_bound(folder: &str, names: &[&str]) -> bool {
     names
         .iter()
@@ -392,7 +407,7 @@ pub(crate) fn landings_in_bound(folder: &str, names: &[&str]) -> bool {
         .is_some()
 }
 
-/// The most bytes the landing paths of one copy, move or link may add up to.
+/// The byte limit on the landing paths of one copy, move or link, together.
 ///
 /// Each landing path is the folder the files go into and a name. Past this
 /// bound, they are not read one by one. Each is placed whole, so a line of
