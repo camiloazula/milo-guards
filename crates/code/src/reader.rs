@@ -138,8 +138,9 @@ impl LanguageReader for Perl {
     }
 }
 
-/// The reader of a language whose feature is off: it reads nothing, parses
-/// nothing, and may give input and a list to a shell.
+/// The reader of a language whose feature is off.
+///
+/// It reads nothing, parses nothing, and may give input and a list to a shell.
 #[cfg(any(not(feature = "ruby"), not(feature = "perl")))]
 struct Unavailable;
 

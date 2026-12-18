@@ -6,8 +6,9 @@ use super::windows::{known_when_run, short_git, without_stream};
 use super::{respell, Flavour, Loc, Resolver, Root, Spelling};
 
 impl Resolver {
-    /// Every location `path` names (see [`locations`](Self::locations));
-    /// empty when it is known only when it runs (see [`place`](Self::place)).
+    /// Every location `path` names (see [`locations`](Self::locations)).
+    ///
+    /// It is empty when the path is dynamic (see [`place`](Self::place)).
     pub(super) fn resolved(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Loc> {
         let long = self.plain(path, flavour);
         let path = long.as_deref().map_or(path, Spelling::Plain);
@@ -47,12 +48,14 @@ impl Resolver {
         self.resolved(path, flavour).iter().find_map(kernel_at)
     }
 
-    /// Whether `path` is in a git repository's own folder, at any depth
-    /// (`vendor/x/.git/hooks/pre-commit`, not only the workspace's `.git`):
-    /// `Some(words)` with what a reason calls it. A hook is a program git
-    /// runs later, so it is named for that, and anything else in `.git` is
-    /// the repository's history. Names read as for the workspace's own
-    /// `.git`, without case and, on Windows, by short name.
+    /// Whether `path` is in a git repository's own folder, at any depth.
+    ///
+    /// That is any `.git`, not only the workspace's
+    /// (`vendor/x/.git/hooks/pre-commit`). It is `Some(words)` with what a
+    /// reason calls it. A hook is a program git runs later, so it is named for
+    /// that. Anything else in `.git` is the repository's history. Names read as
+    /// for the workspace's own `.git`: without case and, on Windows, by short
+    /// name.
     #[must_use]
     pub fn git(&self, path: Spelling<'_>, flavour: Flavour) -> Option<&'static str> {
         let windows = flavour == Flavour::Windows;

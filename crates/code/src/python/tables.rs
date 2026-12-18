@@ -2,8 +2,9 @@
 
 use super::call_kinds::{rebase, PATHS};
 
-/// The calls that give a method of a `pathlib.Path` away when named without
-/// being called (`map(Path.unlink, paths)`).
+/// The calls that give a `pathlib.Path` method away when it is named uncalled.
+///
+/// An example is `map(Path.unlink, paths)`.
 pub(super) const METHODS: [&str; 10] = [
     "unlink",
     "rmdir",
@@ -107,8 +108,9 @@ pub(super) const NAMES_ONLY: &[&str] = &[
     "shutil.which",
 ];
 
-/// More of them, by their whole name: a listing or a look at the metadata of
-/// a file opens none of it.
+/// More of them, by their whole name.
+///
+/// A listing or a look at the metadata of a file opens none of it.
 pub(super) const NAMES_ONLY_MORE: &[&str] = &[
     "pathlib.Path",
     "pathlib.PurePath",
@@ -294,10 +296,11 @@ pub(super) const METHODS_OF_TEXT: &[&str] = &[
     "to_bytes",
 ];
 
-/// The methods of a `pathlib` path that touch nothing: they look at its name
-/// or its metadata, list a folder, or make another path. Any other method of
-/// a path (`rmtree`, `delete`, `truncate`, `write`) is one the reader has no
-/// row for.
+/// The methods of a `pathlib` path that touch nothing.
+///
+/// They look at its name or its metadata, list a folder, or make another path.
+/// Any other method of a path (`rmtree`, `delete`, `truncate`, `write`) is one
+/// the reader has no row for.
 pub(super) const METHODS_OF_PATHS: &[&str] = &[
     "stat",
     "lstat",
@@ -324,8 +327,10 @@ pub(super) const METHODS_OF_PATHS: &[&str] = &[
     "match",
 ];
 
-/// The builtins that only compute, which a call of a bare name is when the
-/// code has not bound the name to something else.
+/// The builtins that only compute.
+///
+/// A call of a bare name is one of them when the code has not bound the name to
+/// something else.
 pub(super) const BUILTINS: &[&str] = &[
     "print",
     "len",
@@ -408,8 +413,10 @@ pub(super) const BUILTINS: &[&str] = &[
     "ZeroDivisionError",
 ];
 
-/// Attributes that reach what a name cannot: a namespace as a table, the
-/// classes of an object, the globals of a function.
+/// Attributes that reach what a name cannot.
+///
+/// That is a namespace as a table, the classes of an object, and the globals of
+/// a function.
 pub(super) const DUNDERS: [&str; 8] = [
     "__dict__",
     "__subclasses__",
@@ -433,8 +440,9 @@ pub(super) const CONFIG: u8 = 4;
 /// `pathlib.Path(…)`: its `open` opens the file it names.
 pub(super) const PATH: u8 = 8;
 
-/// What a name stands for in code that has bound nothing: itself, and the
-/// `pathlib` classes are `pathlib`'s.
+/// What a name stands for in code that has bound nothing.
+///
+/// That is itself, and the `pathlib` classes are `pathlib`'s.
 pub(super) fn fresh(name: &str) -> String {
     if PATHS.contains(&name) {
         format!("pathlib.{name}")
@@ -443,8 +451,10 @@ pub(super) fn fresh(name: &str) -> String {
     }
 }
 
-/// The classes of the language whose members the reader models, which an
-/// assignment to a member of (`str.join = f`) changes for every value.
+/// The language classes whose members the reader models.
+///
+/// An assignment to a member of one (`str.join = f`) changes it for every
+/// value.
 pub(super) const BUILTIN_CLASSES: [&str; 20] = [
     "str",
     "bytes",

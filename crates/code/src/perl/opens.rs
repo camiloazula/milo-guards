@@ -55,7 +55,7 @@ impl Reader<'_, '_> {
             }
             // A duplicate of a handle.
             Some(dup) if dup.ends_with('&') || dup.ends_with("&=") => {}
-            // A mode only known when it runs, or one Perl does not have.
+            // A dynamic mode, or one Perl does not have.
             _ => {
                 if !memory {
                     let written = self.arg(target);
@@ -123,8 +123,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// Whether the arguments of an `open` start a command the code writes
-    /// to: a mode `|-`, a leading `|`, or a mode only known when it runs.
+    /// Whether the arguments of an `open` start a command the code writes to.
+    ///
+    /// They do with a mode `|-`, a leading `|`, or a dynamic mode.
     pub(super) fn open_pipes_to(&mut self, args: &[Node<'_>]) -> bool {
         match args.len() {
             0 | 1 => true,
@@ -161,8 +162,8 @@ impl Reader<'_, '_> {
     /// `system` and `exec`.
     ///
     /// One string is a line a shell reads. More are a program and its
-    /// arguments. A program in a block (`system { $p } @a`) is a program only
-    /// known when it runs.
+    /// arguments. A program in a block (`system { $p } @a`) is a dynamic
+    /// program.
     pub(super) fn spawn(&mut self, call: &Shape<'_>) {
         if let Some(block) = call.indirect {
             let program = block
@@ -195,8 +196,10 @@ impl Reader<'_, '_> {
         self.command(&call.args.clone(), call.node);
     }
 
-    /// What a command a call starts is: one string is a line a shell reads,
-    /// more are a program and its arguments.
+    /// What a command a call starts is.
+    ///
+    /// One string is a line a shell reads. More are a program and its
+    /// arguments.
     pub(super) fn command(&mut self, words: &[Node<'_>], call: Node<'_>) {
         let shown = crate::shorten(self.text(call));
         match words {

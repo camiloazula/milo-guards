@@ -1,4 +1,4 @@
-//! Ways of reading the same code that are merged, and held within the bounds of a parse.
+//! Ways of reading the same code that are merged, within a parse's bounds.
 
 use milo_guards_code::Language::{JavaScript, Python};
 use milo_guards_code::{testing, Budget, Language};

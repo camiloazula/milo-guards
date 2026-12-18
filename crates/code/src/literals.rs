@@ -1,11 +1,14 @@
-//! What a literal in the code stands for: environment names, modes, signals and the modules a load names.
+//! What a literal in the code stands for.
+//!
+//! That is environment names, modes, signals and the modules a load names.
 
 use crate::parse_budget::Arg;
 use crate::source::shorten;
 use crate::Act;
 
-/// Variables, by name, that make a program load code that is not its own or
-/// run other than it says.
+/// Variables that make a program load other code or run other than it says.
+///
+/// The code a program loads is not its own. They are listed by name.
 pub(crate) const LOADING: [&str; 17] = [
     "PYTHONPATH",
     "NODE_OPTIONS",
@@ -26,9 +29,10 @@ pub(crate) const LOADING: [&str; 17] = [
     "HOME",
 ];
 
-/// Whether the variable `name` is one a caller judges: one of [`LOADING`],
-/// or one of a family that loads code (`LD_*`, `DYLD_*`, `PYTHON*`, `NODE_*`,
-/// `BASH_FUNC_*`, `GIT_*`).
+/// Whether the variable `name` is one a caller judges.
+///
+/// That is one of [`LOADING`], or one of a family that loads code (`LD_*`,
+/// `DYLD_*`, `PYTHON*`, `NODE_*`, `BASH_FUNC_*`, `GIT_*`).
 pub(crate) fn judged_variable(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     LOADING.contains(&name.as_str())
@@ -46,8 +50,9 @@ pub(crate) fn judged_variable(name: &str) -> bool {
         .any(|prefix| name.starts_with(prefix))
 }
 
-/// Mark the programs `acts` start as given an environment, when the code
-/// writes to its own environment anywhere.
+/// Mark the programs `acts` start as given an environment.
+///
+/// It marks them when the code writes to its own environment anywhere.
 ///
 /// Where the write is does not matter. A function may be called after the
 /// write, and a loop's second pass follows the first.
@@ -88,8 +93,9 @@ pub(crate) fn join(base: &str, next: &str) -> String {
     }
 }
 
-/// The directory an environment variable names, where one is known: the
-/// home directory, the working directory, the temporary one.
+/// The directory an environment variable names, where one is known.
+///
+/// That is the home directory, the working directory, or the temporary one.
 pub(crate) fn environment(name: &str) -> Option<String> {
     match name {
         "HOME" | "USERPROFILE" => Some("~".to_string()),
@@ -121,9 +127,8 @@ pub(crate) fn mode(literal: &str) -> Option<String> {
 /// The process id a literal gives, as the decimal text `kill` takes.
 ///
 /// The literal may be `9`, `-1`, `(-1)`, `0x1`, `- 1` or `1_0`. It is `None`
-/// for a value only known when it runs, and for a float. It is `None` too
-/// for a number with a leading zero, an octal in one language and no number
-/// in the other.
+/// for a dynamic value, and for a float. It is `None` too for a number with a
+/// leading zero, an octal in one language and no number in the other.
 pub(crate) fn pid(literal: &str) -> Option<String> {
     let mut text: String = literal.chars().filter(|c| !c.is_whitespace()).collect();
     while text.len() > 1 && text.starts_with('(') && text.ends_with(')') {
@@ -153,9 +158,8 @@ pub(crate) fn pid(literal: &str) -> Option<String> {
 }
 
 /// What `os.kill(PID, …)` and `process.kill(PID, …)` do: the `kill` command
-/// with that process id. A process id only known when it runs may be every
-/// process (`-1`) or the first (`1`), so it comes back as code the reader
-/// does not follow.
+/// with that process id. A dynamic process id may be every process (`-1`) or
+/// the first (`1`). So it comes back as code the reader does not follow.
 pub(crate) fn kill(literal: &str) -> Act {
     match pid(literal) {
         Some(pid) => Act::Program(vec![
@@ -188,23 +192,25 @@ pub(crate) fn data_url(specifier: &str) -> bool {
     cleaned.eq_ignore_ascii_case("data:")
 }
 
-/// Where a module a specifier names is loaded from, when it is not the
-/// workspace's own.
+/// Where a module a specifier names is loaded from, if not the workspace's own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Foreign {
     /// From the network (`https:`, `http:`) or a registry that downloads it
     /// (`jsr:`, `npm:`).
     Downloaded,
-    /// From a file outside the workspace: an absolute path, a `file:` URL, or
-    /// one that goes up from where the code runs (`../x.js`).
+    /// From a file outside the workspace.
+    ///
+    /// That is an absolute path, a `file:` URL, or one that goes up from where
+    /// the code runs (`../x.js`).
     Outside,
 }
 
-/// Where the module `specifier` is loaded from, when it is not a file of the
-/// workspace's own (a relative `./x.js`) or a package it installed (`fs`,
-/// `node:fs`, `lodash`). As the URL parser reads it, leading control
-/// characters and spaces and any tab or newline are dropped and the scheme has
-/// no case.
+/// Where the module `specifier` is loaded from, if not the workspace's own.
+///
+/// The workspace's own is a file of it (a relative `./x.js`) or a package it
+/// installed (`fs`, `node:fs`, `lodash`). The specifier is read as the URL
+/// parser reads it: leading control characters and spaces, and any tab or
+/// newline, are dropped, and the scheme has no case.
 pub(crate) fn foreign_module(specifier: &str) -> Option<Foreign> {
     let cleaned: String = specifier
         .trim_start_matches(|c: char| c <= ' ')
@@ -231,10 +237,12 @@ pub(crate) fn foreign_module(specifier: &str) -> Option<Foreign> {
         .then_some(Foreign::Outside)
 }
 
-/// Whether the module `specifier` is a `data:` URL, whose code runs where it
-/// is written, so no one reads it elsewhere. As the URL parser reads it,
-/// leading control characters and spaces and any tab or newline are dropped,
-/// and the scheme has no case.
+/// Whether the module `specifier` is a `data:` URL.
+///
+/// The code in such a URL runs where it is written, so no one reads it
+/// elsewhere. The specifier is read as the URL parser reads it: leading control
+/// characters and spaces, and any tab or newline, are dropped, and the scheme
+/// has no case.
 #[must_use]
 pub fn is_data_url(specifier: &str) -> bool {
     data_url(specifier)
@@ -255,8 +263,9 @@ pub fn is_foreign_module(specifier: &str) -> bool {
     foreign_module(specifier).is_some()
 }
 
-/// What loading the module `specifier` does when it is not the workspace's
-/// own: downloaded and run, or a file outside it.
+/// What loading the module `specifier` does when it is not the workspace's own.
+///
+/// It is downloaded and run, or it is a file outside the workspace.
 pub(crate) fn loads(specifier: &str, code: &str) -> Option<Act> {
     Some(match foreign_module(specifier)? {
         Foreign::Downloaded => Act::Downloaded(shorten(code)),

@@ -1,5 +1,6 @@
-//! The node kinds of the tree-sitter-ruby grammar that the Ruby reader compares
-//! a node's kind with, by name.
+//! The node kinds of the tree-sitter-ruby grammar the reader compares.
+//!
+//! The Ruby reader compares a node's kind with them, by name.
 
 crate::node_kinds::kinds! {
     named: {

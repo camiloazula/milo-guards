@@ -23,13 +23,14 @@ pub(super) enum Entries {
 }
 
 impl Reader<'_> {
-    /// A call the reader has no row for: not a delete, a write, a read or a
-    /// command it follows. It may read, write or delete a file, or run
-    /// anything, so the line is `unknown`. The exception is a call on an
-    /// explicit list of calls that touch nothing ([`Self::touches_nothing`]).
-    /// When it is given a path, as a string or built from the home directory,
-    /// the path is what is judged: `unknown`, or `read_secret` when it is a
-    /// key.
+    /// A call the reader has no row for.
+    ///
+    /// It is not a delete, a write, a read or a command it follows. It may
+    /// read, write or delete a file, or run anything, so the line is `unknown`.
+    /// The exception is a call on an explicit list of calls that touch nothing
+    /// ([`Self::touches_nothing`]). When it is given a path, as a string or
+    /// built from the home directory, the path is what is judged: `unknown`, or
+    /// `read_secret` when it is a key.
     pub(super) fn unmodeled(
         &mut self,
         function: Node<'_>,
@@ -139,9 +140,12 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether the call of the dotted name `name` is one of the functions of
-    /// a module that only look at names or compute. A `sys.path` entry is
-    /// where an import looks for code, so one outside the workspace is not.
+    /// Whether a call of the dotted name `name` only looks at names or
+    /// computes.
+    ///
+    /// It is one of the functions of a module that do only that. A `sys.path`
+    /// entry is where an import looks for code, so one outside the workspace is
+    /// not.
     pub(super) fn names_only(&mut self, name: &str, args: &Args<'_>) -> bool {
         if matches!(
             name,
@@ -152,10 +156,11 @@ impl Reader<'_> {
         NAMES_ONLY.iter().any(|start| name.starts_with(start)) || NAMES_ONLY_MORE.contains(&name)
     }
 
-    /// Whether what a call adds to `sys.path` (`insert(0, p)`, `append(p)`,
-    /// `extend([p])`) is only workspace folders: a string that is not an
-    /// absolute path, `~`, `..` or a `file:` URL. A value only known when it
-    /// runs may be any.
+    /// Whether a call adds only workspace folders to `sys.path`.
+    ///
+    /// The calls are `insert(0, p)`, `append(p)` and `extend([p])`. A workspace
+    /// folder here is a string that is not an absolute path, `~`, `..` or a
+    /// `file:` URL. A dynamic value may be any.
     pub(super) fn path_entries_stay(&mut self, name: &str, args: &Args<'_>) -> bool {
         if args.splat {
             return false;
@@ -203,8 +208,9 @@ impl Reader<'_> {
                 .is_some_and(|name| self.is_module(&name))
     }
 
-    /// A method call on something the reader cannot name: `Path` methods,
-    /// and files' and archives' own.
+    /// A method call on something the reader cannot name.
+    ///
+    /// That is `Path` methods, and files' and archives' own.
     pub(super) fn method(&mut self, function: Node<'_>, args: &Args<'_>) {
         if function.kind() != node_kinds::ATTRIBUTE {
             return;
@@ -254,8 +260,10 @@ impl Reader<'_> {
         }
     }
 
-    /// A `Path` method that moves or copies its file: `rename`, `replace`,
-    /// `move`, `move_into`, `copy` and `copy_into`, called as `name`.
+    /// A `Path` method that moves or copies its file, called as `name`.
+    ///
+    /// They are `rename`, `replace`, `move`, `move_into`, `copy` and
+    /// `copy_into`.
     fn path_move_or_copy(&mut self, receiver: Node<'_>, args: &Args<'_>, name: &str) {
         match name {
             // `Path.rename(target)` and `Path.replace(target=…)`; a string's
@@ -354,8 +362,8 @@ impl Reader<'_> {
         }
         // A `pathlib` path is known to be a file, so its `open` is read as the
         // builtin is. The call reads only when its mode is a string literal
-        // that reads, or is left out. It may write when the mode is a value
-        // only known when it runs, is spread in, or is not a string.
+        // that reads, or is left out. It may write when the mode is dynamic, is
+        // spread in, or is not a string.
         if !writes_file && self.path_like(receiver, 0) {
             let mode = args.get(0, &["mode"]);
             writes_file = args.splat_at == Some(0)
@@ -385,9 +393,11 @@ impl Reader<'_> {
         }
     }
 
-    /// `TarFile.add(name)` packs a file, or a folder and all that is in it;
-    /// `ZipFile.write(filename)` reads the file; `ConfigParser.read(filenames)`
-    /// reads each. Only a name the code set to such an object: any other
+    /// Packing and reading methods of archives and config parsers.
+    ///
+    /// `TarFile.add(name)` packs a file, or a folder and all that is in it.
+    /// `ZipFile.write(filename)` reads the file. `ConfigParser.read(filenames)`
+    /// reads each. Only a name the code set to such an object counts: any other
     /// object has an `add`, a `write` and a `read`. `method` is which.
     fn archive_method(&mut self, receiver: Node<'_>, args: &Args<'_>, method: &str) {
         match method {

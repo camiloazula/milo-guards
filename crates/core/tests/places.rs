@@ -1,5 +1,7 @@
-//! `Resolver::places`: every place a path can land, the one it is read as
-//! written first, and none of the readings of a path dropped.
+//! `Resolver::places`: every place a path can land.
+//!
+//! The one it is read as written is first, and none of the readings of a path
+//! is dropped.
 
 use crate::common;
 

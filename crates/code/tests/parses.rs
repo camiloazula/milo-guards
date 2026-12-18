@@ -8,7 +8,7 @@ fn code_parses_when_its_grammar_reads_it_with_no_error() {
     common::cases::check("parses");
 }
 
-/// A character past ASCII that a C library may read as a space or a blank.
+/// A non-ASCII character that a C library may read as a space or a blank.
 ///
 /// It comes with ones whose low 16 bits are such a character to Microsoft's
 /// library: U+13000 for U+3000, and U+10020 for a space.
@@ -39,8 +39,9 @@ const OTHERS: &[&str] = &[
     "\u{1f000}",
 ];
 
-/// Where a character stands in each code below, and whether the code is read
-/// when it is a blank there.
+/// Where a character stands in each code below, and whether the code is read.
+///
+/// The code is read when the character is a blank there.
 const PLACES: [(&str, bool); 12] = [
     ("x = 1;{c}y = 2", false),
     ("f(a){c}", false),

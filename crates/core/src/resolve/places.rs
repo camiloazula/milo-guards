@@ -20,12 +20,35 @@ use crate::spelling::glob::{self, WILDCARDS};
 use crate::{Place, Sensitivity, TopKind};
 use std::collections::HashSet;
 
-/// How a pattern's parts are matched: the system's rules for names, and
-/// whether a leading dot is picked.
+/// How a pattern's parts are matched.
+///
+/// That is the system's rules for names, and whether a leading dot is picked.
 #[derive(Clone, Copy)]
 pub(super) struct NameRules {
     pub(super) flavour: Flavour,
     pub(super) hidden: Dotglob,
+}
+
+/// Where a path lands, and the startup file a write there plants, if any.
+#[derive(Debug, Clone)]
+pub(super) struct Placed {
+    /// Where the path lands.
+    pub(super) place: Place,
+    /// The words of a file a tool runs on its own (`.envrc`).
+    ///
+    /// They are set only when a write lands on such a file in the workspace,
+    /// so only with [`Place::Inside`]. Otherwise they are `None`.
+    pub(super) startup_words: Option<Cow<'static, str>>,
+}
+
+impl Placed {
+    /// A place with no startup file.
+    fn bare(place: Place) -> Self {
+        Self {
+            place,
+            startup_words: None,
+        }
+    }
 }
 
 /// The device a plain path names as spelled, `..` applied past `/dev/fd`.
@@ -45,8 +68,9 @@ fn spelled_device(text: &str, flavour: Flavour) -> Option<Place> {
     None
 }
 
-/// `kept` with each `..` before the part at `at` applied to the text, and
-/// the parts from `at` on as they are.
+/// `kept` with each `..` before the part at `at` applied to the text.
+///
+/// The parts from `at` on stay as they are.
 fn dots_applied_before(kept: &Loc, at: usize) -> Loc {
     let mut raw = Loc::at(kept.root.clone());
     for part in &kept.parts[..at] {
@@ -78,7 +102,7 @@ impl Resolver {
     /// `hidden` is [`Dotglob::On`].
     fn place_dotglob(&self, path: Spelling<'_>, flavour: Flavour, hidden: Dotglob) -> Place {
         self.place_as(path, flavour, hidden, Holding::Judged, Writes::No)
-            .0
+            .place
     }
 
     /// As [`place`](Self::place), for a pattern that may match hidden names
@@ -93,8 +117,10 @@ impl Resolver {
         self.place_dotglob(path, flavour, Dotglob::from(hidden))
     }
 
-    /// As [`place_hidden`](Self::place_hidden), for a path something is
-    /// written *into*, such as a copy's destination or a redirect's target.
+    /// As [`place_hidden`](Self::place_hidden), for a path something is written
+    /// *into*.
+    ///
+    /// Examples are a copy's destination and a redirect's target.
     ///
     /// A folder that merely holds a protected path is not a write of that
     /// path. So it is not `Protected` here, where `place_hidden` answers
@@ -108,8 +134,11 @@ impl Resolver {
     pub fn place_into(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
         let hidden = Dotglob::from(hidden);
         match self.place_as(path, flavour, hidden, Holding::Ignored, Writes::To) {
-            (Place::Inside, Some(words)) => Place::Sensitive(words, Sensitivity::Startup),
-            (place, _) => place,
+            Placed {
+                place: Place::Inside,
+                startup_words: Some(words),
+            } => Place::Sensitive(words, Sensitivity::Startup),
+            Placed { place, .. } => place,
         }
     }
 
@@ -135,10 +164,12 @@ impl Resolver {
                 follow: Follow::Link,
             },
         )
-        .0
+        .place
     }
 
-    /// The words of a file a tool runs on its own that a write to `path` is.
+    /// The words of the startup file a write to `path` is, if it is one.
+    ///
+    /// A startup file is a file a tool runs on its own.
     ///
     /// Such a file is in a workspace folder, at any depth:
     /// `.vscode/tasks.json`, `.envrc`, `.husky/pre-commit`,
@@ -160,11 +191,13 @@ impl Resolver {
     ) -> Option<Cow<'static, str>> {
         let hidden = Dotglob::from(hidden);
         self.place_as(path, flavour, hidden, Holding::Judged, Writes::To)
-            .1
+            .startup_words
     }
 
     /// As [`startup`](Self::startup), for a write that can replace anything
-    /// below `path`, such as a recursive copy.
+    /// below `path`.
+    ///
+    /// An example is a recursive copy.
     ///
     /// A folder that holds one counts too, when the path itself ends in the
     /// first names of a place on the list. So `.github` holds
@@ -180,14 +213,15 @@ impl Resolver {
     ) -> Option<Cow<'static, str>> {
         let hidden = Dotglob::from(hidden);
         self.place_as(path, flavour, hidden, Holding::Judged, Writes::Below)
-            .1
+            .startup_words
     }
-    /// `holding` says whether a harmless folder that holds a protected path
-    /// is judged as that path. `writes` says whether the path is written.
-    /// Then the words of a file a tool runs on its own come with the place,
-    /// when it is the workspace's own. They come for every reading, if any
-    /// gives them: the most serious place wins, and only an `Inside` one has
-    /// them.
+    /// Where `path` lands, and the words of the startup file a write there is.
+    ///
+    /// `holding` says whether a harmless folder that holds a protected path is
+    /// judged as that path. `writes` says whether the path is written. Then the
+    /// words of a file a tool runs on its own come with the place, when it is
+    /// the workspace's own. They come for every reading, if any gives them: the
+    /// most serious place wins, and only an `Inside` one has them.
     ///
     /// A POSIX pattern with a part that can match `..` (`.*`, `.?`, `.[.]`)
     /// is judged as every way that part can be read. That is `.` and `..` as
@@ -201,7 +235,7 @@ impl Resolver {
         hidden: Dotglob,
         holding: Holding,
         writes: Writes,
-    ) -> (Place, Option<Cow<'static, str>>) {
+    ) -> Placed {
         let touch = Touch {
             holding,
             writes,
@@ -210,35 +244,47 @@ impl Resolver {
         self.place_following(path, flavour, hidden, touch)
     }
 
-    /// [`place_as`](Self::place_as), where `follow` says whether a path that
-    /// ends at a link is read through it (a read, a write) or is the link
-    /// itself (a delete, a move).
+    /// [`place_as`](Self::place_as), with `follow` saying how a path ends at a
+    /// link.
+    ///
+    /// The value `follow` says whether such a path is read through the link (a
+    /// read, a write) or is the link itself (a delete, a move).
     pub(super) fn place_following(
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
         hidden: Dotglob,
         touch: Touch,
-    ) -> (Place, Option<Cow<'static, str>>) {
+    ) -> Placed {
         let mut readings = self.readings(path, flavour, hidden, touch).into_iter();
-        let mut best = readings.next().unwrap_or((Place::Unknown, None));
-        let mut words = best.1;
+        let mut best = readings
+            .next()
+            .unwrap_or_else(|| Placed::bare(Place::Unknown));
+        let mut words = best.startup_words.take();
         // With a mount named, a disk's root that a reading reaches through it
         // says more than another top-level folder of the same weight. So
         // `/mnt/*` picks the drives, and `/mnt/c/d` with `/mnt/c` a mount too
         // is `D:`.
         let drive = Place::Top(TopKind::DiskRoot);
         for reading in readings {
-            let (place, startup) = reading;
-            words = words.or(startup);
-            if Severity::of(&place) > Severity::of(&best.0)
-                || (self.landing && place == drive && Severity::of(&place) == Severity::of(&best.0))
+            let Placed {
+                place,
+                startup_words,
+            } = reading;
+            words = words.or(startup_words);
+            if Severity::of(&place) > Severity::of(&best.place)
+                || (self.landing
+                    && place == drive
+                    && Severity::of(&place) == Severity::of(&best.place))
             {
-                best.0 = place;
+                best.place = place;
             }
         }
-        let words = words.filter(|_| best.0 == Place::Inside);
-        (best.0, words)
+        let words = words.filter(|_| best.place == Place::Inside);
+        Placed {
+            place: best.place,
+            startup_words: words,
+        }
     }
 
     /// Every place a path can land.
@@ -263,7 +309,7 @@ impl Resolver {
             },
         )
         .into_iter()
-        .map(|(place, _)| place)
+        .map(|placed| placed.place)
         .collect()
     }
 
@@ -273,7 +319,7 @@ impl Resolver {
         flavour: Flavour,
         hidden: Dotglob,
         touch: Touch,
-    ) -> Vec<(Place, Option<Cow<'static, str>>)> {
+    ) -> Vec<Placed> {
         let mut places = Vec::new();
         self.place_one(path, flavour, hidden, touch, &mut places);
         for variant in climbing(path.text(), flavour) {
@@ -282,7 +328,7 @@ impl Resolver {
         // A path that goes on past `/dev/fd` lands where only the system
         // knows (see `through_fd`): as spelled, and as unknown.
         if flavour == Flavour::Posix && matches!(path, Spelling::Plain(text) if through_fd(text)) {
-            places.push((Place::Unknown, None));
+            places.push(Placed::bare(Place::Unknown));
         }
         // An administrative share is a disk, which may be this machine's (see
         // `share_drive`). It is also a share as spelled, which is outside. The
@@ -293,12 +339,12 @@ impl Resolver {
             if flavour == Flavour::Windows && disk_share(text) {
                 let own = share_of(text).is_some_and(|(share, _)| self.on_callers_share(&share));
                 if !own {
-                    places.push((Place::Outside, None));
+                    places.push(Placed::bare(Place::Outside));
                 }
                 let held = own
-                    && places
-                        .iter()
-                        .any(|(place, _)| matches!(place, Place::Inside | Place::Workspace { .. }));
+                    && places.iter().any(|placed| {
+                        matches!(placed.place, Place::Inside | Place::Workspace { .. })
+                    });
                 // A `C$` share not the caller's own is already the disk.
                 let spelled_as_disk =
                     !own && share_of(text).is_some_and(|(s, _)| share_drive(&s).is_some());
@@ -321,11 +367,11 @@ impl Resolver {
         flavour: Flavour,
         hidden: Dotglob,
         touch: Touch,
-        places: &mut Vec<(Place, Option<Cow<'static, str>>)>,
+        places: &mut Vec<Placed>,
     ) {
         if let Spelling::Plain(text) = path {
             if let Some(device) = spelled_device(text, flavour) {
-                places.push((device, None));
+                places.push(Placed::bare(device));
                 return;
             }
         }
@@ -339,16 +385,16 @@ impl Resolver {
             .map_or(path, |text| respell(path, text));
         let text = path.text();
         if self.elsewhere(path, flavour) || known_when_run(path, flavour) {
-            places.push((Place::Unknown, None));
+            places.push(Placed::bare(Place::Unknown));
             return;
         }
         let named = self.named_literally(path, flavour);
         for cut in self.cuts(path, text, flavour) {
             let Some(cut) = cut else {
-                // Through more links than any system follows, a link that
-                // cannot be read or placed, or past the budget: only known
-                // when it runs.
-                places.push((Place::Unknown, None));
+                // Through more links than any system follows, through a link
+                // that cannot be read or placed, or past the budget: the path
+                // is dynamic.
+                places.push(Placed::bare(Place::Unknown));
                 continue;
             };
             // What acts on the name itself (a delete, a move) acts on the
@@ -387,15 +433,10 @@ impl Resolver {
         }
     }
 
-    /// The place of the link `itself` a path ends at, as a delete or a
-    /// rename acts on it.
-    fn place_link(
-        &self,
-        itself: &Loc,
-        text: &str,
-        rules: NameRules,
-        touch: Touch,
-    ) -> (Place, Option<Cow<'static, str>>) {
+    /// The place of the link `itself` a path ends at.
+    ///
+    /// A delete or a rename acts on that link.
+    fn place_link(&self, itself: &Loc, text: &str, rules: NameRules, touch: Touch) -> Placed {
         let link = Cut {
             loc: itself.clone(),
             tail: None,
@@ -406,18 +447,20 @@ impl Resolver {
         self.place_cut(&link, None, text, rules, touch)
     }
 
-    /// Place each reading a pattern's parts `picked`: the place it lands
-    /// with the rest of the pattern, or unknown for one not known.
+    /// Place each reading a pattern's parts `picked`.
+    ///
+    /// Each is the place it lands with the rest of the pattern, or unknown for
+    /// one not known.
     fn place_picked(
         &self,
         picked: Vec<Picked>,
         rules: NameRules,
         touch: Touch,
-        places: &mut Vec<(Place, Option<Cow<'static, str>>)>,
+        places: &mut Vec<Placed>,
     ) {
         for reading in picked {
             let Some((loc, tail)) = reading else {
-                places.push((Place::Unknown, None));
+                places.push(Placed::bare(Place::Unknown));
                 continue;
             };
             let text = tail.as_ref().map(|tail| tail.join("/")).unwrap_or_default();
@@ -444,14 +487,14 @@ impl Resolver {
         text: &str,
         matching: NameRules,
         touch: Touch,
-    ) -> (Place, Option<Cow<'static, str>>) {
+    ) -> Placed {
         let NameRules { flavour, hidden } = matching;
         let (loc, tail) = (&cut.loc, cut.tail.as_deref());
         // Where a link lands may be a device: `/dev/null` through a link
         // is the null device.
         if cut.moved && tail.is_none() && matches!(loc.root, Root::Unix) {
             if let Some(device) = device(&loc.render(), Flavour::Posix) {
-                return (device, None);
+                return Placed::bare(device);
             }
         }
         let pattern = tail.is_some();
@@ -484,11 +527,15 @@ impl Resolver {
         let startup = (touch.writes != Writes::No && place == Place::Inside)
             .then(|| runs_on_its_own(loc, tail, flavour, hidden, touch.writes == Writes::Below))
             .and_then(|runs| runs.then_some(Cow::Borrowed(STARTUP_WORDS)));
-        (place, startup)
+        Placed {
+            place,
+            startup_words: startup,
+        }
     }
 
-    /// Where a path is cut at its first wildcard part, for each place it
-    /// lands (see [`landings`](Self::landings)).
+    /// Where a path is cut at its first wildcard part, for each place it lands.
+    ///
+    /// See [`landings`](Self::landings).
     ///
     /// A cut is the location before that part, or the whole path when there
     /// is none. For a pattern it also holds the text of each part from there
@@ -611,8 +658,10 @@ impl Resolver {
         landings
     }
 
-    /// Every place `path` lands when no link is named: through the mounts
-    /// alone, and for Git Bash from each drive mount's folder.
+    /// Every place `path` lands when no link is named.
+    ///
+    /// That is through the mounts alone, and for Git Bash from each drive
+    /// mount's folder.
     fn landings_without_links(
         &self,
         path: Spelling<'_>,
@@ -665,8 +714,9 @@ impl Resolver {
         locations
     }
 
-    /// The readings of a pattern cut at `cut` whose parts can pick a drive
-    /// in a mount below the folder it starts in (see `mount`).
+    /// The readings of a pattern cut at `cut` that can pick a mounted drive.
+    ///
+    /// The drive is below the folder the pattern starts in (see `mount`).
     ///
     /// Each is where the drive lands, with what is left of the pattern
     /// there. `None` is one past the budget. It is empty for a path that is
@@ -728,12 +778,15 @@ impl Resolver {
     }
 }
 
-/// What a wildcard part becomes while a path is resolved, followed by its
-/// number among the wildcard parts: no real file name holds a NUL.
+/// What a wildcard part becomes while a path is resolved.
+///
+/// It is followed by its number among the wildcard parts. No real file name
+/// holds a NUL.
 pub(super) const WILDCARD: &str = "\u{0}*";
 
-/// `text` with each part that holds a wildcard replaced by [`WILDCARD`] and
-/// its number; `None` when it holds none.
+/// `text` with each wildcard part replaced by [`WILDCARD`] and its number.
+///
+/// It is `None` when the text holds no wildcard.
 pub(super) fn mark_wildcards(text: &str, flavour: Flavour) -> Option<String> {
     if !glob::has_wildcard(text) {
         return None;
@@ -754,13 +807,13 @@ pub(super) fn mark_wildcards(text: &str, flavour: Flavour) -> Option<String> {
     )
 }
 
-/// Whether a place a link lends a path, by its name, means something by the
-/// name alone.
+/// Whether a place a link lends a path means something by its name alone.
 ///
 /// The place is `found`. It counts when it is a key or another sensitive
 /// place, a protected path, or a file a tool runs on its own.
-pub(super) fn meant_by_name(found: &(Place, Option<Cow<'static, str>>)) -> bool {
-    matches!(found.0, Place::Sensitive(..) | Place::Protected(_)) || found.1.is_some()
+pub(super) fn meant_by_name(found: &Placed) -> bool {
+    matches!(found.place, Place::Sensitive(..) | Place::Protected(_))
+        || found.startup_words.is_some()
 }
 
 /// The cuts [`Resolver::cuts`] gathers, each once.
@@ -794,8 +847,10 @@ impl Cuts {
         }
     }
 
-    /// Keep the cuts of one landing: where it lands, each name of it a link
-    /// gives, and each name a link lends it.
+    /// Keep the cuts of one landing, and of each name links give or lend it.
+    ///
+    /// The cuts are where it lands, each name of it a link gives, and each name
+    /// a link lends it.
     fn add_landed(&mut self, landed: Landed, wildcards: &[&str], read: Wildcards) {
         let mut first = cut_of(landed.loc, wildcards, read);
         first.moved = landed.hopped;
@@ -837,9 +892,10 @@ pub(super) enum Wildcards {
     Literal,
 }
 
-/// `loc` cut at its first wildcard part (see [`Resolver::cuts`]): each part
-/// [`mark_wildcards`] marked is one, when they are read so, and `wildcards`
-/// gives its text back.
+/// `loc` cut at its first wildcard part (see [`Resolver::cuts`]).
+///
+/// Each part [`mark_wildcards`] marked is one, when they are read so. The
+/// argument `wildcards` gives its text back.
 pub(super) fn cut_of(mut loc: Loc, wildcards: &[&str], read: Wildcards) -> Cut {
     let first = (read == Wildcards::Marked)
         .then(|| loc.parts.iter().position(|part| part.starts_with(WILDCARD)))

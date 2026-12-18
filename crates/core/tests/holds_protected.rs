@@ -1,5 +1,6 @@
-//! `Resolver::holds_protected`: the protected path a program can reach below a
-//! folder the line does not name.
+//! `Resolver::holds_protected`: the protected path a program can reach.
+//!
+//! The program reaches it below a folder the line does not name.
 //!
 //! Such programs are a search, a patch, an archive or a recursive copy. The
 //! protected path is one the folder is, is under or holds, whatever else the
@@ -61,8 +62,10 @@ fn a_search_reaches_a_protected_file_only_by_a_name_it_can_act_on() {
     );
 }
 
-/// A program that changes files in a folder only known when it runs can
-/// reach any protected path: the first's words, and none when none is named.
+/// A program that changes files in a dynamic folder can reach any protected
+/// path.
+///
+/// The answer is the first's words, and none when none is named.
 #[test]
 fn any_protected_gives_the_words_of_the_first_protected_path() {
     use milo_guards_core::{Protected, Resolver};

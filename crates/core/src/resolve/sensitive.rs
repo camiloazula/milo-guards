@@ -8,8 +8,10 @@ use super::{above, below, lead, CwdClear, Flavour, Loc, Resolver};
 use crate::Sensitivity;
 
 impl Resolver {
-    /// Whether a path written from the working directory can only land in
-    /// the agent's own workspace.
+    /// Whether a path written from the working directory stays in the
+    /// workspace.
+    ///
+    /// It can only land in the agent's own workspace.
     ///
     /// The path has nothing in it that climbs (no `..`), no `~`, no drive and
     /// no variable. It can only land in the working directory's folder. That
@@ -35,9 +37,10 @@ impl Resolver {
         self.cwd_clear != CwdClear::No
     }
 
-    /// How `path`s are spelled on the machine these directories describe:
-    /// `Windows` when the home directory is a Windows path, `Posix`
-    /// otherwise, the way [`new`](Self::new) tells the two apart.
+    /// How `path`s are spelled on the machine these directories describe.
+    ///
+    /// It is `Windows` when the home directory is a Windows path, and `Posix`
+    /// otherwise. That is the way [`new`](Self::new) tells the two apart.
     #[must_use]
     pub fn flavour(&self) -> Flavour {
         if self.spelled_home.windows() {
@@ -47,9 +50,11 @@ impl Resolver {
         }
     }
 
-    /// Whether a sensitive place can lie inside `folder`: it is, or holds, a
-    /// sensitive place of this home directory, another user's home
-    /// directory, or the root user's. Names compare as `sensitive_at` does.
+    /// Whether a sensitive place can lie inside `folder`.
+    ///
+    /// It can when the folder is, or holds, a sensitive place of this home
+    /// directory, another user's home directory, or the root user's. Names
+    /// compare as `sensitive_at` does.
     pub(super) fn holds_sensitive(&self, folder: &Loc) -> bool {
         self.sensitive.iter().any(|entry| above(folder, &entry.loc))
             || self.root_homes.iter().any(|home| above(folder, home))

@@ -12,8 +12,10 @@ use super::tables::MAX_PATH_CHAIN;
 use super::Reader;
 
 impl Reader<'_, '_> {
-    /// The path a `Pathname` value names: `Pathname.new(p)`, `Pathname(p)`,
-    /// and one joined to it (`/`, `+`, `join`).
+    /// The path a `Pathname` value names.
+    ///
+    /// That is `Pathname.new(p)`, `Pathname(p)`, and one joined to it (`/`,
+    /// `+`, `join`).
     pub(super) fn pathname(&mut self, node: Node<'_>, depth: usize) -> Option<Parts> {
         // A longer chain is a path the reader does not work out.
         if depth > MAX_PATH_CHAIN {
@@ -68,8 +70,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `base` with each of `nodes` joined to it as `Pathname#join` joins: an
-    /// absolute part stands alone.
+    /// `base` with each of `nodes` joined to it as `Pathname#join` joins.
+    ///
+    /// An absolute part stands alone.
     pub(super) fn joined(&mut self, base: Parts, nodes: &[Node<'_>]) -> Parts {
         let mut joined = base;
         for node in nodes {
@@ -173,9 +176,10 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// A literal string, or a command string (`` `…` ``, `%x(…)`), as the
-    /// reader knows it: its text up to the first `#{…}` only known when it
-    /// runs.
+    /// A literal or command string, as the reader knows it.
+    ///
+    /// A command string is `` `…` `` or `%x(…)`. Its text goes up to the first
+    /// dynamic `#{…}`.
     pub(super) fn literal(&mut self, node: Node<'_>, level: usize) -> Parts {
         let opening = node.child(0).map_or("", |open| self.text(open));
         let single = opening == "'" || opening.starts_with("%q");
@@ -296,8 +300,9 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
         }
     }
 
-    /// Each path `node` names: the elements of an array (`%w[a b]` too), or
-    /// the one path.
+    /// Each path `node` names.
+    ///
+    /// That is the elements of an array (`%w[a b]` too), or the one path.
     fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING_ARRAY {
             let mut cursor = node.walk();

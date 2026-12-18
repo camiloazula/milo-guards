@@ -103,8 +103,9 @@ impl Reader<'_, '_> {
         self.each(&args[..args.len().min(1)], 0, TakenBy::Change, act);
     }
 
-    /// `truncate` and `utime`: the file at `at` is written, and with
-    /// [`Written::AllFiles`] the ones after it.
+    /// `truncate` and `utime`: the file at `at` is written.
+    ///
+    /// With [`Written::AllFiles`] the files after it are written too.
     fn write_at(&mut self, args: &[Node<'_>], at: usize, written: Written) {
         // A file handle (`truncate FH, 0`) is no path.
         let given = args
@@ -234,7 +235,9 @@ impl Reader<'_, '_> {
     }
 
     /// Whether a qualified name is a function of a module the reader has rows
-    /// for (`File::Path::rmtree`, `IPC::Open3::open3`).
+    /// for.
+    ///
+    /// Examples are `File::Path::rmtree` and `IPC::Open3::open3`.
     pub(super) fn module_function(&self, call: &Shape<'_>) -> bool {
         let base = call.base();
         match call.qualified() {
@@ -246,9 +249,10 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The arguments of `rmtree` and `mkpath`: paths, lists of them and
-    /// arrays of them, with the numbers and the options hash that may follow
-    /// left out.
+    /// The arguments of `rmtree` and `mkpath`: paths, and lists and arrays of
+    /// them.
+    ///
+    /// The numbers and the options hash that may follow are left out.
     pub(super) fn tree_paths(&mut self, args: &[Node<'_>], act: fn(Arg) -> Act) {
         for (at, arg) in args.iter().enumerate() {
             if arg.kind() == node_kinds::NUMBER
@@ -262,8 +266,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// Whether `node` is a file handle, not a path: a bareword, a glob or a
-    /// reference to one.
+    /// Whether `node` is a file handle, not a path.
+    ///
+    /// That is a bareword, a glob or a reference to one.
     pub(super) fn handle(&self, node: Node<'_>) -> bool {
         match node.kind() {
             node_kinds::BAREWORD | node_kinds::GLOB | node_kinds::FILEHANDLE => true,

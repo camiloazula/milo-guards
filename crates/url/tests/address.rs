@@ -25,8 +25,9 @@ fn every_case() {
     common::cases::check("address");
 }
 
-/// The address the host of `url` is, as the parser reads it and `judge` judges
-/// it.
+/// The address the host of `url` is.
+///
+/// It is read as the parser reads it and `judge` judges it.
 ///
 /// It is `None` for a name, a URL with no host, and a URL `judge` does not
 /// read: empty, too long, or with a control character inside.
@@ -45,8 +46,10 @@ fn address_of(url: &str) -> Option<Host<String>> {
     matches!(host, Host::Ipv4(_) | Host::Ipv6(_)).then_some(host)
 }
 
-/// The host of `url` as it is written, with its port: after the last `@` of
-/// the authority. `None` when there is no `://` to start an authority at.
+/// The host of `url` as it is written, with its port.
+///
+/// It is after the last `@` of the authority. It is `None` when there is no
+/// `://` to start an authority at.
 fn written_host(url: &str) -> Option<&str> {
     let (_, after) = url.trim_matches(AROUND).split_once("://")?;
     let end = after.find(['/', '?', '#', '\\']).unwrap_or(after.len());
@@ -63,8 +66,9 @@ fn url_cases() -> Vec<Case> {
         .collect()
 }
 
-/// What `judge` finds of `host` in `assessment`: the local address or
-/// metadata finding whose target is the host.
+/// The local address or metadata finding about `host` in `assessment`.
+///
+/// It is the finding `judge` makes whose target is the host.
 fn host_findings(assessment: &Assessment, host: &str) -> Vec<Finding> {
     assessment
         .findings()
@@ -138,8 +142,7 @@ fn every_address_a_url_case_spells_is_read_as_judge_reads_it() {
     assert!(checked > 150, "only {checked} spellings checked");
 }
 
-/// The URL whose host `address` is, when it has one that `judge` reads as an
-/// address.
+/// The URL whose host is `address`, when `judge` reads that host as an address.
 ///
 /// That is `http://ADDRESS/`, or `http://[ADDRESS]/` for an IPv6 address with
 /// no brackets. Its zone is taken off: a zone is no part of a URL to the

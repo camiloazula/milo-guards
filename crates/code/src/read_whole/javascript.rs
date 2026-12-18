@@ -230,7 +230,9 @@ pub(super) fn javascript_node(
     }
 }
 
-/// Whether a property name is one the reading allows, after a dot or as a key.
+/// Whether a property name is one the reading allows.
+///
+/// It may come after a dot or as a key.
 fn javascript_property(
     node: Node<'_>,
     field: Option<&str>,
@@ -248,8 +250,9 @@ fn javascript_property(
         }
 }
 
-/// Whether a name is one the reading allows: a known call or module, or a
-/// name the code assigned.
+/// Whether a name is one the reading allows.
+///
+/// That is a known call or module, or a name the code assigned.
 fn javascript_identifier(
     node: Node<'_>,
     field: Option<&str>,

@@ -1,6 +1,8 @@
-//! Which names of a repository's `.git` a pattern can match, and the short names Windows gives them.
+//! Which names of a repository's `.git` a pattern can match.
+//!
+//! It also gives the short names Windows gives them.
 
-use super::matching::{can_match_cmd, matches, matches_by, matches_case};
+use super::matching::{can_match_cmd, matches_by, matches_case, matches_dotglob};
 use super::tokens::{tokens, Brackets, DosWildcards, Token};
 use super::{Case, Dotglob};
 use crate::Flavour;
@@ -8,8 +10,10 @@ use crate::Flavour;
 /// The hidden names the path model protects inside a workspace.
 pub(super) const PROTECTED: [&str; 1] = [".git"];
 
-/// What a repository's `.git` folder holds at its top level: a pattern that
-/// reaches one of these through `.git` takes the repository's history.
+/// What a repository's `.git` folder holds at its top level.
+///
+/// A pattern that reaches one of these through `.git` takes the repository's
+/// history.
 pub(super) const GIT_ENTRIES: [&str; 18] = [
     "HEAD",
     "config",
@@ -58,15 +62,18 @@ pub(super) const GIT_FILES: [&str; 8] = [
 /// - the default remote, `origin`, which is as well known as `main`.
 pub(super) const GIT_FOLDERS: [&str; 5] = ["pack", "heads", "tags", "remotes", "origin"];
 
-/// The hex digits an object's name is spelled with (lower case, as git writes
-/// them; a Windows name compares without case).
+/// The hex digits an object's name is spelled with.
+///
+/// They are lower case, as git writes them. A Windows name compares without
+/// case.
 pub(super) const HEX: &str = "0123456789abcdef";
 
 /// The digits of an 8.3 short name's `~n` tail.
 pub(super) const TAIL_DIGITS: &str = "123456789";
 
-/// The 8.3 short names Windows gives the long names above, on a drive that
-/// creates them.
+/// The 8.3 short names Windows gives the long names above.
+///
+/// It gives them on a drive that creates them.
 ///
 /// The system drive creates them by default. Cmd matches its wildcards
 /// against these as well as the long names, which is why `*.pac` finds a
@@ -123,7 +130,7 @@ pub(super) const GIT_SHORT_NAMES: [&str; 12] = [
 /// are tried: a pattern that matches a branch with some other name (`dev`) is
 /// not told.
 ///
-/// `flavour` is as for [`matches()`]; a name is matched with `hidden` on.
+/// `flavour` is as for [`matches()`](super::matches); a name is matched with `hidden` on.
 #[must_use]
 pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
     let names = git_names();
@@ -131,7 +138,7 @@ pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
         return !pattern.is_empty()
             && (names
                 .clone()
-                .any(|name| matches(pattern, name, flavour, true))
+                .any(|name| matches_dotglob(pattern, name, flavour, Dotglob::On))
                 || can_match_shape(
                     pattern,
                     flavour,
@@ -147,8 +154,9 @@ pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
     )
 }
 
-/// As [`can_match_git_entry`] on POSIX, with names compared without case, as
-/// `find -iname` compares them: `head` and `*.PACK` can match.
+/// As [`can_match_git_entry`] on POSIX, with names compared without case.
+///
+/// That is as `find -iname` compares them: `head` and `*.PACK` can match.
 #[must_use]
 pub fn can_match_git_entry_ignoring_case(pattern: &str) -> bool {
     !pattern.is_empty()
@@ -168,8 +176,9 @@ pub(super) fn git_names() -> impl Iterator<Item = &'static &'static str> + Clone
     GIT_ENTRIES.iter().chain(&GIT_FILES).chain(&GIT_FOLDERS)
 }
 
-/// As [`can_match_git_entry`] on Windows, for PowerShell's own matching (an
-/// `-Include`), where cmd's DOS wildcards (`<`, `>`, `"`) are plain
+/// As [`can_match_git_entry`] on Windows, for PowerShell's own matching.
+///
+/// That is an `-Include`, where cmd's DOS wildcards (`<`, `>`, `"`) are plain
 /// characters.
 #[must_use]
 pub fn can_match_git_entry_powershell(pattern: &str) -> bool {
@@ -198,8 +207,9 @@ pub(super) type Slot = Vec<char>;
 /// A name's shape: what each of its positions can be.
 pub(super) type NameShape = Vec<Slot>;
 
-/// The shape of a name that is `head`, then `hex` positions that can each be
-/// a hex digit, then `tail`.
+/// The shape of a name: `head`, then `hex` hex digit positions, then `tail`.
+///
+/// Each of the `hex` positions can be a hex digit.
 pub(super) fn shape_of(head: &str, hex: usize, tail: &[Slot]) -> NameShape {
     let mut slots: NameShape = head.chars().map(|c| vec![c]).collect();
     slots.extend((0..hex).map(|_| HEX.chars().collect::<Slot>()));
@@ -207,10 +217,12 @@ pub(super) fn shape_of(head: &str, hex: usize, tail: &[Slot]) -> NameShape {
     slots
 }
 
-/// The shapes of the names git gives objects: a loose object's folder and
-/// file, and a pack with its index. With [`ShortNames::With`], the 8.3 short
-/// names of the long ones as well (six hex digits and `~n`, `PACK-` and a
-/// digit, `~n`, and the three-letter extension).
+/// The shapes of the names git gives objects.
+///
+/// They are a loose object's folder and file, and a pack with its index. With
+/// [`ShortNames::With`], the 8.3 short names of the long ones are shapes as
+/// well. Those are six hex digits and `~n`, `PACK-` and a digit, `~n`, and the
+/// three-letter extension.
 pub(super) fn hex_shapes(short: ShortNames) -> Vec<NameShape> {
     let literal = |text: &str| -> Vec<Slot> { text.chars().map(|c| vec![c]).collect() };
     let mut shapes = vec![
@@ -232,7 +244,7 @@ pub(super) fn hex_shapes(short: ShortNames) -> Vec<NameShape> {
 }
 
 /// Whether the (non-cmd) pattern can match a name of one of `shapes`. As in
-/// [`matches()`], a pattern on POSIX may be read by bash or by zsh (`[.x.]`
+/// [`matches()`](super::matches), a pattern on POSIX may be read by bash or by zsh (`[.x.]`
 /// and `[=x=]` differ), and can match when either reading does. Names
 /// compare without case on Windows, and with `fold`.
 pub(super) fn can_match_shape(
@@ -265,9 +277,10 @@ pub(super) const GIT_FOLDER_NAME: &str = ".git";
 /// them.
 pub(super) const GIT_FOLDER_SHORT_NAME: &str = "GIT~1";
 
-/// Whether the name pattern `pattern` can match `GIT~1`, the 8.3 short name
-/// of the `.git` folder, read as cmd reads a wildcard (see
-/// [`can_match_git_entry`]).
+/// Whether the name pattern `pattern` can match `GIT~1`, the short `.git`.
+///
+/// `GIT~1` is the 8.3 short name of the `.git` folder. The pattern is read as
+/// cmd reads a wildcard (see [`can_match_git_entry`]).
 ///
 /// It is for a search that hands its pattern to the file system's own
 /// matching, as Windows PowerShell's `-Filter` does through `FindFirstFile`.
@@ -284,8 +297,9 @@ pub fn can_match_git_short_name(pattern: &str) -> bool {
     )
 }
 
-/// Whether the name pattern `pattern`, handed to the file system's own
-/// matching (a `-Filter`), can match the `.git` folder.
+/// Whether the name pattern `pattern` can match the `.git` folder.
+///
+/// The pattern is handed to the file system's own matching (a `-Filter`).
 ///
 /// It may match by its long name or its short one, read as cmd reads a
 /// wildcard (see [`can_match_git_entry`]). So `.gi<`, `<` and `.git"` find
@@ -300,8 +314,10 @@ pub fn can_match_git_folder(pattern: &str) -> bool {
     )
 }
 
-/// The characters a short name of `.git` is made of, in the order of the
-/// bits of a [`Takes`]: `g`, `i`, `t`, `~`, `0` to `9`, `a` to `f`.
+/// The characters a short name of `.git` is made of.
+///
+/// They are in the order of the bits of a [`Takes`]: `g`, `i`, `t`, `~`, `0` to
+/// `9`, `a` to `f`.
 pub(super) const SHORT_CHARS: [char; 20] = [
     'g', 'i', 't', '~', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e',
     'f',
@@ -310,8 +326,9 @@ pub(super) const SHORT_CHARS: [char; 20] = [
 /// Which of [`SHORT_CHARS`] a set holds, one bit each.
 pub(super) type Takes = u32;
 
-/// The bits of the characters of [`SHORT_CHARS`] that `holds` accepts, asked
-/// only of those whose bit is in `of`.
+/// The bits of the characters of [`SHORT_CHARS`] that `holds` accepts.
+///
+/// Only those whose bit is in `of` are asked.
 pub(super) fn bits(of: Takes, holds: impl Fn(char) -> bool) -> Takes {
     SHORT_CHARS
         .iter()

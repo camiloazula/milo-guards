@@ -1,15 +1,15 @@
-//! Where a POSIX path lands once the drives in a mount the caller names are
-//! read as drives.
+//! Where a POSIX path lands when the drives in a named mount count.
+//!
+//! The drives in a mount the caller names are read as drives.
 //!
 //! The mounts are `Paths::drive_mounts`. Under a mount's folder, a folder
 //! named for one letter is that drive: `/mnt/c` is read as `C:\`. A `..`
 //! above the drive's root is the mount's folder again.
 //!
-//! Nothing here reads the disk. The mounts' folders are a tree of names,
-//! built with the resolver. So each part of a path costs one lookup,
-//! whatever the number of mounts. Every walk of one resolver spends from one
-//! budget of counted work ([`MOST_WORK`]): past it, a path is only known
-//! when it runs.
+//! Nothing here reads the disk. The mounts' folders are a tree of names, built
+//! with the resolver. So each part of a path costs one lookup, whatever the
+//! number of mounts. Every walk of one resolver spends from one budget of
+//! counted work ([`MOST_WORK`]). Past it, a path is dynamic.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
@@ -18,10 +18,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use super::{fold, is_globstar, short_name, Loc, Root};
 use crate::canonical;
 
-/// The counted work one resolver may spend walking paths through drive
-/// mounts: each part a walk reads, each name a pattern is matched against.
-/// Past it, a path is only known when it runs. An everyday line spends a few
-/// hundred.
+/// The counted work one resolver may spend walking paths through drive mounts.
+///
+/// It counts each part a walk reads, and each name a pattern is matched
+/// against. Past it, a path is dynamic. An everyday line spends a few hundred.
 pub(crate) const MOST_WORK: usize = 1 << 20;
 
 /// The work a resolver may still spend (see [`MOST_WORK`]).
@@ -83,15 +83,17 @@ pub(super) type Picked = Option<(Loc, Option<Vec<String>>)>;
 struct Node {
     /// The name as the caller spelled it, which a pattern is matched against.
     name: String,
-    /// The names below it, by the key [`Mounts::key`] gives them, in order
-    /// so that every walk of them is the same.
+    /// The names below it, by the key [`Mounts::key`] gives them, in order.
+    ///
+    /// So every walk of them is the same.
     children: BTreeMap<String, usize>,
     /// Whether a drive is a folder of this one, named for its letter.
     mount: bool,
 }
 
-/// The folders drives are mounted in, as one tree of names from each root
-/// a POSIX `/` is read on.
+/// The folders drives are mounted in, as trees of names.
+///
+/// There is one tree from each root a POSIX `/` is read on.
 ///
 /// The roots are the POSIX root and, on Windows, the working directory's
 /// drive. Git Bash's `/` is in the folder it is installed in, which the
@@ -106,8 +108,10 @@ pub(super) struct Mounts {
     mac: bool,
 }
 
-/// A pattern that may pick a drive below a mount: where it starts, its parts
-/// from there, where a POSIX path is read, and the drive letters.
+/// A pattern that may pick a drive below a mount.
+///
+/// It holds where it starts, its parts from there, where a POSIX path is read,
+/// and the drive letters.
 #[derive(Clone, Copy)]
 pub(super) struct Pattern<'a> {
     /// The folder the pattern starts in, already landed.
@@ -121,9 +125,10 @@ pub(super) struct Pattern<'a> {
 }
 
 impl Mounts {
-    /// The tree of `folders`, each on the POSIX root and on `slash`, the
-    /// root a POSIX `/` is read on. Only an absolute POSIX path names a
-    /// folder (see [`folder`]): any other names none.
+    /// The tree of `folders`, each on the POSIX root and on `slash`.
+    ///
+    /// The root a POSIX `/` is read on is `slash`. Only an absolute POSIX path
+    /// names a folder (see [`folder`]); any other names none.
     pub(super) fn new(folders: &[PathBuf], slash: &Root, mac: bool) -> Self {
         let mut mounts = Self {
             mac,
@@ -151,9 +156,10 @@ impl Mounts {
         !self.roots.is_empty()
     }
 
-    /// The folder `loc` as one more mount's folder: where a mount's folder
-    /// lands through the links the caller names, on each root a POSIX `/` is
-    /// read on.
+    /// The folder `loc` as one more mount's folder.
+    ///
+    /// That is where a mount's folder lands through the links the caller names,
+    /// on each root a POSIX `/` is read on.
     pub(super) fn add(&mut self, loc: &Loc, slash: &Root) {
         self.folders.push(loc.clone());
         for root in [Root::Unix, slash.clone()] {
@@ -192,8 +198,9 @@ impl Mounts {
         self.nodes[node].mount
     }
 
-    /// The name of each node below `node`, and the node, for a walk that
-    /// matches a pattern against the tree itself.
+    /// The name and node of each node below `node`.
+    ///
+    /// It is for a walk that matches a pattern against the tree itself.
     pub(super) fn children_of(&self, node: usize) -> impl Iterator<Item = (&str, usize)> + '_ {
         self.nodes[node]
             .children
@@ -201,8 +208,9 @@ impl Mounts {
             .map(|&child| (self.nodes[child].name.as_str(), child))
     }
 
-    /// Whether `folder` is, or holds, a mount's folder: every name in the
-    /// tree is on the way to one.
+    /// Whether `folder` is, or holds, a mount's folder.
+    ///
+    /// Every name in the tree is on the way to one.
     pub(super) fn holds_mount(&self, folder: &Loc, budget: &Budget) -> bool {
         self.node_of(folder, budget).is_some()
     }
@@ -285,8 +293,9 @@ impl Mounts {
         at
     }
 
-    /// Where `raw` lands: its parts walked in order from its root, `..` kept
-    /// where it was written.
+    /// Where `raw` lands: its parts walked in order from its root.
+    ///
+    /// Each `..` is kept where it was written.
     ///
     /// Under a mount, a folder of one letter is that drive. `mapping` says
     /// where a POSIX path is read, that is which root `/` is on. A `..` above
@@ -336,9 +345,10 @@ impl Mounts {
         found
     }
 
-    /// One walk of `parts` from where `walk` is, each other walk a folder
-    /// that is both a drive and the way to another mount starts put in
-    /// `more`.
+    /// One walk of `parts` from where `walk` is.
+    ///
+    /// A folder that is both a drive and the way to another mount starts
+    /// another walk. Each such walk is put in `more`.
     fn walk(
         &self,
         mut walk: Walk,
@@ -369,8 +379,10 @@ impl Mounts {
         Some(walk.out)
     }
 
-    /// Apply a `..` to `walk`: one folder up, or from a drive's root back to
-    /// the mount's folder it was entered from. `None` past the budget.
+    /// Apply a `..` to `walk`.
+    ///
+    /// It goes one folder up, or from a drive's root back to the mount's folder
+    /// it was entered from. It is `None` past the budget.
     fn climb(&self, walk: &mut Walk, budget: &Budget) -> Option<()> {
         if walk.out.parts.pop().is_some() {
             walk.nodes.pop();
@@ -391,8 +403,9 @@ impl Mounts {
         Some(())
     }
 
-    /// The drive `part` names, when the walk is at a mount (node `at`) on
-    /// the root a POSIX path is read on, and `part` is one letter.
+    /// The drive `part` names, if it is a letter at a mount.
+    ///
+    /// The mount is node `at`, on the root a POSIX path is read on.
     fn drive_at(&self, walk: &Walk, at: Option<usize>, part: &str) -> Option<DriveAt> {
         let (node, root) = (at?, walk.mapping.as_ref()?);
         if !self.nodes[node].mount || !walk.out.root.same(root) {
@@ -437,8 +450,10 @@ impl Mounts {
         other
     }
 
-    /// The readings of a pattern whose parts `tail` can pick a drive under a
-    /// mount, from the folder it starts in (`folder`, already landed).
+    /// The readings of a pattern that can pick a drive under a mount.
+    ///
+    /// The pattern's parts are `tail`. They start in the folder `folder`,
+    /// already landed.
     ///
     /// A part is matched against a folder's name on the way to the mount.
     /// `matches` says how, with whether the name is on Windows. One part
@@ -515,9 +530,10 @@ impl Mounts {
         readings
     }
 
-    /// Match `part` against each of `letters` at a mount: each drive it
-    /// picks is read once for each place the rest of the pattern starts.
-    /// It is `false` once the budget is spent.
+    /// Match `part` against each of `letters` at a mount.
+    ///
+    /// Each drive it picks is read once for each place the rest of the pattern
+    /// starts. It is `false` once the budget is spent.
     fn pick_letters(
         &self,
         part: &LetterPart<'_>,
@@ -542,8 +558,10 @@ impl Mounts {
         true
     }
 
-    /// `raw` with the plain parts of `rest` up to its next wildcard part,
-    /// landed, and the parts from that one on.
+    /// `raw` with the plain parts of `rest` landed, and the parts after.
+    ///
+    /// The plain parts go up to the next wildcard part. The parts from that one
+    /// on are kept as they are.
     fn reading(&self, mut raw: Loc, rest: &[String], budget: &Budget) -> Picked {
         if !budget.spend(rest.len()) {
             return None;
@@ -569,8 +587,10 @@ impl Node {
     }
 }
 
-/// Where a walk of a path through the mounts is: what it has walked, the
-/// node of each part, and the part it goes on from.
+/// Where a walk of a path through the mounts is.
+///
+/// It holds what it has walked, the node of each part, and the part it goes on
+/// from.
 struct Walk {
     /// The path walked so far.
     out: Loc,
@@ -609,9 +629,11 @@ struct DriveAt {
     letter: char,
 }
 
-/// The folder a drive mount names: an absolute POSIX path, its empty and
-/// `.` parts dropped and each `..` applied (`//mnt/./` is `/mnt`). Any other
-/// spelling (empty, relative, from `~`, a Windows path) names none.
+/// The folder a drive mount names, an absolute POSIX path.
+///
+/// Its empty and `.` parts are dropped, and each `..` is applied (`//mnt/./` is
+/// `/mnt`). Any other spelling (empty, relative, from `~`, a Windows path)
+/// names none.
 pub(super) fn folder(text: &str) -> Option<Loc> {
     Some(Loc {
         root: Root::Unix,
@@ -619,9 +641,10 @@ pub(super) fn folder(text: &str) -> Option<Loc> {
     })
 }
 
-/// The names of the folder a drive mount names, from the root, as
-/// [`folder`] reads it (`//mnt/./` is `["mnt"]`, `/` is none): `None` when
-/// the spelling names no folder.
+/// The names of the folder a drive mount names, from the root.
+///
+/// It reads them as [`folder`] does: `//mnt/./` is `["mnt"]`, and `/` is none.
+/// It is `None` when the spelling names no folder.
 pub(crate) fn folder_parts(text: &str) -> Option<Vec<String>> {
     if !text.starts_with('/') {
         return None;

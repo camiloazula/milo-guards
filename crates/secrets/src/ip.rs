@@ -50,10 +50,12 @@ fn public_v4([a, b, c, _]: [u8; 4]) -> bool {
     )
 }
 
-/// An IPv6 address, global unicast (`2000::/3`) and outside the ranges set
-/// aside for documentation, protocol assignments and the 6to4 transition.
-/// Loopback, link-local, unique-local and multicast addresses are outside
-/// `2000::/3` and so are not.
+/// A global IPv6 address that is not set aside for a special use.
+///
+/// It is global unicast (`2000::/3`), and outside the ranges set aside for
+/// documentation, protocol assignments and the 6to4 transition. Loopback,
+/// link-local, unique-local and multicast addresses are outside `2000::/3` and
+/// so are not.
 pub(crate) fn is_public_v6(candidate: &Candidate<'_>) -> bool {
     let Some(groups) = parse_v6(candidate.secret) else {
         return false;
@@ -72,8 +74,9 @@ fn public_v6(groups: [u16; 8]) -> bool {
         && !(a == 0x3fff && b < 0x1000)
 }
 
-/// The eight groups of an IPv6 address written as hex groups, with at most
-/// one `::`.
+/// The eight groups of an IPv6 address written as hex groups.
+///
+/// It may hold at most one `::`.
 fn parse_v6(text: &str) -> Option<[u16; 8]> {
     let group = |part: &str| -> Option<u16> {
         if part.is_empty() || part.len() > 4 {

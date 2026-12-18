@@ -30,8 +30,9 @@ const HEADER: &str = r"-{4,5} ?BEGIN (?:[A-Z0-9]+ ){0,5}PRIVATE KEY(?: BLOCK)? ?
 const FOOTER: &str = r"^-{4,5} ?END (?:[A-Z0-9]+ ){0,5}PRIVATE KEY(?: BLOCK)? ?-{4,5}";
 const PUTTY: &str = r"Private-Lines:[ \t]*([0-9]{1,3})";
 
-/// Base64 characters a body needs before it is called a key: the smallest
-/// real key (an Ed25519 one) has 64.
+/// Base64 characters a body needs before it is called a key.
+///
+/// The smallest real key (an Ed25519 one) has 64.
 const MIN_BODY: usize = 32;
 
 /// The longest line of armour header, and the most of them, read.
@@ -141,8 +142,10 @@ fn putty_lines(text: &str, out: &mut Vec<Hit>) {
     }
 }
 
-/// What a line holds, after the indent and the marks a comment or a quote
-/// puts before it, and the marks it puts after.
+/// What a line holds, without the marks of a comment or a quote.
+///
+/// The indent and the marks before the text are left out, and so are the marks
+/// after it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Content {
     /// Nothing.
@@ -175,8 +178,10 @@ impl<'a> Lines<'a> {
         Self { bytes, at }
     }
 
-    /// The length of the line end at `at`: a newline, or `\n`, `\r`, `\t`
-    /// written with one or more backslashes.
+    /// The length of the line end at `at`.
+    ///
+    /// It is a newline, or `\n`, `\r`, `\t` written with one or more
+    /// backslashes.
     fn line_end(&self, at: usize) -> Option<usize> {
         match self.bytes.get(at)? {
             b'\n' | b'\r' => Some(1),

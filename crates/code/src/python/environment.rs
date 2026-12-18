@@ -33,7 +33,9 @@ impl Reader<'_> {
     }
 
     /// Whether the value of an `env` option holds a variable the shell side
-    /// judges, or is not written out whole.
+    /// judges.
+    ///
+    /// It also counts when the value is not written out whole.
     pub(super) fn sets_judged_environment(&mut self, node: Node<'_>) -> bool {
         match node.kind() {
             node_kinds::NONE => false,
@@ -63,8 +65,9 @@ impl Reader<'_> {
         }
     }
 
-    /// An assignment to a member of `os.environ` (or to it) changes the
-    /// environment of every program the code starts after.
+    /// An assignment to `os.environ`, or to a member of it.
+    ///
+    /// It changes the environment of every program the code starts after.
     pub(super) fn environment_assignment(&mut self, node: Node<'_>) {
         let Some(left) = node.child_by_field_name("left") else {
             return;
@@ -81,9 +84,9 @@ impl Reader<'_> {
 
     /// An assignment to `sys.path` that the reader does not follow.
     ///
-    /// The forms are `sys.path = [...]`, `sys.path += [...]` and
-    /// `sys.path[:0] = [...]`. It counts when it puts a folder outside the
-    /// workspace where an import looks, or a value only known when it runs.
+    /// The forms are `sys.path = [...]`, `sys.path += [...]` and `sys.path[:0]
+    /// = [...]`. It counts when it puts a folder outside the workspace where an
+    /// import looks, or a dynamic value.
     pub(super) fn sys_path_assignment(&mut self, node: Node<'_>) {
         let Some(left) = node.child_by_field_name("left") else {
             return;
@@ -108,11 +111,12 @@ impl Reader<'_> {
         }
     }
 
-    /// Some assignments change what the calls the reader models do, so the
-    /// reader does not follow the code. They are an assignment to a member of a
-    /// module, of a name bound to one, or of a builtin class (`os.path.join =
-    /// f`, `Path.__truediv__ = f`, `str.join = f`). An augmented assignment
-    /// counts, and so does the target of a `for` or a `with ... as`.
+    /// Some assignments change what the modelled calls do, so the reader stops.
+    ///
+    /// They are an assignment to a member of a module, of a name bound to one,
+    /// or of a builtin class (`os.path.join = f`, `Path.__truediv__ = f`,
+    /// `str.join = f`). An augmented assignment counts, and so does the target
+    /// of a `for` or a `with ... as`.
     pub(super) fn member_assignment(&mut self, node: Node<'_>) {
         let target = match node.kind() {
             node_kinds::AS_PATTERN => node.child_by_field_name("alias"),
@@ -123,8 +127,9 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether `target`, or a part of it when it unpacks, is a member of a
-    /// module or of a builtin class.
+    /// Whether `target` is a member of a module or of a builtin class.
+    ///
+    /// When `target` unpacks, a part of it counts.
     pub(super) fn assigns_to_global_member(&mut self, target: Node<'_>, level: usize) -> bool {
         if level > MAX_TREE_DEPTH {
             self.reading.deep = true;
@@ -150,8 +155,9 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether `object` is a module, a name bound to one, a class of the
-    /// language, or a member of one.
+    /// Whether `object` is a module or a language class, or a member of one.
+    ///
+    /// A name bound to a module counts too.
     ///
     /// Examples are `os`, `os.path`, `p` after `p = os.path`, `Path`, `str`,
     /// `sys.modules['os']` and `__import__(name)`.

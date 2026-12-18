@@ -1,5 +1,6 @@
-//! Runs every detector over a text and settles overlaps: the one place a
-//! text is read.
+//! Runs every detector over a text and settles overlaps.
+//!
+//! This is the one place a text is read.
 
 use std::collections::BTreeMap;
 
@@ -7,8 +8,9 @@ use crate::mask::Mask;
 use crate::reading::Reading;
 use crate::{generic, pem, rows, Rule};
 
-/// One thing found: the rule, the reason, where it is, and how a finding
-/// about it is shown.
+/// One thing found, and how a finding about it is shown.
+///
+/// It holds the rule, the reason and where it is.
 #[derive(Debug, Clone)]
 pub(crate) struct Hit {
     pub(crate) rule: Rule,
@@ -18,9 +20,10 @@ pub(crate) struct Hit {
     pub(crate) mask: Mask,
 }
 
-/// What a text holds: it, read as it means, and every hit in that, in the
-/// order it reads, none overlapping another. A hit's range is in the read
-/// text; [`Reading::original`] carries it back.
+/// What a text holds: the text read as it means, and every hit in it.
+///
+/// The hits are in the order the text reads, and none overlaps another. A hit's
+/// range is in the read text; [`Reading::original`] carries it back.
 pub(crate) struct Scan<'a> {
     pub(crate) reading: Reading<'a>,
     pub(crate) hits: Vec<Hit>,
@@ -49,8 +52,9 @@ pub(crate) fn scan(original: &str) -> Scan<'_> {
     Scan { reading, hits }
 }
 
-/// Merges hits that overlap, in the order they were found (the more
-/// specific first), and returns them by position.
+/// Merges hits that overlap, and returns them by position.
+///
+/// The hits come in the order they were found, the more specific first.
 fn settle(found: Vec<Hit>) -> Vec<Hit> {
     // Start of a kept hit, to the hit and the order it was found in.
     let mut kept: BTreeMap<usize, (usize, Hit)> = BTreeMap::new();

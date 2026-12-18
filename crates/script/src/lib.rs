@@ -108,9 +108,9 @@ pub enum Rule {
     /// - a path beyond the workspace;
     /// - the workspace itself, or a folder holding it;
     /// - a key, a startup file, or the repository's history;
-    /// - a path the caller protects (`Paths::protected`), told in the
-    ///   caller's words;
-    /// - a path only known when the code runs.
+    /// - a path the caller protects (`Paths::protected`), told in the caller's
+    ///   words;
+    /// - a dynamic path.
     Delete,
     /// Writes over a disk, or deletes one.
     WipeDisk,
@@ -123,10 +123,12 @@ pub enum Rule {
     /// - a file a tool runs on its own (`.envrc`, a CI workflow);
     /// - the repository's history;
     /// - a protected path;
-    /// - a file only known when the code runs.
+    /// - a dynamic file.
     Overwrite,
-    /// Changes the permissions or the owner of a path beyond the workspace or
-    /// a sensitive one, or opens a file to everyone (`0o777`).
+    /// Changes a risky path's permissions or owner, or opens a file to all.
+    ///
+    /// A risky path is one beyond the workspace or a sensitive one. A file open
+    /// to everyone has a mode such as `0o777`.
     Permissions,
     /// Reads a key or a credential.
     ///
@@ -153,16 +155,15 @@ pub enum Rule {
     ///   shell where it would split or read them as its own.
     /// - Run from another directory, the line starts by moving there
     ///   (`cd -- DIR && `, on Windows `cd /d DIR && `).
-    /// - A word only known when the code runs is written as a variable no
-    ///   shell sets (`"$UNKNOWN"`), and the program is
-    ///   [`Unknown`](Rule::Unknown) too. On Windows such a program has no
+    /// - A dynamic word is written as a variable no shell sets
+    ///   (`"$UNKNOWN"`), and the program is [`Unknown`](Rule::Unknown) too. On Windows such a program has no
     ///   target.
     /// - On Windows a target is only ever words that cmd and the C runtime
     ///   both read as themselves, bare or in plain double quotes for a
     ///   space. These have no target, and a second `unknown` says so:
     ///   - a program whose words hold a character cmd reads as its own
     ///     (`& | < > ( ) ^ % ! "`);
-    ///   - a word only known when the code runs;
+    ///   - a dynamic word;
     ///   - code that may hand a shell a list;
     ///   - the other shapes the design page lists.
     ///
@@ -175,9 +176,9 @@ pub enum Rule {
     RunProgram,
     /// Code the guard does not read.
     ///
-    /// That is code the reader does not follow, and a path, a program or a
-    /// folder only known when the code runs. It is also code it does not
-    /// understand whole, in which it found nothing worse.
+    /// That is code the reader does not follow, and a dynamic path, program or
+    /// folder. It is also code it does not understand whole, in which it found
+    /// nothing worse.
     Unknown,
     /// Code that cannot be read.
     ///
@@ -227,9 +228,10 @@ impl milo_guards_core::RuleName for Rule {
     }
 }
 
-/// The shell a [`Rule::RunProgram`] finding's target is a line of: what a
-/// caller hands the shell guard with it (its `Shell::Posix` or
-/// `Shell::Cmd`).
+/// The shell a [`Rule::RunProgram`] finding's target is a line of.
+///
+/// A caller hands the shell guard the line with it, as `Shell::Posix` or
+/// `Shell::Cmd`.
 ///
 /// Exhaustive on purpose, as [`Rule`] is: a shell added later must break a
 /// caller's `match`, so the caller decides how to read its lines.
@@ -271,7 +273,9 @@ pub fn target_shell(paths: &Paths) -> TargetShell {
 pub const MAX_LEN: usize = milo_guards_code::MAX_LEN;
 
 /// Judge `code`, written in `language`, run from the working directory of
-/// `paths` with the directories in it.
+/// `paths`.
+///
+/// The directories in `paths` say where each path lands.
 ///
 /// ```
 /// use milo_guards_script::{judge, Language, Paths, Rule, Secret};
@@ -310,9 +314,10 @@ pub fn judge(language: Language, code: &str, paths: &Paths) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// The README's example, compiled and run with the doctests so it cannot
-/// drift from the code. Only rustdoc's doctest pass reads the file, so
-/// building this crate never needs the README.
+/// The README's example, compiled and run with the doctests.
+///
+/// So the example cannot drift from the code. Only rustdoc's doctest pass reads
+/// the file, so building this crate never needs the README.
 #[cfg(doctest)]
 #[allow(
     clippy::disallowed_macros,

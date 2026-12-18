@@ -14,9 +14,10 @@ use super::node_kinds;
 use super::tables::{SHELLS, WRITE_OPTIONS};
 use super::Reader;
 
-/// A call being read: its node, its arguments, the dotted name of what it
-/// calls, when it has one, and the module it requires, when it is a
-/// `require`.
+/// A call being read: its node, its arguments, and what it calls.
+///
+/// It also holds the dotted name of what it calls, when it has one. It holds
+/// the module it requires, when it is a `require`.
 struct Call<'t> {
     node: Node<'t>,
     /// The node of what it calls.
@@ -88,12 +89,13 @@ impl Reader<'_> {
         }
     }
 
-    /// The web's `setTimeout('code')` and `setInterval('code')` run a string as
-    /// code, and Deno follows it (node and bun throw). The reader would have to
-    /// take that code from the string. So a first argument that is, or may be,
-    /// a string is code it does not read. A function (a name, an arrow, a call)
-    /// is walked where it is written. Handed on with `.call`, `.apply` or
-    /// `.bind` the argument is not the first.
+    /// `setTimeout('code')` and `setInterval('code')` may run a string as code.
+    ///
+    /// The web runs it, and Deno follows (node and bun throw). The reader would
+    /// have to take that code from the string. So a first argument that is, or
+    /// may be, a string is code it does not read. A function (a name, an arrow,
+    /// a call) is walked where it is written. Handed on with `.call`, `.apply`
+    /// or `.bind` the argument is not the first.
     fn timer_code(&mut self, node: Node<'_>, name: Option<&str>) {
         let Some(name) = name else {
             return;
@@ -135,8 +137,9 @@ impl Reader<'_> {
         }
     }
 
-    /// The calls that do nothing from a folder of their own, by their kind;
-    /// `before` is how many acts there were before the call.
+    /// The calls that do nothing from a folder of their own, by their kind.
+    ///
+    /// The count `before` is how many acts there were before the call.
     fn on_kind<'t>(
         &mut self,
         kind: Option<Kind>,
@@ -155,7 +158,7 @@ impl Reader<'_> {
             Some(Kind::Chmod) => self.on_chmod(call),
             Some(Kind::Kill) => self.on_kill(call),
             Some(Kind::Open) => {
-                // No flags reads; flags only known when it runs may write.
+                // No flags reads; dynamic flags may write.
                 let writes_file = match call.args.get(1) {
                     Some(node) => self.literal(node).is_none_or(|flags| writes(Some(&flags))),
                     None => call.args.splat,
@@ -199,8 +202,9 @@ impl Reader<'_> {
         }
     }
 
-    /// `cp` and `cpSync` copy a folder and all that is in it, and so does
-    /// `fs-extra`'s `copy`: the source is read and the target written.
+    /// `cp`, `cpSync` and `fs-extra`'s `copy` copy a folder and all in it.
+    ///
+    /// The source is read and the target written.
     fn on_copy(&mut self, call: &Call<'_>) {
         let function = call.name.as_deref().unwrap_or_default();
         let tree = function.starts_with("fs-extra.copy")
@@ -360,9 +364,9 @@ impl Reader<'_> {
 
     /// A `require` of a module.
     ///
-    /// Code from the network or from a file outside the workspace is an act.
-    /// A module named by a value only known when it runs is not read. Nor is
-    /// one handed on as a value.
+    /// Code from the network or from a file outside the workspace is an act. A
+    /// module named by a dynamic value is not read. Nor is one handed on as a
+    /// value.
     fn on_require<'t>(&mut self, call: &Call<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let node = call.node;
         let source = call
@@ -404,8 +408,9 @@ impl Reader<'_> {
     }
 
     /// `require('cross-spawn').call(null, 'rm')`: a function that starts a
-    /// program, and a member `parent` of it that is not a call the reader
-    /// reads.
+    /// program.
+    ///
+    /// The member `parent` of it is not a call the reader reads.
     fn require_member(&mut self, source: Option<Node<'_>>, parent: Node<'_>) {
         let loaded = source
             .and_then(|node| self.literal(node))
@@ -420,8 +425,9 @@ impl Reader<'_> {
         }
     }
 
-    /// `import(x)`: a module loaded where the reader cannot follow it,
-    /// unless it is awaited, which `qualified` follows.
+    /// `import(x)`: a module loaded where the reader cannot follow it.
+    ///
+    /// That is unless it is awaited, which `qualified` follows.
     fn dynamic_import<'t>(&mut self, call: &Call<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         let node = call.node;
         let awaited = above
@@ -437,16 +443,17 @@ impl Reader<'_> {
         }
         // The code in a `data:` URL runs where it is written.
         let data = specifier.as_deref().is_some_and(crate::data_url);
-        // A module named by a value only known when it runs is code the
-        // reader cannot follow, awaited or not.
+        // A module named by a dynamic value is code the reader cannot follow,
+        // awaited or not.
         if specifier.is_none() || !awaited || data || self.escapes(node, field, above) {
             self.reading.unread(self.text(node));
         }
     }
 
-    /// Run what the call at `before` added from the directory `cwd` names: as
-    /// if the line had gone there first. A directory only known when it runs
-    /// cannot be told, so the call is `unknown` besides.
+    /// Run what the call at `before` added from the directory `cwd` names.
+    ///
+    /// That is as if the line had gone there first. A dynamic directory cannot
+    /// be told, so the call is `unknown` besides.
     pub(super) fn within(&mut self, cwd: Option<Arg>, before: usize) {
         let Some(dir) = cwd else {
             return;
@@ -463,9 +470,9 @@ impl Reader<'_> {
 
     /// The `cwd` of an options object.
     ///
-    /// It is `None` when the object has none, or it is `null`. It is a folder
-    /// only known when it runs when it is not a plain value, or when the
-    /// options are not an object literal.
+    /// It is `None` when the object has none, or it is `null`. It is a dynamic
+    /// folder when it is not a plain value, or when the options are not an
+    /// object literal.
     pub(super) fn cwd(&mut self, options: Option<Node<'_>>) -> Option<Arg> {
         let options = options?;
         match options.kind() {
@@ -516,8 +523,9 @@ impl Reader<'_> {
         found
     }
 
-    /// The directory a call on the result of `` $`…` `` is told to work in
-    /// by a `.cwd(dir)` after it, however many other methods come between.
+    /// The directory a `.cwd(dir)` after a `` $`…` `` call tells it to work in.
+    ///
+    /// Any number of other methods may come between.
     pub(super) fn chained_cwd(
         &mut self,
         field: Option<&str>,
@@ -552,8 +560,10 @@ impl Reader<'_> {
         found
     }
 
-    /// `{ shell: '/usr/bin/python3' }` runs that program with `-c LINE`,
-    /// which reads the line its own way: unlike a POSIX shell it is not read.
+    /// `{ shell: '/usr/bin/python3' }` runs that program with `-c LINE`.
+    ///
+    /// The program reads the line its own way: unlike a POSIX shell's, it is
+    /// not read.
     pub(super) fn foreign_shell(&mut self, options: Option<Node<'_>>, call: Node<'_>) {
         let Some(options) = options.filter(|options| options.kind() == node_kinds::OBJECT) else {
             return;
@@ -580,11 +590,10 @@ impl Reader<'_> {
 
     /// Whether the options of a call that reads a file open it for writing.
     ///
-    /// They do when an object literal holds a `flag` that writes, or one only
-    /// known when it runs. For a stream the key is `flags`. A string is the
-    /// encoding, and a callback is not options. Any other value may hold a
-    /// flag. So may an object with a spread, a computed name or a method of
-    /// that name.
+    /// They do when an object literal holds a `flag` that writes, or a dynamic
+    /// one. For a stream the key is `flags`. A string is the encoding, and a
+    /// callback is not options. Any other value may hold a flag. So may an
+    /// object with a spread, a computed name or a method of that name.
     pub(super) fn read_flag_writes(&mut self, options: Node<'_>) -> bool {
         match options.kind() {
             node_kinds::STRING | node_kinds::TEMPLATE_STRING => {
@@ -639,8 +648,9 @@ impl Reader<'_> {
         })
     }
 
-    /// Whether the options object of `Deno.open` turns a way of writing on:
-    /// a property that is not plainly `false`.
+    /// Whether the options object of `Deno.open` turns a way of writing on.
+    ///
+    /// A property turns it on unless it is plainly `false`.
     pub(super) fn options_write(&mut self, options: Node<'_>) -> bool {
         let mut cursor = options.walk();
         let pairs: Vec<Node<'_>> = options.named_children(&mut cursor).collect();
@@ -668,7 +678,7 @@ impl Reader<'_> {
     /// [`Self::words`], `level` arrays deep.
     ///
     /// A spread of an array literal is the words of that array. A spread of
-    /// anything else is a word only known when the code runs.
+    /// anything else is a dynamic word.
     pub(super) fn words_at(&mut self, list: Node<'_>, level: usize) -> Vec<Vec<Arg>> {
         if list.kind() != node_kinds::ARRAY || level > MAX_TREE_DEPTH {
             return vec![vec![Arg::Unknown(crate::shorten(self.text(list)))]];
@@ -697,9 +707,8 @@ impl Reader<'_> {
     /// An argument of a program as the strings it may be.
     ///
     /// A string the code writes out is taken as it is. Otherwise it is each
-    /// string a name the code sets stands for. Failing that, it is the start
-    /// it is known to have (`'/home/me/.ssh/' + name`), or a word only known
-    /// when the code runs.
+    /// string a name the code sets stands for. Failing that, it is the start it
+    /// is known to have (`'/home/me/.ssh/' + name`), or a dynamic word.
     pub(super) fn word(&mut self, node: Node<'_>) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING {
             if let Some(text) = self.value(node, 0) {
@@ -726,10 +735,10 @@ impl Reader<'_> {
 
     /// `fork('worker.js', ['arg'], { cwd })` runs node on the module.
     ///
-    /// The module is a file of the workspace's own, as with `node
-    /// worker.js`. It is not so in three cases:
-    /// - The module is a word only known when it runs, or it starts with `-`.
-    ///   Node reads it as an option, and `fork('-e', ['code'])` runs the code.
+    /// The module is a file of the workspace's own, as with `node worker.js`.
+    /// It is not so in three cases:
+    /// - The module is a dynamic word, or it starts with `-`. Node reads it as
+    ///   an option, and `fork('-e', ['code'])` runs the code.
     /// - The options name the program (`execPath`) or the options it is run
     ///   with (`execArgv`: `['-e', 'code']`).
     /// - The options are not an object literal that shows what it holds.
@@ -783,9 +792,10 @@ impl Reader<'_> {
         })
     }
 
-    /// `spawn('rm', ['-rf', '~'])` runs the program; with `{ shell: … }`
-    /// the command and its arguments are one command line a shell reads.
-    /// Gives the directory its options start it in.
+    /// `spawn('rm', ['-rf', '~'])` runs the program.
+    ///
+    /// With `{ shell: … }` the command and its arguments are one command line a
+    /// shell reads. It gives the directory its options start it in.
     pub(super) fn spawn(&mut self, args: &Args<'_>, call: Node<'_>) -> Option<Arg> {
         // A spread may hold the program, its arguments or the options, and
         // may come before any of them: the call is not read.

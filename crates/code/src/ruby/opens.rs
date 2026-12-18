@@ -16,8 +16,9 @@ use super::Reader;
 pub(super) enum Opener {
     /// `File.open` and `File.new`: the path is a file.
     File,
-    /// `Kernel#open` and `URI.open`: a path that starts with `|` runs a
-    /// command, and a URL is fetched.
+    /// `Kernel#open` and `URI.open`: they may run a command or fetch a URL.
+    ///
+    /// A path that starts with `|` runs a command, and a URL is fetched.
     KernelOrUri,
 }
 
@@ -30,11 +31,12 @@ fn is_url(text: &str) -> bool {
 }
 
 impl Reader<'_, '_> {
-    /// Whether the options a read (`File.read`, `readlines`, `foreach`) is
-    /// given open the file for writing, or may. Such options are a `mode` that
-    /// is not a string of a mode that only reads (a number is flags), `flags`,
-    /// `open_args`, or a hash only known when it runs. They count wherever they
-    /// are given (`mode:`, `:mode =>`, `{mode: …}`).
+    /// Whether the options a read is given open the file for writing, or may.
+    ///
+    /// The reads are `File.read`, `readlines` and `foreach`. Such options are a
+    /// `mode` that is not a string of a mode that only reads (a number is
+    /// flags), `flags`, `open_args`, or a dynamic hash. They count wherever
+    /// they are given (`mode:`, `:mode =>`, `{mode: …}`).
     pub(super) fn opens_for_write(&mut self, args: &[Node<'_>]) -> bool {
         let mut pairs: Vec<Node<'_>> = Vec::new();
         for arg in args.iter().skip(1) {
@@ -77,8 +79,10 @@ impl Reader<'_, '_> {
         })
     }
 
-    /// `open(path, mode)`: `File.open`, or `Kernel#open` and `URI.open`,
-    /// which run a command when the path starts with `|`, and fetch a URL.
+    /// `open(path, mode)`: `File.open`, `Kernel#open` or `URI.open`.
+    ///
+    /// The last two run a command when the path starts with `|`, and fetch a
+    /// URL.
     pub(super) fn open(&mut self, call: Node<'_>, args: &[Node<'_>], opener: Opener) {
         let Some(first) = args.first() else {
             return;
@@ -101,8 +105,8 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// Whether the mode `open` is given, as the second argument or as
-    /// `mode:`, may write. A mode only known when it runs, or flags, may.
+    /// Whether the mode `open` is given, as the second argument or as `mode:`,
+    /// may write. A dynamic mode, or flags, may.
     fn open_mode_writes(&mut self, args: &[Node<'_>]) -> bool {
         let given = args.iter().skip(1).find_map(|arg| match arg.kind() {
             node_kinds::PAIR => arg
@@ -121,8 +125,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// Whether `open` is given `flags:` that may write, such as
-    /// `File::TRUNC`: flags that are not only `RDONLY` may.
+    /// Whether `open` is given `flags:` that may write, such as `File::TRUNC`.
+    ///
+    /// Flags that are not only `RDONLY` may.
     fn open_flags_write(&self, args: &[Node<'_>]) -> bool {
         let pairs = option_pairs(args.get(1..).unwrap_or_default());
         pairs.iter().any(|pair| {

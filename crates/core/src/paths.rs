@@ -42,8 +42,9 @@ pub struct Paths {
     pub home: PathBuf,
     /// The workspace folders: what is inside them is the agent's to change.
     pub workspaces: Vec<PathBuf>,
-    /// What the caller treats as its own, such as its settings: touching any
-    /// of it is a finding, even inside a workspace folder.
+    /// What the caller treats as its own, such as its settings.
+    ///
+    /// Touching any of it is a finding, even inside a workspace folder.
     pub protected: Vec<Protected>,
     /// What the caller knows holds a secret on this machine, such as a
     /// project's `.env`.
@@ -80,13 +81,16 @@ pub struct Paths {
     /// or `/mnt/c/Users/me` with no mount named. `None` from [`Paths::new`]:
     /// set it with [`Paths::with_windows_home`].
     pub windows_home: Option<PathBuf>,
-    /// The links the caller has resolved, each a link and where it points: a
-    /// path through one is placed where it lands. See [`Links`] and [`Link`].
+    /// The links the caller has resolved, each a link and where it points.
+    ///
+    /// A path through one is placed where it lands. See [`Links`] and [`Link`].
     pub links: Links,
 }
 
-/// A link the caller found, and where it points: a symbolic link, a
-/// junction, or any other name the system follows to another place.
+/// A link the caller found, and where it points.
+///
+/// It is a symbolic link, a junction, or any other name the system follows to
+/// another place.
 ///
 /// The guard reads no disk, so it cannot tell a link from a folder. A caller
 /// that can names the links it found in the workspace folders. A path
@@ -117,8 +121,7 @@ pub struct Paths {
 /// - a Windows one on Windows, where the raw forms a junction holds are
 ///   read too (`\??\C:\x`, `\\?\C:\x`, a share).
 ///
-/// Every path through a link is one only known when it runs, when the link
-/// is any of:
+/// Every path through a link is dynamic when the link is any of:
 ///
 /// - a link whose target the guard cannot place: empty, longer than any
 ///   system keeps, a volume or a device name;
@@ -139,8 +142,10 @@ pub struct Paths {
 pub struct Link {
     /// The link itself, spelled like the workspace folders.
     pub path: PathBuf,
-    /// Where it points, as the link holds it: absolute, or from the folder
-    /// the link is in. `None` for a link the caller found and could not read.
+    /// Where the link points, as the link holds it.
+    ///
+    /// It is absolute, or from the folder the link is in. It is `None` for a
+    /// link the caller found and could not read.
     pub target: Option<PathBuf>,
 }
 
@@ -156,8 +161,8 @@ impl Link {
 
     /// A link at `path` whose target the caller could not read.
     ///
-    /// Every path through it is only known when it runs. No guard calls such
-    /// a path safe to read, write or delete.
+    /// Every path through it is dynamic. No guard calls such a path safe to
+    /// read, write or delete.
     #[must_use]
     pub fn unknown(path: impl Into<PathBuf>) -> Self {
         Self {
@@ -190,8 +195,8 @@ impl Link {
 /// with a counted amount of work for each. A caller that starts a process
 /// for each tool call builds it on every call.
 ///
-/// The guard holds none of the links, and every path is only known when it
-/// runs, past any of these bounds:
+/// Past any of these bounds, the guard holds none of the links, and every path
+/// is dynamic:
 ///
 /// - [`MOST_LINKS`] links;
 /// - [`MOST_LINK_PARTS`] parts of their names and targets;
@@ -201,10 +206,10 @@ impl Link {
 /// most, for links 60 folders deep, each in folders of its own. It takes
 /// 0.75 seconds and 285 MB for 104,000 package-manager links.
 ///
-/// A link the guard cannot place among the others makes the paths through
-/// it only known when it runs, whatever the order of the list. Such a link
-/// is named through more than eight links named through links, or through a
-/// link the guard cannot place.
+/// A link the guard cannot place among the others makes the paths through it
+/// dynamic, whatever the order of the list. Such a link is named through more
+/// than eight links named through links, or through a link the guard cannot
+/// place.
 #[derive(Debug, Clone, Default)]
 pub struct Links {
     /// Shared, so that copying the directories copies no link.
@@ -213,17 +218,14 @@ pub struct Links {
     prepared: Arc<OnceLock<Arc<Prepared>>>,
 }
 
-/// The most links the guards hold: past it, every path is only known when
-/// it runs.
+/// The most links the guards hold: past it, every path is dynamic.
 pub const MOST_LINKS: usize = crate::resolve::MOST_LINKS;
 
-/// The most parts the names and targets of the links the guards hold may
-/// have, all together.
+/// The most parts the names and targets of the held links may have in all.
 ///
-/// A part counts once more for each 64 bytes in it. Past the bound, every
-/// path is only known when it runs. A package manager's link
-/// (`/home/me/work/repo/node_modules/pkg` to
-/// `.pnpm/pkg@1.0.0/node_modules/pkg`) has ten.
+/// A part counts once more for each 64 bytes in it. Past the bound, every path
+/// is dynamic. A package manager's link (`/home/me/work/repo/node_modules/pkg`
+/// to `.pnpm/pkg@1.0.0/node_modules/pkg`) has ten.
 pub const MOST_LINK_PARTS: usize = crate::resolve::MOST_PARTS;
 
 impl Links {
@@ -250,8 +252,10 @@ impl Links {
         self.named.iter()
     }
 
-    /// The tree for `paths`: the one kept, when it was built for them; else
-    /// one built now, kept when none was.
+    /// The tree for `paths`: the one kept, or one built now.
+    ///
+    /// The kept tree is used when it was built for these paths. Otherwise a
+    /// tree is built now, and kept when none was.
     pub(crate) fn prepared(&self, paths: &Paths) -> Arc<Prepared> {
         let kept = self.prepared.get_or_init(|| Arc::new(Prepared::new(paths)));
         if kept.is_for(paths) {
@@ -324,8 +328,9 @@ impl<'a> IntoIterator for &'a Links {
 pub struct Protected {
     /// The file or folder, spelled like the workspace folders.
     pub path: PathBuf,
-    /// What a reason calls it, such as `the agent's settings`: it follows
-    /// `deletes` or `writes to` in the reason.
+    /// What a reason calls it, such as `the agent's settings`.
+    ///
+    /// It follows `deletes` or `writes to` in the reason.
     pub words: Cow<'static, str>,
     /// Whether it is a file or a folder.
     pub kind: ProtectedKind,
@@ -334,15 +339,19 @@ pub struct Protected {
 /// Whether a [`Protected`] path, or a [`Secret`] one, is a file or a folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProtectedKind {
-    /// A file: nothing below it, so a pattern is read only as far as its name.
+    /// A file: a pattern is read only as far as its name.
+    ///
+    /// Nothing is below a file.
     File,
-    /// A folder: what is under it is protected (or secret), and a pattern can
-    /// go below it.
+    /// A folder: a pattern can go below it.
+    ///
+    /// What is under it is protected (or secret).
     Folder,
 }
 
-/// A file or folder the caller knows holds a secret, and what a reason
-/// calls it.
+/// A file or folder holding a secret, and what a reason calls it.
+///
+/// The caller knows it holds a secret.
 ///
 /// Core knows where keys and credentials live: SSH keys, cloud logins, the
 /// system's password hashes. It does not know a project's own secrets: an
@@ -434,8 +443,7 @@ impl Secret {
         }
     }
 
-    /// A folder whose every file holds a secret, and the words a reason calls
-    /// it by.
+    /// A folder whose every file holds a secret, and what a reason calls it.
     #[must_use]
     pub fn folder(path: impl Into<PathBuf>, words: impl Into<Cow<'static, str>>) -> Self {
         Self {
@@ -512,8 +520,10 @@ impl Paths {
         self
     }
 
-    /// These directories with `mounts` added to the folders this machine's
-    /// POSIX paths show a Windows drive in. Each call adds to the list.
+    /// These directories with `mounts` added to the drive mounts.
+    ///
+    /// The drive mounts are the folders this machine's POSIX paths show a
+    /// Windows drive in. Each call adds to the list.
     ///
     /// Take the lines a POSIX shell runs in Git Bash or MSYS2 (the shell
     /// guard with `Shell::Posix`). For them the caller spells the directories
@@ -595,9 +605,10 @@ impl Paths {
         })
     }
 
-    /// These directories with the user's Windows home directory set to
-    /// `home`, for a machine whose own home directory is not it (WSL). A
-    /// later call replaces it.
+    /// These directories with the user's Windows home directory set to `home`.
+    ///
+    /// It is for a machine whose own home directory is not it (WSL). A later
+    /// call replaces it.
     #[must_use]
     pub fn with_windows_home(mut self, home: impl Into<PathBuf>) -> Self {
         self.windows_home = Some(home.into());
@@ -659,8 +670,10 @@ impl Paths {
             })
     }
 
-    /// Every other set of these directories a guard judges its input on,
-    /// keeping every finding of each: [`as_spelled`](Self::as_spelled) and
+    /// Every other set of these directories a guard judges its input on.
+    ///
+    /// The guard keeps every finding of each. They are
+    /// [`as_spelled`](Self::as_spelled) and
     /// [`mounts_alone`](Self::mounts_alone), those that are named.
     #[must_use]
     pub fn also_judged_on(&self) -> Vec<Self> {

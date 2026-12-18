@@ -111,8 +111,9 @@ fn repo_secrets() -> Paths {
     ])
 }
 
-/// After a `cd` the guard cannot follow, a relative name may be a named secret
-/// wherever the folder is.
+/// After a `cd` the guard cannot follow, a relative name may be a named secret.
+///
+/// It may be one wherever the folder is.
 ///
 /// That is a name that spells its last names, or a pattern that can pick them,
 /// and a name below a named folder.
@@ -264,8 +265,7 @@ fn a_name_from_an_unknown_folder_is_read_as_a_home_a_drive_or_a_spelled_wildcard
     assert_eq!(named("*env"), Some("the environment file".into()));
 }
 
-/// A plain name in a workspace that holds a secret the caller named may be that
-/// secret.
+/// A plain name in a workspace holding a named secret may be that secret.
 ///
 /// So the working directory is not clear. A secret outside the workspace leaves
 /// it clear.

@@ -18,13 +18,12 @@ const USER: &str = "\u{0}user";
 impl Resolver {
     /// The words of a key or a credential that a pattern can pick.
     ///
-    /// So `~/.s*/id_rsa` picks `~/.ssh/id_rsa`, and `/etc/sh*dow` the
-    /// system's password hashes. And `~/.*` picks every dot file in the home
-    /// directory, among them the secret ones. It is `None` for a path with
-    /// no wildcard (judge it with [`place`](Self::place)), for one that is
-    /// known only when it runs, and for one that picks no secret. The flag
-    /// `hidden` says a wildcard may match a leading dot, as for
-    /// [`place_hidden`](Self::place_hidden).
+    /// So `~/.s*/id_rsa` picks `~/.ssh/id_rsa`, and `/etc/sh*dow` the system's
+    /// password hashes. And `~/.*` picks every dot file in the home directory,
+    /// among them the secret ones. It is `None` for a path with no wildcard
+    /// (judge it with [`place`](Self::place)), for a dynamic one, and for one
+    /// that picks no secret. The flag `hidden` says a wildcard may match a
+    /// leading dot, as for [`place_hidden`](Self::place_hidden).
     ///
     /// A part is matched against the names of each secret place one for one,
     /// as for the protected paths. A pattern that stops at a folder that only
@@ -107,8 +106,10 @@ impl Resolver {
         None
     }
 
-    /// The secret's words that the pattern parts `tail` pick from `loc`, the
-    /// folder before its first wildcard part (see `picks_secret`).
+    /// The secret's words that the pattern parts `tail` pick from `loc`.
+    ///
+    /// The location `loc` is the folder before the first wildcard part (see
+    /// `picks_secret`).
     pub(super) fn picks_at(
         &self,
         loc: &Loc,
@@ -152,8 +153,9 @@ impl Resolver {
         None
     }
 
-    /// The words of a secret the caller named that `tail` picks from
-    /// `folder`, matching each part with `named`.
+    /// The words of a named secret that `tail` picks from `folder`.
+    ///
+    /// Each part is matched with `named`.
     fn picks_named_secret(
         &self,
         folder: &Loc,
@@ -186,8 +188,10 @@ impl Resolver {
         None
     }
 
-    /// The words of this home directory's or the system's own secret place,
-    /// by its full place, that the pattern picks from `folder`.
+    /// The words of this home's or the system's own secret the pattern picks.
+    ///
+    /// The pattern picks it from `folder`. The secret place is known by its
+    /// full place.
     fn picks_own_sensitive(
         &self,
         folder: &Loc,
@@ -212,8 +216,10 @@ impl Resolver {
         None
     }
 
-    /// The words of a secret place under another user's home directory or
-    /// the root user's that the pattern picks from `folder`.
+    /// The words of a secret in another user's home the pattern picks from
+    /// `folder`.
+    ///
+    /// The home may also be the root user's.
     ///
     /// Such a place is the folder holding the homes, a user's name, then
     /// the place.
@@ -256,8 +262,10 @@ impl Resolver {
         None
     }
 
-    /// Where a pattern lands, from the place of the folder before its first
-    /// wildcard part and what the pattern can pick in it.
+    /// Where a pattern lands, from its folder's place and what it can pick
+    /// there.
+    ///
+    /// The folder is the one before its first wildcard part.
     pub(super) fn pattern_place(
         place: Place,
         text: &str,
@@ -306,8 +314,9 @@ pub(super) const HIDDEN: &str = "a hidden file such as the repository's history"
 /// [`Resolver::picks_in_other_homes`].
 #[derive(Clone, Copy)]
 enum OtherHome<'a> {
-    /// A folder whose entries are users' home directories: a user's name
-    /// comes below it, then the place.
+    /// A folder whose entries are users' home directories.
+    ///
+    /// A user's name comes below it, then the place.
     Holder(&'a Loc),
     /// The root user's home directory: the place comes right below it.
     Root(&'a Loc),
@@ -321,8 +330,9 @@ impl<'a> OtherHome<'a> {
         }
     }
 
-    /// How many parts lead into the home: the folder's, and the user's name
-    /// below a holder.
+    /// How many parts lead into the home.
+    ///
+    /// They are the folder's, and the user's name below a holder.
     fn depth(self) -> usize {
         match self {
             Self::Holder(loc) => loc.parts.len() + 1,
@@ -330,8 +340,10 @@ impl<'a> OtherHome<'a> {
         }
     }
 
-    /// Whether `folder` leads into the home: every part it has, up to the
-    /// home's depth, is the home's (any name stands for the user's).
+    /// Whether `folder` leads into the home.
+    ///
+    /// Every part it has, up to the home's depth, must be the home's. Any name
+    /// stands for the user's.
     fn leads_from(self, folder: &Loc, windows: bool) -> bool {
         let home = self.loc();
         folder.root.same(&home.root)
@@ -347,8 +359,10 @@ impl<'a> OtherHome<'a> {
                 })
     }
 
-    /// The name at `at` of the path from the root to the place `entry`
-    /// under this home: the home's, a user's, then the place's.
+    /// The name at `at` of the path from the root to the place `entry`.
+    ///
+    /// The place is under this home. The names are the home's, then a user's,
+    /// then the place's.
     fn name_at(self, at: usize, entry: &[&'static str]) -> &'a str {
         let home = self.loc();
         match (self, at.checked_sub(home.parts.len())) {

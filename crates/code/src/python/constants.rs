@@ -19,8 +19,10 @@ use super::{parse, translate_newlines, Reader};
 struct NamesBound {
     /// The names.
     names: Vec<String>,
-    /// Whether [`Reader::note_round`] reads what they are set to: they are
-    /// one identifier, set by a plain assignment, a walrus or a `for`.
+    /// Whether [`Reader::note_round`] reads what these names are set to.
+    ///
+    /// It does when they are one identifier, set by a plain assignment, a
+    /// walrus or a `for`.
     read: bool,
 }
 
@@ -30,8 +32,10 @@ struct ValuesSet {
     values: Vec<String>,
     /// The folder the name stands for a path below.
     folder: Option<String>,
-    /// Whether every value is a string the reader gives whole, or a folder
-    /// it stands for a path below.
+    /// Whether every value is a string the reader gives whole, or a known
+    /// folder.
+    ///
+    /// A folder stands for a path below it.
     whole: bool,
 }
 
@@ -203,9 +207,10 @@ impl Reader<'_> {
         set
     }
 
-    /// The names a binding pattern sets: `x`, `x, y`, `(x, y)`, `[x, *y]`,
-    /// `**kw`, an `as` target. What is assigned to an attribute or an item
-    /// binds no name.
+    /// The names a binding pattern sets.
+    ///
+    /// Examples are `x`, `x, y`, `(x, y)`, `[x, *y]`, `**kw` and an `as`
+    /// target. What is assigned to an attribute or an item binds no name.
     pub(super) fn pattern_names(&self, node: Node<'_>, out: &mut Vec<String>) {
         match node.kind() {
             node_kinds::IDENTIFIER => out.push(self.text(node).to_string()),
@@ -339,8 +344,10 @@ impl Reader<'_> {
         Some(bound)
     }
 
-    /// The names an assignment sets, noted as callable when it sets them to
-    /// a `lambda`; `None` for `x: int`, which binds nothing.
+    /// The names an assignment sets.
+    ///
+    /// They are noted as callable when it sets them to a `lambda`. It is `None`
+    /// for `x: int`, which binds nothing.
     fn assignment_bound(&mut self, node: Node<'_>) -> Option<NamesBound> {
         let right = node.child_by_field_name("right")?;
         let mut bound = NamesBound::default();
@@ -354,8 +361,9 @@ impl Reader<'_> {
         Some(bound)
     }
 
-    /// The name a `def` or a `class` sets, noted as callable (and as a
-    /// method, for a `def`).
+    /// The name a `def` or a `class` sets, noted as callable.
+    ///
+    /// A `def`'s name is also noted as a method.
     fn definition_bound(&mut self, node: Node<'_>, names: &mut Vec<String>) {
         if let Some(name) = node.child_by_field_name("name") {
             self.pattern_names(name, names);
@@ -366,9 +374,11 @@ impl Reader<'_> {
         }
     }
 
-    /// Add to `bindings` the names bound by literal code that the call (or
-    /// Python 2's `exec` statement) `node` runs in this code's names, at any
-    /// depth. They are too deep when the nesting is too deep to list them.
+    /// Add the names literal `exec` code binds to `bindings`.
+    ///
+    /// The call `node` (or Python 2's `exec` statement) runs the code in this
+    /// code's names, at any depth. They are too deep when the nesting is too
+    /// deep to list them.
     pub(super) fn nested_bindings(&mut self, node: Node<'_>, bindings: &mut Bindings) {
         for piece in self.code_run(node) {
             if !matches!(
@@ -410,8 +420,10 @@ impl Reader<'_> {
         }
     }
 
-    /// The arguments of the call (or Python 2's `exec` statement) `node` that
-    /// are code it runs in this code's names: none when it runs none.
+    /// The arguments of `node` that are code it runs in this code's names.
+    ///
+    /// The node is a call, or Python 2's `exec` statement. There are none when
+    /// it runs none.
     fn code_run<'t>(&mut self, node: Node<'t>) -> Vec<Node<'t>> {
         let mut code = Vec::new();
         if node.kind() == node_kinds::EXEC_STATEMENT {
@@ -434,8 +446,10 @@ impl Reader<'_> {
         code
     }
 
-    /// `name = tarfile.open(…)`, `with zipfile.ZipFile(…) as name`: `name`
-    /// stands for an archive or a config parser, whose methods read files.
+    /// `name` set to an archive or a config parser, whose methods read files.
+    ///
+    /// Examples are `name = tarfile.open(…)` and `with zipfile.ZipFile(…) as
+    /// name`.
     pub(super) fn note_object(&mut self, value: Node<'_>, name: Node<'_>) {
         if name.kind() != node_kinds::IDENTIFIER {
             return;
@@ -454,10 +468,11 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether `node` is a `pathlib` path: `Path(…)`, `Path.home()`, a name
-    /// the code set to one, and what a path's own methods and `/` make of it.
-    /// A method such as `open` of any other object is not known to open a
-    /// file.
+    /// Whether `node` is a `pathlib` path.
+    ///
+    /// That is `Path(…)`, `Path.home()`, a name the code set to one, and what a
+    /// path's own methods and `/` make of it. A method such as `open` of any
+    /// other object is not known to open a file.
     pub(super) fn path_like(&mut self, node: Node<'_>, level: usize) -> bool {
         if level > 8 {
             return false;

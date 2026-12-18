@@ -238,8 +238,9 @@ fn the_work_of_a_path_search_grows_with_its_pattern() {
     assert!(path_reach_work("[a]", "./.git") > path_reach_work("a", "./.git"));
 }
 
-/// The bound a guard that asks `path_can_reach_git_entry` of many folders
-/// holds the work to is written here.
+/// The bound on the work of `path_can_reach_git_entry` is written here.
+///
+/// A guard asks it of many folders, and holds the work to this bound.
 ///
 /// Take each reading of the pattern. Each token, and one more, costs the
 /// table (128), the folder's text, two times `.git` and a step. It also
@@ -454,9 +455,10 @@ fn classes_ranges_and_negation() {
     assert!(matches("[!", "[!", posix, false));
 }
 
-/// Each class holds what it names and not what another does: a letter
-/// of the one case, a digit, a space, a control character, and, outside
-/// ASCII, what Unicode says.
+/// Each class holds what it names and not what another does.
+///
+/// That is a letter of the one case, a digit, a space, a control character,
+/// and, outside ASCII, what Unicode says.
 
 #[test]
 fn each_posix_class_holds_what_it_names() {

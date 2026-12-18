@@ -1,4 +1,5 @@
-//! Protected paths: what a protected path, a folder holding one and a pattern picking one land as.
+//! Protected paths, folders holding them, and patterns picking them, and where
+//! they land.
 
 use super::*;
 use crate::resolve::matching::pattern_matches;
@@ -386,8 +387,9 @@ fn with_no_protected_paths_nothing_changes() {
     }
 }
 
-/// The cheaper ways a pattern part is matched against a name say what
-/// matching each reading by its tokens says.
+/// The cheaper ways to match a pattern part agree with matching by tokens.
+///
+/// Each says what matching each reading by its tokens says.
 ///
 /// The cheaper ways are a test of the letters and digits a part must hold,
 /// and a matcher of plain ASCII parts. They are tried for every part of up

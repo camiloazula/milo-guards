@@ -1,5 +1,6 @@
-//! Whatever the text, judging it ends, never panics, and never calls a path
-//! it could not read safe.
+//! Whatever the text, judging it ends and never panics.
+//!
+//! It never calls a path it could not read safe.
 
 mod common;
 

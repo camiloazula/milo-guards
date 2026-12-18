@@ -1,17 +1,21 @@
-//! An address as the caller writes it, split into the address the URL parser
-//! reads and what is around it: brackets, a port, an IPv6 zone. The address
-//! itself is read by the parser, as the host of a URL is, so `judge_address`
-//! and `judge` never read one spelling two ways.
+//! An address as the caller writes it, split into its parts.
+//!
+//! The parts are the address the URL parser reads and what is around it:
+//! brackets, a port, an IPv6 zone. The parser reads the address itself, as it
+//! reads the host of a URL. So `judge_address` and `judge` never read one
+//! spelling two ways.
 
-/// The part of a caller's text that is the address, and which kind it must
-/// be.
+/// The part of a caller's text that is the address, and its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Written<'a> {
-    /// What must be an IPv4 address, in any spelling the URL parser reads in
-    /// a host (`127.0.0.1`, `0x7f.1`, `2130706433`), without its port.
+    /// What must be an IPv4 address, without its port.
+    ///
+    /// It may be in any spelling the URL parser reads in a host (`127.0.0.1`,
+    /// `0x7f.1`, `2130706433`).
     V4(&'a str),
-    /// What must be an IPv6 address, without brackets, port or zone, and
-    /// whether a zone was written after it.
+    /// What must be an IPv6 address, and whether a zone was written after it.
+    ///
+    /// The address is without brackets, port or zone.
     V6 {
         /// The address.
         address: &'a str,
@@ -72,8 +76,9 @@ fn unzoned(text: &str) -> Option<Written<'_>> {
     })
 }
 
-/// Whether `text` is a port as the URL parser reads one: ASCII digits, none
-/// at all included, whose value is at most 65535.
+/// Whether `text` is a port as the URL parser reads one.
+///
+/// That is ASCII digits, none at all included, whose value is at most 65535.
 fn port(text: &str) -> bool {
     let significant = text.trim_start_matches('0');
     text.bytes().all(|b| b.is_ascii_digit())

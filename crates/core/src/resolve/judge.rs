@@ -1,4 +1,6 @@
-//! Judging one location: which place it is, from the home, the protected paths and the system.
+//! Judging one location: which place it is.
+//!
+//! It is judged from the home, the protected paths and the system.
 
 use std::borrow::Cow;
 
@@ -29,8 +31,9 @@ impl Resolver {
         }
     }
 
-    /// The location a path names, with its `..` applied or kept where they
-    /// were written (see [`Loc::walk_dots`]).
+    /// The location a path names, with its `..` applied or kept.
+    ///
+    /// A kept `..` stays where it was written (see [`Loc::walk_dots`]).
     pub(super) fn locate_dots(&self, path: Spelling<'_>, flavour: Flavour, dots: Dots) -> Loc {
         let separators = flavour.separators();
         let text = match path {
@@ -84,8 +87,9 @@ impl Resolver {
         }
     }
 
-    /// The caller's words for the secret it named that `loc` (read as
-    /// [`Loc::other_spelling`] spells it too) is, or is under.
+    /// The caller's words for the named secret that `loc` is, or is under.
+    ///
+    /// The location `loc` is also read as [`Loc::other_spelling`] spells it.
     pub(super) fn named_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
         self.secrets
             .iter()

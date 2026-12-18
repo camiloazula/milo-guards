@@ -1,7 +1,9 @@
 //! The lists of names the Perl reader knows: pure functions, file modules and handle methods.
 
-/// The built-ins that only work on values (and the handles the code opened),
-/// and name no file: a path given to one is no path a file is opened at.
+/// The built-ins that only work on values and name no file.
+///
+/// They may also work on the handles the code opened. A path given to one is no
+/// path a file is opened at.
 pub(super) const PURE: &[&str] = &[
     "print",
     "say",
@@ -132,8 +134,10 @@ pub(super) const PURE: &[&str] = &[
 /// is an `Opaque` act.
 pub(super) const LISTS: [&str; 2] = ["opendir", "glob"];
 
-/// The functions of `POSIX` that only work on values: `use POSIX qw(floor)`
-/// is read, a `use POSIX` that imports everything is not.
+/// The functions of `POSIX` that only work on values.
+///
+/// So `use POSIX qw(floor)` is read. A `use POSIX` that imports everything is
+/// not.
 pub(super) const POSIX_PURE: [&str; 6] = ["floor", "ceil", "fmod", "pow", "strftime", "mktime"];
 
 /// The functions of `File::Path` that remove what their first arguments
@@ -168,8 +172,9 @@ pub(super) const SPEC_METHODS: [&str; 13] = [
     "rel2abs",
 ];
 
-/// The methods of a file handle (`IO::Handle`, which Perl loads when one is
-/// called) that only work on the handle the code opened.
+/// The file handle methods that only work on the handle the code opened.
+///
+/// They are methods of `IO::Handle`, which Perl loads when one is called.
 pub(super) const HANDLE_METHODS: [&str; 14] = [
     "autoflush",
     "binmode",
@@ -190,8 +195,9 @@ pub(super) const HANDLE_METHODS: [&str; 14] = [
 /// The signals a `%SIG` entry may be set to by name.
 pub(super) const SIGNAL_WORDS: [&str; 2] = ["IGNORE", "DEFAULT"];
 
-/// The most links of a chain of `.` joins the reader works out: past it, the
-/// path is one it does not know.
+/// The most links of a chain of `.` joins the reader works out.
+///
+/// Past it, the path is one it does not know.
 pub(super) const MAX_ITEMS: usize = 64 * 1024;
 
 /// Whether `name` is a file test (`-e`, `-d`).

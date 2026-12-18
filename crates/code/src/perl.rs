@@ -1,6 +1,7 @@
-//! Inline Perl: the calls that delete, write, move and run, with the paths
-//! they name, found with ts-parser-perl (behind the crate's `perl`
-//! feature).
+//! Inline Perl, read with ts-parser-perl behind the crate's `perl` feature.
+//!
+//! The reader finds the calls that delete, write, move and run, with the paths
+//! they name.
 //!
 //! A call is found by its name as written, bare or qualified (`unlink`,
 //! `CORE::unlink`, `File::Path::rmtree`), with or without parentheses.
@@ -13,11 +14,11 @@
 //! - `File::Spec->catfile` or `catdir` of those;
 //! - `glob('…')`.
 //!
-//! What the code sets is a path only known when it runs. A call the reader
-//! has no row for is an `Unread` act. The exceptions are a built-in that only
-//! works on values and a sub the code declares. Perl has no import that is
-//! not a `use`. A `use` of anything beyond a few pragmas and the modules the
-//! reader has rows for is `Unread` too.
+//! What the code sets is a dynamic path. A call the reader has no row for is an
+//! `Unread` act. The exceptions are a built-in that only works on values and a
+//! sub the code declares. Perl has no import that is not a `use`. A `use` of
+//! anything beyond a few pragmas and the modules the reader has rows for is
+//! `Unread` too.
 //!
 //! Nothing is understood (see [`crate::read_whole`]): [`read`] finds the acts,
 //! and a caller that finds none in Perl says unknown.
@@ -78,11 +79,12 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     reader.reading
 }
 
-/// Whether the first line of `code`, a `#!` line, makes Perl run more than the
-/// code when it runs it as a file. Perl applies the switches on it (`-n`, `-p`,
-/// `-i`, `-M`, `-I`, `-x` …). A line that has no `perl` in it names a program,
-/// and Perl runs that program. Whatever is on the line after its program, any
-/// word that starts with a `-`, counts.
+/// Whether a `#!` first line makes Perl run more than the code.
+///
+/// That is when Perl runs `code` as a file. Perl applies the switches on the
+/// line (`-n`, `-p`, `-i`, `-M`, `-I`, `-x` …). A line that has no `perl` in it
+/// names a program, and Perl runs that program. Whatever is on the line after
+/// its program, any word that starts with a `-`, counts.
 pub(super) fn shebang_runs_more(code: &str) -> bool {
     let Some(line) = code.lines().next().and_then(|line| line.strip_prefix("#!")) else {
         return false;
@@ -100,9 +102,8 @@ pub(super) fn parses(code: &str, budget: &Budget) -> bool {
 /// Whether `code` may hand a program it starts something to read on its
 /// input.
 ///
-/// It may by an `open` of a pipe to a program (`|-`, a leading `|`, a mode
-/// only known when it runs), by `open2` and by `open3`. Code that does not
-/// parse may.
+/// It may by an `open` of a pipe to a program (`|-`, a leading `|`, a dynamic
+/// mode), by `open2` and by `open3`. Code that does not parse may.
 pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     let Parsed::Tree(tree) = parse(budget, code) else {
         return true;
@@ -208,8 +209,10 @@ struct Reader<'s, 'b> {
     src: &'s str,
     budget: &'b Budget,
     reading: Reading,
-    /// The names of the subs the code declares: a call of one is read where
-    /// the sub is, and is no call the reader does not know.
+    /// The names of the subs the code declares.
+    ///
+    /// A call of one is read where the sub is, and is no call the reader does
+    /// not know.
     declared: HashSet<String>,
     /// How deep the evaluation of a string is (see [`Reader::parts`]).
     nesting: usize,

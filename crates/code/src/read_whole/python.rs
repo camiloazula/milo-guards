@@ -10,8 +10,9 @@ use crate::{walk, Ancestor};
 use super::{has_statement, plain_name, shallow, text, PythonVersion};
 use crate::python::node_kinds;
 
-/// The calls of a name alone that compute and touch nothing, and `open`,
-/// whose path and mode the reader judges.
+/// The bare-name calls that compute and touch nothing, and `open`.
+///
+/// The reader judges the path and the mode of `open`.
 pub(super) const PYTHON_CALLS: [&str; 40] = [
     "print",
     "len",
@@ -55,8 +56,7 @@ pub(super) const PYTHON_CALLS: [&str; 40] = [
     "slice",
 ];
 
-/// The modules an import may name in Python 3, and the names the code may not
-/// set.
+/// The modules a Python 3 import may name, and names the code may not set.
 ///
 /// They are the ones the `Modules/Setup.bootstrap` of `CPython` compiles into
 /// the interpreter binary (`errno`, `itertools`, `time`), and `sys`, which is
@@ -284,8 +284,9 @@ pub(super) fn python_node(
     }
 }
 
-/// Whether a name is one the reading allows: a known call, an imported
-/// module, or a name the code assigned.
+/// Whether a name is one the reading allows.
+///
+/// That is a known call, an imported module, or a name the code assigned.
 fn python_identifier(
     node: Node<'_>,
     field: Option<&str>,

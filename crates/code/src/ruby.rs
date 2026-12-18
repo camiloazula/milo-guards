@@ -1,13 +1,15 @@
-//! Inline Ruby: the calls that delete, write, move and run, with the paths
-//! they name, found with tree-sitter-ruby.
+//! Inline Ruby, read with tree-sitter-ruby.
+//!
+//! The reader finds the calls that delete, write, move and run, with the paths
+//! they name.
 //!
 //! A call is found by its receiver and its name (`File.delete`,
 //! `FileUtils.rm_rf`, `system`). Its receiver is a constant as written:
 //! `FileUtils::Verbose` is `FileUtils`, and `Kernel` and `self` are none. A
 //! path is a literal string, `Dir.home`, `ENV["HOME"]`, `File.join`,
 //! `File.expand_path`, `Pathname`, and `+` and `#{…}` made only of those. A
-//! name the code sets is a path only known when it runs. What the reader has no
-//! row for is an `Unread` act, or an `Opaque` one where it is given a path.
+//! name the code sets is a dynamic path. What the reader has no row for is an
+//! `Unread` act, or an `Opaque` one where it is given a path.
 
 use std::collections::HashSet;
 
@@ -80,11 +82,13 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     reader.reading
 }
 
-/// Whether the first line of `code`, a `#!` line, makes Ruby run more than the
-/// code when it runs it as a file. Ruby applies the switches on it: `-r` and
-/// `-I` load files, `-C` changes the folder, and `-x` skips lines. A line that
-/// has no `ruby` in it names a program, and Ruby runs that program. Whatever is
-/// on the line after its program, any word that starts with a `-`, counts.
+/// Whether a `#!` first line makes Ruby run more than the code.
+///
+/// That is when Ruby runs `code` as a file. Ruby applies the switches on the
+/// line: `-r` and `-I` load files, `-C` changes the folder, and `-x` skips
+/// lines. A line that has no `ruby` in it names a program, and Ruby runs that
+/// program. Whatever is on the line after its program, any word that starts
+/// with a `-`, counts.
 pub(super) fn shebang_runs_more(code: &str) -> bool {
     let Some(line) = code.lines().next().and_then(|line| line.strip_prefix("#!")) else {
         return false;

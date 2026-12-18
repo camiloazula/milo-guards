@@ -11,8 +11,10 @@ use super::tables::MAX_FETCH_ROUNDS;
 use super::{Reader, Receiver};
 
 impl Reader<'_, '_> {
-    /// Note what the walk needs ahead of it: the names set to a fetch from
-    /// the network, and an `include FileUtils`.
+    /// Note what the walk needs ahead of it.
+    ///
+    /// That is the names set to a fetch from the network, and an `include
+    /// FileUtils`.
     pub(super) fn prepare(&mut self, root: Node<'_>) {
         let mut fetching = Vec::new();
         let mut includes = false;
@@ -87,8 +89,9 @@ impl Reader<'_, '_> {
         found
     }
 
-    /// Read again, as a `Code` act, the code Ruby runs past an `__END__` the
-    /// grammar ends at.
+    /// Read the code Ruby runs past an `__END__` the grammar ends at.
+    ///
+    /// It is read again, as a `Code` act.
     ///
     /// The grammar ends the code at `__END__` wherever it starts a line's
     /// words. Ruby ends it only at one alone on its line, at its start. It

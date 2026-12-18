@@ -1,6 +1,7 @@
-//! Windows path syntax: drive letters, UNC and share roots, verbatim
-//! (`\\?\`) prefixes, trailing dots and spaces, alternate streams and 8.3
-//! short names.
+//! Windows path syntax.
+//!
+//! It covers drive letters, UNC and share roots, verbatim (`\\?\`) prefixes,
+//! trailing dots and spaces, alternate streams and 8.3 short names.
 
 use super::device::device;
 use super::{Flavour, Root, Spelling};
@@ -69,8 +70,9 @@ pub(super) fn short_name(part: &str, name: &str) -> bool {
         }
 }
 
-/// The short name `name` would get, with the number `1`: what a pattern is
-/// matched against as well as the name.
+/// The short name `name` would get, with the number `1`.
+///
+/// A pattern is matched against it as well as the name.
 pub(super) fn short_form(name: &str) -> Option<String> {
     let (stem, ext) = short_stem(name)?;
     Some(match ext {
@@ -148,8 +150,7 @@ pub(super) fn without_stream(path: Spelling<'_>, flavour: Flavour) -> Option<Str
     (device(&stripped, flavour).is_none()).then_some(stripped)
 }
 
-/// Whether a Windows path is known only when it runs, because the spelling
-/// does not say which name it is.
+/// Whether a Windows path is dynamic because its spelling names no one name.
 ///
 /// That is a stream (`x.txt:stream`, `.git::$INDEX_ALLOCATION`, a `:` in a
 /// part below the drive or share). It is also a part that
@@ -210,8 +211,9 @@ pub(super) fn windows_root(text: &str) -> Option<(Root, &str)> {
     drive(text).map(|(letter, rest)| (Root::Drive(letter), rest))
 }
 
-/// The root a share is, for a path spelled from it that is not on one of the
-/// caller's own shares.
+/// The root a share is, for a path spelled from it.
+///
+/// The share is not one of the caller's own shares.
 ///
 /// The share is `server/share`, in lower case. Its root is the disk itself
 /// for an administrative share (see [`share_drive`]), and the share
@@ -240,8 +242,10 @@ pub(super) fn share_drive(share: &str) -> Option<char> {
     (chars.next() == Some('$') && chars.next().is_none()).then(|| letter.to_ascii_uppercase())
 }
 
-/// The share (`server/share`, lower case) `text` is spelled from, directly
-/// or as a long path (`\\?\UNC\…`), and the path after it.
+/// The share `text` is spelled from, and the path after it.
+///
+/// The share is `server/share`, in lower case. The text may be spelled from it
+/// directly or as a long path (`\\?\UNC\…`).
 pub(super) fn share_of(text: &str) -> Option<(String, &str)> {
     match verbatim(text) {
         Some(rest) => {
@@ -255,8 +259,9 @@ pub(super) fn share_of(text: &str) -> Option<(String, &str)> {
     }
 }
 
-/// Whether `text` is spelled from an administrative share (see
-/// [`share_drive`]) on any server: `\\localhost\C$\x`, `\\files\D$\x`,
+/// Whether `text` is spelled from an administrative share on any server.
+///
+/// See [`share_drive`]. Examples are `\\localhost\C$\x`, `\\files\D$\x`,
 /// `\\?\UNC\127.0.0.1\C$\x`, and `ADMIN$`.
 pub(super) fn disk_share(text: &str) -> bool {
     share_of(text).is_some_and(|(share, _)| {
@@ -267,8 +272,9 @@ pub(super) fn disk_share(text: &str) -> bool {
     })
 }
 
-/// The path on the disk that `text` names, spelled from an administrative
-/// share on any server.
+/// The path on the disk that `text` names from an administrative share.
+///
+/// The share may be on any server.
 ///
 /// The machine's own name is not known, so any server counts. The path
 /// after a `C$` share is on that drive. The path after an `ADMIN$` share is
@@ -283,15 +289,17 @@ pub(super) fn share_disk(text: &str) -> Option<String> {
     (name == "admin$").then(|| format!("C:\\Windows\\{rest}"))
 }
 
-/// What follows `\\?\` (with either kind of separator) when `text` starts
-/// with it: the long-path prefix.
+/// What follows the long-path prefix `\\?\` when `text` starts with it.
+///
+/// Its separators may be of either kind.
 #[must_use]
 pub fn verbatim(text: &str) -> Option<&str> {
     prefix(text, '?')
 }
 
-/// What follows a two-separator prefix and `mark` and one more separator
-/// (`\\?\`, `//./`), each separator either kind.
+/// What follows a two-separator prefix, `mark` and one more separator.
+///
+/// Examples are `\\?\` and `//./`. Each separator may be of either kind.
 pub(super) fn prefix(text: &str, mark: char) -> Option<&str> {
     let mut chars = text.chars();
     let sep = |c: Option<char>| c.is_some_and(|c| matches!(c, '/' | '\\'));
@@ -299,8 +307,9 @@ pub(super) fn prefix(text: &str, mark: char) -> Option<&str> {
         .then_some(chars.as_str())
 }
 
-/// `server` and `share` (lower case) and what follows, from the text after
-/// the separators of a share: `server\share\x`.
+/// `server` and `share` (lower case) and what follows, from a share's text.
+///
+/// The text is what follows the separators of a share: `server\share\x`.
 pub(super) fn unc_parts(rest: &str) -> Option<(String, &str)> {
     let mut parts = rest.splitn(3, ['/', '\\']);
     let server = parts.next().filter(|server| !server.is_empty())?;

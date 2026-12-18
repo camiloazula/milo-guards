@@ -3,8 +3,10 @@
 use std::fmt::Debug;
 use std::hash::Hash;
 
-/// A guard's rule, seen by its wire name: what generic code (the test kit,
-/// a caller that handles several guards alike) needs of any guard's rule.
+/// A guard's rule, seen by its wire name.
+///
+/// It is what generic code needs of any guard's rule: the test kit, or a caller
+/// that handles several guards alike.
 ///
 /// A guard has one enum of rules, named `Rule` in its own crate, and
 /// implements this trait for it. The guard owns the meaning of its rules;
@@ -27,8 +29,9 @@ pub trait RuleName: Copy + Eq + Hash + Debug + 'static {
     /// code.
     fn name(self) -> &'static str;
 
-    /// The rule with this wire name, for a caller that reads rule names from
-    /// its own policy config; `None` for a name that is no rule's.
+    /// The rule with this wire name, or `None` for a name that is no rule's.
+    ///
+    /// It is for a caller that reads rule names from its own policy config.
     ///
     /// ```
     /// use milo_guards_core::RuleName;
@@ -92,9 +95,11 @@ impl<R> Assessment<R> {
     }
 }
 
-/// An assessment of findings: [`Safe`](Assessment::Safe) when there are none,
-/// otherwise [`Risky`](Assessment::Risky) with every one, in order, none
-/// dropped or merged. Collecting never builds a `Risky` with an empty list.
+/// An assessment of findings: safe when there are none, otherwise risky.
+///
+/// It is [`Safe`](Assessment::Safe) when there are none. Otherwise it is
+/// [`Risky`](Assessment::Risky) with every one, in order, none dropped or
+/// merged. Collecting never builds a `Risky` with an empty list.
 ///
 /// ```
 /// use milo_guards_core::{Assessment, Finding};
@@ -130,14 +135,16 @@ impl<R> FromIterator<Finding<R>> for Assessment<R> {
 pub struct Finding<R> {
     /// The rule that found it.
     pub rule: R,
-    /// What it would do, in a few words a permission prompt can show:
-    /// `deletes your home directory`.
+    /// What it would do, in a few words a permission prompt can show.
+    ///
+    /// An example is `deletes your home directory`.
     pub reason: String,
     /// The part of the input it is about, as written, where there is one:
     /// `~`.
     pub target: Option<String>,
-    /// What to do instead, in the same voice as `reason`, where there is a
-    /// real way out.
+    /// What to do instead, where there is a real way out.
+    ///
+    /// It is in the same voice as `reason`.
     ///
     /// An example is "stash the changes first (`git stash`)" beside `throws
     /// away uncommitted changes`. It is `None` where there is no safe general

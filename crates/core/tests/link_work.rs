@@ -1,10 +1,11 @@
-//! The work of placing a path through the links the caller names, held to a
-//! count, not to the clock.
+//! The work of placing a path through named links, held to a count.
+//!
+//! It is held to a count, not to the clock.
 //!
 //! One judged call has one budget of counted work for every walk it makes. A
 //! path is followed through no more links than any system follows. A link's
 //! target is read up to the longest any system keeps. Past any of these, the
-//! path is only known when it runs, never a place.
+//! path is dynamic, never a place.
 //!
 //! The tree of the links is built once, the first time a guard judges with
 //! them, and kept. So a call costs a lookup for each part of a path, however
@@ -41,8 +42,9 @@ const TARGET: usize = 4_096;
 /// The most links held, as written here.
 const LINKS: usize = 262_144;
 
-/// The most parts of the links' names and targets held, as written here,
-/// and the bytes of a part that count as one part more.
+/// The most parts of the links' names and targets held, as written here.
+///
+/// It also gives the bytes of a part that count as one part more.
 const PARTS: usize = 1_048_576;
 const BYTES: usize = 64;
 
@@ -133,6 +135,8 @@ fn naming_links_one_at_a_time_costs_what_naming_them_at_once_does() {
     assert_eq!(place(&paths, "l7/x"), place(&once, "l7/x"));
 }
 
+/// A chain of links from `l0` to `~/.ssh`.
+///
 /// `l0` points to `l1`, which points to `l2`, and so on, and the last to
 /// `~/.ssh`.
 fn chain(count: usize) -> Paths {
@@ -190,8 +194,9 @@ fn a_target_longer_than_any_system_keeps_is_not_followed() {
     assert_eq!(place(&paths, "k/id_rsa"), Place::Unknown);
 }
 
-/// 100 links in `d`, each into a chain of 39 links whose targets are as long as
-/// a link's can be.
+/// 100 links in `d`, each into a chain of 39 links.
+///
+/// The targets are as long as a link's can be.
 ///
 /// Every pattern in `d` picks each of them. With ten times as many, building
 /// the tree alone would pass its own budget.
@@ -215,14 +220,13 @@ fn costly() -> Paths {
 #[test]
 fn one_call_spends_no_more_than_its_budget() {
     let paths = costly();
-    // One pattern alone runs out of the budget, and is then only known
-    // when it runs.
+    // One pattern alone runs out of the budget, and is then dynamic.
     let work = link_work(&paths, "d/*/y", Flavour::Posix);
     assert!(work.work <= WORK, "{work:?}");
     assert!(work.work > WORK / 2, "{work:?}");
     assert_eq!(place(&paths, "d/*/y"), Place::Unknown);
-    // Twenty of them in one call share one budget: what is past it is only
-    // known when it runs, never safe.
+    // Twenty of them in one call share one budget: what is past it is dynamic,
+    // never safe.
     let twenty = vec!["d/*/y"; 20];
     let (each, places) = work_of_each(&paths, &twenty, Flavour::Posix);
     assert!(each.iter().sum::<usize>() <= WORK, "{each:?}");
@@ -230,7 +234,7 @@ fn one_call_spends_no_more_than_its_budget() {
         places.iter().all(|place| *place == Place::Unknown),
         "{places:?}"
     );
-    // A plain path after the budget is spent is only known when it runs too.
+    // A plain path after the budget is spent is dynamic too.
     let (_, places) = work_of_each(&paths, &["d/*/y", "src/main.rs"], Flavour::Posix);
     assert_eq!(places[1], Place::Unknown);
     // A plain path costs a few lookups, and each call is counted by what it
@@ -256,8 +260,10 @@ fn a_pattern_reads_each_link_it_can_pick_once() {
     }
 }
 
-/// `l0/l1/l2/...`, `depth` links each named through the ones above it, the
-/// last to `~/.ssh`, and the path through all of them to a key.
+/// `depth` nested links to `~/.ssh`, and the path through all of them to a key.
+///
+/// They are `l0/l1/l2/...`, each named through the ones above it, the last to
+/// `~/.ssh`.
 fn nested(depth: usize) -> (Vec<Link>, String) {
     nested_in("/home/me/work/repo", depth)
 }
@@ -327,7 +333,7 @@ fn a_pattern_goes_through_as_many_links_as_any_system_follows() {
     // Here `s` is a link to the folder it is in, and `k` one to the keys.
     //
     // A pattern that picks `s` as many times as there are hops, then `k`, is
-    // read to the end. One more is not, and is only known when it runs.
+    // read to the end. One more is not, and is dynamic.
     let paths = posix().with_links([
         Link::new("/home/me/work/repo/s", "."),
         Link::new("/home/me/work/repo/k", "/home/me/.ssh"),
@@ -380,7 +386,7 @@ fn a_build_past_its_budget_holds_no_link_in_any_order() {
     // A thousand links into the chain of long targets pass the build's budget.
     //
     // Placing where each lands is too much work, so no link is held. Every path
-    // is then only known when it runs, in any order. A hundred fit.
+    // is then dynamic, in any order. A hundred fit.
     let long = vec!["t"; 600].join("/");
     let chain: Vec<Link> = (0..39)
         .map(|at| {
@@ -558,8 +564,7 @@ fn what_a_folder_holds_is_worked_out_in_so_many_rounds() {
     // A chain a round can carry up to the workspace, link by link, holds the
     // key.
     //
-    // One longer than the rounds holds a place only known when it runs, never
-    // nothing.
+    // One longer than the rounds holds a dynamic place, never nothing.
     assert_eq!(holder(&holding_chain(ROUNDS)), Some("your SSH keys".into()));
     assert_eq!(
         holder(&holding_chain(ROUNDS + 3)),
@@ -567,8 +572,9 @@ fn what_a_folder_holds_is_worked_out_in_so_many_rounds() {
     );
 }
 
-/// A path through a link spends a unit for each part it takes off the queue and
-/// each it puts on.
+/// The cost of a path through a link, counted on its queue.
+///
+/// It spends a unit for each part it takes off the queue and each it puts on.
 ///
 /// So `..` before and after a link are each counted once. The count is held to
 /// the number written here.

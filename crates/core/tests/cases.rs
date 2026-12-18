@@ -1,5 +1,6 @@
-//! The format of the case files every guard's tests read, and the runner of the
-//! path model's own.
+//! The format of the case files every guard's tests read.
+//!
+//! It also holds the runner of the path model's own case files.
 //!
 //! For the format, it checks what a line holds, and that a text holds any
 //! command line exactly. It also names every line the format refuses by its
@@ -50,8 +51,9 @@ fn one(line: &str) -> Record {
     records.unwrap_or_default().remove(0)
 }
 
-/// What `source` is refused for; empty when it is read, which fails the
-/// test's own check of what it holds.
+/// What `source` is refused for, or empty when it is read.
+///
+/// An empty reason fails the test's own check of what it holds.
 fn refused(source: &str) -> String {
     parse("t.cases", source)
         .err()
@@ -587,9 +589,10 @@ fn no_case_repeats_another_across_files() {
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }
 
-/// Every case of every case file, one to a line: where it is, the flavour,
-/// the paths, the answer and the path as Rust writes a string, tab
-/// separated.
+/// Every case of every case file, one to a line.
+///
+/// A line holds, tab separated: where the case is, the flavour, the paths, the
+/// answer, and the path as Rust writes a string.
 #[test]
 #[ignore = "prints every case: run it by name with --ignored --nocapture"]
 fn dump() {

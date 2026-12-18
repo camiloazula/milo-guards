@@ -350,8 +350,9 @@ fn code_well_past_the_old_limit_is_judged_act_by_act() {
     }
 }
 
-/// Shapes of code that nest `depth` deep in each language, each followed by a
-/// write of a startup file.
+/// Shapes of code nested `depth` deep in each language.
+///
+/// Each is followed by a write of a startup file.
 ///
 /// The reader only reads that write if it walks past the deep part.
 fn deep(language: Language, depth: usize) -> Vec<String> {
@@ -428,8 +429,7 @@ fn code_nested_too_deeply_is_unreadable_and_never_safe() {
     }
 }
 
-/// Code that runs code that runs code, `depth` deep, the innermost a delete
-/// of the home directory.
+/// Code that runs code `depth` deep, the innermost deleting the home directory.
 fn running(language: Language, depth: usize) -> String {
     let mut code = match language {
         Python => "import shutil; shutil.rmtree('/home/me')".to_string(),

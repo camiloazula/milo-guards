@@ -12,8 +12,10 @@ use super::values::is_plain_string;
 use super::Reader;
 
 impl<'s> Reader<'s, '_> {
-    /// Note what the walk needs ahead of it: the subs the code declares, and
-    /// whether it can make a call the reader does not name (`AUTOLOAD`).
+    /// Note what the walk needs ahead of it.
+    ///
+    /// That is the subs the code declares, and whether it can make a call the
+    /// reader does not name (`AUTOLOAD`).
     pub(super) fn prepare(&mut self, root: Node<'_>) {
         let mut names = Vec::new();
         parse_budget::for_each_node(self.budget, root, |node| {
@@ -126,8 +128,9 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
-    /// A call with no arguments and no parentheses (`die`, `unlink`), unless
-    /// it only names a sub.
+    /// A call with no arguments and no parentheses (`die`, `unlink`).
+    ///
+    /// That is unless it only names a sub.
     fn bare_function(&mut self, node: Node<'_>, parent: Option<Node<'_>>) {
         let parent_kind = parent.map_or("", |parent| parent.kind());
         let text = self.text(node);
@@ -207,8 +210,9 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
-    /// A pod document, which is no document to Perl when the grammar starts
-    /// it in the middle of an expression.
+    /// A pod document, unless the grammar starts it mid-expression.
+    ///
+    /// Started in the middle of an expression, it is no document to Perl.
     fn pod(&mut self, node: Node<'_>, parent: Option<Node<'_>>) {
         let after_statement = match node.prev_sibling() {
             None => true,
@@ -234,7 +238,9 @@ impl<'s> Reader<'s, '_> {
     }
 
     /// Whether `node` is a variable, an element or a slice of the container
-    /// `name` (`@INC`, `$INC{x}`, `%INC`).
+    /// `name`.
+    ///
+    /// Examples are `@INC`, `$INC{x}` and `%INC`.
     pub(super) fn container_of(&self, node: Node<'_>, name: &str) -> bool {
         match node.kind() {
             node_kinds::ARRAY
@@ -258,8 +264,9 @@ impl<'s> Reader<'s, '_> {
         self.container_of(node, "ENV")
     }
 
-    /// Whether a pattern or a replacement holds code Perl runs when it
-    /// matches (`(?{ … })`, `(??{ … })`).
+    /// Whether a pattern or a replacement holds code Perl runs when it matches.
+    ///
+    /// Examples are `(?{ … })` and `(??{ … })`.
     pub(super) fn holds_code(&self, node: Node<'_>) -> bool {
         let text = self.text(node);
         text.contains("(?{") || text.contains("(??{") || text.contains("(?(?{")
@@ -314,8 +321,9 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
-    /// Whether a `%SIG` entry set to `value` calls no sub by a name the code
-    /// gives as a string.
+    /// Whether a `%SIG` entry set to `value` calls no sub named by a string.
+    ///
+    /// The code may give a sub's name as a string.
     ///
     /// Such values are a sub written out, a reference to a named sub,
     /// `IGNORE` and `DEFAULT`.
@@ -345,8 +353,10 @@ impl<'s> Reader<'s, '_> {
         self.target(left, right);
     }
 
-    /// `eval` of a literal string is code Perl runs, read again; `eval { … }`
-    /// is read where it is; any other is not read. `do FILE` runs a file.
+    /// `eval` and `do FILE`.
+    ///
+    /// An `eval` of a literal string is code Perl runs, read again. `eval { …
+    /// }` is read where it is. Any other is not read. `do FILE` runs a file.
     pub(super) fn eval(&mut self, node: Node<'_>) {
         let Some(first) = node.named_child(0) else {
             self.unread(node);
@@ -366,9 +376,11 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
-    /// `use` and `no`: the pragmas that change nothing the reader reads, and
-    /// the modules it has rows for, imported only by the names of those
-    /// rows. Any other loads code the reader does not read.
+    /// `use` and `no`: which pragmas and modules the reader accepts.
+    ///
+    /// It accepts the pragmas that change nothing the reader reads. It accepts
+    /// the modules it has rows for, imported only by the names of those rows.
+    /// Any other loads code the reader does not read.
     pub(super) fn use_statement(&mut self, node: Node<'_>) {
         let Some(module) = node.child_by_field_name("module") else {
             self.unread(node);
@@ -407,8 +419,9 @@ impl<'s> Reader<'s, '_> {
         }
     }
 
-    /// The words a list of names gives (`qw(a b)`, `'a', 'b'`, `()`), when
-    /// all are written out.
+    /// The words a list of names gives, when all are written out.
+    ///
+    /// Examples are `qw(a b)`, `'a', 'b'` and `()`.
     pub(super) fn words(&mut self, node: Node<'_>) -> Option<Vec<String>> {
         let mut found = Vec::new();
         for item in self.items(node) {

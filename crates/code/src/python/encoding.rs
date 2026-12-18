@@ -2,10 +2,10 @@
 
 use super::translate_newlines;
 
-/// The encodings whose bytes, when all ASCII, decode to the same text as
-/// UTF-8 does: the reader always reads UTF-8. UTF-7, UTF-16 and 32, EBCDIC
-/// and the stateful East Asian encodings are not among them (`+AGk-` is an
-/// `i` in UTF-7).
+/// Encodings whose all-ASCII bytes decode to the same text as UTF-8.
+///
+/// The reader always reads UTF-8. UTF-7, UTF-16 and 32, EBCDIC and the stateful
+/// East Asian encodings are not among them (`+AGk-` is an `i` in UTF-7).
 pub(super) const ASCII_ENCODINGS: [&str; 14] = [
     "ascii",
     "us-ascii",
@@ -23,8 +23,10 @@ pub(super) const ASCII_ENCODINGS: [&str; 14] = [
     "cp1252",
 ];
 
-/// The encoding a PEP 263 line (`# coding: NAME`, `# -*- coding=NAME -*-`)
-/// in the first two lines of `code` names, lower-cased with `_` as `-`.
+/// The encoding a PEP 263 line in the first two lines of `code` names.
+///
+/// Such a line is `# coding: NAME` or `# -*- coding=NAME -*-`. The name is
+/// lower-cased, with `_` as `-`.
 pub(super) fn coding_declared(code: &str) -> Option<String> {
     let translated = translate_newlines(code);
     translated.lines().take(2).find_map(|line| {
@@ -44,8 +46,10 @@ pub(super) fn coding_declared(code: &str) -> Option<String> {
     })
 }
 
-/// Whether Python honours a coding declaration in `code` that decodes it to
-/// other text than the reader sees.
+/// Whether a coding declaration in `code` makes Python decode it differently.
+///
+/// Python honours the declaration, and the text it decodes to is not what the
+/// reader sees.
 ///
 /// Python honours one when it reads `code` as bytes: from its input, or the
 /// bytes literal given to `exec`, `eval` or `compile`. The reader always

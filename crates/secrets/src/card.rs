@@ -1,5 +1,6 @@
-//! Payment card numbers: the Luhn check, and the way each card network's
-//! numbers begin and how long they are.
+//! Payment card numbers: the Luhn check, and each card network's numbers.
+//!
+//! Each network's numbers begin in their own way and have their own lengths.
 
 use crate::rows::Candidate;
 use crate::text;
@@ -22,8 +23,10 @@ pub(crate) fn is_card(candidate: &Candidate<'_>) -> bool {
         && luhn(&digits)
 }
 
-/// The Luhn check: from the right, double every second digit, subtract nine
-/// from a result over nine, and the sum is a multiple of ten.
+/// The Luhn check that a card number passes.
+///
+/// From the right, double every second digit, and subtract nine from a result
+/// over nine. The sum is a multiple of ten.
 fn luhn(digits: &[u8]) -> bool {
     let sum: u32 = digits
         .iter()
@@ -54,9 +57,10 @@ fn leading(digits: &[u8], count: usize) -> u32 {
         .fold(0, |number, &digit| number * 10 + u32::from(digit))
 }
 
-/// Whether the digits are the length and the start of a number of a card
-/// network: Visa, Mastercard, American Express, Discover, Diners Club, JCB
-/// and UnionPay.
+/// Whether the digits have the length and start of a card network's number.
+///
+/// The networks are Visa, Mastercard, American Express, Discover, Diners Club,
+/// JCB and UnionPay.
 fn is_network(digits: &[u8]) -> bool {
     let length = digits.len();
     let long = (16..=19).contains(&length);

@@ -47,8 +47,10 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// What a call is made on, as the table of calls reads it: a call of a
-    /// function of `FileUtils` that the code `include`s is made on it.
+    /// What a call is made on, as the table of calls reads it.
+    ///
+    /// A call of a function of `FileUtils` that the code `include`s is made on
+    /// it.
     fn owner<'r>(&self, receiver: &'r Receiver, name: &str) -> Owner<'r> {
         match receiver {
             Receiver::Kernel if self.fileutils && is_fileutils(name) => {
@@ -62,8 +64,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// Whether the call `name` on `owner` loads code the reader cannot read:
-    /// a `require`, a call that reaches code another way, a load path
+    /// Whether the call `name` on `owner` loads code the reader cannot read.
+    ///
+    /// That is a `require`, a call that reaches code another way, a load path
     /// written, or code loaded from data.
     fn loads_code(&self, call: Node<'_>, owner: Owner<'_>, name: &str) -> bool {
         // A load path a `require` looks in, written (`$LOAD_PATH.unshift`).
@@ -141,8 +144,10 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `trap(signal, command)`: a command other than the words that ignore
-    /// or reset the signal is code the reader does not follow.
+    /// `trap(signal, command)` with a command that runs code.
+    ///
+    /// A command other than the words that ignore or reset the signal is code
+    /// the reader does not follow.
     fn trap(&mut self, call: Node<'_>, args: &[Node<'_>]) {
         let command = args.get(1).map(|arg| self.parts(*arg, 1));
         if command.is_some_and(|command| !TRAP_WORDS.contains(&command.text.as_str())) {
@@ -159,9 +164,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `File.write(path, …)` and `IO.write`: the first argument is written,
-    /// unless the
-    /// call runs a command in its place.
+    /// `File.write(path, …)` and `IO.write`: the first argument is written.
+    ///
+    /// That is unless the call runs a command in its place.
     fn write_files(&mut self, call: Node<'_>, owner: Owner<'_>, args: &[Node<'_>]) {
         if !self.piped(call, args, owner.is_io()) && !self.command_path(call, args) {
             self.each(args, 0, TakenBy::Change, Act::Write);
@@ -223,8 +228,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `File.read` and its kin: they open the file with the mode they are
-    /// given, which truncates it for one that writes.
+    /// `File.read` and its kin open the file with the mode they are given.
+    ///
+    /// A mode that writes truncates the file.
     fn read_file(&mut self, call: Node<'_>, owner: Owner<'_>, args: &[Node<'_>]) {
         if self.piped(call, args, owner.is_io()) || self.command_path(call, args) {
             return;
@@ -306,7 +312,9 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// A path given to a call the reader has no row for: it may open it.
+    /// A path given to a call with no row, which may open it.
+    ///
+    /// The reader has no row for the call.
     pub(super) fn opaque(&mut self, args: &[Node<'_>]) {
         for arg in args {
             if arg.kind() != node_kinds::STRING {

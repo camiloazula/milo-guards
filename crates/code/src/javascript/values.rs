@@ -13,11 +13,11 @@ use super::Reader;
 
 /// A JavaScript escape sequence's character.
 ///
-/// The escape may be `\n`, `\x41`, `é`, `\u{1F600}`, or a legacy octal
-/// escape (`\57`, `\176`, `\0`). Sloppy mode, which `node -e` is, reads
-/// octal escapes. A backslash before anything else is that character. It is
-/// `None` when the escape is not decoded (a surrogate, a number that is no
-/// character): the string is then only known when it runs.
+/// The escape may be `\n`, `\x41`, `é`, `\u{1F600}`, or a legacy octal escape
+/// (`\57`, `\176`, `\0`). Sloppy mode, which `node -e` is, reads octal escapes.
+/// A backslash before anything else is that character. It is `None` when the
+/// escape is not decoded (a surrogate, a number that is no character): the
+/// string is then dynamic.
 pub(super) fn unescape(escape: &str) -> Option<String> {
     let Some(rest) = escape.strip_prefix('\\') else {
         return Some(escape.to_string());
@@ -102,8 +102,8 @@ impl Reader<'_> {
                 Expansion::Nothing => {}
             }
         }
-        // The start a path is known to have is the folder it is under, when
-        // the rest is only known when the code runs.
+        // The start a path is known to have is the folder it is under, when the
+        // rest is dynamic.
         self.cache.constants_on = true;
         self.constants.lost = false;
         let all = self.all_parts(node);
@@ -153,16 +153,18 @@ impl Reader<'_> {
         found
     }
 
-    /// The dotted name `node` stands for, once the names bound by `require`,
-    /// `import` and destructuring are put back: `fs.promises.rm`,
-    /// `child_process.execSync`. `None` for what is not a name. The name a
-    /// chain of assignments (`a = b = c`) ends in, from its first assignment,
-    /// `level` deep. Each assignment in it is a level, as when each is asked
-    /// for in turn. Each is given the name the chain ends in. The chain is
-    /// followed in one loop. So a chain of thousands (`x = a = a = …`) costs
-    /// each of its assignments the few steps to the end, or to one whose name
-    /// is known. A call of [`Self::qualified`] for each assignment after it
-    /// took a second at the length limit.
+    /// The dotted name the chain of assignments at `node` ends in.
+    ///
+    /// The name is the one `node` stands for, once the names bound by
+    /// `require`, `import` and destructuring are put back: `fs.promises.rm`,
+    /// `child_process.execSync`. It is `None` for what is not a name. The chain
+    /// of assignments (`a = b = c`) is read from its first assignment, `level`
+    /// deep. Each assignment in it is a level, as when each is asked for in
+    /// turn. Each is given the name the chain ends in. The chain is followed in
+    /// one loop. So a chain of thousands (`x = a = a = …`) costs each of its
+    /// assignments the few steps to the end, or to one whose name is known. A
+    /// call of [`Self::qualified`] for each assignment after it took a second
+    /// at the length limit.
     pub(super) fn qualified_chain(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         let mut links = Vec::new();
         let mut value = node;
@@ -304,14 +306,16 @@ impl Reader<'_> {
         }
     }
 
-    /// The text of a string, a path, or a join of them, when the code gives
-    /// it; `None` when it is only known when it runs.
+    /// The text of a string, a path or a join, when the code gives it.
+    ///
+    /// It is `None` when it is dynamic.
     pub(super) fn value(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         self.parts(node, level).value()
     }
 
-    /// The text of a string, a path, or a join of them, as far as the code
-    /// gives it.
+    /// The text of a string, a path or a join, as far as known.
+    ///
+    /// It is known as far as the code gives it.
     ///
     /// That is all of it, or the start it is known to have (see [`Parts`]).
     /// Where names are put back as their strings, one longer than
@@ -435,8 +439,9 @@ impl Reader<'_> {
         Parts::whole(text)
     }
 
-    /// The positional arguments of a call joined as `path.join` does, up to a
-    /// spread (`...args`), which may add any parts.
+    /// The positional arguments of a call joined as `path.join` does.
+    ///
+    /// They are joined up to a spread (`...args`), which may add any parts.
     pub(super) fn joined_args(&mut self, args: &Args<'_>, level: usize) -> Parts {
         let known = args.splat_at.unwrap_or(args.positional.len());
         let parts = self.joined(
@@ -450,8 +455,9 @@ impl Reader<'_> {
         parts
     }
 
-    /// Each of `nodes` joined to `text` as `path.join` does: the start known
-    /// when one of them is only known when the code runs.
+    /// Each of `nodes` joined to `text` as `path.join` does.
+    ///
+    /// The start is what is known when one of them is dynamic.
     pub(super) fn joined(&mut self, mut text: String, nodes: &[Node<'_>], level: usize) -> Parts {
         for node in nodes {
             let part = self.parts(*node, level + 1);
@@ -501,8 +507,10 @@ impl Reader<'_> {
         }
     }
 
-    /// A method called on a value: `toString`, a string's `concat` and an
-    /// array's `join`; any other method is unknown.
+    /// A method called on a value: `toString`, a string's `concat`, an array's
+    /// `join`.
+    ///
+    /// Any other method is unknown.
     fn method_parts(&mut self, function: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
         let Some(property) = function.child_by_field_name("property") else {
             return Parts::unknown();
@@ -553,8 +561,9 @@ impl Reader<'_> {
         parts
     }
 
-    /// `['/home/me/.ssh', name].join('/')`: the items with the separator
-    /// between each two, `,` when it is given none.
+    /// `['/home/me/.ssh', name].join('/')`: the items joined by the separator.
+    ///
+    /// The separator is `,` when it is given none.
     fn array_join(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
         let separator = match args.positional.first().copied() {
             Some(node) => self.parts(node, level + 1).value(),
@@ -585,15 +594,18 @@ impl Reader<'_> {
         Parts::whole(text)
     }
 
-    /// An argument as the rules take a path: its text, or what it is made of
-    /// when only known when it runs.
+    /// An argument as the rules take a path.
+    ///
+    /// That is its text, or what it is made of when it is dynamic.
     pub(super) fn arg(&mut self, node: Node<'_>) -> Arg {
         let value = self.value(node, 0);
         path(value, self.text(node))
     }
 
-    /// The path argument at `at`; unknown when a spread may hold it, and
-    /// `None` when the call has none.
+    /// The path argument at `at`.
+    ///
+    /// It is unknown when a spread may hold it, and `None` when the call has
+    /// none.
     pub(super) fn target(&mut self, args: &Args<'_>, at: usize) -> Option<Arg> {
         match args.get(at) {
             Some(node) => Some(self.arg(node)),
@@ -602,8 +614,9 @@ impl Reader<'_> {
         }
     }
 
-    /// The operand of a call to `new Deno.Command(…)`/`Bun.file(…)`: what
-    /// `node` is when it is such a call, with its first argument.
+    /// The operand of a call to `new Deno.Command(…)` or `Bun.file(…)`.
+    ///
+    /// That is what `node` is when it is such a call, with its first argument.
     pub(super) fn constructed<'t>(&mut self, node: Node<'t>, name: &str) -> Option<Args<'t>> {
         let node = if node.kind() == node_kinds::PARENTHESIZED_EXPRESSION {
             node.named_child(0)?

@@ -1,5 +1,6 @@
-//! The counts the reader's scan makes on the bytes alone, held against the
-//! grammar's own reading.
+//! The counts the reader's scan makes on the bytes alone.
+//!
+//! They are held against the grammar's own reading.
 //!
 //! The test makes small code at random from every piece that has misled a
 //! reading of the text. The pieces are comments, strings, escapes, regular
@@ -20,8 +21,10 @@ use milo_guards_code::Language::{self, JavaScript, Perl, Python, Ruby};
 
 use milo_guards_testkit::lcg::Lcg;
 
-/// The pieces code is made of: each head that once blinded a reading of
-/// the text, and the bytes around strings, comments and brackets.
+/// The pieces code is made of.
+///
+/// They are each head that once blinded a reading of the text, and the bytes
+/// around strings, comments and brackets.
 const PYTHON: [&str; 63] = [
     "x = f\"{a:\"){x:",
     "\"){x:",
@@ -239,8 +242,9 @@ fn made(random: &mut Lcg, alphabet: &[&str], pieces: usize) -> String {
         .collect()
 }
 
-/// The leaves of the tree of `text` in `language`, in order, up to the
-/// grammar's first error.
+/// The leaves of the tree of `text` in `language`, in order.
+///
+/// They go up to the grammar's first error.
 ///
 /// The reader stops its parse at that error too. Each leaf has its kind, its
 /// text, whether it is an extra (a comment), and where it starts and ends.
@@ -309,9 +313,10 @@ fn leaves(language: Language, text: &str) -> Vec<(String, String, bool, usize, u
     out
 }
 
-/// The grammar's own counts of `text`: the most brackets it reads open at
-/// once, the stars it reads after an operator, the `await`s it reads before
-/// a `/`.
+/// The grammar's own counts of `text`.
+///
+/// They are the most brackets it reads open at once, the stars it reads after
+/// an operator, and the `await`s it reads before a `/`.
 fn truth(language: Language, text: &str) -> (usize, usize) {
     let leaves = leaves(language, text);
     let mut depth: usize = 0;
@@ -397,9 +402,11 @@ fn truth(language: Language, text: &str) -> (usize, usize) {
     (most, marks)
 }
 
-/// Check `cases` random pieces of code in `language`, of up to `pieces`
-/// pieces each, from `seed`: the counts on the bytes are never fewer than
-/// the grammar's. The cases where one is are returned, at most a few.
+/// Check that random code's byte counts are never fewer than the grammar's.
+///
+/// It checks `cases` random pieces of code in `language`, of up to `pieces`
+/// pieces each, from `seed`. The cases where a count is fewer are returned, at
+/// most a few.
 fn check(language: Language, seed: u64, cases: usize, pieces: usize) -> Vec<String> {
     let alphabet: &[&str] = match language {
         Python => &PYTHON,

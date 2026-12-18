@@ -7,9 +7,8 @@
 //!
 //! The lists of one call hold at most `MAX_LISTED` arguments and
 //! `MAX_LISTED_BYTES` bytes together, as they would end. Past that, each name
-//! left is one word only known when the code runs. A list never has fewer
-//! words, and never takes a word the code gave for safe. Every list holds every
-//! word of the call.
+//! left is one dynamic word. A list never has fewer words, and never takes a
+//! word the code gave for safe. Every list holds every word of the call.
 //!
 //! The lists of many calls are held together. The bytes of every list a reading
 //! builds are spent from its budget: `LISTED_BYTES` for each byte of the code,
@@ -31,14 +30,16 @@ const MAX_CHOICES: usize = 256;
 const MAX_LISTED: usize = 32 * 1024;
 const MAX_LISTED_BYTES: usize = 256 * 1024;
 
-/// The budget of the lists the reader builds for all the calls of a piece of
-/// code, as this file holds it (see `src/parse_budget.rs`).
+/// The budget of the lists the reader builds for all of a code's calls.
+///
+/// It is as this file holds it (see `src/parse_budget.rs`).
 const LISTED_BYTES: usize = 16;
 const LISTED_WORD: usize = 8;
 const LISTED_BASE: usize = 256 * 1024;
 
-/// What an unknown word of a list holds: its source, cut at 60 characters
-/// and a mark.
+/// What an unknown word of a list holds: its source, cut at 60 characters.
+///
+/// A mark follows the cut.
 const UNKNOWN_BYTES: usize = 64;
 
 /// The lists the reader finds in `code`, each as its words.
@@ -111,8 +112,8 @@ fn a_call_of_few_words_keeps_a_list_for_each_choice() {
 
 #[test]
 fn names_that_are_not_told_apart_are_words_only_known_when_the_code_runs() {
-    // Past the bound the names left are one word each only known when the
-    // code runs, never one of their strings taken for the others.
+    // Past the bound the names left are one dynamic word each, never one of
+    // their strings taken for the others.
     for language in [Python, JavaScript] {
         let code = call(language, 0, MAX_LEN);
         let at = format!("{language:?}");
@@ -175,9 +176,8 @@ fn many_calls_with_names_of_two_long_strings_are_each_read_and_past_the_budget_o
                 })
                 .collect();
             assert_eq!(counted(&lists), work.listed, "{at}");
-            // Every call is read: the first ones as the 16 lists they are,
-            // the rest as one list each, with the names as words only known
-            // when the code runs.
+            // Every call is read: the first ones as the 16 lists they are, the
+            // rest as one list each, with the names as dynamic words.
             assert!(
                 lists.len() > calls,
                 "{at}: {} lists, {calls} calls",
@@ -303,9 +303,9 @@ fn a_call_that_goes_past_the_budget_is_read_and_the_next_is_one_list() {
 fn the_lists_of_one_call_spend_at_most_the_bytes_of_its_lists_and_those_of_its_replaced_words() {
     // A name of 3.8 KB handed as thousands of words of one call.
     //
-    // The lists hold what `MAX_LISTED_BYTES` allows. The rest are words only
-    // known when the code runs, each some 64 bytes of its source. That is more
-    // than the base of the budget, as the bound of a call says it may be.
+    // The lists hold what `MAX_LISTED_BYTES` allows. The rest are dynamic
+    // words, each some 64 bytes of its source. That is more than the base of
+    // the budget, as the bound of a call says it may be.
     for language in [Python, JavaScript] {
         let name = "x".repeat(3_800);
         let (head, word, tail) = match language {
@@ -373,7 +373,7 @@ fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
         assert!(!work.stopped, "{at}: {work:?}");
         // A list for each choice of the two names, and for every call. The
         // names are read as strings for the first calls. Past `MAX_EXPANDED`,
-        // they are read as words only known when the code runs.
+        // they are read as dynamic words.
         let calls = code.matches("rm").count();
         assert!(calls > 300, "{at}: {calls}");
         let lists = reading
@@ -391,13 +391,12 @@ fn a_call_alone_is_built_whole_and_calls_of_short_words_are_all_read() {
 
 #[test]
 fn a_path_a_bound_makes_a_word_only_known_when_it_runs_is_kept_as_opaque() {
-    // A word past the bounds keeps its paths. The
-    // word is a name of two strings, a key and `/tmp/x`. It stands past the 256
-    // lists of one call, past the paths read out of names (`MAX_EXPANDED`), and
-    // past the budget of lists. A known key path over 256 bytes stands past
-    // that budget too. The word is one only known when the code runs. Each path
-    // it held is kept once, as a path handed to a call the reader does not
-    // know.
+    // A word past the bounds keeps its paths. The word is a name of two
+    // strings, a key and `/tmp/x`. It stands past the 256 lists of one call,
+    // past the paths read out of names (`MAX_EXPANDED`), and past the budget of
+    // lists. A known key path over 256 bytes stands past that budget too. The
+    // word is dynamic. Each path it held is kept once, as a path handed to a
+    // call the reader does not know.
     for language in [Python, JavaScript] {
         let (head, key) = match language {
             JavaScript => (
@@ -455,7 +454,7 @@ fn a_path_a_bound_makes_a_word_only_known_when_it_runs_is_kept_as_opaque() {
                 .filter(|act| matches!(act, Act::Opaque(found) if found.known() == Some(path)))
                 .count();
             assert_eq!(kept, 1, "{at}: {}", shown(&reading.acts).len());
-            // The call itself still has a word only known when it runs.
+            // The call itself still has a dynamic word.
             let last = programs(language, &format!("{head}{sets}{key}{calls}"), &at);
             let last = last
                 .last()

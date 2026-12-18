@@ -9,14 +9,13 @@
 //! lookup, whatever the number of links.
 //!
 //! Every walk of one resolver spends from one budget of counted work
-//! (`MOST_WORK`). A path the walk cannot finish is only known when it runs.
-//! That is a path through more links than any system follows, through a
-//! link that cannot be read or placed, or past the budget.
+//! (`MOST_WORK`). A path the walk cannot finish is dynamic. That is a path
+//! through more links than any system follows, through a link that cannot be
+//! read or placed, or past the budget.
 //!
-//! The build spends from a budget of its own, [`MOST_BUILD`]. It holds at
-//! most [`MOST_LINKS`] links of at most [`MOST_PARTS`] parts in all. Past
-//! any, no link is held and every path is only known when it runs, whatever
-//! the order of the list.
+//! The build spends from a budget of its own, [`MOST_BUILD`]. It holds at most
+//! [`MOST_LINKS`] links of at most [`MOST_PARTS`] parts in all. Past any, no
+//! link is held and every path is dynamic, whatever the order of the list.
 
 mod build;
 mod held;
@@ -28,29 +27,30 @@ use super::severity::Severity;
 use super::{Loc, Root};
 use crate::{Paths, Place, Protected, Secret};
 
-/// The most links followed to place one path: what Windows follows (63),
-/// the most of any system (Linux follows 40, macOS 32). A path through more
-/// is one the system itself refuses; to the guard it is only known when it
-/// runs, never a place.
+/// The most links followed to place one path: what Windows follows (63).
+///
+/// That is the most of any system (Linux follows 40, macOS 32). A path through
+/// more is one the system itself refuses. To the guard it is dynamic, never a
+/// place.
 pub(crate) const MOST_HOPS: usize = 63;
 
-/// The longest target a link is read for, in bytes: what Linux keeps for a
-/// link (`PATH_MAX`), more than any system does. A longer one is no link a
-/// system made, and a path through it is only known when it runs.
+/// The longest target a link is read for, in bytes.
+///
+/// It is what Linux keeps for a link (`PATH_MAX`), more than any system does. A
+/// longer one is no link a system made, and a path through it is dynamic.
 pub(crate) const MOST_TARGET: usize = 4_096;
 
-/// The most links held. Past it no link is held, and every path is only
-/// known when it runs.
+/// The most links held. Past it no link is held, and every path is dynamic.
 pub(crate) const MOST_LINKS: usize = 1 << 18;
 
 /// The most parts the names and targets of the links held may have, all
 /// together.
 ///
-/// A part counts once more for each [`PART_BYTES`] bytes in it. What the
-/// tree keeps, and the work and memory of its build, grow with the parts.
-/// Past it no link is held, and every path is only known when it runs. A
-/// link of ten parts with a target of four (`node_modules/pkg` to
-/// `.pnpm/pkg@1.0.0/node_modules/pkg`) counts 14: 74,898 of them fit.
+/// A part counts once more for each [`PART_BYTES`] bytes in it. What the tree
+/// keeps, and the work and memory of its build, grow with the parts. Past it no
+/// link is held, and every path is dynamic. A link of ten parts with a target
+/// of four (`node_modules/pkg` to `.pnpm/pkg@1.0.0/node_modules/pkg`) counts
+/// 14: 74,898 of them fit.
 pub(crate) const MOST_PARTS: usize = 1 << 20;
 
 /// The bytes of a part that count as one part more toward [`MOST_PARTS`].
@@ -61,15 +61,17 @@ fn weight(part: &str) -> usize {
     1 + part.len() / PART_BYTES
 }
 
-/// The counted work the build of the tree may spend: each part of a link's
-/// name and target walked to place it, each round. Past it no link is held,
-/// and every path is only known when it runs.
+/// The counted work the build of the tree may spend.
+///
+/// Each part of a link's name and target walked to place it counts, each round.
+/// Past it no link is held, and every path is dynamic.
 pub(crate) const MOST_BUILD: usize = 1 << 25;
 
-/// The most rounds the places of links named below other links are worked
-/// out in: each round places a link one level of nesting deeper. A link
-/// still moving after the last is not placed, and every path through it is
-/// only known when it runs.
+/// The most rounds in which nested links are placed.
+///
+/// These are links named below other links. Each round places a link one level
+/// of nesting deeper. A link still moving after the last is not placed, and
+/// every path through it is dynamic.
 pub(crate) const MOST_ROUNDS: usize = 8;
 
 /// No node, in the `u32` indices of the tree. A sentinel, not an `Option`,
@@ -92,8 +94,9 @@ enum Start {
     Lost,
 }
 
-/// A link's target as the link holds it: where it starts, and its parts,
-/// each `..` kept where it is written (the system applies it as it walks).
+/// A link's target as the link holds it: where it starts, and its parts.
+///
+/// Each `..` is kept where it is written; the system applies it as it walks.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Target {
     start: Start,
@@ -102,8 +105,9 @@ struct Target {
     posix: bool,
 }
 
-/// What a folder holds through the links at or below it, for a tool that
-/// follows the links it meets.
+/// What a folder holds through the links at or below it.
+///
+/// It is for a tool that follows the links it meets.
 ///
 /// It is the most serious place one of them lands on, and whether what it
 /// lands on, read all the way down, reaches a key.
@@ -114,9 +118,10 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// The more serious of the two: by the place, then by whether it
-    /// reaches a key, then by the words, so the answer is the same in any
-    /// order.
+    /// The more serious of the two, the same in any order.
+    ///
+    /// It compares by the place, then by whether it reaches a key, then by the
+    /// words.
     pub(super) fn max(&self, other: &Self) -> Self {
         fn rank(held: &Held) -> (Severity, bool, &str) {
             (Severity::of(&held.place), held.reaches, held.place.words())
@@ -128,8 +133,9 @@ impl Held {
         }
     }
 
-    /// Whether it says anything: a link that lands on a harmless place that
-    /// reaches no key holds nothing.
+    /// Whether it says anything.
+    ///
+    /// A link that lands on a harmless place that reaches no key holds nothing.
     fn matters(&self) -> bool {
         self.reaches || !self.place.harmless()
     }
@@ -140,8 +146,10 @@ impl Held {
 struct Node {
     /// The name as the caller spelled it, which a pattern is matched against.
     name: Box<str>,
-    /// The names below it, by the key [`Tree::key`] gives them, in order of
-    /// the key, so that every walk of them is the same.
+    /// The names below it, by the key [`Tree::key`] gives them, in order of the
+    /// key.
+    ///
+    /// So every walk of them is the same.
     children: Box<[(Box<str>, u32)]>,
     /// The target, when this name is a link.
     target: u32,
@@ -151,8 +159,10 @@ struct Node {
     held: Option<Held>,
 }
 
-/// The links the caller has resolved, as one tree of names from each root,
-/// and where each link lands as a tree of its own.
+/// The links the caller has resolved, as trees of names.
+///
+/// The names are one tree from each root. Where each link lands is a tree of
+/// its own.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Tree {
     nodes: Vec<Node>,
@@ -168,12 +178,13 @@ pub(super) struct Tree {
     landed_roots: Vec<(Root, u32)>,
     /// The links each node of `landed` is where they land, by their place.
     aliases: Vec<Vec<Loc>>,
-    /// Whether a link's name holds a character a pattern reads as a
-    /// wildcard (`[x]`, `a*b`, `{a,b}`): then a pattern is also read as the
-    /// path its text spells.
+    /// Whether a link's name holds a character a pattern reads as a wildcard.
+    ///
+    /// Examples are `[x]`, `a*b` and `{a,b}`. Then a pattern is also read as
+    /// the path its text spells.
     wild: bool,
     /// Whether no link is held: more than [`MOST_LINKS`], or past
-    /// [`MOST_BUILD`]. Every path is then only known when it runs.
+    /// [`MOST_BUILD`]. Every path is then dynamic.
     overflow: bool,
 }
 
@@ -182,9 +193,9 @@ pub(super) struct Tree {
 struct Machine {
     /// Whether names on a POSIX root compare without case: a Mac's.
     mac: bool,
-    /// Whether this is a Windows machine, where a link holds a Windows
-    /// path; on a POSIX one (WSL included) it holds a POSIX path, wherever
-    /// it is.
+    /// Whether this is a Windows machine, where a link holds a Windows path.
+    ///
+    /// On a POSIX one (WSL included) a link holds a POSIX path, wherever it is.
     windows: bool,
 }
 
@@ -201,14 +212,18 @@ struct Key {
     links: usize,
 }
 
-/// The tree of the links a [`Paths`] names, built for the directories it
-/// holds, and where each folder drives are mounted in lands through them.
+/// The tree of the links a [`Paths`] names, and where drive mounts land.
+///
+/// The tree is built for the directories the paths hold. Each folder drives are
+/// mounted in lands through the links.
 #[derive(Debug)]
 pub(crate) struct Prepared {
     key: Key,
     tree: Tree,
-    /// Each drive mount's folder where it lands through the links, when that
-    /// is elsewhere: a drive is a folder of it there too.
+    /// Each drive mount's folder where it lands through the links, if
+    /// elsewhere.
+    ///
+    /// A drive is a folder of it there too.
     mounts: Vec<Loc>,
 }
 
@@ -263,8 +278,10 @@ fn key(paths: &Paths) -> Key {
 pub(super) struct Landed {
     pub(super) loc: Loc,
     pub(super) hopped: bool,
-    /// Where the link the path ends at is, when it ends at one: what a
-    /// delete or a rename acts on, where a read or a write opens `loc`.
+    /// Where the link the path ends at is, if it ends at one.
+    ///
+    /// A delete or a rename acts on that link, where a read or a write opens
+    /// `loc`.
     pub(super) itself: Option<Loc>,
     /// The path as it reads where each link it goes through is.
     ///

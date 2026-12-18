@@ -154,8 +154,10 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first: what is judged (a URL on
-/// its paths, or an address), the text judged and the answer.
+/// The key a repeated case shares with the first.
+///
+/// It is what is judged (a URL on its paths, or an address), the text judged
+/// and the answer.
 pub fn key(case: &Case) -> (String, String, Expect) {
     (judged_on(case), case.url.clone(), case.expect.clone())
 }
@@ -169,9 +171,10 @@ fn judged_on(case: &Case) -> String {
     }
 }
 
-/// One line for a case: where it is, the paths (`address` for an address),
-/// the answer and the URL or the address as Rust writes a string, tab
-/// separated.
+/// One line for a case, its fields tab separated.
+///
+/// The fields are where it is, the paths (`address` for an address), the
+/// answer, and the URL or the address as Rust writes a string.
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{}\t{}\t{:?}",
@@ -182,8 +185,10 @@ pub fn dumped(case: &Case) -> String {
     )
 }
 
-/// What is wrong with `case`: one message for each expectation it misses,
-/// and one when a finding that the URL is unreadable carries a target.
+/// What is wrong with `case`, one message per problem.
+///
+/// There is one message for each expectation it misses, and one when a finding
+/// that the URL is unreadable carries a target.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case {
         at, expect, url, ..
@@ -252,8 +257,10 @@ pub fn wrong(case: &Case) -> Vec<String> {
     wrong
 }
 
-/// The cases of `records`, or every refusal: an unknown word or field, a
-/// malformed answer, an unknown machine, a repeated case.
+/// The cases of `records`, or every refusal.
+///
+/// A refusal is an unknown word or field, a malformed answer, an unknown
+/// machine, or a repeated case.
 fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     let machines: HashMap<String, Paths> = [
         ("posix".to_string(), posix()),

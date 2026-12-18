@@ -1,5 +1,6 @@
-//! Helpers for guards that read how a path is spelled before they hand it
-//! to the [`Resolver`](crate::Resolver).
+//! Helpers for guards that read how a path is spelled.
+//!
+//! They read it before handing it to the [`Resolver`](crate::Resolver).
 //!
 //! These are for guard crates, not for callers: a caller gives a guard its
 //! [`Paths`](crate::Paths) and reads the answer. A guard uses these where its

@@ -1,5 +1,6 @@
-//! Whatever the text, judging it ends, never panics, and never calls a URL or
-//! address it could not read safe.
+//! Whatever the text, judging it ends and never panics.
+//!
+//! It never calls a URL or address it could not read safe.
 //!
 //! It judges an address as the host of a URL with it, and never repeats a
 //! password.
@@ -159,8 +160,10 @@ const ADDRESS_PIECES: [&str; 46] = [
     "2606:4700::1111",
 ];
 
-/// The URLs whose host `text` is, if it is one: `http://TEXT/`, and
-/// `http://[TEXT]/` for an IPv6 address with no brackets.
+/// The URLs whose host is `text`, if it is a host.
+///
+/// They are `http://TEXT/`, and `http://[TEXT]/` for an IPv6 address with no
+/// brackets.
 fn urls_of(text: &str) -> [String; 2] {
     [format!("http://{text}/"), format!("http://[{text}]/")]
 }

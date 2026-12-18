@@ -54,8 +54,9 @@ pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
     pub at: String,
     pub access: Access,
-    /// The name of the paths it is judged on: `posix`, `macos`, `windows` or
-    /// the name of a `paths` line, as the dump prints it.
+    /// The name of the paths the case is judged on, as the dump prints it.
+    ///
+    /// It is `posix`, `macos`, `windows` or the name of a `paths` line.
     pub machine: String,
     pub paths: Paths,
     pub expect: Expect,
@@ -138,8 +139,9 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first: the access, the paths,
-/// the path judged and the answer.
+/// The key a repeated case shares with the first.
+///
+/// It is the access, the paths, the path judged and the answer.
 pub fn key(case: &Case) -> (Access, String, String, Expect) {
     (
         case.access,
@@ -149,8 +151,10 @@ pub fn key(case: &Case) -> (Access, String, String, Expect) {
     )
 }
 
-/// One line for a case: where it is, the access, the paths, the answer and
-/// the path as Rust writes a string, tab separated.
+/// One line for a case, its fields tab separated.
+///
+/// The fields are where it is, the access, the paths, the answer, and the path
+/// as Rust writes a string.
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{:?}\t{}\t{}\t{:?}",
@@ -162,8 +166,10 @@ pub fn dumped(case: &Case) -> String {
     )
 }
 
-/// What is wrong with `case`: one message for each expectation it misses,
-/// and one when a finding does not name the path as written.
+/// What is wrong with `case`, one message per problem.
+///
+/// There is one message for each expectation it misses, and one when a finding
+/// does not name the path as written.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case {
         at,
@@ -233,8 +239,10 @@ pub fn wrong(case: &Case) -> Vec<String> {
     wrong
 }
 
-/// The cases of `records`, or every refusal: an unknown word or field, a
-/// malformed answer, an unknown machine, a repeated case.
+/// The cases of `records`, or every refusal.
+///
+/// A refusal is an unknown word or field, a malformed answer, an unknown
+/// machine, or a repeated case.
 fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     let machines: HashMap<String, Paths> = [
         ("posix".to_string(), posix()),

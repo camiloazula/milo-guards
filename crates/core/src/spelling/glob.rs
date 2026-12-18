@@ -8,8 +8,9 @@
 
 use crate::Flavour;
 
-/// Whether a wildcard can match a name's leading dot: `dotglob` in bash,
-/// and always so in PowerShell and cmd.
+/// Whether a wildcard can match a name's leading dot.
+///
+/// It can with `dotglob` in bash, and always does in PowerShell and cmd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Dotglob {
     /// A wildcard matches a leading dot.
@@ -29,8 +30,9 @@ impl From<bool> for Dotglob {
 }
 
 impl Dotglob {
-    /// This rule, or the one that is on in Windows, where a wildcard always
-    /// matches a leading dot.
+    /// This rule, or the one that is on in Windows.
+    ///
+    /// In Windows a wildcard always matches a leading dot.
     pub(crate) fn on(self, flavour: Flavour) -> Self {
         if flavour == Flavour::Windows {
             Self::On
@@ -99,6 +101,7 @@ pub use git::{
     can_match_git_entry, can_match_git_entry_ignoring_case, can_match_git_entry_powershell,
     can_match_git_folder, can_match_git_short_name,
 };
+pub(crate) use matching::matches_dotglob;
 pub use matching::{matches, matches_ignoring_case, matches_in_any_case};
 pub use reach::{path_can_reach_git_entry, path_reach_work, reaches_git};
 
@@ -135,10 +138,11 @@ pub fn shape(text: &str, flavour: Flavour) -> Shape {
     }
 }
 
-/// Whether a wildcard pattern matches every entry of its folder (`*`, `**`,
-/// `?*`, `[!.]*`): once its wildcards and classes are removed, nothing is
-/// left to match against. On Windows `*.*` is one too: it means every entry,
-/// with or without an extension.
+/// Whether a wildcard pattern matches every entry of its folder.
+///
+/// Examples are `*`, `**`, `?*` and `[!.]*`. Once its wildcards and classes are
+/// removed, nothing is left to match against. On Windows `*.*` is one too: it
+/// means every entry, with or without an extension.
 fn catch_all(part: &str, flavour: Flavour) -> bool {
     if flavour == Flavour::Windows && part == "*.*" {
         return true;

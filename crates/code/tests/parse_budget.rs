@@ -1,5 +1,6 @@
-//! The code the reader does not read, or reads only so far, held to counts and
-//! never to the clock.
+//! The code the reader does not read, or reads only so far.
+//!
+//! It is held to counts and never to the clock.
 //!
 //! One count is of the work its readings do within a `Budget`, in
 //! `src/parse_budget.rs`. That work is:
@@ -65,8 +66,9 @@ const MAX_LEN: usize = testing::MEASURED_LEN;
 /// The sizes, in KB, each row is read at.
 const SIZES: [usize; 7] = [1, 2, 4, 8, 16, 32, 64];
 
-/// The shape that keeps tree-sitter-javascript's recovery from an error
-/// going round the same tokens with no end.
+/// The shape that keeps tree-sitter-javascript's error recovery from looping.
+///
+/// Without it, the recovery goes round the same tokens with no end.
 const ROUND: &str = "c(.c(''.(X%'''\"';c(=";
 
 /// The bounds, as this file holds them (see `src/parse_budget.rs` for each).
@@ -99,13 +101,15 @@ const OVER_TANGLED: usize = 16;
 const OVER_SELECTED: usize = 4096;
 /// The lists of one call, which the budget sees after it builds them. They are
 /// at most the bytes of one call's lists (`MAX_LISTED_BYTES`), plus the
-/// shortened text of each word it replaced by one only known when the code
-/// runs. That text is up to 243 bytes each, for as many words as the names'
-/// expansions allow. The worst shape measured spends some 11 KiB past the base.
+/// shortened text of each word it replaced by a dynamic one. That text is up to
+/// 243 bytes each, for as many words as the names' expansions allow. The worst
+/// shape measured spends some 11 KiB past the base.
 const OVER_LISTED: usize = 256 * 1024 + 64 * 32 * 1024;
 
-/// Whether the reading was stopped by the drops and merges of versions over
-/// the code, or by the choices between the trees of two ways.
+/// Whether the reading was stopped by too many merges or tree choices.
+///
+/// The merges are the drops and merges of versions over the code. The choices
+/// are between the trees of two ways.
 fn held(work: Work) -> bool {
     work.stopped && (work.tangled > TANGLE_BASE || work.selected > MAX_SELECTED)
 }
@@ -116,8 +120,9 @@ fn fit(head: &str, unit: &str, tail: &str, size: usize) -> String {
     format!("{head}{}{tail}", unit.repeat(count))
 }
 
-/// The work of the readings within a budget made for `len` bytes is within
-/// every bound.
+/// The work of the readings within a budget for `len` bytes is within bounds.
+///
+/// It is within every bound.
 fn within(len: usize, work: Work, at: &str) {
     let len = len.min(MAX_LEN);
     let bounds = [

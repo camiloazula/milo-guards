@@ -9,8 +9,9 @@ use crate::{environment, Parts, Reading};
 use super::node_kinds;
 use super::Reader;
 
-/// The start of a glob pattern, up to its first wildcard: a pattern of
-/// `~` or a brace reads from where the code runs.
+/// The start of a glob pattern, up to its first wildcard.
+///
+/// A pattern of `~` or a brace reads from where the code runs.
 pub(super) fn glob_start(pattern: &str) -> Parts {
     if pattern.starts_with('~') {
         return Parts::unknown();
@@ -21,8 +22,10 @@ pub(super) fn glob_start(pattern: &str) -> Parts {
     }
 }
 
-/// Whether `node` is a string that interpolates nothing the reader does not
-/// know, written out (not a name, not a call).
+/// Whether `node` is a written-out string that interpolates only known values.
+///
+/// It interpolates nothing the reader does not know, and is not a name or a
+/// call.
 pub(super) fn is_plain_string(node: Node<'_>) -> bool {
     matches!(
         node.kind(),
@@ -100,9 +103,10 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// A literal string, or a command string (`` `…` ``, `qx()`), as the
-    /// reader knows it: its text up to the first interpolation only known
-    /// when it runs.
+    /// A literal or command string, as the reader knows it.
+    ///
+    /// A command string is `` `…` `` or `qx()`. Its text goes up to the first
+    /// dynamic interpolation.
     pub(super) fn literal(&mut self, node: Node<'_>, level: usize) -> Parts {
         let Some(content) = node.child_by_field_name("content") else {
             return Parts::whole(String::new());
@@ -255,8 +259,10 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
         }
     }
 
-    /// Each path `node` names: the words of `qw()`, the elements of an array
-    /// written out, or the one path.
+    /// Each path `node` names.
+    ///
+    /// That is the words of `qw()`, the elements of an array written out, or
+    /// the one path.
     fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg> {
         match node.kind() {
             node_kinds::QUOTED_WORD_LIST => {

@@ -7,8 +7,9 @@ use crate::Ancestor;
 use super::call_kinds::{kind, Kind};
 use super::node_kinds;
 
-/// Whether a node of this kind is a function or a class, which a name set to
-/// it is something to call.
+/// Whether a node of this kind is a function or a class.
+///
+/// A name set to one is something to call.
 pub(super) fn is_function(kind: &str) -> bool {
     matches!(
         kind,
@@ -49,8 +50,9 @@ pub(super) fn require_source<'t>(name: Option<&str>, args: &Args<'t>) -> Option<
     None
 }
 
-/// Whether the value of an expression is used: it is anything but a
-/// statement of its own.
+/// Whether the value of an expression is used.
+///
+/// It is used unless it is a statement of its own.
 pub(super) fn value_used(above: &[Ancestor<'_>]) -> bool {
     above
         .iter()
@@ -64,8 +66,9 @@ pub(super) struct Args<'t> {
     pub(super) positional: Vec<Node<'t>>,
     /// Whether a spread (`...args`) may stand for any argument.
     pub(super) splat: bool,
-    /// How many arguments come before the first spread: a path joined from
-    /// them is only known up to there.
+    /// How many arguments come before the first spread.
+    ///
+    /// A path joined from them is known only up to there.
     pub(super) splat_at: Option<usize>,
 }
 

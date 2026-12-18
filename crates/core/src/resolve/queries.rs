@@ -16,8 +16,8 @@ impl Resolver {
     /// That is when it goes through more links than any system follows, or
     /// through a link that cannot be read or placed. It is also when it goes
     /// past the work one resolver may spend. A guard that lets through a read
-    /// of a place only known when it runs says this one is not safe. The
-    /// caller said a link is on its way.
+    /// of a dynamic place says this one is not safe. The caller said a link is
+    /// on its way.
     // Not API: a question the guards ask of the links, which may change in
     // any release.
     #[doc(hidden)]
@@ -62,10 +62,12 @@ impl Resolver {
                 .any(|landed| landed.hopped)
     }
 
-    /// Whether `share` (`server/share`, lower case) is one of the caller's
-    /// own: its working directory, home directory, a workspace folder, a
-    /// protected path or a secret it names is on it. A path spelled from it
-    /// is the caller's own place, not a disk that may be this machine's.
+    /// Whether `share` is one of the caller's own.
+    ///
+    /// The share is written `server/share`, in lower case. It is the caller's
+    /// own when its working directory, home directory, a workspace folder, a
+    /// protected path or a secret it names is on it. A path spelled from it is
+    /// the caller's own place, not a disk that may be this machine's.
     pub(super) fn on_callers_share(&self, share: &str) -> bool {
         let on = |loc: &Loc| matches!(&loc.root, Root::Unc(own) if own == share);
         on(&self.cwd)
@@ -82,8 +84,11 @@ impl Resolver {
                 .any(|named| on(&named.loc))
     }
 
-    /// Whether `path` is spelled from an administrative share (`\\host\C$`,
-    /// `\\host\ADMIN$`) the caller's own paths are not on.
+    /// Whether `path` is spelled from an administrative share off the caller's
+    /// paths.
+    ///
+    /// Examples are `\\host\C$` and `\\host\ADMIN$`. The caller's own paths are
+    /// not on the share.
     ///
     /// Such a share is read as the disk it may be. So a place of the caller's
     /// own that the disk has is not where the share is. The share is outside,
@@ -101,8 +106,9 @@ impl Resolver {
             && share_of(text).is_some_and(|(share, _)| !self.on_callers_share(&share))
     }
 
-    /// Whether a link the caller named takes `path` to another machine, where
-    /// its spelling does not say so.
+    /// Whether a link the caller named takes `path` to another machine.
+    ///
+    /// The spelling of `path` does not say so.
     ///
     /// The other machine is a share (`\\server\share`). This asks where the
     /// path lands, never a name a link lends it. Reading it offers the user's
@@ -168,8 +174,9 @@ impl Resolver {
         })
     }
 
-    /// Whether a link the caller named has a wildcard or a brace in its name
-    /// (`[x]`, `{a,b}`).
+    /// Whether a link the caller named has a wildcard or a brace in its name.
+    ///
+    /// Examples are `[x]` and `{a,b}`.
     ///
     /// Then a word that spells that name is the one path through it, not a
     /// pattern.
@@ -181,8 +188,9 @@ impl Resolver {
         self.links.as_ref().is_some_and(|links| links.tree().wild())
     }
 
-    /// The words of what a link the caller named at or below `path` lands
-    /// on, for a tool that follows the links it meets.
+    /// The words of what a named link at or below `path` lands on.
+    ///
+    /// It is for a tool that follows the links it meets.
     ///
     /// Such a tool is `grep -R`, `find -L`, `chown -RL` or `shutil.copytree`.
     /// What it lands on counts when it is any of:
@@ -190,7 +198,7 @@ impl Resolver {
     /// - a key or a credential, or a protected path;
     /// - the home directory, or a folder holding it;
     /// - the root of a disk, or a disk;
-    /// - a place only known when it runs;
+    /// - a dynamic place;
     /// - a place that, read all the way down, reaches a key.
     ///
     /// `None` when no link at or below it does. The guard asks no such thing

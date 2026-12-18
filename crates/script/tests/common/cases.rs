@@ -57,8 +57,9 @@ pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
     pub at: String,
     pub language: Language,
-    /// The name of the paths it is judged on: `posix`, `macos`, `windows` or
-    /// the name of a `paths` line, as the dump prints it.
+    /// The name of the paths the case is judged on, as the dump prints it.
+    ///
+    /// It is `posix`, `macos`, `windows` or the name of a `paths` line.
     pub machine: String,
     pub paths: Paths,
     pub expect: Expect,
@@ -179,8 +180,9 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Case>, Vec<String>> {
     format::parse(file, source).and_then(|records| cases(&records))
 }
 
-/// The key a repeated case shares with the first: the language, the paths,
-/// the code judged and the answer.
+/// The key a repeated case shares with the first.
+///
+/// It is the language, the paths, the code judged and the answer.
 pub fn key(case: &Case) -> (&'static str, String, String, Expect) {
     (
         language_name(case.language),
@@ -190,8 +192,10 @@ pub fn key(case: &Case) -> (&'static str, String, String, Expect) {
     )
 }
 
-/// One line for a case: where it is, the language, the paths, the answer
-/// and the code as Rust writes a string, tab separated.
+/// One line for a case, its fields tab separated.
+///
+/// The fields are where it is, the language, the paths, the answer, and the
+/// code as Rust writes a string.
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{}\t{}\t{}\t{:?}",
@@ -277,8 +281,9 @@ pub fn wrong(case: &Case) -> Vec<String> {
     wrong
 }
 
-/// The expectations of the words of `of`, the finding they are about, that
-/// it misses: its `reason`, its `target` and its `instead`.
+/// The expectations about the finding `of` that its words miss.
+///
+/// They are its `reason`, its `target` and its `instead`.
 fn missed_words(expect: &Expect, of: Option<&milo_guards_script::Finding>) -> Vec<String> {
     let mut missed = Vec::new();
     if let Some(reason) = &expect.reason {
@@ -303,8 +308,10 @@ fn missed_words(expect: &Expect, of: Option<&milo_guards_script::Finding>) -> Ve
     missed
 }
 
-/// The cases of `records`, or every refusal: an unknown word or field, a
-/// malformed answer, an unknown language or machine, a repeated case.
+/// The cases of `records`, or every refusal.
+///
+/// A refusal is an unknown word or field, a malformed answer, an unknown
+/// language or machine, or a repeated case.
 fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
     let machines: HashMap<String, Paths> = [
         ("posix".to_string(), posix()),

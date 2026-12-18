@@ -13,8 +13,9 @@ use super::encoding::declares_other_encoding;
 use super::node_kinds;
 use super::Reader;
 
-/// A call being read: its node, its arguments and the dotted name of what
-/// it calls, when it has one.
+/// A call being read: its node, its arguments and what it calls.
+///
+/// It holds the dotted name of what it calls, when it has one.
 struct Call<'t> {
     node: Node<'t>,
     args: Args<'t>,
@@ -84,8 +85,9 @@ impl Reader<'_> {
         }
     }
 
-    /// `shutil.copy(src, dst)` and its kin: the source is read, unless it is
-    /// a URL, and the destination is written.
+    /// `shutil.copy(src, dst)` and its kin.
+    ///
+    /// The source is read, unless it is a URL, and the destination is written.
     fn on_copy(&mut self, call: &Call<'_>) {
         // The source of a copy is read, unless it is a URL.
         if !matches!(
@@ -106,8 +108,9 @@ impl Reader<'_> {
         self.act(target.map(Act::Write));
     }
 
-    /// `shutil.make_archive(base_name, format, root_dir, base_dir)`: the
-    /// archive is written, and what it packs is read, all the way down.
+    /// `shutil.make_archive(base_name, format, root_dir, base_dir)`.
+    ///
+    /// The archive is written, and what it packs is read, all the way down.
     fn on_archive<'t>(&mut self, call: &Call<'t>) {
         let args = &call.args;
         let target = self.target(args, 0, &["base_name"]);
@@ -143,8 +146,9 @@ impl Reader<'_> {
         }
     }
 
-    /// A call that writes, makes or truncates its first argument, unless it
-    /// is a database in memory.
+    /// A call that writes, makes or truncates its first argument.
+    ///
+    /// That is unless the argument is a database in memory.
     fn on_write(&mut self, call: &Call<'_>) {
         let target = self.target(&call.args, 0, &["path", "base_name", "database"]);
         let memory = target.as_ref().and_then(Arg::known) == Some(":memory:");
@@ -158,8 +162,11 @@ impl Reader<'_> {
         self.act(path.map(|path| Act::Chmod { path, mode }));
     }
 
-    /// `shutil.copymode(src, dst)` and `shutil.copystat(src, dst)`: the
-    /// permission bits of the second argument are set, as `chmod` does.
+    /// `shutil.copymode` and `shutil.copystat`: set the second argument's
+    /// permissions.
+    ///
+    /// Called as `(src, dst)`, they set the permission bits of `dst`, as
+    /// `chmod` does.
     fn on_copy_mode(&mut self, call: &Call<'_>) {
         let path = self.target(&call.args, 1, &["dst"]);
         let mode = Arg::Unknown("the mode of another file".to_string());
@@ -179,7 +186,7 @@ impl Reader<'_> {
         }
     }
 
-    /// `os.fchdir(fd)`: a directory only known when it runs.
+    /// `os.fchdir(fd)`: a dynamic directory.
     fn on_fchdir(&mut self, call: &Call<'_>) {
         self.act(Some(Act::Chdir(Arg::Unknown(crate::shorten(
             self.text(call.node),
@@ -198,7 +205,7 @@ impl Reader<'_> {
     /// `open(path, mode)` and the calls that open a file the same way.
     fn on_open(&mut self, call: &Call<'_>) {
         let args = &call.args;
-        // No mode reads; a mode only known when it runs may write.
+        // No mode reads; a dynamic mode may write.
         let writes_file = match args.get(1, &["mode"]) {
             Some(node) => self.value(node, 0).is_none_or(|mode| writes(Some(&mode))),
             None => args.splat,
@@ -243,9 +250,10 @@ impl Reader<'_> {
         self.eval(&call.args, call.node);
     }
 
-    /// `__import__` and `importlib.import_module`, and `getattr`: with a
-    /// literal name the call is a name (`qualified`); the rest is a lookup
-    /// the reader cannot follow.
+    /// `__import__`, `importlib.import_module` and `getattr`.
+    ///
+    /// With a literal name the call is a name (`qualified`). The rest is a
+    /// lookup the reader cannot follow.
     fn on_lookup<'t>(&mut self, call: &Call<'t>, field: Option<&str>, above: &[Ancestor<'t>]) {
         if self.qualified(call.node, 0).is_none() {
             self.reading.unread(self.text(call.node));
@@ -267,11 +275,12 @@ impl Reader<'_> {
         }
     }
 
-    /// `fileinput.input(files, inplace=True)` and `fileinput.FileInput(…)`:
-    /// with `inplace` on (or only known when it runs) each file is rewritten
-    /// as `sed -i` does it, so each is a write. Files given as anything but a
-    /// string or a list of strings, or not given (they then come from the
-    /// arguments of the script), are only known when it runs.
+    /// `fileinput.input(files, inplace=True)` and `fileinput.FileInput(…)`.
+    ///
+    /// With `inplace` on, or dynamic, each file is rewritten as `sed -i` does
+    /// it, so each is a write. Files given as anything but a string or a list
+    /// of strings are dynamic. So are files not given: they then come from the
+    /// arguments of the script.
     pub(super) fn file_input(&mut self, args: &Args<'_>, call: Node<'_>) {
         let inplace = match args.get(1, &["inplace"]) {
             // The default only reads.
@@ -279,9 +288,8 @@ impl Reader<'_> {
             Some(node) => !matches!(self.text(node), "False" | "None" | "0"),
         };
         if !inplace {
-            // Each file named is read, as `cat` does; none reads the files
-            // the line names in the arguments of the script, which are only
-            // known when it runs.
+            // Each file named is read, as `cat` does. None reads the files the
+            // line names in the arguments of the script, which are dynamic.
             match args.get(0, &["files"]) {
                 Some(files) => {
                     for source in self.read_files(files) {
@@ -328,9 +336,10 @@ impl Reader<'_> {
         }
     }
 
-    /// Run what the call at `before` added from the directory its `cwd` names:
-    /// as if the line had gone there first. A directory only known when it
-    /// runs cannot be told, so the call is `unknown` besides.
+    /// Run what the call at `before` added from the directory its `cwd` names.
+    ///
+    /// That is as if the line had gone there first. A dynamic directory cannot
+    /// be told, so the call is `unknown` besides.
     pub(super) fn within(&mut self, args: &Args<'_>, before: usize) {
         let Some(node) = args
             .keywords
@@ -355,16 +364,17 @@ impl Reader<'_> {
 
     /// The text of a string literal handed on as code.
     ///
-    /// A bytes literal is decoded by the coding line it holds
-    /// (`exec(b"# coding: utf-7…")`). A text is read as UTF-8. A text that
-    /// names another encoding is code only known when it runs.
+    /// A bytes literal is decoded by the coding line it holds (`exec(b"#
+    /// coding: utf-7…")`). A text is read as UTF-8. A text that names another
+    /// encoding is dynamic code.
     pub(super) fn code_literal(&mut self, node: Node<'_>) -> Option<String> {
         let text = self.value(node, 0)?;
         (!(self.is_bytes(node) && declares_other_encoding(&text))).then_some(text)
     }
 
-    /// Whether a string literal, or one of the pieces of a concatenation, is
-    /// bytes (`b"…"`, `rb"…"`).
+    /// Whether a string literal, or a piece of a concatenation, is bytes.
+    ///
+    /// Bytes are written `b"…"` or `rb"…"`.
     pub(super) fn is_bytes(&self, node: Node<'_>) -> bool {
         let mut cursor = node.walk();
         let parts: Vec<Node<'_>> = node.children(&mut cursor).collect();
@@ -377,9 +387,10 @@ impl Reader<'_> {
         }
     }
 
-    /// Whether the value of `eval(…)` is used: it is anything but a
-    /// statement of its own or an argument of `print`, which does nothing
-    /// with it.
+    /// Whether the value of `eval(…)` is used.
+    ///
+    /// It is used unless it is a statement of its own or an argument of
+    /// `print`, which does nothing with it.
     pub(super) fn value_used(&mut self, above: &[Ancestor<'_>]) -> bool {
         let mut at = above.len();
         while let Some(parent) = at.checked_sub(1).and_then(|index| above.get(index)) {
@@ -403,8 +414,9 @@ impl Reader<'_> {
         false
     }
 
-    /// `eval("…")` and `exec("…")` run code that is read as Python;
-    /// anything else is code only known when it runs.
+    /// `eval("…")` and `exec("…")` run code that is read as Python.
+    ///
+    /// Anything else is dynamic code.
     pub(super) fn eval(&mut self, args: &Args<'_>, call: Node<'_>) {
         match args.positional.first().and_then(|node| match node.kind() {
             node_kinds::STRING | node_kinds::CONCATENATED_STRING => self.code_literal(*node),
@@ -418,7 +430,7 @@ impl Reader<'_> {
     /// `timeit.timeit(stmt, setup)`, `cProfile.run(statement)`. The code they
     /// run is read as Python when it is a literal. A callable (`lambda`) is
     /// walked where it is written. Anything else (a name, a computed string,
-    /// `*args`) is code only known when it runs.
+    /// `*args`) is dynamic code.
     pub(super) fn runs_code(&mut self, args: &Args<'_>, call: Node<'_>, setup: bool) {
         const CODE: [&str; 4] = ["stmt", "statement", "command", "expression"];
         let mut pieces = Vec::new();
@@ -459,8 +471,9 @@ impl Reader<'_> {
         }
     }
 
-    /// `subprocess.run(["rm", "-rf", "~"])` runs the program; with a shell,
-    /// or a string, the command line is read as a script.
+    /// `subprocess.run(["rm", "-rf", "~"])` runs the program.
+    ///
+    /// With a shell, or a string, the command line is read as a script.
     pub(super) fn subprocess(&mut self, args: &Args<'_>) {
         // `*args` and `**options` may hold the program, `cwd`, `executable`;
         // so may the positional arguments of `Popen` after the first
@@ -500,8 +513,9 @@ impl Reader<'_> {
         }
     }
 
-    /// A `subprocess` call given `executable=`: that program runs, with the
-    /// words of `command` after its first.
+    /// A `subprocess` call given `executable=`: that program runs.
+    ///
+    /// The words of `command` after its first follow it.
     fn run_executable(&mut self, executable: Node<'_>, command: Node<'_>, shell: bool) {
         let program = self.arg(executable);
         if shell || program.known().is_none() {
@@ -518,8 +532,10 @@ impl Reader<'_> {
         }
     }
 
-    /// The elements of the list or tuple `command`; `None`, with the command
-    /// unread, when one of them is unpacked (`*rest`).
+    /// The elements of the list or tuple `command`.
+    ///
+    /// It is `None`, with the command unread, when one of them is unpacked
+    /// (`*rest`).
     fn command_elements<'t>(&mut self, command: Node<'t>) -> Option<Vec<Node<'t>>> {
         let mut cursor = command.walk();
         let elements: Vec<Node<'t>> = command
@@ -536,8 +552,10 @@ impl Reader<'_> {
         Some(elements)
     }
 
-    /// The words of a call that starts a program: the first is the program,
-    /// as the code gives it, and each of the others is read as a path is.
+    /// The words of a call that starts a program.
+    ///
+    /// The first is the program, as the code gives it. Each of the others is
+    /// read as a path is.
     pub(super) fn argv(&mut self, nodes: Vec<Node<'_>>) -> Vec<Vec<Arg>> {
         nodes
             .into_iter()
@@ -555,9 +573,8 @@ impl Reader<'_> {
     /// An argument of a program as the strings it may be.
     ///
     /// A string the code writes out is taken as it is. Otherwise it is each
-    /// string a name the code sets stands for. Failing that, it is the start
-    /// it is known to have (`'/home/me/.ssh/' + name`), or a word only known
-    /// when the code runs.
+    /// string a name the code sets stands for. Failing that, it is the start it
+    /// is known to have (`'/home/me/.ssh/' + name`), or a dynamic word.
     pub(super) fn word(&mut self, node: Node<'_>) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING {
             if let Some(text) = self.value(node, 0) {

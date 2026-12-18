@@ -1,11 +1,15 @@
-//! Where an act's path comes from: the ancestors of a node, the text a path is read from and the parts it is built of.
+//! Where an act's path comes from.
+//!
+//! That is the ancestors of a node, the text a path is read from and the parts
+//! it is built of.
 
 use tree_sitter::Node;
 
 use crate::parse_budget::{Arg, Budget};
 
-/// A node above the one a [`walk`] is at, and the field it fills in its own
-/// parent.
+/// A node above the one a [`walk`] is at, and the field it fills.
+///
+/// The field is the one it fills in its own parent.
 #[derive(Clone, Copy)]
 pub(crate) struct Ancestor<'t> {
     pub(crate) node: Node<'t>,
@@ -62,8 +66,10 @@ pub(crate) fn shorten(code: &str) -> String {
     short
 }
 
-/// A path as a caller's rules take it: its text when the code gives it,
-/// and what it is made of when only known when it runs.
+/// A path as a caller's rules take it.
+///
+/// That is its text when the code gives it, and what it is made of when it is
+/// dynamic.
 pub(crate) fn path(value: Option<String>, code: &str) -> Arg {
     match value {
         Some(text) => Arg::Known(text),
@@ -73,21 +79,22 @@ pub(crate) fn path(value: Option<String>, code: &str) -> Arg {
 
 /// A string the code gives, as far as the reader knows it.
 ///
-/// It holds the text up to the first part only known when it runs, and
-/// whether that was all of it. A concatenation, a join and a template keep
-/// the start they know (`'/home/me/.ssh/' + name`). A shell word with `$name`
-/// in it does the same.
+/// It holds the text up to the first dynamic part, and whether that was all of
+/// it. A concatenation, a join and a template keep the start they know
+/// (`'/home/me/.ssh/' + name`). A shell word with `$name` in it does the same.
 #[derive(Debug, Default)]
 pub(crate) struct Parts {
     pub(crate) text: String,
     pub(crate) whole: bool,
 }
 
-/// The place a string names when the code hands it to a call, for a string that
-/// is one. That is an absolute path, one in the home directory, or one that
-/// goes up from where the code runs. It may also be a `file:` URL, whose path
-/// is the place, and is only known when it runs if it holds an escape. A bare
-/// name is the workspace's own, and the rest of the strings are words.
+/// The place a string names when the code hands it to a call.
+///
+/// That is for a string that is one. It is an absolute path, one in the home
+/// directory, or one that goes up from where the code runs. It may also be a
+/// `file:` URL, whose path is the place, and which is dynamic if it holds an
+/// escape. A bare name is the workspace's own, and the rest of the strings are
+/// words.
 pub(crate) fn named_path(text: &str) -> Option<Arg> {
     if text.contains('\n') {
         return None;
@@ -108,8 +115,7 @@ pub(crate) fn named_path(text: &str) -> Option<Arg> {
         .then(|| Arg::Known(text.to_string()))
 }
 
-/// A read of a path that starts as `known` says and ends in something only
-/// known when it runs.
+/// A read of a path that starts as `known` says and ends in something dynamic.
 ///
 /// It is the folder the path is under, with the rest left open:
 /// `'/home/me/.ssh/id_' + n` is a file in `/home/me/.ssh/`. `None` when no
@@ -125,7 +131,7 @@ pub(crate) fn under(known: &str, code: &str) -> Option<Arg> {
 /// A path read from the start of `parts`.
 ///
 /// It is the path's text when whole, and the folder it is under when only the
-/// start is known. Otherwise it is a path only known when the code runs.
+/// start is known. Otherwise it is a dynamic path.
 pub(crate) fn read_path(parts: Parts, code: &str) -> Arg {
     if parts.whole {
         Arg::Known(parts.text)

@@ -9,9 +9,10 @@ use crate::{Paths, Place};
 use std::sync::Arc;
 
 impl Resolver {
-    /// The work of placing `path` once (see `testing::mount_work`): what
-    /// [`place`](Self::place) spends of a fresh resolver's budget, and the
-    /// place.
+    /// The work of placing `path` once, and the place.
+    ///
+    /// See `testing::mount_work`. It is what [`place`](Self::place) spends of a
+    /// fresh resolver's budget.
     pub(crate) fn mount_work(paths: &Paths, path: Spelling<'_>, flavour: Flavour) -> MountWork {
         let resolver = Self::new(paths);
         let before = resolver.budget.left();
@@ -54,8 +55,9 @@ impl Resolver {
         }
     }
 
-    /// The work each call of `place` on one resolver spends, in turn: the
-    /// budget is the resolver's, shared by every question asked of it.
+    /// The work each call of `place` on one resolver spends, in turn.
+    ///
+    /// The budget is the resolver's, shared by every question asked of it.
     pub(crate) fn work_of_each(
         paths: &Paths,
         spellings: &[&str],
@@ -72,9 +74,11 @@ impl Resolver {
         (work, places)
     }
 
-    /// The work each call of `picks_secret` on one resolver spends, in turn,
-    /// and the words each picks: the budget is the resolver's, shared by every
-    /// question asked of it.
+    /// The work each call of `picks_secret` on one resolver spends, and its
+    /// words.
+    ///
+    /// The calls are made in turn. The budget is the resolver's, shared by
+    /// every question asked of it.
     pub(crate) fn picks_work_of_each(
         paths: &Paths,
         spellings: &[&str],

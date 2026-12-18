@@ -1,5 +1,6 @@
-//! Where a host points, judged by the host the parser read and never by how
-//! the URL spelled it.
+//! Where a host points.
+//!
+//! It is judged by the host the parser read, never by how the URL spelled it.
 //!
 //! The rule is a whitelist. A host is public only when it is a name that
 //! could be on the public internet, or an address in none of the special
@@ -13,8 +14,10 @@ use crate::tables::{Endpoint, LOOPBACK_NAME, METADATA, NETWORK_SUFFIXES, REBINDI
 pub(crate) enum Reach {
     /// This machine: loopback, the unspecified address, `localhost`.
     ThisMachine,
-    /// A machine on the local network: a private, link-local, shared or
-    /// unique-local address, a name only a local network answers.
+    /// A machine on the local network.
+    ///
+    /// That is a private, link-local, shared or unique-local address, or a name
+    /// only a local network answers.
     Network,
     /// An address in a range no public host has (documentation, benchmarking,
     /// multicast, reserved).
@@ -138,10 +141,17 @@ pub(crate) fn v6(s: [u16; 8]) -> Verdict {
     }
 }
 
-/// The IPv4 address an IPv6 one carries: mapped (`::ffff:a.b.c.d`),
-/// compatible (`::a.b.c.d`), the well-known NAT64 prefix (`64:ff9b::/96`) and
-/// 6to4 (`2002::/16`). Not `::` and `::1`, which are the IPv6 addresses
-/// themselves. (Teredo is judged not public whatever it carries.)
+/// The IPv4 address an IPv6 one carries, if it carries one.
+///
+/// It reads these forms:
+///
+/// - mapped (`::ffff:a.b.c.d`);
+/// - compatible (`::a.b.c.d`);
+/// - the well-known NAT64 prefix (`64:ff9b::/96`);
+/// - 6to4 (`2002::/16`).
+///
+/// Not `::` and `::1`, which are the IPv6 addresses themselves. (Teredo is
+/// judged not public whatever it carries.)
 fn embedded_v4(s: [u16; 8]) -> Option<[u8; 4]> {
     let octets = |high: u16, low: u16| {
         let [first, second] = high.to_be_bytes();
