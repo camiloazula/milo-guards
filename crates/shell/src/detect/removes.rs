@@ -20,6 +20,15 @@ struct DeleteMatch<'a> {
     picks: Option<&'a dyn Fn(&str) -> bool>,
 }
 
+/// Whether a program's own wildcards match names that start with a dot.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DotNames {
+    /// They do (`7z`, `rar`, and `zip` on Windows).
+    Matched,
+    /// They do not, as for a POSIX shell's wildcards.
+    Skipped,
+}
+
 /// What a program deletes or moves of a link it is given.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LinkTarget {
@@ -58,20 +67,21 @@ impl Checker<'_> {
 
     /// Runs [`Checker::judge_delete`] for a program that matches wildcards itself.
     ///
-    /// `hidden` says the names it matches include those that start with a dot.
+    /// `dot_names` says whether the names it matches include those that start
+    /// with a dot.
     pub(super) fn judge_delete_matching(
         &mut self,
         unit: &Unit,
         targets: &[&Arg],
         verb: &str,
-        hidden: bool,
+        dot_names: DotNames,
     ) {
         self.judge_delete_picked(
             unit,
             targets,
             verb,
             &DeleteMatch {
-                hidden,
+                hidden: dot_names == DotNames::Matched,
                 picks: None,
             },
         );

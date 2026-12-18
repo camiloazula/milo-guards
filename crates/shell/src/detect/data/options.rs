@@ -18,32 +18,58 @@ struct StatementReading<'a> {
     loose: bool,
 }
 
-/// The text of a statement, and whether it has expansions in it.
+/// A word's text as far as it is known, and whether it has expansions in it.
+#[derive(Clone, Copy)]
+pub(super) struct WordText<'a> {
+    /// The text: what is known of a value, or the source of a dynamic one.
+    pub(super) text: &'a str,
+    /// Whether the word has expansions in it, so the text is not all it says.
+    pub(super) has_expansions: bool,
+}
+
+impl<'a> WordText<'a> {
+    /// Returns the text of a word with no expansions in it.
+    fn plain(text: &'a str) -> Self {
+        Self {
+            text,
+            has_expansions: false,
+        }
+    }
+
+    /// Returns the text of a word with expansions in it.
+    fn with_expansions(text: &'a str) -> Self {
+        Self {
+            text,
+            has_expansions: true,
+        }
+    }
+}
+
+/// Returns the text of a statement, and whether it has expansions in it.
 ///
 /// The text is what is known of a value, not the source of a dynamic one. A
 /// template with an escaped `$` or backtick in it is not known. The reader
 /// turns `\$(…)`, `\${…}` and a pair of escaped backticks into one expansion.
 /// That would hide the text between them from a client that gets it as it is.
-pub(super) fn statement_text(arg: &Arg) -> Option<(&str, bool)> {
+pub(super) fn statement_text(arg: &Arg) -> Option<WordText<'_>> {
     match arg {
-        Arg::Known(text) => Some((text, false)),
+        Arg::Known(text) => Some(WordText::plain(text)),
         Arg::Template { source, .. } if source.contains("\\$") || source.contains("\\`") => None,
-        Arg::Template { text, .. } => Some((text, true)),
+        Arg::Template { text, .. } => Some(WordText::with_expansions(text)),
         Arg::Unknown(_) | Arg::Input | Arg::Null => None,
     }
 }
 
 /// Whether the argument is a word that starts with `-`.
 fn starts_with_dash(arg: &Arg) -> bool {
-    view(arg).is_some_and(|(text, _)| text.starts_with('-'))
+    view(arg).is_some_and(|word| word.text.starts_with('-'))
 }
 
-/// An argument's text for reading its options.
-pub(super) fn view(arg: &Arg) -> Option<(&str, bool)> {
+/// Returns an argument's text for reading its options.
+pub(super) fn view(arg: &Arg) -> Option<WordText<'_>> {
     match arg {
-        Arg::Known(text) => Some((text, false)),
-        Arg::Template { text, .. } => Some((text, true)),
-        Arg::Unknown(text) => Some((text, true)),
+        Arg::Known(text) => Some(WordText::plain(text)),
+        Arg::Template { text, .. } | Arg::Unknown(text) => Some(WordText::with_expansions(text)),
         Arg::Input | Arg::Null => None,
     }
 }
@@ -244,7 +270,11 @@ impl Client {
         };
         let mut ended = false;
         while let Some(arg) = walk.iter.next() {
-            let Some((text, holes)) = view(arg) else {
+            let Some(WordText {
+                text,
+                has_expansions: holes,
+            }) = view(arg)
+            else {
                 // What `xargs` hands on is a dynamic operand.
                 if self.operands == Operands::Statements && matches!(arg, Arg::Input) {
                     walk.given.statements.push(arg.clone());
@@ -412,7 +442,11 @@ impl Client {
 
 /// What the text `arg`, written in `language`, does.
 pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
-    let Some((text, holes)) = statement_text(arg) else {
+    let Some(WordText {
+        text,
+        has_expansions: holes,
+    }) = statement_text(arg)
+    else {
         return SqlFindings::UNREADABLE;
     };
     let mut reading = match language {

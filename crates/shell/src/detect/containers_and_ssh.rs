@@ -367,12 +367,21 @@ fn given_mounts(unit: &Unit, options: &[Arg]) -> Vec<MountOption> {
         unit,
         options,
         given: Vec::new(),
-        // Where the options are read from, and whether `--rootfs` came before.
-        ahead: vec![(0, false)],
+        ahead: vec![ReadFrom {
+            at: 0,
+            after_rootfs: false,
+        }],
     };
     let mut seen = HashSet::new();
-    while let Some((mut at, mut rootfs)) = walk.ahead.pop() {
-        while seen.insert((at, rootfs)) {
+    while let Some(ReadFrom {
+        mut at,
+        after_rootfs: mut rootfs,
+    }) = walk.ahead.pop()
+    {
+        while seen.insert(ReadFrom {
+            at,
+            after_rootfs: rootfs,
+        }) {
             let Some(arg) = options.get(at) else { break };
             // The option the word is, as it is written. A dynamic word may
             // still be one word: an option with an expansion in quotes in it
@@ -428,7 +437,17 @@ struct MountWalk<'a> {
     unit: &'a Unit,
     options: &'a [Arg],
     given: Vec<MountOption>,
-    ahead: Vec<(usize, bool)>,
+    /// The places the options are still to be read from.
+    ahead: Vec<ReadFrom>,
+}
+
+/// A place the options of a `run` are read from.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ReadFrom {
+    /// The index of the word to read next.
+    at: usize,
+    /// Whether `--rootfs` came before it.
+    after_rootfs: bool,
 }
 
 impl MountWalk<'_> {
@@ -475,7 +494,10 @@ impl MountWalk<'_> {
             return Some(at + 1);
         }
         if attached.is_none() && RUN_EITHER.contains(&name) {
-            self.ahead.push((at + 1, *rootfs));
+            self.ahead.push(ReadFrom {
+                at: at + 1,
+                after_rootfs: *rootfs,
+            });
         }
         let (value, used) = value_of(unit, options, at, attached.map(str::to_string));
         match (name, value) {

@@ -490,15 +490,15 @@ impl Checker<'_> {
         // of its name.
         let moved = Arg::Unknown("the folder a database client moves to".to_string());
         for (at, unit) in split.units().iter().enumerate() {
-            for (target, moves) in self.files_client_writes(at, unit) {
-                let dir = if moves {
+            for written in self.files_client_writes(at, unit) {
+                let dir = if written.after_unseen_cd {
                     Some(&moved)
                 } else {
                     unit.dir.as_deref()
                 };
-                self.note_written(dir, &target, unit.shell);
-                if moves || !unit.elsewhere.is_empty() {
-                    self.note_written_anywhere(&target, unit.shell);
+                self.note_written(dir, &written.file, unit.shell);
+                if written.after_unseen_cd || !unit.elsewhere.is_empty() {
+                    self.note_written_anywhere(&written.file, unit.shell);
                 }
             }
         }

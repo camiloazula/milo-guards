@@ -2,7 +2,7 @@
 
 use super::clients::ClientLanguage;
 use super::feed::{runs_file, StageReading};
-use super::options::{read_text, view};
+use super::options::{read_text, view, WordText};
 use super::reader::{Dialect, SqlFindings};
 use super::DatabaseOwner;
 use crate::detect::Checker;
@@ -86,7 +86,7 @@ pub(super) fn embedded<'a>(args: &'a [Arg], options: &SqliteOptions) -> Embedded
     let mut iter = args.iter();
     let mut options_end = false;
     while let Some(arg) = iter.next() {
-        let Some((text, _)) = view(arg) else {
+        let Some(WordText { text, .. }) = view(arg) else {
             found.statements.push(arg.clone());
             continue;
         };

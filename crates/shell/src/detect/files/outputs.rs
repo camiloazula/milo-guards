@@ -3,7 +3,7 @@
 //! The variable names the program's settings. The programs are the AWS command
 //! line, curl, wget and git.
 
-use super::copy_tools::{tool_operands, AWS_VALUED};
+use super::copy_tools::{tool_operands, ToolOperands, AWS_VALUED};
 use crate::detect::Checker;
 use crate::path::{self, Access, Place, Scope};
 use crate::unit::{option_values, Arg, Unit};
@@ -217,7 +217,10 @@ pub(super) fn outfiles(key: &str, args: &[Arg]) -> Vec<Arg> {
     if key != "aws" {
         return Vec::new();
     }
-    let (all, unsure) = tool_operands(args, &AWS_VALUED);
+    let ToolOperands {
+        operands: all,
+        unsure,
+    } = tool_operands(args, &AWS_VALUED);
     let (Some(service), Some(name)) = (
         all.first().and_then(Arg::known),
         all.get(1).and_then(Arg::known),

@@ -5,8 +5,8 @@
 
 use super::clients::ClientLanguage;
 use super::echoed_text::{
-    echo_said, output_said, printf_said, together, unique, Said, MAX_PRODUCERS, NOTHING_KNOWN,
-    READINGS, TEXT_LIMIT,
+    echo_said, output_said, printf_said, together, unique, Said, SaidText, MAX_PRODUCERS,
+    NOTHING_KNOWN, READINGS, TEXT_LIMIT,
 };
 use super::options::read_text;
 use super::reader::{Program, SqlFindings};
@@ -161,7 +161,9 @@ pub(super) type StageReading = (Rc<Vec<Arg>>, Rc<Vec<SqlFindings>>);
 /// given what the line does not show.
 #[derive(Default)]
 pub(super) struct Input {
+    /// The texts the line shows the command is given.
     pub(super) texts: Vec<Arg>,
+    /// Whether the command is also given what the line does not show.
     pub(super) unseen: bool,
 }
 
@@ -352,32 +354,37 @@ fn said_texts(said: &[Said]) -> Vec<Arg> {
         found.extend(unique(each.texts.iter()).into_iter().cloned());
     }
     if said.len() > 1 {
-        let whole: Vec<Arg> =
-            (0..READINGS)
-                .map(|reading| {
-                    together(said.iter().filter_map(|each| {
-                        each.texts.get(reading).map(|text| (text, each.newline))
-                    }))
-                })
-                .collect();
+        let whole: Vec<Arg> = (0..READINGS)
+            .map(|reading| {
+                together(said.iter().filter_map(|each| {
+                    each.texts.get(reading).map(|text| SaidText {
+                        text,
+                        newline: each.newline,
+                    })
+                }))
+            })
+            .collect();
         found.extend(unique(whole.iter()).into_iter().cloned());
     }
     found
 }
 
 impl Checker<'_> {
-    /// The text a stage says to the stage after it.
+    /// Returns the text a stage says to the stage after it.
     ///
     /// It is what the `echo`, `printf` and `Write-Output` of every program of
     /// the stage say (`{ echo 'BEGIN;'; echo 'DELETE FROM t;'; } | psql`). It
-    /// is also what a `cat`, `tee` or `Out-String` hands on. The second answer
-    /// is whether it hands on what the line does not show: a file, or the
-    /// output of a program the rule does not read.
-    fn texts_stage_says(&mut self, key: StageKey) -> (Vec<Arg>, bool) {
+    /// is also what a `cat`, `tee` or `Out-String` hands on. The stage may also
+    /// hand on what the line does not show: a file, or the output of a program
+    /// the rule does not read.
+    fn texts_stage_says(&mut self, key: StageKey) -> Input {
         let producers = self.pipeline_index.units_at(key).to_vec();
         // A group too large to read is not read.
         if producers.len() > MAX_PRODUCERS {
-            return (vec![NOTHING_KNOWN], false);
+            return Input {
+                texts: vec![NOTHING_KNOWN],
+                unseen: false,
+            };
         }
         let mut found = Vec::new();
         let mut said = Vec::new();
@@ -402,9 +409,9 @@ impl Checker<'_> {
                 Producer::Passes { changes, files } => {
                     passes += 1;
                     unseen |= changes || files;
-                    let (texts, hidden) = self.input_passed_through(producer);
-                    found.extend(texts);
-                    unseen |= hidden;
+                    let passed = self.input_passed_through(producer);
+                    found.extend(passed.texts);
+                    unseen |= passed.unseen;
                     continue;
                 }
             }
@@ -431,18 +438,20 @@ impl Checker<'_> {
         if over || said.iter().any(|each| each.runs) {
             found.push(NOTHING_KNOWN);
         }
-        if over {
-            return (found, unseen);
+        if !over {
+            found.extend(said_texts(&said));
         }
-        found.extend(said_texts(&said));
-        (found, unseen)
+        Input {
+            texts: found,
+            unseen,
+        }
     }
 
-    /// What a program that hands on its input (`cat`, `tee`) is given.
+    /// Returns what a program that hands on its input (`cat`, `tee`) is given.
     ///
-    /// It is the text fed to it, and what the stage before it says. This also
-    /// gives whether that is more than the line shows.
-    pub(super) fn input_passed_through(&mut self, producer: usize) -> (Vec<Arg>, bool) {
+    /// It is the text fed to it, and what the stage before it says. That may be
+    /// more than the line shows.
+    pub(super) fn input_passed_through(&mut self, producer: usize) -> Input {
         let mut texts: Vec<Arg> = self.split.text_fed_to(producer).cloned().collect();
         let up = self.input_source(producer);
         texts.extend(up.texts);
@@ -458,15 +467,15 @@ impl Checker<'_> {
                 texts.extend(said.iter().cloned());
             }
         }
-        (texts, unseen)
+        Input { texts, unseen }
     }
 
-    /// What the stage `key` says, worked out once.
+    /// Returns what the stage `key` says, worked out once.
     pub(crate) fn stage_output(&mut self, key: StageKey) -> Rc<Vec<Arg>> {
         if let Some(said) = self.data.said.get(&key) {
             return Rc::clone(said);
         }
-        let (texts, unseen) = self.texts_stage_says(key);
+        let Input { texts, unseen } = self.texts_stage_says(key);
         let said = Rc::new(texts);
         self.data.said.insert(key, Rc::clone(&said));
         if unseen {

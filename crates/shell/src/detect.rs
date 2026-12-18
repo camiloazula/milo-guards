@@ -201,6 +201,15 @@ impl<'a> Checker<'a> {
     }
 }
 
+/// Whether an option a table names takes a value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OptionArity {
+    /// It takes a value, attached or in the next word.
+    Valued,
+    /// It takes none: it is a switch.
+    Flag,
+}
+
 /// Whether a unit's runs of files the line wrote are judged with it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WrittenRuns {

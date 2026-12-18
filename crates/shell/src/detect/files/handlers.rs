@@ -36,15 +36,15 @@ impl Checker<'_> {
     /// with `-z` or `-c` the free space of a drive.
     pub(super) fn judge_sdelete(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
-        let (targets, free) = sdelete(args);
-        if free {
+        let given = sdelete(args);
+        if given.wipes_free_space {
             self.add_finding(
                 Rule::WipeDisk,
                 crate::detect::system::FREE_SPACE,
-                targets.first().copied(),
+                given.operands.first().copied(),
             );
         } else {
-            self.judge_delete(unit, &targets, "deletes");
+            self.judge_delete(unit, &given.operands, "deletes");
         }
     }
 

@@ -44,11 +44,11 @@ pub(super) fn archiving(key: &str, args: &[Arg], shell: Shell) -> Archiving {
         "unrar" => Archiving::unpacking(rar(args)),
         // WinRAR.exe takes the commands and switches of `rar`.
         "rar" | "winrar" => {
-            let (written, may_write) = rar_written(args);
+            let written = rar_written(args);
             Archiving {
                 unpack: rar(args),
-                written,
-                may_write,
+                written: written.archives,
+                may_write: written.by_dynamic_command,
                 ..Archiving::default()
             }
         }
@@ -765,12 +765,8 @@ fn jar_letters(
 /// - a single-dash word is a bundle of letters (`-ve` is `-v -e`);
 /// - the rest of the word after `-e` is the archive (`-ea.tar`).
 struct ModuleArgs {
-    /// What `-e` or `--extract` is given.
-    ///
-    /// First comes the archive attached to it, if any (`--extract=a.tar`,
-    /// `-ea.tar`). Then comes every word up to the next option. It is `None`
-    /// without `-e`.
-    extract: Option<(bool, Vec<Arg>)>,
+    /// What `-e` or `--extract` is given, or `None` without `-e`.
+    extract: Option<ModuleExtract>,
     /// Whether a dynamic word stands where `-e` may be.
     unknown: bool,
     /// Whether the `--filter` of `tarfile` keeps the stored paths as they are.
@@ -781,6 +777,14 @@ struct ModuleArgs {
     ///
     /// Without one, `tarfile` before Python 3.14 keeps a stored absolute path.
     filtered: bool,
+}
+
+/// What the `-e` or `--extract` of `python -m zipfile` or `tarfile` is given.
+struct ModuleExtract {
+    /// Whether the archive is attached to the option (`--extract=a.tar`, `-ea.tar`).
+    attached: bool,
+    /// The attached archive, if any, then every word up to the next option.
+    values: Vec<Arg>,
 }
 
 /// What `python -m zipfile` or `python -m tarfile` writes.
@@ -839,7 +843,10 @@ fn module_args(args: &[Arg]) -> Result<ModuleArgs, Vec<Arg>> {
             {
                 values.push(next.clone());
             }
-            read.extract = Some((attached.is_some(), values));
+            read.extract = Some(ModuleExtract {
+                attached: attached.is_some(),
+                values,
+            });
         } else if module_long(text, "create") {
             return Err(created_archive(
                 text.split_once('=').map(|(_, value)| value),
@@ -925,7 +932,7 @@ impl ModuleArgs {
 /// dynamic folder.
 fn zipfile(read: ModuleArgs) -> Option<Unpack> {
     match read.extract {
-        Some((_, values)) => {
+        Some(ModuleExtract { values, .. }) => {
             let folders = values.get(1..).unwrap_or_default().to_vec();
             (!folders.is_empty()).then(|| Unpack::filling(folders))
         }
@@ -945,12 +952,18 @@ fn zipfile(read: ModuleArgs) -> Option<Unpack> {
 /// absolute path. A dynamic mode may be `-e`.
 fn tarfile(read: ModuleArgs) -> Option<Unpack> {
     let folders = match read.extract {
-        Some((true, values)) => {
+        Some(ModuleExtract {
+            attached: true,
+            values,
+        }) => {
             let mut folders = vec![here()];
             folders.extend(values.into_iter().skip(1));
             folders
         }
-        Some((false, values)) => match values.as_slice() {
+        Some(ModuleExtract {
+            attached: false,
+            values,
+        }) => match values.as_slice() {
             [] => return None,
             [_] => vec![here()],
             [_, folders @ ..] => folders.to_vec(),

@@ -63,13 +63,21 @@ pub(super) fn names_exe(unit: &Unit) -> bool {
     })
 }
 
-/// What `sdelete` is given.
+/// What `sdelete` is given: its operands, and what it does to them.
+pub(super) struct SdeleteArgs<'a> {
+    /// The operands, its options and their values left out.
+    pub(super) operands: Vec<&'a Arg>,
+    /// Whether `-z` or `-c` makes the operands drives whose free space it overwrites.
+    ///
+    /// Without them, the operands are files it deletes.
+    pub(super) wipes_free_space: bool,
+}
+
+/// Returns what `sdelete` is given.
 ///
-/// It is given its operands. It also says whether `-z` or `-c` makes them
-/// drives whose free space it overwrites, not files it deletes. Its options
-/// start with `-` or `/` (`-s`, `/q`, `-p 3`). The option `-p` takes the
-/// number of passes.
-pub(super) fn sdelete(args: &[Arg]) -> (Vec<&Arg>, bool) {
+/// Its options start with `-` or `/` (`-s`, `/q`, `-p 3`). The option `-p`
+/// takes the number of passes.
+pub(super) fn sdelete(args: &[Arg]) -> SdeleteArgs<'_> {
     let mut operands = Vec::new();
     let mut free = false;
     let mut iter = args.iter();
@@ -87,7 +95,10 @@ pub(super) fn sdelete(args: &[Arg]) -> (Vec<&Arg>, bool) {
             None => operands.push(arg),
         }
     }
-    (operands, free)
+    SdeleteArgs {
+        operands,
+        wipes_free_space: free,
+    }
 }
 
 /// The switches of `robocopy` that name a log file it writes.

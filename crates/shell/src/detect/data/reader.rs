@@ -18,7 +18,7 @@ pub(super) use mongo::mongo;
 use nested::{SqlContext, MAX_DEPTH};
 pub(super) use redis::{redis, redis_lines, runs_script};
 use statements::statement;
-use tokenize::{tokenize, tokenize_prefix, Token};
+use tokenize::{tokenize, tokenize_prefix, PrefixTokens, Token};
 
 /// The SQL a client reads, with only the quoting that client has.
 ///
@@ -354,7 +354,8 @@ fn read_sql_prefix(text: &str, scope: SqlContext) -> Option<SqlFindings> {
     if scope.depth > MAX_DEPTH {
         return None;
     }
-    let (tokens, closed) = tokenize_prefix(text, scope.dialect, scope.holes, scope.backslash);
+    let PrefixTokens { tokens, closed } =
+        tokenize_prefix(text, scope.dialect, scope.holes, scope.backslash);
     if closed {
         return Some(read_tokens(&tokens, scope));
     }

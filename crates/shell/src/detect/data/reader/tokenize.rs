@@ -55,19 +55,26 @@ pub(super) fn tokenize(
     Some(tokens)
 }
 
+/// The tokens of a text up to a part that is never closed.
+pub(super) struct PrefixTokens {
+    /// The tokens before the part that is never closed, or all of them.
+    pub(super) tokens: Vec<Token>,
+    /// Whether the text was cut whole, with no part left open.
+    pub(super) closed: bool,
+}
+
 /// Runs [`tokenize`], keeping the tokens before a part that is never closed.
 ///
-/// That part is a string, a comment or a `$$` string. The flag is `true` when
-/// the text was cut whole.
+/// That part is a string, a comment or a `$$` string.
 pub(super) fn tokenize_prefix(
     text: &str,
     dialect: Dialect,
     holes: bool,
     backslash: Backslash,
-) -> (Vec<Token>, bool) {
+) -> PrefixTokens {
     let mut tokens = Vec::new();
     let closed = tokenize_into(text, dialect, holes, backslash, &mut tokens).is_some();
-    (tokens, closed)
+    PrefixTokens { tokens, closed }
 }
 
 /// Runs [`tokenize`], putting the tokens into `tokens`.

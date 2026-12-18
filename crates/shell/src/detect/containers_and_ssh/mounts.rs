@@ -391,33 +391,24 @@ impl FolderWrites {
     /// and cmd read them in any case, and cmd's `^` is an escape that is not
     /// there when the line runs.
     pub(super) fn rest(self, source: &str) -> Option<String> {
-        let (text, forms): (String, &[(&str, bool)]) = match self.shell {
+        let (text, variable_forms, command_forms): (String, &[&str], &[&str]) = match self.shell {
             Shell::Posix => (
                 source.to_string(),
-                &[
-                    ("$PWD", self.variable),
-                    ("${PWD}", self.variable),
-                    ("~+", self.variable),
-                    ("$(pwd)", self.command),
-                    ("`pwd`", self.command),
-                ],
+                &["$PWD", "${PWD}", "~+"],
+                &["$(pwd)", "`pwd`"],
             ),
             Shell::PowerShell => (
                 source.to_ascii_lowercase(),
-                &[
-                    ("$pwd", self.variable),
-                    ("${pwd}", self.variable),
-                    ("$(pwd)", self.command),
-                ],
+                &["$pwd", "${pwd}"],
+                &["$(pwd)"],
             ),
-            Shell::Cmd => (
-                source.to_ascii_lowercase().replace('^', ""),
-                &[("%cd%", self.variable)],
-            ),
+            Shell::Cmd => (source.to_ascii_lowercase().replace('^', ""), &["%cd%"], &[]),
         };
-        forms
-            .iter()
-            .find_map(|(form, on)| text.strip_prefix(form).filter(|_| *on))
+        let variable_forms = variable_forms.iter().filter(|_| self.variable);
+        let command_forms = command_forms.iter().filter(|_| self.command);
+        variable_forms
+            .chain(command_forms)
+            .find_map(|form| text.strip_prefix(form))
             .map(str::to_string)
     }
 }

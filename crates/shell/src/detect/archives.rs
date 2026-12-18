@@ -22,6 +22,7 @@
 mod packers;
 mod unpackers;
 
+use super::removes::DotNames;
 use super::Checker;
 use crate::programs::archives::tar::tar;
 use crate::programs::archives::zip::{unzip, zip};
@@ -31,6 +32,7 @@ use std::collections::HashSet;
 
 use packers::{
     compress_archive, expand_archive, rar_removes, seven_zip, seven_zip_removes, seven_zip_written,
+    PackedAndRemoved,
 };
 
 impl Checker<'_> {
@@ -89,11 +91,25 @@ impl Checker<'_> {
     /// `rar m`.
     pub(super) fn judge_pack_and_remove(&mut self, unit: &Unit, key: &str) {
         let args = unit.args.as_slice();
-        let ((members, unread), matched) = match key {
-            "tar" | "gtar" | "bsdtar" => (tar(args, unit.shell, key).removed(), false),
-            "zip" => (zip(args, unit.shell).removed(unit.shell), true),
-            "7z" | "7za" | "7zr" | "7zz" => (seven_zip_removes(args, unit.shell), true),
-            "rar" => ((rar_removes(args), false), true),
+        let (removed, dot_names) = match key {
+            "tar" | "gtar" | "bsdtar" => (
+                PackedAndRemoved::from_pair(tar(args, unit.shell, key).removed()),
+                DotNames::Skipped,
+            ),
+            "zip" => (
+                PackedAndRemoved::from_pair(zip(args, unit.shell).removed(unit.shell)),
+                DotNames::Matched,
+            ),
+            "7z" | "7za" | "7zr" | "7zz" => {
+                (seven_zip_removes(args, unit.shell), DotNames::Matched)
+            }
+            "rar" => (
+                PackedAndRemoved {
+                    members: rar_removes(args),
+                    by_unseen_option: false,
+                },
+                DotNames::Matched,
+            ),
             _ => return,
         };
         let before = self.found.len();
@@ -106,12 +122,12 @@ impl Checker<'_> {
         // behaves on Unix.
         self.judge_delete_matching(
             unit,
-            &members.iter().collect::<Vec<_>>(),
+            &removed.members.iter().collect::<Vec<_>>(),
             "deletes",
-            matched,
+            dot_names,
         );
         // Only an argument that may be the option removes them.
-        if unread {
+        if removed.by_unseen_option {
             self.hedge_as_unseen_option_since(before);
         }
     }
@@ -139,11 +155,11 @@ fn archiving_of(key: &str, args: &[Arg], shell: Shell) -> Archiving {
         "unzip" | "bsdunzip" => Archiving::unpacking(unzip(args).map(Unpack::filling)),
         "zip" => Archiving::writing(zip(args, shell).written),
         "7z" | "7za" | "7zr" | "7zz" => {
-            let (written, may_write) = seven_zip_written(args);
+            let written = seven_zip_written(args);
             Archiving {
                 unpack: seven_zip(args).map(Unpack::filling),
-                written,
-                may_write,
+                written: written.archives,
+                may_write: written.by_dynamic_command,
                 ..Archiving::default()
             }
         }

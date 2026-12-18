@@ -80,6 +80,14 @@ const MAX_WALK: usize = 256;
 /// The most containers and remote shells a client is read behind.
 const MAX_BEHIND: usize = 8;
 
+/// A file a database client writes on this machine.
+pub(super) struct ClientWrite {
+    /// The file, as the client names it.
+    pub(super) file: Arg,
+    /// Whether the client first moved to a folder the line does not say (`\cd`).
+    pub(super) after_unseen_cd: bool,
+}
+
 impl Checker<'_> {
     /// Database clients and the tools that drop a database.
     #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
@@ -263,18 +271,17 @@ impl Checker<'_> {
         Some(asked)
     }
 
-    /// The files the database client of the unit at `at` writes on this machine.
+    /// Returns the files the database client of the unit at `at` writes on this machine.
     ///
     /// They are written beside its database, and are kept for a script the line
     /// then runs. They are those its options name (`psql -o`, `mysql --tee`),
     /// and those its statements do (`\o`, `.output`, `.backup`). The statements
-    /// are the same ones [`Self::judge_databases`] judges. Each file comes with
-    /// whether the client first moved to a folder the line does not say
-    /// (`\cd`). That puts every file its statements write in a dynamic place.
-    /// What the programs it runs write is noted as the line's own
+    /// are the same ones [`Self::judge_databases`] judges. A client may first
+    /// move to a folder the line does not say (`\cd`). That puts every file its
+    /// statements write in a dynamic place. What the programs it runs write is noted as the line's own
     /// ([`Self::note_client_program_writes`]). A client in a container or on another
     /// machine writes nothing here.
-    pub(super) fn files_client_writes(&mut self, at: usize, unit: &Unit) -> Vec<(Arg, bool)> {
+    pub(super) fn files_client_writes(&mut self, at: usize, unit: &Unit) -> Vec<ClientWrite> {
         if self.data.behind > 0 {
             return Vec::new();
         }
@@ -286,7 +293,10 @@ impl Checker<'_> {
             Some(Asked::Server(given, language)) => {
                 given_programs(&mut acts, unit, &given.programs, language);
                 let exits = given.exits && !given.files.iter().any(is_stdin);
-                let outputs = given.outputs.into_iter().map(|file| (file, false));
+                let outputs = given.outputs.into_iter().map(|file| ClientWrite {
+                    file,
+                    after_unseen_cd: false,
+                });
                 (given.statements, outputs.collect(), exits, language)
             }
             Some(Asked::Embedded(found, dialect)) => (
@@ -326,7 +336,10 @@ impl Checker<'_> {
             } else {
                 written.name
             };
-            (Arg::Known(name), moved)
+            ClientWrite {
+                file: Arg::Known(name),
+                after_unseen_cd: moved,
+            }
         }));
         files
     }

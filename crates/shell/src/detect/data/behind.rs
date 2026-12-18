@@ -2,7 +2,6 @@
 //!
 //! The commands read are `docker exec`, `kubectl exec` and `ssh`.
 
-use super::feed::Input;
 use super::{is_option, BEHIND, MAX_BEHIND, REMOTE_UNKNOWN};
 use crate::detect::{resources, Checker};
 use crate::unit::{self, Arg, OptionArgs, OptionSpec, Unit};
@@ -188,10 +187,10 @@ impl Checker<'_> {
     /// hands it its input. What its grammar cannot read, or a dynamic program, is
     /// `unknown` there as it is here.
     fn judge_remote_database_clients(&mut self, at: usize, split: &unit::Split) {
-        let (texts, unseen) = self.input_passed_through(at);
+        let input = self.input_passed_through(at);
         let mut inner = Checker::new(split, self.resolver);
         inner.data.behind = self.data.behind + 1;
-        inner.data.inherited = Some(Rc::new(Input { texts, unseen }));
+        inner.data.inherited = Some(Rc::new(input));
         inner.found.extend(
             split
                 .findings()

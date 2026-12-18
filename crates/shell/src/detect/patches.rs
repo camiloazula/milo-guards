@@ -9,7 +9,7 @@
 //! what the reject file holds, is the patch's. A dry run, `--help` and
 //! `--version` write nothing.
 
-use super::Checker;
+use super::{Checker, OptionArity};
 use crate::path::{within, FOUND};
 use crate::unit::{may_be_option, Arg, Unit};
 
@@ -98,52 +98,52 @@ struct Patch {
 /// argument.
 const SHORT_VALUED: &str = "BDFVYdgioprxz";
 
-/// Long options, and whether each takes a value.
+/// The long options, each with whether it takes a value.
 ///
 /// GNU patch takes any prefix that names one alone.
-const LONG: [(&str, bool); 42] = [
-    ("backup", false),
-    ("backup-if-mismatch", false),
-    ("basename-prefix", true),
-    ("batch", false),
-    ("binary", false),
-    ("check", false),
-    ("context", false),
-    ("debug", true),
-    ("directory", true),
-    ("dry-run", false),
-    ("ed", false),
-    ("follow-symlinks", false),
-    ("force", false),
-    ("forward", false),
-    ("fuzz", true),
-    ("get", true),
-    ("help", false),
-    ("ifdef", true),
-    ("ignore-whitespace", false),
-    ("input", true),
-    ("merge", false),
-    ("no-backup-if-mismatch", false),
-    ("normal", false),
-    ("output", true),
-    ("posix", false),
-    ("prefix", true),
-    ("quiet", false),
-    ("quoting-style", true),
-    ("read-only", true),
-    ("reject-file", true),
-    ("reject-format", true),
-    ("remove-empty-files", false),
-    ("reverse", false),
-    ("set-time", false),
-    ("set-utc", false),
-    ("silent", false),
-    ("strip", true),
-    ("suffix", true),
-    ("unified", false),
-    ("verbose", false),
-    ("version", false),
-    ("version-control", true),
+const LONG: [(&str, OptionArity); 42] = [
+    ("backup", OptionArity::Flag),
+    ("backup-if-mismatch", OptionArity::Flag),
+    ("basename-prefix", OptionArity::Valued),
+    ("batch", OptionArity::Flag),
+    ("binary", OptionArity::Flag),
+    ("check", OptionArity::Flag),
+    ("context", OptionArity::Flag),
+    ("debug", OptionArity::Valued),
+    ("directory", OptionArity::Valued),
+    ("dry-run", OptionArity::Flag),
+    ("ed", OptionArity::Flag),
+    ("follow-symlinks", OptionArity::Flag),
+    ("force", OptionArity::Flag),
+    ("forward", OptionArity::Flag),
+    ("fuzz", OptionArity::Valued),
+    ("get", OptionArity::Valued),
+    ("help", OptionArity::Flag),
+    ("ifdef", OptionArity::Valued),
+    ("ignore-whitespace", OptionArity::Flag),
+    ("input", OptionArity::Valued),
+    ("merge", OptionArity::Flag),
+    ("no-backup-if-mismatch", OptionArity::Flag),
+    ("normal", OptionArity::Flag),
+    ("output", OptionArity::Valued),
+    ("posix", OptionArity::Flag),
+    ("prefix", OptionArity::Valued),
+    ("quiet", OptionArity::Flag),
+    ("quoting-style", OptionArity::Valued),
+    ("read-only", OptionArity::Valued),
+    ("reject-file", OptionArity::Valued),
+    ("reject-format", OptionArity::Valued),
+    ("remove-empty-files", OptionArity::Flag),
+    ("reverse", OptionArity::Flag),
+    ("set-time", OptionArity::Flag),
+    ("set-utc", OptionArity::Flag),
+    ("silent", OptionArity::Flag),
+    ("strip", OptionArity::Valued),
+    ("suffix", OptionArity::Valued),
+    ("unified", OptionArity::Flag),
+    ("verbose", OptionArity::Flag),
+    ("version", OptionArity::Flag),
+    ("version-control", OptionArity::Valued),
 ];
 
 impl Patch {
@@ -165,10 +165,10 @@ impl Patch {
                     Some((name, value)) => (name, Some(Arg::Known(value.to_string()))),
                     None => (long, None),
                 };
-                let Some((name, valued)) = long_option(name) else {
+                let Some((name, kind)) = long_option(name) else {
                     continue;
                 };
-                let value = if valued {
+                let value = if kind == OptionArity::Valued {
                     joined.or_else(|| iter.next().cloned())
                 } else {
                     None
@@ -225,16 +225,16 @@ impl Patch {
     }
 }
 
-/// The long option `name` names, and whether it takes a value.
+/// Returns the long option `name` names, with whether it takes a value.
 ///
 /// `name` may be written out, or be a prefix of one option alone.
-fn long_option(name: &str) -> Option<(&'static str, bool)> {
-    if let Some(&(full, valued)) = LONG.iter().find(|(full, _)| *full == name) {
-        return Some((full, valued));
+fn long_option(name: &str) -> Option<(&'static str, OptionArity)> {
+    if let Some(&(full, kind)) = LONG.iter().find(|(full, _)| *full == name) {
+        return Some((full, kind));
     }
     let mut prefixed = LONG.iter().filter(|(full, _)| full.starts_with(name));
     match (prefixed.next(), prefixed.next()) {
-        (Some(&(full, valued)), None) if !name.is_empty() => Some((full, valued)),
+        (Some(&(full, kind)), None) if !name.is_empty() => Some((full, kind)),
         _ => None,
     }
 }
