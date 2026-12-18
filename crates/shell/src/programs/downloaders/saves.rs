@@ -16,77 +16,24 @@ use crate::Shell;
 pub(crate) fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     // curl's `--expand-output` is `--output`, its value as it is where it runs.
     let args = &expanded(key, args);
-    // curl's short options that take no value: only after these does an
-    // `o` or `O` in a bundle start an option, not a value's letters.
-    const CURL_FLAGS: &str = "sSLfkviI#N46ORZjlnqgGaBp";
-    let (output, remote_flag, flags) = if key == "curl" {
-        ('o', 'O', CURL_FLAGS)
-    } else {
-        ('O', '\0', "qvnNcrkpSxdFmb4")
+    let mut save = SaveTo {
+        files: Vec::new(),
+        remote: key == "wget",
+        prefix: None,
+        folder: None,
     };
-    let mut files = Vec::new();
-    let mut remote = key == "wget";
-    let mut prefix: Option<Arg> = None;
-    let mut folder: Option<Arg> = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else { continue };
-        match text {
-            "--output" | "--output-document" => {
-                files.extend(iter.next().cloned());
-                remote = false;
-            }
-            "--remote-name" | "--remote-name-all" => remote = true,
-            "-P" | "--directory-prefix" => prefix = iter.next().cloned(),
-            // curl saves every file it names in this folder (`-o x`, `-O`).
-            "--output-dir" if key == "curl" => {
-                folder = iter.next().cloned();
-            }
-            _ => {
-                if let Some(file) = text
-                    .strip_prefix("--output=")
-                    .or_else(|| text.strip_prefix("--output-document="))
-                {
-                    files.push(Arg::Known(file.to_string()));
-                    remote = false;
-                } else if let Some(dir) = text.strip_prefix("--directory-prefix=") {
-                    prefix = Some(Arg::Known(dir.to_string()));
-                } else if let Some(dir) =
-                    text.strip_prefix("--output-dir=").filter(|_| key == "curl")
-                {
-                    folder = Some(Arg::Known(dir.to_string()));
-                } else if let Some(bundle) = text
-                    .strip_prefix('-')
-                    .filter(|bundle| !bundle.starts_with('-'))
-                {
-                    for (at, letter) in bundle.char_indices() {
-                        if letter == remote_flag {
-                            remote = true;
-                        } else if letter == 'P' && key == "wget" {
-                            let rest = &bundle[at + 1..];
-                            prefix = if rest.is_empty() {
-                                iter.next().cloned()
-                            } else {
-                                Some(Arg::Known(rest.to_string()))
-                            };
-                            break;
-                        } else if letter == output {
-                            let rest = &bundle[at + 1..];
-                            if rest.is_empty() {
-                                files.extend(iter.next().cloned());
-                            } else {
-                                files.push(Arg::Known(rest.to_string()));
-                            }
-                            remote = false;
-                            break;
-                        } else if !flags.contains(letter) {
-                            break;
-                        }
-                    }
-                }
-            }
+        if let Some(text) = arg.known() {
+            save.option(key, text, &mut iter);
         }
     }
+    let SaveTo {
+        mut files,
+        remote,
+        prefix,
+        folder,
+    } = save;
     if remote {
         files.extend(remote_names(key, args, prefix.as_ref()));
     }
@@ -94,6 +41,93 @@ pub(crate) fn downloads_to(key: &str, args: &[Arg]) -> Vec<Arg> {
     match folder {
         Some(folder) => in_folder(files, &folder),
         None => files,
+    }
+}
+
+/// What [`downloads_to`] has read so far of where a download is saved.
+struct SaveTo {
+    /// The files named to save into.
+    files: Vec<Arg>,
+    /// Whether each address is saved under its own last part.
+    remote: bool,
+    /// The folder wget's `-P` names.
+    prefix: Option<Arg>,
+    /// The folder curl's `--output-dir` names.
+    folder: Option<Arg>,
+}
+
+impl SaveTo {
+    /// Reads one argument `text` of the program `key`; one that takes a
+    /// value takes the next argument from `iter`.
+    fn option(&mut self, key: &str, text: &str, iter: &mut std::slice::Iter<'_, Arg>) {
+        match text {
+            "--output" | "--output-document" => {
+                self.files.extend(iter.next().cloned());
+                self.remote = false;
+            }
+            "--remote-name" | "--remote-name-all" => self.remote = true,
+            "-P" | "--directory-prefix" => self.prefix = iter.next().cloned(),
+            // curl saves every file it names in this folder (`-o x`, `-O`).
+            "--output-dir" if key == "curl" => {
+                self.folder = iter.next().cloned();
+            }
+            _ => {
+                if let Some(file) = text
+                    .strip_prefix("--output=")
+                    .or_else(|| text.strip_prefix("--output-document="))
+                {
+                    self.files.push(Arg::Known(file.to_string()));
+                    self.remote = false;
+                } else if let Some(dir) = text.strip_prefix("--directory-prefix=") {
+                    self.prefix = Some(Arg::Known(dir.to_string()));
+                } else if let Some(dir) =
+                    text.strip_prefix("--output-dir=").filter(|_| key == "curl")
+                {
+                    self.folder = Some(Arg::Known(dir.to_string()));
+                } else if let Some(bundle) = text
+                    .strip_prefix('-')
+                    .filter(|bundle| !bundle.starts_with('-'))
+                {
+                    self.bundle(key, bundle, iter);
+                }
+            }
+        }
+    }
+
+    /// Reads a bundle of one-letter options, written after its dash.
+    fn bundle(&mut self, key: &str, bundle: &str, iter: &mut std::slice::Iter<'_, Arg>) {
+        // curl's short options that take no value: only after these does an
+        // `o` or `O` in a bundle start an option, not a value's letters.
+        const CURL_FLAGS: &str = "sSLfkviI#N46ORZjlnqgGaBp";
+        let (output, remote_flag, flags) = if key == "curl" {
+            ('o', 'O', CURL_FLAGS)
+        } else {
+            ('O', '\0', "qvnNcrkpSxdFmb4")
+        };
+        for (at, letter) in bundle.char_indices() {
+            if letter == remote_flag {
+                self.remote = true;
+            } else if letter == 'P' && key == "wget" {
+                let rest = &bundle[at + 1..];
+                self.prefix = if rest.is_empty() {
+                    iter.next().cloned()
+                } else {
+                    Some(Arg::Known(rest.to_string()))
+                };
+                break;
+            } else if letter == output {
+                let rest = &bundle[at + 1..];
+                if rest.is_empty() {
+                    self.files.extend(iter.next().cloned());
+                } else {
+                    self.files.push(Arg::Known(rest.to_string()));
+                }
+                self.remote = false;
+                break;
+            } else if !flags.contains(letter) {
+                break;
+            }
+        }
     }
 }
 
@@ -379,35 +413,7 @@ pub(crate) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
         // files of a torrent, or the last part of each address it fetches. Past
         // what the guard can name, the folder. And the files it logs to and
         // keeps state in.
-        "aria2c" => {
-            let (dir, out, indexed) = super::aria2c_where(args);
-            let mut names: Vec<Arg> = out.into_iter().chain(indexed).collect();
-            if names.is_empty() {
-                names.extend(
-                    args.iter()
-                        .filter_map(Arg::known)
-                        .filter(|text| text.contains("://"))
-                        .filter_map(remote_name)
-                        .map(|name| Arg::Known(name.to_string())),
-                );
-            }
-            let mut files = match dir {
-                Some(dir) if names.is_empty() => vec![match dir.known() {
-                    Some(dir) => Arg::Known(format!("{dir}/")),
-                    None => Arg::Unknown(format!("{}/", dir.text())),
-                }],
-                Some(dir) => names
-                    .iter()
-                    .map(|name| match (dir.known(), name.known()) {
-                        (Some(dir), Some(name)) => Arg::Known(format!("{dir}/{name}")),
-                        _ => Arg::Unknown(format!("{}/{}", dir.text(), name.text())),
-                    })
-                    .collect(),
-                None => names,
-            };
-            files.extend(super::aria2c_logged_to(args));
-            files
-        }
+        "aria2c" => aria2c_saved(args),
         // `-o` (`--output`), alone or in a cluster after `-d` (`-do f`).
         "http" | "https" | "xh" => option_values(args, "o", &["output"], "oaAps"),
         "bitsadmin" => {
@@ -424,34 +430,70 @@ pub(crate) fn saved_to(key: &str, args: &[Arg]) -> Vec<Arg> {
                 .collect()
         }
         // A download: its source is an address, and it is no upload.
-        "start-bitstransfer" => {
-            let params = Params::read(args);
-            let source = params
-                .values(&["source"])
-                .first()
-                .copied()
-                .or_else(|| params.positional.first().copied());
-            let upload = params.values(&["transfertype"]).iter().any(|kind| {
-                kind.known()
-                    .is_some_and(|kind| kind.eq_ignore_ascii_case("upload"))
-            });
-            if upload
-                || !source
-                    .and_then(Arg::known)
-                    .is_some_and(|text| text.contains("://"))
-            {
-                return Vec::new();
-            }
-            let mut files: Vec<Arg> = params
-                .values(&["destination"])
-                .into_iter()
-                .cloned()
-                .collect();
-            if files.is_empty() {
-                files.extend(params.positional.get(1).map(|arg| (*arg).clone()));
-            }
-            files
-        }
+        "start-bitstransfer" => bits_transfer_saved(args),
         _ => Vec::new(),
     }
+}
+
+/// The files aria2c saves to: its `-d` folder, and in it its `-o` name, the
+/// names `-O` gives the files of a torrent, or the last part of each address.
+fn aria2c_saved(args: &[Arg]) -> Vec<Arg> {
+    let (dir, out, indexed) = super::aria2c_where(args);
+    let mut names: Vec<Arg> = out.into_iter().chain(indexed).collect();
+    if names.is_empty() {
+        names.extend(
+            args.iter()
+                .filter_map(Arg::known)
+                .filter(|text| text.contains("://"))
+                .filter_map(remote_name)
+                .map(|name| Arg::Known(name.to_string())),
+        );
+    }
+    let mut files = match dir {
+        Some(dir) if names.is_empty() => vec![match dir.known() {
+            Some(dir) => Arg::Known(format!("{dir}/")),
+            None => Arg::Unknown(format!("{}/", dir.text())),
+        }],
+        Some(dir) => names
+            .iter()
+            .map(|name| match (dir.known(), name.known()) {
+                (Some(dir), Some(name)) => Arg::Known(format!("{dir}/{name}")),
+                _ => Arg::Unknown(format!("{}/{}", dir.text(), name.text())),
+            })
+            .collect(),
+        None => names,
+    };
+    files.extend(super::aria2c_logged_to(args));
+    files
+}
+
+/// The files a `Start-BitsTransfer` that downloads saves to: its
+/// `-Destination`, or its second positional argument.
+fn bits_transfer_saved(args: &[Arg]) -> Vec<Arg> {
+    let params = Params::read(args);
+    let source = params
+        .values(&["source"])
+        .first()
+        .copied()
+        .or_else(|| params.positional.first().copied());
+    let upload = params.values(&["transfertype"]).iter().any(|kind| {
+        kind.known()
+            .is_some_and(|kind| kind.eq_ignore_ascii_case("upload"))
+    });
+    if upload
+        || !source
+            .and_then(Arg::known)
+            .is_some_and(|text| text.contains("://"))
+    {
+        return Vec::new();
+    }
+    let mut files: Vec<Arg> = params
+        .values(&["destination"])
+        .into_iter()
+        .cloned()
+        .collect();
+    if files.is_empty() {
+        files.extend(params.positional.get(1).map(|arg| (*arg).clone()));
+    }
+    files
 }

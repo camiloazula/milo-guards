@@ -23,6 +23,15 @@ pub(crate) enum OptionKind {
 /// edits a file, and `env -P` changes where programs are found. Even a
 /// known one may write: `time -o FILE` writes a file.
 pub(crate) fn wrapper(key: &str, own: &[Arg]) -> OptionKind {
+    match wrapper_options(key) {
+        Some(spec) => options(own, &spec),
+        None => OptionKind::Reads,
+    }
+}
+
+/// The options the wrapper `key` takes, one row for each wrapper; `None` for
+/// a program that is no wrapper.
+fn wrapper_options(key: &str) -> Option<Options> {
     let none = Options::default();
     let spec = match key {
         "sudo" | "doas" | "gsudo" | "pkexec" => Options {
@@ -103,9 +112,9 @@ pub(crate) fn wrapper(key: &str, own: &[Arg]) -> OptionKind {
             ..none
         },
         "command" => Options { flags: "p", ..none },
-        _ => return OptionKind::Reads,
+        _ => return None,
     };
-    options(own, &spec)
+    Some(spec)
 }
 
 /// The options of a wrapper: short letters that stand alone, that take a

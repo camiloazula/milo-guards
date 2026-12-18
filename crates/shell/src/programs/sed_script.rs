@@ -92,45 +92,7 @@ pub(crate) fn read(args: &[Arg]) -> SedActs<'_> {
             operands.push(arg);
             continue;
         }
-        for (at, letter) in text[1..].char_indices() {
-            let rest = &text[1 + at + letter.len_utf8()..];
-            match letter {
-                'e' | 'f' | 'l' => {
-                    if letter != 'l' {
-                        given = true;
-                    }
-                    // The rest of the word is its value, or the next word.
-                    let joined = text.len() - rest.len();
-                    let value = if rest.is_empty() {
-                        iter.next().map(|next| (next, 0))
-                    } else {
-                        Some((arg, joined))
-                    };
-                    match (letter, value) {
-                        ('e', Some(value)) => scripts.push(value),
-                        ('f', Some((file, _))) => {
-                            acts.script_file = acts.script_file.or(Some(file));
-                        }
-                        _ => {}
-                    }
-                    break;
-                }
-                // The suffix of an edit in place, attached; BSD's, the next
-                // word, when it is empty or starts with a dot.
-                'i' => {
-                    if rest.is_empty()
-                        && iter
-                            .peek()
-                            .and_then(|next| next.known())
-                            .is_some_and(|next| next.is_empty() || next.starts_with('.'))
-                    {
-                        iter.next();
-                    }
-                    break;
-                }
-                _ => {}
-            }
-        }
+        given |= read_short(arg, text, &mut iter, &mut scripts, &mut acts);
     }
     if !given {
         if let Some(first) = operands.first().copied() {
@@ -178,6 +140,59 @@ fn read_long<'a>(
     given
 }
 
+/// Read the bundle of one-letter options `arg` of `sed`, whose text is
+/// `text`, taking a value from `iter` when it is not attached. Gives whether
+/// it gives a script.
+fn read_short<'a>(
+    arg: &'a Arg,
+    text: &str,
+    iter: &mut std::iter::Peekable<std::slice::Iter<'a, Arg>>,
+    scripts: &mut Vec<(&'a Arg, usize)>,
+    acts: &mut SedActs<'a>,
+) -> bool {
+    let mut given = false;
+    for (at, letter) in text[1..].char_indices() {
+        let rest = &text[1 + at + letter.len_utf8()..];
+        match letter {
+            'e' | 'f' | 'l' => {
+                if letter != 'l' {
+                    given = true;
+                }
+                // The rest of the word is its value, or the next word.
+                let joined = text.len() - rest.len();
+                let value = if rest.is_empty() {
+                    iter.next().map(|next| (next, 0))
+                } else {
+                    Some((arg, joined))
+                };
+                match (letter, value) {
+                    ('e', Some(value)) => scripts.push(value),
+                    ('f', Some((file, _))) => {
+                        acts.script_file = acts.script_file.or(Some(file));
+                    }
+                    _ => {}
+                }
+                break;
+            }
+            // The suffix of an edit in place, attached; BSD's, the next
+            // word, when it is empty or starts with a dot.
+            'i' => {
+                if rest.is_empty()
+                    && iter
+                        .peek()
+                        .and_then(|next| next.known())
+                        .is_some_and(|next| next.is_empty() || next.starts_with('.'))
+                {
+                    iter.next();
+                }
+                break;
+            }
+            _ => {}
+        }
+    }
+    given
+}
+
 /// Read the scripts, joined in the order they were given, one to a line.
 fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
     let mut pieces = Vec::with_capacity(scripts.len());
@@ -188,27 +203,45 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
         };
         pieces.push(piece);
     }
+    let first = scripts.first().map(|(arg, _)| *arg);
+    let Some(found) = effects(&pieces) else {
+        acts.unread = acts.unread.or(first);
+        return;
+    };
+    if found.runs {
+        acts.runs = scripts
+            .iter()
+            .zip(&pieces)
+            .find(|(_, piece)| piece.chars.contains(&'e'))
+            .map(|((arg, _), _)| *arg)
+            .or(first);
+    }
+    for (files, found) in [
+        (&mut acts.writes, found.writes),
+        (&mut acts.reads, found.reads),
+    ] {
+        let mut seen = HashSet::new();
+        for file in found {
+            if seen.insert(file.clone()) {
+                files.push(file);
+            }
+        }
+    }
+}
+
+/// What the script `pieces` make, joined one to a line, does. `None` when
+/// no reading of it parses.
+fn effects(pieces: &[Piece]) -> Option<SedEffects> {
     let mut chars = Vec::new();
     let mut holes = Vec::new();
-    for piece in &pieces {
+    for piece in pieces {
         if !chars.is_empty() {
             chars.push('\n');
         }
         chars.extend_from_slice(&piece.chars);
         holes.extend(piece.holes.iter().cloned());
     }
-    let first = scripts.first().map(|(arg, _)| *arg);
-    // For each position, how many holes come before it.
-    let mut before = Vec::new();
-    if !holes.is_empty() {
-        let mut count = 0;
-        before.reserve(chars.len() + 1);
-        for c in &chars {
-            before.push(count);
-            count += usize::from(*c == HOLE);
-        }
-        before.push(count);
-    }
+    let before = holes_before(&chars, &holes);
     let mut found: Option<SedEffects> = None;
     for brackets in [false, true] {
         let mut reading = SedPass {
@@ -232,29 +265,23 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
             });
         }
     }
-    let Some(found) = found else {
-        acts.unread = acts.unread.or(first);
-        return;
-    };
-    if found.runs {
-        acts.runs = scripts
-            .iter()
-            .zip(&pieces)
-            .find(|(_, piece)| piece.chars.contains(&'e'))
-            .map(|((arg, _), _)| *arg)
-            .or(first);
-    }
-    for (files, found) in [
-        (&mut acts.writes, found.writes),
-        (&mut acts.reads, found.reads),
-    ] {
-        let mut seen = HashSet::new();
-        for file in found {
-            if seen.insert(file.clone()) {
-                files.push(file);
-            }
+    found
+}
+
+/// For each position in `chars`, how many holes come before it; empty when
+/// there are no `holes`.
+fn holes_before(chars: &[char], holes: &[String]) -> Vec<usize> {
+    let mut before = Vec::new();
+    if !holes.is_empty() {
+        let mut count = 0;
+        before.reserve(chars.len() + 1);
+        for c in chars {
+            before.push(count);
+            count += usize::from(*c == HOLE);
         }
+        before.push(count);
     }
+    before
 }
 
 /// The characters of `arg`, with a hole for each expansion; `None` for a

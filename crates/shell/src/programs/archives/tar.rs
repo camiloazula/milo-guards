@@ -180,21 +180,7 @@ pub(crate) fn tar(args: &[Arg], shell: Shell, key: &str) -> Tar {
     let mut iter = args.iter().enumerate();
     while let Some((at, arg)) = iter.next() {
         let Some(text) = arg.known() else {
-            // `--file="$OUT"`: an option whose value is only known when it
-            // runs is that option, not a member, and not the mode.
-            // Its value may still split into words (`--file=$A`), a member
-            // among them.
-            if let Some((name, value)) = unknown_long(arg) {
-                read.split(&value);
-                read.long(name, Some(value), &mut iter);
-                continue;
-            }
-            read.unknown |= arg.is_unknown();
-            // One that starts as an option (`"--$X"`) is no member, unless
-            // it may split into words (`-cf$A`).
-            if option_start(arg, shell).is_none() || may_split(arg, shell) {
-                read.members.push(within(read.under.as_ref(), arg, shell));
-            }
+            read.unread_arg(arg, &mut iter);
             continue;
         };
         if text == "--" {
@@ -226,32 +212,7 @@ pub(crate) fn tar(args: &[Arg], shell: Shell, key: &str) -> Tar {
         }
         read.short(letters, old_style, &mut iter);
     }
-    // With no mode read, an argument that is only known when it runs may be
-    // `-x`, or `-c`.
-    let mode_unknown = read.unknown && !read.other_mode && !read.extract;
-    let removes = if read.pack || mode_unknown {
-        Flagged::written(read.removes_files).or_unread(may_be_option(args, shell, |start| {
-            could_be(start, None, Some("remove-files"))
-        }))
-    } else {
-        Flagged::Absent
-    };
-    let may_write = mode_unknown && !read.pack && !read.rewrites;
-    let written = if read.pack || read.rewrites || mode_unknown {
-        read.archives
-    } else {
-        Vec::new()
-    };
-    Tar {
-        unpacks: (read.extract || mode_unknown) && !read.other_mode && !read.to_stdout,
-        removes,
-        absolute: read.absolute,
-        folders: read.folders,
-        members: read.members,
-        commands: read.commands,
-        written,
-        may_write,
-    }
+    read.finish(args)
 }
 
 /// The state of [`tar`] while it reads the arguments.
@@ -331,6 +292,58 @@ impl<'a> TarRead<'a> {
         }
     }
 
+    /// What [`tar`] was asked to do, once every argument is read.
+    fn finish(self, args: &[Arg]) -> Tar {
+        // With no mode read, an argument that is only known when it runs may be
+        // `-x`, or `-c`.
+        let mode_unknown = self.unknown && !self.other_mode && !self.extract;
+        let removes = if self.pack || mode_unknown {
+            Flagged::written(self.removes_files).or_unread(may_be_option(
+                args,
+                self.shell,
+                |start| could_be(start, None, Some("remove-files")),
+            ))
+        } else {
+            Flagged::Absent
+        };
+        let may_write = mode_unknown && !self.pack && !self.rewrites;
+        let written = if self.pack || self.rewrites || mode_unknown {
+            self.archives
+        } else {
+            Vec::new()
+        };
+        Tar {
+            unpacks: (self.extract || mode_unknown) && !self.other_mode && !self.to_stdout,
+            removes,
+            absolute: self.absolute,
+            folders: self.folders,
+            members: self.members,
+            commands: self.commands,
+            written,
+            may_write,
+        }
+    }
+
+    /// An argument only known when it runs.
+    ///
+    /// `--file="$OUT"`: an option whose value is only known when it runs is
+    /// that option, not a member, and not the mode. Its value may still split
+    /// into words (`--file=$A`), a member among them.
+    fn unread_arg<'b>(&mut self, arg: &Arg, iter: &mut impl Iterator<Item = (usize, &'b Arg)>) {
+        if let Some((name, value)) = unknown_long(arg) {
+            self.split(&value);
+            self.long(name, Some(value), iter);
+            return;
+        }
+        self.unknown |= arg.is_unknown();
+        // One that starts as an option (`"--$X"`) is no member, unless it may
+        // split into words (`-cf$A`).
+        if option_start(arg, self.shell).is_none() || may_split(arg, self.shell) {
+            self.members
+                .push(within(self.under.as_ref(), arg, self.shell));
+        }
+    }
+
     /// The value of an option, taken as a member when it may split into
     /// words when it runs (see [`split_member`]), which may then hold the
     /// mode.
@@ -356,22 +369,10 @@ impl<'a> TarRead<'a> {
             Some(value) => Some(value),
             None => iter.next().map(|(_, value)| value.clone()),
         };
-        if let Some((_, _, extracts)) = TAR_MODES
-            .iter()
-            .find(|(full, least, _)| long_option(name, full, *least))
-        {
-            if *extracts {
-                self.extract = true;
-            } else {
-                self.other_mode = true;
-                self.pack = true;
-            }
-        } else if ["list", "diff", "compare"].iter().any(|mode| is(mode)) {
-            self.other_mode = true;
-        } else if is("delete") || is("catenate") || is("concatenate") {
-            self.other_mode = true;
-            self.rewrites = true;
-        } else if is("file") {
+        if self.long_mode(name) {
+            return;
+        }
+        if is("file") {
             if let Some(archive) = value(attached) {
                 self.split(&archive);
                 self.archives.push(archive);
@@ -420,6 +421,30 @@ impl<'a> TarRead<'a> {
         }
     }
 
+    /// The long option `name` when it sets the mode. Whether it did.
+    fn long_mode(&mut self, name: &str) -> bool {
+        let is = |full: &str| long_option(name, full, 3);
+        if let Some((_, _, extracts)) = TAR_MODES
+            .iter()
+            .find(|(full, least, _)| long_option(name, full, *least))
+        {
+            if *extracts {
+                self.extract = true;
+            } else {
+                self.other_mode = true;
+                self.pack = true;
+            }
+        } else if ["list", "diff", "compare"].iter().any(|mode| is(mode)) {
+            self.other_mode = true;
+        } else if is("delete") || is("catenate") || is("concatenate") {
+            self.other_mode = true;
+            self.rewrites = true;
+        } else {
+            return false;
+        }
+        true
+    }
+
     /// A bundle of one-letter options; `old_style` when it is the first
     /// argument, written without a dash, whose valued letters take the
     /// arguments after it in order.
@@ -458,33 +483,7 @@ impl<'a> TarRead<'a> {
                 } else {
                     iter.next().map(|(_, value)| value.clone())
                 };
-                if let Some(value) = &value {
-                    self.split(value);
-                }
-                match (letter, value) {
-                    ('C', Some(folder)) => {
-                        self.under = Some(moved(self.under.as_ref(), &folder, self.shell));
-                        self.folders.push(folder);
-                    }
-                    // The members are in a file the line does not show.
-                    ('T', _) => self.members.push(from_list()),
-                    // A compressor to GNU tar, the file of members to
-                    // bsdtar; `tar` may be either, unless the value names a
-                    // compressor (`-I zstd`, `-I 'xz -9'`).
-                    ('I', value) => {
-                        let compressor = value.as_ref().is_some_and(names_compressor);
-                        if self.key != "gtar" && !compressor {
-                            self.members.push(from_list());
-                        }
-                        if self.key != "bsdtar" {
-                            self.commands.extend(value);
-                        }
-                    }
-                    // The script GNU tar runs at the end of each volume.
-                    ('F', value) => self.commands.extend(value),
-                    ('f', Some(archive)) => self.archives.push(archive),
-                    _ => {}
-                }
+                self.valued_letter(letter, value);
                 if !old_style {
                     break;
                 }
@@ -505,6 +504,37 @@ impl<'a> TarRead<'a> {
                 'P' => self.absolute = true,
                 _ => {}
             }
+        }
+    }
+
+    /// The one-letter option `letter`, which takes a value, with its value.
+    fn valued_letter(&mut self, letter: char, value: Option<Arg>) {
+        if let Some(value) = &value {
+            self.split(value);
+        }
+        match (letter, value) {
+            ('C', Some(folder)) => {
+                self.under = Some(moved(self.under.as_ref(), &folder, self.shell));
+                self.folders.push(folder);
+            }
+            // The members are in a file the line does not show.
+            ('T', _) => self.members.push(from_list()),
+            // A compressor to GNU tar, the file of members to
+            // bsdtar; `tar` may be either, unless the value names a
+            // compressor (`-I zstd`, `-I 'xz -9'`).
+            ('I', value) => {
+                let compressor = value.as_ref().is_some_and(names_compressor);
+                if self.key != "gtar" && !compressor {
+                    self.members.push(from_list());
+                }
+                if self.key != "bsdtar" {
+                    self.commands.extend(value);
+                }
+            }
+            // The script GNU tar runs at the end of each volume.
+            ('F', value) => self.commands.extend(value),
+            ('f', Some(archive)) => self.archives.push(archive),
+            _ => {}
         }
     }
 }
