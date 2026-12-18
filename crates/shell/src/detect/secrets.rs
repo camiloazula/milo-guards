@@ -235,7 +235,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge one place a read lands on, and add the finding.
+    /// Judges one place a read lands on, and adds the finding.
     ///
     /// `written` is the argument it came from. What a pipeline handed on is not
     /// one.

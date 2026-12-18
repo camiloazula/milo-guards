@@ -692,7 +692,7 @@ struct JarModes {
     writes: bool,
 }
 
-/// Read one long option of `jar`, `long` after its `--` (`text` whole).
+/// Reads one long option of `jar`, `long` after its `--` (`text` whole).
 ///
 /// Its value is taken from `iter` when it is not attached.
 fn jar_long_option(
@@ -731,7 +731,7 @@ fn jar_long_option(
     }
 }
 
-/// Read a bundle of `jar`'s letters, each value taken from `iter`.
+/// Reads a bundle of `jar`'s letters, each value taken from `iter`.
 fn jar_letters(
     letters: &str,
     iter: &mut std::iter::Enumerate<std::slice::Iter<'_, Arg>>,
@@ -799,7 +799,7 @@ fn python_module(args: &[Arg], unpack: fn(ModuleArgs) -> Option<Unpack>) -> Arch
     }
 }
 
-/// Read the module's arguments.
+/// Reads the module's arguments.
 ///
 /// For a listing, a test or an archive it makes, the error holds the archive
 /// it writes, if any. Those are `-l`, `-t`, `-c`, `--list`, `--test` and

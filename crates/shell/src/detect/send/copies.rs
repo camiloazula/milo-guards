@@ -160,7 +160,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Send each source of a copy to another machine that is on this one:
+    /// Judges each source a copy sends to another machine, when it is one of these:
     ///
     /// - a secret it names
     /// - the workspace, when `whole` copies a folder that holds it
@@ -572,7 +572,7 @@ struct Copies {
 }
 
 impl Copies {
-    /// Count `bytes` more of the paths found; `false` once they are past
+    /// Counts `bytes` more of the paths found; `false` once they are past
     /// the bound.
     fn land(&mut self, bytes: usize) -> bool {
         self.landed = self.landed.saturating_add(bytes);
@@ -580,7 +580,7 @@ impl Copies {
         !self.over
     }
 
-    /// Note a copy of each of `sources` into `destination`.
+    /// Notes a copy of each of `sources` into `destination`.
     ///
     /// The copy is noted as the folder itself and under the source's name there.
     fn note_into_folder(&mut self, sources: Vec<&Arg>, destination: &str, reach: CopyReach) {
@@ -617,7 +617,7 @@ impl Copies {
         }
     }
 
-    /// Note the copies an `rsync` to a place on this machine makes.
+    /// Notes the copies an `rsync` to a place on this machine makes.
     fn rsync_here(&mut self, unit: &Unit) {
         let args = unit.args.as_slice();
         let all = operands(args, &RSYNC_VALUES);
@@ -644,7 +644,7 @@ impl Copies {
         }
     }
 
-    /// Note each member of `archive` as copied into each file it writes.
+    /// Notes each member of `archive` as copied into each file it writes.
     ///
     /// It gives `None` once the paths are past the bound.
     fn archive_members(&mut self, archive: &Archive) -> Option<()> {

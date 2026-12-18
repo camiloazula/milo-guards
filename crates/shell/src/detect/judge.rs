@@ -205,7 +205,7 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// Judge each unit from every folder it may be run from.
+    /// Judges each unit from every folder it may be run from.
     ///
     /// That is the folder the walk has it in, and every other folder.
     fn judge_units(&mut self) {
@@ -234,7 +234,7 @@ impl<'a> Judging<'a> {
         }
     }
 
-    /// Judge `unit` from the other folders the line may be in.
+    /// Judges `unit` from the other folders the line may be in.
     ///
     /// Its own findings start at `before`.
     fn judge_other_folders(&mut self, at: usize, unit: &Unit, before: usize) {
@@ -277,7 +277,7 @@ impl<'a> Judging<'a> {
         self.line.extend_from_slice(&self.checker.found[before..]);
     }
 
-    /// Judge each redirect, from each folder the line may be in.
+    /// Judges each redirect, from each folder the line may be in.
     ///
     /// A folder a `cd` that may have failed left the line in stays one of
     /// them for the units after it. The same file from the same folder is
@@ -453,7 +453,7 @@ impl Origins {
 }
 
 impl Checker<'_> {
-    /// Note every file the line writes, for a script it then runs.
+    /// Notes every file the line writes, for a script it then runs.
     ///
     /// - What its units write: a download, a copy, `tee`, a write cmdlet.
     /// - What a database client writes, and what the programs it runs do.
@@ -512,14 +512,14 @@ impl Checker<'_> {
         }
     }
 
-    /// Start from what `outer`, the line that runs this one, has written.
+    /// Starts from what `outer`, the line that runs this one, has written.
     ///
     /// A file it writes is one this line may run.
     pub(super) fn inherit_writes_from(&mut self, outer: &Checker<'_>) {
         self.line_writes.clone_from(&outer.line_writes);
     }
 
-    /// Note the files that `other` writes as the line's own.
+    /// Notes the files that `other` writes as the line's own.
     ///
     /// `other` is the line of a program this line runs from where it started.
     pub(super) fn take_writes_from(&mut self, other: Checker<'_>) {

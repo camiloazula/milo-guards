@@ -18,7 +18,7 @@ struct StatementReading<'a> {
     loose: bool,
 }
 
-/// A word's text as far as it is known, and whether it has expansions in it.
+/// A word's text as far as it is known, and whether it has expansions.
 #[derive(Clone, Copy)]
 pub(super) struct WordText<'a> {
     /// The text: what is known of a value, or the source of a dynamic one.
@@ -462,7 +462,7 @@ pub(super) fn read_text(language: ClientLanguage, arg: &Arg) -> SqlFindings {
     reading
 }
 
-/// Note the command line `value` a client runs.
+/// Notes the command line `value` a client runs.
 ///
 /// When it is written out, that is the line. When it is not, or is `None` (the
 /// one the environment names), it is a program the line does not show.
@@ -473,7 +473,7 @@ fn run_value(acts: &mut SqlFindings, value: Option<&Arg>) {
     }
 }
 
-/// Note in `acts` the command lines the client of `unit` is told to run.
+/// Notes in `acts` the command lines the client of `unit` is told to run.
 ///
 /// Its options (`programs`) and its environment tell it. Examples are
 /// `mysql --pager=CMD`, and `PAGER=CMD psql` as `\setenv PAGER CMD`.

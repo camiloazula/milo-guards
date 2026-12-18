@@ -169,7 +169,7 @@ fn split_name(path: &str, shell: Shell) -> (String, &str) {
 }
 
 impl Checker<'_> {
-    /// Note a file the line writes, from `dir`.
+    /// Notes a file the line writes, from `dir`.
     pub(super) fn note_written(&mut self, dir: Option<&Arg>, target: &Arg, shell: Shell) {
         if let Some(key) = self.resolver.file_key(dir, target, shell) {
             self.line_writes.keys.insert(key);
@@ -192,7 +192,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Note a file the line writes from a folder it may not have.
+    /// Notes a file the line writes from a folder it may not have.
     ///
     /// That is the folder when a later run is read (see
     /// [`Split::unsure_writes`]). A script of that name, in any folder, may be

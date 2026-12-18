@@ -223,7 +223,7 @@ enum WrittenRuns {
 }
 
 impl Checker<'_> {
-    /// Judge `unit`, the one at `at`.
+    /// Judges `unit`, the one at `at`.
     ///
     /// `runs` says whether to also judge a run of a file the line wrote. A copy
     /// of the unit in another folder the line may be in leaves that run to the

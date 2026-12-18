@@ -38,7 +38,7 @@ pub(super) enum Token {
     Symbol(char),
 }
 
-/// Cut `text` into tokens.
+/// Cuts `text` into tokens.
 ///
 /// `None` when a string, a comment or a `$$` string is never closed: the
 /// rest of the text could be anything. The flag `holes` says the text came
@@ -111,7 +111,7 @@ struct Tokenizer<'a> {
 }
 
 impl Tokenizer<'_> {
-    /// Cut the whole text; `None` when a string or a comment is never closed.
+    /// Cuts the whole text; `None` when a string or a comment is never closed.
     fn run(mut self) -> Option<()> {
         while let Some(&c) = self.chars.get(self.at) {
             self.step(c)?;
@@ -133,12 +133,12 @@ impl Tokenizer<'_> {
         )
     }
 
-    /// Skip the rest of the line the character at `at` is on.
+    /// Skips the rest of the line the character at `at` is on.
     fn skip_line(&mut self) {
         self.at = line(&self.chars, self.at).1;
     }
 
-    /// Take the line the character at `at` starts as a client command.
+    /// Takes the line the character at `at` starts as a client command.
     fn meta_line(&mut self) {
         let (meta, end) = line(&self.chars, self.at);
         self.tokens.push(Token::Meta(meta));
@@ -196,7 +196,7 @@ impl Tokenizer<'_> {
         }
     }
 
-    /// Read the token that starts at `c`, the character at `at`.
+    /// Reads the token that starts at `c`, the character at `at`.
     fn step(&mut self, c: char) -> Option<()> {
         let next = self.following();
         let starts_statement = self.starts_statement();
@@ -217,7 +217,7 @@ impl Tokenizer<'_> {
         Some(())
     }
 
-    /// Skip white space or a comment that starts at `c`.
+    /// Skips white space or a comment that starts at `c`.
     ///
     /// Whether `c` started one, or `None` when a block comment does not end.
     fn comment_step(
@@ -259,7 +259,7 @@ impl Tokenizer<'_> {
         Some(true)
     }
 
-    /// Read a quoted string, name or hole that starts at `c`.
+    /// Reads a quoted string, name or hole that starts at `c`.
     ///
     /// Whether `c` started one, or `None` when it does not end.
     fn quote_step(&mut self, c: char) -> Option<bool> {
@@ -294,7 +294,7 @@ impl Tokenizer<'_> {
         Some(true)
     }
 
-    /// Read a command of a database client that starts at `c`.
+    /// Reads a command of a database client that starts at `c`.
     ///
     /// Whether it did.
     fn client_step(&mut self, c: char, next: Option<char>, starts_statement: bool) -> bool {

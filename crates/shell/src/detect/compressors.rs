@@ -616,7 +616,7 @@ impl CompressRun {
     }
 }
 
-/// Read a compressor's arguments as `spec` says.
+/// Reads a compressor's arguments as `spec` says.
 fn read(spec: &Spec, args: &[Arg], shell: Shell) -> CompressRun {
     let mut run = CompressRun {
         decompress: spec.decompresses,

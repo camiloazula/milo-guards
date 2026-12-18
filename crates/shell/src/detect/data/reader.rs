@@ -280,7 +280,7 @@ impl SqlFindings {
         self.add_acts(other.acts);
     }
 
-    /// Keep the acts of `other` beside these, each once.
+    /// Keeps the acts of `other` beside these, each once.
     ///
     /// Past [`MAX_ACTS`] of either, what is left is a program the line does not
     /// show.
@@ -295,7 +295,7 @@ impl SqlFindings {
         }
     }
 
-    /// Note a file it writes.
+    /// Notes a file it writes.
     fn write(&mut self, write: SqlOutputFile) {
         if self.acts.writes.contains(&write) {
             return;
@@ -307,7 +307,7 @@ impl SqlFindings {
         }
     }
 
-    /// Note a program it runs.
+    /// Notes a program it runs.
     pub(super) fn run(&mut self, program: Program) {
         if self.acts.programs.contains(&program) {
             return;

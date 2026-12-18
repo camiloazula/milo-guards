@@ -615,7 +615,7 @@ struct Scratch {
     stack: Vec<usize>,
 }
 
-/// Run the program over `scratch.name`.
+/// Runs the program over `scratch.name`.
 ///
 /// It takes time proportional to the program's size times the name's length.
 /// The places it can be at after each character are kept as a set, never
@@ -667,7 +667,7 @@ fn run(
 }
 
 impl Scratch {
-    /// Put in `threads` the places the program can be at position `at`.
+    /// Puts in `threads` the places the program can be at position `at`.
     ///
     /// They are the places before it reads the character there.
     ///

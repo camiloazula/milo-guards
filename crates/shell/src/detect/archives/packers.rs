@@ -161,7 +161,7 @@ pub(super) fn seven_zip_written(args: &[Arg]) -> ArchivesWritten {
     }
 }
 
-/// Returns the files `7z a` and `7z u` delete after adding them, which `-sdel` asks for.
+/// Returns the files `7z a` and `7z u` delete after adding them, as `-sdel` asks.
 ///
 /// They are the operands after the archive's name, the patterns of `-i`,
 /// and the lists named with `@`. With none of them, they are `*`. `-si`
@@ -330,7 +330,7 @@ fn seven_zip_list() -> Arg {
     Arg::Unknown("<files from a list>".to_string())
 }
 
-/// Read the operand `arg` of `7z`, its `positional`th.
+/// Reads the operand `arg` of `7z`, its `positional`th.
 ///
 /// The first is the command, which says whether it `adds`. Then come the
 /// archive and the members.
@@ -350,7 +350,7 @@ fn seven_zip_operand(positional: usize, arg: &Arg, adds: &mut bool, members: &mu
     }
 }
 
-/// Add the members a `7z` `-i` switch `text` includes.
+/// Adds the members a `7z` `-i` switch `text` includes.
 ///
 /// Each pattern is added with how it is looked for in the folders below.
 fn add_included(text: &str, members: &mut Vec<Arg>, recursive_members: &mut Vec<(Arg, Recursion)>) {

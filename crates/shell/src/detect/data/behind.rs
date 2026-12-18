@@ -181,7 +181,7 @@ impl Checker<'_> {
         self.judge_remote_database_clients(at, &split);
     }
 
-    /// Judge the database clients of `split`, a line run in a container or elsewhere.
+    /// Judges the database clients of `split`, a line run in a container or elsewhere.
     ///
     /// The unit at `at` runs the line on another machine or in a container, and
     /// hands it its input. What its grammar cannot read, or a dynamic program, is

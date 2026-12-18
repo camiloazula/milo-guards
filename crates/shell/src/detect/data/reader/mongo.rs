@@ -210,7 +210,7 @@ impl<'a> MongoCall<'a> {
         })
     }
 
-    /// Note what the call does.
+    /// Notes what the call does.
     ///
     /// It may drop or delete. It may also run a program or code the line does
     /// not show.
@@ -250,7 +250,7 @@ impl<'a> MongoCall<'a> {
         }
     }
 
-    /// Note a program or code the call runs, if it does.
+    /// Notes a program or code the call runs, if it does.
     fn note_program(&self, reading: &mut SqlFindings, script: &Script, holes: bool) {
         let called = self.usage == Usage::Called;
         let (named, args) = (self.named, self.args);
@@ -285,7 +285,7 @@ impl<'a> MongoCall<'a> {
         }
     }
 
-    /// Note the program the call runs, or that it runs one that is not shown.
+    /// Notes the program the call runs, or that it runs one that is not shown.
     fn note_run(&self, reading: &mut SqlFindings, script: &Script, holes: bool) {
         if self.usage == Usage::Called {
             run_words(reading, script.literals(self.args), holes);
@@ -344,7 +344,7 @@ fn reaches_machine(name: &str) -> bool {
     )
 }
 
-/// Note the program a call runs with `words`.
+/// Notes the program a call runs with `words`.
 ///
 /// `words` are its arguments when each is a string. None, or one not written
 /// out, is a program the line does not show. A word with a shell expansion in

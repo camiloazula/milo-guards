@@ -89,7 +89,7 @@ struct Added<'a> {
 }
 
 impl<'a> Added<'a> {
-    /// Read one option, `name`, given `value`.
+    /// Reads one option, `name`, given `value`.
     ///
     /// `name` is a long name or a letter. `value` is the rest of a bundle, an
     /// `=value`, or the next argument, taken only when used. It returns how many
@@ -442,7 +442,7 @@ fn policy_opens(pieces: &[RulePiece<'_>]) -> bool {
 /// The families `nft` names a table with.
 const NFT_FAMILIES: [&str; 6] = ["ip", "ip6", "inet", "arp", "bridge", "netdev"];
 
-/// Skip the value of a statement's option in `words`.
+/// Skips the value of a statement's option in `words`.
 ///
 /// The value is one word, or a string in double quotes split across words
 /// (`comment "let in"`).
@@ -777,7 +777,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Returns whether `nft -f FILE` or `nft -i` may load rules that add to the firewall.
+    /// Returns whether `nft -f FILE` or `nft -i` may add firewall rules.
     ///
     /// They load a ruleset from a file or the input. `-c` only checks it.
     pub(super) fn nft_may_load_rules(&mut self, at: usize, unit: &Unit) -> bool {
@@ -818,7 +818,7 @@ impl Checker<'_> {
         self.loads_may_add_rules(at, unit, source, nft_lists_only)
     }
 
-    /// Returns whether `iptables-restore` or its kin may load rules that add to the firewall.
+    /// Returns whether `iptables-restore` or its kin may add firewall rules.
     ///
     /// They load the ruleset in a file operand, or else their input. `-t` only
     /// tests it, and `-h` and `-V` print its help and version.

@@ -217,7 +217,7 @@ impl Flow {
 }
 
 impl Checker<'_> {
-    /// Follow every secret the line reads, to the units that read or are handed one.
+    /// Follows every secret the line reads, to the units that read or are handed one.
     ///
     /// A file the line writes from a secret holds it too. What it copies,
     /// links or packs from one is found from the copies the line makes, to
@@ -264,7 +264,7 @@ impl Checker<'_> {
         );
     }
 
-    /// Say what the line's flow comes to when it gave up.
+    /// Says what the line's flow comes to when it gave up.
     ///
     /// The finding is the line's, whichever unit says it first.
     fn say_flow_limits(&mut self) {
@@ -281,7 +281,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Send a file named with a value that may be empty when it runs.
+    /// Judges a file named by a value that may be empty, as a secret sent.
     fn judge_emptied_names_sent(&mut self, unit: &Unit, key: &str) {
         if let Some(emptied) = Self::unit_with_empty_values_dropped(unit) {
             for file in uploads(&emptied, key) {
@@ -374,7 +374,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Send each file `unit` uploads that is a secret.
+    /// Judges each file `unit` uploads, as a secret sent when it is one.
     ///
     /// That holds in `unit` and in each of its `copies`, with a loop's words
     /// put in. A dynamic file may be any secret.
@@ -411,7 +411,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Send what `unit` is handed on its input, when it sends its input.
+    /// Judges what `unit` is handed on its input, as sent when it sends its input.
     fn judge_input_sent(&mut self, at: usize, unit: &Unit, key: &str, to_network: bool) {
         let network = NETWORK.contains(&key);
         let sink =

@@ -313,7 +313,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge the script files a command runs by `why`.
+    /// Judges the script files a command runs by `why`.
     ///
     /// A file may be one the line writes, one with an executable extension, or
     /// one outside the workspace.

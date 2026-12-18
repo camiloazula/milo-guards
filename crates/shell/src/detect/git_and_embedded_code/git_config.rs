@@ -347,7 +347,7 @@ pub(super) struct HeldConfig<'a> {
     past: bool,
 }
 
-/// Read what the line sets of the variables git takes config from.
+/// Reads what the line sets of the variables git takes config from.
 ///
 /// This is for the git `unit` runs. The variables are:
 /// - `GIT_CONFIG_PARAMETERS`, as git writes it for `-c`;
@@ -406,7 +406,7 @@ fn held_config_values(unit: &Unit) -> BTreeMap<&str, HeldConfig<'_>> {
     held
 }
 
-/// Note `arg` as config the line gives that is not read.
+/// Notes `arg` as config the line gives that is not read.
 ///
 /// It is not noted when one is noted already.
 fn note_unread(found: &mut Environment, arg: &Arg) {
@@ -454,7 +454,7 @@ fn config_pair_indices(
     indices
 }
 
-/// Add the config of each key and value pair at `indices`, at most
+/// Adds the config of each key and value pair at `indices`, at most
 /// [`MOST_PAIRS`] pairs.
 ///
 /// Each key may go with each value; none the line gives is the key or value

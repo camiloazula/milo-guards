@@ -405,7 +405,7 @@ fn optional_choices(long: &str) -> Option<&'static [&'static str]> {
     }
 }
 
-/// The operands of a copy tool, and whether an option may have taken one of them.
+/// The operands of a copy tool, and whether an option may have taken one.
 pub(super) struct ToolOperands {
     /// The operands, its options and their values left out.
     pub(super) operands: Vec<Arg>,

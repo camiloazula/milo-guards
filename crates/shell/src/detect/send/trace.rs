@@ -64,7 +64,7 @@ impl Checker<'_> {
         flow
     }
 
-    /// Note what each redirect reads or writes.
+    /// Notes what each redirect reads or writes.
     ///
     /// A redirect opens before its units run: its target is read once, from
     /// where its first unit starts, and the hit goes to them all.
@@ -110,7 +110,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Note the secret each unit reads itself.
+    /// Notes the secret each unit reads itself.
     fn trace_unit_reads(&self, flow: &mut Flow) {
         for (at, unit) in self.split.units().iter().enumerate() {
             // Read from each other folder a `cd` before it may have left the
@@ -143,7 +143,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Note the input of a here-string or here-document that expands a secret.
+    /// Notes the input of a here-string or here-document that expands a secret.
     ///
     /// The secret is in a variable it expands. It is the input of its units.
     fn trace_here_texts(&self, flow: &mut Flow, held: &HashMap<String, Hit>) {
@@ -488,7 +488,7 @@ fn find_sourced(flow: &Flow, units: &[Unit]) -> Option<(usize, Hit)> {
     })
 }
 
-/// Note the secret a unit gets from a variable or a sourced file.
+/// Notes the secret a unit gets from a variable or a sourced file.
 ///
 /// The variable holds one (`held`), or the file was sourced before the unit.
 /// The secret is noted as what the unit is fed and what it reads.
@@ -795,7 +795,7 @@ fn spread_to_callers(callers: &[Vec<usize>], read: &mut [Option<Hit>], sends: &m
     }
 }
 
-/// Give each call what its bodies read, in its own place in the line.
+/// Gives each call what its bodies read, in its own place in the line.
 ///
 /// Note the call as sending when one of its bodies sends.
 fn apply_to_calls(

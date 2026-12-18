@@ -207,7 +207,7 @@ impl Checker<'_> {
             .collect()
     }
 
-    /// Say what a client's statements do to a database of `owner`.
+    /// Says what a client's statements do to a database of `owner`.
     fn judge_statements(
         &mut self,
         reading: &SqlFindings,
@@ -344,7 +344,7 @@ impl Checker<'_> {
         files
     }
 
-    /// Add to `statements` what the line feeds the unit at `at` (a
+    /// Adds to `statements` what the line feeds the unit at `at` (a
     /// here-document, a here-string).
     ///
     /// Also add what the commands it runs for are fed. Say where else its input
@@ -455,7 +455,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Judge what a client's statements write and run beside the database.
+    /// Judges what a client's statements write and run beside the database.
     ///
     /// They are gathered in `acts`. Each file is a write, judged as any write
     /// from where the client runs: after a `\cd`, from a dynamic folder. Each
@@ -541,7 +541,7 @@ impl Checker<'_> {
             && !acts.environment
     }
 
-    /// Note the files a program the client of `unit` runs writes.
+    /// Notes the files a program the client of `unit` runs writes.
     ///
     /// They are noted as files the line writes.
     ///
