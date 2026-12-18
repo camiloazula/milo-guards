@@ -272,15 +272,15 @@ fn skips_spelled_reading(split: &mut Split, unit: &Unit, key: &str) -> bool {
     // A move to a folder a variable holds is read with each value, as one
     // the line may make.
     let moves = matches!(key, "cd" | "chdir" | "pushd");
-    if !(split.in_spelled_reading()
+    if !(split.in_brace_reading()
         && keeps_its_words(key, unit)
-        && !(split.in_valued_reading() && moves))
+        && !(split.in_value_reading() && moves))
     {
         return false;
     }
     // The reading with the values of variables is no list the guard fails
     // to spell out: it only is not made twice.
-    if !split.in_valued_reading() {
+    if !split.in_value_reading() {
         split.unspelled(Some(unit.program.text()));
     }
     true

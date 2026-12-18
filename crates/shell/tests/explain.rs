@@ -275,8 +275,8 @@ fn the_units_after_one_cd_share_its_folder_and_the_tree_writes_it_once() {
 
 #[test]
 fn a_word_is_placed_from_its_own_folder_when_another_folder_is_spelled_the_same() {
-    // A folder the text names and one only known when it runs can be spelled
-    // the same, as `cd '$Y'` and `cd $Y`.
+    // A folder the text names and a dynamic one can be spelled the same, as `cd
+    // '$Y'` and `cd $Y`.
     //
     // Each unit's words are placed as they are when its part of the line is
     // explained alone.

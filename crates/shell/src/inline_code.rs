@@ -791,7 +791,7 @@ pub(crate) fn preloads(value: &Arg) -> bool {
 /// PYTHONPATH=…`, or an `export` before it. Python looks there for an import.
 /// It runs the `sitecustomize` it finds there before any code it is given, as
 /// it does a module `sys.path.insert` adds. An entry is split at `:`, and an
-/// empty one is the working directory. A dynamic value may be one.
+/// empty one is the working folder. A dynamic value may be one.
 pub(crate) fn path_loads_foreign_code(values: &[Arg]) -> bool {
     values.iter().any(|value| match value.known() {
         Some(text) => text.split(':').any(is_foreign_module),

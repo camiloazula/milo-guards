@@ -7,9 +7,9 @@
 //! folder. An option the guard does not know makes the folder only known when
 //! it runs.
 //!
-//! cmd's `cd` without `/d` sets another drive's working directory and does not
+//! cmd's `cd` without `/d` sets another drive's working folder and does not
 //! leave the line's drive. So a later relative path is judged against where the
-//! line really is. A path on a drive's own working directory (`D:x`) is
+//! line really is. A path on a drive's own working folder (`D:x`) is
 //! unknown. A `cd` with more than one word goes to the words joined as written.
 //!
 //! The lines and their answers are in `tests/cases/cd.cases`. Here are the

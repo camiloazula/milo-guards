@@ -4,10 +4,10 @@
 //! The command runs on the files the container mounts.
 //!
 //! The mounts are `-v` and `--mount` of `docker`, `podman` and `nerdctl`, with
-//! `run` or `create`, and compose's `run`. A path beyond the workspace, or one
-//! only known when it runs, is `unreadable`, as a bubblewrap bind is. The
-//! workspace, a temporary folder, a named volume and a volume of the
-//! container's own are no mount of the machine.
+//! `run` or `create`, and compose's `run`. A path beyond the workspace, or a
+//! dynamic one, is `unreadable`, as a bubblewrap bind is. The workspace, a
+//! temporary folder, a named volume and a volume of the container's own are no
+//! mount of the machine.
 //!
 //! The lines and their answers are in `tests/cases/container_mounts.cases`.
 

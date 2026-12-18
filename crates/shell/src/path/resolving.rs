@@ -15,13 +15,13 @@ impl ShellResolver {
     /// Returns the absolute path `text` names, by its spelling.
     ///
     /// The path `text` is already joined to where an earlier `cd` moved. Its
-    /// `~` and `..` are applied, and the working directory goes in front of a
+    /// `~` and `..` are applied, and the working folder goes in front of a
     /// relative one. Nothing is read from the disk. The answer is `None` for
     /// what is not a place on a disk:
     ///
     /// - a device;
     /// - a PowerShell drive that is not a disk (`HKLM:`, `Env:`);
-    /// - a path on another drive's own working directory;
+    /// - a path on another drive's own working folder;
     /// - what cannot be spelled out (`~user`).
     pub(crate) fn absolute(&self, text: &str, shell: Shell) -> Option<PathBuf> {
         self.absolute_with(text, shell, Dots::Applied)
@@ -64,7 +64,7 @@ impl ShellResolver {
             PathStart::Plain => make(Spelling::Plain(text)),
             PathStart::Home(rest) => make(Spelling::Home(rest)),
             PathStart::Temp(rest) => make(Spelling::Home(&in_temp(rest))),
-            // cmd's working directory for that drive is not shown.
+            // cmd's working folder for that drive is not shown.
             PathStart::DriveRelative(..) if shell == Shell::Cmd => None,
             PathStart::DriveRelative(letter, rest) => self
                 .on_cwd_drive(letter, rest)

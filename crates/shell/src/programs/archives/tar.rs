@@ -52,7 +52,7 @@ impl Tar {
     /// Returns the folders `tar` unpacks into.
     ///
     /// They are the folders `-C dir` names (`-Cdir`, `--directory dir`,
-    /// `--directory=dir`), wherever it stands, or the working directory.
+    /// `--directory=dir`), wherever it stands, or the working folder.
     pub(crate) fn unpacks_into(mut self) -> Option<Vec<Arg>> {
         if !self.unpacks {
             return None;

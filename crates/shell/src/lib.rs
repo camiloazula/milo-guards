@@ -628,14 +628,14 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 /// - every file operand, and the source of every `<` redirect;
 /// - the folder a lister lists;
 /// - the target of a `cd`;
-/// - the working directory, when a reader with no file operand reads it
+/// - the working folder, when a reader with no file operand reads it
 ///   without being told (`ls`, `rg TODO`, `git status`);
 /// - the root of a deep read;
-/// - for `git`, the repository at the working directory or at the folders
+/// - for `git`, the repository at the working folder or at the folders
 ///   `-C` chains.
 ///
 /// A git revision or pathspec is listed as a path too, as `effect` places
-/// it. So `git show HEAD:a.rs` also lists `a.rs`, from the working directory
+/// it. So `git show HEAD:a.rs` also lists `a.rs`, from the working folder
 /// and from every workspace folder. A line run after a `cd` reads from where
 /// the `cd` went.
 ///
@@ -643,7 +643,7 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 ///
 /// - `~` is the home directory;
 /// - `.` is dropped;
-/// - a relative path starts at the working directory, or at where a `cd`
+/// - a relative path starts at the working folder, or at where a `cd`
 ///   went;
 /// - every `..` stays where the line wrote it.
 ///
@@ -678,7 +678,7 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 ///
 /// The list is sorted and holds each entry once, so the answer is the same
 /// every time. Some reads are not a place on a disk: the null device, a
-/// registry hive, a path on another drive's own working directory. Such a
+/// registry hive, a path on another drive's own working folder. Such a
 /// read has no path and is not listed; [`effect`] has judged it by its
 /// place. A path in a temporary folder is listed like any other. It is
 /// [`Reach::Workspace`] by that rule, not because it is inside the

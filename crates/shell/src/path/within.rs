@@ -59,7 +59,7 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
         || (shell == Shell::PowerShell
             && (text.contains("::") || qualifier(text, shell).is_some()));
     if absolute {
-        // A path on a drive's own working directory (`C:x`) is not where a
+        // A path on a drive's own working folder (`C:x`) is not where a
         // `cd` on another drive, or this one, left it.
         if matches!(start(text, shell), PathStart::DriveRelative(..)) {
             return Arg::Unknown(text.clone());
@@ -67,7 +67,7 @@ pub(crate) fn within(dir: Option<&Arg>, path: &Arg, shell: Shell) -> Arg {
         return path.clone();
     }
     match dir {
-        // After `cd C:` a path is on the drive's working directory (`C:x`),
+        // After `cd C:` a path is on the drive's working folder (`C:x`),
         // not at the drive's root (`C:/x`).
         Arg::Known(dir) if shell != Shell::Posix && drive_of(dir).is_some() && dir.len() == 2 => {
             Arg::Known(format!("{dir}{text}"))

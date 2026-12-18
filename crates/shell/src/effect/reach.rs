@@ -5,7 +5,7 @@
 //! - what its file operands name;
 //! - the source of each `<` redirect;
 //! - the folder a lister lists;
-//! - the working directory, when a reader with no file operand reads it
+//! - the working folder, when a reader with no file operand reads it
 //!   without being told (`ls`, `rg TODO`, `git status`).
 //!
 //! The module `effect` already places each of the first two to judge them.
@@ -31,7 +31,7 @@ use milo_guards_core::Sensitivity;
 
 use super::operands::{takes_no_paths, Context, Opened};
 use super::paths::Landed;
-use super::OptionKind;
+use super::RawEffect;
 use crate::arg::{shape, FlagShape};
 use crate::path::{self, PathReads, Place};
 use crate::unit::{moves_to, Arg, Unit};
@@ -322,7 +322,7 @@ impl Context<'_> {
     }
 
     /// Records a read of the text `text`, written from where `unit` runs.
-    fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> OptionKind {
+    fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> RawEffect {
         let from = path::within(
             unit.dir.as_deref(),
             &Arg::Known(text.to_string()),
@@ -336,7 +336,7 @@ impl Context<'_> {
     ///
     /// The `form` is as in [`record`](Self::record). It records the place the
     /// path lands, or `Unknown` when that cannot be said.
-    fn land_arg(&self, shell: Shell, from: &Arg, form: PathForm, how: Manner) -> OptionKind {
+    fn land_arg(&self, shell: Shell, from: &Arg, form: PathForm, how: Manner) -> RawEffect {
         let mut place = self.resolver.place_joined(from, shell, how.hidden);
         // Another user's home is read as the places it may be. But it is not
         // one that can be named as a path, so it stays dynamic.
@@ -348,9 +348,9 @@ impl Context<'_> {
         }
         self.record(shell, from, form, place.clone(), how);
         if matches!(place, Place::Unknown) {
-            OptionKind::Unknown
+            RawEffect::Unknown
         } else {
-            OptionKind::Reads
+            RawEffect::Reads
         }
     }
 }
@@ -427,11 +427,11 @@ fn folder_read(text: &str, shell: Shell) -> (String, Option<String>) {
         && body.as_bytes()[0].is_ascii_alphabetic()
         && body.as_bytes()[1] == b':';
     let folder = match body[if drive { 2 } else { 0 }..].chars().next() {
-        // `C:\*` expands in `C:\`, not in the drive's own working directory.
+        // `C:\*` expands in `C:\`, not in the drive's own working folder.
         Some(separator @ ('/' | '\\')) if drive && folder.len() == 2 => {
             format!("{folder}{separator}")
         }
-        // `C:*` is the working directory of the drive.
+        // `C:*` is the working folder of the drive.
         _ if drive && folder == "." => body[..2].to_string(),
         _ => folder,
     };
@@ -465,11 +465,11 @@ fn flavour_separators(shell: Shell) -> &'static [char] {
 
 /// Returns what `unit`, a reader of its operands, also reads.
 ///
-/// - The working directory, when nothing tells it where to look.
+/// - The working folder, when nothing tells it where to look.
 /// - The repository, for `git`.
 /// - What its arguments name that the table does not call a place.
 ///
-/// The answer is `Unknown` when the working directory itself is not known,
+/// The answer is `Unknown` when the working folder itself is not known,
 /// after a `cd` the guard cannot follow.
 pub(super) fn reads(
     unit: &Unit,
@@ -477,12 +477,12 @@ pub(super) fn reads(
     opened: &Opened<'_>,
     how: Manner,
     context: &Context<'_>,
-) -> OptionKind {
+) -> RawEffect {
     // A `cd` reads its target, which `judge_unit` placed.
     if moves_to(unit).is_some() {
-        return OptionKind::Reads;
+        return RawEffect::Reads;
     }
-    let mut kind = OptionKind::Reads;
+    let mut kind = RawEffect::Reads;
     if key == "git" {
         // `git -C a -C b` reads the repository at `a/b`: each folder is
         // relative to the one before it, and an absolute one starts over.
@@ -539,9 +539,9 @@ pub(super) fn reads(
 
 /// Notes what `git` reads in its revisions and pathspecs: paths in the work tree.
 ///
-/// Some are relative to the repository's root, not to the working directory
+/// Some are relative to the repository's root, not to the working folder
 /// (`:/x`, `:(top)x`, `:x`, `REV:x`). The guard does not know where the root
-/// is. So they are judged from the working directory and from each workspace
+/// is. So they are judged from the working folder and from each workspace
 /// folder, and a read beyond either wins.
 fn git_paths(unit: &Unit, opened: &Opened<'_>, how: Manner, context: &Context<'_>) {
     let shallow = how.shallow();
@@ -629,7 +629,7 @@ fn git_path(text: &str) -> GitPath<'_> {
     }
 }
 
-/// Whether the reader reads the working directory without being told to.
+/// Whether the reader reads the working folder without being told to.
 ///
 /// Every reader that is not known to read only its operands or its input
 /// does, when it is given no operand to read.

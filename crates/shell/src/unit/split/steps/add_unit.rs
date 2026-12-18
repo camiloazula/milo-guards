@@ -24,10 +24,10 @@ impl Split {
         // A reading with the words a brace list makes moves nothing: `ls {,}`
         // is `ls` with no words, which is not an autocd of `ls`.
         let autocd = self.autocd_on() && self.runs_as_cd(&unit);
-        unit.read_as.autocd = autocd && !self.readings.spelled;
+        unit.read_as.autocd = autocd && !self.readings.brace_reading;
         // Where it would be one and the line as written is not, the line is
         // somewhere dynamic.
-        if autocd && self.readings.spelled {
+        if autocd && self.readings.brace_reading {
             self.move_unknown("the folder an autocd moves it to");
         }
         let moved = moves_to(&unit);
@@ -160,9 +160,10 @@ impl Split {
         }
         // The move a reading with a value makes leaves the line where the
         // command as written left it too, which is not a `cd` that failed.
-        let forced = self.readings.valued && !unsure;
+        let forced = self.readings.value_reading && !unsure;
         let alone = self.locations.elsewhere.is_empty() && !self.locations.adrift;
-        self.readings.valued_other = forced && (alone || self.readings.valued_other);
+        self.readings.other_folder_only_as_written =
+            forced && (alone || self.readings.other_folder_only_as_written);
         unsure | forced
     }
 
@@ -223,9 +224,11 @@ impl Split {
     /// It also notes what the unit does to the environment of the programs
     /// after it.
     fn note_how_read(&mut self, unit: &mut Unit) {
-        unit.read_as.spelled = self.readings.spelled;
-        if self.readings.valued_other {
-            self.readings.valued_others.insert(self.output.units.len());
+        unit.read_as.spelled = self.readings.brace_reading;
+        if self.readings.other_folder_only_as_written {
+            self.readings
+                .units_elsewhere_as_written
+                .insert(self.output.units.len());
         }
         self.program_env.sets_environment |= sets_environment(unit)
             || (self.reading_shell.family.is_some()

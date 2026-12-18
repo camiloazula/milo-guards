@@ -165,11 +165,11 @@ impl PosixWalker<'_> {
     /// It is read as a brace-list reading is: what it would change twice is
     /// left out.
     fn add_valued(&mut self, unit: Unit) {
-        let valued = self.split.enter_valued();
+        let valued = self.split.start_value_reading();
         self.with_reading(UnitReading::Spelled, |walker| {
             launch::add(walker.split, unit, walker.depth);
         });
-        self.split.back_to_valued(valued);
+        self.split.restore_value_reading(valued);
     }
 
     /// Adds `unit`, if there is one.

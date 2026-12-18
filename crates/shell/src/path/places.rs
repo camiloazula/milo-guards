@@ -253,7 +253,7 @@ impl ShellResolver {
             // `Function:` change what a later command runs, and any other
             // provider's items are beyond the workspace.
             PathStart::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
-            // cmd keeps a working directory for every drive, and the line never
+            // cmd keeps a working folder for every drive, and the line never
             // shows where each is. So `C:x` is a dynamic place, whichever drive
             // the line is on. Read from the line's own folder it may land
             // somewhere that matters (`C:..\..\.ssh`). Then that is what it is

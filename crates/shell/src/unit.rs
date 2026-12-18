@@ -720,7 +720,7 @@ pub(crate) struct Write {
     /// Whether `dir` is one of those other folders only through a value.
     ///
     /// The command as written leads somewhere that a reading with a value of
-    /// a `cd` leads to as well (see [`Readings::valued_others`]). No `cd` that
+    /// a `cd` leads to as well (see [`Readings::units_elsewhere_as_written`]). No `cd` that
     /// failed left the line there.
     pub(crate) other_folder_by_value: bool,
 }

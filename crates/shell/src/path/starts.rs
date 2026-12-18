@@ -13,7 +13,7 @@ pub(super) const REGISTRY: [&str; 6] = ["hklm", "hkcu", "hkcr", "hku", "hkcc", "
 
 /// What a path starts from, once the shell's own syntax is read.
 pub(super) enum PathStart<'a> {
-    /// The path as written: absolute, or from the working directory.
+    /// The path as written: absolute, or from the working folder.
     Plain,
     /// The part below `~`.
     Home(&'a str),
@@ -29,7 +29,7 @@ pub(super) enum PathStart<'a> {
     /// A path on a disk's drive with no separator after the colon.
     ///
     /// Examples are `C:x` and `C:*`. The path starts from that drive's own
-    /// working directory. The variant holds the drive letter, and the path
+    /// working folder. The variant holds the drive letter, and the path
     /// after it.
     DriveRelative(char, &'a str),
     /// Another user's home (`~user`): the spelling does not say which folder
@@ -101,7 +101,7 @@ pub(super) fn start(text: &str, shell: Shell) -> PathStart<'_> {
             return PathStart::Provider(name.to_ascii_lowercase(), rest);
         }
         let letter = name.chars().next().unwrap_or_default();
-        // `C:` alone is the drive's working directory.
+        // `C:` alone is the drive's working folder.
         if rest.is_empty() {
             return PathStart::DriveRelative(letter, ".");
         }

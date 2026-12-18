@@ -8,7 +8,7 @@ use std::collections::HashSet;
 pub(crate) struct Platform {
     /// Whether the line runs on Windows.
     ///
-    /// It does when the working directory or the home is on a drive.
+    /// It does when the working folder or the home is on a drive.
     pub(in crate::unit) windows: bool,
     /// Whether the caller names a Git Bash or Cygwin root as a drive mount.
     ///

@@ -203,7 +203,7 @@ fn unescape(word: &str) -> String {
 ///
 /// The `~` it starts with may be quoted or escaped (`"~/x"`, `'~'/x`,
 /// `\~/x`). The shell leaves it, so the program is handed a name in the
-/// working directory (`./~/x`).
+/// working folder (`./~/x`).
 /// A program that expands `~` itself reads the home directory, as the word
 /// is read too, so each is judged. `None` for any other word.
 pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option<Arg> {
@@ -219,7 +219,7 @@ pub(super) fn literal_tilde(value: &Arg, node: Node<'_>, source: &str) -> Option
     quotes_tilde(node, source).then(|| Arg::Known(format!("./{text}")))
 }
 
-/// Returns the word `value` at `node`, as a name in the working directory.
+/// Returns the word `value` at `node`, as a name in the working folder.
 ///
 /// The word reads this way when its `~` is quoted.
 ///

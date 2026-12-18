@@ -9,8 +9,8 @@
 //! - what a client or its server reads in it: backslashes, and the client's
 //!   variables.
 //!
-//! A text only known when it runs is `unknown`. A text that says too much is
-//! not read. What each client does with a statement is in `drop_data.rs`.
+//! A dynamic text is `unknown`. A text that says too much is not read. What
+//! each client does with a statement is in `drop_data.rs`.
 //!
 //! The lines and their answers are in `tests/cases/drop_data_input.cases`. Here
 //! are the stages that say too much, and SQL nested in SQL. The time of many

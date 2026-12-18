@@ -1,10 +1,10 @@
 //! Archives: unpacking writes into a folder, and some archiving deletes what it
 //! archives.
 //!
-//! Unpacking writes into the folder an option names, or the working directory
-//! with none. It is judged like any write, in every shell and by every prefix
-//! of tar's long options. A mode only known when it runs may unpack. The
-//! `tar -xP` command unpacks to absolute paths.
+//! Unpacking writes into the folder an option names, or the working folder with
+//! none. It is judged like any write, in every shell and by every prefix of
+//! tar's long options. A dynamic mode may unpack. The `tar -xP` command unpacks
+//! to absolute paths.
 //!
 //! Archiving that deletes what it archives deletes its members, judged as `rm`
 //! judges its operands and with the reasons of `rm`. Such options are

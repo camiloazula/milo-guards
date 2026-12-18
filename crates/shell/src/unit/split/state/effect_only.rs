@@ -1,6 +1,6 @@
 //! What a line holds that only `effect` reads.
 
-use crate::programs::option_effects::OptionKind;
+use crate::programs::option_effects::RawEffect;
 use crate::unit::Split;
 
 /// What a line holds that only the `effect` answer reads.
@@ -75,11 +75,11 @@ impl EffectOnly {
     }
 
     /// Records what a wrapper's own options do, for `effect`.
-    pub(in crate::unit) fn wrapped(&mut self, effect: OptionKind) {
+    pub(in crate::unit) fn wrapped(&mut self, effect: RawEffect) {
         match effect {
-            OptionKind::Reads => {}
-            OptionKind::Changes => self.changes |= self.on,
-            OptionKind::Unknown => self.opaque(),
+            RawEffect::Reads => {}
+            RawEffect::Changes => self.changes |= self.on,
+            RawEffect::Unknown => self.opaque(),
         }
     }
 }
@@ -122,7 +122,7 @@ impl Split {
     }
 
     /// Records what a wrapper's own options do, for `effect`.
-    pub(crate) fn note_wrapper_effect(&mut self, effect: OptionKind) {
+    pub(crate) fn note_wrapper_effect(&mut self, effect: RawEffect) {
         self.effect_only.wrapped(effect);
     }
 

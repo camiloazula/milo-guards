@@ -1,4 +1,4 @@
-//! Whether a program's options make it read or change: a [`OptionKind`].
+//! Whether a program's options make it read or change: a [`RawEffect`].
 //!
 //! It reads the options of a wrapper program (`env`, `nice`, `sudo`) and of
 //! a program with options that write. The split records what a wrapper's
@@ -6,11 +6,13 @@
 
 use crate::arg::{dashed, has_flag, Arg};
 
-/// What one unit or one line does, as the tables give it.
+/// What one unit, one option or one finding's rule does, before any reach.
 ///
-/// This is the answer before a line that only reads is given its reach.
+/// The tables give it for programs and their options, and `rule_effect` for
+/// a finding's rule. It is the answer before a line that only reads is given
+/// its reach (see `Effect`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OptionKind {
+pub(crate) enum RawEffect {
     Reads,
     Changes,
     Unknown,
@@ -23,10 +25,10 @@ pub(crate) enum OptionKind {
 /// these. An option the guard does not know could do anything: `sudo -e`
 /// edits a file, and `env -P` changes where programs are found. Even a
 /// known one may write: `time -o FILE` writes a file.
-pub(crate) fn wrapper(key: &str, own: &[Arg]) -> OptionKind {
+pub(crate) fn wrapper(key: &str, own: &[Arg]) -> RawEffect {
     match wrapper_options(key) {
         Some(spec) => options(own, &spec),
-        None => OptionKind::Reads,
+        None => RawEffect::Reads,
     }
 }
 
@@ -138,7 +140,7 @@ pub(super) struct EffectOptions {
 ///
 /// It is `Changes` when a writing option is given. It is `Unknown` when an
 /// option the spec does not name is given, or a dynamic one.
-pub(super) fn options(own: &[Arg], spec: &EffectOptions) -> OptionKind {
+pub(super) fn options(own: &[Arg], spec: &EffectOptions) -> RawEffect {
     let (mut changes, mut unknown) = (false, false);
     let mut iter = own.iter();
     while let Some(arg) = iter.next() {
@@ -184,11 +186,11 @@ pub(super) fn options(own: &[Arg], spec: &EffectOptions) -> OptionKind {
         }
     }
     if changes {
-        OptionKind::Changes
+        RawEffect::Changes
     } else if unknown {
-        OptionKind::Unknown
+        RawEffect::Unknown
     } else {
-        OptionKind::Reads
+        RawEffect::Reads
     }
 }
 
@@ -198,7 +200,7 @@ pub(super) fn options(own: &[Arg], spec: &EffectOptions) -> OptionKind {
 /// it is exactly one of `reads`. A prefix of a writing option is a write.
 /// Anything else is not known, a prefix of a program-running one included.
 /// Names compare without case, as `less` does.
-pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> OptionKind {
+pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> RawEffect {
     let (mut changes, mut unknown) = (false, false);
     for text in args.iter().filter_map(Arg::known) {
         if text == "--" {
@@ -220,26 +222,26 @@ pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> Opti
         }
     }
     if changes {
-        OptionKind::Changes
+        RawEffect::Changes
     } else if unknown {
-        OptionKind::Unknown
+        RawEffect::Unknown
     } else {
-        OptionKind::Reads
+        RawEffect::Reads
     }
 }
 
 /// Returns both the long options by prefix and the short ones for a program.
-pub(crate) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]) -> OptionKind {
+pub(crate) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]) -> RawEffect {
     let short = shorts
         .iter()
         .any(|&letter| has_flag(args, Some(letter), None));
     let long = abbreviated(args, reads, writes);
-    if short || long == OptionKind::Changes {
-        OptionKind::Changes
-    } else if long == OptionKind::Unknown {
-        OptionKind::Unknown
+    if short || long == RawEffect::Changes {
+        RawEffect::Changes
+    } else if long == RawEffect::Unknown {
+        RawEffect::Unknown
     } else {
-        OptionKind::Reads
+        RawEffect::Reads
     }
 }
 
@@ -272,12 +274,12 @@ pub(super) fn given(args: &[Arg], flags: &[Flag]) -> bool {
 ///
 /// A dynamic argument is judged with the places the program opens (see
 /// `effect`'s `operands`), where it is not a value or a pattern.
-pub(crate) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> OptionKind {
+pub(crate) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> RawEffect {
     if given(args, writes) {
-        OptionKind::Changes
+        RawEffect::Changes
     } else if given(args, runs) {
-        OptionKind::Unknown
+        RawEffect::Unknown
     } else {
-        OptionKind::Reads
+        RawEffect::Reads
     }
 }

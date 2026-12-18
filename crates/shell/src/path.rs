@@ -118,9 +118,9 @@ pub(crate) struct ShellResolver {
     /// It also says whether the caller names one with a wildcard or a brace in
     /// its name.
     linked: Linked,
-    /// The drive the working directory is on, upper case.
+    /// The drive the working folder is on, upper case.
     ///
-    /// It is `None` when the working directory is on no drive.
+    /// It is `None` when the working folder is on no drive.
     cwd_drive: Option<char>,
     /// Whether the caller names the root of Git Bash or Cygwin as a drive
     /// mount.
@@ -143,7 +143,7 @@ pub(crate) struct ShellResolver {
 /// directory can be a secret.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Clear {
-    /// No: the working directory is in a workspace that holds no key.
+    /// No: the working folder is in a workspace that holds no key.
     Yes,
     /// Only a path the caller named counts.
     ///
@@ -468,7 +468,7 @@ impl ShellResolver {
 
     /// Returns the shell whose spelling `text` is read in.
     ///
-    /// On a Windows machine, with the working directory on a drive, some
+    /// On a Windows machine, with the working folder on a drive, some
     /// POSIX words are the Windows path:
     /// - a word that starts with a drive and a separator (`C:/Users/me`,
     ///   `C:\Users\me`);
@@ -507,11 +507,11 @@ impl ShellResolver {
             .map_or(shell, |dir| self.spelling_shell(dir, shell))
     }
 
-    /// Returns the path `rest` names on `letter`'s drive, from the working directory.
+    /// Returns the path `rest` names on `letter`'s drive, from the working folder.
     ///
-    /// This works only when the working directory is on that drive.
+    /// This works only when the working folder is on that drive.
     ///
-    /// It is `None` on any other drive, whose own working directory is not
+    /// It is `None` on any other drive, whose own working folder is not
     /// known.
     fn on_cwd_drive<'a>(&self, letter: char, rest: &'a str) -> Option<&'a str> {
         (self.cwd_drive == Some(letter.to_ascii_uppercase())).then_some(rest)
@@ -717,7 +717,7 @@ pub(crate) fn in_unknown_folders(
         .collect()
 }
 
-/// Whether a path is only a name or a few, from the working directory.
+/// Whether a path is only a name or a few, from the working folder.
 ///
 /// It holds plain characters: no `..`, no `~`, no drive, no variable, no root.
 /// In a workspace that holds no key it lands in the workspace.

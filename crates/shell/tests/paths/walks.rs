@@ -421,7 +421,7 @@ fn powershell_and_cmd_walks_are_taken_to_follow_links() {
         ),
     ] {
         let got = effect_paths(line, shell, &win);
-        // `C:*` on the drive of the working directory is its working directory.
+        // `C:*` on the drive of the working folder is its working folder.
         let want = if line == "Get-Content C:*" {
             vec![glob(root, "*")]
         } else {

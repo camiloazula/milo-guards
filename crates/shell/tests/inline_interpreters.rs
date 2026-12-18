@@ -15,7 +15,7 @@
 //!   `ts-node`;
 //! - modules that run what they are given;
 //! - the options that take a value before the script;
-//! - a script only known when it runs, or downloaded;
+//! - a dynamic script, or a downloaded one;
 //! - `NODE_OPTIONS` that load a module in front of a program.
 //!
 //! The lines and their answers are in `tests/cases/inline_interpreters.cases`.

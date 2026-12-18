@@ -104,16 +104,16 @@ impl PosixWalker<'_> {
     }
 
     /// Runs `body` as the reading of a command `reading` names (see
-    /// [`Split::in_spelled_reading`]).
+    /// [`Split::in_brace_reading`]).
     pub(super) fn with_reading<R>(
         &mut self,
         reading: UnitReading,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let spelled = reading == UnitReading::Spelled;
-        let before = self.split.enter_spelled(spelled);
+        let before = self.split.set_brace_reading(spelled);
         let result = body(self);
-        self.split.back_to_spelled(before);
+        self.split.restore_brace_reading(before);
         result
     }
 

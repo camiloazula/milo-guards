@@ -161,7 +161,7 @@ impl Split {
                 self.bodies.write_in_body.push(self.output.writes.len());
             }
             let other_folder_by_value = in_other_folder
-                && self.readings.valued_other
+                && self.readings.other_folder_only_as_written
                 && self.locations.elsewhere.contains(&dir);
             self.output.writes.push(Write {
                 shell,

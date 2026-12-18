@@ -226,8 +226,7 @@ fn drives_devices_and_session_places_are_read_in_linear_time() {
     //
     // Each drive the line makes is looked up by name. A word on a session drive
     // is read once. A variable a program reads as its arguments is noted once
-    // for a value only known when it runs. A path past `/dev/fd` is walked
-    // once.
+    // for a dynamic value. A path past `/dev/fd` is walked once.
     let windows = windows();
     let distinct = |each: fn(usize) -> String| {
         move |size: usize| {
@@ -654,7 +653,7 @@ fn a_long_folder_kept_after_a_cd_is_read_in_linear_time() {
 )]
 fn values_only_known_when_they_run_are_read_in_linear_time() {
     let _serial = serial();
-    // Each value only known when it runs is read once.
+    // Each dynamic value is read once.
     //
     // It may be an output of `dd`, an operand an option's value adds, or a
     // destination. It is also an option that destroys or changes a setting,

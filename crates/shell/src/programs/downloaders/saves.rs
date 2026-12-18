@@ -409,7 +409,7 @@ pub(crate) fn separators(shell: Shell) -> &'static [char] {
 
 /// Returns the files a download tool other than curl and wget saves to.
 ///
-/// - aria2c's `-o`, in its `-d` folder or in the working directory;
+/// - aria2c's `-o`, in its `-d` folder or in the working folder;
 /// - `HTTPie`'s and xh's `-o` (`--output`) when it downloads;
 /// - `bitsadmin /transfer`'s local name, the word after each URL;
 /// - the `-Destination` of a `Start-BitsTransfer` that downloads, its

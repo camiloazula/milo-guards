@@ -2,8 +2,8 @@
 //!
 //! The grammar cuts a word that holds a variable, more text and then a second
 //! variable in two. The shell reads it as the one word it is. So a path is
-//! judged as a path with a part only known when it runs. A name only partly
-//! known, in a folder that holds keys, is a name in that folder.
+//! judged as a path with a dynamic part. A name only partly known, in a folder
+//! that holds keys, is a name in that folder.
 //!
 //! The lines and their answers are in `tests/cases/word_parts.cases`.
 

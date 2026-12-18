@@ -174,7 +174,7 @@ impl ShellResolver {
     /// Returns the secret the caller named that `text` is or can pick.
     ///
     /// The path `text` is a plain relative path (see [`plain_relative`]) from
-    /// the working directory. This is the one place such a path can find a
+    /// the working folder. This is the one place such a path can find a
     /// secret where the workspace holds no other.
     pub(super) fn named_plain(
         &self,

@@ -12,7 +12,7 @@
 //! - `fd -x cmd`
 //! - `sort --compress-program=prog`
 //!
-//! A value only known when it runs is a command only known when it runs.
+//! A dynamic value is a dynamic command.
 //!
 //! The lines and their answers are in `tests/cases/named_commands.cases`.
 

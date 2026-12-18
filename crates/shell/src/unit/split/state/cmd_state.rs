@@ -41,7 +41,7 @@ impl CmdState {
     /// Returns where the cmd unit `unit`, which moves to `target`, takes the line.
     ///
     /// `None` when it leaves the line where it was. A `cd` or `chdir`
-    /// without `/d` sets the working directory of the drive it names. It does
+    /// without `/d` sets the working folder of the drive it names. It does
     /// not change the drive the line is on. So a path on another drive does
     /// not move the line. A `/d`, a `pushd` and a drive switch (`D:`) change
     /// the drive.
@@ -98,7 +98,7 @@ impl CmdState {
             return Some(target);
         }
         match named {
-            // Only the drive's own working directory is shown: nothing moves.
+            // Only the drive's own working folder is shown: nothing moves.
             DriveNamed::Named(Some(_)) if text.len() == 2 => None,
             DriveNamed::Unnamed => Some(target),
             DriveNamed::Named(there) if there.is_some() && there == self.current => Some(target),

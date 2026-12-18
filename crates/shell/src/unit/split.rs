@@ -37,7 +37,7 @@
 //! | `variables` | which shell variables the line sets, reads into, locks or gives attributes | `reassign`, `note_loop_variable`, `lock_variable`, `variable_values_mut`, `note_declares_unread` | `is_reassigned`, `is_looped`, `variable_values`, `declares_unread` |
 //! | `options` | shell options that change what a word reaches: dotglob, extendedglob, autocd | `turn_dotglob_on`, `turn_extended_glob_on`, `turn_autocd_on`, `scope_dotglob` and the like | nothing |
 //! | `program_env` | what the programs the line starts get in their environment | the `add_`, `note_`, `enter_` and `leave_` methods; `set_zip_variable` | `startup_files` |
-//! | `readings` | which reading of a command is being added: as written, braces spelled out, with values | `enter_spelled`, `enter_valued` and their `back_to_` | `in_valued_other` |
+//! | `readings` | which reading of a command is being added: as written, braces spelled out, with values | `set_brace_reading`, `start_value_reading` and their `back_to_` | `is_elsewhere_only_as_written` |
 //! | `reading_shell` | the shell whose commands are being read, saved across a script of another shell | `reading_shell_mut`, `restore_reading_shell`, `note_second_reading` | nothing |
 //! | `notices` | limit findings already said, each once | the steps | nothing |
 //! | `depth` | how deep the walk is inside what may not run, runs again or runs apart | `enter_` and `leave_` pairs; `enter_tree_level` | nothing |

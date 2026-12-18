@@ -205,7 +205,7 @@ pub(super) fn session_drive(word: &str) -> Option<(Session, String)> {
 
 /// Returns the place a variable names, by its lower-case name without `$`.
 ///
-/// It is the home directory, the working directory, or the folders `env:` names.
+/// It is the home directory, the working folder, or the folders `env:` names.
 pub(super) fn place_variable(name: &str) -> Option<&'static str> {
     Some(match name {
         "home" | "env:userprofile" | "env:home" => "~",

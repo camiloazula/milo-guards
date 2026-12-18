@@ -12,9 +12,9 @@
 //! write cmdlet's named or positional path, or a database client's output.
 //!
 //! The name the line writes may not be readable for sure. It may be a pattern,
-//! an operand that may be a list, a name only known when it runs, or more
-//! patterns than the guard reads. Then a run that may be of that file is not
-//! safe either. The work for each run is bounded, whatever the line writes.
+//! an operand that may be a list, a dynamic name, or more patterns than the
+//! guard reads. Then a run that may be of that file is not safe either. The
+//! work for each run is bounded, whatever the line writes.
 //!
 //! The lines and their answers are in `tests/cases/write_then_run.cases`. Here
 //! are the script a finding names, and the lines made of many names or

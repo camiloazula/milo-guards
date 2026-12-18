@@ -165,8 +165,8 @@ pub enum How {
     /// pattern is the folder, a separator and this:
     ///
     /// - `src/*/x.rs` is `src` and `*/x.rs`;
-    /// - `*.rs` is the working directory and `*.rs`;
-    /// - `.a*/x` is the working directory and `.a*/x`, the leading dot kept.
+    /// - `*.rs` is the working folder and `*.rs`;
+    /// - `.a*/x` is the working folder and `.a*/x`, the leading dot kept.
     ///
     /// The caller expands the pattern on disk the way the shell does. A
     /// wildcard may match a leading dot, so match it, to be safe. The caller

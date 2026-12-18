@@ -19,7 +19,7 @@ use crate::{Purpose, Rule, Shell};
 /// The default is a host with no drives, as on Linux or macOS.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Host {
-    /// The drive the working directory is on, as `C` in `C:\work`.
+    /// The drive the working folder is on, as `C` in `C:\work`.
     pub(crate) cwd_drive: Option<char>,
     /// The drive home is on.
     pub(crate) home_drive: Option<char>,

@@ -124,7 +124,7 @@ impl Zip {
 /// - Those that follow a bare `-i` only choose among the files under each
 ///   operand. They stand in for the operands when none is given.
 /// - With no operand and no pattern, `-u`, `-f` and `-FS` take the files the
-///   archive lists, which are under the working directory (`*`).
+///   archive lists, which are under the working folder (`*`).
 /// - `-xpat` and `--exclude=pat` are one value and open no list.
 ///
 /// An argument that only a run can show, inside a list, may end it, since it

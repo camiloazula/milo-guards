@@ -13,7 +13,7 @@ use crate::arg::has_flag;
 use crate::arg::{operands, plain};
 use crate::Shell;
 
-/// Whether a name may hold code or stand for other names as the working directory.
+/// Whether a name may hold code or stand for other names as the working folder.
 ///
 /// The name may do so once the shell has it as the working folder. It holds:
 /// - `$(…)` or a backtick;

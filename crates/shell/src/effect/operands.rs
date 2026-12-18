@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use super::paths::Landed;
 use super::reach::{self, Manner};
-use super::{git, git_subcommand, OptionKind};
+use super::{git, git_subcommand, RawEffect};
 use crate::path::{Access, Place, Scope, ShellResolver};
 use crate::unit::{Arg, Stage, Unit};
 use crate::Shell;
@@ -56,7 +56,7 @@ pub(super) struct Context<'a> {
     pub(super) followed: RefCell<BTreeSet<(usize, usize)>>,
     /// The stage of the unit being read.
     pub(super) stage: Cell<Option<Stage>>,
-    /// Whether the line keeps the physical path as its working directory
+    /// Whether the line keeps the physical path as its working folder
     /// (`cd -P`) somewhere.
     ///
     /// A `cd` of it may follow links before it applies a `..`. The flag is
@@ -77,7 +77,7 @@ pub(super) struct Context<'a> {
     /// A unit is read from each folder a `cd` before it may have left the
     /// line in. A folder stays one of those for the units after it, so the
     /// same place is asked for again.
-    pub(super) placed: RefCell<HashMap<PlaceKey, (OptionKind, Option<Place>)>>,
+    pub(super) placed: RefCell<HashMap<PlaceKey, (RawEffect, Option<Place>)>>,
     /// Where each folder a `cd` goes into lands, asked once for the same
     /// reason.
     pub(super) entered: RefCell<HashMap<PlaceKey, Place>>,
@@ -144,7 +144,7 @@ pub(super) fn place_effect(
     dir: Option<&Arg>,
     arg: &Arg,
     how: Manner,
-) -> OptionKind {
+) -> RawEffect {
     let scope = Scope {
         dir,
         hidden: how.hidden,
@@ -163,7 +163,7 @@ fn placed(
     shell: Shell,
     scope: Scope<'_>,
     arg: &Arg,
-) -> (OptionKind, Option<Place>) {
+) -> (RawEffect, Option<Place>) {
     let key = PlaceKey {
         shell,
         dir: scope.dir.cloned(),
@@ -186,13 +186,13 @@ pub(super) fn place_kind(
     shell: Shell,
     scope: Scope<'_>,
     arg: &Arg,
-) -> (OptionKind, Option<Place>) {
+) -> (RawEffect, Option<Place>) {
     // PowerShell's `$null` is the null device, which holds nothing.
     if matches!(arg, Arg::Null) {
-        return (OptionKind::Reads, Some(Place::Null));
+        return (RawEffect::Reads, Some(Place::Null));
     }
     let Some(text) = arg.known() else {
-        return (OptionKind::Unknown, None);
+        return (RawEffect::Unknown, None);
     };
     // PowerShell expands a variable inside a bare token (`--contents=$p`),
     // which its parse reads as written (`2>$null` is the null device).
@@ -202,13 +202,13 @@ pub(super) fn place_kind(
         || (shell == Shell::Posix && names_network_device(text))
         || resolver.network(scope.dir, arg, shell)
     {
-        return (OptionKind::Unknown, None);
+        return (RawEffect::Unknown, None);
     }
     let place = resolver.place(scope, arg, shell, Access::Item);
     if matches!(place, Place::Unknown) || resolver.other_home(text, shell) {
-        (OptionKind::Unknown, Some(Place::Unknown))
+        (RawEffect::Unknown, Some(Place::Unknown))
     } else {
-        (OptionKind::Reads, Some(place))
+        (RawEffect::Reads, Some(place))
     }
 }
 
@@ -224,8 +224,8 @@ pub(super) fn names_network_device(text: &str) -> bool {
 /// known folders and stays known. A dynamic path (`cat $f`) does not. A name of
 /// the network anywhere in the arguments is not reading. What a pipeline hands
 /// the unit counts when the stages before it list known places.
-pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionKind {
-    let mut effect = OptionKind::Reads;
+pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> RawEffect {
+    let mut effect = RawEffect::Reads;
     // A value inside an argument (`--exclude-from=\\evil\s\x`, `-O//evil/s/x`,
     // `/f:\\evil\x`) is checked for the spelling of a network device or a
     // share, like a whole argument, whatever option it belongs to.
@@ -239,7 +239,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
                 )
         });
         if network {
-            effect = OptionKind::Unknown;
+            effect = RawEffect::Unknown;
         }
     }
     let opened = path_args(unit, key);
@@ -251,20 +251,20 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
             dir: unit.dir.as_deref(),
             hidden: unit.standing.hidden,
         };
-        if placed(context, unit.shell, scope, dir).0 == OptionKind::Unknown {
-            effect = OptionKind::Unknown;
+        if placed(context, unit.shell, scope, dir).0 == RawEffect::Unknown {
+            effect = RawEffect::Unknown;
         }
     }
     for arg in &opened.places {
         let own = match arg.as_ref() {
             // What a listing hands on is read where it was listed, which is
             // judged there.
-            Arg::Input if fed_by_listing(unit, context, Handed::Names) => OptionKind::Reads,
-            Arg::Input => OptionKind::Unknown,
+            Arg::Input if fed_by_listing(unit, context, Handed::Names) => RawEffect::Reads,
+            Arg::Input => RawEffect::Unknown,
             known => place_effect(context, unit.shell, unit.dir.as_deref(), known, how),
         };
-        if own == OptionKind::Unknown {
-            effect = OptionKind::Unknown;
+        if own == RawEffect::Unknown {
+            effect = RawEffect::Unknown;
         }
     }
     // A cmdlet that takes a path from the pipeline, by value or by property
@@ -278,13 +278,13 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> OptionK
         };
         let handed = unit.stage.is_some_and(|stage| stage.index > 0);
         if handed && !fed_by_listing(unit, context, takes) {
-            effect = OptionKind::Unknown;
+            effect = RawEffect::Unknown;
         }
     }
     // Where it reads without being told, and what its operands reach that
     // the table does not call a place.
-    if reach::reads(unit, key, &opened, how, context) == OptionKind::Unknown {
-        effect = OptionKind::Unknown;
+    if reach::reads(unit, key, &opened, how, context) == RawEffect::Unknown {
+        effect = RawEffect::Unknown;
     }
     effect
 }

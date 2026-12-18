@@ -261,7 +261,7 @@ fn rewritten_word(text: &str, sign: OptionSign) -> Option<Arg> {
         return Some(Arg::Known(path));
     }
     // The shell takes an extra `/` off a word `//E` (a host with a drive has
-    // read it so already, where the working directory or the home is on one).
+    // read it so already, where the working folder or the home is on one).
     if let Some(switch) = crate::posix::msys_switch(text) {
         return Some(Arg::Known(switch));
     }

@@ -2,14 +2,14 @@
 //! that provider.
 //!
 //! The tests cover:
-//! - a drive made with `New-PSDrive` is a drive: a name of any character but
-//!   `: / \ . ~`, made later in the text;
+//! - a drive made with `New-PSDrive` is a drive: a name of any character but `:
+//!   / \ . ~`, made later in the text;
 //! - in the registry, `Env:`, `Function:` and the like, a bare `NUL` or `CON`
 //!   is an item there, not the device;
 //! - a rooted path or `~` after a `cd` stays on the drive of that `cd`;
 //! - a single letter is a disk unless the line makes it a drive;
 //! - a `Set-Location` fed by the pipeline, `cd -` and `cd -- -` go to a place
-//!   only known when it runs;
+//!   dynamic;
 //! - a move the guard cannot follow leaves later paths known only when they
 //!   run: `& $b`, `iex $s`, `[Environment]::CurrentDirectory`;
 //! - `Pop-Location` goes back to the folder the line saved;

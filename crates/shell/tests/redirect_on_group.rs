@@ -105,8 +105,8 @@ fn a_line_that_defines_many_functions_that_move_the_line_is_unknown_once() {
 
 #[test]
 fn a_name_that_is_defined_and_called_many_times_is_reported_once() {
-    // Each call of a function whose definition is redirected, and whose
-    // folder is only known when it runs, says so for the name once.
+    // Each call of a function whose definition is redirected, and whose folder
+    // is dynamic, says so for the name once.
     let reported = |line: &str, name: &str| {
         judge(line, Shell::Posix, &posix())
             .findings()

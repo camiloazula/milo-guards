@@ -1,4 +1,4 @@
-//! How the walk follows the working directory.
+//! How the walk follows the working folder.
 //!
 //! It follows a `cd` or `pushd`, the folders the line may be in, and the marks
 //! it restores.

@@ -250,7 +250,7 @@ impl<'a> Judging<'a> {
         // them only in the reading that gives variables their values. A
         // finding from such a folder is kept as it is, with no note that a
         // `cd` failed.
-        let by_value = self.split.in_valued_other(at);
+        let by_value = self.split.is_elsewhere_only_as_written(at);
         let (quiet, moved): (Vec<_>, Vec<_>) = unit
             .moved_off()
             .into_iter()

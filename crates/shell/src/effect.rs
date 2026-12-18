@@ -34,7 +34,7 @@ pub use paths::{How, ReadPath};
 
 pub(super) use self::programs::git_subcommand;
 use self::programs::{cmd, git, posix, powershell};
-use crate::programs::option_effects::{gnu, guarded, OptionKind, TOOLS, WRITERS};
+use crate::programs::option_effects::{gnu, guarded, RawEffect, TOOLS, WRITERS};
 
 /// What a line does to the machine, as far as the guard can read.
 ///
@@ -89,7 +89,7 @@ pub enum Effect {
 /// What a line reads is:
 /// - every file operand, and the source of every `<` redirect;
 /// - the folders a lister lists;
-/// - the working directory, when a reader with no file operand reads it
+/// - the working folder, when a reader with no file operand reads it
 ///   implicitly (`ls`, `git status`, `rg TODO`, `find`, `grep -r x`).
 ///
 /// So `ls` run from outside the workspace, or after `cd ~`, is `Beyond`. A
@@ -153,7 +153,7 @@ pub(crate) fn of(split: &Split, findings: &[Finding], resolver: &ShellResolver) 
 /// They come from the same reading as [`of`], and are `None` for any other
 /// line. They are absolute, sorted, and without repeats. A read that is not a
 /// place on a disk has none and is left out. Such a read is a device, or a
-/// path on another drive's own working directory. It is judged by its place
+/// path on another drive's own working folder. It is judged by its place
 /// already.
 pub(crate) fn paths(
     split: &Split,
@@ -237,7 +237,7 @@ fn add_findings(seen: &mut Seen, findings: &[Finding]) {
         // A finding only an option the line does not show turns on is not
         // known to change anything: the line is not understood.
         if finding.reason.ends_with(crate::detect::UNREAD_OPTION) {
-            seen.add(OptionKind::Unknown);
+            seen.add(RawEffect::Unknown);
         } else {
             seen.add(rule_effect(finding.rule));
         }
@@ -333,11 +333,11 @@ struct Seen {
 }
 
 impl Seen {
-    fn add(&mut self, effect: OptionKind) {
+    fn add(&mut self, effect: RawEffect) {
         match effect {
-            OptionKind::Reads => {}
-            OptionKind::Changes => self.changes = true,
-            OptionKind::Unknown => self.unknown = true,
+            RawEffect::Reads => {}
+            RawEffect::Changes => self.changes = true,
+            RawEffect::Unknown => self.unknown = true,
         }
     }
 
@@ -362,7 +362,7 @@ impl Seen {
 /// Returns what a finding of `rule` says about the line's effect.
 ///
 /// No fallback arm: a new rule must be placed here.
-fn rule_effect(rule: Rule) -> OptionKind {
+fn rule_effect(rule: Rule) -> RawEffect {
     match rule {
         Rule::Delete
         | Rule::WipeDisk
@@ -375,17 +375,17 @@ fn rule_effect(rule: Rule) -> OptionKind {
         | Rule::StopSystem
         | Rule::StopUnknown
         | Rule::DropData
-        | Rule::DestroyResources => OptionKind::Changes,
+        | Rule::DestroyResources => RawEffect::Changes,
         Rule::RunDownloaded | Rule::RunInput | Rule::Unknown | Rule::Unreadable => {
-            OptionKind::Unknown
+            RawEffect::Unknown
         }
         // Running as root changes nothing by itself: `sudo cat` reads only.
         // Nor does reading a key: `cat ~/.ssh/id_ed25519` reads only, and the
         // finding says which file (the line's `Reach` is `Beyond`); what to
         // do about it is the caller's.
-        Rule::Elevated | Rule::ReadSecret => OptionKind::Reads,
+        Rule::Elevated | Rule::ReadSecret => RawEffect::Reads,
         // Sending a secret away sends data off the machine: it is not a read.
-        Rule::SendSecret => OptionKind::Changes,
+        Rule::SendSecret => RawEffect::Changes,
     }
 }
 
@@ -480,7 +480,7 @@ const WRAPPERS: [&str; 23] = [
 const SYSTEM_FOLDERS: [&str; 4] = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
 
 /// Returns what one unit does.
-fn unit_effect(unit: &Unit, context: &Context<'_>) -> OptionKind {
+fn unit_effect(unit: &Unit, context: &Context<'_>) -> RawEffect {
     judge_unit(&received(unit), context)
 }
 
@@ -507,9 +507,9 @@ pub(crate) fn received(unit: &Unit) -> Cow<'_, Unit> {
 }
 
 /// Returns what one unit does, its arguments as the program receives them.
-fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
+fn judge_unit(unit: &Unit, context: &Context<'_>) -> RawEffect {
     let Some(key) = program(unit) else {
-        return OptionKind::Unknown;
+        return RawEffect::Unknown;
     };
     // A `cd` the guard follows only moves the line.
     let own = if let Some(target) = moves_to(unit) {
@@ -523,9 +523,9 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
         let place = operands::entered(context, unit.shell, scope, &target);
         context.land(unit.shell, None, &entered, place.clone(), Manner::default());
         if matches!(place, Place::Unknown) {
-            OptionKind::Unknown
+            RawEffect::Unknown
         } else {
-            OptionKind::Reads
+            RawEffect::Reads
         }
     } else {
         match unit.shell {
@@ -539,8 +539,8 @@ fn judge_unit(unit: &Unit, context: &Context<'_>) -> OptionKind {
         .iter()
         .all(|wrapper| WRAPPERS.contains(&wrapper.as_str()));
     match own {
-        OptionKind::Reads if !known_wrappers => OptionKind::Unknown,
-        OptionKind::Reads => operands(unit, &key, context),
+        RawEffect::Reads if !known_wrappers => RawEffect::Unknown,
+        RawEffect::Reads => operands(unit, &key, context),
         other => other,
     }
 }
