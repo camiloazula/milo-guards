@@ -84,8 +84,7 @@ Some cases of this guard live elsewhere:
 - A few thousand more come from the templates in
   `crates/guards/tests/cases/everyday_answers.templates`. Each is held to
   the answer it gets today, in the record `everyday_answers.cases`. The
-  share this guard finds anything in is its false-alarm share. `just
-  everyday` prints it for each shell and rule, with every answer that moved
+  share this guard finds anything in is its false-alarm share. `just everyday` prints it for each shell and rule, with every answer that moved
   ([CONTRIBUTING.md](../../../CONTRIBUTING.md#the-everyday-answers)).
 - The front door's `crates/guards/tests/agree/` holds this guard and the
   file guard to one answer, on the file guard's machines that name a secret

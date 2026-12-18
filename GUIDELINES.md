@@ -196,8 +196,9 @@ crates depend on each other and how that is enforced is in
 - **A function stays under the line limit** (`too-many-lines-threshold` in
   `clippy.toml`, which denies `too_many_lines`). Logic is split into named
   steps. Only a genuine data table, one arm or row per program or rule, read
-  top to bottom, carries `#[allow(clippy::too_many_lines, reason = "a table
-  of ..., one arm each")]`. The limit only goes down.
+  top to bottom, carries
+  `#[allow(clippy::too_many_lines, reason = "a table of ..., one arm each")]`.
+  The limit only goes down.
   [Architecture](docs/design/architecture.md)
 - **The coverage floor never goes down.**
   [CONTRIBUTING.md](CONTRIBUTING.md#the-gates)

@@ -173,8 +173,7 @@ So are readers of their input given no operand: `cat`, `head`, `tail`, `wc`, `so
 
 **Deep reads.** A reader that goes below the folders it names reaches what is below them.
 So a deep read of a folder that holds a secret is `Beyond`.
-The deep readers include `rg
-PATTERN`, `grep -r`, `diff -r`, `ls -R`, `du`, `find`, `fd` and `git`.
+The deep readers include `rg PATTERN`, `grep -r`, `diff -r`, `ls -R`, `du`, `find`, `fd` and `git`.
 They also include PowerShell `Get-ChildItem -Recurse` (and `-Depth`), and cmd `dir /s` and `findstr /s`.
 
 It is a whitelist.
@@ -214,8 +213,7 @@ A pattern is `Workspace` only when the folder it starts in, before its first wil
 One that starts above it picks the other projects there too.
 So `cat ~/work/*/.env`, `cat ../*/.git/config` and `Get-Content ~\dev\*\.env` are `Beyond`, whatever their last name is.
 That holds even though the most serious name they can pick is the workspace's own history (a hidden one, which may be `.git`).
-But `cat */.env` and `cat
-~/work/repo/*/.env` stay `Workspace`.
+But `cat */.env` and `cat ~/work/repo/*/.env` stay `Workspace`.
 
 ### Places that are the workspace's own
 
@@ -248,8 +246,7 @@ What stays open, and a caller should know:
   Links are placed by their spelling, as everywhere in the guard.
 - `git diff`, `git log -p` and `git blame` read the content of every tracked file, and a secret that is committed is among them.
   The guard reads `git show HEAD:.ssh/x`, and a pathspec that names it, as paths, so they are `Beyond`.
-  The bare `git
-  diff` is not.
+  The bare `git diff` is not.
   The repository git finds above the working directory is read too, and the guard cannot see where it is.
   So a workspace that is not itself a repository, inside one that is, reads beyond it.
 - `test`, `[` and `[[ ... ]]` check that a file exists and read nothing.
@@ -323,12 +320,10 @@ And `effect_paths` lists it like any other.
 - **What it holds** is what [What a line reads](#reach) lists:
   - every operand and `<` source, a lister's folder, and a `cd` target;
   - the working directory, when a reader reads it without being told;
-  - the root of a deep read (`rg TODO
-    src` is `src`);
+  - the root of a deep read (`rg TODO src` is `src`);
   - the repository at the working directory, or the folder `-C` chains;
   - a `git` revision or pathspec as `effect` places it.
-    So `git show
-    HEAD:a.rs` also lists `a.rs`, from the working directory and from every workspace folder.
+    So `git show HEAD:a.rs` also lists `a.rs`, from the working directory and from every workspace folder.
 - **Absolute, with every `..` kept.** Each path is the one the system opens:
   - the working directory after the `cd`s it follows;
   - `~` expanded and `.` dropped;
@@ -380,8 +375,7 @@ A `..` after it removes the name before it.
 
 The caller must not apply the `..` by spelling first.
 A prefix test on the path as listed is not a check: `<cwd>/../x` starts with the workspace and is not in it.
-But `cat
-src/../README.md` still lets a caller confirm it stays inside: resolve it, and it is `<cwd>/README.md`.
+But `cat src/../README.md` still lets a caller confirm it stays inside: resolve it, and it is `<cwd>/README.md`.
 A `..` with nothing above it (`/..`) is dropped, as the kernel does.
 
 #### The `..` a `cd` applies
@@ -396,8 +390,7 @@ And `cat hosts` after it reads
 But it goes to `<cwd>/etc` when that exists.
 
 The shell checks the folder before every `..` that follows a part.
-So `cd
-a/../nonexist/..` fails in bash, zsh and dash, although the folded folder exists.
+So `cd a/../nonexist/..` fails in bash, zsh and dash, although the folded folder exists.
 So the check can fail only for a part that came after a `..` that climbed out of a part.
 That part may be anywhere in the text, whether or not it is still there at the end.
 Examples are `link/../etc`, `link/../etc/..`, `a/../b/..` and
@@ -428,8 +421,7 @@ A caller that resolved `<cwd>/link/..` on the disk would expand another one.
 
 Only a relative operand is joined to the folder.
 A path the line writes out whole (absolute, or `~`) is opened from its first part, even when it spells the folder.
-So `cd /w/link/.. && cat
-/w/link/../etc/hosts` lists only `/w/link/../etc/hosts` for the read.
+So `cd /w/link/.. && cat /w/link/../etc/hosts` lists only `/w/link/../etc/hosts` for the read.
 A `..` the program opens (`cd src && cat ../x`) is kept.
 A chain of such `cd`s lists all of them folded and all of them kept, not each mix.
 
@@ -469,10 +461,8 @@ It is also `Unknown` when an argument known only when it runs could hand it one.
 ### Long options and flags that write or run
 
 - GNU `sort`, `file` and `less` take any unambiguous prefix of a long option.
-  So `sort --outp=x` is `--output=x`, `file --comp` is `--compile`, and `less
-  --log=x` is `--log-file=x`.
-  - A long option of theirs reads only when it is exactly one the guard names (`sort --reverse`, `file --brief`, `less
-    --quit-if-one-screen`).
+  So `sort --outp=x` is `--output=x`, `file --comp` is `--compile`, and `less --log=x` is `--log-file=x`.
+  - A long option of theirs reads only when it is exactly one the guard names (`sort --reverse`, `file --brief`, `less --quit-if-one-screen`).
   - A prefix of the option that writes is `Changes`.
     Names compare without case, as `less` does.
   - Any other is `Unknown`.
@@ -482,15 +472,13 @@ It is also `Unknown` when an argument known only when it runs could hand it one.
 - Some flags write, and make the line `Changes`:
   - `sort -o` and `sort --output`;
   - `file -C`;
-  - `less
-    -o`, `less -O` and `--log-file`.
+  - `less -o`, `less -O` and `--log-file`.
 - Some flags read a file of commands, or are commands:
   - `less -k` reads a lesskey file, whose `#env` section can set `LESSOPEN`;
   - an argument that starts with `+` is a `less` command.
 - Some flags run a program:
   - `--compress-program` on `sort` runs a program, a command line judged as `tar -I`'s is;
-  - `rg --pre`, `rg
-    --hostname-bin` and `rg -z` run a program;
+  - `rg --pre`, `rg --hostname-bin` and `rg -z` run a program;
   - `fd -x` and `fd -X` run one.
     It is a unit of its own, judged as one as `find -exec`'s are.
     So `fd -x wc -l` is still `Unknown` for `fd`, and `fd -x rm` changes;
@@ -533,8 +521,7 @@ Git refuses abbreviated long options, so a name matches exactly.
 
 Of these, the options that take a file are places:
 
-- `blame
-  --contents`, `--ignore-revs-file` and `-S`;
+- `blame --contents`, `--ignore-revs-file` and `-S`;
 - `-O` and `--orderfile` on `diff`, `log` and `show`;
 - `ls-files -X` and `--exclude-from`.
 
@@ -571,8 +558,7 @@ Each runs a program or touches the network from configuration the guard cannot s
   So `./cat`, `bin/ls` and `/tmp/x/ls` are `Unknown`.
   So are `cat.bat` and, in a POSIX shell, `ls.exe`.
 - A variable the line sets or unsets makes it `Unknown`.
-  Examples are `PATH=. ls`, `env
-  PATH=. ls`, `env -u PATH ls`, `export PATH=...` and `GIT_PAGER=x git log`.
+  Examples are `PATH=. ls`, `env PATH=. ls`, `env -u PATH ls`, `export PATH=...` and `GIT_PAGER=x git log`.
   In PowerShell and cmd it is any assignment (`$env:PATH = ...`, `set X=1`).
   A language or a display setting is let through: `LC_ALL=C sort`, `LANG`, `TZ`, `TERM`, `COLUMNS`, `LINES`, `NO_COLOR`.
   A `for` loop's own variable is not a setting.
@@ -591,8 +577,7 @@ Each runs a program or touches the network from configuration the guard cannot s
 
 **A path known only when it runs makes the line `Unknown`.**
 That is a reader's file operand, or the source of a `<` redirect.
-Examples are `cat $f`, `cat < "$F"`, `cat
-"$(pwd)/x"`, `grep x "$f"`, `type %X%`, `Get-Content $x` and `cat ~root/x`.
+Examples are `cat $f`, `cat < "$F"`, `cat "$(pwd)/x"`, `grep x "$f"`, `type %X%`, `Get-Content $x` and `cat ~root/x`.
 Such a path may name anything, a network device or a share included, and what cannot be read is not reads-only.
 
 The paths the guard names stay known:
@@ -604,8 +589,7 @@ The paths the guard names stay known:
 
 **Only a path is judged as a path.** Each reader's table entry says which arguments the program opens as files.
 A pattern, a count or an author is data.
-So `grep -rn "$PATTERN" .`, `rg "$x" src`, `head -n "$N" x`, `sort -k
-"$K" x` and `git log --author="$NAME"` read only.
+So `grep -rn "$PATTERN" .`, `rg "$x" src`, `head -n "$N" x`, `sort -k "$K" x` and `git log --author="$NAME"` read only.
 
 - For `grep` and `rg`, the first operand is the pattern, unless `-e` or `-f` gives it.
   The values of `-f FILE` and `rg --ignore-file FILE` are paths.
@@ -660,8 +644,7 @@ These options are:
 An option whose file holds patterns, not paths, is read as a place only: `grep -f`, `rg -f`, `findstr /G:`.
 Some of GNU's other long options name a file, and the file is a place:
 
-- `diff
-  --from-file` and `--to-file`;
+- `diff --from-file` and `--to-file`;
 - `grep` and `rg` `--file`;
 - `du` and `diff` `--exclude-from`;
 - `sort --random-source`;
@@ -792,8 +775,7 @@ explain(line, shell, &paths) -> Explanation
 ```
 
 To print the tree for a line from the command line, run the `explain` example:
-`cargo run -p milo-guards-shell --example explain -- --shell posix
-'<line>'`.
+`cargo run -p milo-guards-shell --example explain -- --shell posix '<line>'`.
 The guide [Debugging a verdict](../../../CONTRIBUTING.md#debugging-a-verdict) shows a run and how to read it.
 
 When a line comes out wrong, the reason is in the split, which is private.
@@ -819,8 +801,7 @@ So `reset` in `git reset` lands inside the workspace.
 Which arguments are paths is the rules' business, not the tree's.
 
 In a POSIX shell, nothing after the first `--` is an option.
-In `rm -- -rf
-~/x` and `rm -rf -- -x ~`, `rm` takes `-rf` and `-x` as files.
+In `rm -- -rf ~/x` and `rm -rf -- -x ~`, `rm` takes `-rf` and `-x` as files.
 So they get a place, and the `--` gets none.
 A second `--` is a file too.
 The tree follows only a POSIX `--` for now.
@@ -845,8 +826,7 @@ The fields of `Explanation` keep the text raw.
 ### What to do instead, in the tree
 
 A finding may have an `instead` ([What to do instead](rules.md#what-to-do-instead)).
-It is on the line below its own, indented one step further (``instead: stash
-the changes first (`git stash`)``).
+It is on the line below its own, indented one step further (``instead: stash the changes first (`git stash`)``).
 So a person reading the tree sees the way out beside the reason.
 
 ### explain and judge

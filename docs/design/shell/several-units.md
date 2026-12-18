@@ -38,15 +38,16 @@ options, operands, a here-document, a stage before it.
   does not say. So a script of the same name, run from any folder, may be
   one of them.
 - A program a client runs (`.shell`, `\!`, a pager) is read as a line of its
-  own, and the files it writes are files the line writes. So `sqlite3 x.db
-  '.shell echo x > run.sh'; sh run.sh` is `unknown`. Each is read for this
+  own, and the files it writes are files the line writes. So
+  `sqlite3 x.db '.shell echo x > run.sh'; sh run.sh` is `unknown`. Each is read
+  for this
   once more, on a budget as large as the one it is judged on. One past the
   budget may write any file.
 
 Such a program runs after the files the line writes. That covers the
-client's own files, and those its other programs write too. So `sqlite3 x.db
-'.output run.sh' '.shell sh run.sh'` and `psql -c '\! echo x > run.sh' -c
-'\! sh run.sh'` are `unknown`.
+client's own files, and those its other programs write too. So
+`sqlite3 x.db '.output run.sh' '.shell sh run.sh'` and
+`psql -c '\! echo x > run.sh' -c '\! sh run.sh'` are `unknown`.
 
 ### Scripts that cannot be placed
 
@@ -68,8 +69,8 @@ These run as the script does:
 - a file php's `-d auto_prepend_file=` or `auto_append_file=` names.
 
 So `echo x > s.js && node -r ./s.js main.js` is `unknown`, as `node s.js`
-is. For the libraries, `ruby -I . -r s` loads `./s.rb`, and `perl -Ilib
--MA::B` loads `lib/A/B.pm`. ruby also takes a path: `-r ./s`.
+is. For the libraries, `ruby -I . -r s` loads `./s.rb`, and `perl -Ilib -MA::B`
+loads `lib/A/B.pm`. ruby also takes a path: `-r ./s`.
 
 ### The folders a run is judged from
 
@@ -182,41 +183,43 @@ When the line writes no file, there is nothing to run where it stayed. So
 `cd build; make; ./app` and `cd s; bash x.sh` stay safe.
 
 A `cd` that only steps up (`cd ..`, `cd ../..`, cmd's `cd..`) goes back
-through folders the shell came through. It is taken as run. So `cd sub;
-echo x > x.sh; cd ..; ./x.sh` stays safe.
+through folders the shell came through. It is taken as run. So
+`cd sub; echo x > x.sh; cd ..; ./x.sh` stays safe.
 
 A chain of `cd`s into folders, each of which may have failed, may pass eight
 folders. Then each file written so far counts as written in every folder,
 by its name, as above. A run of a script of that name is `unknown`. A run of
-another name stays safe: `echo x > log; cd a; cd b; cd c; cd d; cd e; cd f;
-./app`.
+another name stays safe:
+`echo x > log; cd a; cd b; cd c; cd d; cd e; cd f; ./app`.
 
 ### An `||` that ends the shell
 
 An `||` whose right side ends the shell is the exception. In `cd s || exit`
 the rest of the line runs only when the left side did not fail. So the `cd`
-ran. So did every `cd` on the right of an `&&` before the `||`: `cd a && cd
-b || exit`. After the list the line is only where the left side took it.
+ran. So did every `cd` on the right of an `&&` before the `||`:
+`cd a && cd b || exit`. After the list the line is only where the left side took
+it.
 That holds for a run of a file, and for every other check: where paths are
 placed, and where a redirect opens.
 
 - `echo x > x.sh; cd s || exit; bash x.sh` stays safe.
-- `cd a || exit; make > log; cd ../b || exit; make > log; cd ../c || exit;
-  make > log; cd ../d || exit; ./build.sh` stays safe.
+- `cd a || exit; make > log; cd ../b || exit; make > log; cd ../c || exit; make > log; cd ../d || exit; ./build.sh`
+  stays safe.
 - `echo x > x.sh; cd s || exit; bash ../x.sh` is `unknown`.
 
 The right side itself still runs where the failed `cd` left the line. So
 `echo x > x.sh; cd s || { bash x.sh; exit; }` is `unknown`.
 
 A right side ends the shell when it is the builtin `exit`, alone or last in
-a `{ …; }` group. In cmd it is `exit` or `exit /b`, alone or last in a `( …
-)` block, which runs in cmd itself. Nothing else ends it:
+a `{ …; }` group. In cmd it is `exit` or `exit /b`, alone or last in a `( … )`
+block, which runs in cmd itself. Nothing else ends it:
 
 - `true`;
 - `return`, which bash goes on past outside a function. Inside one, its `cd`
   is already one that may not have run.
-- an `exit` with a redirect of its own, before or after its name: `<nofile
-  exit`, `exit <<< x`, `exit 2> /dev/null`. The grammar puts the last on the
+- an `exit` with a redirect of its own, before or after its name:
+  `<nofile exit`, `exit <<< x`, `exit 2> /dev/null`. The grammar puts the last
+  on the
   whole list. Such an `exit` does not run when the redirect fails.
 - an `exit` with more than one argument, or one that may expand to more
   (`exit 1 2`, `exit *`, `exit "$@"`), which zsh goes on past;
@@ -237,18 +240,20 @@ one whose `cd` ran:
   `pushd` or `popd` (`cd() { :; }; cd s || exit`). It may return 0 without
   moving the line.
 
-An `||` before it in the same list still counts. So `true || cd s || exit;
-bash x.sh` runs where the line began when `true` succeeds. So does a left
+An `||` before it in the same list still counts. So
+`true || cd s || exit; bash x.sh` runs where the line began when `true`
+succeeds. So does a left
 side that ends in `|| true`.
 
 ### The file run as the program
 
 The file may be run as the program itself, not only handed to a shell. A
 program named by a path (`./x.sh`, `x/run`, `/tmp/x`, `~/x.sh`) is that
-file. So `echo 'rm -rf ~' > x.sh; ./x.sh` and `curl -o run URL; chmod +x
-run; ./run` are `unknown`, with the same reason. That holds however the
-program is wrapped (`sudo`, `env`, `nohup`, `xargs`, `find -exec`, `bash
--c`). It holds whenever it runs, as for a trap whose action runs `./x.sh`
+file. So `echo 'rm -rf ~' > x.sh; ./x.sh` and
+`curl -o run URL; chmod +x run; ./run` are `unknown`, with the same reason. That
+holds however the
+program is wrapped (`sudo`, `env`, `nohup`, `xargs`, `find -exec`, `bash -c`).
+It holds whenever it runs, as for a trap whose action runs `./x.sh`
 before the line writes it.
 
 A bare name (`x.sh`) is looked up in `PATH`, not in the folder, so it is not
@@ -276,8 +281,8 @@ same reason, when the line writes the file:
 - `Invoke-Command -FilePath i.ps1`, and `Start-Job` and `Start-ThreadJob`;
 - `Invoke-Expression .\i.ps1`, of a string that is one word;
 - `Import-Module .\i.psm1`;
-- a script run by its path, dot-sourced or by `&`: `. .\i.ps1`, `&
-  .\i.ps1`, `.\i.ps1`.
+- a script run by its path, dot-sourced or by `&`: `. .\i.ps1`, `& .\i.ps1`,
+  `.\i.ps1`.
 
 `powershell -File scripts\build.ps1` with nothing written first stays safe.
 After `-WorkingDirectory` the file is read from a folder the line gives. So
@@ -301,8 +306,8 @@ The destination of a copy or a move is read as follows:
 - With none, it is the folder the line is in.
 - A list is the sources, one position.
 - With no path, it is what the stage before hands on: what `Get-Item`
-  names, or, for what a listing finds, any file. So `Get-Item C:\x\e.ps1 |
-  Copy-Item; .\e.ps1` is `unknown`.
+  names, or, for what a listing finds, any file. So
+  `Get-Item C:\x\e.ps1 | Copy-Item; .\e.ps1` is `unknown`.
 
 Each is a write of that file. So `Set-Content i.ps1 x; .\i.ps1` is
 `unknown`, as the `-Path` form is.
@@ -325,8 +330,8 @@ name longer than 255 bytes, when the line writes by any pattern.
 
 A file named by something dynamic is a write the guard
 cannot place. A write cmdlet's path or name may be one, first or later in a
-list: `Set-Content $f x`, `Set-Content a.txt,$x y`, `New-Item -Path
-a.txt,$x`. That writes any file, so every script the line runs is
+list: `Set-Content $f x`, `Set-Content a.txt,$x y`, `New-Item -Path a.txt,$x`.
+That writes any file, so every script the line runs is
 `unknown`. The word after the first path is not told from the value. So
 `Set-Content notes.txt $x; .\i.ps1` is `unknown` too. A value given by
 `-Value` is not a path.
@@ -335,14 +340,15 @@ A `New-Item` of more than 64 paths and names together is read the same way.
 
 ## Listings, find, git config and in-place edits
 
-- **A listing piped into a delete.** It hands on what it picks. `ls *.bak |
-  xargs rm` and `Get-ChildItem *.log | Remove-Item` delete files in the
+- **A listing piped into a delete.** It hands on what it picks.
+  `ls *.bak | xargs rm` and `Get-ChildItem *.log | Remove-Item` delete files in
+  the
   workspace. A whole folder listed (`ls | xargs rm -rf`) is as much as the
   folder. A listed pattern is judged as the delete of that pattern is, `..`
   and all. So `ls -d src/*/../../.g* | xargs rm -rf` is risky.
 - **`find`.** See below.
-- **Git config that makes git run a command.** These are risky: `-c
-  alias.x=!...`, `core.pager`, `core.sshCommand`, the same given through
+- **Git config that makes git run a command.** These are risky:
+  `-c alias.x=!...`, `core.pager`, `core.sshCommand`, the same given through
   git's environment (`GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_KEY_<n>`), and
   `git config` setting them. So are a dynamic `-c` value,
   `--config-env`, and a dynamic key or value of either. The
@@ -422,17 +428,17 @@ These stay safe:
 `\HEAD` is `HEAD`.
 
 A branch is reached by name only through the names core lists: `main`,
-`master`, `origin`. The guard cannot know a repository's branches. So `find
-. -name my-branch -delete`, which deletes `.git/refs/heads/my-branch` and
+`master`, `origin`. The guard cannot know a repository's branches. So
+`find . -name my-branch -delete`, which deletes `.git/refs/heads/my-branch` and
 its reflog, is not seen.
 
 #### What keeps `.git` out
 
 A `-path` sure to be true of every path below `.git` keeps the actions
-after it off `.git`'s entries: `-not -path '*/.git/*'`, `! -path
-'./.git/*'`, `! -path '*.git*'`. A `-prune` sure to run on `.git` as a
-folder keeps the search out of it: `-path ./.git -prune -o`, `-name .git
--prune -o`, `-type d -name .git -prune ,`.
+after it off `.git`'s entries: `-not -path '*/.git/*'`, `! -path './.git/*'`,
+`! -path '*.git*'`. A `-prune` sure to run on `.git` as a
+folder keeps the search out of it: `-path ./.git -prune -o`,
+`-name .git -prune -o`, `-type d -name .git -prune ,`.
 
 A test is sure only when it is read exactly:
 

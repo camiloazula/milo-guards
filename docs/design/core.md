@@ -1480,8 +1480,9 @@ them changes `place`, so the shell guard's verdicts stay what they were.
     of its own for its name (`an .env file`).
   - Take a key or a credential of core's own under a path the caller
     protects, such as `~/.ssh/id_rsa` with `~/.ssh` protected. It is
-    `Protected` to `place` too, and this gives core's words for it (`your SSH
-    keys`). So protecting a key's folder never hides a read of the key.
+    `Protected` to `place` too, and this gives core's words for it
+    (`your SSH keys`). So protecting a key's folder never hides a read of the
+    key.
 
   It is `None` for a path no secret was named at and that is no such key, a
   device, and a path known only when it runs.
@@ -1539,8 +1540,9 @@ them changes `place`, so the shell guard's verdicts stay what they were.
 
 #### Files a tool runs on its own
 
-- `startup(path, flavour, hidden)` is `Some(words)` (`a file a tool runs on
-  its own`) for a write to a workspace's own file, at any depth. The files
+- `startup(path, flavour, hidden)` is `Some(words)`
+  (`a file a tool runs on its own`) for a write to a workspace's own file, at
+  any depth. The files
   are on the list under [What core judges](#what-core-judges). It also counts a pattern
   that can pick one:
   - The pattern's parts are matched against the place's names from above it
