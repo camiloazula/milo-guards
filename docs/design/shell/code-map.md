@@ -101,10 +101,10 @@ imports them with the rest of `unit`.
 The answers only read the line's `Split`. `detect`, `effect` and `explain`
 are handed a `&Split`, and its `&self` methods are all they use. The test
 in `code_map.rs` keeps it so: no file of theirs names `&mut Split` or has an
-`impl Split` block. `located/split_ranges.rs` holds steps of `Ranges`, the
-`placing` group, that the walk calls through `Split`'s `launch`,
-`launch_at`, `place_finding` and `place_unread`
-(`unit/split/steps/placing.rs`). One kind of code in the answers makes a
+`impl Split` block. The file `located/split_ranges.rs` holds steps of
+`Ranges`, the `placing` group. The walk calls them through `Split`'s
+`launch`, `launch_at`, `place_finding` and `place_unread`, in
+`unit/split/steps/placing.rs`. One kind of code in the answers makes a
 `Split` of its own, in two files:
 
 - `detect/data/behind.rs` (`judge_remote_command`) and `detect/data/options.rs`
