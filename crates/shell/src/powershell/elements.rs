@@ -168,18 +168,8 @@ impl Walker<'_> {
         if reader.is_redirect_file(element) {
             return false;
         }
-        if matches!(
-            element.kind(),
-            node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER
-        ) {
-            if let Bare::Redirect { word, target } = bare_redirect(source) {
-                if !word.is_empty() {
-                    reader.args.push(Arg::Known(unescape(word)));
-                    reader.shapes.push(blocks::Shape::default());
-                }
-                reader.file_next = target.is_empty();
-                return true;
-            }
+        if glued_redirect(element, source, reader) {
+            return true;
         }
         reader.downloads |= self.downloads(element);
         if Self::joins_dangling(element, reader, self.source) {
@@ -357,4 +347,25 @@ fn join_with_colon(reader: &mut ElementReader<'_>, before: usize) {
             (first, second) => Arg::Unknown(format!("{}:{}", first.text(), second.text())),
         };
     }
+}
+
+/// Read a word with a redirect glued to it (`x>f`, `1>`), written `source`,
+/// into `reader`: the word before the operator is an argument, and the file
+/// is the next word when none is glued to it. Whether `element` is one.
+fn glued_redirect(element: Node<'_>, source: &str, reader: &mut ElementReader<'_>) -> bool {
+    if !matches!(
+        element.kind(),
+        node_kinds::GENERIC_TOKEN | node_kinds::COMMAND_PARAMETER
+    ) {
+        return false;
+    }
+    let Bare::Redirect { word, target } = bare_redirect(source) else {
+        return false;
+    };
+    if !word.is_empty() {
+        reader.args.push(Arg::Known(unescape(word)));
+        reader.shapes.push(blocks::Shape::default());
+    }
+    reader.file_next = target.is_empty();
+    true
 }
