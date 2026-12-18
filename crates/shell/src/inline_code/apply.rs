@@ -51,6 +51,39 @@ pub(crate) fn apply_all(
     depth: usize,
 ) {
     let outer = split.dir_snapshot();
+    start_code(split, code, depth);
+    let pieces = decoded_pieces(split, code);
+    for (at, piece) in pieces.iter().enumerate() {
+        // What each piece does is placed at the word it is in.
+        let source = code.sources.get(at).copied().unwrap_or_default();
+        split.launch(unit, source);
+        match piece {
+            Arg::Known(text) => apply(split, language, text, depth, CodeStart::Placed),
+            other => split.problem(
+                Rule::Unknown,
+                "runs code only known when it runs",
+                Some(other.text()),
+            ),
+        }
+    }
+    let read = whole_reading(split, language, code, &pieces);
+    // What the code as a whole comes to is placed at its first piece.
+    split.launch(unit, code.sources.first().copied().unwrap_or_default());
+    match read {
+        None => split.unread_code(pieces.first().map_or("", Arg::text)),
+        // JRuby reads the settings of the folder it runs in the same way.
+        // Python code looks in the folder it runs in first, for an import,
+        // a traceback or a codec. So it is only read whole there when that
+        // folder is the workspace's. That is judged with the directories.
+        Some(true) => split.imports(pieces.first().map_or("", Arg::text)),
+        Some(false) => split.reads_later(pieces.first().map_or("", Arg::text)),
+    }
+    split.restore_dir(outer);
+}
+
+/// Note what the interpreter is told before its code: the directory it
+/// runs in, which the split moves to, and code it reads from its input.
+fn start_code(split: &mut Split, code: &Code, depth: usize) {
     match &code.dir {
         Some(dir @ Arg::Known(_)) => run(split, "cd", vec![flag("--"), dir.clone()], depth),
         Some(other) => split.problem(
@@ -67,10 +100,13 @@ pub(crate) fn apply_all(
             None,
         );
     }
-    // Code in an ANSI-C word is the text it decodes to.
+}
+
+/// The pieces of `code`. Code in an ANSI-C word is the text it decodes to,
+/// where the shell decodes it.
+fn decoded_pieces(split: &Split, code: &Code) -> Vec<Arg> {
     let ansi = split.reading_shell.ansi_c_words();
-    let pieces: Vec<Arg> = code
-        .pieces
+    code.pieces
         .iter()
         .map(
             |piece| match crate::words::brace_expansion::ansi_word(piece) {
@@ -78,25 +114,25 @@ pub(crate) fn apply_all(
                 _ => piece.clone(),
             },
         )
-        .collect();
-    for (at, piece) in pieces.iter().enumerate() {
-        // What each piece does is placed at the word it is in.
-        let source = code.sources.get(at).copied().unwrap_or_default();
-        split.launch(unit, source);
-        match piece {
-            Arg::Known(text) => apply(split, language, text, depth, CodeStart::Placed),
-            other => split.problem(
-                Rule::Unknown,
-                "runs code only known when it runs",
-                Some(other.text()),
-            ),
-        }
-    }
-    // Nothing found is only safe for code read whole. It must be written
-    // whole on the line, with no option and no environment around the
-    // interpreter. Nothing in it may be outside the subset (see
-    // `milo_guards_code::understand`).
-    let read = match pieces.as_slice() {
+        .collect()
+}
+
+/// Whether the code, `pieces` of it in `language`, may load what its folder
+/// holds (an import, the folder's settings), once it is read whole.
+///
+/// It is `None` when the code is not read whole.
+///
+/// Nothing found is only safe for code read whole. It must be written
+/// whole on the line, with no option and no environment around the
+/// interpreter. Nothing in it may be outside the subset (see
+/// `milo_guards_code::understand`).
+fn whole_reading(
+    split: &mut Split,
+    language: Language,
+    code: &Code,
+    pieces: &[Arg],
+) -> Option<bool> {
+    match pieces {
         [Arg::Known(text)] if code.plain && !split.program_env.environment_set() => {
             let understood = if code.python2 {
                 budget(split, text).understand_python2(text)
@@ -111,19 +147,7 @@ pub(crate) fn apply_all(
             }
         }
         _ => None,
-    };
-    // What the code as a whole comes to is placed at its first piece.
-    split.launch(unit, code.sources.first().copied().unwrap_or_default());
-    match read {
-        None => split.unread_code(pieces.first().map_or("", Arg::text)),
-        // JRuby reads the settings of the folder it runs in the same way.
-        // Python code looks in the folder it runs in first, for an import,
-        // a traceback or a codec. So it is only read whole there when that
-        // folder is the workspace's. That is judged with the directories.
-        Some(true) => split.imports(pieces.first().map_or("", Arg::text)),
-        Some(false) => split.reads_later(pieces.first().map_or("", Arg::text)),
     }
-    split.restore_dir(outer);
 }
 
 /// Read code an interpreter takes from its input, and add what it does to the
