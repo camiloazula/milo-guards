@@ -1,6 +1,6 @@
 //! `taskkill`, `tskill`, `Stop-Process`, `wmic` and a `Get-Process` listing that feeds a stop.
 
-use super::Names;
+use super::ProcessNames;
 use crate::detect::regex;
 use crate::detect::Checker;
 use crate::powershell::{Param, Params};
@@ -49,7 +49,7 @@ impl Checker<'_> {
                 "/im" | "-im" => {
                     if let Some(name) = iter.next() {
                         named = true;
-                        self.stop_named(name, Names::Wildcard);
+                        self.stop_named(name, ProcessNames::Wildcard);
                     }
                 }
                 // Stopping by id: the processes are named, and the id is
@@ -103,7 +103,7 @@ impl Checker<'_> {
             .unwrap_or_default();
         match (field.as_deref(), operator.as_deref()) {
             (Some("imagename"), Some("eq")) => {
-                self.stop_named(&Arg::Known(value), Names::Wildcard);
+                self.stop_named(&Arg::Known(value), ProcessNames::Wildcard);
             }
             // `PID eq 1234` names one process, judged as `/PID 1234` is.
             (Some("pid"), Some("eq")) => self.stop_id(&Arg::Known(value)),
@@ -149,7 +149,7 @@ impl Checker<'_> {
                 Some(text) if expands(text, shell) => self.stop_id(&Arg::Unknown(text.to_string())),
                 // A number is an id and any other word a name.
                 Some(text) if !text.is_empty() && !text.bytes().all(|b| b.is_ascii_digit()) => {
-                    self.stop_named(arg, Names::Wildcard);
+                    self.stop_named(arg, ProcessNames::Wildcard);
                 }
                 _ => self.stop_id(arg),
             }
@@ -168,7 +168,7 @@ impl Checker<'_> {
                 .iter()
                 .filter(|arg| arg.known().is_none_or(|text| text.parse::<u64>().is_err()));
             for name in names.into_iter().chain(rest.copied()) {
-                self.stop_named(name, Names::Wildcard);
+                self.stop_named(name, ProcessNames::Wildcard);
             }
             return;
         }
@@ -287,7 +287,7 @@ impl Checker<'_> {
                     && !value.contains(['=', '%', '*', '?', ' '])
                     && field.eq_ignore_ascii_case("name") =>
             {
-                self.stop_named(&Arg::Known(value.to_string()), Names::Wildcard);
+                self.stop_named(&Arg::Known(value.to_string()), ProcessNames::Wildcard);
             }
             Some((field, value))
                 if !value.is_empty() && field.eq_ignore_ascii_case("processid") =>
@@ -437,7 +437,7 @@ impl Checker<'_> {
         // Named by the listing: what follows can only narrow it.
         if !names.is_empty() {
             for name in names {
-                self.stop_named(name, Names::Wildcard);
+                self.stop_named(name, ProcessNames::Wildcard);
             }
             return;
         }
@@ -514,7 +514,7 @@ fn between(unit: &Unit) -> Between {
 /// reads a block of the same into this form. A name `-match` is given is a
 /// pattern searched for in each name, as `pkill` reads it. So `-match
 /// 'node'` is read as `-like '*node*'`.
-fn filter_name(args: &[Arg]) -> Option<(&Arg, Names)> {
+fn filter_name(args: &[Arg]) -> Option<(&Arg, ProcessNames)> {
     let mut property = None;
     let mut value = None;
     let mut positional = Vec::new();
@@ -534,8 +534,8 @@ fn filter_name(args: &[Arg]) -> Option<(&Arg, Names)> {
         match name.as_str() {
             "eq" | "ieq" | "ceq" | "like" | "ilike" | "clike" => {
                 if compares
-                    .replace(Names::Wildcard)
-                    .is_some_and(|kind| kind != Names::Wildcard)
+                    .replace(ProcessNames::Wildcard)
+                    .is_some_and(|kind| kind != ProcessNames::Wildcard)
                 {
                     return None;
                 }
@@ -543,7 +543,7 @@ fn filter_name(args: &[Arg]) -> Option<(&Arg, Names)> {
             // The riskier reading of the case: `-cmatch` too is searched as
             // if it ignored it.
             "match" | "imatch" | "cmatch" => {
-                let regex = Names::Regex {
+                let regex = ProcessNames::Regex {
                     exact: false,
                     ignore_case: true,
                     full: false,
@@ -568,7 +568,7 @@ fn filter_name(args: &[Arg]) -> Option<(&Arg, Names)> {
     // subset. One that uses more is not read (a lookaround, an option, `\x6f`,
     // `\p{L}`, `\k<n>`), and the filter is any other.
     let dotnet =
-        matches!(kind, Names::Regex { .. }) && value.known().is_some_and(regex::dotnet_only);
+        matches!(kind, ProcessNames::Regex { .. }) && value.known().is_some_and(regex::dotnet_only);
     (positional.next().is_none()
         && !dotnet
         && matches!(property.as_str(), "name" | "processname")

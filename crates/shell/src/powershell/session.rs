@@ -547,7 +547,7 @@ impl Walker<'_> {
     /// `Set-Item Env:TEMP ~`, `Remove-Item Env:TEMP` and
     /// `cd Env:; Set-Item TEMP ~` change `$env:TEMP`. And
     /// `Set-Item Variable:HOME C:\x` changes `$HOME`. So each is then only
-    /// known when it runs (see `Variables::reassign`), here and in a cmd the
+    /// known when it runs (see `Split::reassign`), here and in a cmd the
     /// line starts.
     ///
     /// Each word is read as the walk reads it, with its escapes and quotes

@@ -145,7 +145,7 @@ impl OptionSpec<'_> {
 
 /// What an option is called in the line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Name<'a> {
+enum SpecName<'a> {
     /// A short option, a letter of a bundle.
     Short(char),
     /// A long option, without its `--`.
@@ -176,7 +176,7 @@ impl OptionValue<'_> {
 /// One option as given.
 #[derive(Debug, Clone, Copy)]
 struct GivenOption<'a> {
-    name: Name<'a>,
+    name: SpecName<'a>,
     value: Option<OptionValue<'a>>,
 }
 
@@ -257,7 +257,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
     pub(crate) fn long_names(&self) -> impl Iterator<Item = &'a str> + '_ {
         self.items.iter().filter_map(|item| match item {
             Item::Option(GivenOption {
-                name: Name::Long(name),
+                name: SpecName::Long(name),
                 ..
             }) => Some(*name),
             _ => None,
@@ -271,7 +271,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
             .iter()
             .filter_map(|item| match item {
                 Item::Option(GivenOption {
-                    name: Name::Short(letter),
+                    name: SpecName::Short(letter),
                     value,
                 }) => Some((*letter, *value)),
                 _ => None,
@@ -285,9 +285,9 @@ impl<'a, 's> OptionArgs<'a, 's> {
     pub(crate) fn flag(&self, short: Option<char>, long: Option<&str>) -> bool {
         self.items.iter().any(|item| match item {
             Item::Option(given) => match given.name {
-                Name::Short(letter) => short == Some(letter),
-                Name::Long(name) => long == Some(name),
-                Name::Word(text) => word_is(text, short, long),
+                SpecName::Short(letter) => short == Some(letter),
+                SpecName::Long(name) => long == Some(name),
+                SpecName::Word(text) => word_is(text, short, long),
             },
             Item::Maybe(_) => false,
         })
@@ -325,7 +325,7 @@ impl<'a, 's> OptionArgs<'a, 's> {
     pub(crate) fn first_word_value(&self, words: &[&str]) -> Option<Arg> {
         self.items.iter().find_map(|item| match item {
             Item::Option(GivenOption {
-                name: Name::Word(text),
+                name: SpecName::Word(text),
                 value,
             }) if words.contains(text) => value.map(OptionValue::arg),
             _ => None,
@@ -359,13 +359,13 @@ fn word_is(text: &str, short: Option<char>, long: Option<&str>) -> bool {
     letters.next().is_some_and(|c| Some(c) == short) && letters.next().is_none()
 }
 
-impl Name<'_> {
+impl SpecName<'_> {
     /// Whether it is one of the short letters or long names.
     fn is_one_of(self, short: &str, long: &[&str]) -> bool {
         match self {
-            Name::Short(letter) => short.contains(letter),
-            Name::Long(name) => long.contains(&name),
-            Name::Word(text) => {
+            SpecName::Short(letter) => short.contains(letter),
+            SpecName::Long(name) => long.contains(&name),
+            SpecName::Word(text) => {
                 let mut letters = short.chars();
                 letters.any(|letter| word_is(text, Some(letter), None))
                     || long.iter().any(|name| word_is(text, None, Some(name)))
@@ -394,7 +394,7 @@ impl<'a> Reader<'a, '_> {
         }
         if spec.value_words.contains(&text) {
             let value = self.next_value();
-            self.push_given(Name::Word(text), value);
+            self.push_given(SpecName::Word(text), value);
         } else if let Some(name) = text.strip_prefix("--") {
             self.long(name);
         } else if text.len() > 1 && text.starts_with('-') {
@@ -412,7 +412,7 @@ impl<'a> Reader<'a, '_> {
         false
     }
 
-    fn push_given(&mut self, name: Name<'a>, value: Option<OptionValue<'a>>) {
+    fn push_given(&mut self, name: SpecName<'a>, value: Option<OptionValue<'a>>) {
         self.parsed
             .items
             .push(Item::Option(GivenOption { name, value }));
@@ -434,13 +434,13 @@ impl<'a> Reader<'a, '_> {
             None if self.parsed.spec.takes_long(name) => self.next_value(),
             None => None,
         };
-        self.push_given(Name::Long(name), value);
+        self.push_given(SpecName::Long(name), value);
     }
 
     fn short(&mut self, bundle: &'a str, whole: &'a str) {
         let spec = self.parsed.spec;
         if !spec.bundled {
-            self.push_given(Name::Word(whole), None);
+            self.push_given(SpecName::Word(whole), None);
             return;
         }
         for (index, letter) in bundle.char_indices() {
@@ -451,7 +451,7 @@ impl<'a> Reader<'a, '_> {
                 } else {
                     Some(OptionValue::Attached(rest))
                 };
-                self.push_given(Name::Short(letter), value);
+                self.push_given(SpecName::Short(letter), value);
                 return;
             }
             if spec.looked_at.contains(letter) {
@@ -460,10 +460,10 @@ impl<'a> Reader<'a, '_> {
                 } else {
                     (!rest.is_empty()).then_some(OptionValue::Attached(rest))
                 };
-                self.push_given(Name::Short(letter), value);
+                self.push_given(SpecName::Short(letter), value);
                 return;
             }
-            self.push_given(Name::Short(letter), None);
+            self.push_given(SpecName::Short(letter), None);
         }
     }
 

@@ -2,7 +2,8 @@
 
 use super::{
     after_assignments, after_known, cobra_option, folder_option, join, runs, shell_word,
-    shell_words, unknown_before, unknown_subcommand, Launch, ShortValue, Word, UNKNOWN_OPTION,
+    shell_words, unknown_before, unknown_subcommand, Launch, ShortValue, WrapperWord,
+    UNKNOWN_OPTION,
 };
 use crate::located::Source;
 use crate::unit::Arg;
@@ -221,9 +222,9 @@ pub(super) fn guest_command(args: &[Arg], own: &[Arg], start: usize) -> Launch {
     }
     let folder = folder_option(own, &["--workdir"], ShortValue::NextWord, |text, _| {
         if limactl_option(text) == Some(2) {
-            Word::Value
+            WrapperWord::Value
         } else {
-            Word::Flag
+            WrapperWord::Flag
         }
     });
     match folder {

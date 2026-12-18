@@ -4,7 +4,7 @@
 use super::copies::{candidates, copied_by, network_device, Copied};
 use super::secrets::{mentions, text_mentions, Lookup};
 use super::tables::{COPIERS, NAMES_ONLY, NETWORK, SINKS};
-use super::{Call, Copy, Flow, Hit};
+use super::{Copy, Flow, Hit, SendingCall};
 use crate::detect::Checker;
 use crate::unit::{operands, referenced, Arg, Nested, OptionArgs, OptionSpec, Split, Unit};
 use crate::Shell;
@@ -179,7 +179,7 @@ impl Checker<'_> {
         for (at, _) in &calls {
             flow.calls.insert(
                 *at,
-                Call {
+                SendingCall {
                     given: flow.own(*at).cloned(),
                     sends: false,
                 },
@@ -641,7 +641,7 @@ fn hand_input_to_nested(flow: &mut Flow, nested: &[Nested]) {
 }
 
 /// What runs for a command hands it what it reads: a substitution, or a
-/// script it starts (see [`crate::unit::Split::nested`]).
+/// script it starts (see [`Split::nested_runs`]).
 fn handed(flow: &mut Flow, nested: &[Nested]) {
     for nested in nested {
         let hit = nested.inside.clone().find_map(|at| flow.own(at).cloned());

@@ -157,7 +157,7 @@ impl Walker<'_> {
         }
     }
 
-    /// `unset` and `export -n` take the variable out (see `ProgramEnv::forget`).
+    /// `unset` and `export -n` take the variable out (see `Split::forget_variable`).
     pub(super) fn forget(&mut self, name: Option<&str>) {
         self.split.forget_variable(name, Certainty::Unsure);
     }

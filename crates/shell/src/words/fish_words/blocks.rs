@@ -1,7 +1,7 @@
 //! The blocks of fish code: a `begin` that opens one and the `end` that
 //! closes it, spelled as the grammar reads a group.
 
-use super::{BlockSpelling, Ended, Fail, Frame, Scan, Word, Words};
+use super::{BlockSpelling, Ended, Fail, FishChars, FishWord, FishWords, Frame};
 
 /// The word `words` is in ends, at `by` (`None` at the end of the code),
 /// which is not yet spelled. A `begin` that opens a block (see the module's
@@ -9,9 +9,9 @@ use super::{BlockSpelling, Ended, Fail, Frame, Scan, Word, Words};
 /// that closes one `}`. A block of `begin` that is not one of these, while
 /// one is open, is [`Fail::Blocks`].
 pub(super) fn end_word(
-    words: &mut Words,
+    words: &mut FishWords,
     out: &mut String,
-    chars: &mut Scan<'_>,
+    chars: &mut FishChars<'_>,
     frames: &mut [Frame],
     by: Option<char>,
     blocks: BlockSpelling,
@@ -77,9 +77,9 @@ fn close_block(out: &mut String, start: usize, groups: &mut usize) -> Result<(),
 /// Fail when the command word `word`, ended at `by`, is a `begin` or an
 /// `end` the grammar may not read as fish does.
 fn unsure_keyword(
-    word: &Word,
+    word: &FishWord,
     out: &str,
-    chars: &mut Scan<'_>,
+    chars: &mut FishChars<'_>,
     by: Option<char>,
 ) -> Result<(), Fail> {
     let text = out.get(word.start..).ok_or(Fail::Unsure)?;
@@ -109,7 +109,7 @@ fn is_keyword(text: &str) -> bool {
 
 /// Whether what follows the `begin` that ended at `by`, after its blanks, is
 /// a comment or a backslash and a newline: fish goes on to the block there.
-fn continues(chars: &Scan<'_>, by: Option<char>) -> bool {
+fn continues(chars: &FishChars<'_>, by: Option<char>) -> bool {
     if !matches!(by, Some(' ' | '\t')) {
         return false;
     }
@@ -124,7 +124,7 @@ fn continues(chars: &Scan<'_>, by: Option<char>) -> bool {
 
 /// Whether the `begin` that ended at `by` is followed by a `;` or a newline,
 /// which makes it the start of a block rather than a command's word.
-fn opens_block(chars: &Scan<'_>, by: Option<char>) -> bool {
+fn opens_block(chars: &FishChars<'_>, by: Option<char>) -> bool {
     match by {
         Some(';' | '\n') => true,
         Some(' ' | '\t') => {

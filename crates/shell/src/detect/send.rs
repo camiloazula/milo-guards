@@ -126,7 +126,7 @@ pub(super) struct Flow {
     sourced: Option<(usize, Hit)>,
     /// Each unit that calls a function or an alias the line defines, by
     /// index: what the call is given, and whether a body it may run sends.
-    calls: HashMap<usize, Call>,
+    calls: HashMap<usize, SendingCall>,
 }
 
 /// A file the line copies, links, packs or redirects into another.
@@ -149,7 +149,7 @@ struct Copy {
 
 /// A call of a function or an alias the line defines.
 #[derive(Debug, Default)]
-struct Call {
+struct SendingCall {
     /// A secret the call names in its own words (`f .env`), which a body
     /// that sends may send (`f() { curl -T "$1" …; }`).
     given: Option<Hit>,

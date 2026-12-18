@@ -2,7 +2,7 @@
 //!
 //! They are `strace`, `ltrace` and `nsenter`.
 
-use super::{after_getopt, after_options_by, getopt, runs, Getopt, Launch, Word};
+use super::{after_getopt, after_options_by, getopt, runs, Getopt, Launch, WrapperWord};
 use crate::unit::Arg;
 
 /// The options of `strace` that take a value: its short letters, and the long
@@ -104,28 +104,28 @@ pub(super) fn nsenter_long(name: &str, options: &[&str]) -> bool {
 }
 
 /// What an option of `nsenter` is, as its `getopt_long` reads it.
-pub(super) fn nsenter_word(text: &str) -> Word {
+pub(super) fn nsenter_word(text: &str) -> WrapperWord {
     if let Some(name) = text.strip_prefix("--") {
         return if !name.contains('=') && nsenter_long(name, NSENTER_LONG) {
-            Word::Value
+            WrapperWord::Value
         } else {
-            Word::Flag
+            WrapperWord::Flag
         };
     }
     let bundle = text.strip_prefix('-').unwrap_or(text);
     for (at, letter) in bundle.char_indices() {
         if NSENTER_ATTACHED.contains(letter) {
-            return Word::Flag;
+            return WrapperWord::Flag;
         }
         if NSENTER_VALUED.contains(letter) {
             return if at + letter.len_utf8() == bundle.len() {
-                Word::Value
+                WrapperWord::Value
             } else {
-                Word::Flag
+                WrapperWord::Flag
             };
         }
     }
-    Word::Flag
+    WrapperWord::Flag
 }
 
 /// Whether an option of `nsenter` starts the program in another working

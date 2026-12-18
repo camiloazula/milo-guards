@@ -90,7 +90,7 @@ impl Walker<'_> {
         let mut named_action = None;
         let mut positional = Vec::new();
         // What the next value belongs to, if a parameter takes it.
-        let mut takes: Option<Takes> = None;
+        let mut takes: Option<CmdletTakes> = None;
         let mut cursor = elements.walk();
         for element in elements.named_children(&mut cursor) {
             match element.kind() {
@@ -110,8 +110,8 @@ impl Walker<'_> {
                 return true;
             }
             match takes.take() {
-                Some(Takes::Action) => named_action = Some(self.block(element)),
-                Some(Takes::Other) => {}
+                Some(CmdletTakes::Action) => named_action = Some(self.block(element)),
+                Some(CmdletTakes::Other) => {}
                 None => positional.push(self.block(element)),
             }
         }
@@ -141,7 +141,7 @@ impl Walker<'_> {
     /// where it is written.
     pub(super) fn block(&self, node: Node<'_>) -> bool {
         is_script_block(node)
-            || self.variables.held(node, self.source) == Some(variables::Held::Block)
+            || self.variables.held(node, self.source) == Some(variables::PowerShellHeld::Block)
     }
 
     /// Note that each of `names` holds what the units from `first` on print,
@@ -260,7 +260,7 @@ fn event_slots(key: &str) -> &'static [&'static [&'static str]] {
 
 /// What a parameter of a `Register-*Event` command takes the next value as.
 #[derive(Clone, Copy)]
-enum Takes {
+enum CmdletTakes {
     /// The action.
     Action,
     /// The value of another parameter.
@@ -271,7 +271,7 @@ enum Takes {
 /// positional parameters `slots`, takes the next value as. A positional one
 /// it names is marked in `bound`. `None` when it takes no value the guard
 /// knows of.
-fn parameter_takes(name: &str, slots: &[&[&str]], bound: &mut [bool]) -> Option<Takes> {
+fn parameter_takes(name: &str, slots: &[&[&str]], bound: &mut [bool]) -> Option<CmdletTakes> {
     // Parameters that take a value but are not given by position.
     const NAMED: [&str; 9] = [
         "messagedata",
@@ -289,12 +289,12 @@ fn parameter_takes(name: &str, slots: &[&[&str]], bound: &mut [bool]) -> Option<
         .position(|names| names.iter().any(|full| full.starts_with(name)));
     match slot {
         _ if name.is_empty() => None,
-        Some(slot) if slot + 1 == slots.len() => Some(Takes::Action),
+        Some(slot) if slot + 1 == slots.len() => Some(CmdletTakes::Action),
         Some(slot) => {
             bound[slot] = true;
-            Some(Takes::Other)
+            Some(CmdletTakes::Other)
         }
-        None if NAMED.iter().any(|full| full.starts_with(name)) => Some(Takes::Other),
+        None if NAMED.iter().any(|full| full.starts_with(name)) => Some(CmdletTakes::Other),
         None => None,
     }
 }

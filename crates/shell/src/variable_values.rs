@@ -142,7 +142,7 @@ struct ValueTemplate {
 
 /// What the line sets one variable to, read once when it is set.
 #[derive(Debug, Default)]
-struct Entry {
+struct ValueEntry {
     /// The texts it is set to, to tell a value seen before.
     texts: Vec<String>,
     /// The values made of other variables.
@@ -177,7 +177,7 @@ struct Followed {
 /// scripts nested in it (`x=…; eval 'echo $((x))'`).
 #[derive(Debug, Default)]
 pub(crate) struct Values {
-    set: HashMap<String, Entry>,
+    set: HashMap<String, ValueEntry>,
     /// The variables given the integer attribute (`declare -i n`): an
     /// assignment to one reads its value as arithmetic.
     integers: HashSet<String>,

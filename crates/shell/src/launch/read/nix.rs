@@ -188,7 +188,7 @@ const NIX_SHELL_SHORT_VALUES: &str = "AIijo";
 const NIX_SHELL_SHORT_FLAGS: &str = "pEQKkv";
 
 /// The options of one of Nix's programs, read as it reads them.
-struct Options {
+struct NixOptions {
     values: &'static [&'static str],
     pairs: &'static [&'static str],
     flags: &'static [&'static str],
@@ -196,7 +196,7 @@ struct Options {
     short_flags: &'static str,
 }
 
-const NIX: Options = Options {
+const NIX: NixOptions = NixOptions {
     values: NIX_VALUES,
     pairs: NIX_PAIRS,
     flags: NIX_FLAGS,
@@ -204,7 +204,7 @@ const NIX: Options = Options {
     short_flags: NIX_SHORT_FLAGS,
 };
 
-const NIX_SHELL: Options = Options {
+const NIX_SHELL: NixOptions = NixOptions {
     values: NIX_SHELL_VALUES,
     pairs: NIX_SHELL_PAIRS,
     flags: NIX_SHELL_FLAGS,
@@ -220,7 +220,7 @@ const NIX_SHELL: Options = Options {
 /// bundle into its letters up to the first that is not one. A letter that
 /// takes a value takes what follows it in the bundle (`-j4`), or the next
 /// word at the end of it.
-fn option(text: &str, options: &Options) -> Option<usize> {
+fn option(text: &str, options: &NixOptions) -> Option<usize> {
     if text.starts_with("--") {
         return if options.pairs.contains(&text) {
             Some(3)

@@ -10,7 +10,7 @@
 //! know may take the word after it. Then where the command starts is not read,
 //! and the line is `unreadable`.
 
-use super::option_readers::{after_getopt, getopt_script, getopt_word, join, runs, Word};
+use super::option_readers::{after_getopt, getopt_script, getopt_word, join, runs, WrapperWord};
 use super::programs::mapped;
 use super::tools::{after_known, UNKNOWN_OPTION, UNKNOWN_WORD};
 use super::wrappers::{folder_option, in_folder, running, ShortValue};
@@ -27,12 +27,12 @@ pub(super) use windows::{conhost, gsudo, mshta, nircmd, pcalua, psexec, rundll32
 /// their value after `=`), and those that take none. A short one may stand
 /// in a bundle (`-ab`), where one that takes a value takes the rest of the
 /// word, or the next word at its end.
-struct Table {
+struct LauncherTable {
     values: &'static [&'static str],
     flags: &'static [&'static str],
 }
 
-impl Table {
+impl LauncherTable {
     /// How many words the option `text` takes, itself among them; `None` for
     /// one the table does not name.
     fn read(&self, text: &str) -> Option<usize> {
@@ -82,7 +82,7 @@ impl Table {
 /// acts on the queue (`-l`, `-t`, `-k`, …) runs no command.
 pub(super) fn tsp(args: &[Arg]) -> Launch {
     const ACTS: &str = "KClStcpoisrwkTuUhV";
-    const TABLE: Table = Table {
+    const TABLE: LauncherTable = LauncherTable {
         values: &["-L", "-D", "-W", "-N"],
         flags: &["-n", "-E", "-g", "-f", "-m", "-d", "-B", "-z"],
     };
@@ -91,7 +91,7 @@ pub(super) fn tsp(args: &[Arg]) -> Launch {
 
 /// What a queue of commands runs: the command after its options (`table`),
 /// or none when one of them acts on the queue (a letter of `acts`).
-fn queued(args: &[Arg], acts: &str, table: &Table) -> Launch {
+fn queued(args: &[Arg], acts: &str, table: &LauncherTable) -> Launch {
     let acting = |text: &str| {
         let mut letters = text.chars().skip(1);
         text.len() == 2 && letters.next().is_some_and(|letter| acts.contains(letter))
@@ -108,7 +108,7 @@ fn queued(args: &[Arg], acts: &str, table: &Table) -> Launch {
 
 /// `nq [-c] [-q] COMMAND…` queues the command; `-t` and `-w` run none.
 pub(super) fn nq(args: &[Arg]) -> Launch {
-    const TABLE: Table = Table {
+    const TABLE: LauncherTable = LauncherTable {
         values: &[],
         flags: &["-c", "-q"],
     };
@@ -117,7 +117,7 @@ pub(super) fn nq(args: &[Arg]) -> Launch {
 
 /// `dbus-launch [OPTIONS] PROGRAM…` starts a session bus and the program.
 pub(super) fn dbus_launch(args: &[Arg]) -> Launch {
-    Table {
+    LauncherTable {
         values: &["--autolaunch", "--config-file"],
         flags: &[
             "--sh-syntax",
@@ -137,7 +137,7 @@ pub(super) fn dbus_launch(args: &[Arg]) -> Launch {
 /// `dbus-run-session [OPTIONS] [--] PROGRAM…` runs the program on a session
 /// bus of its own.
 pub(super) fn dbus_run_session(args: &[Arg]) -> Launch {
-    Table {
+    LauncherTable {
         values: &["--config-file", "--dbus-daemon"],
         flags: &["--help", "--version"],
     }
@@ -165,7 +165,7 @@ pub(super) fn xvfb_run(args: &[Arg]) -> Launch {
 }
 
 /// The options of `runuser` that take a value, and those that take none.
-const RUNUSER: Table = Table {
+const RUNUSER: LauncherTable = LauncherTable {
     values: &[
         "-u",
         "--user",
@@ -272,7 +272,7 @@ pub(super) fn sg(args: &[Arg]) -> Launch {
 /// util-linux's `setpriv [OPTIONS] PROGRAM…`: it runs the program with the
 /// user, groups and privileges its options give.
 pub(super) fn setpriv(args: &[Arg]) -> Launch {
-    Table {
+    LauncherTable {
         values: &[
             "--ruid",
             "--euid",
@@ -314,7 +314,7 @@ pub(super) fn setpriv(args: &[Arg]) -> Launch {
 /// `numactl [OPTIONS] PROGRAM…`: it runs the program on the processors and
 /// memory its options name.
 pub(super) fn numactl(args: &[Arg]) -> Launch {
-    Table {
+    LauncherTable {
         values: &[
             "-i",
             "--interleave",
@@ -369,7 +369,7 @@ pub(super) fn numactl(args: &[Arg]) -> Launch {
 
 /// libcgroup's `cgexec [-g CONTROLLERS:PATH] [--sticky] PROGRAM…`.
 pub(super) fn cgexec(args: &[Arg]) -> Launch {
-    Table {
+    LauncherTable {
         values: &["-g"],
         flags: &["--sticky", "-h"],
     }
@@ -469,7 +469,7 @@ pub(super) fn tini(args: &[Arg]) -> Launch {
 
 /// `dumb-init [OPTIONS] PROGRAM…`, an init for containers.
 pub(super) fn dumb_init(args: &[Arg]) -> Launch {
-    Table {
+    LauncherTable {
         values: &["-r", "--rewrite"],
         flags: &[
             "-c",
@@ -488,7 +488,7 @@ pub(super) fn dumb_init(args: &[Arg]) -> Launch {
 /// `flatpak-spawn [OPTIONS] PROGRAM…` runs the program in a sandbox, or with
 /// `--host` outside the one it is in, in the folder `--directory` names.
 pub(super) fn flatpak_spawn(args: &[Arg]) -> Launch {
-    const TABLE: Table = Table {
+    const TABLE: LauncherTable = LauncherTable {
         values: &[
             "--forward-fd",
             "--env",
@@ -527,9 +527,9 @@ pub(super) fn flatpak_spawn(args: &[Arg]) -> Launch {
         ShortValue::NextWord,
         |text, _| {
             if TABLE.read(text) == Some(2) {
-                Word::Value
+                WrapperWord::Value
             } else {
-                Word::Flag
+                WrapperWord::Flag
             }
         },
     );
@@ -553,11 +553,11 @@ pub(super) fn distrobox(key: &str, args: &[Arg]) -> Launch {
 /// `toolbox [OPTIONS] run [OPTIONS] COMMAND…` runs the command in a
 /// container that shares the home directory.
 pub(super) fn toolbox(args: &[Arg]) -> Launch {
-    const GLOBAL: Table = Table {
+    const GLOBAL: LauncherTable = LauncherTable {
         values: &["--log-level"],
         flags: &["-y", "--assumeyes", "--log-podman", "-v", "--verbose"],
     };
-    const RUN: Table = Table {
+    const RUN: LauncherTable = LauncherTable {
         values: &[
             "-c",
             "--container",
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn a_table_reads_bundles_and_joined_values() {
-        let table = Table {
+        let table = LauncherTable {
             values: &["-u", "--user"],
             flags: &["-l", "-p"],
         };

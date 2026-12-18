@@ -3,7 +3,8 @@
 use tree_sitter::Node;
 
 use super::{
-    expand, unescape, unquoted_any, unquoted_operator, without_substitutions, Scan, Walker,
+    expand, unescape, unquoted_any, unquoted_operator, without_substitutions, CommandTextScan,
+    Walker,
 };
 use crate::cmd::node_kinds;
 use crate::programs::zip_env_options::Names;
@@ -186,7 +187,7 @@ impl Walker<'_> {
         // A `%…%` that holds a quote or an operator is only known when it
         // runs. What is written around it still is the value. A flag there
         // (`-destroy`) is read as written.
-        let value = if let Scan::Opaque(end) = unquoted_any(source, &['&', '|']) {
+        let value = if let CommandTextScan::Opaque(end) = unquoted_any(source, &['&', '|']) {
             let after = source.split_once('=').map_or("", |(_, value)| value);
             let end = end
                 .and_then(|at| at.checked_sub(source.len() - after.len()))

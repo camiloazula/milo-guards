@@ -2,7 +2,7 @@
 //! of this machine.
 
 use super::build::{build_options, spelled_long};
-use super::{Folders, MountOption};
+use super::{FolderWrites, MountOption};
 use crate::detect::resources::{self, ENGINE_VALUES};
 use crate::unit::{may_split, option_start, written_option, Arg, Unit};
 use crate::Shell;
@@ -155,7 +155,7 @@ fn joined(parts: &[String], known: bool) -> Arg {
 /// mounts. A value with no target is a volume of the container's own, and a
 /// source that is a plain name is a named volume. A value only known when it
 /// runs may be any path.
-pub(super) fn volume_source(value: &Arg, folders: Folders) -> Option<Arg> {
+pub(super) fn volume_source(value: &Arg, folders: FolderWrites) -> Option<Arg> {
     let Some(text) = value.known() else {
         return Some(unknown_source(value, folders));
     };
@@ -184,7 +184,7 @@ pub(super) enum MountedBy {
 /// The value is read as docker reads it, as CSV with the names and the type
 /// in any case. A `--secret` is a file of the machine too when it says
 /// `type=file`. That is docker's own name for one, which no `--mount` has.
-pub(super) fn mount_source(value: &Arg, folders: Folders, option: MountedBy) -> Option<Arg> {
+pub(super) fn mount_source(value: &Arg, folders: FolderWrites, option: MountedBy) -> Option<Arg> {
     let Some(text) = value.known() else {
         return Some(unknown_mount(value, folders));
     };
@@ -249,7 +249,7 @@ pub(super) fn mount_source(value: &Arg, folders: Folders, option: MountedBy) -> 
 /// The value is read from the word as it is written. So it is only read when
 /// nothing in it is a quote or an escape that the shell or the program takes
 /// out before CSV reads it ([`plain_mount`]).
-fn unknown_mount(value: &Arg, folders: Folders) -> Arg {
+fn unknown_mount(value: &Arg, folders: FolderWrites) -> Arg {
     // The word's own quotes are the shell's, not CSV's.
     let text = value.text();
     let text = ['"', '\'']
@@ -361,7 +361,7 @@ fn csv_fields(text: &str) -> Vec<String> {
 /// It is the folder the line is in when the value starts with that (`$PWD`,
 /// `$(pwd)`) and has no more than a path written out after it. That path is
 /// the workspace's. Otherwise it is a path only known when it runs.
-pub(super) fn unknown_source(value: &Arg, folders: Folders) -> Arg {
+pub(super) fn unknown_source(value: &Arg, folders: FolderWrites) -> Arg {
     let text = value.text();
     // A source written in quotes (`"$PWD":/app`) ends before the colon.
     let source = first_field(text.trim_start_matches(['"', '\''])).trim_end_matches(['"', '\'']);
@@ -377,7 +377,7 @@ pub(super) fn unknown_source(value: &Arg, folders: Folders) -> Arg {
     }
 }
 
-impl Folders {
+impl FolderWrites {
     /// What follows the folder the line is in, when `source` starts with it. A
     /// POSIX shell's names are in the case they are written in. PowerShell and
     /// cmd read them in any case, and cmd's `^` is an escape that is not there
@@ -468,7 +468,7 @@ fn is_path(source: &str) -> bool {
 mod tests {
     use super::*;
 
-    const POSIX: Folders = Folders {
+    const POSIX: FolderWrites = FolderWrites {
         shell: Shell::Posix,
         variable: true,
         command: true,
@@ -578,7 +578,7 @@ mod tests {
         let unknown = |text: &str| {
             unknown_source(
                 &Arg::Unknown(text.to_string()),
-                Folders {
+                FolderWrites {
                     shell: Shell::Posix,
                     variable: true,
                     command: true,

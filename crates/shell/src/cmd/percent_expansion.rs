@@ -67,7 +67,7 @@ enum Item {
 }
 
 /// How cmd reads the text between two `%`, as the name of a variable.
-enum Name {
+enum PercentName {
     /// `%%`: no variable has no name.
     Empty,
     /// A word with white space in it, which no variable is named: cmd leaves
@@ -130,25 +130,25 @@ pub(crate) fn extensions_off(line: &str) -> bool {
 
 /// How `inner`, the text between a `%` and the next, reads. `dynamic` is
 /// whether the variables cmd defines itself are defined (extensions on).
-fn name(inner: &str, dynamic: bool) -> Name {
+fn name(inner: &str, dynamic: bool) -> PercentName {
     if inner.is_empty() {
-        return Name::Empty;
+        return PercentName::Empty;
     }
     let (word, part) = match inner.split_once(':') {
         Some((word, part)) => (word, Some(part)),
         None => (inner, None),
     };
     if word.is_empty() || word.contains(char::is_whitespace) {
-        return Name::Not;
+        return PercentName::Not;
     }
     if word.eq_ignore_ascii_case("cmdcmdline") {
-        return Name::Brings;
+        return PercentName::Brings;
     }
     match part {
-        None if word.contains(SPECIAL) => Name::Odd,
-        None => Name::Plain,
-        Some(part) if word.contains(SPECIAL) || part.contains(SPECIAL) => Name::Brings,
-        Some(part) => Name::Part {
+        None if word.contains(SPECIAL) => PercentName::Odd,
+        None => PercentName::Plain,
+        Some(part) if word.contains(SPECIAL) || part.contains(SPECIAL) => PercentName::Brings,
+        Some(part) => PercentName::Part {
             nothing: dynamic
                 && zero_length(part)
                 && DYNAMIC.iter().any(|name| name.eq_ignore_ascii_case(word)),
@@ -196,9 +196,12 @@ pub(super) fn read(text: &str, found: &[char], variables: CmdVariables) -> Phase
     let marks: Vec<usize> = text.match_indices('%').map(|(at, _)| at).collect();
     // Whichever `%` starts a pair, a name that brings a quote or an
     // operator in may be the one.
-    let mut uncertain = marks
-        .windows(2)
-        .any(|pair| matches!(name(&text[pair[0] + 1..pair[1]], dynamic), Name::Brings));
+    let mut uncertain = marks.windows(2).any(|pair| {
+        matches!(
+            name(&text[pair[0] + 1..pair[1]], dynamic),
+            PercentName::Brings
+        )
+    });
     let mut items = Vec::with_capacity(text.len());
     // Whether a part that is nothing was just read, and no item has come
     // after it: the next one, a character, is marked.
@@ -214,27 +217,27 @@ pub(super) fn read(text: &str, found: &[char], variables: CmdVariables) -> Phase
         chars(&mut items, &mut gap, at, open);
         at = open + 1;
         next += 1;
-        let kind = marks
-            .get(next)
-            .map_or(Name::Empty, |close| name(&text[open + 1..*close], dynamic));
+        let kind = marks.get(next).map_or(PercentName::Empty, |close| {
+            name(&text[open + 1..*close], dynamic)
+        });
         match kind {
             // This `%` is a character, and the one that closed it starts the
             // next pair.
-            Name::Empty | Name::Not => {
+            PercentName::Empty | PercentName::Not => {
                 items.push(Item::Char('%', open, std::mem::take(&mut gap)));
             }
             kind => {
                 match kind {
-                    Name::Odd => {
+                    PercentName::Odd => {
                         uncertain = true;
                         items.push(Item::Value);
                         gap = false;
                     }
-                    Name::Part { nothing: false } => {
+                    PercentName::Part { nothing: false } => {
                         items.push(Item::Maybe);
                         gap = false;
                     }
-                    Name::Part { nothing: true } => gap = true,
+                    PercentName::Part { nothing: true } => gap = true,
                     _ => {
                         items.push(Item::Value);
                         gap = false;
@@ -370,29 +373,29 @@ mod tests {
 
     #[test]
     fn a_name_is_read_by_what_it_may_bring() {
-        assert!(matches!(name("", true), Name::Empty));
-        assert!(matches!(name("a b", true), Name::Not));
-        assert!(matches!(name(":x", true), Name::Not));
-        assert!(matches!(name("CD", true), Name::Plain));
-        assert!(matches!(name("a\"b", true), Name::Odd));
-        assert!(matches!(name("CMDCMDLINE", true), Name::Brings));
-        assert!(matches!(name("CD:\"=", true), Name::Brings));
-        assert!(matches!(name("X:a=&", true), Name::Brings));
+        assert!(matches!(name("", true), PercentName::Empty));
+        assert!(matches!(name("a b", true), PercentName::Not));
+        assert!(matches!(name(":x", true), PercentName::Not));
+        assert!(matches!(name("CD", true), PercentName::Plain));
+        assert!(matches!(name("a\"b", true), PercentName::Odd));
+        assert!(matches!(name("CMDCMDLINE", true), PercentName::Brings));
+        assert!(matches!(name("CD:\"=", true), PercentName::Brings));
+        assert!(matches!(name("X:a=&", true), PercentName::Brings));
         assert!(matches!(
             name("CD:~0,0", true),
-            Name::Part { nothing: true }
+            PercentName::Part { nothing: true }
         ));
         assert!(matches!(
             name("cd:~0,0", true),
-            Name::Part { nothing: true }
+            PercentName::Part { nothing: true }
         ));
         assert!(matches!(
             name("NOPE:~0,0", true),
-            Name::Part { nothing: false }
+            PercentName::Part { nothing: false }
         ));
         assert!(matches!(
             name("CD:~0,2", true),
-            Name::Part { nothing: false }
+            PercentName::Part { nothing: false }
         ));
     }
 
@@ -401,12 +404,12 @@ mod tests {
         for ordinary in ["PATH", "HOMEDRIVE", "USERPROFILE", "TEMP", "COMSPEC", "OS"] {
             assert!(matches!(
                 name(&format!("{ordinary}:~0,0"), true),
-                Name::Part { nothing: false }
+                PercentName::Part { nothing: false }
             ));
         }
         assert!(matches!(
             name("CD:~0,0", false),
-            Name::Part { nothing: false }
+            PercentName::Part { nothing: false }
         ));
     }
 

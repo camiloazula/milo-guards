@@ -18,7 +18,7 @@ pub(crate) fn ansi_text(source: &str) -> Option<String> {
 /// script have no such reading, so they are read as the text the word is.
 /// It is `None` for any other argument, and for a word only partly ANSI-C
 /// (`$'a'"$b"`). Only bash and zsh read `$'…'` so
-/// (`ReadingShell::ansi_c_words`).
+/// (`Split::reads_ansi_c_words`).
 pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
     match arg {
         Arg::Unknown(written) => ansi_text(written),

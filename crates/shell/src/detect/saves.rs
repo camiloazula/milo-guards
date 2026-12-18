@@ -72,7 +72,7 @@ fn fetched_last(args: &[Arg], verbs: &[&str]) -> Vec<Arg> {
 /// the last word is not, the last word is still a place written. A flag
 /// between the operands may be a boolean one, and the word after it the
 /// destination.
-fn landing(operands: &[Word], remote: fn(&Arg) -> bool) -> Vec<Arg> {
+fn landing(operands: &[SavedOperand], remote: fn(&Arg) -> bool) -> Vec<Arg> {
     let Some(last) = operands.last() else {
         return Vec::new();
     };
@@ -97,14 +97,14 @@ fn landing(operands: &[Word], remote: fn(&Arg) -> bool) -> Vec<Arg> {
 /// A word of a command that is no option. Also whether an option the guard does
 /// not know the arity of comes right before it, which may have taken it as its
 /// value.
-struct Word {
+struct SavedOperand {
     arg: Arg,
     shifted: bool,
 }
 
 /// The words of `args` that are no options: any option that is not a flag by
 /// itself may take the word after it.
-fn words(args: &[Arg]) -> Vec<Word> {
+fn words(args: &[Arg]) -> Vec<SavedOperand> {
     let mut words = Vec::new();
     let mut shifted = false;
     let mut ended = false;
@@ -120,7 +120,7 @@ fn words(args: &[Arg]) -> Vec<Word> {
                 shifted = !text.contains('=');
             }
             _ => {
-                words.push(Word {
+                words.push(SavedOperand {
                     arg: arg.clone(),
                     shifted,
                 });

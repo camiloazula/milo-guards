@@ -19,7 +19,7 @@ pub(super) struct Embedded<'a> {
 }
 
 /// How a `SQLite`-style client takes its command line.
-pub(super) struct Options {
+pub(super) struct SqliteOptions {
     /// The options whose value is a statement.
     pub(super) statement: &'static [&'static str],
     /// The options that take one value.
@@ -32,7 +32,7 @@ pub(super) struct Options {
 
 /// Every option of `sqlite3 -help` that takes a value. A missing one would
 /// move the file onto its value.
-pub(super) const SQLITE: Options = Options {
+pub(super) const SQLITE: SqliteOptions = SqliteOptions {
     statement: &["cmd"],
     values: &[
         "A",
@@ -57,7 +57,7 @@ pub(super) const SQLITE: Options = Options {
     files: &["init"],
 };
 
-pub(super) const DUCKDB: Options = Options {
+pub(super) const DUCKDB: SqliteOptions = SqliteOptions {
     statement: &["c", "s", "cmd"],
     values: &[
         "f",
@@ -73,7 +73,7 @@ pub(super) const DUCKDB: Options = Options {
 
 /// `sqlite3 [options] [FILE [STATEMENT…]]` and `duckdb` alike: single-dash
 /// words, the first operand a file and the rest statements.
-pub(super) fn embedded<'a>(args: &'a [Arg], options: &Options) -> Embedded<'a> {
+pub(super) fn embedded<'a>(args: &'a [Arg], options: &SqliteOptions) -> Embedded<'a> {
     let mut found = Embedded {
         file: None,
         statements: Vec::new(),

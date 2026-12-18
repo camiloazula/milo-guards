@@ -4,7 +4,7 @@
 //! `bwrap`, `proot`, `man` and `fzf`.
 
 use super::families::started_in;
-use super::option_readers::{after_options, after_options_by, each_script, runs, Word};
+use super::option_readers::{after_options, after_options_by, each_script, runs, WrapperWord};
 use crate::launch::Launch;
 use crate::powershell::Params;
 use crate::unit::{Arg, Unit};
@@ -156,9 +156,9 @@ pub(super) fn archiver(key: &str, unit: &Unit) -> Launch {
 /// well, to read the time.
 pub(super) fn faketime(args: &[Arg]) -> Launch {
     let start = after_options_by(args, |text, _| match text {
-        "--date-prog" => Word::Value,
-        "-m" | "-f" | "--exclude-monotonic" | "--disable-shm" => Word::Flag,
-        _ => Word::Operand,
+        "--date-prog" => WrapperWord::Value,
+        "-m" | "-f" | "--exclude-monotonic" | "--disable-shm" => WrapperWord::Flag,
+        _ => WrapperWord::Operand,
     })
     .map(|time| time + 1);
     let program = runs(args, start);

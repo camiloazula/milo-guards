@@ -7,7 +7,7 @@
 use super::commands::{is_assignment_word, is_stdin};
 use super::interpreters::{reads_input, BUN_VALUES, DENO_VALUES};
 use super::npm::{call_script, npm_word, npx_start, prefix_folder, NPM_VALUES};
-use super::option_readers::{after_options, after_options_by, join, Word};
+use super::option_readers::{after_options, after_options_by, join, WrapperWord};
 use super::packages::{self, MISE_VALUES, PIXI_EXEC_VALUES};
 use crate::launch::{Launch, MAX_FORKS};
 

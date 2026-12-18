@@ -143,7 +143,7 @@ pub(crate) struct Unit {
     /// The files `BASH_ENV` names for this unit alone (`BASH_ENV=f cmd`,
     /// `env BASH_ENV=f cmd`): a bash it starts runs each before its own
     /// script. The files the line sets for every shell it starts are in
-    /// [`ProgramEnv::startup`] (see [`crate::shell_startup`]).
+    /// [`Split::startup_files`] (see [`crate::shell_startup`]).
     pub(crate) startup: Rc<Vec<Startup>>,
     /// What running the unit does beyond what its words say.
     pub(crate) acts: UnitActs,
@@ -160,7 +160,7 @@ pub(crate) struct Unit {
     /// The values of the variables a program reads as its own arguments, by name.
     ///
     /// These are the values the line gives them where the program runs (see
-    /// [`ProgramEnv::argument_variables`]):
+    /// [`Split::argument_variables`]):
     /// - `TF_CLI_ARGS` and `TF_CLI_ARGS_<command>`, which terraform reads as
     ///   arguments of its command;
     /// - `npm_config_call`, the command `npx` runs;

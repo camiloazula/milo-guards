@@ -59,7 +59,7 @@ pub(super) fn after_assignments(args: &[Arg], start: usize) -> usize {
 }
 
 /// What a word that starts with a dash is, among a wrapper's options.
-pub(crate) enum Word {
+pub(crate) enum WrapperWord {
     /// An option that takes nothing more.
     Flag,
     /// An option that takes the next argument as its value.
@@ -74,7 +74,7 @@ pub(crate) enum Word {
 /// it.
 pub(crate) fn after_options_by(
     args: &[Arg],
-    read: impl Fn(&str, Option<&Arg>) -> Word,
+    read: impl Fn(&str, Option<&Arg>) -> WrapperWord,
 ) -> Option<usize> {
     let mut at = 0;
     while let Some(arg) = args.get(at) {
@@ -82,9 +82,9 @@ pub(crate) fn after_options_by(
             Some("--") => return (at + 1 < args.len()).then_some(at + 1),
             Some(text) if text.len() > 1 && text.starts_with('-') => {
                 at += match read(text, args.get(at + 1)) {
-                    Word::Flag => 1,
-                    Word::Value => 2,
-                    Word::Operand => return Some(at),
+                    WrapperWord::Flag => 1,
+                    WrapperWord::Value => 2,
+                    WrapperWord::Operand => return Some(at),
                 };
             }
             _ => return Some(at),
@@ -104,25 +104,25 @@ pub(crate) fn after_getopt(args: &[Arg], short: &str, long: &[&str]) -> Option<u
 
 /// What the option `text` is among options read as [`after_getopt`] reads
 /// them.
-pub(crate) fn getopt_word(text: &str, short: &str, long: &[&str]) -> Word {
+pub(crate) fn getopt_word(text: &str, short: &str, long: &[&str]) -> WrapperWord {
     if let Some(name) = text.strip_prefix("--") {
         return if long.contains(&name) {
-            Word::Value
+            WrapperWord::Value
         } else {
-            Word::Flag
+            WrapperWord::Flag
         };
     }
     let bundle = text.strip_prefix('-').unwrap_or(text);
     for (at, letter) in bundle.char_indices() {
         if short.contains(letter) {
             return if at + letter.len_utf8() == bundle.len() {
-                Word::Value
+                WrapperWord::Value
             } else {
-                Word::Flag
+                WrapperWord::Flag
             };
         }
     }
-    Word::Flag
+    WrapperWord::Flag
 }
 
 /// The commands a `getopt`-style program runs through a shell.

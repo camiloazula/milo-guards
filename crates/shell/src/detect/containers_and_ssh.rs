@@ -139,7 +139,7 @@ enum MountOption {
 /// - whether `pwd` is the command that prints it: the line defines no
 ///   function or alias of that name.
 #[derive(Clone, Copy)]
-struct Folders {
+struct FolderWrites {
     shell: Shell,
     variable: bool,
     command: bool,
@@ -253,8 +253,8 @@ impl Checker<'_> {
         }
     }
 
-    /// How the line writes the folder it is in (see [`Folders`]).
-    fn own_folder_writes(&self, shell: Shell) -> Folders {
+    /// How the line writes the folder it is in (see [`FolderWrites`]).
+    fn own_folder_writes(&self, shell: Shell) -> FolderWrites {
         let moved = !self.split.pwd_is_plain();
         let (variable, command) = match shell {
             Shell::Posix => (
@@ -269,7 +269,7 @@ impl Checker<'_> {
             ),
             Shell::Cmd => (!self.split.is_reassigned("cd") && !moved, false),
         };
-        Folders {
+        FolderWrites {
             shell,
             variable,
             command,

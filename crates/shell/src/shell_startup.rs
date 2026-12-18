@@ -241,7 +241,7 @@ pub(crate) struct AssignmentForm {
     /// Whether the name was written with an expansion in it.
     pub(crate) expanded: bool,
     /// Whether the value may hold `$PWD`: it is judged against every `cd` of
-    /// the line, wherever it sits (see `Locations::pwd_used`).
+    /// the line, wherever it sits (see `Split::note_pwd_used`).
     pub(crate) pwd: bool,
 }
 

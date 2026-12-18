@@ -667,7 +667,7 @@ impl Walker<'_> {
     }
 
     /// A double-quoted string or here-string whose value is only known when
-    /// it runs, its text noted as a template (see `PowerShellState::template`).
+    /// it runs, its text noted as a template (see `Split::powershell_template`).
     fn unknown_string(&self, literal: Node<'_>, source: &str) -> Arg {
         self.split.note_template(source, self.template(literal));
         Arg::Unknown(source.to_string())

@@ -89,7 +89,7 @@ enum Frame {
         open: Option<usize>,
         last: Option<(usize, bool)>,
         groups: usize,
-        outer: Option<Words>,
+        outer: Option<FishWords>,
     },
     Double,
 }
@@ -105,10 +105,10 @@ enum Fail {
 /// The word of fish's commands the scan is in, to see the `begin` and `end`
 /// of a block.
 #[derive(Default)]
-struct Words {
+struct FishWords {
     /// The word being read, if any: where it starts in the text spelled, and
     /// whether it is plain characters only (no quote, escape or substitution).
-    word: Option<Word>,
+    word: Option<FishWord>,
     /// Whether the next word is the first of a command.
     command: bool,
     /// Whether a command's first word is after `and`, `or`, `not`, `time` or
@@ -116,15 +116,15 @@ struct Words {
     modified: bool,
 }
 
-/// A word being read, as [`Words`] has it.
-struct Word {
+/// A word being read, as [`FishWords`] has it.
+struct FishWord {
     start: usize,
     plain: bool,
     command: bool,
     modified: bool,
 }
 
-impl Words {
+impl FishWords {
     /// The words at the start of commands.
     fn commands() -> Self {
         Self {
@@ -141,7 +141,7 @@ impl Words {
         match &mut self.word {
             Some(word) => word.plain &= plain,
             None => {
-                self.word = Some(Word {
+                self.word = Some(FishWord {
                     start: at,
                     plain,
                     command: self.command,
@@ -168,7 +168,7 @@ enum Ended {
     Block,
 }
 
-type Scan<'a> = Peekable<Chars<'a>>;
+type FishChars<'a> = Peekable<Chars<'a>>;
 
 /// The POSIX spelling of `code`, with its blocks of `begin;` spelled as
 /// groups, or, when they cannot be, without.
@@ -225,8 +225,8 @@ fn scan(code: &str, blocks: BlockSpelling) -> Result<String, Fail> {
 struct Speller<'a> {
     out: String,
     frames: Vec<Frame>,
-    words: Words,
-    chars: Scan<'a>,
+    words: FishWords,
+    chars: FishChars<'a>,
     /// Whether the next character starts a word: where a `#` is a comment.
     starts: bool,
     /// Whether the character being read started one.
@@ -244,7 +244,7 @@ impl<'a> Speller<'a> {
                 groups: 0,
                 outer: None,
             }],
-            words: Words::commands(),
+            words: FishWords::commands(),
             chars: code.chars().peekable(),
             starts: true,
             was: false,
@@ -498,8 +498,8 @@ fn nest(frames: &mut Vec<Frame>, frame: Frame) -> Result<(), Fail> {
 /// A command substitution starts: `$(` in the POSIX spelling. Its commands
 /// start with words of their own, and the word it is in is kept for when it
 /// ends.
-fn open(frames: &mut Vec<Frame>, out: &mut String, words: &mut Words) -> Result<(), Fail> {
-    let outer = std::mem::replace(words, Words::commands());
+fn open(frames: &mut Vec<Frame>, out: &mut String, words: &mut FishWords) -> Result<(), Fail> {
+    let outer = std::mem::replace(words, FishWords::commands());
     nest(
         frames,
         Frame::Code {
@@ -576,7 +576,7 @@ fn plain_psub(stage: &str) -> bool {
 
 /// Whether an `=` stands in the rest of the word that `chars` is in, which
 /// ends at a blank, a separator, a redirect or the end of a substitution.
-fn equals_ahead(chars: &Scan<'_>) -> bool {
+fn equals_ahead(chars: &FishChars<'_>) -> bool {
     chars
         .clone()
         .take_while(|next| in_word(*next))
@@ -605,7 +605,7 @@ enum Redirect {
 /// - other pipes (`>>|`, `&>|`, a descriptor past 2) cannot be spelled.
 ///
 /// For a pipe, its place is given, with whether it is a plain `|`.
-fn redirect_out(chars: &mut Scan<'_>, out: &mut String) -> Option<Redirect> {
+fn redirect_out(chars: &mut FishChars<'_>, out: &mut String) -> Option<Redirect> {
     let appends = chars.next_if_eq(&'>').is_some();
     if chars.next_if_eq(&'|').is_none() {
         chars.next_if_eq(&'?');
@@ -642,7 +642,7 @@ fn redirect_out(chars: &mut Scan<'_>, out: &mut String) -> Option<Redirect> {
 
 /// A single-quoted word of fish, after its opening quote, in POSIX: `\'`
 /// is a quote and `\\` a backslash in fish.
-fn single(chars: &mut Scan<'_>, out: &mut String) -> Option<()> {
+fn single(chars: &mut FishChars<'_>, out: &mut String) -> Option<()> {
     out.push('\'');
     loop {
         match chars.next()? {
@@ -668,7 +668,7 @@ fn single(chars: &mut Scan<'_>, out: &mut String) -> Option<()> {
 
 /// The character the escape `\` `first` … is, when it is one that is read
 /// as itself.
-fn escape(first: char, chars: &mut Scan<'_>) -> Option<char> {
+fn escape(first: char, chars: &mut FishChars<'_>) -> Option<char> {
     let (radix, most) = match first {
         'x' | 'X' => (16, 2),
         'u' => (16, 4),

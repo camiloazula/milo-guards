@@ -14,13 +14,13 @@ use super::{Dialect, Program, SqlFindings, SqlOutputFile};
 /// - a `sqlite3` escape in `"…"`.
 ///
 /// It also holds whether a backtick runs a program in them.
-pub(super) struct Words {
+pub(super) struct CommandWords {
     pub(super) words: Vec<String>,
     unsure: Vec<bool>,
     backtick: bool,
 }
 
-impl Words {
+impl CommandWords {
     /// Whether the word at `at` is not what the client gets.
     fn unsure(&self, at: usize) -> bool {
         self.unsure.get(at).copied().unwrap_or(true)
@@ -35,8 +35,8 @@ impl Words {
 /// The words of a `psql`, `mysql` or `sqlcmd` command's arguments: spaces
 /// separate, `'…'`, `"…"` and `` `…` `` hold spaces and a backslash quotes
 /// inside `'…'`.
-fn meta_words(text: &str, dialect: Dialect) -> Words {
-    let mut found = Words {
+fn meta_words(text: &str, dialect: Dialect) -> CommandWords {
+    let mut found = CommandWords {
         words: Vec::new(),
         unsure: Vec::new(),
         backtick: false,
@@ -110,8 +110,8 @@ const MAX_DOT_WORDS: usize = 50;
 /// - In `"…"`, a backslash is an escape the shell decodes (`"\176"` is `~`), so
 ///   such a word is not what it says.
 /// - In `'…'` and outside quotes, a backslash is itself.
-fn dot_words(text: &str) -> Words {
-    let mut found = Words {
+fn dot_words(text: &str) -> CommandWords {
+    let mut found = CommandWords {
         words: Vec::new(),
         unsure: Vec::new(),
         backtick: false,
@@ -242,7 +242,7 @@ pub(super) struct Command<'a> {
     pub(super) written: &'a str,
     /// The text after the name.
     pub(super) rest: &'a str,
-    pub(super) words: &'a Words,
+    pub(super) words: &'a CommandWords,
     /// The client's: `sqlcmd` fills in its variables in a `!!` line.
     pub(super) dialect: Dialect,
     /// Whether the text came from a double-quoted shell word.

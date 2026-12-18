@@ -194,7 +194,7 @@ pub(crate) fn explanation(command: &str, shell: Shell, reading: &Reading) -> Exp
     // thousands of copies of a few words on. A loop runs one word in
     // thousands of units.
     let mut placed = LandingCache::new();
-    let mut folders = Folders::new();
+    let mut folders = ExplainedFolders::new();
     Explanation {
         command: command.to_string(),
         shell,
@@ -214,7 +214,7 @@ fn redirects(
     split: &Split,
     writes: &[Vec<Finding>],
     resolver: &ShellResolver,
-    folders: &mut Folders,
+    folders: &mut ExplainedFolders,
 ) -> Vec<RedirectExplanation> {
     split
         .writes()
@@ -277,7 +277,7 @@ fn of_unit<'a>(
     findings: &[Finding],
     resolver: &ShellResolver,
     placed: &mut LandingCache<'a>,
-    folders: &mut Folders,
+    folders: &mut ExplainedFolders,
 ) -> UnitExplanation {
     // In a POSIX shell the first `--` ends the options: what follows it is an
     // operand, whatever it starts with (`rm -- -rf` deletes a file `-rf`).
@@ -335,12 +335,12 @@ fn of_unit<'a>(
 
 /// The text of each folder a `cd` moved to, by the folder: the units after a
 /// `cd` share one [`Arg`], and their explanations share one text of it.
-type Folders = HashMap<*const Arg, Arc<str>>;
+type ExplainedFolders = HashMap<*const Arg, Arc<str>>;
 
 /// The text of `dir`, shared with every unit that runs from the same folder.
 /// The key is the address of the shared [`Arg`], which `split` holds while
 /// the map lives, so it names one folder.
-fn folder(dir: Option<&Rc<Arg>>, folders: &mut Folders) -> Option<Arc<str>> {
+fn folder(dir: Option<&Rc<Arg>>, folders: &mut ExplainedFolders) -> Option<Arc<str>> {
     let dir = dir?;
     Some(Arc::clone(
         folders

@@ -63,7 +63,7 @@ const VARIABLE_CMDLET: [Param; 13] = [
 
 /// One entry the line sets.
 #[derive(Debug, Clone)]
-struct Entry {
+struct DefaultsEntry {
     /// The cmdlet part of its key, in lower case, a wildcard pattern; `None`
     /// when the key is only known when it runs, which may name any cmdlet.
     cmdlet: Option<String>,
@@ -108,12 +108,12 @@ impl<'t> TableNodes<'t> {
 
 /// The nodes that start at the table, and the uses of the variable read as
 /// an entry or the table set.
-struct Table<'t> {
+struct DefaultsTable<'t> {
     starts: HashMap<usize, Node<'t>>,
     read: HashSet<usize>,
 }
 
-impl Table<'_> {
+impl DefaultsTable<'_> {
     /// Whether `node` starts at the table, and if it does, note the use as
     /// read.
     fn reaches(&mut self, node: Node<'_>) -> bool {
@@ -125,7 +125,7 @@ impl Table<'_> {
     }
 }
 
-/// One key and value a line sets, before it is an [`Entry`].
+/// One key and value a line sets, before it is a [`DefaultsEntry`].
 struct Pair<'t> {
     /// The key, when the line writes it where it can be read.
     key: Option<Node<'t>>,
@@ -149,7 +149,7 @@ struct Sets<'t> {
 /// assignment may run after it, in a loop, a function or a trap.
 #[derive(Debug, Default)]
 pub(crate) struct Defaults {
-    entries: Vec<Entry>,
+    entries: Vec<DefaultsEntry>,
     /// Whether the line may set defaults the guard does not read.
     ///
     /// It may through:
@@ -238,7 +238,7 @@ impl Walker<'_> {
     /// add them to the session's.
     pub(super) fn read_defaults(&mut self, root: Node<'_>) {
         let found = TableNodes::of(root);
-        let mut table = Table {
+        let mut table = DefaultsTable {
             starts: self.chain_starts(root, &found.uses),
             read: HashSet::new(),
         };
@@ -303,7 +303,12 @@ impl Walker<'_> {
     }
 
     /// What an assignment to the table, or to an entry of it, sets.
-    fn assignment_sets<'t>(&self, node: Node<'t>, table: &mut Table<'t>, sets: &mut Sets<'t>) {
+    fn assignment_sets<'t>(
+        &self,
+        node: Node<'t>,
+        table: &mut DefaultsTable<'t>,
+        sets: &mut Sets<'t>,
+    ) {
         let Some(left) = node.named_child(0) else {
             return;
         };
@@ -357,7 +362,7 @@ impl Walker<'_> {
     }
 
     /// What a call on the table sets.
-    fn call_sets<'t>(&self, node: Node<'t>, table: &mut Table<'t>, sets: &mut Sets<'t>) {
+    fn call_sets<'t>(&self, node: Node<'t>, table: &mut DefaultsTable<'t>, sets: &mut Sets<'t>) {
         let mut cursor = node.walk();
         let children: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
         let Some(object) = children.first() else {
@@ -403,7 +408,7 @@ impl Walker<'_> {
 
     /// The entries the pairs make, as many as are read: `unread` is set when
     /// there are more.
-    fn entries(&mut self, pairs: Vec<Pair<'_>>, unread: &mut bool) -> Vec<Entry> {
+    fn entries(&mut self, pairs: Vec<Pair<'_>>, unread: &mut bool) -> Vec<DefaultsEntry> {
         let mut entries = Vec::new();
         let had = self.split.powershell_defaults().entries.len();
         for pair in pairs {
@@ -418,7 +423,7 @@ impl Walker<'_> {
 
     /// The entry a pair makes: none for a key without a parameter
     /// (`Disabled`), which gives none.
-    fn entry(&mut self, pair: Pair<'_>) -> Option<Entry> {
+    fn entry(&mut self, pair: Pair<'_>) -> Option<DefaultsEntry> {
         let Pair { key, value, plain } = pair;
         let block = plain && blocks::written(value);
         let value = if plain {
@@ -439,7 +444,7 @@ impl Walker<'_> {
             }
             None => (None, None),
         };
-        Some(Entry {
+        Some(DefaultsEntry {
             cmdlet,
             parameter,
             value,

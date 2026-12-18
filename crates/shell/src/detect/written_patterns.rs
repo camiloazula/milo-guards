@@ -73,7 +73,7 @@ impl Checker<'_> {
     }
 
     /// Note a file the line writes from a folder it may not have when a later
-    /// run is read (see [`Output::unsure_writes`]). A script of that name, in
+    /// run is read (see [`Split::unsure_writes`]). A script of that name, in
     /// any folder, may be that file.
     pub(super) fn written_anywhere(&mut self, target: &Arg, shell: Shell) {
         let Arg::Known(text) = target else {

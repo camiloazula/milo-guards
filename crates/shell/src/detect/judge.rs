@@ -440,7 +440,7 @@ impl Checker<'_> {
             for target in targets {
                 self.note_written(unit.dir.as_deref(), &target, unit.shell);
                 // Written where a `cd` that may not have run may have left the
-                // line, as for a redirect (see [`Output::unsure_writes`]).
+                // line, as for a redirect (see [`Split::unsure_writes`]).
                 if !unit.elsewhere.is_empty() {
                     self.written_anywhere(&target, unit.shell);
                 }

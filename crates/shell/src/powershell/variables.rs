@@ -30,7 +30,7 @@ use self::tables::{
 
 /// What a variable holds, when the line shows it for certain.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Held {
+pub(super) enum PowerShellHeld {
     /// A script block written out, which the walk reads where it is
     /// written.
     Block,
@@ -40,7 +40,7 @@ pub(super) enum Held {
 
 /// A variable the line sets once, to a value it shows.
 struct SetOnceValue {
-    held: Held,
+    held: PowerShellHeld,
     /// A table or a list, which a method, an item or a member set on it
     /// changes in place without an assignment to the variable.
     collection: bool,
@@ -86,7 +86,7 @@ struct Splat {
 
 /// The state of the walk over a line that [`Variables::read`] makes, with a
 /// method per kind of node.
-struct Scan<'s> {
+struct VariableScan<'s> {
     source: &'s str,
     /// How many times each variable is set.
     sets: HashMap<String, usize>,
@@ -116,7 +116,7 @@ struct Scan<'s> {
     all: bool,
 }
 
-impl<'s> Scan<'s> {
+impl<'s> VariableScan<'s> {
     fn new(root: Node<'_>, source: &'s str) -> Self {
         Self {
             source,
@@ -332,7 +332,7 @@ impl<'s> Scan<'s> {
             if value.collection && (self.changes || self.reached.contains(&name)) {
                 continue;
             }
-            if value.held == Held::Block
+            if value.held == PowerShellHeld::Block
                 && self
                     .last_use
                     .get(&name)
@@ -353,14 +353,14 @@ impl Variables {
         if !source_text::slice(source, root.byte_range()).contains('$') {
             return Self::default();
         }
-        let mut scan = Scan::new(root, source);
+        let mut scan = VariableScan::new(root, source);
         scan.run(root);
         scan.finish()
     }
 
     /// What the variable `node` is (however the grammar wraps it) holds
     /// where it is used, when the line shows it.
-    pub(super) fn held(&self, node: Node<'_>, source: &str) -> Option<Held> {
+    pub(super) fn held(&self, node: Node<'_>, source: &str) -> Option<PowerShellHeld> {
         let node = blocks::unwrap(node);
         if node.kind() != node_kinds::VARIABLE {
             return None;
@@ -597,9 +597,9 @@ fn candidate(node: Node<'_>, source: &str, top: &HashSet<usize>) -> Option<(Stri
     let name = single(node, source)?;
     let value = node.child_by_field_name("value")?;
     let held = if blocks::written(value) {
-        Held::Block
+        PowerShellHeld::Block
     } else if inert(value, source, None, 0) {
-        Held::Inert
+        PowerShellHeld::Inert
     } else {
         return None;
     };

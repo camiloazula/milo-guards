@@ -24,7 +24,7 @@ pub(super) enum UnitReading {
 /// is missed.
 pub(super) struct CommandScope {
     /// Whether the command handed its shell the option that shows hidden
-    /// files, before this one (see `ShellOptions::scope_hidden`).
+    /// files, before this one (see `Split::scope_dotglob`).
     hidden: bool,
     /// The values noted before the command's own (what its assignments and
     /// the builtin it runs note), which are taken off at the end.
@@ -96,7 +96,7 @@ impl Walker<'_> {
     }
 
     /// Run `body` as the reading of a command `reading` names (see
-    /// [`Readings::is_spelled`]).
+    /// [`Split::in_spelled_reading`]).
     pub(super) fn with_reading<R>(
         &mut self,
         reading: UnitReading,

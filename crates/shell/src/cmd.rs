@@ -28,7 +28,7 @@ use percent_expansion::CmdVariables;
 
 use self::command_text::{
     expand, expand_variables, find_unquoted, uncaret, unescape, unquoted, unquoted_any,
-    unquoted_operator, vbs_read, without_substitutions, ArgInSource, Scan,
+    unquoted_operator, vbs_read, without_substitutions, ArgInSource, CommandTextScan,
 };
 use self::lines::{
     after_label, blank_after_join, first_line, holds_more, is_rem, joined_rest, joined_split,
@@ -303,7 +303,7 @@ impl Walker<'_> {
     fn walk_kind(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // The right side of an `&&` after a statement runs when it
         // succeeded, whatever a `cd` before it did (see
-        // `Locations::statement`).
+        // `Split::note_statement`).
         if matches!(
             node.kind(),
             node_kinds::PIPE_STMT

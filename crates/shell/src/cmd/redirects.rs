@@ -2,7 +2,7 @@
 
 use tree_sitter::Node;
 
-use super::{unquoted, unquoted_any, Scan, Walker};
+use super::{unquoted, unquoted_any, CommandTextScan, Walker};
 use crate::cmd::node_kinds;
 use crate::unit::{Arg, RunsIn, WordSpan};
 use crate::{path, unit, Rule, Shell};
@@ -132,19 +132,19 @@ impl Walker<'_> {
         // of its own: what it sets is not the line's.
         let piped = matches!(
             scan,
-            Scan::Found(at) | Scan::Opaque(Some(at))
+            CommandTextScan::Found(at) | CommandTextScan::Opaque(Some(at))
                 if text[at..].starts_with('|') && !text[at..].starts_with("||")
         );
         self.split.enter_subshells(usize::from(piped));
         self.tf_cli_args(node);
         self.split.leave_subshells(usize::from(piped));
         let at = match scan {
-            Scan::Found(at) => Some(at),
-            Scan::Missing => None,
+            CommandTextScan::Found(at) => Some(at),
+            CommandTextScan::Missing => None,
             // The value holds a `%…%` that may change the quotes and the
             // operators after it. The line is unknown. What follows the first
             // operator outside them is read as written.
-            Scan::Opaque(at) => {
+            CommandTextScan::Opaque(at) => {
                 if !self.uncertain {
                     self.split.problem(
                         Rule::Unknown,

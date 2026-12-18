@@ -409,7 +409,7 @@ pub(super) struct GitArgsEffect<'a> {
 /// The exceptions are the operands of `--no-index` and what follows `--`,
 /// which are places.
 pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<GitArgsEffect<'a>> {
-    let mut scan = Scan {
+    let mut scan = GitScan {
         opts: opts(subcommand)?,
         changes: false,
         unknown: false,
@@ -447,7 +447,7 @@ pub(super) fn read<'a>(subcommand: &str, args: &'a [Arg]) -> Option<GitArgsEffec
 }
 
 /// The state of reading the arguments of a git subcommand that only reads.
-struct Scan<'a> {
+struct GitScan<'a> {
     opts: &'static Opts,
     /// An option that writes (`--output`).
     changes: bool,
@@ -458,7 +458,7 @@ struct Scan<'a> {
     operands: Vec<&'a Arg>,
 }
 
-impl<'a> Scan<'a> {
+impl<'a> GitScan<'a> {
     /// Take the file the next argument gives, which is unknown when it could
     /// be an option.
     fn file_next(&mut self, iter: &mut std::slice::Iter<'a, Arg>) {

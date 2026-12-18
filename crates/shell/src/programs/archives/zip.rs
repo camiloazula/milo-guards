@@ -145,7 +145,7 @@ pub(crate) fn zip(args: &[Arg], shell: Shell) -> Zip {
 
 /// How an option letter of `zip` takes its value.
 #[derive(Default)]
-struct Takes {
+struct ZipTakes {
     /// The value stands in the next argument.
     separate: bool,
     /// The value is the rest of this argument.
@@ -332,8 +332,8 @@ impl<'a> ZipReader<'a> {
     /// value stands in the next argument when nothing follows the option's
     /// name, and is the rest of this one when something does; either way it
     /// ends the bundle.
-    fn letter(&mut self, letter: char, rest: &str, after_f: bool) -> Takes {
-        let mut takes = Takes::default();
+    fn letter(&mut self, letter: char, rest: &str, after_f: bool) -> ZipTakes {
+        let mut takes = ZipTakes::default();
         match letter {
             'm' => self.moves = true,
             'R' => self.recurses = Recursion::Every,

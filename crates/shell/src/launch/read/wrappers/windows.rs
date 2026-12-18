@@ -151,10 +151,10 @@ pub(super) fn quoted_for_cmd(word: &str, shell: Shell) -> String {
 pub(crate) fn powershell(args: &[Arg]) -> Launch {
     let (entry, folder) = powershell_entry(args);
     match entry {
-        Entry::Launch(launch @ Launch::Script(..)) => in_folder(folder, launch),
-        Entry::Launch(launch) => launch,
-        Entry::File(_) => Launch::Itself,
-        Entry::Rest(rest, _) => in_folder(
+        PowerShellEntry::Launch(launch @ Launch::Script(..)) => in_folder(folder, launch),
+        PowerShellEntry::Launch(launch) => launch,
+        PowerShellEntry::File(_) => Launch::Itself,
+        PowerShellEntry::Rest(rest, _) => in_folder(
             folder,
             Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
         ),
@@ -168,14 +168,16 @@ pub(crate) fn powershell(args: &[Arg]) -> Launch {
 /// command. It is `None` when it is not known now, or no file is run.
 pub(crate) fn powershell_file(args: &[Arg]) -> Option<Arg> {
     match powershell_entry(args).0 {
-        Entry::File(file) => Some(file),
-        Entry::Rest([first, ..], moved) => first.known().map(|file| file_arg(file, moved)),
-        Entry::Launch(_) | Entry::Rest(..) => None,
+        PowerShellEntry::File(file) => Some(file),
+        PowerShellEntry::Rest([first, ..], moved) => {
+            first.known().map(|file| file_arg(file, moved))
+        }
+        PowerShellEntry::Launch(_) | PowerShellEntry::Rest(..) => None,
     }
 }
 
 /// How `powershell` and `pwsh` start, before it is a [`Launch`].
-pub(super) enum Entry<'a> {
+pub(super) enum PowerShellEntry<'a> {
     /// What the arguments make it do.
     Launch(Launch),
     /// `-File name`, with the name known now: it runs that script file.
@@ -185,21 +187,24 @@ pub(super) enum Entry<'a> {
     Rest(&'a [Arg], bool),
 }
 
-/// [`Entry`], with the folder `-WorkingDirectory` (`-wd`) names, the last
+/// [`PowerShellEntry`], with the folder `-WorkingDirectory` (`-wd`) names, the last
 /// one given before the entry.
-pub(super) fn powershell_entry(args: &[Arg]) -> (Entry<'_>, Option<Arg>) {
+pub(super) fn powershell_entry(args: &[Arg]) -> (PowerShellEntry<'_>, Option<Arg>) {
     let mut folder = None;
     let entry = powershell_entry_in(args, &mut folder);
     (entry, folder)
 }
 
-pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>) -> Entry<'a> {
+pub(super) fn powershell_entry_in<'a>(
+    args: &'a [Arg],
+    folder: &mut Option<Arg>,
+) -> PowerShellEntry<'a> {
     let mut at = 0;
     // Whether `-WorkingDirectory` has moved the folder a file is read from.
     let mut moved = false;
     while let Some(arg) = args.get(at) {
         let Some(text) = arg.known() else {
-            return Entry::Rest(&args[at..], moved);
+            return PowerShellEntry::Rest(&args[at..], moved);
         };
         // pwsh takes `--wd` as `-wd`: a second dash after the first is
         // dropped before the name is matched.
@@ -208,13 +213,13 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
             .map(|name| name.strip_prefix('-').unwrap_or(name))
             .or_else(|| text.strip_prefix('/'))
         else {
-            return Entry::Rest(&args[at..], moved);
+            return PowerShellEntry::Rest(&args[at..], moved);
         };
         // `-File:name`: the value joined to the parameter.
         if let Some((param, value)) = name.split_once(':') {
             let param = param.to_ascii_lowercase();
             if !value.is_empty() && !param.is_empty() && "file".starts_with(&param) {
-                return Entry::File(file_arg(value, moved));
+                return PowerShellEntry::File(file_arg(value, moved));
             }
             // `-wd:DIR`, `-wo:DIR`.
             if !value.is_empty() && working_directory(&param) {
@@ -235,7 +240,7 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
             Parameter::Entry(entry) => return entry,
         }
     }
-    Entry::Launch(Launch::Reads(InputReader::Shell))
+    PowerShellEntry::Launch(Launch::Reads(InputReader::Shell))
 }
 
 /// What [`powershell_entry_in`] does with one of PowerShell's parameters.
@@ -245,7 +250,7 @@ enum Parameter<'a> {
     /// `-WorkingDirectory`, with the folder it names: skip it and its value.
     Folder(Option<Arg>),
     /// The parameter says what PowerShell runs.
-    Entry(Entry<'a>),
+    Entry(PowerShellEntry<'a>),
 }
 
 /// Read the parameter `name` (lower case, its dashes off) at `at` in `args`.
@@ -253,10 +258,10 @@ enum Parameter<'a> {
 /// read from.
 fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> Parameter<'a> {
     if name.is_empty() {
-        return Parameter::Entry(Entry::Launch(Launch::Reads(InputReader::Shell)));
+        return Parameter::Entry(PowerShellEntry::Launch(Launch::Reads(InputReader::Shell)));
     }
     if matches!(name, "help" | "h" | "?") {
-        return Parameter::Entry(Entry::Launch(Launch::Itself));
+        return Parameter::Entry(PowerShellEntry::Launch(Launch::Itself));
     }
     // `-Version 2` picks the engine and the command after it still runs;
     // `-Version` alone prints the version.
@@ -268,14 +273,14 @@ fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> Paramet
         return if value {
             Parameter::Skip(2)
         } else {
-            Parameter::Entry(Entry::Launch(Launch::Itself))
+            Parameter::Entry(PowerShellEntry::Launch(Launch::Itself))
         };
     }
     if matches!(name, "ex" | "ep") || (name.len() >= 3 && "executionpolicy".starts_with(name)) {
         Parameter::Skip(2)
     } else if name == "e" || name == "ec" || (name.len() >= 2 && "encodedcommand".starts_with(name))
     {
-        Parameter::Entry(Entry::Launch(Launch::Encoded))
+        Parameter::Entry(PowerShellEntry::Launch(Launch::Encoded))
     } else if "command".starts_with(name) {
         Parameter::Entry(command_entry(&args[at + 1..]))
     } else if "file".starts_with(name) {
@@ -290,8 +295,8 @@ fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> Paramet
 }
 
 /// What PowerShell runs for `-Command` and the words `rest` after it.
-fn command_entry(rest: &[Arg]) -> Entry<'_> {
-    Entry::Launch(match rest {
+fn command_entry(rest: &[Arg]) -> PowerShellEntry<'_> {
+    PowerShellEntry::Launch(match rest {
         [] => Launch::Itself,
         [only] if only.known() == Some("-") => Launch::Reads(InputReader::Shell),
         rest => Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
@@ -300,14 +305,14 @@ fn command_entry(rest: &[Arg]) -> Entry<'_> {
 
 /// What PowerShell runs for `-File` and the word `next` after it; `moved`
 /// says `-WorkingDirectory` moved the folder the file is read from.
-fn file_entry<'a>(next: Option<&Arg>, moved: bool) -> Entry<'a> {
+fn file_entry<'a>(next: Option<&Arg>, moved: bool) -> PowerShellEntry<'a> {
     match next {
         Some(Arg::Known(stdin)) if is_stdin(stdin) => {
-            Entry::Launch(Launch::Reads(InputReader::Shell))
+            PowerShellEntry::Launch(Launch::Reads(InputReader::Shell))
         }
-        Some(Arg::Known(file)) => Entry::File(file_arg(file, moved)),
-        None => Entry::Launch(Launch::Itself),
-        Some(script) => Entry::Launch(Launch::Script(
+        Some(Arg::Known(file)) => PowerShellEntry::File(file_arg(file, moved)),
+        None => PowerShellEntry::Launch(Launch::Itself),
+        Some(script) => PowerShellEntry::Launch(Launch::Script(
             Shell::PowerShell,
             script.clone(),
             Source::arg(script),

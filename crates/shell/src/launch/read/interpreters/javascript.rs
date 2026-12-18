@@ -5,7 +5,7 @@
 
 use super::{
     after_options, after_options_by, is_stdin, join, runner, runner_in, running, running_package,
-    Launch, Word, DELETERS,
+    Launch, WrapperWord, DELETERS,
 };
 use crate::located::Source;
 use crate::unit::{Arg, InputReader, Unit};
@@ -431,11 +431,11 @@ pub(super) const DENO_SUBCOMMAND_VALUES: [&str; 5] =
 
 /// What a word that starts with a dash is among the options of deno's
 /// subcommands that run modules.
-pub(super) fn deno_word(text: &str) -> Word {
+pub(super) fn deno_word(text: &str) -> WrapperWord {
     if DENO_VALUES.contains(&text) || DENO_SUBCOMMAND_VALUES.contains(&text) {
-        Word::Value
+        WrapperWord::Value
     } else {
-        Word::Flag
+        WrapperWord::Flag
     }
 }
 
@@ -458,7 +458,7 @@ pub(super) fn deno_modules(args: &[Arg]) -> Launch {
             break;
         }
         if text.starts_with('-') {
-            if matches!(deno_word(text), Word::Value) {
+            if matches!(deno_word(text), WrapperWord::Value) {
                 words.next();
             }
             continue;

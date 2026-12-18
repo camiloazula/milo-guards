@@ -51,7 +51,7 @@ pub(crate) struct SedActs<'a> {
 }
 
 /// One piece of script as it was written, the same piece read by each way.
-struct Piece {
+struct SedPiece {
     /// The characters, with a [`HOLE`] for each expansion.
     chars: Vec<char>,
     /// The text of each expansion, in order.
@@ -231,7 +231,7 @@ fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
 
 /// What the script `pieces` make, joined one to a line, does. `None` when
 /// no reading of it parses.
-fn effects(pieces: &[Piece]) -> Option<SedEffects> {
+fn effects(pieces: &[SedPiece]) -> Option<SedEffects> {
     let mut chars = Vec::new();
     let mut holes = Vec::new();
     for piece in pieces {
@@ -286,9 +286,9 @@ fn holes_before(chars: &[char], holes: &[String]) -> Vec<usize> {
 
 /// The characters of `arg`, with a hole for each expansion; `None` for a
 /// word only known when it runs, whose script is not its text.
-fn piece(arg: &Arg, skip: usize) -> Option<Piece> {
+fn piece(arg: &Arg, skip: usize) -> Option<SedPiece> {
     match arg {
-        Arg::Known(text) if !text.contains(HOLE) => Some(Piece {
+        Arg::Known(text) if !text.contains(HOLE) => Some(SedPiece {
             chars: text.get(skip..)?.chars().collect(),
             holes: Vec::new(),
         }),
@@ -303,7 +303,7 @@ fn piece(arg: &Arg, skip: usize) -> Option<Piece> {
                 holes.push(OPAQUE.to_string());
                 chars.extend(part.chars());
             }
-            Some(Piece { chars, holes })
+            Some(SedPiece { chars, holes })
         }
         _ => None,
     }

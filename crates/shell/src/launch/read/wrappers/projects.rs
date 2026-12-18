@@ -2,8 +2,8 @@
 
 use super::{
     bundle_command, bundle_word, folder_option, gem_file, gemfile_folder, locate, located,
-    packages, rake_values, requires_bundler, uv_run, variable_values, Opts, ShortValue, Word,
-    UV_VALUES,
+    packages, rake_values, requires_bundler, uv_run, variable_values, Opts, ShortValue,
+    WrapperWord, UV_VALUES,
 };
 use crate::unit::{Arg, ArgMarks, Unit};
 use crate::Shell;
@@ -225,12 +225,12 @@ fn bundle_project_folder(key: &str, unit: &Unit) -> Vec<(Arg, bool)> {
 
 /// How an option of `list` is read: one in it takes a value, any other is a
 /// flag.
-fn value_words(list: &'static [&'static str]) -> impl Fn(&str, Option<&Arg>) -> Word {
+fn value_words(list: &'static [&'static str]) -> impl Fn(&str, Option<&Arg>) -> WrapperWord {
     move |text: &str, _: Option<&Arg>| {
         if list.contains(&text) {
-            Word::Value
+            WrapperWord::Value
         } else {
-            Word::Flag
+            WrapperWord::Flag
         }
     }
 }

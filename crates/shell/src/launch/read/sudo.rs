@@ -1,7 +1,7 @@
 //! `sudo` and the programs read as it: `doas`, `gsudo`, `pkexec` and `run0`.
 
 use super::git::is_long as git_long;
-use super::option_readers::{after_assignments, after_options_by, runs, Word};
+use super::option_readers::{after_assignments, after_options_by, runs, WrapperWord};
 use super::wrappers::{getopt, in_folder, Getopt, ValuedOption};
 use crate::launch::Launch;
 use crate::unit::Arg;
@@ -34,7 +34,7 @@ pub(super) fn sudo(args: &[Arg]) -> Launch {
                 {
                     folder = value;
                 }
-                if matches!(read.word, Word::Value) {
+                if matches!(read.word, WrapperWord::Value) {
                     2
                 } else {
                     1
@@ -72,7 +72,7 @@ pub(crate) fn sudo_edits(args: &[Arg]) -> Option<&[Arg]> {
                                 })
                                 .any(|letter| letter == 'e')
                     });
-                if matches!(word, Word::Value) {
+                if matches!(word, WrapperWord::Value) {
                     2
                 } else {
                     1

@@ -3,9 +3,9 @@
 use super::{
     after_options, bundle_console, bundle_word, call_script, folder_option, gemfile_folder,
     in_folder, join, list_values, located, npm_call_readings, npm_explore, packages, prefix_folder,
-    programs, reads_input, running_package, uv_run, uv_script, Launch, Opts, ShortValue, Word,
-    BUN_VALUES, GEM_EXEC_VALUES, MAX_FORKS, NPM_VALUES, PNPM_RECURSIVE, PNPM_VALUES, UV_VALUES,
-    YARN_VALUES,
+    programs, reads_input, running_package, uv_run, uv_script, Launch, Opts, ShortValue,
+    WrapperWord, BUN_VALUES, GEM_EXEC_VALUES, MAX_FORKS, NPM_VALUES, PNPM_RECURSIVE, PNPM_VALUES,
+    UV_VALUES, YARN_VALUES,
 };
 use crate::located::Source;
 use crate::unit::{has_flag, Arg, InputReader, Unit};
@@ -13,15 +13,15 @@ use crate::Shell;
 
 /// How `pnpm` reads one word that starts with a dash: the options it lists,
 /// and npm's settings, take the next word.
-pub(super) fn pnpm_word(text: &str) -> Word {
+pub(super) fn pnpm_word(text: &str) -> WrapperWord {
     // `-w` is `--workspace-root` for pnpm, not npm's `--workspace`.
     let npm = text
         .strip_prefix("--")
         .is_some_and(|key| key != "workspace" && NPM_VALUES.contains(&key));
     if npm || PNPM_VALUES.contains(&text) {
-        Word::Value
+        WrapperWord::Value
     } else {
-        Word::Flag
+        WrapperWord::Flag
     }
 }
 
@@ -44,9 +44,9 @@ pub(crate) fn runner_in(key: &str, args: &[Arg], end: usize, launch: Launch) -> 
     let listed = |names: &[&str], values: &[&str]| {
         folder_option(own, names, ShortValue::NextWord, |text, _| {
             if values.contains(&text) {
-                Word::Value
+                WrapperWord::Value
             } else {
-                Word::Flag
+                WrapperWord::Flag
             }
         })
     };

@@ -32,7 +32,7 @@ pub(super) fn lower(text: &str) -> Cow<'_, str> {
     if !any {
         return Cow::Borrowed(text);
     }
-    let mut scan = Scan {
+    let mut scan = NumberScan {
         bytes,
         out: bytes.to_vec(),
         changed: false,
@@ -44,13 +44,13 @@ pub(super) fn lower(text: &str) -> Cow<'_, str> {
 }
 
 /// A line read for its numbers, and the line as it is written again.
-struct Scan<'a> {
+struct NumberScan<'a> {
     bytes: &'a [u8],
     out: Vec<u8>,
     changed: bool,
 }
 
-impl Scan<'_> {
+impl NumberScan<'_> {
     /// Read code from `at`: at `depth` 0 to the end of the line, deeper (in a
     /// subexpression of a double-quoted string) to the `)` that closes it.
     /// Where it stopped, past that `)`; `None` when it cannot follow the

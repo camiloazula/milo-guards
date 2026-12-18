@@ -39,7 +39,8 @@ pub(crate) use read::interpreters::{
     is_ts_node, java_loads, loads_ruby_libraries, long_option, option_loads, options, own_args,
     pattern_places, perl_edits, py_picks_three, rails_rc, rake_arguments, rake_options, ruby_tail,
     rubyopt_loads, runs_rake, runs_template, single_dash, spec_loads, testopts_loads, tool_loads,
-    valued_options, Dashed, FishCodes, Load, Options, ShellFamily, BUN_VALUES, DENO_VALUES,
+    valued_options, Dashed, FishCodes, InterpreterOptions, Load, ShellFamily, BUN_VALUES,
+    DENO_VALUES,
 };
 pub(crate) use read::named_commands::{
     cargo_config_file, command_variable, is_command_variable, loads_library, ssh_config_file,

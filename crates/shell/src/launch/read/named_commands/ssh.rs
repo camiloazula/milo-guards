@@ -64,7 +64,7 @@ pub(super) fn after_ssh_options(args: &[Arg], valued: &str) -> Option<usize> {
             Some(text) if text.len() > 1 && text.starts_with('-') => {
                 value = matches!(
                     getopt_word(text, valued, &[]),
-                    super::super::option_readers::Word::Value
+                    super::super::option_readers::WrapperWord::Value
                 );
             }
             None if unit::starts_as_option(arg) => {}

@@ -189,7 +189,7 @@ impl Split {
             );
             return;
         }
-        let Held { held, more, given } = self.held_values(name);
+        let AppendHeld { held, more, given } = self.held_values(name);
         let mut values: Vec<Arg> = Vec::new();
         // What the variable holds when none of the values the line gave it
         // is the one it has. The append is to what the environment gave it,
@@ -219,7 +219,7 @@ impl Split {
 
     /// The values the line gave `name` that an append joins, newest first,
     /// back to the newest it surely gave (see [`Self::note_append`]).
-    fn held_values(&mut self, name: &str) -> Held {
+    fn held_values(&mut self, name: &str) -> AppendHeld {
         let mut held: Vec<&Arg> = Vec::new();
         let mut more = false;
         let mut given = false;
@@ -253,7 +253,7 @@ impl Split {
             }
         }
         self.work.scan_credit = credit;
-        Held {
+        AppendHeld {
             held: held.into_iter().cloned().collect(),
             more,
             given,
@@ -355,7 +355,7 @@ pub(crate) enum Added {
 }
 
 /// What [`Split::held_values`] finds of a variable an append joins.
-struct Held {
+struct AppendHeld {
     /// The values it may hold, newest first.
     held: Vec<Arg>,
     /// Whether it may hold more than these.

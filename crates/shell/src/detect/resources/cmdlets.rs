@@ -46,7 +46,7 @@ use crate::unit::{Arg, Flagged, Unit};
 ///   (`Disable-KMSKeyRotation`) are left to the rules that read them.
 /// - For AWS, `Stop-EC2Instance` with `-Terminate` (see [`terminates`]). It
 ///   counts too on a line that sets `$PSDefaultParameterValues` (`defaults`,
-///   see [`PowerShellState::sets_defaults`]), which may give it the switch.
+///   see [`Split::sets_defaults`]), which may give it the switch.
 /// - For AWS, the cmdlets of [`AWS_DESTROYS`] of other verbs. These are the
 ///   `Stop-` cmdlets AWS's terminate operations are named, `Close-ORGAccount`,
 ///   and the deletes AWS names with another verb. They also include

@@ -209,7 +209,7 @@ impl Search {
     /// Reads `expression`, the arguments of `find` after the folders it
     /// searches.
     pub(super) fn read(expression: &[Arg]) -> Self {
-        let mut parser = Parser {
+        let mut parser = FindParser {
             args: expression,
             at: 0,
             nodes: Vec::new(),
@@ -607,7 +607,7 @@ fn fnmatch(text: &str) -> Option<String> {
 }
 
 /// Reads a `find` expression into [`Node`]s.
-struct Parser<'a> {
+struct FindParser<'a> {
     args: &'a [Arg],
     at: usize,
     nodes: Vec<Node>,
@@ -693,7 +693,7 @@ const TESTS: [&str; 12] = [
     "-E",
 ];
 
-impl Parser<'_> {
+impl FindParser<'_> {
     fn push(&mut self, node: Node) -> usize {
         self.nodes.push(node);
         self.nodes.len() - 1

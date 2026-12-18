@@ -92,7 +92,7 @@ struct Checker<'a> {
     patterns: Vec<WrittenPattern>,
     /// The lower-case names of files the line writes that may be in several folders.
     ///
-    /// See [`Output::unsure_writes`]. When a `cd` before the write did not
+    /// See [`Split::unsure_writes`]. When a `cd` before the write did not
     /// run, the file is in a folder the walk may no longer have. So a script
     /// of that name, in any folder, may be it.
     unsure_names: HashSet<String>,
@@ -138,7 +138,7 @@ struct Checker<'a> {
     data: data::Cache,
     /// The number of stages of each pipeline.
     lengths: HashMap<usize, usize>,
-    /// The redirects on each descriptor number, by index in [`Redirections::openings`].
+    /// The redirects on each descriptor number, by index in [`Split::descriptor_openings`].
     ///
     /// Each list holds the last of those on one range of units and one width
     /// of what they are written on. It is worked out once for the line, when a
