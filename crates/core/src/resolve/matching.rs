@@ -11,7 +11,7 @@ use crate::spelling::glob::Dotglob;
 
 /// Whether a spelled name is the protected `name`.
 ///
-/// It is when it is any of:
+/// A spelled name is the protected name when it is any of:
 ///
 /// - the same without case, on every host. Some file systems on POSIX hosts
 ///   ignore case, and what a protected path is spelled as is the caller's to
@@ -45,7 +45,8 @@ pub(super) fn same_canonical(a: &str, b: &str) -> bool {
 /// Each makes three readings, so more would be too many to read.
 pub(crate) const MOST_CLIMBING: usize = 4;
 
-/// The other readings of a POSIX pattern with parts that can match `..`.
+/// Returns the other readings of a POSIX pattern with parts that can match
+/// `..`.
 ///
 /// Take a part that starts with a literal dot and matches `..`: `.*`, `.?`,
 /// `.[.]`, `.[!a]`. It stands for `.` and `..` as well as the names it
@@ -93,8 +94,8 @@ pub(super) fn climbing(text: &str, flavour: Flavour) -> Vec<String> {
 
 /// Folds `c` as the widest reading of "the same without case" folds it.
 ///
-/// That is the one character its upper case is, then the one its lower case
-/// is. So these fold to one letter:
+/// The widest reading takes the one character its upper case is, then the one
+/// its lower case is. So these fold to one letter:
 /// - the long s `ſ` is an `s`;
 /// - the Kelvin sign `K` is a `k`;
 /// - the Ångström sign `Å` is an `å`;
@@ -113,7 +114,7 @@ pub(super) fn fold(c: char) -> char {
     single(upper.to_lowercase()).unwrap_or(upper)
 }
 
-/// The one character `chars` yields; `None` for none or several.
+/// Returns the one character `chars` yields; `None` for none or several.
 pub(super) fn single(mut chars: impl Iterator<Item = char>) -> Option<char> {
     let only = chars.next()?;
     chars.next().is_none().then_some(only)
@@ -230,11 +231,11 @@ pub(super) fn is_plain_pattern(part: &str) -> bool {
 
 /// Answers [`pattern_matches`] for a part [`is_plain_pattern`] and an ASCII name.
 ///
-/// It builds no pattern tokens and no name in lower case for each name. The
-/// two readings of such a part, as written and in lower case, pick a name
-/// the same without case in ASCII. That is what this matches. `hidden` is as
-/// for [`glob::matches`]: without it a name that starts with `.` is picked
-/// only by a part that starts with one.
+/// It builds no pattern tokens and no name in lower case for each name. The two
+/// readings of such a part, as written and in lower case, pick a name the same
+/// without case in ASCII. This function matches that way. `hidden` is as for
+/// [`glob::matches`]: without it a name that starts with `.` is picked only by
+/// a part that starts with one.
 pub(super) fn plain_matches(part: &[u8], name: &[u8], hidden: Dotglob) -> bool {
     if !hidden.is_on() && name.first() == Some(&b'.') && part.first() != Some(&b'.') {
         return false;

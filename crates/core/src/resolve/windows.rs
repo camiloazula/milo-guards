@@ -49,9 +49,9 @@ pub(crate) fn windows_name(part: &str, which: WhichPart) -> &str {
 
 /// Whether a Windows part is one [`windows_name`] cannot say the name of.
 ///
-/// It is when it is nothing but dots and spaces (and not `.` or `..`). It is
-/// also when a part before the last still ends in a dot or a space, once its
-/// one trailing dot is gone.
+/// It cannot when the part is nothing but dots and spaces (and not `.` or
+/// `..`). Nor can it when a part before the last still ends in a dot or a
+/// space, once its one trailing dot is gone.
 pub(super) fn unreadable_name(part: &str, which: WhichPart) -> bool {
     if matches!(part, "" | "." | "..") {
         return false;
@@ -93,7 +93,7 @@ pub(super) fn short_name(part: &str, name: &str) -> bool {
         }
 }
 
-/// The short name `name` would get, with the number `1`.
+/// Returns the short name `name` would get, with the number `1`.
 ///
 /// A pattern is matched against it as well as the name.
 pub(super) fn short_form(name: &str) -> Option<String> {
@@ -108,7 +108,7 @@ pub(super) fn short_form(name: &str) -> Option<String> {
     })
 }
 
-/// The short-name stem and extension of a name.
+/// Returns the short-name stem and extension of a name.
 ///
 /// The stem is the first six characters of the name's base, without dots,
 /// spaces and what a short name leaves out. The extension is cut to three.
@@ -133,7 +133,7 @@ pub(super) fn short_git(part: &str) -> bool {
     short_name(part, ".git")
 }
 
-/// A Windows path with the stream of its last part taken off.
+/// Returns a Windows path with the stream of its last part taken off.
 ///
 /// So `x.txt:stream` is `x.txt`, `.git::$INDEX_ALLOCATION` is `.git`, and
 /// `${HOME}:x` is the home folder. A stream is a name of the file, or of the
@@ -175,8 +175,8 @@ pub(super) fn without_stream(path: Spelling<'_>, flavour: Flavour) -> Option<Str
 
 /// Whether a Windows path is dynamic because its spelling names no one name.
 ///
-/// That is a stream (`x.txt:stream`, `.git::$INDEX_ALLOCATION`, a `:` in a
-/// part below the drive or share). It is also a part that
+/// Such a path has a stream (`x.txt:stream`, `.git::$INDEX_ALLOCATION`, a `:`
+/// in a part below the drive or share). It may also have a part that
 /// [`unreadable_name`] cannot read.
 pub(super) fn known_when_run(path: Spelling<'_>, flavour: Flavour) -> bool {
     if flavour != Flavour::Windows {
@@ -207,7 +207,7 @@ pub(super) fn unc(text: &str) -> Option<(String, &str)> {
     unc_parts(rest)
 }
 
-/// What a Windows path starts from, and what follows it.
+/// Returns what a Windows path starts from, and what follows it.
 ///
 /// It starts from a drive (`C:`), a share (`\\server\share`), or a long path
 /// (`\\?\C:\x`, `\\?\UNC\server\share`) read as the drive or the share it
@@ -233,7 +233,7 @@ pub(super) fn windows_root(text: &str) -> Option<(Root, &str)> {
     drive(text).map(|(letter, rest)| (Root::Drive(letter), rest))
 }
 
-/// The root a share is, for a path spelled from it.
+/// Returns the root a share is, for a path spelled from it.
 ///
 /// The share is not one of the caller's own shares.
 ///
@@ -247,7 +247,7 @@ pub(super) fn share_root(share: String) -> Root {
     }
 }
 
-/// The drive an administrative share is: `C$` on any server is the disk
+/// Returns the drive an administrative share is: `C$` on any server is the disk
 /// `C:`.
 ///
 /// The guard does not know this machine's own name. And `localhost`, an
@@ -264,7 +264,7 @@ pub(super) fn share_drive(share: &str) -> Option<char> {
     (chars.next() == Some('$') && chars.next().is_none()).then(|| letter.to_ascii_uppercase())
 }
 
-/// The share `text` is spelled from, and the path after it.
+/// Returns the share `text` is spelled from, and the path after it.
 ///
 /// The share is `server/share`, in lower case. The text may be spelled from it
 /// directly or as a long path (`\\?\UNC\…`).
@@ -294,7 +294,7 @@ pub(super) fn disk_share(text: &str) -> bool {
     })
 }
 
-/// The path on the disk that `text` names from an administrative share.
+/// Returns the path on the disk that `text` names from an administrative share.
 ///
 /// The share may be on any server.
 ///
@@ -311,7 +311,7 @@ pub(super) fn share_disk(text: &str) -> Option<String> {
     (name == "admin$").then(|| format!("C:\\Windows\\{rest}"))
 }
 
-/// What follows the long-path prefix `\\?\` when `text` starts with it.
+/// Returns what follows the long-path prefix `\\?\` when `text` starts with it.
 ///
 /// Its separators may be of either kind.
 #[must_use]
@@ -319,7 +319,7 @@ pub fn verbatim(text: &str) -> Option<&str> {
     prefix(text, '?')
 }
 
-/// What follows a two-separator prefix, `mark` and one more separator.
+/// Returns what follows a two-separator prefix, `mark` and one more separator.
 ///
 /// Examples are `\\?\` and `//./`. Each separator may be of either kind.
 pub(super) fn prefix(text: &str, mark: char) -> Option<&str> {

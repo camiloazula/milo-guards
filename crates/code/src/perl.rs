@@ -40,7 +40,7 @@ mod tables;
 mod values;
 mod walk;
 
-/// The reading of Perl `code`: the acts it is certain to do.
+/// Returns the reading of Perl `code`: the acts it is certain to do.
 ///
 /// Code with an error, and code whose parse is stopped, is not read through: an
 /// `Unread` alone.
@@ -82,10 +82,10 @@ pub(super) fn read(code: &str, budget: &Budget) -> Reading {
 
 /// Whether a `#!` first line makes Perl run more than the code.
 ///
-/// That is when Perl runs `code` as a file. Perl applies the switches on the
-/// line (`-n`, `-p`, `-i`, `-M`, `-I`, `-x` …). A line that has no `perl` in it
-/// names a program, and Perl runs that program. Whatever is on the line after
-/// its program, any word that starts with a `-`, counts.
+/// Perl reads the line when it runs `code` as a file. Perl applies the switches
+/// on the line (`-n`, `-p`, `-i`, `-M`, `-I`, `-x` …). A line that has no
+/// `perl` in it names a program, and Perl runs that program. Whatever is on the
+/// line after its program, any word that starts with a `-`, counts.
 pub(super) fn shebang_runs_more(code: &str) -> bool {
     let Some(line) = code.lines().next().and_then(|line| line.strip_prefix("#!")) else {
         return false;
@@ -127,11 +127,10 @@ pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
 
 /// Whether `code` may hand a shell a list of words.
 ///
-/// That is a call that starts a program (`system`, `exec`, `open2`, `open3`,
-/// a list `open` of a pipe). It counts when given more than one word, an
-/// array, or a program in a block (`system { $p } @args`). On Windows Perl
-/// joins such words into a line a shell may read. Code that does not parse
-/// may.
+/// Such code calls what starts a program (`system`, `exec`, `open2`, `open3`, a
+/// list `open` of a pipe). It counts when given more than one word, an array,
+/// or a program in a block (`system { $p } @args`). On Windows Perl joins such
+/// words into a line a shell may read. Code that does not parse may.
 pub(super) fn gives_shell_a_list(code: &str, budget: &Budget) -> bool {
     let Parsed::Tree(tree) = parse(budget, code) else {
         return true;

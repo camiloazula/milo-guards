@@ -21,8 +21,8 @@ pub(crate) enum Endpoint {
 /// cannot be added without being checked.
 ///
 /// A metadata service hands out the machine's credentials to anything on the
-/// machine that asks. That is why this is its own rule, and wins over the
-/// local-address one: the reason says what it is.
+/// machine that asks. So this is its own rule, and wins over the local-address
+/// one: the reason says what it is.
 pub(crate) const METADATA: [(Endpoint, &str); 13] = [
     (
         Endpoint::V4([169, 254, 169, 254]),
@@ -47,7 +47,7 @@ pub(crate) const METADATA: [(Endpoint, &str); 13] = [
 
 /// Names that only ever mean this machine.
 ///
-/// That is `localhost` and everything under it (RFC 6761), which a resolver
+/// These are `localhost` and everything under it (RFC 6761), which a resolver
 /// answers with a loopback address.
 pub(crate) const LOOPBACK_NAME: &str = "localhost";
 

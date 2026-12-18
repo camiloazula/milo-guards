@@ -23,7 +23,7 @@ pub enum Arg {
 }
 
 impl Arg {
-    /// The value, when the code gives it whole.
+    /// Returns the value, when the code gives it whole.
     #[must_use]
     pub fn known(&self) -> Option<&str> {
         match self {
@@ -32,7 +32,7 @@ impl Arg {
         }
     }
 
-    /// The value, or the source text of a dynamic one.
+    /// Returns the value, or the source text of a dynamic one.
     #[must_use]
     pub fn text(&self) -> &str {
         match self {

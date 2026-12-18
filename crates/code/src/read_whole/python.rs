@@ -64,9 +64,9 @@ pub(super) const PYTHON_CALLS: [&str; 40] = [
 /// it looks at the import path. So no file in the folder the code runs in can
 /// stand in for one of them, and importing one reads nothing from disk.
 ///
-/// Every other module is looked up in that folder first, and an import of
-/// one makes the code not read whole. That is `json`, `re`, `math` (a file on
-/// many builds), and the modules each of them loads in turn. `builtins` is
+/// Every other module is looked up in that folder first, and an import of one
+/// makes the code not read whole. The list holds `json`, `re`, `math` (a file
+/// on many builds), and the modules each of them loads in turn. `builtins` is
 /// not on the list. It is `__builtin__` in Python 2, so a planted
 /// `./builtins.py` would run there. Code may use none of its members anyway.
 pub(super) const PYTHON_MODULES: [&str; 4] = ["errno", "itertools", "sys", "time"];
@@ -78,7 +78,7 @@ pub(super) const PYTHON_MODULES: [&str; 4] = ["errno", "itertools", "sys", "time
 /// them after the folder the code runs in.
 pub(super) const PYTHON2_MODULES: [&str; 2] = ["errno", "sys"];
 
-/// The modules an import may name, for Python 2 or Python 3.
+/// Returns the modules an import may name, for Python 2 or Python 3.
 pub(super) fn python_modules(version: PythonVersion) -> &'static [&'static str] {
     match version {
         PythonVersion::Two => &PYTHON2_MODULES,
@@ -295,7 +295,8 @@ pub(super) fn python_node(
 
 /// Whether a name is one the reading allows.
 ///
-/// That is a known call, an imported module, or a name the code assigned.
+/// Such a name is a known call, an imported module, or a name the code
+/// assigned.
 fn python_identifier(
     node: Node<'_>,
     field: Option<&str>,

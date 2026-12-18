@@ -160,7 +160,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// The position after white space only, from `from`.
+    /// Returns the position after white space only, from `from`.
     ///
     /// There, whether a bareword is followed by `=>` or `}` is told without
     /// comments.
@@ -185,7 +185,8 @@ impl<'a> Parser<'a> {
         self.depth -= 1;
     }
 
-    /// The word at `at`: letters, digits and `_`, not starting with a digit.
+    /// Returns the word at `at`: letters, digits and `_`, not starting with a
+    /// digit.
     ///
     /// The answer is `None` when the next byte is `'` or `::`, which join a
     /// name to a package.
@@ -223,7 +224,7 @@ impl<'a> Parser<'a> {
 
     // Statements.
 
-    /// Statements up to the end of the code, or up to a block's `}`.
+    /// Reads statements up to the end of the code, or up to a block's `}`.
     fn statements(&mut self, scope: Scope) -> Done {
         loop {
             self.blank();
@@ -341,7 +342,7 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// What follows `my`: a variable or a list of them, and `= …`.
+    /// Reads what follows `my`: a variable or a list of them, and `= …`.
     fn declaration(&mut self) -> Done {
         self.blank();
         if self.peek() == Some(b'(') {
@@ -392,7 +393,7 @@ impl<'a> Parser<'a> {
 
     // Expressions.
 
-    /// Operands and the operators between them, up to where no operator
+    /// Reads operands and the operators between them, up to where no operator
     /// follows.
     fn expression(&mut self) -> Done {
         self.enter()?;
@@ -420,7 +421,8 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// The operator at the cursor, consumed; `Step::End` when there is none.
+    /// Reads the operator at the cursor, or returns `Step::End` when there is
+    /// none.
     fn operator(&mut self) -> Option<Step> {
         let Some(byte) = self.peek() else {
             return Some(Step::End);
@@ -488,7 +490,7 @@ impl<'a> Parser<'a> {
         Some(step)
     }
 
-    /// A word operator, or a word that ends the expression.
+    /// Reads a word operator, or a word that ends the expression.
     ///
     /// The operators are `x`, `eq`, `ne`, `lt`, `gt`, `le`, `ge`, `cmp`, `and`
     /// and `or`. The ending words are `if` and `unless`.
@@ -514,7 +516,8 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// One operand, with what comes before it and the subscripts after it.
+    /// Reads one operand, with what comes before it and the subscripts after
+    /// it.
     ///
     /// What comes before it may be a sign, `!`, or a call's name.
     fn operand(&mut self) -> Done {
@@ -764,7 +767,7 @@ impl<'a> Parser<'a> {
             })
     }
 
-    /// A word in a term's place: a listed call, or a key before `=>`.
+    /// Reads a word in a term's place: a listed call, or a key before `=>`.
     fn bareword(&mut self) -> Done {
         let word = self.word()?;
         let after = self.after_space(self.i + word.len());
@@ -805,7 +808,7 @@ impl<'a> Parser<'a> {
         Some(())
     }
 
-    /// The arguments of a call on the list, past its name `word`.
+    /// Reads the arguments of a call on the list, past its name `word`.
     ///
     /// They may be with or without parentheses, with a first argument of the
     /// kind it takes.
@@ -878,7 +881,8 @@ struct Operator {
     step: Step,
 }
 
-/// An operator `length` bytes long that sets nothing, with `step` after it.
+/// Reads an operator `length` bytes long that sets nothing, with `step` after
+/// it.
 const fn plain(length: usize, step: Step) -> Operator {
     Operator {
         length,
@@ -887,8 +891,9 @@ const fn plain(length: usize, step: Step) -> Operator {
     }
 }
 
-/// An operator `length` bytes long that sets its left side, with an
-/// operand after it.
+/// Reads an operator `length` bytes long that sets its left side.
+///
+/// An operand follows it.
 const fn assignment(length: usize) -> Operator {
     Operator {
         length,

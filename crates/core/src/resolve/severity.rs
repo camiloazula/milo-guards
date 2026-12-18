@@ -24,7 +24,7 @@ pub(super) enum Severity {
 }
 
 impl Severity {
-    /// How serious `place` is to touch.
+    /// Returns how serious `place` is to touch.
     pub(super) fn of(place: &Place) -> Self {
         match place {
             Place::Inside | Place::Temp { .. } | Place::Null | Place::Session(_) => Self::Own,

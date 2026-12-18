@@ -11,7 +11,7 @@ use crate::spelling::glob::{self};
 use std::path::PathBuf;
 
 impl Resolver {
-    /// The workspace folder `path` is in, or is, as an absolute path.
+    /// Returns the workspace folder `path` is in, or is, as an absolute path.
     ///
     /// When folders nest it is the deepest. It is the top of the work tree a
     /// program such as `git am` changes when it runs anywhere below it. It is
@@ -34,8 +34,8 @@ impl Resolver {
             .map(|workspace| PathBuf::from(workspace.spelled.render()))
     }
 
-    /// The caller's words for a protected path a program can reach below
-    /// `path`.
+    /// Returns the caller's words for a protected path a program can reach
+    /// below `path`.
     ///
     /// The program changes files below `path` that the line does not name.
     ///

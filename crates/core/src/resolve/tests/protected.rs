@@ -387,7 +387,8 @@ fn with_no_protected_paths_nothing_changes() {
     }
 }
 
-/// The cheaper ways to match a pattern part agree with matching by tokens.
+/// Checks that the cheaper ways to match a pattern part agree with matching by
+/// tokens.
 ///
 /// Each says what matching each reading by its tokens says.
 ///

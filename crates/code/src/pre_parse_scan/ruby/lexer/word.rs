@@ -21,7 +21,8 @@ impl RubyLexer<'_> {
         self.scan.next = Next::Operand;
     }
 
-    /// A name, a variable (`@x`, `$x`) or a number, which starts with `byte`.
+    /// Reads a name, a variable (`@x`, `$x`) or a number, which starts with
+    /// `byte`.
     pub(super) fn name(&mut self, byte: u8, before: Before) {
         self.range = if before.range {
             Range::Named
@@ -72,7 +73,7 @@ impl RubyLexer<'_> {
         self.keyword(word, before.last == LastToken::Return);
     }
 
-    /// A global (`$x`, `$-x`, `$"`) starting at `start`.
+    /// Reads a global (`$x`, `$-x`, `$"`) starting at `start`.
     fn global(&mut self, start: usize) {
         let text = self.text;
         // A global, `$"` and `$'` among them.
@@ -91,7 +92,7 @@ impl RubyLexer<'_> {
         self.after_value();
     }
 
-    /// A number, its fraction and exponent with it.
+    /// Reads a number, its fraction and exponent with it.
     fn number(&mut self) {
         let text = self.text;
         while self.at + 1 < text.len()

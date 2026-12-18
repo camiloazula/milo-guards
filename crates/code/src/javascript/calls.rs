@@ -88,9 +88,9 @@ impl JavaScriptReader<'_> {
                     | JavaScriptCallKind::Argv
             )
         ) {
-            self.environed(&call.args, before);
+            self.wrap_in_env(&call.args, before);
         }
-        self.within(cwd, before);
+        self.wrap_in_cwd(cwd, before);
         if self.text(function) == "import" {
             self.dynamic_import(&call, field, above);
         }
@@ -133,7 +133,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// A call that changes the environment adds an act for it.
+    /// Notes an act for a call that changes the environment.
     fn note_environment(&mut self, name: Option<&str>, args: &JavaScriptArgs<'_>) {
         if name == Some("Deno.env.set")
             || (name == Some("Object.assign")
@@ -146,7 +146,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// The calls that do nothing from a folder of their own, by their kind.
+    /// Reads a call whose kind the table knows, with no folder of its own.
     ///
     /// The count `before` is how many acts there were before the call.
     fn on_kind<'t>(
@@ -273,7 +273,7 @@ impl JavaScriptReader<'_> {
         self.act(target.map(Act::Write));
     }
 
-    /// A command line a script runs, and the folder it runs it in.
+    /// Returns a command line a script runs, and the folder it runs it in.
     fn on_script<'t>(
         &mut self,
         call: &JavaScriptCall<'t>,
@@ -379,7 +379,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// A `require` of a module.
+    /// Reads a `require` of a module.
     ///
     /// Code from the network or from a file outside the workspace is an act. A
     /// module named by a dynamic value is not read. Nor is one handed on as a
@@ -484,7 +484,7 @@ impl JavaScriptReader<'_> {
     /// They become an [`Act::In`] of that directory, as if the code had gone
     /// there first. A dynamic directory cannot be told, so the acts stay as
     /// they are and the directory is code not read.
-    pub(super) fn within(&mut self, cwd: Option<Arg>, before: usize) {
+    pub(super) fn wrap_in_cwd(&mut self, cwd: Option<Arg>, before: usize) {
         let Some(dir) = cwd else {
             return;
         };
@@ -498,7 +498,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// The `cwd` of an options object.
+    /// Returns the `cwd` of an options object.
     ///
     /// It is `None` when the object has none, or it is `null`. It is a dynamic
     /// folder when it is not a plain value, or when the options are not an
@@ -553,7 +553,8 @@ impl JavaScriptReader<'_> {
         found
     }
 
-    /// The directory a `.cwd(dir)` after a `` $`…` `` call tells it to work in.
+    /// Returns the directory a `.cwd(dir)` sets for the `` $`…` `` call before
+    /// it.
     ///
     /// Any number of other methods may come between.
     pub(super) fn chained_cwd(
@@ -701,14 +702,15 @@ impl JavaScriptReader<'_> {
         })
     }
 
-    /// The words of an array literal, each as the strings it may be (see
-    /// [`Self::word`]).
+    /// Returns the words of an array literal, each as the strings it may be.
+    ///
+    /// Each word is read by [`Self::word`].
     pub(super) fn words(&mut self, list: Node<'_>) -> Vec<Vec<Arg>> {
         self.words_at(list, 0)
     }
 
-    /// The words of an array literal, as [`Self::words`] gives them, `level`
-    /// arrays deep.
+    /// Returns the words of an array literal, as [`Self::words`] gives them,
+    /// `level` arrays deep.
     ///
     /// A spread of an array literal is the words of that array. A spread of
     /// anything else is a dynamic word.
@@ -737,7 +739,7 @@ impl JavaScriptReader<'_> {
         words
     }
 
-    /// An argument of a program as the strings it may be.
+    /// Returns an argument of a program as the strings it may be.
     ///
     /// A string the code writes out is taken as it is. Otherwise it is each
     /// string a name the code sets stands for. Failing that, it is the start it

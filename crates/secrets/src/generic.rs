@@ -159,7 +159,7 @@ struct Enclosure {
     escaped: bool,
 }
 
-/// The quote or bracket a name sits in.
+/// Returns the quote or bracket a name sits in.
 ///
 /// It is the character just before the name, unless that character is the
 /// name's own opening quote (`"password": …`).
@@ -238,7 +238,8 @@ struct Enclosed {
     with_closer: usize,
 }
 
-/// The lengths of a value in braces, without and with the closing brace.
+/// Returns the lengths of a value in braces, without and with the closing
+/// brace.
 fn read_braced(inner: &str) -> Option<Enclosed> {
     let mut chars = inner.char_indices().peekable();
     while let Some((at, c)) = chars.next() {
@@ -259,7 +260,8 @@ fn read_braced(inner: &str) -> Option<Enclosed> {
     None
 }
 
-/// The lengths of a value in quotes, without and with its closing quote.
+/// Returns the lengths of a value in quotes, without and with its closing
+/// quote.
 ///
 /// The text `inner` is what follows the opening quote.
 fn read_quoted(inner: &str, quote: char, escaped: bool) -> Option<Enclosed> {
@@ -375,7 +377,7 @@ fn names_a_pair(bytes: &[u8], from: usize, pairs: Pairs) -> bool {
     false
 }
 
-/// The word a name ends in, if it names a secret.
+/// Returns the word a name ends in, if it names a secret.
 ///
 /// Its value may not repeat that word. It is `None` for any other name.
 fn secret_word(name: &str) -> Option<&'static str> {
@@ -484,7 +486,7 @@ const LABEL_LETTERS: usize = 24;
 ///
 /// A locale file writes the text of a label so.
 ///
-/// That is letters only, the first a capital and the rest lower case
+/// Such a word is letters only, the first a capital and the rest lower case
 /// (`Contraseña`, `Confirmar`). It may end in one `?` or `!` (`Forgot?`). A
 /// password of letters in any other case is not one.
 fn is_label(value: &str) -> bool {
@@ -495,7 +497,8 @@ fn is_label(value: &str) -> bool {
         && word.chars().count() <= LABEL_LETTERS
 }
 
-/// The names of a machine's key, whose value is never as short as a word.
+/// Whether `word` names a machine's key, whose value is never as short as a
+/// word.
 ///
 /// So `token = "abc123"` is a test, not a token.
 fn is_machine_word(word: &str) -> bool {
@@ -536,7 +539,7 @@ fn accept(word: &str, raw: &str, written: &Written) -> bool {
         || text::is_reference(value)
         || text::is_placeholder(
             value,
-            &text::Standin {
+            &text::PlaceholderContext {
                 word: Some(word),
                 quoted,
                 address: false,
@@ -559,9 +562,9 @@ fn accept(word: &str, raw: &str, written: &Written) -> bool {
 
 /// Whether `value` is a call (`get_token()`, `env::var("X")?;`).
 ///
-/// That is names, a `(`, and then either nothing more than a `)` that closes
-/// it, or no `)` at all. So `F4ke(Pass9)word` has a `)` in the middle and is
-/// a word.
+/// A call is names, a `(`, and then either nothing more than a `)` that closes
+/// it, or no `)` at all. So `F4ke(Pass9)word` has a `)` in the middle and is a
+/// word.
 fn is_call(value: &str) -> bool {
     value.split_once('(').is_some_and(|(head, tail)| {
         head.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
@@ -577,8 +580,8 @@ fn is_call(value: &str) -> bool {
 
 /// Whether `value` is names joined by dots or colons.
 ///
-/// Examples are `self.token` and `config::TOKEN`. That is a reading of another
-/// value, not a value.
+/// Examples are `self.token` and `config::TOKEN`. Such a value reads another
+/// value, and holds no secret itself.
 fn is_chain_of_names(value: &str) -> bool {
     value.contains(['.', ':'])
         && value

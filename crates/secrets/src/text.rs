@@ -3,17 +3,17 @@
 //! Every function takes byte offsets on `char` boundaries and returns without
 //! slicing through a character.
 
-/// The character that ends just before byte `at`.
+/// Returns the character that ends just before byte `at`.
 pub(crate) fn before(text: &str, at: usize) -> Option<char> {
     text.get(..at)?.chars().next_back()
 }
 
-/// The character that starts at byte `at`.
+/// Returns the character that starts at byte `at`.
 pub(crate) fn after(text: &str, at: usize) -> Option<char> {
     text.get(at..)?.chars().next()
 }
 
-/// The first byte after `at` where a character begins.
+/// Returns the first byte after `at` where a character begins.
 ///
 /// It is the end of `text` when there is none.
 pub(crate) fn next_boundary(text: &str, at: usize) -> usize {
@@ -190,8 +190,8 @@ pub(crate) fn squeezed(value: &str) -> String {
         .collect()
 }
 
-/// Where a value was found, for judging whether it is a stand-in.
-pub(crate) struct Standin<'a> {
+/// Describes where a value was found, for judging whether it is a placeholder.
+pub(crate) struct PlaceholderContext<'a> {
     /// The word the name ends in (`password`, `apikey`), if there is a name.
     pub(crate) word: Option<&'a str>,
     /// Whether the value was in quotes.
@@ -228,7 +228,7 @@ pub(crate) struct Standin<'a> {
 ///   (`ab...cd9X`) is a value;
 /// - **documented** by AWS: twenty or forty characters that end in `EXAMPLE` or
 ///   `EXAMPLEKEY`.
-pub(crate) fn is_placeholder(value: &str, context: &Standin<'_>) -> bool {
+pub(crate) fn is_placeholder(value: &str, context: &PlaceholderContext<'_>) -> bool {
     let squeezed = squeezed(value);
     // The word the name ends in, and the word before `key` in it.
     let words = context.word.map(|word| {
@@ -272,7 +272,9 @@ pub(crate) fn is_placeholder(value: &str, context: &Standin<'_>) -> bool {
         || is_elided(value)
 }
 
-/// Upper snake case: two or more words of capital letters joined by `_`.
+/// Whether `value` is upper snake case.
+///
+/// Upper snake case is two or more words of capital letters joined by `_`.
 ///
 /// The last word may be a number of one or two digits instead.
 fn is_constant(value: &str) -> bool {
@@ -289,8 +291,12 @@ fn is_constant(value: &str) -> bool {
             || (last.len() <= 2 && last.bytes().all(|b| b.is_ascii_digit())))
 }
 
-/// Eight or more characters of at most two kinds, letters or digits among
-/// them: `abababab`.
+/// Whether `value` is few characters repeated.
+///
+/// It has eight or more characters of at most two kinds, letters or digits
+/// among them.
+///
+/// An example is `abababab`.
 fn has_few_characters(value: &str) -> bool {
     let mut kinds: Vec<char> = value.chars().collect();
     kinds.sort_unstable();
@@ -300,7 +306,8 @@ fn has_few_characters(value: &str) -> bool {
         && value.chars().any(|c| c.is_ascii_alphanumeric())
 }
 
-/// A short head and a run of dots, `…`, stars or `x`s to the end.
+/// Whether `value` is elided: a short head, dots, `…`, stars or `x`s to the
+/// end.
 fn is_elided(value: &str) -> bool {
     let Some(last) = value.chars().next_back() else {
         return false;

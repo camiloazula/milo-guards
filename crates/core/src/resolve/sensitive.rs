@@ -36,10 +36,11 @@ impl Resolver {
         self.cwd_clear != CwdClear::No
     }
 
-    /// How `path`s are spelled on the machine these directories describe.
+    /// Returns how `path`s are spelled on the machine these directories
+    /// describe.
     ///
     /// It is `Windows` when the home directory is a Windows path, and `Posix`
-    /// otherwise. That is the way [`new`](Self::new) tells the two apart.
+    /// otherwise, the way [`new`](Self::new) tells the two apart.
     #[must_use]
     pub fn flavour(&self) -> Flavour {
         if self.spelled_home.windows() {
@@ -68,14 +69,13 @@ impl Resolver {
             })
     }
 
-    /// The words and the [`Sensitivity`] of the sensitive place `loc` is, or
-    /// is under.
+    /// Returns the words and the [`Sensitivity`] of the sensitive place `loc`
+    /// is, or is under.
     ///
     /// The place is below this home directory, or below the same place in
-    /// another user's home directory. That is a sibling folder of this one,
-    /// or the root user's. Or it is one of the system's own secrets. Names
-    /// compare without case on every host, and by their Windows short names
-    /// on Windows.
+    /// another user's home directory: a sibling folder of this one, or the root
+    /// user's. Or it is one of the system's own secrets. Names compare without
+    /// case on every host, and by their Windows short names on Windows.
     pub(super) fn sensitive_at(&self, loc: &Loc) -> Option<(Cow<'static, str>, Sensitivity)> {
         let windows = loc.windows();
         if let Some(place) = self.sensitive.iter().find(|file| below(loc, &file.loc)) {

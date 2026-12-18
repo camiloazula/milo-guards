@@ -8,7 +8,7 @@ use crate::{javascript, pre_parse_scan, python, Budget, Language, Reading};
 
 /// What the crate asks of the reader of one language.
 pub(crate) trait LanguageReader {
-    /// The acts of `code`, before the environment they set is marked.
+    /// Returns the acts of `code`, before the environment they set is marked.
     fn read(&self, code: &str, budget: &Budget) -> Reading;
 
     /// Whether `code` parses whole.
@@ -20,11 +20,12 @@ pub(crate) trait LanguageReader {
     /// Whether `code` may hand a shell a list of words.
     fn gives_shell_a_list(&self, code: &str, budget: &Budget) -> bool;
 
-    /// Why the grammar does not read `code` as the language does, if so.
+    /// Returns why the grammar does not read `code` as the language does, if
+    /// so.
     fn refusal(&self, code: &str) -> Option<&'static str>;
 }
 
-/// The reader of `language`.
+/// Returns the reader of `language`.
 pub(crate) fn reader(language: Language) -> &'static dyn LanguageReader {
     match language {
         Language::Python => &Python,

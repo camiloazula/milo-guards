@@ -30,9 +30,9 @@ pub(super) fn last_name_ends_past_ascii(text: &[u8]) -> Option<usize> {
 
 /// Whether the name at `at` in Ruby `text` ends where the C library decides.
 ///
-/// That is a name that holds a character past ASCII and ends at a `!` (not
-/// `!=` or `!~`) or a `:` (not `::`). There the grammar's scanner asks the
-/// host's C library whether the name ends.
+/// Such a name holds a character past ASCII and ends at a `!` (not `!=` or
+/// `!~`) or a `:` (not `::`). There the grammar's scanner asks the host's C
+/// library whether the name ends.
 pub(super) fn name_ends_past_ascii(text: &[u8], at: usize) -> bool {
     let end = ruby_name_end(text, at);
     text[at..end].iter().any(|&b| b >= 0x80)
@@ -56,8 +56,8 @@ pub(super) fn ruby_name_end(text: &[u8], at: usize) -> usize {
 
 /// Whether the byte is white space as Ruby's lexer reads it.
 ///
-/// That is a space, a tab, a line end, a carriage return, a form feed or a
-/// vertical tab.
+/// Ruby's white space is a space, a tab, a line end, a carriage return, a form
+/// feed or a vertical tab.
 pub(crate) fn ruby_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
 }
@@ -108,7 +108,7 @@ pub(super) fn ruby_escape(text: &[u8], at: usize) -> Option<usize> {
     }
 }
 
-/// How many bytes the UTF-8 character that starts with `byte` takes.
+/// Returns how many bytes the UTF-8 character that starts with `byte` takes.
 pub(super) fn utf8_len(byte: u8) -> usize {
     match byte {
         0xf0.. => 4,

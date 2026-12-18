@@ -11,7 +11,8 @@ use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
 
 impl Resolver {
-    /// The words of a protected path a program can reach in a dynamic folder.
+    /// Returns the words of a protected path a program can reach in a dynamic
+    /// folder.
     ///
     /// The program changes files in that folder.
     ///
@@ -24,7 +25,8 @@ impl Resolver {
             .map(|protected| protected.words.clone())
     }
 
-    /// The caller's words for a protected path that `path` is or is under.
+    /// Returns the caller's words for a protected path that `path` is or is
+    /// under.
     ///
     /// The `path` is read literally, as [`named_secret`](Self::named_secret)
     /// reads it. A file API takes one literal path. So `app/[id]/x.json` is the
@@ -59,7 +61,7 @@ impl Resolver {
         })
     }
 
-    /// Every location `path` names, read literally.
+    /// Returns every location `path` names, read literally.
     ///
     /// A wildcard is a character of the name. The locations are each place it
     /// lands (see [`landings`](Self::landings)). It is empty for a device and a
@@ -83,7 +85,8 @@ impl Resolver {
             .collect()
     }
 
-    /// The same as [`named_secret`](Self::named_secret), for a pattern too.
+    /// Returns the same as [`named_secret`](Self::named_secret), for a pattern
+    /// too.
     pub(super) fn named_literally(
         &self,
         path: Spelling<'_>,
@@ -97,7 +100,8 @@ impl Resolver {
             .find_map(|loc| self.named_at(loc))
     }
 
-    /// The caller's words for a named secret that `path` is, or is under.
+    /// Returns the caller's words for a named secret that `path` is, or is
+    /// under.
     ///
     /// The secrets are `Paths::secrets`. It answers whatever
     /// [`place`](Self::place) answers for the path.
@@ -142,8 +146,9 @@ impl Resolver {
             .or_else(|| self.protected_secret(path, flavour))
     }
 
-    /// The words of core's own key or credential that `path` is, under a
-    /// protected path.
+    /// Returns the words of core's own key or credential that `path` is.
+    ///
+    /// The path is under a protected path.
     ///
     /// The `path` is read literally. The words are what `judge` would call it
     /// were it not protected (see [`named_secret`](Self::named_secret)).
@@ -180,7 +185,7 @@ impl Resolver {
         })
     }
 
-    /// The caller's words for a secret it named that `rest` can name.
+    /// Returns the caller's words for a secret it named that `rest` can name.
     ///
     /// `rest` is a relative path written from a dynamic folder (after `cd
     /// "$x"`). It can name:

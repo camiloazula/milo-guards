@@ -31,9 +31,9 @@ pub const PARTIAL: &str = "opens a file whose path is only known when the code r
 
 /// Why a read of a path is `unknown` when the path cannot be followed.
 ///
-/// That is when it goes through more links than any system follows, or a
-/// link the caller could not read. It is also when it goes past the work one
-/// call may spend.
+/// A path cannot be followed when it goes through more links than any system
+/// follows, or a link the caller could not read. Nor can it when it goes past
+/// the work one call may spend.
 pub const LOST: &str = "reads a path only known when it runs";
 
 /// Why a path handed to a call the reader does not know is `unknown`.

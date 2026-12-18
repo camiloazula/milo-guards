@@ -8,7 +8,7 @@ use crate::spelling::glob::{self};
 use std::path::PathBuf;
 
 impl Resolver {
-    /// A string that is the same for two spellings of the one file.
+    /// Returns a string that is the same for two spellings of the one file.
     ///
     /// It is for matching a script a line both writes and runs. It is `None`
     /// when `path` is not one definite file: a device or a wildcard.
@@ -23,7 +23,7 @@ impl Resolver {
         self.locate(path, flavour).map(|loc| loc.key())
     }
 
-    /// The absolute path `path` names, as it is spelled.
+    /// Returns the absolute path `path` names, as it is spelled.
     ///
     /// `~` and `..` are applied, and the working directory is put in front
     /// of a relative one. Nothing else is read. So a symbolic link is not
@@ -38,7 +38,7 @@ impl Resolver {
         self.render_absolute(path, flavour, Dots::Applied)
     }
 
-    /// The absolute path the system opens when it is handed `path`.
+    /// Returns the absolute path the system opens when it is handed `path`.
     ///
     /// It is like [`absolute`](Self::absolute), with `~` expanded, `.`
     /// dropped and the working directory put in front of a relative one. But
@@ -71,7 +71,7 @@ impl Resolver {
         ))
     }
 
-    /// The plain path a Windows long path names.
+    /// Returns the plain path a Windows long path names.
     ///
     /// So `\\?\C:\x` is `C:\x`, and `\\?\UNC\server\share\x` is
     /// `\\server\share\x`. It is `None` for a path that is not one.
@@ -106,7 +106,7 @@ impl Resolver {
             })
     }
 
-    /// The location a path names, made absolute and landed.
+    /// Returns the location a path names, made absolute and landed.
     ///
     /// It is made absolute however it was spelled, and landed as the first of
     /// [`landings`](Self::landings). It is `None` for a landing past the

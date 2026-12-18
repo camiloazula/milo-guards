@@ -27,7 +27,7 @@ pub(crate) enum Written<'a> {
     },
 }
 
-/// The address `text` holds.
+/// Returns the address `text` holds.
 ///
 /// It is `None` when what is around it is not one of the forms read:
 /// - `ADDRESS`, `IPV4:PORT`;
@@ -56,7 +56,7 @@ pub(crate) fn split(text: &str) -> Option<Written<'_>> {
     }
 }
 
-/// An IPv6 address with its zone, if it has one, taken off.
+/// Returns an IPv6 address with its zone, if it has one, taken off.
 ///
 /// So `fe80::1%eth0` is `fe80::1`, zoned. A zone names a link of this
 /// machine and is not judged. It is one or more ASCII letters, digits, `-`,
@@ -80,7 +80,7 @@ fn unzoned(text: &str) -> Option<Written<'_>> {
 
 /// Whether `text` is a port as the URL parser reads one.
 ///
-/// That is ASCII digits, none at all included, whose value is at most 65535.
+/// Such a port is ASCII digits, none at all included, whose value is at most 65535.
 fn port(text: &str) -> bool {
     let significant = text.trim_start_matches('0');
     text.bytes().all(|b| b.is_ascii_digit())

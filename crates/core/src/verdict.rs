@@ -24,13 +24,13 @@ pub trait RuleName: Copy + Eq + Hash + Debug + 'static {
     /// Every rule of the guard, in the order its design page lists them.
     const ALL: &'static [Self];
 
-    /// The rule's stable name on the wire (`delete`, `wipe_disk`).
+    /// Returns the rule's stable name on the wire (`delete`, `wipe_disk`).
     ///
     /// It never changes once a caller uses it, whatever the variant is called
     /// in code.
     fn name(self) -> &'static str;
 
-    /// The rule with this wire name, or `None` for a name that is no rule's.
+    /// Returns the rule with this wire name, or `None` when no rule has it.
     ///
     /// It is for a caller that reads rule names from its own policy config.
     ///
@@ -86,7 +86,7 @@ impl<R> Assessment<R> {
         matches!(self, Self::Safe)
     }
 
-    /// What made it risky; empty when it is safe.
+    /// Returns what made it risky; empty when it is safe.
     #[must_use]
     pub fn findings(&self) -> &[Finding<R>] {
         match self {

@@ -1,7 +1,7 @@
 //! Where an act's path comes from.
 //!
-//! That is the ancestors of a node, the text a path is read from and the parts
-//! it is built of.
+//! This covers the ancestors of a node, the text a path is read from and the
+//! parts it is built of.
 
 use tree_sitter::Node;
 
@@ -57,7 +57,9 @@ pub(crate) fn walk<'t>(
     }
 }
 
-/// A piece of code short enough to show in a prompt: its first line, cut.
+/// Returns a piece of code short enough to show in a prompt.
+///
+/// The piece is its first line, cut.
 pub(crate) fn shorten(code: &str) -> String {
     let line = code.lines().next().unwrap_or_default().trim();
     let mut short: String = line.chars().take(60).collect();
@@ -67,10 +69,10 @@ pub(crate) fn shorten(code: &str) -> String {
     short
 }
 
-/// A path as a caller's rules take it.
+/// Returns a path as a caller's rules take it.
 ///
-/// That is its text when the code gives it, and what it is made of when it is
-/// dynamic.
+/// The path is its text when the code gives it, and what it is made of when it
+/// is dynamic.
 pub(crate) fn path(value: Option<String>, code: &str) -> Arg {
     match value {
         Some(text) => Arg::Known(text),
@@ -89,13 +91,13 @@ pub(crate) struct Parts {
     pub(crate) whole: bool,
 }
 
-/// The place a string names when the code hands it to a call.
+/// Returns the place a string names when the code hands it to a call.
 ///
-/// That is for a string that is one. It is an absolute path, one in the home
-/// directory, or one that goes up from where the code runs. It may also be a
-/// `file:` URL, whose path is the place, and which is dynamic if it holds an
-/// escape. A bare name is the workspace's own, and the rest of the strings are
-/// words.
+/// Only a string that is a path names a place. It is an absolute path, one in
+/// the home folder, or one that goes up from where the code runs. It may also
+/// be a `file:` URL, whose path is the place, and which is dynamic if it holds
+/// an escape. A bare name is the workspace's own, and the rest of the strings
+/// are words.
 pub(crate) fn named_path(text: &str) -> Option<Arg> {
     if text.contains('\n') {
         return None;
@@ -116,7 +118,7 @@ pub(crate) fn named_path(text: &str) -> Option<Arg> {
         .then(|| Arg::Known(text.to_string()))
 }
 
-/// A read of a path that starts as `known` says and ends in something dynamic.
+/// Returns a read of a path that starts as `known` says and ends dynamic.
 ///
 /// It is the folder the path is under, with the rest left open:
 /// `'/home/me/.ssh/id_' + n` is a file in `/home/me/.ssh/`. `None` when no
@@ -129,7 +131,7 @@ pub(crate) fn under(known: &str, code: &str) -> Option<Arg> {
     })
 }
 
-/// A path read from the start of `parts`.
+/// Returns a path read from the start of `parts`.
 ///
 /// It is the path's text when whole, and the folder it is under when only the
 /// start is known. Otherwise it is a dynamic path.
@@ -150,12 +152,12 @@ impl Parts {
         Self { text, whole: false }
     }
 
-    /// Nothing is known of it.
+    /// Returns parts of which nothing is known.
     pub(crate) fn unknown() -> Self {
         Self::default()
     }
 
-    /// The text when it is the whole string.
+    /// Returns the text when it is the whole string.
     pub(crate) fn value(self) -> Option<String> {
         self.whole.then_some(self.text)
     }

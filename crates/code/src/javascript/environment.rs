@@ -11,7 +11,8 @@ use super::node_kinds;
 use super::JavaScriptReader;
 
 impl JavaScriptReader<'_> {
-    /// Some assignments change what the modelled calls do, so the reader stops.
+    /// Stops the reader at an assignment that changes what the modelled calls
+    /// do.
     ///
     /// They are an assignment, also augmented, to a member of a module or of a
     /// name bound to one. Members of `process`, `Deno` or `Bun`, of a builtin
@@ -33,7 +34,7 @@ impl JavaScriptReader<'_> {
         )
     }
 
-    /// An assignment to `process.env`, or to a member of it.
+    /// Reads an assignment to `process.env`, or to a member of it.
     ///
     /// It changes the environment of every program the code starts after.
     pub(super) fn environment_assignment(&mut self, node: Node<'_>) {
@@ -55,7 +56,7 @@ impl JavaScriptReader<'_> {
     ///
     /// They are not wrapped when the environment is written out whole: every
     /// name and value known, and no name the shell side judges.
-    pub(super) fn environed(&mut self, args: &JavaScriptArgs<'_>, before: usize) {
+    pub(super) fn wrap_in_env(&mut self, args: &JavaScriptArgs<'_>, before: usize) {
         let mut judged = false;
         for options in args
             .positional
@@ -222,7 +223,7 @@ impl JavaScriptReader<'_> {
                 })
     }
 
-    /// A call that defines a member of its first argument.
+    /// Reads a call that defines a member of its first argument.
     ///
     /// Examples are `Object.defineProperty(String.prototype, …)`,
     /// `Object.assign(path, …)`, `Reflect.set(fs, …)` and

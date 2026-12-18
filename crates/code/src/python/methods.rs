@@ -213,9 +213,9 @@ impl PythonReader<'_> {
                 .is_some_and(|name| self.is_module(&name))
     }
 
-    /// A method call on something the reader cannot name.
+    /// Reads a method call on something the reader cannot name.
     ///
-    /// That is `Path` methods, and files' and archives' own.
+    /// The methods are `Path` methods, and files' and archives' own.
     pub(super) fn method(&mut self, function: Node<'_>, args: &PythonArgs<'_>) {
         if function.kind() != node_kinds::ATTRIBUTE {
             return;
@@ -265,7 +265,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// A `Path` method that moves or copies its file, called as `name`.
+    /// Reads a `Path` method that moves or copies its file, called as `name`.
     ///
     /// They are `rename`, `replace`, `move`, `move_into`, `copy` and
     /// `copy_into`.
@@ -402,7 +402,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Packing and reading methods of archives and config parsers.
+    /// Reads the packing and reading methods of archives and config parsers.
     ///
     /// `TarFile.add(name)` packs a file, or a folder and all that is in it.
     /// `ZipFile.write(filename)` reads the file. `ConfigParser.read(filenames)`

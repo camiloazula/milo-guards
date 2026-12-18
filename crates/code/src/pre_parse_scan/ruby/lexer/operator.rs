@@ -1,6 +1,6 @@
 //! The walk over what is not a name.
 //!
-//! That is operators, brackets, and the starts of literals, symbols and
+//! It reads operators, brackets, and the starts of literals, symbols and
 //! heredocs.
 
 use super::{Before, LastToken, Range, RubyFlow, RubyLexer};
@@ -61,7 +61,7 @@ impl Context {
 }
 
 impl RubyLexer<'_> {
-    /// The step of a token that is no name, at the byte `byte`.
+    /// Returns the step of a token that is no name, at the byte `byte`.
     pub(super) fn operator(&mut self, byte: u8, before: Before) -> RubyFlow {
         let after = self.text.get(self.at + 1).copied();
         let cx = Context {
@@ -118,14 +118,14 @@ impl RubyLexer<'_> {
         }
     }
 
-    /// The head of a loop ends where the line or the statement does.
+    /// Ends the head of a loop where the line or the statement ends.
     pub(super) fn end_head(&mut self) {
         if let Some(Rb::Block { head: true }) = self.scan.top() {
             self.scan.set_top(Rb::Block { head: false });
         }
     }
 
-    /// A backtick: a command string, or a call to the backtick method.
+    /// Reads a backtick: a command string, or a call to the backtick method.
     fn backtick(&mut self, cx: &Context) -> RubyFlow {
         // Where an `alias` or an `undef` waits for a name, the grammar reads
         // a backtick as the operator's name, where the scan reads the start
@@ -146,7 +146,7 @@ impl RubyLexer<'_> {
         RubyFlow::Onward
     }
 
-    /// A `<`: a shift, a comparison, or the start of a heredoc.
+    /// Reads a `<`: a shift, a comparison, or the start of a heredoc.
     fn less(&mut self, cx: &Context) -> RubyFlow {
         let shifts = cx.after == Some(b'<');
         // Where an `alias` or an `undef` waits for a name, the grammar reads
@@ -172,7 +172,7 @@ impl RubyLexer<'_> {
         RubyFlow::Onward
     }
 
-    /// A `<<` that starts a heredoc, or does not.
+    /// Reads a `<<` that may start a heredoc.
     fn heredoc_start(&mut self) -> RubyFlow {
         match ruby_heredoc(self.text, self.at) {
             Some(Err(())) => {
@@ -224,7 +224,7 @@ impl RubyLexer<'_> {
         (*self.late.get_or_init(|| last_name_ends_past_ascii(text))).is_some_and(|last| last >= at)
     }
 
-    /// A `/`: a division, or the start of a regular expression.
+    /// Reads a `/`: a division, or the start of a regular expression.
     fn slash(&mut self, cx: &Context) -> RubyFlow {
         if let Some(flow) = self.doubted_slash_or_percent(cx) {
             return flow;
@@ -275,7 +275,7 @@ impl RubyLexer<'_> {
         doubted
     }
 
-    /// A `%`: a modulo, or the start of a `%` literal.
+    /// Reads a `%`: a modulo, or the start of a `%` literal.
     fn percent(&mut self, cx: &Context) -> RubyFlow {
         if let Some(flow) = self.doubted_slash_or_percent(cx) {
             return flow;
@@ -304,8 +304,9 @@ impl RubyLexer<'_> {
         RubyFlow::Onward
     }
 
-    /// A `%` that starts a literal: `after` is its kind (`%q(…)`) or its
-    /// delimiter (`%(…)`).
+    /// Reads a `%` that starts a literal.
+    ///
+    /// The byte `after` is its kind (`%q(…)`) or its delimiter (`%(…)`).
     fn percent_literal(&mut self, after: Option<u8>) -> RubyFlow {
         let text = self.text;
         let mut kind = after;
@@ -438,14 +439,14 @@ impl RubyLexer<'_> {
         RubyFlow::Onward
     }
 
-    /// A colon closes a conditional, if one is open.
+    /// Closes a conditional at a colon, if one is open.
     fn close_conditional(&mut self) {
         let conditionals = &mut self.scan.conditionals;
         conditionals.colon |= conditionals.open > 0;
         conditionals.open = conditionals.open.saturating_sub(1);
     }
 
-    /// A symbol named by a name (`:name`, `:name?`).
+    /// Reads a symbol named by a name (`:name`, `:name?`).
     fn name_symbol(&mut self, cx: &Context) -> RubyFlow {
         let text = self.text;
         let at = self.at;
@@ -520,7 +521,7 @@ impl RubyLexer<'_> {
         RubyFlow::Next
     }
 
-    /// A `}`: the end of a `#{…}` field, or of a block or a hash.
+    /// Reads a `}`, which ends a `#{…}` field, a block or a hash.
     fn close_brace(&mut self) -> RubyFlow {
         match self.scan.top() {
             Some(Rb::Field) => {
@@ -541,7 +542,7 @@ impl RubyLexer<'_> {
         RubyFlow::Onward
     }
 
-    /// A `.`: a member call, or a range (`..`, `...`).
+    /// Reads a `.`: a member call, or a range (`..`, `...`).
     fn dot(&mut self, cx: &Context) -> RubyFlow {
         if cx.after == Some(b'.') {
             self.range = Range::Dots;

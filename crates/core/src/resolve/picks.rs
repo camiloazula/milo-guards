@@ -16,7 +16,7 @@ use crate::{Place, Sensitivity};
 const USER: &str = "\u{0}user";
 
 impl Resolver {
-    /// The words of a key or a credential that a pattern can pick.
+    /// Returns the words of a key or a credential that a pattern can pick.
     ///
     /// So `~/.s*/id_rsa` picks `~/.ssh/id_rsa`, and `/etc/sh*dow` the system's
     /// password hashes. And `~/.*` picks every dot file in the home directory,
@@ -107,7 +107,8 @@ impl Resolver {
         None
     }
 
-    /// The secret's words that the pattern parts `tail` pick from `loc`.
+    /// Returns the secret's words that the pattern parts `tail` pick from
+    /// `loc`.
     ///
     /// The location `loc` is the folder before the first wildcard part (see
     /// `picks_secret`).
@@ -154,7 +155,7 @@ impl Resolver {
         None
     }
 
-    /// The words of a named secret that `tail` picks from `folder`.
+    /// Returns the words of a named secret that `tail` picks from `folder`.
     ///
     /// Each part is matched with `named`.
     fn picks_named_secret(
@@ -189,7 +190,8 @@ impl Resolver {
         None
     }
 
-    /// The words of this home's or the system's own secret the pattern picks.
+    /// Returns the words of this home's or the system's own secret the pattern
+    /// picks.
     ///
     /// The pattern picks it from `folder`. The secret place is known by its
     /// full place.
@@ -217,8 +219,8 @@ impl Resolver {
         None
     }
 
-    /// The words of a secret in another user's home the pattern picks from
-    /// `folder`.
+    /// Returns the words of a secret in another user's home the pattern picks
+    /// from `folder`.
     ///
     /// The home may also be the root user's.
     ///
@@ -263,8 +265,8 @@ impl Resolver {
         None
     }
 
-    /// Where a pattern lands, from its folder's place and what it can pick
-    /// there.
+    /// Returns where a pattern lands, from its folder's place and what it can
+    /// pick there.
     ///
     /// The folder is the one before its first wildcard part.
     pub(super) fn pattern_place(
@@ -324,14 +326,14 @@ enum OtherHome<'a> {
 }
 
 impl<'a> OtherHome<'a> {
-    /// The folder.
+    /// Returns the folder.
     fn loc(self) -> &'a Loc {
         match self {
             Self::Holder(loc) | Self::Root(loc) => loc,
         }
     }
 
-    /// How many parts lead into the home.
+    /// Returns how many parts lead into the home.
     ///
     /// They are the folder's, and the user's name below a holder.
     fn depth(self) -> usize {
@@ -360,7 +362,7 @@ impl<'a> OtherHome<'a> {
                 })
     }
 
-    /// The name at `at` of the path from the root to the place `entry`.
+    /// Returns the name at `at` of the path from the root to the place `entry`.
     ///
     /// The place is under this home. The names are the home's, then a user's,
     /// then the place's.
@@ -374,7 +376,8 @@ impl<'a> OtherHome<'a> {
         }
     }
 
-    /// The names from `folder` down to the place `entry` under this home.
+    /// Returns the names from `folder` down to the place `entry` under this
+    /// home.
     ///
     /// It is `None` when the folder is below the place, or when what it
     /// spells beyond the home is not the place's. It is empty when the

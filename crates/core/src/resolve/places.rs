@@ -22,7 +22,7 @@ use std::collections::HashSet;
 
 /// How a pattern's parts are matched.
 ///
-/// That is the system's rules for names, and whether a leading dot is picked.
+/// It holds the system's rules for names, and whether a leading dot is picked.
 #[derive(Clone, Copy)]
 pub(super) struct NameRules {
     pub(super) flavour: Flavour,
@@ -42,7 +42,7 @@ pub(super) struct Placed {
 }
 
 impl Placed {
-    /// A place with no startup file.
+    /// Returns a place with no startup file.
     fn bare(place: Place) -> Self {
         Self {
             place,
@@ -51,7 +51,8 @@ impl Placed {
     }
 }
 
-/// The device a plain path names as spelled, `..` applied past `/dev/fd`.
+/// Returns the device a plain path names as spelled, `..` applied past
+/// `/dev/fd`.
 ///
 /// As spelled, a path past `/dev/fd` is the device its parts name once `..`
 /// is applied: `/dev/fd/../null` is `/dev/null`.
@@ -85,12 +86,12 @@ fn dots_applied_before(kept: &Loc, at: usize) -> Loc {
 }
 
 impl Resolver {
-    /// Where `path` lands.
+    /// Returns where `path` lands.
     ///
-    /// It never answers [`Place::Registry`]: a path this spelled out is a
-    /// file path. The guard that reads the syntax around it says when it is
-    /// not. It answers [`Place::Unknown`] only for a Windows spelling that
-    /// does not say which name it is. That is a `:` in a part before the last,
+    /// It never answers [`Place::Registry`]: a path this spelled out is a file
+    /// path. The guard that reads the syntax around it says when it is not. It
+    /// answers [`Place::Unknown`] only for a Windows spelling that does not say
+    /// which name it is. Such a spelling has a `:` in a part before the last,
     /// or a part before the last that ends in a space. A stream
     /// (`x.txt:stream`, `.git::$INDEX_ALLOCATION`) lands where its path does.
     #[must_use]
@@ -169,7 +170,8 @@ impl Resolver {
         .place
     }
 
-    /// The words of the startup file a write to `path` is, if it is one.
+    /// Returns the words of the startup file that a write to `path` writes, if
+    /// any.
     ///
     /// A startup file is a file a tool runs on its own.
     ///
@@ -216,7 +218,8 @@ impl Resolver {
         self.place_as(path, flavour, hidden, Holding::Judged, Writes::Below)
             .startup_words
     }
-    /// Where `path` lands, and the words of the startup file a write there is.
+    /// Returns where `path` lands, and the words of the startup file a write
+    /// there is.
     ///
     /// `holding` says whether a harmless folder that holds a protected path is
     /// judged as that path. `writes` says whether the path is written. Then the
@@ -224,9 +227,9 @@ impl Resolver {
     /// the workspace's own. They come for every reading, if any gives them: the
     /// most serious place wins, and only an `Inside` one has them.
     ///
-    /// A POSIX pattern with a part that can match `..` (`.*`, `.?`, `.[.]`)
-    /// is judged as every way that part can be read. That is `.` and `..` as
-    /// well as a name. The most serious place wins. An old shell (bash 3.2,
+    /// A POSIX pattern with a part that can match `..` (`.*`, `.?`, `.[.]`) is
+    /// judged as every way that part can be read. The part may be `.` and `..`
+    /// as well as a name. The most serious place wins. An old shell (bash 3.2,
     /// dash) expands `.*/.*/.ssh/id_rsa` to `../../.ssh/id_rsa`. The guard
     /// cannot know which shell runs the line.
     pub(super) fn place_as(
@@ -287,7 +290,7 @@ impl Resolver {
         }
     }
 
-    /// Every place a path can land.
+    /// Returns every place a path can land.
     ///
     /// The first is where it is read as written. Then come the places each
     /// other reading of a POSIX pattern part that can match `..` puts it (see
@@ -356,7 +359,8 @@ impl Resolver {
         places
     }
 
-    /// The places one spelling of a path lands, so the most serious wins.
+    /// Adds to `places` where one spelling of a path lands, so the most serious
+    /// wins.
     ///
     /// It lands where it is read as written. A pattern whose parts can pick
     /// a drive in a mount also lands where each such drive lands, with the
@@ -433,7 +437,7 @@ impl Resolver {
         }
     }
 
-    /// The place of the link `itself` a path ends at.
+    /// Returns the place of the link `itself` a path ends at.
     ///
     /// A delete or a rename acts on that link.
     fn place_link(&self, itself: &Loc, text: &str, rules: NameRules, touch: Touch) -> Placed {
@@ -476,7 +480,7 @@ impl Resolver {
         }
     }
 
-    /// Where a path cut at `cut` lands.
+    /// Returns where a path cut at `cut` lands.
     ///
     /// `named` is the secret the caller named that the spelling it was cut
     /// from names, read literally. It is `None` for a reading through a drive
@@ -534,7 +538,8 @@ impl Resolver {
         }
     }
 
-    /// Where a path is cut at its first wildcard part, for each place it lands.
+    /// Returns where a path cut at its first wildcard part lands, for each
+    /// place.
     ///
     /// See [`landings`](Self::landings).
     ///
@@ -576,7 +581,7 @@ impl Resolver {
         cuts.cuts
     }
 
-    /// Every place `path` lands, each a landing.
+    /// Returns every place `path` lands, each a landing.
     ///
     /// The guard does not know which program reads the path, so each of
     /// these is a place it may land:
@@ -592,8 +597,8 @@ impl Resolver {
     /// - With a link named, the path walked with its `..` applied to the text
     ///   first, as Windows applies them and a shell's `cd` goes.
     /// - With a link named, for each `..` after the first link, the path with
-    ///   the `..` before it applied to the text and the rest walked. That is a
-    ///   `cd` the shell went to by the text, then a path opened from there.
+    ///   the `..` before it applied to the text and the rest walked. This is a
+    ///   shell that went by the text with `cd`, then opened a path from there.
     ///
     /// Without a mount or a link named, it is only the path as spelled, its
     /// `..` applied. `None` among them is a landing that cannot be finished.
@@ -659,9 +664,9 @@ impl Resolver {
         landings
     }
 
-    /// Every place `path` lands when no link is named.
+    /// Returns every place `path` lands when no link is named.
     ///
-    /// That is through the mounts alone, and for Git Bash from each drive
+    /// It lands through the mounts alone, and for Git Bash from each drive
     /// mount's folder.
     fn landings_without_links(
         &self,
@@ -695,7 +700,7 @@ impl Resolver {
         landings
     }
 
-    /// Every location `path` names, each made absolute and landed.
+    /// Returns every location `path` names, each made absolute and landed.
     ///
     /// See [`landings`](Self::landings). Each comes with each name it has on
     /// the way, each name a link lends it, and the link it ends at. A `None`
@@ -715,7 +720,8 @@ impl Resolver {
         locations
     }
 
-    /// The readings of a pattern cut at `cut` that can pick a mounted drive.
+    /// Returns the readings of a pattern cut at `cut` that can pick a mounted
+    /// drive.
     ///
     /// The drive is below the folder the pattern starts in (see `mount`).
     ///

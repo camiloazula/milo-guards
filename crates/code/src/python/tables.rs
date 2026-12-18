@@ -415,8 +415,8 @@ pub(super) const BUILTINS: &[&str] = &[
 
 /// Attributes that reach what a name cannot.
 ///
-/// That is a namespace as a table, the classes of an object, and the globals of
-/// a function.
+/// They reach a namespace as a table, the classes of an object, and the globals
+/// of a function.
 pub(super) const DUNDERS: [&str; 8] = [
     "__dict__",
     "__subclasses__",
@@ -440,9 +440,9 @@ pub(super) const CONFIG: u8 = 4;
 /// Marks a `pathlib.Path(…)`, whose `open` opens the file it names.
 pub(super) const PATH: u8 = 8;
 
-/// What a name stands for in code that has bound nothing.
+/// Returns what a name stands for in code that has bound nothing.
 ///
-/// That is itself, and the `pathlib` classes are `pathlib`'s.
+/// A global name stands for itself, and the `pathlib` classes are `pathlib`'s.
 pub(super) fn fresh(name: &str) -> String {
     if PATHS.contains(&name) {
         format!("pathlib.{name}")

@@ -9,10 +9,10 @@ use url::Url;
 
 /// Whether the machine `paths` describes is a Windows one.
 ///
-/// It is when its home directory starts with a drive (`C:`) or a share
-/// (`\\server`). The resolver decides the same way. This tells a
-/// `file:///C:/Users/me` path from a POSIX one that happens to start with a
-/// folder called `C:`.
+/// The machine is a Windows one when its home directory starts with a drive
+/// (`C:`) or a share (`\\server`). The resolver decides the same way. This
+/// tells a `file:///C:/Users/me` path from a POSIX one that happens to start
+/// with a folder called `C:`.
 fn flavour(paths: &Paths) -> Flavour {
     let home = paths.home.to_string_lossy();
     let mut chars = home.chars();
@@ -24,7 +24,7 @@ fn flavour(paths: &Paths) -> Flavour {
     }
 }
 
-/// The path a `file:` URL names, as text the resolver reads.
+/// Returns the path a `file:` URL names, as text the resolver reads.
 ///
 /// Percent-escapes are undone: `%2e%2e` is `..`, and `%2f` a separator. Both
 /// are read as what they become. On a Windows machine `/C:/x` is `C:/x`.
@@ -42,7 +42,7 @@ fn path_of(url: &Url, flavour: Flavour) -> String {
     path
 }
 
-/// The path as a prompt shows it, each control character a mark.
+/// Returns the path as a prompt shows it, each control character a mark.
 ///
 /// A control character is shown as a mark, not as a byte.
 fn shown(path: String) -> String {
@@ -59,7 +59,7 @@ pub(crate) struct FileRead {
     pub(crate) path: String,
 }
 
-/// Why a `file:` URL is risky, and the path it reads.
+/// Returns why a `file:` URL is risky, and the path it reads.
 ///
 /// A `file:` URL is always a finding, since a page fetch is not how a file is
 /// meant to be read; where the path lands only sharpens the words. A `file:`
@@ -104,7 +104,7 @@ pub(crate) fn judge_file_url(url: &Url, paths: &Paths) -> FileRead {
     }
 }
 
-/// How much a place's words tell, as a rank.
+/// Returns how much a place's words tell, as a rank.
 ///
 /// A key's tell most. Then come any other sensitive or protected place's, then
 /// any place's that is not the agent's own.
@@ -124,7 +124,7 @@ fn telling(place: &Place) -> u8 {
     }
 }
 
-/// Where `path` lands on `resolver`.
+/// Returns where `path` lands on `resolver`.
 ///
 /// A path the caller named both protected and secret is protected to the
 /// resolver, and a fetch of it reads the secret.

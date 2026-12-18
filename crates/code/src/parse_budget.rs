@@ -42,7 +42,7 @@ pub const MAX_LEN: usize = 64 * 1024;
 /// at every length it was measured at. The reader's limit may not fall below it.
 pub(crate) const MEASURED_LEN: usize = 64 * 1024;
 
-/// The longest code a reading takes, [`MAX_LEN`].
+/// Returns the longest code a reading takes, [`MAX_LEN`].
 ///
 /// No feature and no test changes it: the budget's own tests read code to
 /// [`MEASURED_LEN`], which the limit may not fall below (checked as the crate
@@ -234,24 +234,24 @@ pub(crate) const LISTED_WORD: usize = 8;
 /// See [`LISTED_BYTES`]: what any code may build whatever its length.
 ///
 /// It is as much as one call may hold in its lists, so a call alone is built
-/// whole. That is `MAX_LISTED_BYTES`, plus as much again for [`LISTED_WORD`] on
-/// the words shorter than it, which `MAX_LISTED` bounds. A call may spend more
-/// than this. Its lists are bounded by what is left, and by `MAX_LISTED_BYTES`.
-/// A word it replaces by a dynamic one spends the bytes of its shortened text:
-/// 60 characters and an ellipsis, up to 243 bytes. The names' expansions
-/// (`MAX_EXPANDED`) bound how many such words there are.
+/// whole. The total is `MAX_LISTED_BYTES`, plus as much again for
+/// [`LISTED_WORD`] on the words shorter than it, which `MAX_LISTED` bounds. A
+/// call may spend more than this. Its lists are bounded by what is left, and by
+/// `MAX_LISTED_BYTES`. A word it replaces by a dynamic one spends the bytes of
+/// its shortened text: 60 characters and an ellipsis, up to 243 bytes. The
+/// names' expansions (`MAX_EXPANDED`) bound how many such words there are.
 pub(crate) const LISTED_BASE: usize = 256 * 1024;
 
 /// The bytes the worked-out dotted names may take while a reader keeps them.
 ///
 /// The reader keeps them for the next time they are asked. Each name also
-/// counts [`NAME_ENTRY`] bytes for its entry. It is 32 MiB, far above what the
-/// names of real code take. That is four times what the longest member chain
-/// the walk reads (400 levels, a hundred bytes at each) takes to keep the name
-/// of each of its links. A name is the one the code binds a name to, which may
-/// be as long as the code (`x = aaaa…`). It is given back to each read of the
-/// name. Kept for each of thousands of reads, it would take the square of the
-/// code's length (546 MB at the length limit). Past it a name is worked out
+/// counts [`NAME_ENTRY`] bytes for its entry. The limit is 32 MiB, far above
+/// what the names of real code take. It is four times what the longest member
+/// chain the walk reads (400 levels, a hundred bytes at each) takes to keep the
+/// name of each of its links. A name is the one the code binds a name to, which
+/// may be as long as the code (`x = aaaa…`). It is given back to each read of
+/// the name. Kept for each of thousands of reads, it would take the square of
+/// the code's length (546 MB at the length limit). Past it a name is worked out
 /// again where it is asked, which the work counted by [`WALK_BYTES`] bounds.
 pub(crate) const NAMES_KEPT: usize = 32 * 1024 * 1024;
 
@@ -346,7 +346,7 @@ impl std::fmt::Debug for Budget {
 
 /// What a [`Budget`] keeps of a parse (see [`KEPT`]).
 ///
-/// That is the tree, or that the parse met an error.
+/// It keeps the tree, or the fact that the parse met an error.
 struct Kept {
     language: tree_sitter::Language,
     code: Box<str>,
@@ -354,7 +354,7 @@ struct Kept {
 }
 
 impl Budget {
-    /// The work the reader may do for code, or a line, of `len` bytes.
+    /// Returns the work the reader may do for code, or a line, of `len` bytes.
     ///
     /// The length is that of the code, or of the line that holds the code asked
     /// about. A length past [`MAX_LEN`], the longest code the reader reads, is
@@ -381,7 +381,7 @@ impl Budget {
         self.spent.get().stopped
     }
 
-    /// What the readings have done so far.
+    /// Returns what the readings have done so far.
     pub(crate) fn spent(&self) -> Spent {
         self.spent.get()
     }
@@ -452,8 +452,9 @@ impl Budget {
         self.spent.set(spent);
     }
 
-    /// The bytes of argument lists the calls after this one may still build
-    /// (see [`LISTED_BYTES`]).
+    /// Returns the bytes of argument lists the later calls may still build.
+    ///
+    /// They are bounded for the reason [`LISTED_BYTES`] gives.
     pub(crate) fn listed_left(&self) -> usize {
         self.listed.saturating_sub(self.spent.get().listed)
     }
@@ -721,7 +722,7 @@ impl<'a> Run<'a> {
             || self.selected_before.saturating_add(log.selected) > SELECTED_IN_ALL
     }
 
-    /// The piece of the code the parser asks for at `at`, counted.
+    /// Returns the piece of the code the parser asks for at `at`, counted.
     fn piece(&self, at: usize) -> &'a [u8] {
         // Past the budget the text ends here, so a lexer that reads on
         // stops at once, not at the next report.
@@ -851,7 +852,7 @@ fn settle(
     }
 }
 
-/// Where each chain of assignments among `found` ends.
+/// Returns where each chain of assignments among `found` ends.
 ///
 /// The ends are keyed by the id of each assignment of the kind `kind`.
 ///
@@ -877,7 +878,7 @@ pub(crate) fn chain_ends<'t>(
     ends
 }
 
-/// The end of the chain of `kind` assignments that starts at `value`.
+/// Returns the end of the chain of `kind` assignments that starts at `value`.
 ///
 /// See [`chain_ends`]. It is `value` itself when that is no assignment.
 pub(crate) fn chain_end<'t>(
@@ -927,7 +928,7 @@ pub(crate) fn for_each_node<'tree>(
     }
 }
 
-/// The source text of `node`.
+/// Returns the source text of `node`.
 pub(crate) fn text<'s>(node: &tree_sitter::Node<'_>, source: &'s str) -> &'s str {
     source.get(node.byte_range()).unwrap_or_default()
 }

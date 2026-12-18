@@ -30,7 +30,7 @@ impl From<bool> for Dotglob {
 }
 
 impl Dotglob {
-    /// This rule, or the one that is on in Windows.
+    /// Returns this rule, or the one that is on in Windows.
     ///
     /// In Windows a wildcard always matches a leading dot.
     pub(crate) fn on(self, flavour: Flavour) -> Self {
@@ -67,8 +67,9 @@ impl From<bool> for Case {
 }
 
 impl Case {
-    /// This case rule, or the folded one on Windows, where names always
-    /// compare without case.
+    /// Returns this case rule, or on Windows the folded one.
+    ///
+    /// Windows names always compare without case.
     pub(crate) fn on(self, flavour: Flavour) -> Self {
         if flavour == Flavour::Windows {
             Self::Folded
@@ -118,7 +119,7 @@ pub enum Shape {
     Entries,
 }
 
-/// The shape of `text`, read from its first wildcard part to its end.
+/// Returns the shape of `text`, read from its first wildcard part to its end.
 #[must_use]
 pub fn shape(text: &str, flavour: Flavour) -> Shape {
     let parts: Vec<&str> = text

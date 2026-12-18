@@ -72,8 +72,8 @@ pub(super) fn parses(code: &str, budget: &Budget) -> bool {
 
 /// Whether `code` may hand a program it starts something to read on its input.
 ///
-/// That is a keyword argument `input` or `stdin` (`subprocess.run([…],
-/// input=…)`), or a `communicate` or `stdin` member (`p.communicate(…)`,
+/// Such code gives a keyword argument `input` or `stdin` (`subprocess.run([…],
+/// input=…)`), or uses a `communicate` or `stdin` member (`p.communicate(…)`,
 /// `p.stdin.write(…)`). Code that does not parse may.
 pub(super) fn gives_input(code: &str, budget: &Budget) -> bool {
     let code = translate_newlines(code);
@@ -125,8 +125,8 @@ fn popen_given_more(call: Node<'_>, code: &str) -> bool {
 
 /// Whether `code` may hand a shell a list of words.
 ///
-/// That is a call whose first argument, or `args=`, is a list or a tuple. The
-/// call is also given `shell=` with anything but `False`
+/// Such code makes a call whose first argument, or `args=`, is a list or a
+/// tuple. The call is also given `shell=` with anything but `False`
 /// (`subprocess.run(['del', 'x'], shell=True)`), or arguments that may carry it
 /// (`**kw`, `*rest`, positional arguments past the list). Code that does not
 /// parse may.
@@ -263,13 +263,12 @@ struct PythonReader<'s> {
     objects: HashMap<String, u8>,
     /// Every name the code binds itself.
     ///
-    /// That is a name set, looped over, a parameter, a function, a class or
-    /// an `as`. A call on one is a method of a value, not a function of a
-    /// module.
+    /// Such a name is set, looped over, a parameter, a function, a class or an
+    /// `as`. A call on one is a method of a value, not a function of a module.
     bound: HashSet<String>,
     /// The names the code defines as something to call.
     ///
-    /// That is a function, a class, or a name set to a `lambda`. Their own
+    /// These are functions, classes, and names set to a `lambda`. Their own
     /// calls are read where written.
     callables: HashSet<String>,
     /// The names of the functions the code defines.

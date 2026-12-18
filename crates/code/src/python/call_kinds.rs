@@ -90,9 +90,9 @@ pub(super) const MODULES: [&str; 21] = [
     "nt",
 ];
 
-/// The module a name stands for when a module holds it.
+/// Returns the module a name stands for when a module holds it.
 ///
-/// That is `os`, and `_os` as `tempfile` and others import it.
+/// These are `os`, and `_os` as `tempfile` and others import it.
 pub(super) fn module_named(name: &str) -> Option<&'static str> {
     let bare = name.strip_prefix('_').unwrap_or(name);
     MODULES.iter().find(|module| **module == bare).copied()

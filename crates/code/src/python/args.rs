@@ -65,7 +65,7 @@ impl<'t> PythonArgs<'t> {
         args
     }
 
-    /// The argument at position `at` or named `name`.
+    /// Returns the argument at position `at` or named `name`.
     pub(super) fn get(&self, at: usize, names: &[&str]) -> Option<Node<'t>> {
         self.positional.get(at).copied().or_else(|| {
             self.keywords

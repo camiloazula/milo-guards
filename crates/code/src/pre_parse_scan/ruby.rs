@@ -86,9 +86,9 @@ pub(crate) const MAX_RUBY_INTERPOLATIONS: usize = 150;
 /// - The literals alone take 1,023 bytes or more (205 of them).
 /// - Before it writes a heredoc, `size + 2 + word >= 1024`.
 ///
-/// In the second case it still writes `4 + word` bytes. That is past the buffer
-/// when `size + word` is 1,021, and the parser's check of what it was given
-/// (`length <= 1024`) fails.
+/// In the second case it still writes `4 + word` bytes. When `size + word` is
+/// 1,021, those bytes go past the buffer, and the parser's check of what it was
+/// given (`length <= 1024`) fails.
 ///
 /// With `L` literals and heredocs of `H` bytes in all, the state is
 /// `2 + 5L + H` bytes. It is written whole, and within 1,021 bytes, whatever
@@ -113,11 +113,11 @@ pub(crate) const MAX_RUBY_HEREDOC_BYTES: usize = 256;
 
 /// The bytes of the scanner's state a text may take.
 ///
-/// That is 1,024 less the three bytes that the check and the writes of a
+/// The limit is 1,024 less the three bytes that the check and the writes of a
 /// heredoc need past it, as [`MAX_RUBY_HEREDOC_BYTES`] has it.
 pub(crate) const MAX_RUBY_STATE: usize = 1021;
 
-/// What a scan of Ruby `code` finds.
+/// Returns what a scan of Ruby `code` finds.
 ///
 /// Its depth counts these, each as one level:
 /// - the brackets of code left open;

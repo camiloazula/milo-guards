@@ -69,7 +69,7 @@ impl RubyLexer<'_> {
         self.at += 1;
     }
 
-    /// The literal `quote` ends at the byte the cursor is at.
+    /// Ends the literal `quote` at the byte the cursor is at.
     fn end_literal(&mut self, quote: Quote) {
         let text = self.text;
         self.scan.pop();

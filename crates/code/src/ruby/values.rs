@@ -13,10 +13,10 @@ use super::tables::MAX_PATH_CHAIN;
 use super::RubyReader;
 
 impl RubyReader<'_, '_> {
-    /// The path a `Pathname` value names.
+    /// Returns the path a `Pathname` value names.
     ///
-    /// That is `Pathname.new(p)`, `Pathname(p)`, and one joined to it (`/`,
-    /// `+`, `join`).
+    /// Such values are `Pathname.new(p)`, `Pathname(p)`, and one joined to it
+    /// (`/`, `+`, `join`).
     pub(super) fn pathname(&mut self, node: Node<'_>, depth: usize) -> Option<Parts> {
         // A longer chain is a path the reader does not work out.
         if depth > MAX_PATH_CHAIN {
@@ -90,7 +90,7 @@ impl RubyReader<'_, '_> {
         joined
     }
 
-    /// The directory `ENV["HOME"]` and the like name.
+    /// Returns the directory `ENV["HOME"]` and the like name.
     pub(super) fn environment(&mut self, node: Node<'_>) -> Option<String> {
         let object = node.child_by_field_name("object")?;
         if self.text(object).trim_start_matches("::") != "ENV" || node.named_child_count() != 2 {
@@ -101,7 +101,7 @@ impl RubyReader<'_, '_> {
         environment(&name)
     }
 
-    /// What a call gives as a string, where it is one the reader knows.
+    /// Returns what a call gives as a string, where it is one the reader knows.
     pub(super) fn parts_of_call(&mut self, call: Node<'_>, level: usize) -> Parts {
         let Some(method) = call.child_by_field_name("method") else {
             return Parts::unknown();
@@ -177,7 +177,7 @@ impl RubyReader<'_, '_> {
         }
     }
 
-    /// A literal or command string, as the reader knows it.
+    /// Returns a literal or command string, as the reader knows it.
     ///
     /// A command string is `` `…` `` or `%x(…)`. Its text goes up to the first
     /// dynamic `#{…}`.
@@ -301,9 +301,9 @@ impl<'s> ScriptReader<'s> for RubyReader<'s, '_> {
         }
     }
 
-    /// Each path `node` names.
+    /// Returns each path `node` names.
     ///
-    /// That is the elements of an array (`%w[a b]` too), or the one path.
+    /// These are the elements of an array (`%w[a b]` too), or the one path.
     fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg> {
         if node.kind() == node_kinds::STRING_ARRAY {
             let mut cursor = node.walk();

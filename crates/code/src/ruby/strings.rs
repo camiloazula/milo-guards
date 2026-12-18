@@ -8,7 +8,7 @@ use crate::parse_budget;
 
 use super::node_kinds;
 
-/// The arguments of `call`, as the grammar gives them.
+/// Returns the arguments of `call`, as the grammar gives them.
 pub(super) fn arguments(call: Node<'_>) -> Vec<Node<'_>> {
     let Some(list) = call.child_by_field_name("arguments") else {
         return Vec::new();
@@ -21,7 +21,7 @@ pub(super) fn arguments(call: Node<'_>) -> Vec<Node<'_>> {
     found
 }
 
-/// The name a hash's key gives (`chdir:`, `:chdir`, `"chdir"`).
+/// Returns the name a hash's key gives (`chdir:`, `:chdir`, `"chdir"`).
 pub(super) fn key_name<'s>(key: Node<'_>, code: &'s str) -> &'s str {
     let text = parse_budget::text(&key, code);
     text.trim_start_matches(':')
@@ -29,7 +29,7 @@ pub(super) fn key_name<'s>(key: Node<'_>, code: &'s str) -> &'s str {
         .trim_matches(['"', '\''])
 }
 
-/// The byte that closes a `%` literal opened by `open`.
+/// Returns the byte that closes a `%` literal opened by `open`.
 pub(super) fn closing(open: char) -> char {
     match open {
         '(' => ')',
@@ -40,7 +40,7 @@ pub(super) fn closing(open: char) -> char {
     }
 }
 
-/// The text of a single-quoted string as Ruby reads it.
+/// Returns the text of a single-quoted string as Ruby reads it.
 ///
 /// `\\` is a backslash. A backslash before a delimiter is the delimiter. The
 /// delimiters are the quote, or a `%q` literal's opening and closing ones. Any
@@ -69,8 +69,8 @@ pub(super) enum Escape {
     Dropped,
 }
 
-/// The character a double-quoted string's escape stands for, if the reader
-/// knows it.
+/// Returns the character a double-quoted string's escape stands for, if the
+/// reader knows it.
 ///
 /// It is none for a backslash before a line's end, which Ruby drops with it. It
 /// is `None` for a code (`\x41`, `\u{…}`, `\101`, `\C-a`), which the reader

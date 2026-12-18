@@ -158,20 +158,20 @@ const NOT_VERBS: [&str; 38] = [
 const MOST_LINK_WORDS: usize = 6;
 
 /// A doc comment: the text of its lines, and the item it documents.
-struct DocBlock<'a> {
+pub(super) struct DocBlock<'a> {
     /// Each line's text, with the marker and the white space around it removed.
-    lines: Vec<&'a str>,
+    pub(super) lines: Vec<&'a str>,
     /// The first line of code after a `///` comment, past attributes.
     ///
     /// It is "" for a `//!` comment, or when no code follows.
-    item: &'a str,
+    pub(super) item: &'a str,
 }
 
 /// Returns the doc comments of `source`, each with the item it documents.
 ///
 /// A doc comment is a run of lines that all start with `///`, or all with
 /// `//!`. A line that starts with `////` is a plain comment, so it ends a run.
-fn doc_blocks(source: &str) -> Vec<DocBlock<'_>> {
+pub(super) fn doc_blocks(source: &str) -> Vec<DocBlock<'_>> {
     let lines: Vec<&str> = source.lines().collect();
     let mut blocks = Vec::new();
     let mut current: Vec<&str> = Vec::new();
@@ -266,7 +266,7 @@ fn first_paragraph(block: &[&str]) -> Option<String> {
 ///
 /// The summary is cut from the first paragraph, as [`first_paragraph`] reads
 /// it.
-fn summary(block: &[&str]) -> Option<String> {
+pub(super) fn summary(block: &[&str]) -> Option<String> {
     let text = first_paragraph(block)?;
     sentences(&text)
         .first()
@@ -275,7 +275,7 @@ fn summary(block: &[&str]) -> Option<String> {
 
 /// How many doc comments of `source` lack a short summary: their first
 /// sentence is over [`SUMMARY_WORDS`] words, or they open with none.
-fn long_summaries(source: &str) -> usize {
+pub(super) fn long_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter(|block| {
@@ -291,7 +291,7 @@ fn long_summaries(source: &str) -> usize {
 /// details after a blank comment line. A first paragraph of two sentences runs
 /// the summary into its details. A sentence that starts with a link counts as
 /// a sentence of its own, as [`cut_before_links`] cuts it.
-fn run_on_summaries(source: &str) -> usize {
+pub(super) fn run_on_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter_map(|block| first_paragraph(&block.lines))
@@ -347,7 +347,7 @@ fn uses_link_as_verb(sentence: &str) -> bool {
 ///
 /// Each of these names a thing where the summary should say what the item
 /// is, does or returns.
-fn verbless_summaries(source: &str) -> usize {
+pub(super) fn verbless_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter(|block| {
@@ -389,7 +389,7 @@ fn opens_without_a_verb(sentence: &str) -> bool {
 /// GUIDELINES puts a function's summary in the third person: "Reads the
 /// word", never "Read the word". A summary counts when its first word is a
 /// capitalised word that does not end in "s" and is not in [`NOT_VERBS`].
-fn imperative_summaries(source: &str) -> usize {
+pub(super) fn imperative_summaries(source: &str) -> usize {
     doc_blocks(source)
         .iter()
         .filter(|block| documents_a_function(block.item))
@@ -418,9 +418,14 @@ fn opens_with_an_imperative(sentence: &str) -> bool {
 }
 
 /// Whether `item`, the first line of code after a doc comment, declares a function.
-fn documents_a_function(item: &str) -> bool {
+///
+/// The word `fn` must come before any `=`, so a type alias of a function
+/// pointer, `type Check = fn(&str) -> bool;`, declares no function.
+pub(super) fn documents_a_function(item: &str) -> bool {
     let code = item.split_once("//").map_or(item, |(code, _)| code);
-    code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+    let declared = code.split_once('=').map_or(code, |(before, _)| before);
+    declared
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
         .any(|word| word == "fn")
 }
 

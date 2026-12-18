@@ -14,7 +14,7 @@ use super::PerlReader;
 impl<'s> PerlReader<'s, '_> {
     /// Notes what the walk needs ahead of it.
     ///
-    /// That is the subs the code declares, and whether it can make a call the
+    /// It notes the subs the code declares, and whether it can make a call the
     /// reader does not name (`AUTOLOAD`).
     pub(super) fn prepare(&mut self, root: Node<'_>) {
         let mut names = Vec::new();
@@ -108,14 +108,15 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// A call written with its arguments, read by its shape.
+    /// Reads a call written with its arguments, by its shape.
     fn call_node(&mut self, node: Node<'_>) {
         if let Some(call) = self.shape(node) {
             self.call(&call);
         }
     }
 
-    /// A heredoc whose body runs as a command: a script the reader cannot see.
+    /// Reads a heredoc whose body runs as a command: a script the reader cannot
+    /// see.
     fn command_heredoc(&mut self, node: Node<'_>) {
         let shown = crate::shorten(self.text(node));
         self.act(Act::Script(Arg::Unknown(shown)));
@@ -160,7 +161,7 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// A backtick string, which the shell runs.
+    /// Reads a backtick string, which the shell runs.
     fn command_string(&mut self, node: Node<'_>) {
         let parts = self.literal(node, 1);
         let script = path(parts.value(), self.text(node));
@@ -217,7 +218,7 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// A pod document, unless the grammar starts it mid-expression.
+    /// Reads a pod document, unless the grammar starts it mid-expression.
     ///
     /// Started in the middle of an expression, it is no document to Perl.
     fn pod(&mut self, node: Node<'_>, parent: Option<Node<'_>>) {
@@ -235,7 +236,7 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// The name a variable node holds, without its sigil.
+    /// Returns the name a variable node holds, without its sigil.
     pub(super) fn varname(&self, node: Node<'_>) -> Option<&'s str> {
         let mut cursor = node.walk();
         let name = node
@@ -279,7 +280,7 @@ impl<'s> PerlReader<'s, '_> {
         text.contains("(?{") || text.contains("(??{") || text.contains("(?(?{")
     }
 
-    /// What a write to `target` is.
+    /// Notes a write to `target`.
     ///
     /// It is a write to the environment, or to what makes Perl run what the
     /// reader cannot follow: the load path, a glob, `$0`. The `value` is what
@@ -426,7 +427,7 @@ impl<'s> PerlReader<'s, '_> {
         }
     }
 
-    /// The words a list of names gives, when all are written out.
+    /// Returns the words a list of names gives, when all are written out.
     ///
     /// Examples are `qw(a b)`, `'a', 'b'` and `()`.
     pub(super) fn words(&mut self, node: Node<'_>) -> Option<Vec<String>> {
@@ -453,7 +454,7 @@ impl<'s> PerlReader<'s, '_> {
         Some(found)
     }
 
-    /// A call of a method.
+    /// Reads a call of a method.
     pub(super) fn method(&mut self, node: Node<'_>) {
         let Some(method) = node.child_by_field_name("method") else {
             self.unread(node);

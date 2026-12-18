@@ -10,7 +10,7 @@ use super::{
 };
 
 impl Judge {
-    /// The words of the key or credential a read of `arg` reads.
+    /// Returns the words of the key or credential a read of `arg` reads.
     ///
     /// A path known only in part reads in the folder it is known to be in.
     pub(super) fn secret(&self, arg: &Arg) -> Option<Cow<'static, str>> {
@@ -29,7 +29,8 @@ impl Judge {
         })
     }
 
-    /// The words of the key or credential a read of the path `text` reads.
+    /// Returns the words of the key or credential a read of the path `text`
+    /// reads.
     pub(super) fn secret_of(&self, text: &str) -> Option<Cow<'static, str>> {
         // From a dynamic directory, a name may be one in the home directory,
         // which that directory may be. Or it may be one the caller named,
@@ -55,7 +56,8 @@ impl Judge {
         self.secret_at(self.spelling(&joined)?, &joined)
     }
 
-    /// The key or credential a relative `text` names from a dynamic folder.
+    /// Returns the key or credential a relative `text` names from a dynamic
+    /// folder.
     ///
     /// It may be one in the home directory, which that folder may be. Or it
     /// may be one the caller named, wherever it is.
@@ -70,7 +72,7 @@ impl Judge {
         })
     }
 
-    /// The paths `~alice/rest` can be, as the shell guard reads it.
+    /// Returns the paths `~alice/rest` can be, as the shell guard reads it.
     ///
     /// It can be the user's home directory under the folders systems keep
     /// them in (`/home`, `/Users`, `C:\Users`), or the root user's (`/root`,
@@ -106,7 +108,8 @@ impl Judge {
         )
     }
 
-    /// The words of the key or credential at `spelling` (spelled `text`).
+    /// Returns the words of the key or credential at `spelling` (spelled
+    /// `text`).
     pub(super) fn secret_at(
         &self,
         spelling: Spelling<'_>,
@@ -123,8 +126,8 @@ impl Judge {
                     return Some(words);
                 }
             }
-            // A Windows name the spelling does not settle is read for the
-            // file it is a name of. That is a stream such as `id_rsa::$DATA`,
+            // A Windows name the spelling does not settle is read for the file
+            // it is a name of. Such a name is a stream such as `id_rsa::$DATA`,
             // or a part that ends in a space or a dot.
             Place::Unknown | Place::Outside if self.windows() => {
                 if let Some(named) = without_streams(text) {
@@ -163,8 +166,8 @@ impl Judge {
             })
     }
 
-    /// The words of the home directory, or a folder holding it, a deep read
-    /// reads.
+    /// Returns the words of the home folder, or one holding it, that `arg`
+    /// reads deep.
     ///
     /// The read is of `arg` and everything below it.
     pub(super) fn holder(&self, arg: &Arg) -> Option<Cow<'static, str>> {

@@ -17,7 +17,7 @@ pub(super) struct StartupPlace {
     is_folder: bool,
 }
 
-/// A file on the [`STARTUP`] list.
+/// Returns a file on the [`STARTUP`] list.
 const fn file(names: &'static [&'static str]) -> StartupPlace {
     StartupPlace {
         names,
@@ -25,7 +25,7 @@ const fn file(names: &'static [&'static str]) -> StartupPlace {
     }
 }
 
-/// A folder on the [`STARTUP`] list.
+/// Returns a folder on the [`STARTUP`] list.
 const fn folder(names: &'static [&'static str]) -> StartupPlace {
     StartupPlace {
         names,

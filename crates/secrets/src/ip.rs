@@ -6,7 +6,7 @@
 use crate::rows::Candidate;
 use crate::text;
 
-/// An IPv4 address of four plain numbers that a public host can have.
+/// Whether `candidate` is a public host's IPv4 address of four plain numbers.
 ///
 /// The numbers have no leading zero, and none is over 255. It is not a piece
 /// of a longer dotted number. It is in no range a public host cannot have:
@@ -50,7 +50,8 @@ fn public_v4([a, b, c, _]: [u8; 4]) -> bool {
     )
 }
 
-/// A global IPv6 address that is not set aside for a special use.
+/// Whether `candidate` is a global IPv6 address, not set aside for a special
+/// use.
 ///
 /// It is global unicast (`2000::/3`), and outside the ranges set aside for
 /// documentation, protocol assignments and the 6to4 transition. Loopback,
@@ -74,7 +75,7 @@ fn public_v6(groups: [u16; 8]) -> bool {
         && !(a == 0x3fff && b < 0x1000)
 }
 
-/// The eight groups of an IPv6 address written as hex groups.
+/// Returns the eight groups of an IPv6 address written as hex groups.
 ///
 /// It may hold at most one `::`.
 fn parse_v6(text: &str) -> Option<[u16; 8]> {

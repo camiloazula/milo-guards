@@ -47,7 +47,7 @@ impl JavaScriptReader<'_> {
         // string it is set to: those names are not worked out whole.
         let bindings = self.bindings(root, CodeScope::Top);
         if bindings.too_deep {
-            self.constants.everything();
+            self.constants.mark_all_unresolved();
         }
         self.bound.extend(bindings.all);
         for name in bindings.loose {
@@ -71,7 +71,7 @@ impl JavaScriptReader<'_> {
         let mut round = 0;
         loop {
             if round == MAX_ROUNDS {
-                self.constants.everything();
+                self.constants.mark_all_unresolved();
             }
             self.constants.start_round();
             self.note_round(&found, &ends);
@@ -82,7 +82,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// One round of noting the strings the names are set to
+    /// Runs one round of noting the strings the names are set to
     /// ([`Self::collect_constants`]).
     pub(super) fn note_round<'t>(&mut self, found: &[Node<'t>], ends: &HashMap<usize, Node<'t>>) {
         self.cache.constants_on = true;
@@ -144,7 +144,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// The strings `value` sets a name to.
+    /// Returns the strings `value` sets a name to.
     ///
     /// For a loop (`for (const f of ['a', 'b'])`) these are each in turn.
     fn values_set(&mut self, value: Node<'_>, looped: bool) -> JavaScriptValuesSet {
@@ -175,7 +175,7 @@ impl JavaScriptReader<'_> {
         set
     }
 
-    /// The names a binding pattern sets.
+    /// Collects the names a binding pattern sets.
     ///
     /// Examples are `x`, `[x, ...y]`, `{ a: x, ...r }`, `{ x = 1 }`, and the
     /// parameters of a function. What is assigned to a property or an element
@@ -209,7 +209,7 @@ impl JavaScriptReader<'_> {
         }
     }
 
-    /// Every name `root` binds, and those of them that are `loose`.
+    /// Returns every name `root` binds, and those of them that are `loose`.
     ///
     /// A loose name is not set to a string the reader can work out whole.
     /// These are loose:
@@ -261,7 +261,7 @@ impl JavaScriptReader<'_> {
         bindings
     }
 
-    /// What one node of [`Self::bindings`] binds.
+    /// Returns what one node of [`Self::bindings`] binds.
     ///
     /// It binds nothing when it binds no name a read can see.
     ///
@@ -311,7 +311,7 @@ impl JavaScriptReader<'_> {
         Some(bound)
     }
 
-    /// The names a declarator binds.
+    /// Returns the names a declarator binds.
     ///
     /// It binds nothing for `let x;`, which binds nothing a read can see.
     fn declarator_bound(&mut self, node: Node<'_>, bound: &mut Bound) -> Option<()> {
@@ -326,7 +326,8 @@ impl JavaScriptReader<'_> {
         Some(())
     }
 
-    /// The names an assignment sets, `deep` set when it sets any global name.
+    /// Collects the names an assignment sets, `deep` set when it sets any
+    /// global name.
     fn assignment_bound(&mut self, node: Node<'_>, bound: &mut Bound, deep: &mut bool) {
         if let Some(left) = node.child_by_field_name("left") {
             let mut plain = left;
@@ -362,7 +363,7 @@ impl JavaScriptReader<'_> {
             .is_some_and(|value| is_function(value.kind()));
     }
 
-    /// The name a function or class declares, noted as callable.
+    /// Collects the name a function or class declares, noted as callable.
     ///
     /// A function's name is also noted as a method.
     fn declared_bound(&mut self, node: Node<'_>, bound: &mut Bound) {
@@ -446,7 +447,8 @@ impl JavaScriptReader<'_> {
         bindings.extend(nested);
     }
 
-    /// The code an `eval` call `node` runs, if the reader works the string out.
+    /// Returns the code an `eval` call `node` runs, if the reader works the
+    /// string out.
     fn eval_text(&mut self, node: Node<'_>) -> Option<String> {
         let function = node.child_by_field_name("function")?;
         let name = self.qualified(function, 0);

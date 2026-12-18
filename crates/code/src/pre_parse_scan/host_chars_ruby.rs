@@ -30,10 +30,10 @@
 //!   letter or a digit. So it sees whether a `:` or a `!` follows: a hash key
 //!   `é:`, a method's name `é!`. See [`word`].
 //! - In a literal that reads `#{…}`, after `#$`, `#$-`, `#@` and `#@@`, it asks
-//!   whether the character is a letter, a digit or a name's. That is a
-//!   variable interpolated, `"#$é"`. See [`interpolated`]. Such a literal is a
-//!   string, a symbol, a regular expression, a command string, a `%` literal
-//!   or a heredoc.
+//!   whether the character is a letter, a digit or a name's. This is a variable
+//!   interpolated, `"#$é"`. See [`interpolated`]. Such a literal is a string, a
+//!   symbol, a regular expression, a command string, a `%` literal or a
+//!   heredoc.
 //! - In a `%w`, `%W`, `%i` or `%I` literal, it asks whether a character is a
 //!   space, which cuts a word. See [`blank_at`].
 //! - Right after the end of a regular expression, it asks whether a character

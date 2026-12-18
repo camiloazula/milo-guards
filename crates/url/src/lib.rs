@@ -100,8 +100,8 @@ pub type Assessment = milo_guards_core::Assessment<Rule>;
 /// - the rule that found it;
 /// - what fetching it would do, in a few words a permission prompt can show
 ///   (`fetches your own machine`);
-/// - the part of the URL it is about. That is the host or the address as the
-///   parser reads it, the scheme, the file's path, or the URL with the
+/// - the part of the URL it is about. The part is the host or the address as
+///   the parser reads it, the scheme, the file's path, or the URL with the
 ///   user-info replaced.
 ///
 /// Never the password, and never a copy of an unreadable URL or address.
@@ -150,10 +150,10 @@ pub enum Rule {
     Scheme,
     /// The URL or the address cannot be read, or can be read as two hosts.
     ///
-    /// That is a text that is empty, holds a control character, or is too
-    /// long. It is also a text that is not a URL, or not an address (a name
-    /// given to [`judge_address`]). And it is a host name no resolver reads
-    /// one way, or a spelling another client would read differently.
+    /// The text may be empty, hold a control character, or be too long. It may
+    /// be no URL, or no address (a name given to [`judge_address`]). It may be
+    /// a host name no resolver reads one way, or a spelling another client
+    /// would read differently.
     Unreadable,
 }
 
@@ -168,7 +168,7 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire.
+    /// Returns the rule's stable name on the wire.
     ///
     /// It never changes once a caller uses it, whatever the variant is called
     /// in code.
@@ -202,7 +202,7 @@ fn finding(rule: Rule, reason: impl Into<String>, target: Option<String>) -> Fin
     }
 }
 
-/// An answer that says the URL cannot be read, and never repeats it.
+/// Returns an answer that says the URL cannot be read, and never repeats it.
 ///
 /// What cannot be read may hold a password.
 fn unreadable(why: &str) -> Assessment {
@@ -424,7 +424,7 @@ pub fn judge_address(address: &str) -> Assessment {
     findings.into_iter().collect()
 }
 
-/// A finding when the URL carries a user name or a password.
+/// Returns a finding when the URL carries a user name or a password.
 ///
 /// Its target is the URL with the user-info replaced by `…`. It is built from
 /// what the parser read, so that no spelling of the password is left in it.

@@ -28,12 +28,12 @@ impl Resolver {
     /// This is for a folder read with everything below it, and for a pattern. Only a folder the
     /// caller named has something below its name for a pattern to go into.
     ///
-    /// With `deep`, what the path names is read with everything below it.
-    /// That is a recursive search, or a listing of every name. So a folder
-    /// holding a secret reaches it, and so does a pattern that picks a folder
-    /// holding one. Without `deep` only what the path names is read. A folder
-    /// is not opened. A pattern reaches a secret only when it picks the
-    /// secret itself, or goes below it.
+    /// With `deep`, what the path names is read with everything below it, as a
+    /// recursive search or a listing of every name does. So a folder holding a
+    /// secret reaches it, and so does a pattern that picks a folder holding
+    /// one. Without `deep` only what the path names is read. A folder is not
+    /// opened. A pattern reaches a secret only when it picks the secret itself,
+    /// or goes below it.
     ///
     /// A pattern is read as the shell reads it, with `hidden` for a shell whose
     /// wildcards match a leading dot (`dotglob`); Windows wildcards always do.
@@ -100,8 +100,8 @@ impl Resolver {
     /// Whether a pattern reaches a secret through a drive in a mount it can
     /// pick.
     ///
-    /// That is what the drive's path lands on, or what the rest of the pattern
-    /// reaches there.
+    /// It reaches what the drive's path lands on, or what the rest of the
+    /// pattern reaches there.
     pub(super) fn picked_reaches(
         &self,
         path: Spelling<'_>,
@@ -191,7 +191,7 @@ impl Resolver {
             )
     }
 
-    /// The words of a key or a credential `loc` is, or is under.
+    /// Returns the words of a key or a credential `loc` is, or is under.
     ///
     /// It is one the caller named, or one core knows of.
     pub(super) fn secret_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
@@ -218,7 +218,7 @@ impl Resolver {
             })
     }
 
-    /// The words of a protected path that a pattern can pick, by name.
+    /// Returns the words of a protected path that a pattern can pick, by name.
     ///
     /// The argument `folder` is where the pattern starts, the folder before
     /// its first wildcard part. Then `tail` is the pattern's parts from

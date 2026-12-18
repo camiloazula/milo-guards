@@ -6,7 +6,8 @@ use super::windows::{known_when_run, short_git, without_stream};
 use super::{respell, Flavour, Loc, Resolver, Root, Spelling};
 
 impl Resolver {
-    /// Every location `path` names (see [`locations`](Self::locations)).
+    /// Returns every location `path` names (see
+    /// [`locations`](Self::locations)).
     ///
     /// It is empty when the path is dynamic (see [`place`](Self::place)).
     pub(super) fn resolved(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Loc> {
@@ -25,15 +26,16 @@ impl Resolver {
             .collect()
     }
 
-    /// The words of what the kernel serves that `path` is, on a POSIX
+    /// Returns the words of what the kernel serves that `path` is, on a POSIX
     /// machine.
     ///
     /// - A device under `/dev` that is not one of the few safe to read. The
     ///   safe ones are `null`, `zero`, `random`, `urandom`, `tty`, the
     ///   standard streams `stdin`, `stdout`, `stderr`, and descriptors 0 to 2.
     /// - Anything under `/proc` that is not one of the machine's own facts
-    ///   (`cpuinfo`, `meminfo`, ...). That is a process's environment, memory
-    ///   and command line, and its `root` and `cwd`, which lead to any file.
+    ///   (`cpuinfo`, `meminfo`, ...). Such files hold a process's environment,
+    ///   memory and command line, and its `root` and `cwd`, which lead to any
+    ///   file.
     ///
     /// Names compare without case, since a Mac does not; `None` for any other
     /// path and on Windows.
@@ -50,7 +52,7 @@ impl Resolver {
 
     /// Whether `path` is in a git repository's own folder, at any depth.
     ///
-    /// That is any `.git`, not only the workspace's
+    /// The folder is any `.git`, not only the workspace's
     /// (`vendor/x/.git/hooks/pre-commit`). It is `Some(words)` with what a
     /// reason calls it. A hook is a program git runs later, so it is named for
     /// that. Anything else in `.git` is the repository's history. Names read as
@@ -65,7 +67,7 @@ impl Resolver {
     }
 }
 
-/// What [`Resolver::kernel`] says of one location.
+/// Returns what [`Resolver::kernel`] says of one location.
 pub(super) fn kernel_at(loc: &Loc) -> Option<&'static str> {
     if !matches!(loc.root, Root::Unix) {
         return None;
@@ -89,7 +91,7 @@ pub(super) fn kernel_at(loc: &Loc) -> Option<&'static str> {
     }
 }
 
-/// What [`Resolver::git`] says of one location.
+/// Returns what [`Resolver::git`] says of one location.
 pub(super) fn git_at(loc: &Loc, windows: bool) -> Option<&'static str> {
     let at = loc
         .parts

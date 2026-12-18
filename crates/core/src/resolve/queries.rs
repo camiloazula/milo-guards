@@ -13,11 +13,12 @@ use crate::{Place, Sensitivity, TopKind};
 impl Resolver {
     /// Whether some place `path` may land cannot be told.
     ///
-    /// That is when it goes through more links than any system follows, or
-    /// through a link that cannot be read or placed. It is also when it goes
-    /// past the work one resolver may spend. A guard that lets through a read
-    /// of a dynamic place says this one is not safe. The caller said a link is
-    /// on its way.
+    /// It cannot be told when the path goes through more links than any system
+    /// follows, or through a link that cannot be read or placed. Nor can it
+    /// when it goes past the work one resolver may spend. A guard that lets
+    /// through a read of a dynamic place says this one is not safe. The caller
+    /// said a link is on its way. Not API: a question the guards ask of the
+    /// links, which may change in any release.
     // Not API: a question the guards ask of the links, which may change in
     // any release.
     #[doc(hidden)]
@@ -137,10 +138,11 @@ impl Resolver {
 
     /// Whether `name` is the user whose home directory the caller gave.
     ///
-    /// It is when the home directory is a folder of that name: `me` for
-    /// `/home/me`, `C:\Users\me` and `/Users/me`. Case does not count on a
-    /// Mac and on Windows, where the system takes none. `~me` is the home
-    /// directory itself, not another user's.
+    /// The user is the caller's when the home directory is a folder of that
+    /// name: `me` for `/home/me`, `C:\Users\me` and `/Users/me`. Case does not
+    /// count on a Mac and on Windows, where the system takes none. `~me` is the
+    /// home directory itself, not another user's. Not API: a question the
+    /// guards ask of the home directory, which may change in any release.
     // Not API: a question the guards ask of the home directory, which may
     // change in any release.
     #[doc(hidden)]

@@ -9,7 +9,7 @@
 //! lookup, whatever the number of links.
 //!
 //! Every walk of one resolver spends from one budget of counted work
-//! (`MOST_WORK`). A path the walk cannot finish is dynamic. That is a path
+//! (`MOST_WORK`). A path the walk cannot finish is dynamic. Such a path goes
 //! through more links than any system follows, through a link that cannot be
 //! read or placed, or past the budget.
 //!
@@ -29,7 +29,7 @@ use crate::{Paths, Place, Protected, Secret};
 
 /// The most links followed to place one path: what Windows follows (63).
 ///
-/// That is the most of any system (Linux follows 40, macOS 32). A path through
+/// This is the most of any system (Linux follows 40, macOS 32). A path through
 /// more is one the system itself refuses. To the guard it is dynamic, never a
 /// place.
 pub(crate) const MOST_HOPS: usize = 63;
@@ -58,7 +58,7 @@ pub(crate) const MOST_PARTS: usize = 1 << 20;
 /// The bytes of a part that count as one part more toward [`MOST_PARTS`].
 pub(crate) const PART_BYTES: usize = 64;
 
-/// What `part` counts toward [`MOST_PARTS`].
+/// Returns what `part` counts toward [`MOST_PARTS`].
 fn weight(part: &str) -> usize {
     1 + part.len() / PART_BYTES
 }
@@ -91,9 +91,9 @@ enum Start {
     Root(Root),
     /// Nowhere the guard can say.
     ///
-    /// That is a target it cannot place, a link the caller could not read, a
-    /// link named with two targets, or a link it could not place among the
-    /// others.
+    /// The guard cannot say where a link lands when its target cannot be
+    /// placed, or the caller could not read it. Nor can it for a link named
+    /// with two targets, or one it cannot place among the others.
     Lost,
 }
 
@@ -121,7 +121,7 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// The more serious of the two, the same in any order.
+    /// Returns the more serious of the two, the same in any order.
     ///
     /// It compares by the place, then by whether it reaches a key, then by the
     /// words.
@@ -242,12 +242,12 @@ impl Prepared {
         }
     }
 
-    /// The tree.
+    /// Returns the tree.
     pub(super) fn tree(&self) -> &Tree {
         &self.tree
     }
 
-    /// Where the drive mounts' folders land through the links.
+    /// Returns where the drive mounts' folders land through the links.
     pub(super) fn mount_places(&self) -> &[Loc] {
         &self.mounts
     }

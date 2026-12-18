@@ -23,7 +23,7 @@ pub(crate) fn is_card(candidate: &Candidate<'_>) -> bool {
         && luhn(&digits)
 }
 
-/// The Luhn check that a card number passes.
+/// Whether `digits` pass the Luhn check of a card number.
 ///
 /// From the right, double every second digit, and subtract nine from a result
 /// over nine. The sum is a multiple of ten.
@@ -49,7 +49,7 @@ fn luhn(digits: &[u8]) -> bool {
     sum.is_multiple_of(10)
 }
 
-/// The first `count` digits as a number.
+/// Returns the first `count` digits as a number.
 fn leading(digits: &[u8], count: usize) -> u32 {
     digits
         .iter()

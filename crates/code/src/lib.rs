@@ -20,12 +20,12 @@
 //!   [`Act::Unread`], never left out. So do the other acts of code it does
 //!   not run as written: a call it has no row for, code loaded from the
 //!   network.
-//! - **Does it understand the code?** [`understand`] holds the code to a
-//!   strict allow-list. That is a few plain statements whose every call,
-//!   name and import is on a short list that only computes. Code outside it
-//!   is [`Understanding::NotUnderstood`]. A caller must not take "no acts"
-//!   for "does nothing" for such code. The acts are kept whatever the code
-//!   looks like; that it is understood is what makes finding none safe.
+//! - **Does it understand the code?** [`understand`] holds the code to a strict
+//!   allow-list. The list allows a few plain statements whose every call, name
+//!   and import is on a short list that only computes. Code outside it is
+//!   [`Understanding::NotUnderstood`]. A caller must not take "no acts" for
+//!   "does nothing" for such code. The acts are kept whatever the code looks
+//!   like; only code that is understood makes finding none safe.
 //!
 //! The reader judges nothing. Whether a delete of a path is risky is the
 //! caller's to say. The caller turns an act into what it already judges. A
@@ -222,7 +222,7 @@ impl Reading {
     }
 }
 
-/// What `ask` answers of `code`, and what its parse did.
+/// Returns what `ask` answers of `code`, and what its parse did.
 ///
 /// It is given a budget of its own.
 fn counted<T>(code: &str, ask: impl FnOnce(&Budget) -> T) -> (T, parse_budget::Spent) {
@@ -248,7 +248,7 @@ pub fn read(language: Language, code: &str) -> Reading {
     read_counted(language, code).0
 }
 
-/// The same as [`read`], with what its parses did.
+/// Returns the same as [`read`], with what its parses did.
 pub(crate) fn read_counted(language: Language, code: &str) -> (Reading, parse_budget::Spent) {
     counted(code, |budget| budget.read(language, code))
 }
@@ -329,7 +329,7 @@ pub fn parses(language: Language, code: &str) -> bool {
     parses_counted(language, code).0
 }
 
-/// Why the reader does not parse `code` in `language` at all, in words.
+/// Returns why the reader does not parse `code` in `language` at all, in words.
 ///
 /// The reader refuses code the grammar reads otherwise than the language
 /// does, or code past what the grammar's scanner keeps. Examples are a
@@ -347,7 +347,7 @@ pub fn refusal(language: Language, code: &str) -> Option<&'static str> {
     reader(language).refusal(code)
 }
 
-/// The same as [`parses`], with what its parse did.
+/// Returns the same as [`parses`], with what its parse did.
 pub(crate) fn parses_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.parses(language, code))
 }
@@ -381,7 +381,7 @@ pub fn gives_input(language: Language, code: &str) -> bool {
     gives_input_counted(language, code).0
 }
 
-/// The same as [`gives_input`], with what its parse did.
+/// Returns the same as [`gives_input`], with what its parse did.
 pub(crate) fn gives_input_counted(language: Language, code: &str) -> (bool, parse_budget::Spent) {
     counted(code, |budget| budget.gives_input(language, code))
 }
@@ -413,7 +413,7 @@ pub fn gives_shell_a_list(language: Language, code: &str) -> bool {
     gives_shell_a_list_counted(language, code).0
 }
 
-/// The same as [`gives_shell_a_list`], with what its parse did.
+/// Returns the same as [`gives_shell_a_list`], with what its parse did.
 pub(crate) fn gives_shell_a_list_counted(
     language: Language,
     code: &str,
@@ -477,7 +477,7 @@ pub fn understand(language: Language, code: &str) -> Understanding {
     understand_counted(language, code).0
 }
 
-/// The same as [`understand`], with what its parse did.
+/// Returns the same as [`understand`], with what its parse did.
 pub(crate) fn understand_counted(
     language: Language,
     code: &str,

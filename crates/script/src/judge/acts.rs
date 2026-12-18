@@ -65,8 +65,8 @@ impl Judge {
 
     /// Judges an act on files from each folder the code may be in.
     ///
-    /// That is the folder the code is in, and each folder a move that may have
-    /// failed left it in.
+    /// The folders are the one the code is in, and each one a move that may
+    /// have failed left it in.
     ///
     /// What that finds beyond what is found where the code is says so (`… if
     /// a cd before it failed or did not run`). The shell guard says it so
@@ -103,7 +103,7 @@ impl Judge {
         self.here = saved;
     }
 
-    /// What an act on files finds where the code is.
+    /// Judges what an act on files finds where the code is.
     ///
     /// The value `doubts` says whether a read of a path the guard cannot name
     /// is reported as `unknown`. It is reported once, from where the code is.
@@ -137,7 +137,7 @@ impl Judge {
         }
     }
 
-    /// A delete of `path`, as `rm -rf PATH` is judged.
+    /// Judges a delete of `path`, as `rm -rf PATH` is judged.
     pub(super) fn delete(&mut self, path: &Arg) {
         match self.place_name(path) {
             place if place.harmless() => {}
@@ -155,7 +155,7 @@ impl Judge {
         }
     }
 
-    /// What a move takes away from where it was.
+    /// Judges what a move takes away from where it was.
     ///
     /// Anything beyond the workspace and its temporary files is lost there.
     pub(super) fn move_away(&mut self, from: &Arg) {
@@ -165,7 +165,7 @@ impl Judge {
         }
     }
 
-    /// A write into the file `path`, as a redirect's is judged.
+    /// Judges a write into the file `path`, as a redirect's is judged.
     pub(super) fn write(&mut self, path: &Arg) {
         match self.place(path, PathUse::WriteInto) {
             place if place.harmless() => {}
@@ -193,7 +193,7 @@ impl Judge {
         }
     }
 
-    /// What a move or a link of `source` to `destination` writes.
+    /// Judges what a move or a link of `source` to `destination` writes.
     ///
     /// It writes the destination, as a file. When the destination is a
     /// folder, it also writes the name the source lands at in it. That name
@@ -240,7 +240,8 @@ impl Judge {
         }
     }
 
-    /// A link to `target`: a later write or delete of the link lands on it.
+    /// Judges a link to `target`, where a later write or delete of the link
+    /// lands.
     pub(super) fn links_to(&mut self, target: &Arg) {
         let place = self.place(target, PathUse::Item);
         if !place.harmless() && !matches!(place, Place::Workspace { exact: true }) {
@@ -275,7 +276,8 @@ impl Judge {
         }
     }
 
-    /// A read of `path`, or of the folder `path` and everything below it.
+    /// Judges a read of `path`, or of the folder `path` and everything below
+    /// it.
     ///
     /// A key it names is `read_secret`. Otherwise, a path the guard cannot
     /// name or place is `unknown`. The reason is the `doubt` it carries, or
@@ -327,8 +329,8 @@ impl Judge {
 
 /// Whether `place` is beyond the workspace.
 ///
-/// That is the home directory, a top-level or system folder, a folder holding
-/// the workspace, or anywhere else outside it.
+/// Beyond it means the home directory, a top-level or system folder, a folder
+/// holding the workspace, or anywhere else outside it.
 pub(super) fn beyond_workspace(place: Place) -> bool {
     matches!(
         place,
@@ -352,7 +354,7 @@ pub(super) fn after(cwd: Cwd, dirs: &[Arg]) -> Cwd {
     })
 }
 
-/// Why a read of `path` is `unknown`, if it is.
+/// Returns why a read of `path` is `unknown`, if it is.
 ///
 /// The path may be dynamic, or known in part. Or it counts from a dynamic
 /// folder (`cwd`). A key it names is reported as `read_secret` instead.

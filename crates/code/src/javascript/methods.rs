@@ -12,7 +12,7 @@ use super::tables::{GLOBAL_FUNCTIONS, METHODS_OF_TEXT, NAMES_ONLY};
 use super::JavaScriptReader;
 
 impl JavaScriptReader<'_> {
-    /// A call the reader does not know.
+    /// Reads a call the reader does not know.
     ///
     /// Some methods only the file system, `child_process` and the like have
     /// (`rmSync`, `execSync`). Such a method, on an object the reader cannot

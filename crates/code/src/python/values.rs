@@ -14,7 +14,7 @@ use super::walk::unescape;
 use super::PythonReader;
 
 impl PythonReader<'_> {
-    /// The paths the argument at `at` of a call that reads a file may name.
+    /// Returns the paths that the argument at `at` of a file read may name.
     ///
     /// A name the code sets to a string is read as each string it is set to.
     pub(super) fn read_target(
@@ -37,7 +37,7 @@ impl PythonReader<'_> {
         self.read_nodes(&[node])
     }
 
-    /// The paths the join of `nodes` may name, as a read takes them.
+    /// Returns the paths the join of `nodes` may name, as a read takes them.
     ///
     /// The nodes are one, or a root and what is under it. The paths are each
     /// string a name is set to. When the rest is dynamic, they are the start a
@@ -85,7 +85,8 @@ impl PythonReader<'_> {
         args
     }
 
-    /// The join of `nodes` as far as the code gives it, per choice of strings.
+    /// Returns the join of `nodes` as far as the code gives it, per string
+    /// choice.
     ///
     /// A name in it may hold more than one string (`for n in ['a', 'b']`).
     /// There is one result for each choice of one string for each such name.
@@ -112,7 +113,7 @@ impl PythonReader<'_> {
         found
     }
 
-    /// The files a call reads, given as one path or a list of them.
+    /// Returns the files a call reads, given as one path or a list of them.
     ///
     /// Examples are `ConfigParser.read` and `fileinput.input`.
     pub(super) fn read_files(&mut self, node: Node<'_>) -> Vec<Arg> {
@@ -130,7 +131,7 @@ impl PythonReader<'_> {
             .collect()
     }
 
-    /// The dotted name the chain of assignments at `node` ends in.
+    /// Returns the dotted name the chain of assignments at `node` ends in.
     ///
     /// The name is the one `node` stands for, once the names `import` bound are
     /// put back: `shutil.rmtree`, `os.path.join`. It is `None` for what is not
@@ -295,19 +296,19 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The text of a string, a path or a join, when the code gives it.
+    /// Returns the whole text of a string, a path or a join, if known.
     ///
     /// It is `None` when it is dynamic.
     pub(super) fn value(&mut self, node: Node<'_>, level: usize) -> Option<String> {
         self.parts(node, level).value()
     }
 
-    /// The text of a string, a path or a join, as far as known.
+    /// Returns the text of a string, a path or a join, as far as known.
     ///
     /// It is known as far as the code gives it.
     ///
-    /// That is all of it, or the start it is known to have (see [`Parts`]).
-    /// Where names are put back as their strings, one longer than
+    /// The text is all of the value, or the start it is known to have (see
+    /// [`Parts`]). Where names are put back as their strings, one longer than
     /// [`crate::MAX_STRING`] is not known.
     pub(super) fn parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let parts = self.parts_of(node, level);
@@ -374,7 +375,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// A `+`, a path's `/` or a `%` format of two values.
+    /// Returns the text of a `+`, a path's `/` or a `%` format.
     ///
     /// Any other operator is unknown.
     fn operator_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
@@ -414,7 +415,8 @@ impl PythonReader<'_> {
         }
     }
 
-    /// Strings written side by side (`'a' 'b'`): their texts joined.
+    /// Returns the text of strings written side by side (`'a' 'b'`): their
+    /// texts joined.
     fn concatenated_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
         let mut cursor = node.walk();
         let items: Vec<Node<'_>> = node.named_children(&mut cursor).collect();
@@ -465,8 +467,9 @@ impl PythonReader<'_> {
         parts
     }
 
-    /// A string literal: escapes read, an f-string's plain `{…}` parts put
-    /// in.
+    /// Returns the text of a string literal.
+    ///
+    /// Its escapes are read, and an f-string's plain `{…}` parts are put in.
     pub(super) fn string(&mut self, node: Node<'_>, level: usize) -> Parts {
         let mut cursor = node.walk();
         let parts: Vec<Node<'_>> = node.children(&mut cursor).collect();
@@ -573,7 +576,7 @@ impl PythonReader<'_> {
         }
     }
 
-    /// The text of a call of a method of a value (`base.joinpath(x)`).
+    /// Returns the text of a call of a method of a value (`base.joinpath(x)`).
     fn parts_of_method(
         &mut self,
         function: Node<'_>,
@@ -674,15 +677,15 @@ impl PythonReader<'_> {
         Parts::whole(text)
     }
 
-    /// An argument as the rules take a path.
+    /// Returns an argument as the rules take a path.
     ///
-    /// That is its text, or what it is made of when it is dynamic.
+    /// The argument is its text, or what it is made of when it is dynamic.
     pub(super) fn arg(&mut self, node: Node<'_>) -> Arg {
         let value = self.value(node, 0);
         path(value, self.text(node))
     }
 
-    /// The path argument at `at` or named `names`.
+    /// Returns the path argument at `at` or named `names`.
     ///
     /// It is unknown when `*args` may hold it, and `None` when the call has
     /// none.

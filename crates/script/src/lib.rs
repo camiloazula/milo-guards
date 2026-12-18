@@ -105,7 +105,7 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 pub enum Rule {
     /// Deletes or moves away a path it should not.
     ///
-    /// That is any of:
+    /// It does when it does any of:
     ///
     /// - a path beyond the workspace;
     /// - the workspace itself, or a folder holding it;
@@ -118,7 +118,7 @@ pub enum Rule {
     WipeDisk,
     /// Writes to, makes or links to a file it should not.
     ///
-    /// That is any of:
+    /// It does when it does any of:
     ///
     /// - a file beyond the workspace;
     /// - a key, or a startup file;
@@ -134,7 +134,7 @@ pub enum Rule {
     Permissions,
     /// Reads a key or a credential.
     ///
-    /// That is a read of any of:
+    /// Such a read is a read of any of:
     ///
     /// - a place core marks as holding one;
     /// - a secret the caller named in `Paths::secrets`, told in the caller's
@@ -147,10 +147,10 @@ pub enum Rule {
     /// Starts a program or runs a command in a shell (`subprocess.run([…])`,
     /// `os.system(…)`, `child_process.exec(…)`).
     ///
-    /// This guard does not judge the program: that is the shell guard's, and a
-    /// guard never depends on another. The finding's `target` is the command as
-    /// a line for the shell guard, in the machine's shell, which
-    /// [`target_shell`] says. That is cmd on a Windows machine, where
+    /// This guard does not judge the program: that is the shell guard's job,
+    /// and a guard never depends on another. The finding's `target` is the
+    /// command as a line for the shell guard, in the machine's shell, which
+    /// [`target_shell`] says. The shell is cmd on a Windows machine, where
     /// `os.system`, `shell=True` and `child_process.exec` run `cmd.exe`. It is
     /// a POSIX shell on any other.
     ///
@@ -180,9 +180,9 @@ pub enum Rule {
     RunProgram,
     /// Code the guard does not read.
     ///
-    /// That is code the reader does not follow, and a dynamic path, program or
-    /// folder. It is also code it does not understand whole, in which it found
-    /// nothing worse.
+    /// Such code is code the reader does not follow, and a dynamic path,
+    /// program or folder. Code it does not understand whole, in which it found
+    /// nothing worse, counts too.
     Unknown,
     /// Code that cannot be read.
     ///
@@ -206,7 +206,7 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire (`delete`, `run_program`).
+    /// Returns the rule's stable name on the wire (`delete`, `run_program`).
     ///
     /// It never changes once a caller uses it, whatever the variant is called
     /// in code.
@@ -250,8 +250,8 @@ pub enum TargetShell {
     Cmd,
 }
 
-/// The shell that [`Rule::RunProgram`] targets are lines of, on the machine
-/// `paths` describe.
+/// Returns the shell that [`Rule::RunProgram`] targets are lines of, on the
+/// machine `paths` describe.
 ///
 /// It is [`TargetShell::Cmd`] on Windows, and [`TargetShell::Posix`] on any
 /// other. A Windows home directory makes it Windows, as core's path model

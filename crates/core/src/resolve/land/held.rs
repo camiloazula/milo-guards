@@ -44,7 +44,7 @@ impl Tree {
         true
     }
 
-    /// The names other links lend `loc`.
+    /// Returns the names other links lend `loc`.
     ///
     /// For each place at or above it that a link lands on, it is the link's own
     /// place with the rest of `loc` below it.
@@ -193,7 +193,7 @@ impl Tree {
         }
     }
 
-    /// The node `loc` (already landed) is, when it is in the tree.
+    /// Returns the node `loc` (already landed) is, when it is in the tree.
     pub(super) fn node_of(&self, loc: &Loc, budget: &Budget) -> Option<u32> {
         let mut at = self.root(&loc.root)?;
         for part in &loc.parts {
@@ -202,7 +202,7 @@ impl Tree {
         Some(at)
     }
 
-    /// What the links at or below `loc` (already landed) hold.
+    /// Returns what the links at or below `loc` (already landed) hold.
     pub(in crate::resolve) fn held(&self, loc: &Loc, budget: &Budget) -> Option<Held> {
         if self.overflow {
             return Some(Held {

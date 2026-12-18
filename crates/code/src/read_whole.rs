@@ -126,7 +126,7 @@ pub(super) fn reads_whole_python2(code: &str, budget: &Budget) -> ReadWhole {
     python_whole(python(code, PythonVersion::Two, budget))
 }
 
-/// The answer for Python code that [`python`] reads whole or not.
+/// Returns the answer for Python code that [`python`] reads whole or not.
 ///
 /// Python code read whole always counts as importing a module.
 fn python_whole(whole: bool) -> ReadWhole {
@@ -147,8 +147,9 @@ fn shallow(above: &[Ancestor<'_>]) -> bool {
 
 /// Whether `code` holds a control character or a line separator read two ways.
 ///
-/// That is a control character other than a newline or a tab. It is also a line
-/// separator the grammars and the interpreters read differently.
+/// Such a character is a control character other than a newline or a tab. A
+/// line separator the grammars and the interpreters read differently counts
+/// too.
 fn has_odd_character(code: &str) -> bool {
     code.chars().any(|c| {
         (c.is_control() && !matches!(c, '\n' | '\t')) || matches!(c, '\u{2028}' | '\u{2029}')
@@ -183,7 +184,9 @@ fn has_statement(root: Node<'_>, comment: &str) -> bool {
     found
 }
 
-/// Perl code that is read whole: it parses with no error, in the `perl` subset.
+/// Whether `code` is Perl code that is read whole.
+///
+/// It must parse with no error, in the `perl` subset.
 ///
 /// The text must be in the subset of `perl`. That subset is written over the
 /// text and not over the tree. Perl's lexer reads a `/`, a `<` or a `{` by what

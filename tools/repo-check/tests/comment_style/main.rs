@@ -34,7 +34,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod noun_phrases;
+mod openers;
 mod summaries;
+mod test_and_tool_summaries;
 
 /// The most words a comment sentence has before it is counted as too long.
 const MOST_WORDS: usize = 40;
@@ -332,8 +335,9 @@ fn packages(parent: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-#[test]
-fn every_test_and_tool_folder_has_a_ceiling() -> Result<(), String> {
+/// Returns every test or tool folder, sorted: each crate's `tests` and
+/// `examples`, and each package under `tools/`.
+fn test_and_tool_folders() -> Result<Vec<String>, String> {
     let root = root();
     let mut folders = Vec::new();
     for name in packages(&root.join("crates"))? {
@@ -347,12 +351,18 @@ fn every_test_and_tool_folder_has_a_ceiling() -> Result<(), String> {
         folders.push(format!("tools/{name}"));
     }
     folders.sort();
+    Ok(folders)
+}
+
+#[test]
+fn every_test_and_tool_folder_has_a_ceiling() -> Result<(), String> {
     let named: Vec<&str> = TEST_AND_TOOL_CEILINGS
         .iter()
         .map(|(name, _)| *name)
         .collect();
     assert_eq!(
-        folders, named,
+        test_and_tool_folders()?,
+        named,
         "TEST_AND_TOOL_CEILINGS names each crate's `tests` and `examples`, and each tool"
     );
     Ok(())

@@ -129,9 +129,9 @@ pub(crate) struct Constants {
     pub(super) changed: bool,
     /// Set when every name is unresolved.
     ///
-    /// That is when the rounds did not settle, or nested code binds names the
-    /// reader cannot list.
-    pub(super) everything: bool,
+    /// This happens when the rounds did not settle, or nested code binds names
+    /// the reader cannot list.
+    pub(super) all_unresolved: bool,
 }
 
 /// The most rounds of noting strings.
@@ -158,7 +158,7 @@ pub(super) enum KeptPath {
 }
 
 impl KeptPath {
-    /// The text of the path or folder.
+    /// Returns the text of the path or folder.
     fn text(&self) -> &str {
         match self {
             Self::File(text) | Self::Folder(text) => text,
@@ -259,7 +259,7 @@ impl Constants {
         };
     }
 
-    /// What `name` is, where a string is wanted from it.
+    /// Returns what `name` is, where a string is wanted from it.
     ///
     /// A string is wanted from an operand of a `+`, a join, or a template. It
     /// sets [`Self::lost`] when the name holds strings the reader does not
@@ -267,7 +267,7 @@ impl Constants {
     pub(crate) fn holds(&mut self, name: &str) -> Holds {
         // A name that may be another string than the ones noted is no value
         // any path worked out from it is read as.
-        if self.everything || self.unresolved.contains(name) {
+        if self.all_unresolved || self.unresolved.contains(name) {
             self.lost = true;
         } else {
             self.consulted.insert(name.to_string());
@@ -311,12 +311,12 @@ impl Constants {
         }
     }
 
-    /// Every name is unresolved.
+    /// Marks every name as unresolved.
     ///
-    /// That is when nested code binds names that cannot be listed, or the
+    /// This happens when nested code binds names that cannot be listed, or the
     /// rounds did not settle.
-    pub(crate) fn everything(&mut self) {
-        self.everything = true;
+    pub(crate) fn mark_all_unresolved(&mut self) {
+        self.all_unresolved = true;
     }
 
     /// Whether the last round used a name that was marked unresolved after it.
@@ -414,11 +414,11 @@ impl Constants {
         true
     }
 
-    /// The paths the code sets `name` to, as noted, without counting them as
-    /// read.
+    /// Returns the paths the code sets `name` to, as noted, without counting
+    /// them as read.
     ///
-    /// That is what [`Collapsed`] keeps once a read of it is past
-    /// [`MAX_EXPANDED`]. It is none for a name that was dropped.
+    /// Such paths are what [`Collapsed`] keeps once a read of the name is past
+    /// [`MAX_EXPANDED`]. A name that was dropped has none.
     pub(crate) fn noted(&self, name: &str, code: &str) -> Vec<Arg> {
         let Some(noted) = self.names.get(name).filter(|noted| !noted.dropped) else {
             return Vec::new();
@@ -431,8 +431,7 @@ impl Constants {
         strings.chain(folders).collect()
     }
 
-    /// Every path a read of `name` may be, when the code sets it to
-    /// strings.
+    /// Returns every path a read of `name` may be, when the code sets strings.
     pub(crate) fn paths(&mut self, name: &str, code: &str) -> Expansion {
         let Some(noted) = self.names.get(name) else {
             return Expansion::Nothing;
@@ -446,7 +445,7 @@ impl Constants {
         }
         // Bound another way as well: the name may be a path not known at all,
         // besides the ones noted.
-        let unresolved = self.everything || self.unresolved.contains(name);
+        let unresolved = self.all_unresolved || self.unresolved.contains(name);
         let count = count + usize::from(unresolved);
         if self.expanded + count > MAX_EXPANDED {
             return Expansion::Lost;

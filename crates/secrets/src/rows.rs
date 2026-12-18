@@ -33,8 +33,10 @@ pub(crate) struct Candidate<'a> {
     pub(crate) context: &'a str,
 }
 
-/// A password in an address is judged without a name, and is no constant.
-const ADDRESS: text::Standin<'static> = text::Standin {
+/// Describes a password found in an address, for [`text::is_placeholder`].
+///
+/// Such a password has no name before it, and is never read as a constant.
+const ADDRESS: text::PlaceholderContext<'static> = text::PlaceholderContext {
     word: None,
     quoted: false,
     address: true,
@@ -296,7 +298,9 @@ fn near(candidate: &Candidate<'_>, words: &[&str]) -> bool {
     })
 }
 
-/// A Telegram token: random enough, and not a piece of a longer word.
+/// Whether `candidate` is a Telegram token.
+///
+/// It must be random enough, and not a piece of a longer word.
 ///
 /// It may follow `bot`, where the API puts it.
 fn telegram(candidate: &Candidate<'_>) -> bool {
@@ -313,7 +317,7 @@ fn telegram(candidate: &Candidate<'_>) -> bool {
     left && right && varied(candidate)
 }
 
-/// A Discord bot token.
+/// Whether `candidate` is a Discord bot token.
 ///
 /// Its first part is the base64url of a user's id. It varies as a signature
 /// does, and it is not the tail of a longer word.
@@ -353,7 +357,7 @@ fn strip_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
         .and_then(|_| text.get(..at))
 }
 
-/// A `.netrc` password.
+/// Whether `candidate` is a `.netrc` password.
 ///
 /// It comes after the word `password` that begins a word, in an entry that
 /// names a machine or a login. It is not a stand-in.
@@ -376,7 +380,7 @@ fn netrc(candidate: &Candidate<'_>) -> bool {
         && !text::is_reference(candidate.secret)
         && !text::is_placeholder(
             candidate.secret,
-            &text::Standin {
+            &text::PlaceholderContext {
                 word: Some("password"),
                 quoted: false,
                 address: false,
@@ -742,8 +746,8 @@ fn secrets() -> Vec<Spec> {
     ]
 }
 
-/// The schemes whose password is a database's, which the connection-string
-/// row owns.
+/// Whether `scheme` is a database's, whose password the connection-string row
+/// owns.
 fn is_database(scheme: &str) -> bool {
     const SCHEMES: [&str; 18] = [
         "postgres",

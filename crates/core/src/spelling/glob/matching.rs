@@ -33,13 +33,13 @@ pub(super) fn can_match_cmd<'a>(
     })
 }
 
-/// The tokens of a cmd pattern, and which of them can match nothing.
+/// Returns the tokens of a cmd pattern, and which of them can match nothing.
 ///
 /// These can match nothing:
 ///
 /// - a `?` in a run at the end or just before a `.`;
-/// - a `.` followed by `*` or `?`. That is cmd's DOS dot, which can match
-///   nothing at the end of a name. Any such dot is taken to, to err to Risky;
+/// - a `.` followed by `*` or `?`: cmd's DOS dot, which can match nothing at
+///   the end of a name. Any such dot is taken to, to err to Risky;
 /// - cmd's own `>` and `"`, anywhere.
 pub(super) fn cmd_tokens(pattern: &str, dos: DosWildcards) -> (Vec<Token>, Vec<bool>) {
     let tokens = tokens_in(pattern, Flavour::Windows, Brackets::Bash, dos);
@@ -101,7 +101,8 @@ pub(super) fn matches_by(
     run(tokens, optional, start, len, takes)[tokens.len()]
 }
 
-/// The token positions `tokens` can stand at after reading `len` characters.
+/// Returns the token positions `tokens` can stand at after reading `len`
+/// characters.
 ///
 /// See [`matches_by`]. It starts from the positions marked in `states`.
 pub(super) fn run(
@@ -219,7 +220,7 @@ pub(crate) fn matches_dotglob(
 
 /// Answers [`matches()`] with names compared without case on POSIX too.
 ///
-/// That is how `find -iname` and `-ipath` compare them.
+/// This is how `find -iname` and `-ipath` compare them.
 #[must_use]
 pub fn matches_ignoring_case(pattern: &str, name: &str, flavour: Flavour, hidden: bool) -> bool {
     matches_case(pattern, name, flavour, hidden.into(), Case::Folded)

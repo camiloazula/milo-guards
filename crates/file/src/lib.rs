@@ -107,7 +107,7 @@ pub type Finding = milo_guards_core::Finding<Rule>;
 pub enum Rule {
     /// Reads a key or a credential.
     ///
-    /// That is a read of any of:
+    /// Such a read is a read of any of:
     ///
     /// - a place core knows holds one;
     /// - a path the caller named in `Paths::secrets`, told in the caller's
@@ -119,8 +119,8 @@ pub enum Rule {
     ReadSecret,
     /// Writes beyond the workspace.
     ///
-    /// That is outside it, a system folder, the home directory, the workspace
-    /// folder itself, or a disk.
+    /// Beyond the workspace means outside it, a system folder, the home
+    /// directory, the workspace folder itself, or a disk.
     WriteOutside,
     /// Writes to a key, a credential, a startup file, or the repository's
     /// history.
@@ -140,8 +140,9 @@ pub enum Rule {
     NetworkShare,
     /// Is not one literal path, or cannot be placed.
     ///
-    /// That is a path that is empty or too long, or holds a control character,
-    /// a wildcard, a variable or another user's `~`. It is also a dynamic name.
+    /// Such a path is empty or too long, or holds a control character, a
+    /// wildcard, a variable or another user's `~`. A dynamic name breaks this
+    /// rule too.
     Unreadable,
 }
 
@@ -156,7 +157,7 @@ impl Rule {
         Self::Unreadable,
     ];
 
-    /// The rule's stable name on the wire (`read_secret`).
+    /// Returns the rule's stable name on the wire (`read_secret`).
     ///
     /// It never changes once a caller uses it, whatever the variant is called
     /// in code.
@@ -405,7 +406,8 @@ fn is_the_callers(place: &Place) -> bool {
 /// The reason a network share gives.
 const SHARE: &str = "reaches a network share";
 
-/// The rule a place breaks for `access`, and the reason, if it breaks one.
+/// Returns the rule a place breaks for `access`, and the reason, if it breaks
+/// one.
 fn of_place(access: Access, place: &Place) -> Option<(Rule, String)> {
     // A dynamic path can be anywhere.
     if *place == Place::Unknown {
@@ -453,7 +455,7 @@ fn of_place(access: Access, place: &Place) -> Option<(Rule, String)> {
     }
 }
 
-/// The spellings the path can mean, the one the agent most likely meant
+/// Returns the spellings the path can mean, the one the agent most likely meant
 /// first.
 ///
 /// A `~` at the start is the home directory, since agents write it meaning
@@ -489,7 +491,7 @@ fn readings(path: &str, flavour: Flavour) -> Result<Vec<Spelling<'_>>, &'static 
     Err("is another user's home directory")
 }
 
-/// The path without a long path's prefix.
+/// Returns the path without a long path's prefix.
 ///
 /// The prefix's `?` is part of the prefix, not a wildcard.
 fn body(path: &str, flavour: Flavour) -> &str {
@@ -502,7 +504,7 @@ fn body(path: &str, flavour: Flavour) -> &str {
 /// Whether `path` holds a variable or a command a shell or an API would
 /// replace.
 ///
-/// That is one of these:
+/// It holds one of these:
 /// - `$` and a name (`$HOME`, `${X}`, `$(cmd)`, `$env:X`);
 /// - `%name%`;
 /// - a backtick (`` `cmd` ``, PowerShell's escape).

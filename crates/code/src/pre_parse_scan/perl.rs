@@ -171,8 +171,8 @@ pub(crate) enum PerlRaw {
 
 /// Whether `byte` may be part of a name.
 ///
-/// That is an ASCII letter or digit, `_`, or a byte of a character past ASCII.
-/// The scanner's tables may class such a character as a letter.
+/// Such a byte is an ASCII letter or digit, `_`, or a byte of a character past
+/// ASCII. The scanner's tables may class such a character as a letter.
 fn name_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80
 }
@@ -244,7 +244,7 @@ fn opens_a_term(before: Option<&u8>) -> bool {
 
 /// The most bytes a quote may look ahead for its closer.
 ///
-/// That is when the scan nets the two quotes out (see [`closer_of`]).
+/// This happens when the scan nets the two quotes out (see [`closer_of`]).
 const MAX_PAIR: usize = 256;
 
 /// Returns where the plain string that the quote `text[at]` opens ends.
@@ -389,7 +389,7 @@ pub(crate) fn perl_refusal(code: &str) -> Option<&'static str> {
     (classed(code) > 0).then_some("holds a character that some systems read as a space")
 }
 
-/// What a scan of Perl `code` finds.
+/// Returns what a scan of Perl `code` finds.
 ///
 /// - Its depth is counted on the bytes alone. Every opener counts. A closer
 ///   closes one only where nothing between could start or end a string, a

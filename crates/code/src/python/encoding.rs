@@ -23,7 +23,7 @@ pub(super) const ASCII_ENCODINGS: [&str; 14] = [
     "cp1252",
 ];
 
-/// The encoding a PEP 263 line in the first two lines of `code` names.
+/// Returns the encoding a PEP 263 line in the first two lines of `code` names.
 ///
 /// Such a line is `# coding: NAME` or `# -*- coding=NAME -*-`. The name is
 /// lower-cased, with `_` as `-`.

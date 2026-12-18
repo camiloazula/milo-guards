@@ -42,7 +42,7 @@ pub enum Place {
     Top(TopKind),
     /// A file or folder whose loss or change hurts.
     ///
-    /// That is keys, credentials, shell startup files, the repository's
+    /// Such files are keys, credentials, shell startup files, the repository's
     /// history, and the secrets the caller named (`Paths::secrets`). The
     /// secrets have [`Sensitivity::Secret`] and the caller's words. The words
     /// are for a reason. The [`Sensitivity`] says what touching it exposes or
@@ -84,7 +84,7 @@ pub enum TopKind {
 }
 
 impl TopKind {
-    /// The kind in the words of a reason: `deletes {words}`.
+    /// Returns the kind in the words of a reason: `deletes {words}`.
     #[must_use]
     pub const fn words(self) -> &'static str {
         match self {
@@ -108,7 +108,7 @@ pub enum SessionKind {
 }
 
 impl SessionKind {
-    /// The kind in the words of a reason: `deletes {words}`.
+    /// Returns the kind in the words of a reason: `deletes {words}`.
     #[must_use]
     pub const fn words(self) -> &'static str {
         match self {
@@ -159,7 +159,7 @@ impl Place {
         )
     }
 
-    /// The place in the words of a reason, owned.
+    /// Returns the place in the words of a reason, owned.
     ///
     /// The caller's own words stay as they were given, and the rest are copied.
     #[must_use]
@@ -170,7 +170,7 @@ impl Place {
         }
     }
 
-    /// The place in the words of a reason: `deletes {words}`.
+    /// Returns the place in the words of a reason: `deletes {words}`.
     #[must_use]
     pub fn words(&self) -> &str {
         match self {
