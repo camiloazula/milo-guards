@@ -34,10 +34,12 @@ use crate::{unit, words::dotglob, Rule, Shell};
 /// `powershell -EncodedCommand`.
 const ENCODED_SCRIPT: &str = "runs an encoded script that cannot be read";
 
-/// [`add_unit`](crate::launch::add_unit), where at most `wrappers` more may come off and the first
-/// launch is `given` when there is one (one reading of a line that
-/// [`Launch::Either`] reads two ways). Both readings share the wrappers
-/// left, so a line past them is too wrapped however it forks.
+/// The loop of [`add_unit`](crate::launch::add_unit) that takes wrappers off.
+///
+/// At most `wrappers` more may come off. The first launch is `given` when there
+/// is one: one reading of a line that [`Launch::Either`] reads two ways. Both
+/// readings share the wrappers left. So a line past them is too wrapped,
+/// however it forks.
 ///
 /// Each turn reads what the program launches. A wrapper hands the loop the
 /// command it runs, which the next turn reads. Any other launch is the last,
@@ -74,9 +76,10 @@ pub(in crate::launch) fn add_launched(
     );
 }
 
-/// Add `unit`, whose program `key` launches `launched`, which is no wrapper:
-/// what it runs is read in its own way. At most `left` wrappers may still
-/// come off what it runs.
+/// Add `unit`, whose program `key` launches `launched`, which is no wrapper.
+///
+/// What it runs is read in its own way. At most `left` wrappers may still come
+/// off what it runs.
 fn add_last(split: &mut Split, unit: Unit, key: &str, launched: Launch, depth: usize, left: usize) {
     let elsewhere = matches!(launched, Launch::Elsewhere(..));
     match launched {
@@ -132,10 +135,11 @@ fn add_last(split: &mut Split, unit: Unit, key: &str, launched: Launch, depth: u
     }
 }
 
-/// What the program of `unit` runs, when `unit` is read one more time:
-/// `unit` with the key of its program, and what that program launches. The
-/// notes the program calls for are made on the way. `None` when the unit is
-/// added here, as it is, or is not read at all.
+/// What the program of `unit` runs, when `unit` is read one more time.
+///
+/// It gives `unit` with the key of its program, and what that program launches.
+/// The notes the program calls for are made on the way. It is `None` when the
+/// unit is added here, as it is, or is not read at all.
 fn read_program(
     split: &mut Split,
     mut unit: Unit,
@@ -189,8 +193,9 @@ fn read_program(
     Some((unit, key, launched))
 }
 
-/// Add `unit` with a finding about its program, which cannot be read as it
-/// is: nothing more of it is added.
+/// Add `unit` with a finding about its program, which cannot be read as it is.
+///
+/// Nothing more of it is added.
 pub(super) fn add_flagged(split: &mut Split, unit: Unit, rule: Rule, said: impl Into<Message>) {
     split.problem(rule, said, Some(unit.program.text()));
     split.push(unit);
@@ -224,9 +229,10 @@ fn expand_alias(split: &mut Split, unit: &mut Unit, depth: usize, left: usize) -
         && add_aliased(split, unit, depth, left)
 }
 
-/// The key of the program of `unit` (see [`Unit::key`]), when it is one the
-/// guard can read. A program a brace list names, or one only known when it
-/// runs, is added as it is, and `None` comes back.
+/// The key of the program of `unit`, when the guard can read it.
+///
+/// See [`Unit::key`]. A program a brace list names, or a dynamic one, is added
+/// as it is, and `None` comes back.
 fn named_program(split: &mut Split, mut unit: Unit) -> Option<(Unit, String)> {
     if unit.shell == Shell::Posix {
         if let Some(program) = unit.program.known() {
@@ -308,9 +314,10 @@ fn settle_program(split: &mut Split, unit: &mut Unit, key: &str) {
     }
 }
 
-/// Note what the program `key` of `unit` does besides what it runs: it loads
-/// a library, writes files, or pipes its output to a command. Made once for
-/// the unit however many ways it reads.
+/// Note what the program `key` of `unit` does besides what it runs.
+///
+/// It may load a library, write files, or pipe its output to a command. The
+/// note is made once for the unit, however many ways it reads.
 fn note_beside_the_program(split: &mut Split, unit: &Unit, key: &str, depth: usize) {
     // `LD_PRELOAD=x.so cmd`: the program loads a library the line does not
     // show.
@@ -344,8 +351,9 @@ fn note_beside_the_program(split: &mut Split, unit: &Unit, key: &str, depth: usi
     }
 }
 
-/// Whether `unit`, a fish, is given more commands than the line may give
-/// fish in all (see [`MAX_FISH_CODES`]), which is noted when it is.
+/// Whether `unit`, a fish, is given more commands than the line may give fish.
+///
+/// The limit is [`MAX_FISH_CODES`] in all. It is noted when it is passed.
 fn gives_fish_too_many_commands(split: &mut Split, unit: &Unit, key: &str) -> bool {
     if ShellFamily::of(key) != Some(ShellFamily::Fish) {
         return false;
@@ -362,8 +370,10 @@ fn gives_fish_too_many_commands(split: &mut Split, unit: &Unit, key: &str) -> bo
     true
 }
 
-/// What the program `key` of `unit` runs: the launch `given`, when the line
-/// is read that way, or else what the program says.
+/// What the program `key` of `unit` runs.
+///
+/// It is the launch `given`, when the line is read that way. Otherwise it is
+/// what the program says.
 fn next_launch(
     split: &mut Split,
     unit: &Unit,
@@ -446,6 +456,8 @@ fn reads_unread_variable(split: &mut Split, unit: &Unit, key: &str, launched: &L
     runs_variable(key, unit, script) && !unit::read_from_variable(split, script.text())
 }
 
+/// Note the assignments a wrapper hands the program's environment.
+///
 /// `env X=1 cmd` and `env -u X cmd` change the program's environment, as
 /// `coproc X=1 cmd` and `time X=1 cmd` do.
 fn note_assignments(split: &mut Split, unit: &Unit, key: &str, launched: &Launch) {
