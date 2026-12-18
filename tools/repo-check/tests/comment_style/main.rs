@@ -11,9 +11,7 @@
 //! It is kept per folder: each crate's `tests` and `examples`, and each
 //! package under `tools/`. A folder named `target` is not read.
 //!
-//! A count above its ceiling fails. Every ceiling is 0 but some of the
-//! shell's, which only go down: its imperative summaries, and the counts of
-//! its frozen files' doc comments.
+//! A count above its ceiling fails. Every ceiling is 0.
 //!
 //! The code of a frozen file is never changed, so its plain `//` comments are
 //! not counted. Its doc comments (`///` and `//!`) may be rewritten, so they
@@ -58,8 +56,7 @@ const GUIDELINE_WORDS: usize = 30;
 
 /// The most sentences over [`GUIDELINE_WORDS`] each crate may hold.
 ///
-/// Every ceiling is 0 but the shell's, which counts the doc comments of its
-/// frozen files and only goes down.
+/// Every ceiling is 0.
 const GUIDELINE_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),

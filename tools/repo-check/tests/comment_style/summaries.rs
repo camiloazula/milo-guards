@@ -23,8 +23,7 @@ const SUMMARY_WORDS: usize = 15;
 ///
 /// A doc comment is a block of `///` lines or of `//!` lines. It lacks a short
 /// summary when its first sentence is over [`SUMMARY_WORDS`] words, or when it
-/// opens with no sentence at all. Every ceiling is 0 but the shell's, which
-/// counts the doc comments of its frozen files and only goes down.
+/// opens with no sentence at all. Every ceiling is 0.
 const SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -38,9 +37,7 @@ const SUMMARY_CEILINGS: [(&str, usize); 8] = [
 
 /// The most compressed comment sentences each crate may hold.
 ///
-/// [`compressed_sentences`] says which sentences are compressed. Every
-/// ceiling is 0 but the shell's, which counts the doc comments of its frozen
-/// files and only goes down.
+/// [`compressed_sentences`] says which sentences are compressed. Every ceiling is 0.
 const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -54,9 +51,7 @@ const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
 
 /// The most doc comments each crate may hold whose summary runs into more text.
 ///
-/// [`run_on_summaries`] says which doc comments those are. Every ceiling is 0
-/// but the shell's, which counts the doc comments of its frozen files and
-/// only goes down.
+/// [`run_on_summaries`] says which doc comments those are. Every ceiling is 0.
 const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -85,9 +80,7 @@ const LINK_AS_VERB_CEILINGS: [(&str, usize); 8] = [
 
 /// The most doc comments each crate may hold whose summary has no verb.
 ///
-/// [`verbless_summaries`] says which doc comments those are. Every ceiling is
-/// 0 but the shell's, which counts the doc comments of its frozen files and
-/// only goes down.
+/// [`verbless_summaries`] says which doc comments those are. Every ceiling is 0.
 const VERBLESS_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -102,7 +95,7 @@ const VERBLESS_SUMMARY_CEILINGS: [(&str, usize); 8] = [
 /// The most function doc comments each crate may hold whose summary is an imperative.
 ///
 /// [`imperative_summaries`] says which doc comments those are. Every crate's
-/// ceiling but the shell's is 0, and the shell's only goes down.
+/// ceiling is 0.
 const IMPERATIVE_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
