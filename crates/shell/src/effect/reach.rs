@@ -166,11 +166,34 @@ impl Context<'_> {
             }
         }
         let pattern = from.known().is_some_and(glob::has_wildcard);
-        let beyond = self.place_beyond(place, from, shell, pattern);
+        let beyond = self.place_beyond(place, from, shell, pattern)
+            || self.reaches_secret_within(shell, from, pattern, how);
+        // Past the work the line may spend, a pattern or a deep read may
+        // reach anything: not beyond, not known.
+        if beyond && self.resolver.lost(None, from, shell) {
+            self.lost.set(true);
+            return;
+        }
+        if beyond {
+            self.beyond.set(true);
+            if self.landed.is_none() {
+                return;
+            }
+        }
+        // A part like `.*` picks `..` too, in the shells whose patterns match
+        // it: the folder above is read.
+        if let Some(above) = from.known().and_then(|text| path::climb(text, shell)) {
+            self.land_arg(shell, &Arg::Known(above), form, how.shallow());
+        }
+    }
+
+    /// Whether what `from` reaches past its own place may be a secret: a
+    /// link it follows, what a pattern can pick, or what a deep read goes
+    /// below. `pattern` says whether `from` holds a wildcard.
+    fn reaches_secret_within(&self, shell: Shell, from: &Arg, pattern: bool, how: Manner) -> bool {
         // What a pattern can pick, and what a deep read goes below, may be a
         // secret that the place of the folder does not say.
-        let beyond = beyond
-            || (how.follows && self.resolver.linked(None, from, shell).is_some())
+        (how.follows && self.resolver.linked(None, from, shell).is_some())
             || ((how.deep || pattern)
                 && self
                     .resolver
@@ -194,24 +217,7 @@ impl Context<'_> {
                     shell,
                     how.hidden,
                     PathReads::Folder,
-                ));
-        // Past the work the line may spend, a pattern or a deep read may
-        // reach anything: not beyond, not known.
-        if beyond && self.resolver.lost(None, from, shell) {
-            self.lost.set(true);
-            return;
-        }
-        if beyond {
-            self.beyond.set(true);
-            if self.landed.is_none() {
-                return;
-            }
-        }
-        // A part like `.*` picks `..` too, in the shells whose patterns match
-        // it: the folder above is read.
-        if let Some(above) = from.known().and_then(|text| path::climb(text, shell)) {
-            self.land_arg(shell, &Arg::Known(above), form, how.shallow());
-        }
+                ))
     }
 
     /// Whether a read of `from` that lands at `place` is beyond the

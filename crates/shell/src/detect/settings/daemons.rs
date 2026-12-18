@@ -479,7 +479,32 @@ impl Checker<'_> {
         if self.launchctl_defaults(&sub, rest) {
             return;
         }
-        let paths: &[&Arg] = match sub.as_str() {
+        let Some(paths) = self.launchctl_paths(unit, &sub, rest) else {
+            return;
+        };
+        let own = !paths.is_empty()
+            && paths.iter().all(|path| {
+                self.place(unit.shell, unit.scope(), path, Access::Item)
+                    .harmless()
+            });
+        if !(own || sub == "unload" && paths.is_empty()) {
+            self.add(
+                Rule::SystemSettings,
+                "removes a service the system runs",
+                paths.first().copied(),
+            );
+        }
+    }
+
+    /// The plists or labels `launchctl` `sub` takes away, when they decide
+    /// whether it is safe. `None` when `sub` was already judged.
+    fn launchctl_paths<'w, 'a>(
+        &mut self,
+        unit: &Unit,
+        sub: &str,
+        rest: &'w [&'a Arg],
+    ) -> Option<&'w [&'a Arg]> {
+        let paths: &[&Arg] = match sub {
             // `-D domain` unloads every plist in that search path.
             "unload" => {
                 if short_options(&unit.args, "SD")
@@ -491,7 +516,7 @@ impl Checker<'_> {
                         "removes a service the system runs",
                         None,
                     );
-                    return;
+                    return None;
                 }
                 rest
             }
@@ -511,22 +536,11 @@ impl Checker<'_> {
                     "removes a service the system runs",
                     None,
                 );
-                return;
+                return None;
             }
-            _ => return,
+            _ => return None,
         };
-        let own = !paths.is_empty()
-            && paths.iter().all(|path| {
-                self.place(unit.shell, unit.scope(), path, Access::Item)
-                    .harmless()
-            });
-        if !(own || sub == "unload" && paths.is_empty()) {
-            self.add(
-                Rule::SystemSettings,
-                "removes a service the system runs",
-                paths.first().copied(),
-            );
-        }
+        Some(paths)
     }
 
     /// Judge a `launchctl` command `sub` that sets what launchd starts every
