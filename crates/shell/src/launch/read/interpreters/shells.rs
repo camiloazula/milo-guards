@@ -143,7 +143,7 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
     }
 }
 
-/// A word of a shell's command line, with two dashes if it is a long option.
+/// A shell's command-line word, spelled with two dashes if it is a long option.
 ///
 /// It is spelled so when it is a long option with one dash (`-norc`), in the
 /// `leading` run of them.

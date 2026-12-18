@@ -48,15 +48,17 @@ const VARIABLES: &str = "~/.config/fish/fish_variables";
 /// Where fish keeps the functions it saves.
 const FUNCTIONS: &str = "~/.config/fish/functions";
 
-/// One option of a builtin or a function: its short letter (a space for
-/// none), its long name, and whether it takes a value.
+/// One option of a builtin or a function.
+///
+/// It holds its short letter (a space for none), its long name, and whether it
+/// takes a value.
 type Opt = (char, &'static str, bool);
 
 /// What a command line says of the options in `spec`.
 #[derive(Default)]
 struct Read<'a> {
-    /// The long names of the options given, each once or more, in order. An
-    /// option only known when it runs is `"?"`.
+    /// The long names of the options given, each once or more, in order. A
+    /// dynamic option is `"?"`.
     flags: Vec<&'static str>,
     /// Those of them given by their long name (`--save`).
     longs: Vec<&'static str>,
@@ -83,8 +85,10 @@ impl Read<'_> {
     }
 }
 
-/// The long option of `spec` that `name` names: exactly, or by the one
-/// option it is the start of, as `getopt_long` reads it.
+/// The long option of `spec` that `name` names.
+///
+/// It names it exactly, or by being the start of only that one option, as
+/// `getopt_long` reads it.
 fn long_of(spec: &[Opt], name: &str) -> Option<Opt> {
     if let Some(exact) = spec.iter().find(|(_, long, _)| *long == name) {
         return Some(*exact);
@@ -97,14 +101,13 @@ fn long_of(spec: &[Opt], name: &str) -> Option<Opt> {
 }
 
 /// `args` read by `spec`, with options where `places` says. An option `spec`
-/// does not hold is skipped, and a word only known when it runs is an
-/// operand.
+/// does not hold is skipped, and a dynamic word is an operand.
 fn read<'a>(args: &'a [Arg], spec: &[Opt], places: OptionPlaces) -> Read<'a> {
     let mut found = Read::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.known() else {
-            // `-$x`: a word only known when it runs may be an option.
+            // `-$x`: a dynamic word may be an option.
             if arg.text().starts_with('-') {
                 found.flags.push("?");
             }
@@ -179,8 +182,10 @@ const SET: [Opt; 16] = [
     (' ', "unpath", false),
 ];
 
-/// The options of fish's `abbr` that matter, and those that take a value
-/// (`-f`, `-r`, `--position`) so that their value is no name.
+/// The options of fish's `abbr` that matter.
+///
+/// It marks those that take a value (`-f`, `-r`, `--position`), so that their
+/// value is no name.
 const ABBR: [Opt; 14] = [
     ('a', "add", false),
     ('e', "erase", false),
@@ -267,7 +272,9 @@ fn set(args: &[Arg]) -> Vec<Arg> {
     }
 }
 
-/// An abbreviation is added, erased or renamed: before fish 3.6 each is a
+/// The variables an `abbr` line saves.
+///
+/// An abbreviation is added, erased or renamed. Before fish 3.6 each is a
 /// universal variable, and the guard cannot tell the version. The flag `-g`
 /// keeps it to the session in every version. A name alone (`abbr foo`) adds
 /// nothing.
@@ -289,9 +296,9 @@ fn abbr(args: &[Arg]) -> Vec<Arg> {
 
 /// `fish_add_path PATH…` saves `fish_user_paths` as a universal variable.
 ///
-/// It does unless a scope says otherwise: the last of `-g`, `-U` and `-P`
-/// wins, and one only known when it runs is a write. The options `-n` and
-/// `-h` change nothing, and no path is nothing to add.
+/// It does unless a scope says otherwise: the last of `-g`, `-U` and `-P` wins,
+/// and a dynamic one is a write. The options `-n` and `-h` change nothing, and
+/// no path is nothing to add.
 fn add_path(args: &[Arg]) -> Vec<Arg> {
     let read = read(args, &ADD_PATH, OptionPlaces::Anywhere);
     let scope = read
@@ -311,9 +318,9 @@ fn add_path(args: &[Arg]) -> Vec<Arg> {
 }
 
 /// `fish_config prompt save` writes the prompt functions, `fish_config theme
-/// save` the colours as universal variables. Any other subcommand does not.
-/// A subcommand only known when it runs may be a `save`, and a first word only
-/// known when it runs may be either (`fish_config $sub save`).
+/// save` the colours as universal variables. Any other subcommand does not. A
+/// dynamic subcommand may be a `save`, and a dynamic first word may be either
+/// (`fish_config $sub save`).
 fn config(args: &[Arg]) -> Vec<Arg> {
     let saves = match args.get(1) {
         Some(Arg::Known(word)) => word == "save",
@@ -383,8 +390,7 @@ fn funcsave(args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The names of functions in `operands`, each `None` when only known when it
-/// runs.
+/// The names of functions in `operands`, each `None` when it is dynamic.
 fn names(operands: &[&Arg]) -> Vec<Option<String>> {
     operands
         .iter()
@@ -409,9 +415,10 @@ fn alias_names(operands: &[&Arg]) -> Vec<Option<String>> {
     }
 }
 
-/// The file `funcsave` writes a function to: `NAME.fish` in `folder`, or in
-/// fish's `functions`. A name only known when it runs is any file of the
-/// folder, a folder only known when it runs is only known when it runs.
+/// The file `funcsave` writes a function to.
+///
+/// It is `NAME.fish` in `folder`, or in fish's `functions`. A dynamic name is
+/// any file of the folder. With a dynamic folder, the file is dynamic.
 fn function_file(folder: Option<&Arg>, name: Option<&str>) -> Arg {
     let file = match name {
         Some(name) => format!("{name}.fish"),
