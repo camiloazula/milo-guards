@@ -944,32 +944,33 @@ as set out after the tables. The shapes were:
 **A chain of calls with arguments.** `x = a`, then
 `.b(a,a,a,a,a,a,a,a,a,a)` repeated.
 
-- The cost was that the name of each link was worked out from the names
+- Without a bound, the name of each link is worked out from the names
   below it. Those are only kept once the walk has begun, and past 400 levels
   (the most the walk reads) not at all.
-- So each link was worked out again about 400 levels, each a walk of the
+- So each link is worked out again about 400 levels, each a walk of the
   arguments of a call. That took 0.7 to 0.9 s at 64 KiB and 0.4 s at 32 KiB.
-  A shell line of 21 pieces of 3,000 bytes took 273 ms (43 ms in 0.3.9).
-- What bounds it now: the names are kept in every pass over the tree, and
+  A shell line of 21 pieces of 3,000 bytes took 273 ms.
+- What bounds it: the names are kept in every pass over the tree, and
   dropped when a name is bound anew. Code found too deep to read is worked
   out no further, so a chain is told once.
 
 **A name read many times.** `x = ` and a name of half the code, then `x` on
 each of the lines after it.
 
-- Each read gave back the whole name, and each was kept: 546 MB at 64 KiB,
-  growing with the square of the length (139 MB at 32 KiB).
-- What bounds it now: the names kept are held to 32 MiB (`NAMES_KEPT`).
+- Without a bound, each read gives back the whole name, and each is kept.
+  That is 546 MB at 64 KiB, growing with the square of the length (139 MB at
+  32 KiB).
+- What bounds it: the names kept are held to 32 MiB (`NAMES_KEPT`).
   Past that, a name is worked out again where it is asked.
 
 **A call with names of several strings among thousands of words.** Seven
 names set to two strings each, and
 `subprocess.run(['rm', a0, …, a6, b0, b0, …])`.
 
-- That made 128 lists that each hold every word: 1.1 GB and 1 s at 64 KiB in
-  the shell guard. With names of 4 KB each it took 11.8 s and 1.4 GB for
-  3,000 bytes, in 0.3.9 too.
-- What bounds it now: the lists of a call hold 32 Ki arguments and 256 KiB
+- Without a bound, that makes 128 lists that each hold every word: 1.1 GB
+  and 1 s at 64 KiB in the shell guard. With names of 4 KB each it took
+  11.8 s and 1.4 GB for 3,000 bytes.
+- What bounds it: the lists of a call hold 32 Ki arguments and 256 KiB
   together at most (`MAX_LISTED`, `MAX_LISTED_BYTES`). The names left past
   that are each one dynamic word. The shape takes
   milliseconds.
@@ -978,8 +979,8 @@ names set to two strings each, and
 of two strings of 3.8 KB, and `r('rm', [a0, a1, a2, a3])` repeated.
 
 - Each call is 16 lists of 15 KB, within the bound of one call. In all,
-  4,900 of them took the shell guard 0.33 s (0.76 s and 86 MB at 3 KiB in 0.3.9).
-- What bounds it now: the bytes of the lists of all the calls of a piece of
+  4,900 of them took the shell guard 0.33 s.
+- What bounds it: the bytes of the lists of all the calls of a piece of
   code are held together. That is `LISTED_BYTES`: 16 for each byte of the
   code, and 256 KiB, each word counting at least 8. The calls past them are one list
   each. The reading goes on, never stopped for the count: 20 ms through the
@@ -988,7 +989,7 @@ of two strings of 3.8 KB, and `r('rm', [a0, a1, a2, a3])` repeated.
   calls of 40 bytes. So the acts after them must be read, and are.
 
 **A name set to a long value, read through member chains on each line.**
-This shape held the limit at 16 KiB. It takes 13 ms and 35 MB at 16 KiB. At
+It takes 13 ms and 35 MB at 16 KiB. At
 64 KiB it takes 61 to 65 ms for `read` and 35 ms for `understand`, since the
 bytes of the names are counted and the budget stops it.
 
@@ -1051,15 +1052,14 @@ The costliest in memory is a name as long as half the code read many times.
 The cache of names holds it to 32 MiB, so the memory grows with the length
 until the cache is full, and no further.
 
-The 0.2.0 measurement found 469 MB at 4 KiB for Python the grammar reads two
-ways at once. The scan now counts and refuses the stars that shape needs
+Python the grammar reads two ways at once costs 469 MB at 4 KiB, unbounded.
+The scan counts and refuses the stars that shape needs
 (`MAX_STARS_AFTER_OPERATORS`, `MAX_RAW_STARS`). The drops and merges of
 versions are counted over the code (`TANGLE_RATE`). So the same shape is
 stopped before it costs memory, at every length.
 
-No count of the budget changed to raise the limit. The three bounds above
-were added, each a count of what the code is made of, never the clock. So
-the answer is the same on every machine. The rows of the tables are the least
+Each of the three bounds above is a count of what the code is made of, never
+the clock. So the answer is the same on every machine. The rows of the tables are the least
 of three runs for the files and the generators. They are one run for the
 1,336 to 1,374 shapes, the vocabulary and the real files. A call varies by
 some ten milliseconds between runs, with the machine's load.
@@ -1347,8 +1347,8 @@ backslash or a `<`, which a line's end may not end. A conditional opens no
 level: no costly shape needs one.
 
 The scan was measured on 73,696 real files: 38,968 of Python and 34,846 of
-JavaScript, the corpus below and a second corpus. The figures were measured
-on an earlier version of the scan than this one.
+JavaScript, the corpus below and a second corpus. The figures are from that
+one measurement: they are not measured again when the scan changes.
 
 | Count | Most in a real file |
 | --- | --- |
@@ -1778,10 +1778,9 @@ own tests turn it on, and it is not for callers.
 
 The shell guard's own cases judge whole lines through the reader and hold the
 verdicts. They are `crates/shell/tests/cases/inline.cases`, the
-`inline_*.cases` files beside it, and the rest. The reader moved out of the
-shell guard with none of them changing. One case has code with a syntax error
-beside a line's other code: a nested `eval` of the endless recovery. It now
-reads as code that does not parse.
+`inline_*.cases` files beside it, and the rest. One case has code with a syntax error
+beside a line's other code: a nested `eval` of the endless recovery. It reads
+as code that does not parse.
 
 The readers name each node kind they compare with as a constant, never as a
 bare string. Each language keeps its kinds in its own `node_kinds.rs` (for

@@ -309,7 +309,7 @@ GitHub's runner takes about twenty times as long as this machine on `cd x; echo 
 On lines read in linear time it takes two to four times as long.
 So it failed a 250 ms bound that left ten times room here.
 The other rows hand the lexer as much, and were never timed there.
-The timed table stopped at its first failing row; it now names every one.
+The table names every failing row, not only the first.
 
 The count is the bytes the grammar's lexer is handed for the line.
 The guard keeps that count to enforce the budget, so it is the same number on every machine.
@@ -319,7 +319,7 @@ The guard keeps that count to enforce the budget, so it is the same number on ev
 At each of seven lengths, from 1 KB to the limit, the bytes handed stay within two bounds:
 
 - `MAX_LEXED` times the text parsed, plus `MAX_LEXED_BASE`, and the one piece a parse reads past it before it stops;
-- a written ceiling: 6,292,000 bytes, the budget of today at the length limit.
+- a written ceiling: 6,292,000 bytes, the bytes the budget hands at the length limit.
 
 So a raise of either constant fails it.
 The line is stopped ("takes too long to read") only past the budget, and the answer is pinned.

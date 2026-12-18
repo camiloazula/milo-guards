@@ -142,9 +142,8 @@ milo-guards        ──►  milo-guards-shell  ──►  milo-guards-core
 
   A test that needs a guard to behave otherwise does not get a switch for
   it, process-wide or not. A lifted limit is one example. The code reader's
-  budget tests once lifted its length limit that way. Now the limit may not
-  fall below the length the budget was measured to, a check made as the
-  crate builds. Where a limit must be tried at another value, it is passed
+  length limit may not fall below the length its budget was measured to, a
+  check made as the crate builds. Where a limit must be tried at another value, it is passed
   to a `pub(crate)` function a `#[cfg(test)]` test in the crate calls.
 - The front door depends on core, on every guard and on the readers, behind
   features.
