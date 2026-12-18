@@ -8,11 +8,10 @@ use std::rc::Rc;
 use super::{Splits, Values};
 use crate::unit::{self, Arg};
 
-/// The most variables one command's words are read with the values of
-/// together.
+/// Gives the most variables whose values one command's words are read with together.
 const MOST_HELD_NAMES: usize = 3;
 
-/// The most readings the values of those make together.
+/// Gives the most readings that the values of those variables make together.
 const MOST_HELD_READINGS: usize = 64;
 
 /// The most words one value is read as when expanded outside quotes.

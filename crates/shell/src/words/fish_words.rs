@@ -100,7 +100,7 @@ enum FishFrame {
 enum Fail {
     /// What the code says cannot be said exactly.
     Unsure,
-    /// A block of `begin;` is not one that is spelled as a group.
+    /// Marks a `begin;` block that cannot be spelled as a group.
     Blocks,
 }
 

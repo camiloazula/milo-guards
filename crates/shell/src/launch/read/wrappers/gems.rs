@@ -435,14 +435,17 @@ pub(super) fn bundle_command(word: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether the Ruby `key` starts requires `bundler` first.
+/// Says whether the Ruby that `key` starts first requires `bundler`.
 ///
-/// `bundler/setup` evaluates the `Gemfile`. It may be required by `-r` or
-/// by the `RUBYOPT` the line gives, in any case, with `./` and doubled `/`
-/// dropped from the name.
+/// Requiring `bundler/setup` evaluates the `Gemfile`. A Ruby requires it
+/// with `-r`, or through the `RUBYOPT` the line gives. The name may be in any
+/// case, and `./` and doubled `/` are dropped from it.
 ///
-/// `Some(true)` when only by a variable named in another case than the one
-/// a POSIX machine reads.
+/// The answer is:
+/// - `None` when it does not require it;
+/// - `Some(false)` when it does on every machine;
+/// - `Some(true)` when it does only through a variable named in another case.
+///   Only a machine that reads names in any case, as Windows does, reads it.
 pub(super) fn requires_bundler(key: &str, unit: &Unit) -> Option<bool> {
     if super::super::interpreters::loads_ruby_libraries(key)
         && super::super::interpreters::options(key, &unit.args)
