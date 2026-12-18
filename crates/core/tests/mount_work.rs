@@ -14,7 +14,7 @@
 
 use std::borrow::Cow;
 
-use milo_guards_core::testing::{mount_work, posix, MOST_WORK};
+use milo_guards_core::testing::{mount_work, posix, MountWork, MOST_WORK};
 use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling, TopKind};
 
 /// The most work one resolver spends on mounts, as written here.
@@ -39,10 +39,10 @@ fn the_bound_is_the_one_written_here() {
 fn a_path_costs_the_same_whatever_the_number_of_mounts() {
     for parts in [1, 10, 100, 1_000] {
         let path = vec!["d"; parts].join("/");
-        let (alone, place) = mount_work(&many_mounts(0), &path, Flavour::Posix);
+        let MountWork { work: alone, place } = mount_work(&many_mounts(0), &path, Flavour::Posix);
         assert_eq!(place, Place::Inside);
         for count in [10, 100, 1_000, 10_000] {
-            let (work, place) = mount_work(&many_mounts(count), &path, Flavour::Posix);
+            let MountWork { work, place } = mount_work(&many_mounts(count), &path, Flavour::Posix);
             assert_eq!(work, alone, "{count} mounts, {parts} parts");
             assert_eq!(place, Place::Inside);
         }
@@ -55,7 +55,7 @@ fn a_path_costs_the_same_whatever_the_number_of_mounts() {
 fn a_path_through_a_mount_costs_one_lookup_for_each_part() {
     for parts in [1, 10, 100, 1_000] {
         let path = format!("/mnt/c/{}Users/me/.ssh/id_rsa", "d/../".repeat(parts));
-        let (work, place) = mount_work(&many_mounts(1_000), &path, Flavour::Posix);
+        let MountWork { work, place } = mount_work(&many_mounts(1_000), &path, Flavour::Posix);
         assert_eq!(place, KEY, "{parts} parts");
         assert!(work <= 2 * parts + 8, "{parts} parts: {work}");
     }
@@ -66,7 +66,7 @@ fn a_pattern_through_the_mounts_costs_each_name_once_for_each_part() {
     // Every mount's folder is matched against the pattern's `*`, and each
     // letter against its next part: no more.
     for count in [10, 100, 1_000] {
-        let (work, place) = mount_work(
+        let MountWork { work, place } = mount_work(
             &many_mounts(count),
             "/*/*/Users/me/.ssh/id_rsa",
             Flavour::Posix,
@@ -85,16 +85,16 @@ fn past_the_budget_a_pattern_stops_and_is_never_placed_inside() {
     let paths =
         posix().with_drive_mounts((0..2_000).map(|at| format!("/home/me/work/repo/m/{at}")));
     let pattern = format!("m/{}x", "**/".repeat(600));
-    let (work, place) = mount_work(&paths, &pattern, Flavour::Posix);
+    let MountWork { work, place } = mount_work(&paths, &pattern, Flavour::Posix);
     assert_eq!(place, Place::Top(TopKind::DiskRoot));
     assert!(work <= WORK && work > WORK - 1_000, "{work}");
     // With a tenth of the stars, the budget is not reached.
     let pattern = format!("m/{}x", "**/".repeat(60));
-    let (work, place) = mount_work(&paths, &pattern, Flavour::Posix);
+    let MountWork { work, place } = mount_work(&paths, &pattern, Flavour::Posix);
     assert_eq!(place, Place::Top(TopKind::DiskRoot));
     assert!(work < WORK / 2, "{work}");
     // Without the mounts, the pattern is the workspace's.
-    let (_, place) = mount_work(&posix(), &pattern, Flavour::Posix);
+    let place = mount_work(&posix(), &pattern, Flavour::Posix).place;
     assert_eq!(place, Place::Inside);
 }
 

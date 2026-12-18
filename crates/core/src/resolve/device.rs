@@ -116,48 +116,10 @@ pub fn device(text: &str, flavour: Flavour) -> Option<Place> {
     }
     let lower = text.to_ascii_lowercase();
     let rest = lower.strip_prefix('/')?;
-    let name: Vec<String> = if flavour == Flavour::Windows {
-        let plain: Vec<&str> = rest.split('/').collect();
-        if plain.iter().any(|part| matches!(*part, "" | "." | "..")) {
-            return None;
-        }
-        plain.into_iter().map(str::to_string).collect()
+    let name = if flavour == Flavour::Windows {
+        windows_device_parts(rest)?
     } else {
-        // A folder spelling (`/dev/fd/3/`, `/dev/fd/3/.`) is not a device.
-        if lower.ends_with('/') || lower.ends_with("/.") || lower.ends_with("/..") {
-            return None;
-        }
-        // Nor is a spelling that goes on past `/dev/fd` with anything but
-        // one final number (see [`through_fd`]). Nor is one that goes on past
-        // `stdin`, `stdout` and `stderr`, which are links to the same
-        // `/proc/self/fd` entries. The descriptor could be a folder, and a
-        // `..` after it lands beside that folder's parent. The kernel drops
-        // `//` and `/.`, so an empty or `.` part changes nothing.
-        if through_fd(&lower) {
-            return None;
-        }
-        let raw: Vec<&str> = lower
-            .split('/')
-            .filter(|part| !part.is_empty() && *part != ".")
-            .collect();
-        // A wildcard part with more parts after it can expand to a folder
-        // (`std*` and `*` match `stdout`). So a `..` after it lands beside
-        // that folder's parent, whatever the pattern is spelled as.
-        if raw
-            .split_last()
-            .is_some_and(|(_, init)| init.iter().any(|part| glob::has_wildcard(part)))
-        {
-            return None;
-        }
-        if let Some(at) = raw
-            .iter()
-            .position(|part| matches!(*part, "stdin" | "stdout" | "stderr"))
-        {
-            if at + 1 < raw.len() {
-                return None;
-            }
-        }
-        parts(&lower, flavour)
+        posix_device_parts(&lower, flavour)?
     };
     let [dev, name @ ..] = name.as_slice() else {
         return None;
@@ -178,6 +140,57 @@ pub fn device(text: &str, flavour: Flavour) -> Option<Place> {
         return Some(Place::Disk);
     }
     None
+}
+
+/// The parts of a Windows spelling of a device, split at `/` and never
+/// normalised. `rest` is the text after its first `/`, in lower case. It is
+/// `None` when a part is empty, `.` or `..`.
+fn windows_device_parts(rest: &str) -> Option<Vec<String>> {
+    let plain: Vec<&str> = rest.split('/').collect();
+    if plain.iter().any(|part| matches!(*part, "" | "." | "..")) {
+        return None;
+    }
+    Some(plain.into_iter().map(str::to_string).collect())
+}
+
+/// The parts of a POSIX spelling of a device, `lower` in lower case, as
+/// the kernel reads them: `None` for a spelling that may be a folder.
+fn posix_device_parts(lower: &str, flavour: Flavour) -> Option<Vec<String>> {
+    // A folder spelling (`/dev/fd/3/`, `/dev/fd/3/.`) is not a device.
+    if lower.ends_with('/') || lower.ends_with("/.") || lower.ends_with("/..") {
+        return None;
+    }
+    // Nor is a spelling that goes on past `/dev/fd` with anything but
+    // one final number (see [`through_fd`]). Nor is one that goes on past
+    // `stdin`, `stdout` and `stderr`, which are links to the same
+    // `/proc/self/fd` entries. The descriptor could be a folder, and a
+    // `..` after it lands beside that folder's parent. The kernel drops
+    // `//` and `/.`, so an empty or `.` part changes nothing.
+    if through_fd(lower) {
+        return None;
+    }
+    let raw: Vec<&str> = lower
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".")
+        .collect();
+    // A wildcard part with more parts after it can expand to a folder
+    // (`std*` and `*` match `stdout`). So a `..` after it lands beside
+    // that folder's parent, whatever the pattern is spelled as.
+    if raw
+        .split_last()
+        .is_some_and(|(_, init)| init.iter().any(|part| glob::has_wildcard(part)))
+    {
+        return None;
+    }
+    if let Some(at) = raw
+        .iter()
+        .position(|part| matches!(*part, "stdin" | "stdout" | "stderr"))
+    {
+        if at + 1 < raw.len() {
+            return None;
+        }
+    }
+    Some(parts(lower, flavour))
 }
 
 /// Whether an absolute POSIX path `text` goes on past `/dev/fd` with anything

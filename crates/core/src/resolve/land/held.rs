@@ -7,6 +7,16 @@ use crate::resolve::{Depth, Holding, Loc, Resolver};
 use crate::spelling::glob::Dotglob;
 use crate::{Paths, Place};
 
+/// Whether a name lent is lent to again, for
+/// [`names_lent`](Tree::names_lent).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lending {
+    /// A path as it is written.
+    First,
+    /// A name another link lent already.
+    Again,
+}
+
 impl Tree {
     /// Whether a link lands at, below or above `folder` (already landed).
     ///
@@ -35,15 +45,15 @@ impl Tree {
     /// The names other links lend `loc`: for each place at or above it that
     /// a link lands on, the link's own place with the rest of `loc` below it.
     pub(super) fn names_of(&self, loc: &Loc, budget: &Budget) -> Vec<Loc> {
-        self.names_lent(loc, budget, false)
+        self.names_lent(loc, budget, Lending::First)
     }
 
-    /// [`names_of`](Self::names_of), with `again` for a name already lent.
+    /// [`names_of`](Self::names_of), for `loc` itself a name lent before.
     ///
-    /// With `again` it leaves out the links named below where they land
-    /// themselves (`up`, a link to `..`). Those would lend every name below
-    /// them again, without end.
-    pub(super) fn names_lent(&self, loc: &Loc, budget: &Budget, again: bool) -> Vec<Loc> {
+    /// For [`Lending::Again`] it leaves out the links named below where they
+    /// land themselves (`up`, a link to `..`). Those would lend every name
+    /// below them again, without end.
+    pub(super) fn names_lent(&self, loc: &Loc, budget: &Budget, lending: Lending) -> Vec<Loc> {
         let mut names = Vec::new();
         let Some(mut at) = landed_root(&self.landed_roots, &loc.root) else {
             return names;
@@ -69,7 +79,7 @@ impl Tree {
                         .iter()
                         .zip(&loc.parts[..=depth])
                         .all(|(a, b)| self.key(a, &loc.root) == self.key(b, &loc.root));
-                if again && below_itself {
+                if lending == Lending::Again && below_itself {
                     continue;
                 }
                 let mut name = alias.clone();

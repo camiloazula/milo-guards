@@ -519,59 +519,70 @@ impl Reader<'_> {
                     node_kinds::STRING | node_kinds::TEMPLATE_STRING
                 ) =>
             {
-                let mut parts = self.parts(receiver, level + 1);
-                let known = args.splat_at.unwrap_or(args.positional.len());
-                for node in args.positional.iter().take(known) {
-                    if !parts.whole {
-                        break;
-                    }
-                    let part = self.parts(*node, level + 1);
-                    parts = Parts {
-                        text: format!("{}{}", parts.text, part.text),
-                        whole: part.whole,
-                    };
-                    if self.constants.over(self.cache.constants_on, &parts.text) {
-                        return Parts::unknown();
-                    }
-                }
-                // A spread may add any parts: the path is known up to it.
-                if args.splat_at.is_some() && parts.whole {
-                    parts.whole = false;
-                }
-                parts
+                self.string_concat(receiver, args, level)
             }
             // `['/home/me/.ssh', name].join('/')`.
             "join" if receiver.kind() == node_kinds::ARRAY => {
-                let separator = match args.positional.first().copied() {
-                    Some(node) => self.parts(node, level + 1).value(),
-                    None => Some(",".to_string()),
-                };
-                let Some(separator) = separator else {
-                    return Parts::unknown();
-                };
-                let mut cursor = receiver.walk();
-                let items: Vec<Node<'_>> = receiver
-                    .named_children(&mut cursor)
-                    .filter(|item| item.kind() != node_kinds::COMMENT)
-                    .collect();
-                let mut text = String::new();
-                for (at, item) in items.into_iter().enumerate() {
-                    if at > 0 {
-                        text.push_str(&separator);
-                    }
-                    let part = self.parts(item, level + 1);
-                    text.push_str(&part.text);
-                    if self.constants.over(self.cache.constants_on, &text) {
-                        return Parts::unknown();
-                    }
-                    if !part.whole {
-                        return Parts::partial(text);
-                    }
-                }
-                Parts::whole(text)
+                self.array_join(receiver, args, level)
             }
             _ => Parts::unknown(),
         }
+    }
+
+    /// `'/home/me/.ssh/'.concat(name)`: the string, then each argument.
+    fn string_concat(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+        let mut parts = self.parts(receiver, level + 1);
+        let known = args.splat_at.unwrap_or(args.positional.len());
+        for node in args.positional.iter().take(known) {
+            if !parts.whole {
+                break;
+            }
+            let part = self.parts(*node, level + 1);
+            parts = Parts {
+                text: format!("{}{}", parts.text, part.text),
+                whole: part.whole,
+            };
+            if self.constants.over(self.cache.constants_on, &parts.text) {
+                return Parts::unknown();
+            }
+        }
+        // A spread may add any parts: the path is known up to it.
+        if args.splat_at.is_some() && parts.whole {
+            parts.whole = false;
+        }
+        parts
+    }
+
+    /// `['/home/me/.ssh', name].join('/')`: the items with the separator
+    /// between each two, `,` when it is given none.
+    fn array_join(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+        let separator = match args.positional.first().copied() {
+            Some(node) => self.parts(node, level + 1).value(),
+            None => Some(",".to_string()),
+        };
+        let Some(separator) = separator else {
+            return Parts::unknown();
+        };
+        let mut cursor = receiver.walk();
+        let items: Vec<Node<'_>> = receiver
+            .named_children(&mut cursor)
+            .filter(|item| item.kind() != node_kinds::COMMENT)
+            .collect();
+        let mut text = String::new();
+        for (at, item) in items.into_iter().enumerate() {
+            if at > 0 {
+                text.push_str(&separator);
+            }
+            let part = self.parts(item, level + 1);
+            text.push_str(&part.text);
+            if self.constants.over(self.cache.constants_on, &text) {
+                return Parts::unknown();
+            }
+            if !part.whole {
+                return Parts::partial(text);
+            }
+        }
+        Parts::whole(text)
     }
 
     /// An argument as the rules take a path: its text, or what it is made of

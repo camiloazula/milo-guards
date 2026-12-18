@@ -416,7 +416,10 @@ fn check(language: Language, seed: u64, cases: usize, pieces: usize) -> Vec<Stri
         let count = 1 + random.below(pieces);
         let code = made(&mut random, alphabet, count);
         let text = testing::handed(language, &code);
-        let (raw_depth, raw_marks) = testing::raw(language, &text);
+        let testing::RawCounts {
+            depth: raw_depth,
+            marks: raw_marks,
+        } = testing::raw(language, &text);
         let (depth, marks) = truth(language, &text);
         if raw_depth < depth || raw_marks < marks {
             fewer.push(format!(
@@ -445,7 +448,10 @@ fn the_counts_on_the_bytes_are_never_fewer_than_the_grammar_s() {
 /// Whether the counts on the bytes of `code` are at least the grammar's.
 fn holds(language: Language, code: &str) -> bool {
     let text = testing::handed(language, code);
-    let (raw_depth, raw_marks) = testing::raw(language, &text);
+    let testing::RawCounts {
+        depth: raw_depth,
+        marks: raw_marks,
+    } = testing::raw(language, &text);
     let (depth, marks) = truth(language, &text);
     raw_depth >= depth && raw_marks >= marks
 }

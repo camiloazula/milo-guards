@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use super::matching::{named_matches, pattern_matches, same_fold};
 use super::severity::Severity;
 use super::windows::{drive, share_root, short_git, unc};
-use super::{above, below, Flavour, Holding, Loc, Resolver, Root, Spelling};
+use super::{above, below, Dots, Flavour, Holding, Loc, Resolver, Root, Spelling};
 use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity, TopKind};
 
@@ -29,13 +29,13 @@ impl Resolver {
         }
     }
 
-    /// The location a path names, with its `..` applied, or with `keep` left
-    /// where they were written (see [`Loc::walk_dots`]).
-    pub(super) fn locate_dots(&self, path: Spelling<'_>, flavour: Flavour, keep: bool) -> Loc {
+    /// The location a path names, with its `..` applied or kept where they
+    /// were written (see [`Loc::walk_dots`]).
+    pub(super) fn locate_dots(&self, path: Spelling<'_>, flavour: Flavour, dots: Dots) -> Loc {
         let separators = flavour.separators();
         let text = match path {
             Spelling::Home(rest) => {
-                return self.spelled_home.clone().walk_dots(rest, flavour, keep)
+                return self.spelled_home.clone().walk_dots(rest, flavour, dots)
             }
             Spelling::Plain(text) => text,
         };
@@ -45,9 +45,9 @@ impl Resolver {
                 // the working directory when it is on that drive (`elsewhere`
                 // says it is not).
                 if !rest.starts_with(separators) {
-                    return self.cwd.clone().walk_dots(rest, flavour, keep);
+                    return self.cwd.clone().walk_dots(rest, flavour, dots);
                 }
-                return Loc::at(Root::Drive(letter)).walk_dots(rest, flavour, keep);
+                return Loc::at(Root::Drive(letter)).walk_dots(rest, flavour, dots);
             }
             if let Some((share, rest)) = unc(text) {
                 // The caller's own share is the share it is spelled from; any
@@ -57,7 +57,7 @@ impl Resolver {
                 } else {
                     share_root(share)
                 };
-                return Loc::at(root).walk_dots(rest, flavour, keep);
+                return Loc::at(root).walk_dots(rest, flavour, dots);
             }
         }
         if text.starts_with(separators) {
@@ -66,9 +66,9 @@ impl Resolver {
             } else {
                 Root::Unix
             };
-            return Loc::at(root).walk_dots(text, flavour, keep);
+            return Loc::at(root).walk_dots(text, flavour, dots);
         }
-        self.cwd.clone().walk_dots(text, flavour, keep)
+        self.cwd.clone().walk_dots(text, flavour, dots)
     }
 
     /// How a pattern part is matched against a protected or a named path's
@@ -89,8 +89,8 @@ impl Resolver {
     pub(super) fn named_at(&self, loc: &Loc) -> Option<Cow<'static, str>> {
         self.secrets
             .iter()
-            .find(|(secret, ..)| below(loc, secret))
-            .map(|(_, words, _)| words.clone())
+            .find(|secret| below(loc, &secret.loc))
+            .map(|secret| secret.words.clone())
     }
 
     /// Where a path lands.
@@ -125,8 +125,8 @@ impl Resolver {
                 exact: strip.parts.len() == home.parts.len(),
             };
         }
-        if let Some((_, words, _)) = self.protected.iter().find(|(file, ..)| below(strip, file)) {
-            return Place::Protected(words.clone());
+        if let Some(protected) = self.protected.iter().find(|file| below(strip, &file.loc)) {
+            return Place::Protected(protected.words.clone());
         }
         // A secret the caller named wins over the workspace, a temporary
         // folder and the places core knows, as a protected path does.
@@ -135,9 +135,8 @@ impl Resolver {
         }
         let place = self.judge_plain(loc, strip, flavour);
         if holding.is_judged() && place.harmless() {
-            if let Some((_, words, _)) = self.protected.iter().find(|(file, ..)| above(strip, file))
-            {
-                return Place::Protected(words.clone());
+            if let Some(protected) = self.protected.iter().find(|file| above(strip, &file.loc)) {
+                return Place::Protected(protected.words.clone());
             }
         }
         // A folder that is, or holds, a mount's folder holds each drive in

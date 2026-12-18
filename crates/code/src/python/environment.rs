@@ -7,6 +7,7 @@ use crate::Act;
 
 use super::args::Args;
 use super::call_kinds::{kind, Kind};
+use super::methods::Entries;
 use super::node_kinds;
 use super::tables::BUILTIN_CLASSES;
 use super::Reader;
@@ -101,7 +102,7 @@ impl Reader<'_> {
         }
         let stays = node
             .child_by_field_name("right")
-            .is_some_and(|right| self.entries_stay(right, true));
+            .is_some_and(|right| self.entries_stay(right, Entries::List));
         if !stays {
             self.reading.unread(self.text(node));
         }

@@ -83,7 +83,7 @@ pub(super) fn code_nested_past_the_walk_s_depth_is_not_read() {
         (Perl, "{", "a", "}"),
     ];
     for (language, open, middle, close) in rows {
-        let levels = testing::scan(language, open).0;
+        let levels = testing::scan(language, open).depth;
         let (head, tail) = match language {
             Python => ("x = ", "\nimport shutil\nshutil.rmtree('/home/me')\n"),
             JavaScript => ("x = ", ";\nrequire('fs').rmSync('/home/me');\n"),

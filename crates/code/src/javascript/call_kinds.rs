@@ -57,27 +57,37 @@ pub(super) fn module(name: &str) -> String {
     }
 }
 
+/// The module a file-system call is from.
+#[derive(Clone, Copy)]
+enum FsModule {
+    /// `fs`, or its `promises`.
+    Fs,
+    /// `fs-extra`, which has the calls of `fs` and more.
+    Extra,
+}
+
+/// What the call `name` is, when the reader knows it.
 pub(super) fn kind(name: &str) -> Option<Kind> {
     if let Some(kind) = whole(name) {
         return Some(kind);
     }
     // `fs`, its `promises` and `fs-extra` share the names of their calls,
     // with and without `Sync`.
-    let (extra, call) = match name.strip_prefix("fs-extra.") {
-        Some(call) => (true, call),
-        None => (false, name.strip_prefix("fs.")?),
+    let (module, call) = match name.strip_prefix("fs-extra.") {
+        Some(call) => (FsModule::Extra, call),
+        None => (FsModule::Fs, name.strip_prefix("fs.")?),
     };
     let call = call.strip_prefix("promises.").unwrap_or(call);
     let call = call.strip_suffix("Sync").unwrap_or(call);
-    Some(match (extra, call) {
-        (true, "remove" | "emptyDir") => Kind::File(FileOp::Remove),
+    Some(match (module, call) {
+        (FsModule::Extra, "remove" | "emptyDir") => Kind::File(FileOp::Remove),
         (
-            true,
+            FsModule::Extra,
             "outputFile" | "ensureFile" | "ensureDir" | "mkdirs" | "mkdirp" | "outputJson"
             | "writeJson" | "createFile",
         ) => Kind::Write,
-        (true, "copy") => Kind::Copy,
-        (true, "move") => Kind::File(FileOp::Move),
+        (FsModule::Extra, "copy") => Kind::Copy,
+        (FsModule::Extra, "move") => Kind::File(FileOp::Move),
         (_, "rm" | "unlink" | "rmdir") => Kind::File(FileOp::Remove),
         (
             _,
@@ -91,7 +101,7 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
         (_, "chown" | "lchown") => Kind::File(FileOp::Chown),
         (_, "open") => Kind::Open,
         (_, "readFile" | "createReadStream" | "ReadStream") => Kind::ReadFile,
-        (true, "readJson" | "readJSON") => Kind::ReadFile,
+        (FsModule::Extra, "readJson" | "readJSON") => Kind::ReadFile,
         _ => return None,
     })
 }

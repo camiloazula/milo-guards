@@ -150,23 +150,9 @@ impl Reader<'_, '_> {
     /// program's output or input is redirected to is written or read. An
     /// environment given makes them a program started with one.
     pub(super) fn options(&mut self, given: &[Node<'_>], before: usize, environed: bool) {
-        let mut pairs: Vec<Node<'_>> = Vec::new();
-        for arg in given {
-            match arg.kind() {
-                node_kinds::PAIR => pairs.push(*arg),
-                node_kinds::HASH => {
-                    let mut cursor = arg.walk();
-                    pairs.extend(
-                        arg.named_children(&mut cursor)
-                            .filter(|n| n.kind() == node_kinds::PAIR),
-                    );
-                }
-                _ => {}
-            }
-        }
         let mut dir = None;
         let mut redirects = Vec::new();
-        for pair in pairs {
+        for pair in option_pairs(given) {
             let (Some(key), Some(value)) = (
                 pair.child_by_field_name("key"),
                 pair.child_by_field_name("value"),
@@ -180,26 +166,7 @@ impl Reader<'_, '_> {
                 | "exception" | "binmode" | "external_encoding" | "internal_encoding"
                 | "encoding" | "stdin_data" | "textmode" => {}
                 key if key.starts_with("rlimit_") => {}
-                _ => {
-                    // A redirect: `out: "f"`, `[:out, :err] => "f"`, `2 => "f"`,
-                    // `out: ["f", "w"]`; `in:` is read.
-                    let target = match value.kind() {
-                        node_kinds::STRING => Some(value),
-                        node_kinds::ARRAY => value
-                            .named_child(0)
-                            .filter(|first| first.kind() == node_kinds::STRING),
-                        _ => None,
-                    };
-                    if let Some(target) = target {
-                        let input = key == "in" || key == "0" || key == "STDIN";
-                        let path = if input {
-                            Act::Read(self.read_arg(target))
-                        } else {
-                            Act::Write(self.arg(target))
-                        };
-                        redirects.push(path);
-                    }
-                }
+                key => redirects.extend(self.redirect(key, value)),
             }
         }
         let mut acts: Vec<Act> = self.reading.acts.drain(before..).collect();
@@ -211,6 +178,25 @@ impl Reader<'_, '_> {
             acts = vec![Act::In(dir, acts)];
         }
         self.reading.acts.extend(acts);
+    }
+
+    /// The file an option `key` redirects to: `out: "f"`, `[:out, :err] =>
+    /// "f"`, `2 => "f"`, `out: ["f", "w"]`. It is written; for `in:` it is
+    /// read.
+    fn redirect(&mut self, key: &str, value: Node<'_>) -> Option<Act> {
+        let target = match value.kind() {
+            node_kinds::STRING => Some(value),
+            node_kinds::ARRAY => value
+                .named_child(0)
+                .filter(|first| first.kind() == node_kinds::STRING),
+            _ => None,
+        }?;
+        let input = key == "in" || key == "0" || key == "STDIN";
+        Some(if input {
+            Act::Read(self.read_arg(target))
+        } else {
+            Act::Write(self.arg(target))
+        })
     }
 
     /// `IO.popen([env,] command, mode, options)`.
@@ -260,4 +246,23 @@ impl Reader<'_, '_> {
         }
         self.options(&options, before, environed);
     }
+}
+
+/// The `key => value` pairs among the arguments `given`, alone or in a hash.
+pub(super) fn option_pairs<'t>(given: &[Node<'t>]) -> Vec<Node<'t>> {
+    let mut pairs = Vec::new();
+    for arg in given {
+        match arg.kind() {
+            node_kinds::PAIR => pairs.push(*arg),
+            node_kinds::HASH => {
+                let mut cursor = arg.walk();
+                pairs.extend(
+                    arg.named_children(&mut cursor)
+                        .filter(|n| n.kind() == node_kinds::PAIR),
+                );
+            }
+            _ => {}
+        }
+    }
+    pairs
 }

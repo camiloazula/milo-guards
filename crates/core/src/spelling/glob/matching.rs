@@ -1,19 +1,20 @@
 //! Whether one pattern part matches one name, under the POSIX, PowerShell and cmd rules.
 
 use super::git::NameShape;
-use super::tokens::{cases, tokens, tokens_in, Token};
+use super::tokens::{cases, tokens, tokens_in, Brackets, DosWildcards, Token};
 use super::{Case, Dotglob};
 use crate::Flavour;
 
 /// Whether the cmd pattern `pattern` can match one of `names`.
 ///
 /// It is also tried without its trailing dots and spaces, which are not part
-/// of a name. With `dos`, cmd's own `<`, `>` and `"` are read as wildcards.
+/// of a name. `dos` says whether cmd's own `<`, `>` and `"` are read as
+/// wildcards.
 pub(super) fn can_match_cmd<'a>(
     pattern: &str,
     names: impl Iterator<Item = &'a &'a str> + Clone,
     shapes: &[NameShape],
-    dos: bool,
+    dos: DosWildcards,
 ) -> bool {
     let trimmed = pattern.trim_end_matches(['.', ' ']);
     [pattern, trimmed].iter().any(|pattern| {
@@ -40,8 +41,8 @@ pub(super) fn can_match_cmd<'a>(
 /// - a `.` followed by `*` or `?`. That is cmd's DOS dot, which can match
 ///   nothing at the end of a name. Any such dot is taken to, to err to Risky;
 /// - cmd's own `>` and `"`, anywhere.
-pub(super) fn cmd_tokens(pattern: &str, dos: bool) -> (Vec<Token>, Vec<bool>) {
-    let tokens = tokens_in(pattern, Flavour::Windows, false, dos);
+pub(super) fn cmd_tokens(pattern: &str, dos: DosWildcards) -> (Vec<Token>, Vec<bool>) {
+    let tokens = tokens_in(pattern, Flavour::Windows, Brackets::Bash, dos);
     let mut optional: Vec<bool> = tokens
         .iter()
         .map(|token| matches!(token, Token::DosAny | Token::DosDot))
@@ -220,8 +221,8 @@ pub fn matches_in_any_case(pattern: &str, name: &str, flavour: Flavour, hidden: 
         return matches_case(pattern, name, flavour, hidden.into(), Case::Folded);
     }
     let name: Vec<char> = name.chars().collect();
-    [false, true].iter().any(|&zsh| {
-        let tokens = tokens(pattern, flavour, zsh);
+    Brackets::BOTH.iter().any(|&brackets| {
+        let tokens = tokens(pattern, flavour, brackets);
         matches_tokens(&tokens, &name, hidden.into(), |token, c| {
             let (lower, upper) = cases(c);
             let takes = |c: char| token.takes(c, Case::Sensitive);
@@ -244,13 +245,13 @@ pub(super) fn matches_case(
     // a pattern on POSIX may be read by either: it matches when either
     // reading of it does.
     let name: Vec<char> = name.chars().collect();
-    let readings: &[bool] = if case.is_folded() {
-        &[false]
+    let readings: &[Brackets] = if case.is_folded() {
+        &[Brackets::Bash]
     } else {
-        &[false, true]
+        &Brackets::BOTH
     };
-    readings.iter().any(|&zsh| {
-        let tokens = tokens(pattern, flavour, zsh);
+    readings.iter().any(|&brackets| {
+        let tokens = tokens(pattern, flavour, brackets);
         matches_tokens(&tokens, &name, dotglob, |token, c| token.takes(c, case))
     })
 }

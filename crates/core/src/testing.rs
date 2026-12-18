@@ -62,12 +62,7 @@ pub struct LinkWork {
 /// The work of placing `path`, spelled for `flavour`, on `paths`.
 #[must_use]
 pub fn link_work(paths: &Paths, path: &str, flavour: Flavour) -> LinkWork {
-    let (work, readings, kept) = Resolver::link_work(paths, Spelling::Plain(path), flavour);
-    LinkWork {
-        work,
-        readings,
-        kept,
-    }
+    Resolver::link_work(paths, Spelling::Plain(path), flavour)
 }
 
 /// The work each of `spellings` spends, asked in turn of one resolver which
@@ -102,8 +97,17 @@ pub fn work_of_each(
 /// name a pattern was matched against. It is the same on every machine, for
 /// a test that holds it to a bound.
 #[must_use]
-pub fn mount_work(paths: &Paths, path: &str, flavour: Flavour) -> (usize, Place) {
+pub fn mount_work(paths: &Paths, path: &str, flavour: Flavour) -> MountWork {
     Resolver::mount_work(paths, Spelling::Plain(path), flavour)
+}
+
+/// The work of placing one path through the drive mounts, and its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MountWork {
+    /// The counted work `place` spent of a fresh resolver's budget.
+    pub work: usize,
+    /// The place `place` answered.
+    pub place: Place,
 }
 
 /// A POSIX machine: the workspace in the home directory.

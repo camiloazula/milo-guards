@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use crate::parse_budget::{Arg, Budget};
-use crate::ruby_perl_shared::ScriptReader;
+use crate::ruby_perl_shared::{ScriptReader, TakenBy};
 use crate::{environment, Parts, Reading};
 
 use super::node_kinds;
@@ -159,6 +159,58 @@ impl Reader<'_, '_> {
         text.push_str(self.src.get(at..content.end_byte()).unwrap_or_default());
         Parts::whole(text)
     }
+
+    /// `left . right`: the two strings joined; any other operator gives no
+    /// string the reader knows.
+    fn concatenation(&mut self, node: Node<'_>, level: usize) -> Parts {
+        let (Some(left), Some(operator), Some(right)) = (
+            node.child_by_field_name("left"),
+            node.child_by_field_name("operator"),
+            node.child_by_field_name("right"),
+        ) else {
+            return Parts::unknown();
+        };
+        if self.text(operator) != "." {
+            return Parts::unknown();
+        }
+        let mut joined = self.parts(left, level + 1);
+        if !joined.whole {
+            return joined;
+        }
+        let next = self.parts(right, level + 1);
+        joined.text.push_str(&next.text);
+        joined.whole = next.whole;
+        joined
+    }
+
+    /// What a call gives as a string: `glob(pattern)` and `join(sep, …)`.
+    fn call_parts(&mut self, node: Node<'_>, level: usize) -> Parts {
+        let Some(call) = self.shape(node) else {
+            return Parts::unknown();
+        };
+        match (call.name.as_str(), call.args.as_slice()) {
+            ("glob", [pattern, ..]) => self.globbed(*pattern, level),
+            ("join", [separator, rest @ ..]) => {
+                let Some(separator) = self.parts(*separator, level + 1).value() else {
+                    return Parts::unknown();
+                };
+                let mut joined = Parts::whole(String::new());
+                for (at, item) in rest.iter().enumerate() {
+                    if at > 0 {
+                        joined.text.push_str(&separator);
+                    }
+                    let next = self.parts(*item, level + 1);
+                    joined.text.push_str(&next.text);
+                    if !next.whole {
+                        joined.whole = false;
+                        break;
+                    }
+                }
+                joined
+            }
+            _ => Parts::unknown(),
+        }
+    }
 }
 
 impl<'s> ScriptReader<'s> for Reader<'s, '_> {
@@ -186,58 +238,13 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
             node_kinds::PARENTHESIZED_EXPRESSION if node.named_child_count() == 1 => node
                 .named_child(0)
                 .map_or_else(Parts::unknown, |inner| self.parts(inner, level + 1)),
-            node_kinds::BINARY_EXPRESSION => {
-                let (Some(left), Some(operator), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("operator"),
-                    node.child_by_field_name("right"),
-                ) else {
-                    return Parts::unknown();
-                };
-                if self.text(operator) != "." {
-                    return Parts::unknown();
-                }
-                let mut joined = self.parts(left, level + 1);
-                if !joined.whole {
-                    return joined;
-                }
-                let next = self.parts(right, level + 1);
-                joined.text.push_str(&next.text);
-                joined.whole = next.whole;
-                joined
-            }
+            node_kinds::BINARY_EXPRESSION => self.concatenation(node, level),
             node_kinds::HASH_ELEMENT_EXPRESSION => self
                 .environment(node, level)
                 .map_or_else(Parts::unknown, Parts::whole),
             node_kinds::METHOD_CALL_EXPRESSION => self.spec(node, level),
             node_kinds::FUNCTION_CALL_EXPRESSION
-            | node_kinds::AMBIGUOUS_FUNCTION_CALL_EXPRESSION => {
-                let Some(call) = self.shape(node) else {
-                    return Parts::unknown();
-                };
-                match (call.name.as_str(), call.args.as_slice()) {
-                    ("glob", [pattern, ..]) => self.globbed(*pattern, level),
-                    ("join", [separator, rest @ ..]) => {
-                        let Some(separator) = self.parts(*separator, level + 1).value() else {
-                            return Parts::unknown();
-                        };
-                        let mut joined = Parts::whole(String::new());
-                        for (at, item) in rest.iter().enumerate() {
-                            if at > 0 {
-                                joined.text.push_str(&separator);
-                            }
-                            let next = self.parts(*item, level + 1);
-                            joined.text.push_str(&next.text);
-                            if !next.whole {
-                                joined.whole = false;
-                                break;
-                            }
-                        }
-                        joined
-                    }
-                    _ => Parts::unknown(),
-                }
-            }
+            | node_kinds::AMBIGUOUS_FUNCTION_CALL_EXPRESSION => self.call_parts(node, level),
             node_kinds::FILEGLOB_EXPRESSION => {
                 let pattern = node
                     .child_by_field_name("content")
@@ -250,7 +257,7 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
 
     /// Each path `node` names: the words of `qw()`, the elements of an array
     /// written out, or the one path.
-    fn paths(&mut self, node: Node<'_>, read: bool) -> Vec<Arg> {
+    fn paths(&mut self, node: Node<'_>, taken: TakenBy) -> Vec<Arg> {
         match node.kind() {
             node_kinds::QUOTED_WORD_LIST => {
                 let content = node
@@ -277,11 +284,11 @@ impl<'s> ScriptReader<'s> for Reader<'s, '_> {
                         node_kinds::ANONYMOUS_ARRAY_EXPRESSION => {
                             vec![Arg::Unknown(crate::shorten(self.text(element)))]
                         }
-                        _ => self.paths(element, read),
+                        _ => self.paths(element, taken),
                     })
                     .collect()
             }
-            _ if read => vec![self.read_arg(node)],
+            _ if taken == TakenBy::Read => vec![self.read_arg(node)],
             _ => vec![self.arg(node)],
         }
     }

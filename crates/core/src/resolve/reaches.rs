@@ -2,12 +2,22 @@
 
 use std::borrow::Cow;
 
-use super::matching::{picks, same_name};
+use super::matching::{picks, same_name, Reach};
 use super::places::NameRules;
 use super::windows::known_when_run;
-use super::{above, below, Cut, Depth, Flavour, Holding, Loc, Resolver, Root, Spelling};
+use super::{
+    above, below, Cut, Depth, Flavour, Holding, Loc, NamedPlace, Resolver, Root, Spelling,
+};
 use crate::spelling::glob::Dotglob;
 use crate::{Place, Sensitivity};
+
+/// A secret place, as [`Resolver::reaches_at`] looks for it.
+struct SecretAt<'a> {
+    /// Where it is.
+    loc: &'a Loc,
+    /// Whether it is a folder, which a pattern may go below.
+    is_folder: bool,
+}
 
 impl Resolver {
     /// Whether reading what `path` names can reach a secret
@@ -119,40 +129,56 @@ impl Resolver {
     ) -> bool {
         let stripped = loc.stripped();
         let folder = stripped.as_ref().unwrap_or(loc);
-        // Each secret, the folder it is looked up from, and whether it is a
-        // folder: core's own are read as folders, the caller's as it says.
+        // Each secret: core's own are read as folders, the caller's as it
+        // says.
         let secrets = || {
             self.secrets
                 .iter()
-                .map(|(entry, _, is_folder)| (entry, folder, *is_folder))
+                .map(|secret| SecretAt {
+                    loc: &secret.loc,
+                    is_folder: secret.is_folder,
+                })
                 .chain(
                     self.sensitive
                         .iter()
-                        .filter(|(_, _, kind)| *kind == Sensitivity::Secret)
-                        .map(|(entry, ..)| (entry, folder, true)),
+                        .filter(|place| place.kind == Sensitivity::Secret)
+                        .map(|place| SecretAt {
+                            loc: &place.loc,
+                            is_folder: true,
+                        }),
                 )
         };
-        if secrets().any(|(entry, from, _)| below(from, entry)) {
+        if secrets().any(|secret| below(folder, secret.loc)) {
             return true;
         }
         let holds_homes = deep.is_deep() && self.holds_homes(folder);
         if tail.is_empty() {
             return holds_homes
-                || (deep.is_deep() && secrets().any(|(entry, from, _)| above(from, entry)));
+                || (deep.is_deep() && secrets().any(|secret| above(folder, secret.loc)));
         }
         let windows = folder.windows();
         let hidden = hidden.on(flavour);
         let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
         holds_homes
-            || secrets().any(|(entry, from, is_folder)| {
-                above(from, entry) && {
-                    let names = &entry.parts[from.parts.len()..];
-                    let matches = self.matcher();
-                    picks(&tail, names, !deep.is_deep(), is_folder, &|part, name| {
-                        matches(part, name, flavour, hidden, windows)
-                    })
-                }
-            })
+            || secrets().any(
+                |SecretAt {
+                     loc: entry,
+                     is_folder,
+                 }| {
+                    above(folder, entry) && {
+                        let names = &entry.parts[folder.parts.len()..];
+                        let matches = self.matcher();
+                        let reach = if deep.is_deep() {
+                            Reach::OrAFolderAbove
+                        } else {
+                            Reach::AllNames
+                        };
+                        picks(&tail, names, reach, is_folder, &|part, name| {
+                            matches(part, name, flavour, hidden, windows)
+                        })
+                    }
+                },
+            )
     }
 
     /// The words of a key or a credential `loc` is, or is under: one the
@@ -216,20 +242,26 @@ impl Resolver {
         }
         let hidden = hidden.on(flavour);
         let folders = holding.is_judged() && place.harmless();
-        self.protected.iter().find_map(|(path, words, is_folder)| {
+        self.protected.iter().find_map(|protected| {
+            let NamedPlace {
+                loc: path,
+                words,
+                is_folder,
+            } = protected;
             if !above(folder, path) {
                 return None;
             }
             let names = &path.parts[folder.parts.len()..];
             let windows = path.windows();
             let matches = self.matcher();
-            let reach = |whole: bool| {
+            let reach = |reach: Reach| {
                 let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-                picks(&tail, names, whole, *is_folder, &|part, name| {
+                picks(&tail, names, reach, *is_folder, &|part, name| {
                     matches(part, name, flavour, hidden, windows)
                 })
             };
-            (reach(true) || (folders && reach(false))).then_some(words.clone())
+            (reach(Reach::AllNames) || (folders && reach(Reach::OrAFolderAbove)))
+                .then_some(words.clone())
         })
     }
 }

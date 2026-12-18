@@ -1,7 +1,7 @@
 //! Which names of a repository's `.git` a pattern can match, and the short names Windows gives them.
 
 use super::matching::{can_match_cmd, matches, matches_by, matches_case};
-use super::tokens::{tokens, Token};
+use super::tokens::{tokens, Brackets, DosWildcards, Token};
 use super::{Case, Dotglob};
 use crate::Flavour;
 
@@ -132,13 +132,18 @@ pub fn can_match_git_entry(pattern: &str, flavour: Flavour) -> bool {
             && (names
                 .clone()
                 .any(|name| matches(pattern, name, flavour, true))
-                || can_match_shape(pattern, flavour, &hex_shapes(false), Case::Sensitive));
+                || can_match_shape(
+                    pattern,
+                    flavour,
+                    &hex_shapes(ShortNames::Without),
+                    Case::Sensitive,
+                ));
     }
     can_match_cmd(
         pattern,
         names.chain(&GIT_SHORT_NAMES),
-        &hex_shapes(true),
-        true,
+        &hex_shapes(ShortNames::With),
+        DosWildcards::Read,
     )
 }
 
@@ -149,7 +154,12 @@ pub fn can_match_git_entry_ignoring_case(pattern: &str) -> bool {
     !pattern.is_empty()
         && (git_names()
             .any(|name| matches_case(pattern, name, Flavour::Posix, Dotglob::On, Case::Folded))
-            || can_match_shape(pattern, Flavour::Posix, &hex_shapes(false), Case::Folded))
+            || can_match_shape(
+                pattern,
+                Flavour::Posix,
+                &hex_shapes(ShortNames::Without),
+                Case::Folded,
+            ))
 }
 
 /// The names [`can_match_git_entry`] tries: `.git`'s top-level entries, and
@@ -167,9 +177,19 @@ pub fn can_match_git_entry_powershell(pattern: &str) -> bool {
     can_match_cmd(
         pattern,
         names.chain(&GIT_SHORT_NAMES),
-        &hex_shapes(true),
-        false,
+        &hex_shapes(ShortNames::With),
+        DosWildcards::Plain,
     )
+}
+
+/// Whether the 8.3 short names of git's object names count, for
+/// [`hex_shapes`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShortNames {
+    /// The long names only.
+    Without,
+    /// The short names too, as Windows matches them.
+    With,
 }
 
 /// One position of a name's shape: the characters it can be.
@@ -188,10 +208,10 @@ pub(super) fn shape_of(head: &str, hex: usize, tail: &[Slot]) -> NameShape {
 }
 
 /// The shapes of the names git gives objects: a loose object's folder and
-/// file, and a pack with its index. With `short`, the 8.3 short names of the
-/// long ones as well (six hex digits and `~n`, `PACK-` and a digit, `~n`, and
-/// the three-letter extension).
-pub(super) fn hex_shapes(short: bool) -> Vec<NameShape> {
+/// file, and a pack with its index. With [`ShortNames::With`], the 8.3 short
+/// names of the long ones as well (six hex digits and `~n`, `PACK-` and a
+/// digit, `~n`, and the three-letter extension).
+pub(super) fn hex_shapes(short: ShortNames) -> Vec<NameShape> {
     let literal = |text: &str| -> Vec<Slot> { text.chars().map(|c| vec![c]).collect() };
     let mut shapes = vec![
         shape_of("", 2, &[]),
@@ -199,7 +219,7 @@ pub(super) fn hex_shapes(short: bool) -> Vec<NameShape> {
         shape_of("pack-", 40, &literal(".pack")),
         shape_of("pack-", 40, &literal(".idx")),
     ];
-    if short {
+    if short == ShortNames::With {
         let tilde_n: Vec<Slot> = vec![vec!['~'], TAIL_DIGITS.chars().collect()];
         shapes.push(shape_of("", 6, &tilde_n));
         for extension in [".pac", ".idx"] {
@@ -222,13 +242,13 @@ pub(super) fn can_match_shape(
     case: Case,
 ) -> bool {
     let case = case.on(flavour);
-    let readings: &[bool] = if case.is_folded() {
-        &[false]
+    let readings: &[Brackets] = if case.is_folded() {
+        &[Brackets::Bash]
     } else {
-        &[false, true]
+        &Brackets::BOTH
     };
-    readings.iter().any(|&zsh| {
-        let tokens = tokens(pattern, flavour, zsh);
+    readings.iter().any(|&brackets| {
+        let tokens = tokens(pattern, flavour, brackets);
         let optional = vec![false; tokens.len()];
         shapes.iter().any(|shape| {
             matches_by(&tokens, &optional, shape.len(), &|at, token| {
@@ -256,7 +276,12 @@ pub(super) const GIT_FOLDER_SHORT_NAME: &str = "GIT~1";
 /// the name `.git`.
 #[must_use]
 pub fn can_match_git_short_name(pattern: &str) -> bool {
-    can_match_cmd(pattern, [GIT_FOLDER_SHORT_NAME].iter(), &[], true)
+    can_match_cmd(
+        pattern,
+        [GIT_FOLDER_SHORT_NAME].iter(),
+        &[],
+        DosWildcards::Read,
+    )
 }
 
 /// Whether the name pattern `pattern`, handed to the file system's own
@@ -271,7 +296,7 @@ pub fn can_match_git_folder(pattern: &str) -> bool {
         pattern,
         [GIT_FOLDER_NAME, GIT_FOLDER_SHORT_NAME].iter(),
         &[],
-        true,
+        DosWildcards::Read,
     )
 }
 
@@ -309,7 +334,7 @@ pub(super) fn bits(of: Takes, holds: impl Fn(char) -> bool) -> Takes {
 /// line risky. PowerShell does not match short names, and `cmd` skips a
 /// folder a wildcard matches.
 pub(super) fn matches_short_git(part: &str, flavour: Flavour) -> bool {
-    let tokens = tokens(part, flavour, false);
+    let tokens = tokens(part, flavour, Brackets::Bash);
     if !tokens.contains(&Token::Literal('~')) {
         return false;
     }

@@ -12,7 +12,9 @@ use super::startup::{runs_on_its_own, STARTUP_WORDS};
 use super::windows::{
     disk_share, known_when_run, share_disk, share_drive, share_of, without_stream,
 };
-use super::{respell, Cut, Flavour, Follow, Holding, Loc, Resolver, Root, Spelling, Touch, Writes};
+use super::{
+    respell, Cut, Dots, Flavour, Follow, Holding, Loc, Resolver, Root, Spelling, Touch, Writes,
+};
 use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self, WILDCARDS};
 use crate::{Place, Sensitivity, TopKind};
@@ -69,7 +71,14 @@ impl Resolver {
     /// (`x.txt:stream`, `.git::$INDEX_ALLOCATION`) lands where its path does.
     #[must_use]
     pub fn place(&self, path: Spelling<'_>, flavour: Flavour) -> Place {
-        self.place_hidden(path, flavour, false)
+        self.place_dotglob(path, flavour, Dotglob::Off)
+    }
+
+    /// [`place`](Self::place), for a pattern that matches hidden names when
+    /// `hidden` is [`Dotglob::On`].
+    fn place_dotglob(&self, path: Spelling<'_>, flavour: Flavour, hidden: Dotglob) -> Place {
+        self.place_as(path, flavour, hidden, Holding::Judged, Writes::No)
+            .0
     }
 
     /// As [`place`](Self::place), for a pattern that may match hidden names
@@ -81,9 +90,7 @@ impl Resolver {
     /// wildcards always do, and nothing for a path without a wildcard.
     #[must_use]
     pub fn place_hidden(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
-        let hidden = Dotglob::from(hidden);
-        self.place_as(path, flavour, hidden, Holding::Judged, Writes::No)
-            .0
+        self.place_dotglob(path, flavour, Dotglob::from(hidden))
     }
 
     /// As [`place_hidden`](Self::place_hidden), for a path something is
@@ -366,20 +373,7 @@ impl Resolver {
             // A path that ends at a link is also the link itself, which a
             // delete or a rename acts on: the more serious of the two wins.
             if let Some(itself) = &cut.itself {
-                let link = Cut {
-                    loc: itself.clone(),
-                    tail: None,
-                    moved: false,
-                    itself: None,
-                    lent: false,
-                };
-                places.push(self.place_cut(
-                    &link,
-                    None,
-                    text,
-                    NameRules { flavour, hidden },
-                    touch,
-                ));
+                places.push(self.place_link(itself, text, NameRules { flavour, hidden }, touch));
             }
             // A pattern a program expands for what acts on the names reads
             // the links it meets as names: only a drive in a mount is read
@@ -391,6 +385,25 @@ impl Resolver {
             };
             self.place_picked(picked, NameRules { flavour, hidden }, touch, places);
         }
+    }
+
+    /// The place of the link `itself` a path ends at, as a delete or a
+    /// rename acts on it.
+    fn place_link(
+        &self,
+        itself: &Loc,
+        text: &str,
+        rules: NameRules,
+        touch: Touch,
+    ) -> (Place, Option<Cow<'static, str>>) {
+        let link = Cut {
+            loc: itself.clone(),
+            tail: None,
+            moved: false,
+            itself: None,
+            lent: false,
+        };
+        self.place_cut(&link, None, text, rules, touch)
     }
 
     /// Place each reading a pattern's parts `picked`: the place it lands
@@ -495,54 +508,24 @@ impl Resolver {
             .split(flavour.separators())
             .filter(|part| part.contains(WILDCARDS))
             .collect();
-        let mut cuts: Vec<Option<Cut>> = Vec::new();
-        let mut seen: HashSet<(String, Option<Vec<String>>, bool)> = HashSet::new();
-        let mut push = |cut: Option<Cut>, cuts: &mut Vec<Option<Cut>>| match cut {
-            Some(cut) => {
-                if seen.insert((cut.loc.key(), cut.tail.clone(), cut.lent)) {
-                    cuts.push(Some(cut));
-                }
-            }
-            None => {
-                if !cuts.iter().any(Option::is_none) {
-                    cuts.push(None);
-                }
-            }
-        };
+        let mut cuts = Cuts::default();
         let spelled = path.with(marked.as_deref().unwrap_or(text));
         // Once a link's name holds a wildcard character, a pattern is also
         // the path its text spells.
         let literal =
             marked.is_some() && self.links.as_ref().is_some_and(|links| links.tree().wild());
-        for (landings, marks) in [(self.landings(spelled, flavour), true)]
+        for (landings, read) in [(self.landings(spelled, flavour), Wildcards::Marked)]
             .into_iter()
-            .chain(literal.then(|| (self.landings(path, flavour), false)))
+            .chain(literal.then(|| (self.landings(path, flavour), Wildcards::Literal)))
         {
             for landed in landings {
-                let Some(landed) = landed else {
-                    push(None, &mut cuts);
-                    continue;
-                };
-                let mut first = cut_of(landed.loc, &wildcards, marks);
-                first.moved = landed.hopped;
-                if first.tail.is_none() {
-                    first.itself = landed.itself;
-                }
-                push(Some(first), &mut cuts);
-                for name in landed.names {
-                    let mut cut = cut_of(name, &wildcards, marks);
-                    cut.moved = true;
-                    push(Some(cut), &mut cuts);
-                }
-                for name in landed.lent {
-                    let mut cut = cut_of(name, &wildcards, marks);
-                    cut.moved = true;
-                    cut.lent = true;
-                    push(Some(cut), &mut cuts);
+                match landed {
+                    Some(landed) => cuts.add_landed(landed, &wildcards, read),
+                    None => cuts.push(None),
                 }
             }
         }
-        cuts
+        cuts.cuts
     }
 
     /// Every place `path` lands, each a landing.
@@ -567,7 +550,7 @@ impl Resolver {
     /// Without a mount or a link named, it is only the path as spelled, its
     /// `..` applied. `None` among them is a landing that cannot be finished.
     pub(super) fn landings(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Option<Landed>> {
-        let spelled = self.locate_dots(path, flavour, false);
+        let spelled = self.locate_dots(path, flavour, Dots::Applied);
         if !self.landing {
             return vec![Some(Landed::plain(spelled))];
         }
@@ -578,7 +561,7 @@ impl Resolver {
         let Some(links) = self.links.as_ref().map(|links| links.tree()) else {
             return self.landings_without_links(path, flavour, spelled, mapping, git_bash);
         };
-        let kept = self.locate_dots(path, flavour, true);
+        let kept = self.locate_dots(path, flavour, Dots::Kept);
         let walked = links.land(
             &self.tree,
             kept.clone(),
@@ -649,7 +632,7 @@ impl Resolver {
                 landings.extend(
                     self.tree
                         .lands(
-                            self.locate_dots(path, flavour, true),
+                            self.locate_dots(path, flavour, Dots::Kept),
                             None,
                             Some((folder.clone(), self.cwd.root.clone())),
                             &self.budget,
@@ -780,10 +763,85 @@ pub(super) fn meant_by_name(found: &(Place, Option<Cow<'static, str>>)) -> bool 
     matches!(found.0, Place::Sensitive(..) | Place::Protected(_)) || found.1.is_some()
 }
 
+/// The cuts [`Resolver::cuts`] gathers, each once.
+#[derive(Default)]
+struct Cuts {
+    /// The cuts, `None` for a landing past the budget.
+    cuts: Vec<Option<Cut>>,
+    /// The cuts kept so far.
+    seen: HashSet<CutKey>,
+}
+
+impl Cuts {
+    /// Keep `cut` unless it is kept already; keep one `None` at most.
+    fn push(&mut self, cut: Option<Cut>) {
+        match cut {
+            Some(cut) => {
+                let key = CutKey {
+                    loc: cut.loc.key(),
+                    tail: cut.tail.clone(),
+                    lent: cut.lent,
+                };
+                if self.seen.insert(key) {
+                    self.cuts.push(Some(cut));
+                }
+            }
+            None => {
+                if !self.cuts.iter().any(Option::is_none) {
+                    self.cuts.push(None);
+                }
+            }
+        }
+    }
+
+    /// Keep the cuts of one landing: where it lands, each name of it a link
+    /// gives, and each name a link lends it.
+    fn add_landed(&mut self, landed: Landed, wildcards: &[&str], read: Wildcards) {
+        let mut first = cut_of(landed.loc, wildcards, read);
+        first.moved = landed.hopped;
+        if first.tail.is_none() {
+            first.itself = landed.itself;
+        }
+        self.push(Some(first));
+        for name in landed.names {
+            let mut cut = cut_of(name, wildcards, read);
+            cut.moved = true;
+            self.push(Some(cut));
+        }
+        for name in landed.lent {
+            let mut cut = cut_of(name, wildcards, read);
+            cut.moved = true;
+            cut.lent = true;
+            self.push(Some(cut));
+        }
+    }
+}
+
+/// What makes two cuts the same, for [`Resolver::cuts`] to keep one.
+#[derive(PartialEq, Eq, Hash)]
+struct CutKey {
+    /// Where the path lands, up to its first wildcard part.
+    loc: String,
+    /// The text of each part from the first wildcard part on.
+    tail: Option<Vec<String>>,
+    /// Whether it is a name a link lends the place.
+    lent: bool,
+}
+
+/// How [`cut_of`] reads the parts of a path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Wildcards {
+    /// Each part [`mark_wildcards`] marked is a wildcard part.
+    Marked,
+    /// The path is its text: no part is a wildcard part.
+    Literal,
+}
+
 /// `loc` cut at its first wildcard part (see [`Resolver::cuts`]): each part
-/// [`mark_wildcards`] marked is one, and `wildcards` gives its text back.
-pub(super) fn cut_of(mut loc: Loc, wildcards: &[&str], marks: bool) -> Cut {
-    let first = marks
+/// [`mark_wildcards`] marked is one, when they are read so, and `wildcards`
+/// gives its text back.
+pub(super) fn cut_of(mut loc: Loc, wildcards: &[&str], read: Wildcards) -> Cut {
+    let first = (read == Wildcards::Marked)
         .then(|| loc.parts.iter().position(|part| part.starts_with(WILDCARD)))
         .flatten();
     let tail = first.map(|at| {

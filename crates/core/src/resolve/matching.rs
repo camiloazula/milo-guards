@@ -270,23 +270,33 @@ pub(super) fn is_globstar(part: &str) -> bool {
     part.len() >= 2 && part.bytes().all(|b| b == b'*')
 }
 
+/// How far a pattern must go into the names it is matched against, for
+/// [`picks`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reach {
+    /// To the last name.
+    AllNames,
+    /// To the last name, or to a folder above it: a pattern that ends first
+    /// picks the folder that holds the rest.
+    OrAFolderAbove,
+}
+
 /// Whether the pattern parts `tail` pick the names `names` in order.
 ///
 /// A part that is nothing but two or more stars may stand for any number of
 /// names that a `*` could match, as in a shell with `globstar`. When it is
 /// the last, it stands for all the rest of them, and the last name itself
-/// too. `whole` asks that every name be reached. When it is not, a pattern
-/// that ends first picks the folder holding the rest.
+/// too. `reach` says how far the pattern must go.
 /// The pattern going on past the last name is below it, which counts only
-/// when `below` says the last name is a folder.
+/// when the last name is a folder (`last_is_folder`).
 pub(super) fn picks(
     tail: &[&str],
     names: &[String],
-    whole: bool,
-    below: bool,
+    reach: Reach,
+    last_is_folder: bool,
     matches: &dyn Fn(&str, &str) -> bool,
 ) -> bool {
-    picks_from_each(tail, names, whole, below, matches)[0]
+    picks_from_each(tail, names, reach, last_is_folder, matches)[0]
 }
 
 /// [`picks`] for every part the pattern may start at.
@@ -298,8 +308,8 @@ pub(super) fn picks(
 pub(super) fn picks_from_each(
     tail: &[&str],
     names: &[String],
-    whole: bool,
-    below: bool,
+    reach_to: Reach,
+    last_is_folder: bool,
     matches: &dyn Fn(&str, &str) -> bool,
 ) -> Vec<bool> {
     // `reach[j]`: parts `i..` pick names `j..`, built from the end.
@@ -315,9 +325,9 @@ pub(super) fn picks_from_each(
             row[j] = if j == names.len() {
                 // Every name reached: more of the pattern goes below the
                 // last one, which only a folder has.
-                below || globstars
+                last_is_folder || globstars
             } else if i == tail.len() {
-                !whole
+                reach_to == Reach::OrAFolderAbove
             } else if is_globstar(tail[i]) {
                 // As many names as it takes, the last one included: a name
                 // the stars take is what a part after them goes below.
