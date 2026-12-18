@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::unit::cd_target::{add_folder, same_folder, spread, Dir, AGAIN};
+use crate::unit::cd_target::{add_folder, same_folder, spread, Dir, Folders, AGAIN};
 use crate::unit::limits::MAX_ELSEWHERE;
 use crate::unit::split::{
     ActionCopied, Began, Body, BodyStart, FunctionRun, Later, RedirectRead, RepeatBody, Repeating,
@@ -328,9 +328,16 @@ impl Split {
                 unit.rerun = Rc::clone(&folders);
             }
         }
+        self.rerun_writes(ranges(|body| body.writes.clone()));
+        self.rerun_reads(ranges(|body| body.reads.clone()));
+    }
+
+    /// Make each redirect write in `spread` again from each of its folders,
+    /// once for each file (see [`Self::settle_bodies`]).
+    fn rerun_writes(&mut self, spread: Vec<(Range<usize>, Folders)>) {
         let mut seen = HashSet::new();
         let mut writes = Vec::new();
-        for (range, folders) in ranges(|body| body.writes.clone()) {
+        for (range, folders) in spread {
             for write in self.output.writes.get(range).unwrap_or_default() {
                 for folder in folders.iter() {
                     if !same_folder(write.dir.as_deref(), folder.as_deref())
@@ -352,9 +359,14 @@ impl Split {
             }
         }
         self.output.writes.extend(writes);
-        seen.clear();
+    }
+
+    /// Make each redirect read in `spread` again from each of its folders,
+    /// once for each file (see [`Self::settle_bodies`]).
+    fn rerun_reads(&mut self, spread: Vec<(Range<usize>, Folders)>) {
+        let mut seen = HashSet::new();
         let mut reads = Vec::new();
-        for (range, folders) in ranges(|body| body.reads.clone()) {
+        for (range, folders) in spread {
             for read in self.output.reads.get(range).unwrap_or_default() {
                 for folder in folders.iter() {
                     if !same_folder(read.dir.as_deref(), folder.as_deref())
