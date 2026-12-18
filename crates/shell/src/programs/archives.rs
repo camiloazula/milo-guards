@@ -110,7 +110,7 @@ pub(crate) enum NameCase {
 /// `recursion` says. A name that can be one of the entries `.git` holds
 /// (`HEAD`, `config`, `*.pack`, see [`glob::can_match_git_entry`]) finds
 /// them. It finds them inside the `.git` of the folder the member names
-/// (`src/*.pack` looks below `src`). `case` says how names are compared:
+/// (`src/*.pack` looks below `src`). `case` tells how names are compared:
 /// 7-Zip folds case. On Windows a name always does.
 pub(crate) fn git_reached(
     members: &[Arg],

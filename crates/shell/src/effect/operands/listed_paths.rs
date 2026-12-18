@@ -76,7 +76,7 @@ pub(super) fn path_args<'a>(unit: &'a Unit, key: &str) -> Opened<'a> {
     paths
 }
 
-/// Returns the places a program opens as the table says, for the key-reading rule.
+/// Returns the places a program opens as the table gives, for the key-reading rule.
 ///
 /// It is the same table that [`operands`] judges and `reach` reads.
 pub(crate) fn path_places<'a>(unit: &'a Unit, key: &str) -> Vec<Cow<'a, Arg>> {

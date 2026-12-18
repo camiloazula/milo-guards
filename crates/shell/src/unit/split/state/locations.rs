@@ -181,7 +181,7 @@ impl Locations {
         }
     }
 
-    /// Says the line may also be in each of `folders` (see
+    /// Notes that the line may also be in each of `folders` (see
     /// [`Locations::elsewhere`]).
     ///
     /// Each is kept once, and not where the walk has the line. More than

@@ -226,7 +226,7 @@ impl Split {
         self.definitions.renames_builtins()
     }
 
-    /// Takes, and forget, the units of the last POSIX script's last command.
+    /// Takes and forgets the units of the last POSIX script's last command.
     pub(crate) fn take_last_read(&mut self) -> Range<usize> {
         self.definitions.take_last_read()
     }

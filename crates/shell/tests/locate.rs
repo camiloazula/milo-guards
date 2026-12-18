@@ -1,4 +1,4 @@
-//! Where in the line each finding is, as `locate` says.
+//! Where in the line each finding is, as `locate` sets.
 //!
 //! The cases are in `tests/cases/locate.cases`. They cover a word as written, a
 //! redirect, nested code, and the line as the caller passed it. They also cover

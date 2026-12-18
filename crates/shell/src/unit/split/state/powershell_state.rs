@@ -136,7 +136,7 @@ impl PowerShellState {
 
     /// Notes the text the PowerShell double-quoted string `source` holds.
     ///
-    /// Its expansions stand as `${}`. The note also says whether one of them
+    /// Its expansions stand as `${}`. The note also tells whether one of them
     /// runs a command (`$(…)`). It is `None` when the string cannot be read
     /// so.
     pub(in crate::unit) fn note_template(&self, source: &str, text: Option<StringTemplate>) {

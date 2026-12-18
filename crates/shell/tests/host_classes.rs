@@ -146,7 +146,7 @@ fn a_name_before_an_equals_sign_with_one_is_unknown_and_the_line_is_still_read()
     }
 }
 
-/// Returns what a finding of `line` says it is about, as written in the line.
+/// Returns what a finding of `line` is about, as written in the line.
 fn targets(line: &str) -> Vec<String> {
     judge_agreeing(line, Shell::Posix, &posix())
         .findings()

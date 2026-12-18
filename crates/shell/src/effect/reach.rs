@@ -22,7 +22,7 @@
 //! Some readers go below the folders they name: a recursive search, or a
 //! listing of every name. Such a reader reaches whatever is below them, so
 //! it is deep. A deep read of a folder that holds a secret is `Beyond`. A
-//! reader is shallow only when its table entry says so for the flags it is
+//! reader is shallow only when its table entry marks it so for the flags it is
 //! given. Anything recursive or unknown is deep. A wildcard is judged by
 //! what it can pick.
 
@@ -43,7 +43,7 @@ use self::flags::{only_listed, DU, FD, FIND, GREP, LS, RG};
 
 /// How a unit reads the places it names.
 ///
-/// It says whether its wildcards match a leading dot, whether it goes below the
+/// It tells whether its wildcards match a leading dot, whether it goes below the
 /// folders it names, and how it walks them.
 #[derive(Debug, Default, Clone, Copy)]
 pub(super) struct Manner {
@@ -142,7 +142,7 @@ impl Context<'_> {
     /// Records a read of `from` that lands at `place`.
     ///
     /// The path `from` is already joined to where the line runs. Its `form`
-    /// says whether `from` is the folder a `cd` moved to with a relative
+    /// tells whether `from` is the folder a `cd` moved to with a relative
     /// operand after it, or a path the line wrote out whole.
     fn record(&self, shell: Shell, from: &Arg, form: PathForm, place: Place, how: Manner) {
         // Once a read is beyond the workspace the answer is settled, unless
@@ -195,7 +195,7 @@ impl Context<'_> {
     /// Whether what `from` reaches past its own place may be a secret.
     ///
     /// What it reaches is a link it follows, what a pattern can pick, or what a
-    /// deep read goes below. The flag `pattern` says whether `from` holds a
+    /// deep read goes below. The flag `pattern` tells whether `from` holds a
     /// wildcard.
     fn reaches_secret_within(&self, shell: Shell, from: &Arg, pattern: bool, how: Manner) -> bool {
         // What a pattern can pick, and what a deep read goes below, may be a
@@ -731,7 +731,7 @@ fn cmd_recursive(args: &[Arg]) -> bool {
 
 /// Whether the reader goes below the folders it names.
 ///
-/// It is shallow only when the table says so for the flags it is given. That
+/// It is shallow only when the table marks it so for the flags it is given. That
 /// is `cat` and the readers of files, `ls` and `diff`, a PowerShell listing
 /// without recursion, and `grep` with no recursive flag. Everything else is
 /// deep, a reader added later included.

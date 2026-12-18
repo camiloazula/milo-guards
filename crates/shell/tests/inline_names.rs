@@ -1,7 +1,7 @@
 //! The names and modules the inline reader follows, and those it does not.
 //!
 //! The tests cover:
-//! - a module under another name, default values, and a module handed on as a
+//! - a module under another name, default values, and a module passed on as a
 //!   value;
 //! - `with`, and destructuring with a rest;
 //! - every way JavaScript reaches a module;

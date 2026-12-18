@@ -8,7 +8,7 @@
 //! [`braces`] and [`spelled_out`], as path rules always have, and as the words
 //! the shell makes of it ([`spell`]). Every finding of either is the line's.
 //! Dash and ash expand nothing, so the line as written is a reading too.
-//! PowerShell and cmd expand no braces, and are read as written only.
+//! PowerShell and cmd expand no braces, and are taken as written only.
 //!
 //! A word may hold [`MAX_LISTS`] lists and make [`MAX_BRACES`] words, or as
 //! many as a command of its length can hold. The line may spend [`MAX_SPELLED`]
@@ -322,7 +322,7 @@ enum ScanFor {
     Path,
 }
 
-/// Reads `source` as the shell reads a word, for what `scan_for` says.
+/// Reads `source` as the shell reads a word, for what `scan_for` sets.
 ///
 /// Quotes and escapes are taken off as the shell takes them. An ANSI-C
 /// string, and the places a few variables name, are read as their values.
@@ -456,7 +456,7 @@ fn backquoted(iter: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Vec<Quoted
 /// Puts the expansion `region` in `chars`.
 ///
 /// It is put as it is written. For a word that is spelled out, it is one
-/// character that says whether it runs a command.
+/// character that tells whether it runs a command.
 fn hole(chars: &mut Vec<QuotedChar>, region: Vec<QuotedChar>, spelling: bool) {
     if !spelling {
         chars.extend(region);

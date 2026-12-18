@@ -238,14 +238,14 @@ pub(crate) enum Between {
     /// It is `Sort-Object`, or a `Select-Object` that only picks (see
     /// [`Between::select`]).
     Narrows,
-    /// Anything else, which may hand on processes the listing did not.
+    /// Anything else, which may pass on processes the listing did not.
     Other,
 }
 
 impl Between {
     /// Returns a `Select-Object` stage given `args`.
     ///
-    /// It keeps some of the same processes. It hands on other objects, such
+    /// It keeps some of the same processes. It passes on other objects, such
     /// as a process's parent, when it is given either of these:
     /// - `-ExpandProperty`, by any prefix of three letters or more, written
     ///   `-exp` or `-exp:Parent`;
@@ -702,7 +702,7 @@ pub(crate) struct Write {
     pub(crate) target: Arg,
     /// Gives the folder the command runs in, as [`Unit::dir`] does.
     pub(crate) dir: Dir,
-    /// Whether dotglob is on for it, as [`Unit::standing`] says for a unit.
+    /// Whether dotglob is on for it, as [`Unit::standing`] gives for a unit.
     pub(crate) dotglob: bool,
     /// Gives the command it is on, as [`Unit::line_part`] does.
     pub(crate) line_part: LinePart,

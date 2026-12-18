@@ -72,7 +72,7 @@ fn a_quoted_delimiter_with_an_operator_or_space_is_read_whole() {
 /// The bash grammar reads `\||` repeated as a pipeline of thousands of stages
 /// that ends in an error. Uncounted, that takes memory with the square of the
 /// line: 4 GB at the length limit. So the pipes are counted before the parse,
-/// escaped ones too. The line is unreadable, with a reason that says why, in
+/// escaped ones too. The line is unreadable, with a reason that tells why, in
 /// every shape of `common::lines` at the length limit. The time is held in
 /// `timing/`, and the memory in `memory.rs`.
 ///

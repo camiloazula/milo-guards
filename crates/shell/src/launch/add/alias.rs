@@ -9,7 +9,7 @@ use crate::{unit, words::fish_words, Rule, Shell};
 
 /// An alias's name and value, and the `alias` argument the value is in.
 ///
-/// The last part also says where in that argument the value starts.
+/// The last part also tells where in that argument the value starts.
 type Definition = (String, String, Option<(usize, usize)>);
 
 /// Reads each `NAME=VALUE` of the `alias` at `shell_at` as a body of its own.
@@ -47,7 +47,7 @@ pub(super) fn define_aliases(split: &mut Split, shell_at: usize, shell: Shell, d
         .unwrap_or_default();
     for (name, value, within) in definitions {
         // What fish's alias holds is fish code, spelled as the grammar reads
-        // it; what cannot be is read as written, and the line is unknown.
+        // it; what cannot be is taken as written, and the line is unknown.
         let (value, within) = match fish.then(|| fish_words::to_posix(&value)) {
             Some(Spelling::Other(spelled)) => (spelled, None),
             _ => (value, within),

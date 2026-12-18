@@ -1,7 +1,7 @@
-//! Reads a shell command line and says whether it is safe to run.
+//! Reads a shell command line and tells whether it is safe to run.
 //!
-//! [`judge`] says whether the line is safe to run without asking, or risky
-//! and why. [`effect`] says whether it only reads, changes something or
+//! [`judge`] tells whether the line is safe to run without asking, or risky
+//! and why. [`effect`] tells whether it only reads, changes something or
 //! cannot be told.
 //!
 //! It works in three steps:
@@ -35,7 +35,7 @@
 //! does the line only read? The answer is one of:
 //!
 //! - [`Effect::ReadsOnly`] when every unit is a known reader. A [`Reach`]
-//!   then says whether what it reads stays in the workspace.
+//!   then tells whether what it reads stays in the workspace.
 //! - [`Effect::Changes`] when one writes.
 //! - [`Effect::Unknown`] when anything is not understood.
 //!
@@ -289,10 +289,10 @@ impl milo_guards_core::RuleName for Rule {
 
 /// What a line is read for.
 ///
-/// It says what the walk keeps besides what it finds.
+/// It sets what the walk keeps besides what it finds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Purpose {
-    /// What [`judge`] and [`explain`] judge.
+    /// The findings alone, which [`judge`] and [`explain`] need.
     Judge,
     /// Where in the line each finding is, for [`locate`].
     ///
@@ -419,7 +419,11 @@ fn resolver_for(paths: &Paths, split: &unit::Split, purpose: Purpose) -> path::S
     resolver
 }
 
-/// Judges `command`, run by `shell` with the directories in `paths`.
+/// Judges `command` as `shell` would run it with the folders in `paths`.
+///
+/// The [`Assessment`] it returns says the line is safe, or risky and why. It
+/// reads the line's programs, flags, operands and redirects, never its raw
+/// text. A line it cannot read is risky.
 ///
 /// The arguments are in the order of the other functions of this crate
 /// (`locate`, `effect`, `explain`, `effect_paths`): the command, the shell,
@@ -467,7 +471,7 @@ pub struct Located {
     pub covers: Covers,
 }
 
-/// Judges `command` as [`judge`] does, and says where in it each finding is.
+/// Judges `command` as [`judge`] does, and tells where in it each finding is.
 ///
 /// The place is the byte range of the line, as given, that the finding is
 /// about.
@@ -481,7 +485,7 @@ pub struct Located {
 /// A range covers one of three things:
 ///
 /// - [`Covers::Target`]: the finding's target, where the rule that made the
-///   finding judged a word of the line that is the target.
+///   finding judged a word in the line that is the target.
 /// - [`Covers::Part`]: the part of the line that holds what the finding is
 ///   about, where no word is known to be what the rule judged.
 /// - [`Covers::Line`]: the whole line, for a finding about the whole line
@@ -529,7 +533,7 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
     located::locate(command, &judged_line)
 }
 
-/// Says whether `command` only reads, changes something, or cannot be told.
+/// Tells whether `command` only reads, changes something, or cannot be told.
 ///
 /// The `command` is run by `shell` with the directories in `paths`.
 ///
@@ -537,7 +541,7 @@ pub fn locate(command: &str, shell: Shell, paths: &Paths) -> Vec<Located> {
 /// are different things: `mkdir build` is safe and [`Effect::Changes`], and
 /// `cat ~/.ssh/id_ed25519` is [`Effect::ReadsOnly`].
 ///
-/// A line that only reads says where it reads:
+/// A line that only reads tells where it reads:
 ///
 /// - [`Reach::Workspace`] when every place is inside a workspace folder, a
 ///   temporary file or the null device;
@@ -684,7 +688,7 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 /// [`Reach::Workspace`] by that rule, not because it is inside the
 /// workspace.
 ///
-/// Each entry says how it is read ([`How`]), which says what a caller checks:
+/// Each entry tells how it is read ([`How`]), which tells what a caller checks:
 ///
 /// - [`How::Exact`]: one path. Canonicalize it, which follows each link before
 ///   the `..` after it. A path that does not exist is resolved by its nearest
@@ -719,7 +723,7 @@ pub fn explain(command: &str, shell: Shell, paths: &Paths) -> Explanation {
 /// let read = |line| effect_paths(line, Shell::Posix, &paths);
 /// assert_eq!(read("cat link/id_rsa"), Some(vec![exact("/work/app/link/id_rsa")]));
 /// assert_eq!(read("cat ~/.ssh/config"), Some(vec![exact("/home/me/.ssh/config")]));
-/// // A `..` is kept where it was written: the disk says what it climbs from.
+/// // A `..` is kept where it was written: the disk tells what it climbs from.
 /// assert_eq!(
 ///     read("cat link/../etc/hosts"),
 ///     Some(vec![exact("/work/app/link/../etc/hosts")])

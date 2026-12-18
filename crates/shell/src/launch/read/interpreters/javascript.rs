@@ -103,7 +103,7 @@ pub(crate) fn reads_input(arg: &Arg) -> bool {
     arg.known().is_some_and(is_stdin)
 }
 
-/// Returns what `bun run file` and `deno run file` hand on.
+/// Returns what `bun run file` and `deno run file` pass on.
 ///
 /// It is the arguments after the `run` that follows the options (`bun --hot run
 /// file`), or after deno's `watch`, which is `run --hmr`. With no `run`, it is
@@ -183,7 +183,7 @@ pub(crate) fn bun(unit: &Unit, input: InterpreterInput) -> Launch {
 /// reads.
 ///
 /// This holds for `bun -e CODE` and `deno eval CODE`, as it does for node and
-/// python. When the arguments do not say where the code is, the line reads
+/// python. When the arguments do not tell where the code is, the line reads
 /// its input as it did. `args` are the line's, with the code where `key`
 /// reads it.
 pub(super) fn with_code(key: &str, args: &[Arg], launch: Launch) -> Launch {

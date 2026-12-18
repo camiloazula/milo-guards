@@ -1,4 +1,4 @@
-//! The package runners: which word of the line is the program a runner runs.
+//! The package runners: which word in the line is the program a runner runs.
 
 use super::{
     after_options, bundle_console, bundle_word, call_script, folder_option, gemfile_folder,
@@ -510,7 +510,7 @@ impl RunnerProgram<'_> {
         let mut run = running_package(unit, key, program);
         // `npm exec` takes the first `--` for itself, before the program or
         // after it (`npm exec sh -- -c 'cmd'` runs `sh -c 'cmd'`); `npx`
-        // hands it on.
+        // passes it on.
         if key == "npm" && self.args()[program - 1].known() != Some("--") {
             if let Some(at) = run.args.iter().position(|arg| arg.known() == Some("--")) {
                 run.args.remove(at);

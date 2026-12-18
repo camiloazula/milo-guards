@@ -179,7 +179,7 @@ impl Split {
         );
     }
 
-    /// Says `reason` of each of `names`, once for each name.
+    /// Reports `reason` of each of `names`, once for each name.
     ///
     /// It is said once however many calls or definitions found the name.
     pub(super) fn problems_once(&mut self, names: Vec<String>, reason: &str) {

@@ -1,6 +1,6 @@
 //! Shells and interpreters given a script, inline code, or their input.
 //!
-//! This file says which program is which. It also reads perl's in-place edits,
+//! This file tells which program is which. It also reads perl's in-place edits,
 //! as `sed -i` is read.
 
 use super::commands::is_stdin;
@@ -201,7 +201,7 @@ fn takes_code(key: &str, args: &[Arg], read: &InterpreterOptions) -> bool {
 
 /// Returns what the module or script `read` names in `args` makes the interpreter read.
 ///
-/// It is given when that is not its file alone. `input` says whether the
+/// It is given when that is not its file alone. `input` tells whether the
 /// interpreter is handed an input.
 fn module_or_script_unread(
     args: &[Arg],
@@ -221,7 +221,7 @@ fn module_or_script_unread(
     }
     let script = &args[read.script?];
     // `python3 "$F"`, `python3 <(curl …)`: a dynamic script, or a download.
-    // What `xargs` hands on is the files a listing names.
+    // What `xargs` passes on is the files a listing names.
     if script.known().is_none() && *script != Arg::Input {
         return Some(Launch::Unread(script.clone()));
     }

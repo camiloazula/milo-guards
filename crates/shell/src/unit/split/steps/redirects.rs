@@ -52,8 +52,8 @@ impl Split {
 
     /// Notes that the file `target` is redirected onto `units`.
     ///
-    /// It is their input or takes their output, as `flow` says. The redirect is
-    /// written as `written` says, such as on the descriptor `3` in `3< file`.
+    /// It is their input or takes their output, as `flow` sets. The redirect is
+    /// written as `written` sets, such as on the descriptor `3` in `3< file`.
     pub(crate) fn redirect_on(
         &mut self,
         units: Range<usize>,

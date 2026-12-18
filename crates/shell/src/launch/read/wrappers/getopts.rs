@@ -178,7 +178,7 @@ pub(crate) enum ShortValue {
 /// Returns the folder the last of the options `names` gives among `args`.
 ///
 /// `args` are a wrapper's own options before what it runs. Each other
-/// option is read as `read` says (see [`WrapperWord`]). The forms are `--dir DIR`
+/// option is read as `read` sets (see [`WrapperWord`]). The forms are `--dir DIR`
 /// and `--dir=DIR` for a long name, `-C DIR` for a short one, and also
 /// `-CDIR` when `short` says so. The words that do not start with a dash (a
 /// subcommand, `exec`) are passed over.

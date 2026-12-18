@@ -53,7 +53,7 @@ struct NumberScan<'a> {
 }
 
 impl NumberScan<'_> {
-    /// Reads code from `at`, as far as `depth` says.
+    /// Reads code from `at`, as far as `depth` sets.
     ///
     /// At `depth` 0 it reads to the end of the line. Deeper, in a subexpression
     /// of a double-quoted string, it reads to the `)` that closes it. The
@@ -197,7 +197,7 @@ fn opens(byte: u8) -> bool {
 /// exponent. A type letter and a multiplier may follow. The answer is `at`
 /// when the word goes on past it (`1MBx`), as then it is no number.
 fn number(bytes: &[u8], at: usize) -> usize {
-    // How many bytes from `from` are digits, as `digit` says.
+    // How many bytes from `from` are digits, as `digit` decides.
     let digits = |from: usize, digit: fn(&u8) -> bool| {
         bytes
             .get(from..)

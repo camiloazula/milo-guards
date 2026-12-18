@@ -208,7 +208,7 @@ fn word_end(chars: &[char], at: usize, double: bool) -> Option<usize> {
 /// The `text` is the text a word is read from. Each expansion in it stands as
 /// the placeholder [`crate::arg::OPAQUE`]. Each placeholder in `part`
 /// becomes the expansion of `source` it stands for. The answer is the whole
-/// `source` when they cannot be told apart, as in a word a value of the line
+/// `source` when they cannot be told apart, as in a word a value the line sets
 /// was put into.
 pub(crate) fn as_written(part: &str, text: &str, source: &str) -> String {
     let opaque = crate::arg::OPAQUE;

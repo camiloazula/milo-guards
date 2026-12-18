@@ -1,4 +1,4 @@
-//! What the walk keeps of the line's redirects, here-strings and the
+//! What the walk keeps about the line's redirects, here-strings and the
 //! descriptors they open.
 
 use std::collections::{HashMap, HashSet};
@@ -8,7 +8,7 @@ use crate::unit::walk_types::{Opening, OpensFrom, Redirect};
 use crate::unit::Arg;
 use crate::unit::Split;
 
-/// What the walk keeps of the line's redirects, here-strings and the
+/// What the walk keeps about the line's redirects, here-strings and the
 /// descriptors they open.
 #[derive(Debug, Default)]
 pub(crate) struct Redirections {

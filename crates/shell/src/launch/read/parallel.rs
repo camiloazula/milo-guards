@@ -261,7 +261,7 @@ struct ParallelOptions {
     start: usize,
     /// The string replaced by the whole value (`-I`): `{}` by default.
     replace: String,
-    /// Says whether `-q` quotes each word of the command.
+    /// Whether `-q` quotes each word of the command.
     ///
     /// Then the shell does not read the words.
     quote: bool,
@@ -273,7 +273,7 @@ struct ParallelOptions {
     ///
     /// They are `l` and `r`, or `n` for none.
     trim: String,
-    /// Says whether `--semaphore` runs the command once, as `sem` runs it.
+    /// Whether `--semaphore` runs the command once, as `sem` runs it.
     semaphore: bool,
 }
 
@@ -368,7 +368,7 @@ fn read_parallel(args: &[Arg], mode: ParallelMode) -> Launch {
 
 /// Returns the values that the `words` after a separator (`:::`) give the jobs.
 ///
-/// Each is trimmed as `trim` says.
+/// Each is trimmed as `trim` decides.
 fn source_values(words: &[Arg], trim: &str) -> Vec<JobValue> {
     words
         .iter()

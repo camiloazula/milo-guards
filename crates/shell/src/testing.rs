@@ -44,7 +44,7 @@ pub struct Lexed {
     pub parsed: usize,
     /// What [`crate::judge`] answers for the line, from the same read.
     pub answer: Assessment,
-    /// What the reader of the line's inline code did.
+    /// What the inline code reader did.
     ///
     /// The reader works within the one budget every reading of it shares. It is
     /// `None` when the line holds no code it read.
@@ -92,7 +92,7 @@ impl Grammar {
     }
 }
 
-/// Reads `line` as [`crate::judge`] does, and says how the grammar read the line itself.
+/// Reads `line` as [`crate::judge`] does, and tells how the grammar read the line itself.
 ///
 /// It shows the first parse of the text at depth 0 in the line's first read,
 /// never a script nested in it. It comes after the guard's own preparation of
@@ -115,7 +115,7 @@ pub fn grammar(line: &str, shell: Shell, paths: &Paths) -> Grammar {
     }
 }
 
-/// Reads `line` as [`crate::judge`] does, and says what its grammars' lexers
+/// Reads `line` as [`crate::judge`] does, and tells what its grammars' lexers
 /// were handed for it.
 ///
 /// The count is of the line's last read. A line read again, as a PowerShell

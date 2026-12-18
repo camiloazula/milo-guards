@@ -13,7 +13,7 @@ use crate::unit;
 
 /// Returns what an assigned value says of the session.
 ///
-/// It says whether the value may reach the session for certain. It does when
+/// It tells whether the value may reach the session for certain. It does when
 /// it names `$ExecutionContext`, a member that leads to the session, or
 /// `Get-Variable`. It also gives the other variables it names, which may
 /// hold what does. An assignment nested in it (`$a = $b = …`) is read on its

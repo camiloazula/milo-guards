@@ -25,7 +25,7 @@ pub(crate) enum Owned {
     Redirect(usize),
 }
 
-/// What the rule behind a finding judged, when it was a word of the line.
+/// What the rule behind a finding judged, when it was a word in the line.
 ///
 /// It is the argument the rule was handed. Or it is the one the rule was
 /// judging by what it expands to (`{/etc,/usr}`, a pattern, a variable's
@@ -46,7 +46,7 @@ pub(crate) enum Ident {
 
 /// Where a finding of the line came from: the step of [`crate::detect`].
 ///
-/// It gives the finding's range when no word of the line is what it judged.
+/// It gives the finding's range when no word in the line is what it judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
     /// What splitting found, by its index in [`Split::findings`].
@@ -78,7 +78,7 @@ pub enum Covers {
     /// or a redirect's file. The word comes with its quotes, escapes, tilde,
     /// braces or variable. So reading that word as the guard reads one word
     /// gives the target. Or it is the part of the line, as written, that the
-    /// guard handed on as the target.
+    /// guard passed on as the target.
     Target,
     /// A part of the line that holds what the finding is about.
     ///
@@ -114,7 +114,7 @@ pub(super) struct Locating<'a> {
 
 /// Returns the range of `finding`, and what it covers.
 ///
-/// Its rule judged `ident` when it judged a word of the line. It was found at
+/// Its rule judged `ident` when it judged a word in the line. It was found at
 /// `here`.
 pub(super) fn resolve(
     locating: Locating<'_>,
@@ -204,7 +204,7 @@ pub(crate) fn locate(line: &str, judged_line: &JudgedLine) -> Vec<crate::Located
 
 /// Locates as [`locate`] does, and returns the steps it and the walk took.
 ///
-/// The steps are counted as [`FindingRanges::work`] says. The test
+/// The steps are counted as [`FindingRanges::work`] gives. The test
 /// `tests/robust/locate_work.rs` holds them to a bound through the `__testing` feature.
 pub(crate) fn counted(line: &str, judged_line: &JudgedLine) -> (Vec<crate::Located>, usize) {
     let found = &judged_line.judged.found;

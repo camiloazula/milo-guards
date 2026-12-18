@@ -121,7 +121,7 @@ pub(crate) fn spec_loads(text: &str) -> Option<Vec<(Load, String)>> {
     option_loads("rspec", text)
 }
 
-/// Returns what an option list of the tool `key` loads, as [`spec_loads`] says.
+/// Returns what an option list of the tool `key` loads, as [`spec_loads`] gives.
 ///
 /// `key` is `rspec`, or `rubocop` for its `RUBOCOP_OPTS`, which it reads as
 /// more arguments. It is also `None` for a word the options of the tool make

@@ -37,7 +37,7 @@ impl Split {
     /// Notes a value as [`Self::note_argument_variable`] does, with how sure
     /// the line is to give it.
     ///
-    /// The `certainty` says whether the line surely gives the value (see
+    /// The `certainty` tells whether the line surely gives the value (see
     /// `Depth::sure`).
     ///
     /// A value a command is handed for itself is not sure. It is not what the
@@ -89,7 +89,7 @@ impl Split {
     ///
     /// The guard keeps it for the file a shell runs first, `NODE_OPTIONS`,
     /// `PYTHONPATH`, `ZIPOPT` and `ZIP`, and the variables of
-    /// [`read_as_arguments`]. The name is compared as `names` says: a Windows
+    /// [`read_as_arguments`]. The name is compared as `names` sets: a Windows
     /// shell reads the names of variables in any case.
     pub(crate) fn note_variable(&mut self, name: &str, value: Arg, names: Names, depth: usize) {
         let is = |full: &str| {

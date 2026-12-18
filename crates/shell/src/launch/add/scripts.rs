@@ -173,7 +173,7 @@ pub(super) fn both_readings(key: &str, launched: Launch) -> Launch {
 
 /// Adds `unit`, read with its `time` as the program.
 ///
-/// It is read as `script` says it runs (a script a `sh` is given). This is the
+/// It is read as `script` shows it runs (a script a `sh` is given). This is the
 /// second reading of [`both_readings`]. It leaves the `left` wrappers the walk
 /// has not taken off yet, as each launch that reads `unit` again does.
 pub(super) fn add_plain(split: &mut Split, unit: Unit, depth: usize, left: usize, script: Launch) {
@@ -344,7 +344,7 @@ struct ScriptRun<'a> {
 }
 
 impl<'a> ScriptRun<'a> {
-    /// Returns how the program of `unit` runs its script, as `launching` says.
+    /// Returns how the program of `unit` runs its script, as `launching` sets.
     fn of(unit: &Unit, launching: Launching<'a>) -> Self {
         let key = launching.key;
         Self {
@@ -482,14 +482,14 @@ fn leave_script(
 /// The shell options a shell started with them on turns on for its script.
 #[derive(Clone, Copy)]
 struct StartOptions {
-    /// Says whether names that start with a dot match.
+    /// Whether names that start with a dot match.
     ///
     /// An example is `bash -O dotglob -c` or `zsh -o globdots -c`.
     dotglob: bool,
-    /// Says whether zsh's extended patterns are on, as with
+    /// Whether zsh's extended patterns are on, as with
     /// `zsh -o extendedglob -c`.
     extended: bool,
-    /// Says whether a command of one word runs as a `cd` to it.
+    /// Whether a command of one word runs as a `cd` to it.
     ///
     /// An example is `zsh -o autocd -c`.
     autocd: bool,
@@ -509,7 +509,7 @@ impl StartOptions {
     }
 }
 
-/// Whether the script `unit` hands on runs once for each item it reads.
+/// Whether the script `unit` passes on runs once for each item it reads.
 ///
 /// A script `xargs` or `parallel` hands to a shell runs as a loop body runs.
 /// Its `$1` and `$@` are a different value each time, and dynamic.

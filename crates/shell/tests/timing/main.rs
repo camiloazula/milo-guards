@@ -101,7 +101,7 @@ type Grown = Box<dyn Fn(usize) -> String>;
 impl Time {
     /// Holds the row `line` makes, at its given size, to how its time grows.
     ///
-    /// The time of a line is taken by `took`. It says what is wrong if the row
+    /// The time of a line is taken by `took`. It tells what is wrong if the row
     /// does not hold, so a table names every row that does not.
     fn holds(
         self,

@@ -1,6 +1,6 @@
 //! Reading a wrapper's options, to find where its arguments start.
 //!
-//! The readers here say what an option is. They also read the values of the
+//! The readers here tell what an option is. They also read the values of the
 //! options a program reads as `getopt` does.
 
 use crate::launch::Launch;

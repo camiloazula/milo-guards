@@ -39,7 +39,7 @@ pub(crate) struct ProgramEnv {
     pub(in crate::unit) zip_env: ZipEnv,
     /// What a script that runs in this shell (`eval`) set of the variables above.
     ///
-    /// The unit that ran the script hands it on. The script's own wrappers'
+    /// The unit that ran the script passes it on. The script's own wrappers'
     /// values are put back off after it. These stay for the rest of the
     /// line.
     pub(in crate::unit) carried: Option<Carried>,

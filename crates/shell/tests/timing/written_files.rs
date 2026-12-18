@@ -385,7 +385,7 @@ fn a_long_sed_script_is_read_in_linear_time() {
 fn words_a_value_is_spliced_into_are_read_in_linear_time() {
     let _serial = serial();
     let paths = posix();
-    // A value of the line with several words, put before a variable it does not
+    // A value the line sets with several words, put before a variable it does not
     // give.
     //
     // It is in each word of a command, or in a command repeated. The words are

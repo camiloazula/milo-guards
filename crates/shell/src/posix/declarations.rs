@@ -212,7 +212,7 @@ impl PosixWalker<'_> {
             if child.kind() != node_kinds::VARIABLE_ASSIGNMENT {
                 self.exported_options(child);
                 let text = unit::text(&child, self.source);
-                // What the declaration is given is read as written: a brace
+                // What the declaration is given is taken as written: a brace
                 // list in it makes words the guard does not read for what it
                 // sets.
                 if brace_expansion::spell(text, self.split) != BraceSpelling::Plain {

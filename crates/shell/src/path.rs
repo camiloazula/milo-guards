@@ -118,7 +118,7 @@ pub(crate) struct ShellResolver {
     named: bool,
     /// Whether the caller names a link (`Paths::links`).
     ///
-    /// It also says whether the caller names one with a wildcard or a brace in
+    /// It also tells whether the caller names one with a wildcard or a brace in
     /// its name.
     linked: Linked,
     /// The drive the working folder is on, upper case.
@@ -227,7 +227,7 @@ pub(crate) enum Links {
 impl ShellResolver {
     /// Whether the paths describe a Windows machine.
     ///
-    /// There a list of folders is split at `;`, whatever the shell of the line.
+    /// There a list of folders is split at `;`, whatever shell reads the line.
     pub(crate) fn windows_machine(&self) -> bool {
         self.core.flavour() == Flavour::Windows
     }
@@ -478,7 +478,7 @@ impl ShellResolver {
     /// - a word that starts with the prefix of the device namespace or of a
     ///   long path (a disk, a volume, a share).
     ///
-    /// Git Bash, MSYS2 and Cygwin open it so, and hand it on so to a Windows
+    /// Git Bash, MSYS2 and Cygwin open it so, and pass it on so to a Windows
     /// program. It is read as cmd reads a path, since it is one of Windows'.
     /// Any other text is read as `shell` reads it.
     fn spelling_shell(&self, text: &str, shell: Shell) -> Shell {

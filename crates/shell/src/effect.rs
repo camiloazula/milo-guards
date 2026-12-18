@@ -9,9 +9,9 @@
 //! - the rules found nothing but an elevation or a read of a key.
 //!
 //! A reader is a program in a short table. A program the table does not know
-//! is [`Effect::Unknown`], never reading. The same table says which files a
+//! is [`Effect::Unknown`], never reading. The same table tells which files a
 //! reader opens, which is what the rule about reading a key judges. Where the
-//! reads land is [`Reach`]: the `reach` module says what a unit reads.
+//! reads land is [`Reach`]: the `reach` module tells what a unit reads.
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -55,7 +55,7 @@ pub enum Effect {
     /// The line changes nothing on the machine.
     ///
     /// Every part of the line is a known reader run with reading flags, and
-    /// nothing is written. The [`Reach`] says whether what it reads stays in
+    /// nothing is written. The [`Reach`] tells whether what it reads stays in
     /// the workspace.
     ReadsOnly(Reach),
     /// Something in the line changes things.
@@ -63,7 +63,7 @@ pub enum Effect {
     /// It is a known writer, or writes through a redirect, or is a package
     /// manager or a build tool. Or a rule found it risky for what it changes.
     Changes,
-    /// The guard cannot say what the line does.
+    /// The guard cannot tell what the line does.
     ///
     /// The cause is a program it does not know, a dynamic program or script, or
     /// a line it could not read in full. It is never
@@ -168,7 +168,7 @@ pub(crate) fn paths(
 /// What reading a line gave.
 ///
 /// It holds the line's effect. When the paths were asked for, it also holds
-/// where each read landed, and which pipeline stages hand names on to a
+/// where each read landed, and which pipeline stages pass names on to a
 /// program that opens them.
 struct LineReading {
     effect: Effect,
@@ -381,7 +381,7 @@ fn rule_effect(rule: Rule) -> RawEffect {
         }
         // Running as root changes nothing by itself: `sudo cat` reads only.
         // Nor does reading a key: `cat ~/.ssh/id_ed25519` reads only, and the
-        // finding says which file (the line's `Reach` is `Beyond`); what to
+        // finding tells which file (the line's `Reach` is `Beyond`); what to
         // do about it is the caller's.
         Rule::Elevated | Rule::ReadSecret => RawEffect::Reads,
         // Sending a secret away sends data off the machine: it is not a read.

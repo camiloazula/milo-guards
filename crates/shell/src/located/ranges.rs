@@ -50,7 +50,7 @@ impl KeptRanges {
             return;
         };
         let nested = !ranges.texts.is_empty();
-        // What a text the grammar did not read in full hands on is not read
+        // What a text the grammar did not read in full passes on is not read
         // in full either.
         let broken = ranges.texts.last().is_some_and(|text| text.broken);
         let outer = ranges.here();
@@ -87,7 +87,7 @@ impl KeptRanges {
         });
     }
 
-    /// Says whether the grammar read the text being read in full (see
+    /// Records whether the grammar read the text being read in full (see
     /// [`Text::broken`]).
     #[inline(never)]
     pub(crate) fn text_read(&mut self, in_full: bool) {
@@ -224,7 +224,7 @@ impl KeptRanges {
         let work = &mut ranges.work;
         let (line, fit) = map.locate_counted((range.start, range.end), work);
         // A word the grammar reads as missing is not one the line writes,
-        // nor is what a pipeline hands on (`$_`, `<input>`).
+        // nor is what a pipeline passes on (`$_`, `<input>`).
         if line.is_empty() || matches!(arg, Arg::Input) {
             return None;
         }

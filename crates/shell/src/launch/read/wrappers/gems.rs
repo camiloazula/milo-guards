@@ -435,7 +435,7 @@ pub(super) fn bundle_command(word: &str) -> Option<&'static str> {
     }
 }
 
-/// Says whether the Ruby that `key` starts first requires `bundler`.
+/// Tells whether the Ruby that `key` starts first requires `bundler`.
 ///
 /// Requiring `bundler/setup` evaluates the `Gemfile`. A Ruby requires it
 /// with `-r`, or through the `RUBYOPT` the line gives. The name may be in any
@@ -516,7 +516,7 @@ pub(crate) struct CasedValue {
 
 /// Returns every value of the variable `name` the line gives, each once.
 ///
-/// Each says whether it is given in another case than `name` (see
+/// Each tells whether it is given in another case than `name` (see
 /// [`CasedValue`]). Each is judged, for the line may have set it where it need
 /// not run (`… || export NAME=…`, in a group, in a function). The list holds
 /// few (see [`MOST_RUBY_VALUES`](crate::unit)).
@@ -549,7 +549,7 @@ pub(super) fn variable_values(unit: &Unit, name: &str) -> Vec<CasedValue> {
 
 /// Returns the values `rake NAME=VALUE` gives the variable `name`, as [`variable_values`] does.
 ///
-/// `rails` hands what is not its own to rake. Each value says whether `NAME`
+/// `rails` hands what is not its own to rake. Each value tells whether `NAME`
 /// is written in another case than `name`. rake sets them in its own
 /// environment, which the Ruby it runs reads.
 pub(super) fn rake_values(key: &str, unit: &Unit, name: &str) -> Vec<CasedValue> {

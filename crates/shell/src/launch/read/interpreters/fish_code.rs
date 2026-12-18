@@ -203,7 +203,7 @@ pub(super) fn fish(key: &str, args: &[Arg]) -> Option<Launch> {
         return unknown.map(Launch::Unread);
     }
     // What fish reads in a way the grammar does not is spelled the grammar's
-    // way; what cannot be is read as written, and the line is unknown.
+    // way; what cannot be is taken as written, and the line is unknown.
     let mut unsure = false;
     let codes: Vec<(Arg, Source)> = codes
         .into_iter()

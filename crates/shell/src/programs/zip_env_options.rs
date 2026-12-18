@@ -100,7 +100,7 @@ impl ZipEnv {
     /// or `ZIP`.
     ///
     /// The name is compared in any case when `names` is `Folded`, as cmd and
-    /// PowerShell read the names of variables. Also say whether it is one. A
+    /// PowerShell read the names of variables. Also tell whether it is one. A
     /// `sure` value takes the place of the ones before it. One the line may not
     /// give is one more.
     pub(crate) fn set(&mut self, name: &str, value: &Arg, names: Names, sure: bool) -> bool {

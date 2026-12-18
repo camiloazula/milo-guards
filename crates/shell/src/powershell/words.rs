@@ -75,7 +75,7 @@ pub(super) fn comma_item(item: &str, source: &str) -> Arg {
     }
 }
 
-/// Returns a bare word as PowerShell hands it on: a backtick keeps the next
+/// Returns a bare word as PowerShell passes it on: a backtick keeps the next
 /// character.
 pub(super) fn unescape(text: &str) -> String {
     source_text::unescape_with(text, '`')

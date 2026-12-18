@@ -139,7 +139,7 @@ pub(super) fn split_string(
     Launch::Replace(Box::new(again))
 }
 
-/// Says that `env` refuses an `env -S` string and runs nothing.
+/// The answer when `env` refuses an `env -S` string and runs nothing.
 ///
 /// It refuses a `$` not followed by `{NAME}`, an escape it does not know, and a
 /// quote left open.

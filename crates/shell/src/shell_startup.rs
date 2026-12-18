@@ -675,7 +675,7 @@ pub(crate) fn read_into(program: &str, args: &[Arg]) -> bool {
 /// Whether each expansion in `value` names a variable the shell sets to plain
 /// text.
 ///
-/// The expansions are read as written.
+/// The expansions are taken as written.
 fn plain(value: &Arg, split: &Split) -> bool {
     let Arg::Template { source, .. } = value else {
         return false;

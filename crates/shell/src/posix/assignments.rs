@@ -10,7 +10,7 @@ use crate::programs::zip_env_options::Names;
 use crate::shell_startup;
 use crate::unit::{self, Arg, Attributes, Split};
 
-/// The variables a walk of the line finds set.
+/// The variables a walk over the line finds set.
 pub(super) struct AssignedNames {
     /// Every variable the line sets anywhere.
     pub(super) names: Vec<String>,
@@ -212,7 +212,7 @@ pub(super) struct Declared {
     /// These are the attributes of `declare` that change a value (`-l`, `-u`,
     /// `-i`, `-A`, `-n`).
     pub(super) attributes: Option<Attributes>,
-    /// Says whether `export -n` or `declare +x` stop handing the variables to
+    /// Whether `export -n` or `declare +x` stop handing the variables to
     /// programs.
     pub(super) unexports: bool,
     /// What each `declare -n NAME=TARGET` makes `NAME` stand for.
@@ -359,7 +359,7 @@ fn declaration_options(words: &[Arg]) -> DeclarationOptions {
 ///
 /// With it comes where its own words start in `args`. The builtin `builtin`
 /// takes a `--` before the name, as `command` takes its options. The answer
-/// is `None` for `command -v` and `-V`, which only say what a name is.
+/// is `None` for `command -v` and `-V`, which only tell what a name is.
 pub(super) fn behind_builtins<'a>(
     program: Option<&'a str>,
     args: &'a [Arg],
@@ -421,7 +421,7 @@ pub(super) fn printf_variable(words: &[Arg]) -> Option<(Arg, usize)> {
             None => return None,
         }
     }
-    // With no format, `printf` only says how it is used.
+    // With no format, `printf` only tells how it is used.
     variable
         .filter(|_| at < words.len())
         .map(|variable| (variable, at))

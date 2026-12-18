@@ -136,7 +136,7 @@ pub(super) struct EffectOptions {
     pub(super) write_longs: &'static [&'static str],
 }
 
-/// Returns what a wrapper's own options do, as the spec says.
+/// Returns what a wrapper's own options do, as the spec gives.
 ///
 /// It is `Changes` when a writing option is given. It is `Unknown` when an
 /// option the spec does not name is given, or a dynamic one.

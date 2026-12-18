@@ -540,7 +540,7 @@ fn link_walk_expand(folder: &str, rest: &str) -> Vec<String> {
 /// each entry as the docs say finds where it really goes.
 ///
 /// Every way of reading is covered: exact, a pattern the shell expands across a
-/// link, a walk that follows links, and names a lister hands on.
+/// link, a walk that follows links, and names a lister passes on.
 #[test]
 fn a_link_that_leaves_the_workspace_is_found_by_checking_each_entry() {
     let inside = |real: &str| real == ROOT || real.starts_with(&format!("{ROOT}/"));

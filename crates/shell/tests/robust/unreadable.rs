@@ -1,4 +1,4 @@
-//! Lines too long, too nested or too tangled are not read as safe.
+//! Lines too long, too nested or too tangled are not judged safe.
 
 use crate::common::lines::{
     deep_traps, dotglob_loops, input_redirects_over_many_units, long_alias, nested_outputs,

@@ -5,7 +5,7 @@
 //! that script split in its own grammar. A package runner (`npx`, `uvx`,
 //! `bunx`) is a wrapper for the program it names.
 //!
-//! The work is in two layers. `read/` says what a program does with its
+//! The work is in two layers. `read/` tells what a program does with its
 //! arguments, as a [`Launch`], and never touches the split. The folder `add/`
 //! is the driver: it takes `&mut Split` and applies each `Launch`. This file
 //! holds the entry points, `Launch`, the limits, and the names the rest of the
@@ -91,7 +91,7 @@ pub(super) enum Launch {
     Replace(Box<Unit>),
     /// It runs `script` in `shell`.
     ///
-    /// The [`Source`] says which of its arguments the script is, for the ranges
+    /// The [`Source`] tells which of its arguments the script is, for the ranges
     /// of the line's findings.
     Script(Shell, Arg, Source),
     /// It runs `script` in `shell`, in a folder the line does not say.
@@ -124,7 +124,7 @@ pub(super) enum Launch {
     Unread(Arg),
     /// It runs commands the grammar cannot read, said in the reason.
     Opaque(&'static str),
-    /// It is read as the inner launch says, as far as it can be.
+    /// It is read as the inner launch gives, as far as it can be.
     ///
     /// The line is unknown for the reason: what is read is not all it says
     /// (fish syntax the guard cannot spell as POSIX).
@@ -132,13 +132,13 @@ pub(super) enum Launch {
     /// The line reads two ways and each is judged, so the riskier one
     /// counts.
     Either(Box<Launch>, Box<Launch>),
-    /// It does what the inner launch says, with `time` read as the program.
+    /// It does what the inner launch sets, with `time` read as the program.
     ///
     /// In the script it runs, `time` is the program and not the shell's word.
     /// This is the second reading of a script handed to a `sh`, which may be
     /// dash (see `both_readings`, in `add/scripts.rs`).
     Plain(Box<Launch>),
-    /// It does what the inner launch says, started in the folder its own option names.
+    /// It does what the inner launch sets, started in the folder its own option names.
     ///
     /// Examples are `env -C DIR`, `pnpm --dir DIR` and `start /d DIR`. What
     /// it runs has its relative paths judged from there, and the rest of the

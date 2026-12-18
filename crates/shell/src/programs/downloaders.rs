@@ -2,7 +2,7 @@
 //! options.
 //!
 //! - This file reads each option as the program reads it ([`expanded`]). It
-//!   also says what `curl` and `wget` write besides the download: what they
+//!   also tells what `curl` and `wget` write besides the download: what they
 //!   log, and the state they keep.
 //! - `aria2c.rs`: what `aria2c` runs, reads its options from and writes
 //!   besides the download.

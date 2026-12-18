@@ -114,7 +114,7 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
 ///
 /// The `texts` are the line as written, with its numbers lowered, and as
 /// read: with quotes put in at `quoted` when it was read again with them.
-/// The `tree` says whether the grammar parsed it with no error.
+/// The `tree` tells whether the grammar parsed it with no error.
 fn begin_locating(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &tree_sitter::Tree) {
     let [original, lowered, text] = texts;
     // The quotes are put in only when the line is read again with them.
@@ -420,7 +420,7 @@ impl PowerShellWalker<'_> {
 
     /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
-    /// The ranges are those of the line's findings (see [`crate::located`]).
+    /// The ranges are where the line's findings are (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         let whole = span == WordSpan::Whole;
         self.split.keep_word_spot(self.source, range, arg, whole)
@@ -660,7 +660,7 @@ impl PowerShellWalker<'_> {
     #[inline(never)]
     fn invokation_node(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize) {
         // A method call is no unit, and the rules know only some of
-        // them: `effect` cannot say what it does.
+        // them: `effect` cannot tell what it does.
         self.split.note_opaque();
         let first = self.split.next_unit();
         let sends = self.dotnet(node, stage);

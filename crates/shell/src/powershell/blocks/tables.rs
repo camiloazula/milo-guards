@@ -48,7 +48,7 @@ pub(super) struct Cmdlet {
     /// The parameters that give the cmdlet something to run in place of a
     /// block.
     ///
-    /// They say what to run, or do (`-FilePath`, `-MemberName`). Given none of
+    /// They tell what to run, or do (`-FilePath`, `-MemberName`). Given none of
     /// them, no block and no argument, it takes its block from
     /// `$PSDefaultParameterValues`, or fails. With `None`, it runs without a
     /// block (`Set-PSBreakpoint`).

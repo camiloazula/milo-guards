@@ -36,7 +36,7 @@ impl ShellResolver {
         self.absolute_with(text, shell, Dots::Kept)
     }
 
-    /// Returns the absolute path for `text`, with each `..` handled as `dots` says.
+    /// Returns the absolute path for `text`, with each `..` handled as `dots` sets.
     pub(super) fn absolute_with(&self, text: &str, shell: Shell, dots: Dots) -> Option<PathBuf> {
         let shell = self.spelling_shell(text, shell);
         if brace_list(text)

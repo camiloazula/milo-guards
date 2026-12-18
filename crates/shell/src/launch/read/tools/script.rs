@@ -209,11 +209,11 @@ pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<ScriptOutput> {
     }
 }
 
-/// Returns the values of a program's own options that `read` says are files it writes.
+/// Returns the values of a program's own options that `read` marks as files it writes.
 ///
 /// The options come before what the program runs. `read` is given each word
-/// that starts with a dash and the word after it. It says what the word is
-/// (see [`WrapperWord`]) and the file it names. The value `places` says whether its
+/// that starts with a dash and the word after it. It tells what the word is
+/// (see [`WrapperWord`]) and the file it names. The value `places` tells whether its
 /// options are read among its operands too. Then they are read up to a `--`,
 /// as GNU `getopt` reads them.
 pub(super) fn written(

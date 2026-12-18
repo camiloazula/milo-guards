@@ -197,7 +197,7 @@ enum CodeStart {
 ///
 /// The code runs `depth` levels deep.
 ///
-/// The `start` says whether the code starts in a dynamic directory. Then it is
+/// The `start` tells whether the code starts in a dynamic directory. Then it is
 /// a piece of nested code run after a `chdir` the reader cannot place.
 fn apply(split: &mut Split, language: Language, code: &str, depth: usize, start: CodeStart) {
     if !unit::within_limits(split, code, depth) {
@@ -377,7 +377,7 @@ fn built(targets: usize) {
 ///
 /// The act is added as the shell command that does the same.
 ///
-/// The `start` says whether the code is in a dynamic directory. A path that
+/// The `start` tells whether the code is in a dynamic directory. A path that
 /// counts from there is dynamic too. So is a program or script run from there.
 /// So each is `unknown`. A delete or a write is judged as the shell judges one
 /// from such a place. A path of its own that is absolute or in the home
@@ -605,7 +605,7 @@ fn opened(
         Some(at) => {
             split.note_loose_read(before + at, finding);
         }
-        // The program was not added as itself: nothing says what the file is.
+        // The program was not added as itself: nothing tells what the file is.
         None => split.add_finding(finding),
     }
 }

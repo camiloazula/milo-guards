@@ -451,7 +451,7 @@ pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, 
             split.move_unknown("the folder it runs in");
         }
         let first = split.next_unit();
-        // Placed at the command: the archiver's arguments say what it
+        // Placed at the command: the archiver's arguments tell what it
         // runs, not where in them it is.
         split.launch_done();
         unit::script_in(split, &text, shell, depth + 1, RunsIn::OwnProcess);
@@ -463,7 +463,7 @@ pub(super) fn run_commands(split: &mut Split, unit: Unit, given: GivenCommands, 
     }
 }
 
-/// Says what the options of the wrapper `key` do.
+/// Tells what the options of the wrapper `key` do.
 ///
 /// They are the arguments before the program at `start`. `time -o FILE` writes,
 /// and an option the guard does not know is not read. This is for `effect`

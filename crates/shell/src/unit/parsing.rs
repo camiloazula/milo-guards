@@ -43,7 +43,7 @@ pub(crate) fn parse(
 
 /// Parses as [`parse`] does, but leaves an error in the tree to its caller.
 ///
-/// The caller says whether the tree is read in full another way (see
+/// The caller tells whether the tree is read in full another way (see
 /// [`not_read_in_full`]). Every other finding is made as `parse` makes it.
 pub(crate) fn parse_unreported(
     split: &mut Split,
@@ -153,7 +153,7 @@ fn grammar_text<'a>(
 
 /// Adds the `len` bytes about to be parsed to the line's count.
 ///
-/// It says what the budgets allow. Once one is spent it gives `None`, with the
+/// It tells what the budgets allow. Once one is spent it gives `None`, with the
 /// finding made.
 fn budgets_left(split: &mut Split, len: usize) -> Option<Budgets> {
     // The budgets are the line's, shared by every script and piece of code
@@ -325,7 +325,7 @@ struct GrammarRun {
 }
 
 /// Runs `parser` over `text` once, handed at most `budget` bytes and watched
-/// as `log` says.
+/// as `log` sets.
 fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: Log) -> GrammarRun {
     use std::cell::Cell;
     let (scan_budget, recovery_budget) = match log {
@@ -386,7 +386,7 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
     }
 }
 
-/// Has the grammar's log counted into `logged`.
+/// Sets the grammar's logger to count its work into `logged`.
 ///
 /// It counts the characters its lexer moves over, and the recoveries from an
 /// error it starts.

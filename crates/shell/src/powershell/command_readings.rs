@@ -107,7 +107,7 @@ impl PowerShellWalker<'_> {
         let stage = stage.or(self.item);
         let mut unit = Unit::new(Shell::PowerShell, program, reader.args, stage);
         if keep {
-            // The arguments a default value gives have no word of the line.
+            // The arguments a default value gives have no word in the line.
             words.resize(unit.args.len(), None);
             unit.words = crate::located::Worded::new(program_word, words);
         }
@@ -150,11 +150,11 @@ impl PowerShellWalker<'_> {
         )
     }
 
-    /// Says how the command at `node` is run.
+    /// Tells how the command at `node` is run.
     ///
     /// It is a unit with `shapes` for its arguments and the program `key`. It
-    /// says whether it is run by an operator, or by a dynamic name. It also
-    /// says what a `Stop-Process` is given.
+    /// tells whether it is run by an operator, or by a dynamic name. It also
+    /// tells what a `Stop-Process` is given.
     fn note_how_it_runs(
         &mut self,
         node: Node<'_>,
@@ -409,7 +409,7 @@ impl PowerShellWalker<'_> {
     ///   `.ProcessName`). Any parentheses, `$( )`, `@( )`, cast or string that
     ///   holds nothing else may wrap it.
     /// - As anything else (`$_.Parent`, `$_ + 1`, a call), which is not the
-    ///   processes the pipeline hands on.
+    ///   processes the pipeline passes on.
     fn item_use(&self, node: Node<'_>) -> ItemUse {
         let mut holds = false;
         unit::for_each_node(node, |inner| {

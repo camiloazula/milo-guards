@@ -99,7 +99,7 @@ impl Split {
 
     /// Counts what reading `unit` again with the values of `group` costs.
     ///
-    /// It says whether the line may still spend it.
+    /// It tells whether the line may still spend it.
     fn spend_on_values(&mut self, unit: &Unit, group: &[Binding]) -> bool {
         // What reading the command again costs is in the words it comes
         // to once the values are split. So what a line may spend on it is
@@ -163,7 +163,7 @@ impl Split {
         }
     }
 
-    /// Notes a finding of `rule` about `target`, as [`Message`] says it.
+    /// Notes a finding of `rule` about `target`, as [`Message`] gives it.
     pub(crate) fn problem(&mut self, rule: Rule, said: impl Into<Message>, target: Option<&str>) {
         self.locate_finding(target);
         self.output

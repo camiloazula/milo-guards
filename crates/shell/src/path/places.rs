@@ -16,7 +16,7 @@ impl ShellResolver {
     ///
     /// The folder `scope.dir` is where an earlier `cd` moved. `scope.dotglob`
     /// says a wildcard in `arg` may match a leading dot (`dotglob`). A device
-    /// is the same in any folder, so it is read as written, before `arg` is
+    /// is the same in any folder, so it is taken as written, before `arg` is
     /// joined to the folder. In PowerShell that holds only in some cases (see
     /// [`Access`]).
     pub(crate) fn place(&self, scope: Scope<'_>, arg: &Arg, shell: Shell, access: Access) -> Place {
@@ -26,7 +26,7 @@ impl ShellResolver {
     /// Places what a search finds, as [`place`](Self::place) does (see
     /// [`FOUND`]).
     ///
-    /// Here `picks` says which names of file the search may act on. A
+    /// Here `picks` tells which names of file the search may act on. A
     /// protected file whose name it never acts on is not among what it finds
     /// (see [`milo_guards_core::Resolver::holds_protected_picked`]).
     pub(crate) fn place_picked(
@@ -75,7 +75,7 @@ impl ShellResolver {
 
     /// Returns where `arg` lands, a path already joined to where the line runs.
     ///
-    /// A bare device name is read as written, as it is with no `cd` before it.
+    /// A bare device name is taken as written, as it is with no `cd` before it.
     pub(crate) fn place_joined(&self, arg: &Arg, shell: Shell, dotglob: bool) -> Place {
         self.locate(
             Scope { dir: None, dotglob },
@@ -86,7 +86,7 @@ impl ShellResolver {
         )
     }
 
-    /// Returns where `arg` lands, read as `reading` says.
+    /// Returns where `arg` lands, read as `reading` sets.
     pub(super) fn locate(
         &self,
         scope: Scope<'_>,
@@ -143,7 +143,7 @@ impl ShellResolver {
         holding: Hold,
         picks: Option<&dyn Fn(&str) -> bool>,
     ) -> Place {
-        // A folder a search or a listing hands on whole is the folder, and
+        // A folder a search or a listing passes on whole is the folder, and
         // everything it holds, a protected path among them.
         if let Some(folder) = marked_folder(text, WHOLE) {
             return match self.place_spelled(folder, shell, dotglob, holding) {
@@ -281,7 +281,7 @@ impl ShellResolver {
         }
     }
 
-    /// Returns where core places `spelling`, read as `holding` says.
+    /// Returns where core places `spelling`, read as `holding` sets.
     fn place_held(
         &self,
         spelling: Spelling<'_>,

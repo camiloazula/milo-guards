@@ -26,7 +26,7 @@ use std::borrow::Cow;
 /// word, with nothing after its marker on its line. A backtick keeps the
 /// character after it as it is. A comment is left as written. So is the
 /// text after `--%` up to a pipe or the end of the line, which PowerShell
-/// hands on as it is.
+/// passes on as it is.
 pub(super) fn ascii(text: &str) -> Cow<'_, str> {
     if text.is_ascii() {
         return Cow::Borrowed(text);
@@ -398,7 +398,7 @@ mod tests {
                 "echo a@\"b\"; rm \"x\"",
             ),
             ("@'b'; rm\u{a0}x", "@'b'; rm x"),
-            // The text after `--%` is handed on as it is.
+            // The text after `--%` is passed on as it is.
             (
                 "cmd /c \u{2013}-% a \u{201c} & b | x\u{a0}y",
                 "cmd /c --% a \u{201c} & b | x y",

@@ -269,13 +269,13 @@ enum ParameterAction<'a> {
     /// Marks `-WorkingDirectory` with the folder it names, which is skipped
     /// with its value.
     Folder(Option<Arg>),
-    /// The parameter says what PowerShell runs.
+    /// The parameter tells what PowerShell runs.
     Entry(PowerShellEntry<'a>),
 }
 
 /// Reads the parameter `name` at `at` in `args`.
 ///
-/// `name` is in lower case, with its dashes off. `moved` says whether
+/// `name` is in lower case, with its dashes off. `moved` tells whether
 /// `-WorkingDirectory` has moved the folder a file is read from.
 fn parameter<'a>(args: &'a [Arg], at: usize, name: &str, moved: bool) -> ParameterAction<'a> {
     if name.is_empty() {

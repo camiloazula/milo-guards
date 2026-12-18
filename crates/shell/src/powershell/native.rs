@@ -1,6 +1,6 @@
 //! How a native program splits the command line PowerShell hands it.
 //!
-//! Two lines are read as written: the text after `--%`, and an `-ArgumentList`
+//! Two lines are taken as written: the text after `--%`, and an `-ArgumentList`
 //! string of `Start-Process`.
 
 use crate::unit::Arg;

@@ -143,7 +143,7 @@ impl FishWords {
 
     /// Notes that a character of a word is about to be spelled at `at`.
     ///
-    /// The `char` says what kind it is.
+    /// The `char` tells what kind it is.
     fn touch(&mut self, at: usize, char: WordChar) {
         let plain = char == WordChar::Plain;
         match &mut self.word {
@@ -226,7 +226,7 @@ impl Separator {
     }
 }
 
-/// Spells `code` the POSIX way, with its blocks of `begin;` as `blocks` says.
+/// Spells `code` the POSIX way, with its blocks of `begin;` as `blocks` sets.
 fn scan(code: &str, blocks: BlockSpelling) -> Result<String, Fail> {
     Speller::new(code, blocks).run()
 }
@@ -691,7 +691,7 @@ fn single(chars: &mut FishChars<'_>, out: &mut String) -> Option<()> {
 
 /// Returns the character the escape `\` `first` … is.
 ///
-/// It is set when it is one that is read as itself.
+/// It is set when it is one that is taken as itself.
 fn escape(first: char, chars: &mut FishChars<'_>) -> Option<char> {
     let (radix, most) = match first {
         'x' | 'X' => (16, 2),

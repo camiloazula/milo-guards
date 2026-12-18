@@ -30,7 +30,7 @@ pub(crate) struct Work {
     ///
     /// The work the reader of its inline code may do is made for it.
     pub(in crate::unit) line_len: usize,
-    /// The work the reader of the line's inline code may do.
+    /// The work the inline code reader may do.
     ///
     /// Every reading of it shares this, which is made at the first.
     #[cfg(feature = "inline")]
@@ -89,7 +89,7 @@ pub(crate) struct Work {
     pub(in crate::unit) alone_words: usize,
     /// How many commands fish has been given in all, nested ones too.
     ///
-    /// They are given by the units of the line that give it more than one.
+    /// They are given by the units in the line that give it more than one.
     /// Each is read alone and with the rest.
     pub(in crate::unit) fish_codes: usize,
     /// How much work `find -exec` has been read to do, in all.
@@ -130,7 +130,7 @@ impl Work {
         (self.lexed_bytes, self.parsed_bytes)
     }
 
-    /// Counts one more fork of the line into two readings.
+    /// Counts one more split of the line into two readings.
     ///
     /// It returns `false` once `most` forks have been made, and then the line
     /// is not read any further.
@@ -154,7 +154,7 @@ impl Work {
         self.line_len
     }
 
-    /// Returns the work the reader of the line's inline code may do.
+    /// Returns the work the inline code reader may do.
     ///
     /// It is made at the first reading, for the line's length or `code_len`,
     /// whichever is longer.
@@ -165,7 +165,7 @@ impl Work {
             .get_or_insert_with(|| milo_guards_code::Budget::new(len))
     }
 
-    /// Returns the work the reader of the line's inline code may do, once made.
+    /// Returns the work the inline code reader may do, once made.
     #[cfg(all(feature = "inline", feature = "__testing"))]
     pub(in crate::unit) fn inline_reader(&self) -> Option<&milo_guards_code::Budget> {
         self.reader.as_ref()
@@ -263,7 +263,7 @@ impl Split {
         self.work.count_fish_codes(count, most)
     }
 
-    /// Counts one more fork of the line into two readings; `false` once past `most`.
+    /// Counts one more split of the line into two readings; `false` once past `most`.
     pub(crate) fn count_fork(&mut self, most: usize) -> bool {
         self.work.fork(most)
     }
@@ -278,13 +278,13 @@ impl Split {
         self.work.defaults_given()
     }
 
-    /// Returns the work the reader of the line's inline code may do.
+    /// Returns the work the inline code reader may do.
     #[cfg(feature = "inline")]
     pub(crate) fn inline_budget(&mut self, code_len: usize) -> &milo_guards_code::Budget {
         self.work.inline_budget(code_len)
     }
 
-    /// Returns the work the reader of the line's inline code may do, once made.
+    /// Returns the work the inline code reader may do, once made.
     #[cfg(all(feature = "inline", feature = "__testing"))]
     pub(crate) fn inline_reader(&self) -> Option<&milo_guards_code::Budget> {
         self.work.inline_reader()

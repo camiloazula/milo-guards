@@ -181,7 +181,7 @@ fn git_reads_the_repository_at_the_working_directory_or_where_c_goes() {
             // A revision may be a path, and `REV:path` is from the root of the
             // repository.
             //
-            // The line does not say where that root is. So it is read from the
+            // The line does not tell where that root is. So it is read from the
             // working folder and from every workspace folder.
             (
                 "git show HEAD:a.rs",

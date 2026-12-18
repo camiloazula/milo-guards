@@ -151,7 +151,7 @@ impl Split {
         }
     }
 
-    /// Says the line may be in any folder the current list may have stopped in.
+    /// Notes that the line may be in any folder the current list stopped in.
     ///
     /// See [`Chain::stops`].
     fn add_stops(&mut self) {

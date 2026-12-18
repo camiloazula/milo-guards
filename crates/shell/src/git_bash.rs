@@ -25,7 +25,7 @@
 //! - A word written with one `/` is read both ways, and every finding of
 //!   each is kept. Git Bash hands the program a path: `/d` is the drive's
 //!   `D:/`, and any other (`/etc`, `/usr/bin`, `/MIR`) is a folder of Git for
-//!   Windows. Cygwin hands it on as written, an option to the program. Which
+//!   Windows. Cygwin passes it on as written, an option to the program. Which
 //!   shell runs the line is not known.
 //!
 //! This holds only where the line runs on Windows: when the working folder or

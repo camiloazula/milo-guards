@@ -47,7 +47,7 @@ pub(crate) const GIT_CONFIG_PARAMETERS: &str = "GIT_CONFIG_PARAMETERS";
 /// takes its place.
 pub(crate) const GIT_TEMPLATE_DIR: &str = "GIT_TEMPLATE_DIR";
 
-/// The variable that says how many `GIT_CONFIG_KEY_<n>` and
+/// The variable that tells how many `GIT_CONFIG_KEY_<n>` and
 /// `GIT_CONFIG_VALUE_<n>` pairs git reads.
 pub(crate) const GIT_CONFIG_COUNT: &str = "GIT_CONFIG_COUNT";
 

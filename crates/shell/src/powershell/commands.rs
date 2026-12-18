@@ -130,7 +130,7 @@ impl PowerShellWalker<'_> {
 
     /// Returns what the grammar says of an argument.
     ///
-    /// It says whether it is a block written out or a splat, and whether it
+    /// It tells whether it is a block written out or a splat, and whether it
     /// follows a comma.
     pub(super) fn shape(&self, node: Node<'_>, joined: bool) -> blocks::Shape {
         blocks::Shape {

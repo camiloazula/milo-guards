@@ -534,7 +534,7 @@ impl PowerShellWalker<'_> {
     ///
     /// The defaults are a table (see [`Self::reaches_table`]).
     ///
-    /// The `reach` says whether a word of it may name a variable, and whether
+    /// The `reach` tells whether a word of it may name a variable, and whether
     /// what it gets is only printed.
     fn key_reaches_table(&self, node: Node<'_>, key: &str, reach: CommandReach) -> bool {
         let CommandReach {

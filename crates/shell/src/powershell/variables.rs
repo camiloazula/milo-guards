@@ -774,7 +774,7 @@ fn top_level(root: Node<'_>) -> HashSet<usize> {
 ///   to it;
 /// - given a parameter that stores into a variable it names.
 ///
-/// `piped` says it is not the first stage of its pipeline.
+/// `piped` marks that it is not the first stage of its pipeline.
 fn sets_variables(node: Node<'_>, source: &str, piped: bool) -> bool {
     let Some(name) = command_name(node, source) else {
         // `& { … }` runs the block written out, which the pass reads.

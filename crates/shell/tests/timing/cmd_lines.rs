@@ -63,7 +63,7 @@ fn cmd_lines_with_the_vbs_marker_are_read_in_linear_time() {
 ///
 /// `plain` is the time of the same line without what is being checked. A slow
 /// or busy machine slows both alike, so its speed cancels out. A fixed bound
-/// would measure the machine instead. It says what is wrong if the bound is not
+/// would measure the machine instead. It tells what is wrong if the bound is not
 /// met. It prints the share of the bound the line took (`report`).
 pub(crate) fn no_slower_than(
     what: &str,
@@ -187,7 +187,7 @@ fn shells_and_interpreters_a_cmd_line_starts_are_read_in_linear_time() {
     // Each program's arguments are split again as the C runtime splits them.
     //
     // Each script a shell is handed is read in the POSIX grammar. A shell
-    // handed an input hands it on to its script.
+    // handed an input passes it on to its script.
     let paths = windows();
     for part in [
         "bash -c \"echo \\\"a\\\"; rm -rf x\" & ",

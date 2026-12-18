@@ -130,14 +130,14 @@ impl ShellOptions {
         self.dotglob_flags.any() || self.dotglob.qualified
     }
 
-    /// Says the command being added has a word with a `(D)` glob qualifier.
+    /// Notes that the command being added has a word with a `(D)` glob qualifier.
     ///
-    /// It says what it was, for the caller to put back after the command.
+    /// It tells what it was, for the caller to put back after the command.
     ///
     /// A command that is read while another is being added keeps the outer
     /// one's qualifier. Such a command comes from the words of `eval`,
     /// `watch` or `trap` turned into a script. The shell expands the
-    /// pattern, with the qualifier, before it hands on what it matched. So a
+    /// pattern, with the qualifier, before it passes on what it matched. So a
     /// script that is made of those names reads them as hidden ones too.
     pub(in crate::unit) fn qualify(&mut self, on: bool) -> bool {
         let before = self.dotglob.qualified;
@@ -218,7 +218,7 @@ impl ShellOptions {
         self.autocd.on = on;
     }
 
-    /// Says a function the line defines runs with the option on.
+    /// Notes that a function the line defines runs with the option on.
     ///
     /// A `GLOBIGNORE=x f` in front of its call does this.
     pub(in crate::unit) fn turn_dotglob_on_in_functions(&mut self) {
@@ -231,14 +231,14 @@ impl ShellOptions {
         self.dotglob.scoped
     }
 
-    /// Says the command being added hands the option on.
+    /// Notes that the command being added passes the option on.
     pub(in crate::unit) fn hand_dotglob_on(&mut self) {
         self.dotglob.scoped = true;
     }
 
-    /// Says the command being added hands the option on when `on`.
+    /// Notes that the command being added passes the option on when `on`.
     ///
-    /// It says what it was, for [`Self::restore_dotglob_handed_on`] to put back.
+    /// It tells what it was, for [`Self::restore_dotglob_handed_on`] to put back.
     pub(in crate::unit) fn hand_dotglob_on_when(&mut self, on: bool) -> bool {
         let outer = self.dotglob.scoped;
         self.dotglob.scoped |= on;
@@ -262,7 +262,7 @@ impl Split {
         self.options.back_to_autocd(on);
     }
 
-    /// Whether the command being added hands dotglob on, for [`Split::unscope_dotglob`].
+    /// Whether the command being added passes dotglob on, for [`Split::unscope_dotglob`].
     pub(crate) fn dotglob_scope(&self) -> bool {
         self.options.dotglob_handed_on()
     }
@@ -272,7 +272,7 @@ impl Split {
         self.options.dotglob_flags()
     }
 
-    /// Says the command being added hands dotglob on.
+    /// Notes that the command being added passes dotglob on.
     pub(crate) fn hand_dotglob_on(&mut self) {
         self.options.hand_dotglob_on();
     }
@@ -282,7 +282,7 @@ impl Split {
         self.options.is_dotglob_handed_on()
     }
 
-    /// Says the command being added has a `(D)` glob qualifier.
+    /// Notes that the command being added has a `(D)` glob qualifier.
     ///
     /// It gives back the old value.
     pub(crate) fn qualify_dotglob(&mut self, on: bool) -> bool {
@@ -299,7 +299,9 @@ impl Split {
         self.options.restore_qualified(before);
     }
 
-    /// Says the command being added hands dotglob on when `on`, giving back the old value.
+    /// Notes that the command being added passes dotglob on when `on`.
+    ///
+    /// It gives back the old value.
     pub(crate) fn scope_dotglob(&mut self, on: bool) -> bool {
         self.options.hand_dotglob_on_when(on)
     }
@@ -319,7 +321,7 @@ impl Split {
         self.options.turn_dotglob_on_for_script();
     }
 
-    /// Says a function the line defines runs with dotglob on.
+    /// Notes that a function the line defines runs with dotglob on.
     pub(crate) fn turn_dotglob_on_in_functions(&mut self) {
         self.options.turn_dotglob_on_in_functions();
     }

@@ -17,7 +17,7 @@ use crate::Shell;
 /// only a finding where the folder holds a protected path.
 pub(crate) const FOUND: &str = "\u{2026}";
 
-/// The name that stands for a folder a search or a listing hands on whole.
+/// The name that stands for a folder a search or a listing passes on whole.
 ///
 /// Examples are `find . -type f`, `ls` and `Get-ChildItem -Recurse`. It
 /// stands for the folder itself, judged as it is (a delete of it says so).
@@ -45,12 +45,12 @@ pub(crate) fn found_in(folder: &str) -> String {
     format!("{folder}/{FOUND}")
 }
 
-/// Returns `folder` marked as handed on whole (see [`WHOLE`]).
+/// Returns `folder` marked as passed on whole (see [`WHOLE`]).
 pub(crate) fn whole_of(folder: &str) -> String {
     format!("{folder}/{WHOLE}")
 }
 
-/// Returns the folder `text` stands for when it is exactly a folder handed on whole.
+/// Returns the folder `text` stands for when it is exactly a folder passed on whole.
 ///
 /// See [`WHOLE`]. A path made from one does not count. The folder is what a
 /// delete of `text` deletes.

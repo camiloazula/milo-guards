@@ -229,7 +229,7 @@ impl VariesScan {
 
     /// Reads the line of a here-document's body that starts here, if any.
     ///
-    /// It says whether the whole line is done with.
+    /// It tells whether the whole line is done with.
     fn body_line(&mut self) -> bool {
         let Some((document, base)) = &self.body else {
             return false;
@@ -298,7 +298,7 @@ impl VariesScan {
 
     /// Reads a character of double-quoted text or of an unquoted here-document.
     ///
-    /// The here-document is read in its body. It says whether a word starts
+    /// The here-document is read in its body. It tells whether a word starts
     /// after the character.
     fn text(&mut self, c: char, context: Posix) -> bool {
         let next = self.at(self.i + 1);
@@ -344,7 +344,7 @@ impl VariesScan {
 
     /// Reads a character where commands, arithmetic or a parameter are read.
     ///
-    /// It says whether a word starts after it.
+    /// It tells whether a word starts after it.
     fn code(&mut self, c: char, context: Posix) -> Result<bool, Stop> {
         let depth = self.stack.len();
         self.word_head(c, context);
@@ -517,7 +517,7 @@ impl VariesScan {
 /// Whether the word that starts at `at` is `NAME=` or `NAME+=`.
 ///
 /// The name is of letters, digits, `_` and characters past ASCII. If the
-/// word is one, the answer says whether its name holds a character past
+/// word is one, the answer tells whether its name holds a character past
 /// ASCII. Zsh reads such a character as part of a name, where bash runs a
 /// command.
 pub(super) fn assignment(chars: &[char], at: usize) -> Option<bool> {
@@ -584,7 +584,7 @@ pub(super) struct ReadDelimiter {
 
 /// Returns the delimiter of a here-document that starts at `start` in `chars`.
 ///
-/// Its quotes and backslashes are taken off. The answer also says where it
+/// Its quotes and backslashes are taken off. The answer also tells where it
 /// ends: at an ASCII space or one of `;&|<>()`, as the grammar reads it. The
 /// grammar is handed no space past ASCII. A quote holds spaces (`<<"E F"`).
 pub(super) fn delimiter(chars: &[char], start: usize, tabs: bool) -> ReadDelimiter {

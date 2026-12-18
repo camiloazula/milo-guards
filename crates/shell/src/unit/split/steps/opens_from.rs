@@ -43,7 +43,7 @@ impl StartRead {
     }
 }
 
-/// How a redirect names its file, which says whether a function's `cd`
+/// How a redirect names its file, which tells whether a function's `cd`
 /// places it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileNaming {
@@ -162,7 +162,7 @@ impl Split {
     /// `moved_before` is how many `cd`s had been read when the statement
     /// began. `moves_before` is how many this shell had run. The body moves
     /// the line only if it ran one that a subshell did not give back.
-    /// `naming` says how the redirect names its file.
+    /// `naming` tells how the redirect names its file.
     ///
     /// When the body holds a `cd` that may not have run, the redirect still
     /// opens from where it started. A later run of a file it wrote is also
@@ -204,7 +204,7 @@ impl Split {
     /// in (`cd`, `pushd`, `Set-Location`). The shell opens them before it
     /// runs. When no unit moves the line, they open where the line is.
     ///
-    /// `naming` says how the redirect names its file. One not named by folder
+    /// `naming` tells how the redirect names its file. One not named by folder
     /// (`2>&1`, `> /dev/null`) is not placed from the folder of a call to a
     /// function that moves the line.
     pub(crate) fn starts_in(&mut self, units: Range<usize>, naming: FileNaming) -> OpensFrom {
@@ -286,7 +286,7 @@ impl Split {
     /// The `cd` may start from a folder that is not certain. A loop or a
     /// function body runs again from where its last pass went (see
     /// [`Cds::unsure_starts`]). Then the line may also be where it went. When
-    /// none of `units` moves the line, or `read` says what is read holds
+    /// none of `units` moves the line, or `read` tells what is read holds
     /// nothing that runs (`cd sub`), nothing changes. Kept in the split, not
     /// in the walk's frame, which recurses once for each level of the parse
     /// tree.

@@ -146,7 +146,7 @@ fn starts_expression(arg: &Arg) -> bool {
 
 /// Returns the paths a `find` acts on, for each folder it searches.
 ///
-/// - The folder handed on whole, when its expression may act on `.git` there as
+/// - The folder passed on whole, when its expression may act on `.git` there as
 ///   a folder, or on an entry no name or path pattern picks out. Whole means
 ///   the folder itself and what it holds (see [`crate::path::WHOLE`]).
 /// - Else an entry inside it. Also `.git` itself, when the expression may act

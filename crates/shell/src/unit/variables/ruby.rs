@@ -34,7 +34,7 @@ pub(crate) fn names_on(windows: bool) -> Names {
 ///
 /// - `RUBYOPT` and `RAKEOPT` hold options; `-r` loads a file first.
 /// - `RUBYLIB`, `GEM_HOME`, `GEM_PATH`, `BUNDLE_PATH`, `BUNDLE_APP_CONFIG` and
-///   `BUNDLE_SETTINGS` say where required code is.
+///   `BUNDLE_SETTINGS` tell where required code is.
 /// - Perl's `PERL5OPT` holds options; `-M` loads a module first.
 /// - `PERL5DB` is the code Perl's debugger runs.
 /// - `PERL5LIB` and `PERLLIB` are the folders Perl looks for modules in.

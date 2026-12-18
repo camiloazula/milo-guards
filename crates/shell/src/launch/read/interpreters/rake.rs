@@ -1,6 +1,6 @@
 //! Reads `rake`, `rails` and their templates.
 //!
-//! This file says which of their arguments run code or load the project's
+//! This file tells which of their arguments run code or load the project's
 //! files.
 
 use super::{fetched, is_ruby, ruby_script, Launch};

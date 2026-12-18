@@ -1,6 +1,6 @@
 //! The walk of a line, and [`Split`], which holds what it learns.
 //!
-//! [`Split`] holds everything the walk learns of the line, unit by unit, in
+//! [`Split`] holds everything the walk learns about the line, unit by unit, in
 //! groups of what belongs together. Each field is a group.
 //!
 //! The groups are private to `unit`. The rest of the crate calls methods of
@@ -83,11 +83,11 @@ pub(crate) struct Split {
     pub(super) work: Work,
     /// What the caller and the line say of the machine the line runs on.
     pub(super) platform: Platform,
-    /// What the walk collects of the line.
+    /// What the walk collects from the line.
     ///
     /// It holds its units, the files they write and read, and what it found.
     pub(super) output: Output,
-    /// What the walk keeps of the line's redirects, here-strings and the
+    /// What the walk keeps about the line's redirects, here-strings and the
     /// descriptors they open.
     pub(super) redirections: Redirections,
     /// Where the line is.
@@ -117,7 +117,7 @@ pub(crate) struct Split {
     pub(super) program_env: ProgramEnv,
     /// Which reading of a command the units being added belong to.
     ///
-    /// The command is read as written, with its brace lists spelled out, or
+    /// The command is taken as written, with its brace lists spelled out, or
     /// with the values of variables.
     pub(super) readings: Readings,
     /// What the walk knows of the shell whose commands it reads.

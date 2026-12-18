@@ -58,7 +58,7 @@ impl PosixWalker<'_> {
     /// redirects start comes too.
     ///
     /// `None` when the input is not redirected. `None` too when the command
-    /// is part of a pipeline, where the tree does not say which command a
+    /// is part of a pipeline, where the tree does not tell which command a
     /// here-document is for.
     pub(super) fn input(&self, node: Node<'_>) -> Option<(Arg, usize)> {
         // A here-string is a redirect of the command itself; the others are
@@ -323,7 +323,7 @@ impl PosixWalker<'_> {
 
     /// Walks `redirect`, a redirect of a file the shell opens from a folder.
     ///
-    /// The folder is the one `from` says.
+    /// The folder is the one `from` sets.
     pub(super) fn walk_redirect_from(
         &mut self,
         redirect: Node<'_>,
@@ -413,7 +413,7 @@ impl PosixWalker<'_> {
 
     /// Returns the parts of a here-document's `body` the grammar read itself.
     ///
-    /// They are ranges in the body. The answer also says whether any of them
+    /// They are ranges in the body. The answer also tells whether any of them
     /// holds a backtick the grammar did not read as a substitution.
     fn read_parts(&self, body: Node<'_>) -> ReadParts {
         let from = body.start_byte();
@@ -444,7 +444,7 @@ impl PosixWalker<'_> {
     /// Walks a here-document's redirect.
     ///
     /// The grammar holds the redirects written after its start (`<<EOF < f`)
-    /// inside it. The value `from` may say where the statement it belongs to
+    /// inside it. The value `from` may tell where the statement it belongs to
     /// opens its redirects from. Then they are placed like any redirect of
     /// that statement.
     pub(super) fn walk_heredoc(

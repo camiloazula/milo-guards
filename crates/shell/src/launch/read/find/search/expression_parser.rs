@@ -79,7 +79,7 @@ const OPTIONS: [&str; 11] = [
 /// Options that take a value, and are always true.
 const VALUED_OPTIONS: [&str; 3] = ["-maxdepth", "-mindepth", "-regextype"];
 
-/// Tests that take no value and hand nothing on.
+/// Tests that take no value and pass nothing on.
 ///
 /// The tests read on their own are not among them.
 const TESTS: [&str; 12] = [
@@ -222,7 +222,7 @@ impl FindParser<'_> {
                 Node::Fixed([Tri::Maybe; PLACES])
             }
             text if TESTS.contains(&text) => Node::Fixed([Tri::Maybe; PLACES]),
-            // Any other primary may be an action that hands on what it is run
+            // Any other primary may be an action that passes on what it is run
             // on, as NetBSD's `-printx` does. It is not counted as one, so the
             // `-print` `find` adds when there is none is still read.
             text if text.starts_with('-') && text.len() > 1 => Node::HandOn(Tri::Maybe),
@@ -315,9 +315,9 @@ impl FindParser<'_> {
 /// Returns a test of a name: `-name`, `-iname`, and `-lname`, `-ilname`, read alike.
 ///
 /// The link tests are read alike, since a link may be named anything. For
-/// `.git`, the test says whether the pattern matches its name. For an entry
-/// inside it, it says whether it can match one of the names `.git` holds. The
-/// flag `tested` says whether it tests what a link points to. A file asked
+/// `.git`, the test tells whether the pattern matches its name. For an entry
+/// inside it, it tells whether it can match one of the names `.git` holds. The
+/// flag `tested` tells whether it tests what a link points to. A file asked
 /// about by its name alone may be what a link points to.
 fn name_test(raw: &str, fold: bool, tested: Tested) -> Node {
     let Some(read) = fnmatch(raw) else {

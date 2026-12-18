@@ -174,7 +174,7 @@ fn substituted_args(unit: &Unit, words: &[LoopWord<'_>], ifs: Option<&str>) -> O
 /// Returns the most words `arg` comes to when the variables in `group` are replaced.
 ///
 /// Each place gets one of the variable's values. The count is the word
-/// itself when it is read as written. For each expansion outside quotes, it
+/// itself when it is taken as written. For each expansion outside quotes, it
 /// adds the words its longest value splits into.
 pub(crate) fn most_words(arg: &Arg, group: &[Binding], posix: bool) -> usize {
     let source: &str = match arg {

@@ -163,12 +163,12 @@ struct ZipTakes {
 /// Where the names `zip` works on come from, besides its operands.
 #[derive(Default)]
 struct Sources {
-    /// Says whether `-@` (`--names-stdin`) reads the names from its input.
+    /// Whether `-@` (`--names-stdin`) reads the names from its input.
     from_input: bool,
-    /// Says whether `-u`, `-f` or `-FS` take the archive's own entries, with no
+    /// Whether `-u`, `-f` or `-FS` take the archive's own entries, with no
     /// names given.
     listed: bool,
-    /// Says whether `-sf` (`--show-files`) only shows what an archive holds.
+    /// Whether `-sf` (`--show-files`) only shows what an archive holds.
     shows: bool,
 }
 
@@ -338,7 +338,7 @@ impl<'a> ZipReader<'a> {
 
     /// Returns what one option letter does, and how it takes a value.
     ///
-    /// `rest` is the bundle after it, and `after_f` says whether `F` came
+    /// `rest` is the bundle after it, and `after_f` tells whether `F` came
     /// before it. A value stands in the next argument when nothing follows the
     /// option's name. It is the rest of this one when something does. Either
     /// way it ends the bundle.

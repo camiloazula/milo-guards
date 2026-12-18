@@ -39,7 +39,7 @@ pub struct ArgExplanation {
     /// `'a b'`, `git reset --hard` for the script of
     /// `bash -c 'git reset --hard'`. An unknown or template argument keeps its
     /// source text (`"$X"`, quotes and all), since it has no value yet. For
-    /// what a pipeline hands on, it is a placeholder (`<input>`).
+    /// what a pipeline passes on, it is a placeholder (`<input>`).
     pub written: String,
     /// How its value is known.
     pub kind: ArgKind,
@@ -51,7 +51,7 @@ pub struct ArgExplanation {
     /// inside the workspace; the rules decide which are paths.
     ///
     /// `None` for an option (`-rf`, `/s`), a dynamic value, and what a pipeline
-    /// hands on. In a POSIX shell nothing after the first `--` is an option: in
+    /// passes on. In a POSIX shell nothing after the first `--` is an option: in
     /// `rm -- -rf`, `--` is not placed and `-rf` is.
     pub resolved: Option<String>,
 }

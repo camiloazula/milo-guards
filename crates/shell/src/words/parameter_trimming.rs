@@ -313,7 +313,7 @@ fn matches(pattern: &[PatternPart], text: &[char], work: &mut usize) -> Option<b
 /// Returns the text `text` with what the pattern matches replaced by `with`.
 ///
 /// It replaces the first match, or `all`, where `anchor` lets one start. The
-/// `found` test says whether the pattern matches between two places. It is
+/// `found` test tells whether the pattern matches between two places. It is
 /// `None` past the work allowed.
 fn replace_matches(
     text: &[char],

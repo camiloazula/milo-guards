@@ -443,7 +443,7 @@ enum EitherReading {
 
 /// Reads `chars` as [`meaning`] does, as far as `either` allows.
 ///
-/// `either` says whether the word may still be read as
+/// `either` tells whether the word may still be read as
 /// [`ExtglobMeaning::Either`].
 fn meaning_while(chars: &[QuotedChar], either: EitherReading) -> Option<ExtglobMeaning> {
     let elements = elements(chars);
@@ -475,7 +475,7 @@ struct LeftOut {
     ///
     /// Then what follows may start the name.
     now: bool,
-    /// Says whether `now` holds what came before the part's last element.
+    /// Whether `now` holds what came before the part's last element.
     before: bool,
     /// Whether the part's last element is one plain character.
     plain: bool,

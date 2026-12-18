@@ -248,7 +248,7 @@ pub(super) struct Numbering<'a> {
 /// Returns the suffixes `split` or `csplit` gives its pieces, in order.
 ///
 /// - They are letters, or digits for `-d` and for `csplit` (hex for `-x`).
-/// - Each has as many characters as `-a` says (`-n` of `csplit`), or two
+/// - Each has as many characters as `-a` sets (`-n` of `csplit`), or two
 ///   without it.
 /// - `split`'s `--additional-suffix` comes after them.
 ///
@@ -269,8 +269,8 @@ pub(super) fn piece_suffixes(
     };
     let length = suffix_length(key, args, short, long);
     // GNU `split` reads `-d`, `-x`, `--numeric-suffixes[=FROM]` and
-    // `--hex-suffixes[=FROM]` in order. Each says whether the names are numbers
-    // or hex digits. One with a FROM says where they start, and split checks it
+    // `--hex-suffixes[=FROM]` in order. Each tells whether the names are numbers
+    // or hex digits. One with a FROM tells where they start, and split checks it
     // against the digits it allows then. One without a FROM leaves the FROM an
     // earlier option gave.
     let numbering = read_numbering(args, valued);

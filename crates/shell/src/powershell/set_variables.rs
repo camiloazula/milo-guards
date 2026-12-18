@@ -14,7 +14,7 @@ use crate::unit::Arg;
 /// a string among them. The walk goes into neither of these:
 ///
 /// - a command under it, which is a unit of its own: it reads its own
-///   variables and hands on what it prints;
+///   variables and passes on what it prints;
 /// - an assignment nested in it, which holds its own value.
 ///
 /// A nested assignment is read as the variables it sets. So `$a = $b = $k`

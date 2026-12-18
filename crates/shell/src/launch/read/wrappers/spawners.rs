@@ -68,7 +68,7 @@ pub(super) fn xargs_options(args: &[Arg]) -> XargsOptions {
     while let Some(arg) = args.get(found.at) {
         let Some(text) = arg.known() else {
             // An option with a dynamic value attached to it (`--max-args="$N"`,
-            // `-n$N`) is one word of xargs's own. One whose value says what
+            // `-n$N`) is one word of xargs's own. One whose value tells what
             // xargs puts the words in place of, or where it reads them from, is
             // not read.
             if xargs_valued(arg, &names) {
@@ -203,7 +203,7 @@ impl XargsOptions {
 /// Whether `arg` is an `xargs` option with a value that only counts or splits.
 ///
 /// `arg` is a partly dynamic word. The value is attached,
-/// and only counts or splits what xargs hands on (`--max-args=$N`,
+/// and only counts or splits what xargs passes on (`--max-args=$N`,
 /// `--max-a=$N`, `-n$N`, `-0d$D`). Its name, and every letter of a cluster,
 /// must be written out before the value.
 pub(super) fn xargs_valued(arg: &Arg, names: &[&str]) -> bool {

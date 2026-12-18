@@ -14,7 +14,7 @@ use crate::unit::{Arg, Split};
 
 /// The steps that place launched code and findings, which need `output`.
 impl Split {
-    /// Says that the code about to be read is what `source` says.
+    /// Notes that the code about to be read is what `source` says.
     ///
     /// `source` says it of the unit at `unit`.
     ///
@@ -23,7 +23,7 @@ impl Split {
         self.ranges.launch(self.output.unit(unit), source);
     }
 
-    /// Says that the script about to be read is part of an argument.
+    /// Notes that the script about to be read is part of an argument.
     ///
     /// It is part of an argument of the unit at `unit`.
     ///
@@ -111,7 +111,7 @@ impl Split {
         self.ranges.leave_command();
     }
 
-    /// Says whether the grammar read the text being read in full (see [`Text::broken`]).
+    /// Records whether the grammar read the text being read in full (see [`Text::broken`]).
     pub(crate) fn located_text_read(&mut self, in_full: bool) {
         self.ranges.text_read(in_full);
     }

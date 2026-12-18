@@ -113,7 +113,7 @@ impl Variables {
     }
 
     /// Whether the line sets, anywhere, a variable (in lower case) that
-    /// `pick` says yes to.
+    /// `pick` accepts.
     pub(in crate::unit) fn reassigned_any(&self, pick: impl Fn(&str) -> bool) -> bool {
         self.reassigned.iter().any(|name| pick(name))
     }
@@ -222,7 +222,7 @@ impl Split {
         self.variables.declares_unread()
     }
 
-    /// Whether the line sets, anywhere, a variable that `pick` says yes to.
+    /// Whether the line sets, anywhere, a variable that `pick` sets yes to.
     pub(crate) fn is_any_reassigned(&self, pick: impl Fn(&str) -> bool) -> bool {
         self.variables.reassigned_any(pick)
     }

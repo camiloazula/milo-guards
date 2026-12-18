@@ -147,7 +147,7 @@ impl CmdWalker<'_> {
 
     /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
-    /// The ranges are those of the line's findings (see [`crate::located`]).
+    /// The ranges are where the line's findings are (see [`crate::located`]).
     pub(super) fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         let whole = span == WordSpan::Whole;
         self.split.keep_word_spot(self.source, range, arg, whole)

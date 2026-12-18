@@ -10,7 +10,7 @@ use crate::{Finding, Rule};
 /// What a finding says.
 ///
 /// It says the reason, in a few words a permission prompt can show. Where
-/// there is a real way out, it also says what to do instead, in the same
+/// there is a real way out, it also tells what to do instead, in the same
 /// voice: one short sentence, no trailing period. A plain `&str` or `String`
 /// is a reason with no advice; [`Message::instead`] adds it.
 #[derive(Debug, Clone, PartialEq, Eq)]

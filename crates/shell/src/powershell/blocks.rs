@@ -322,7 +322,7 @@ impl<'i, 'a> BlockArgs<'i, 'a> {
         }
     }
 
-    /// Says what the arguments leave unknown.
+    /// Reports what the arguments leave unknown.
     fn report(&self, split: &mut Split, cmdlet: &Cmdlet, splat: bool, command: &str) {
         if self.unread {
             split.problem(
@@ -550,7 +550,7 @@ impl<'a> Members<'a> {
 
     /// Takes the parameter `name` and its value.
     ///
-    /// The answer says whether it is one the cmdlet knows.
+    /// The answer tells whether it is one the cmdlet knows.
     fn named(
         &mut self,
         name: &str,

@@ -235,7 +235,7 @@ impl PosixWalker<'_> {
         caller: &Caller<'_>,
         calls: &mut Vec<FunctionCall>,
     ) {
-        // The walk reads the same line, and says when it is too deep or too
+        // The walk reads the same line, and tells when it is too deep or too
         // long to read.
         if self.depth >= unit::MAX_DEPTH || line.len() > unit::MAX_LEN {
             return;
@@ -379,7 +379,7 @@ impl PosixWalker<'_> {
                     });
                 }
                 "builtin" | "command" => {
-                    // `command -v f` only says what `f` is.
+                    // `command -v f` only tells what `f` is.
                     if word == "command"
                         && rest
                             .iter()

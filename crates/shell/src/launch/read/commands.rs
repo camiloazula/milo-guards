@@ -2,7 +2,7 @@
 //!
 //! The words are `coproc`, `time`, `!`, `{` and zsh's `repeat`. This file also
 //! answers three questions the driver asks of a program's words. Does a runner
-//! run a variable's value? Does a wrapper hand on an environment? Does a
+//! run a variable's value? Does a wrapper pass on an environment? Does a
 //! program keep its words from a brace list?
 
 use super::interpreters::ShellFamily;

@@ -17,7 +17,7 @@ use milo_guards_core::Flavour;
 /// The [`path`](Self::path) is absolute, as the system opens it, with every
 /// `..` kept where the line wrote it. It is the place to look at on the
 /// disk. Resolve it part by part, a `..` climbing from where the link before
-/// it led. The field [`how`](Self::how) says what else the program reaches
+/// it led. The field [`how`](Self::how) tells what else the program reaches
 /// from it.
 ///
 /// Two are compared and ordered by the path first, then by how. The path is
@@ -103,7 +103,7 @@ fn windows_spelled(text: &str) -> bool {
     matches!(bytes, [letter, b':', ..] if letter.is_ascii_alphabetic()) || text.starts_with('\\')
 }
 
-/// Returns the flavour of `text` and its parts, split as [`PartsPath`] says.
+/// Returns the flavour of `text` and its parts, split as [`PartsPath`] gives.
 fn parts(text: &str) -> (Flavour, impl Iterator<Item = &str>) {
     let flavour = if windows_spelled(text) {
         Flavour::Windows
@@ -145,7 +145,7 @@ fn hash_parts<H: Hasher>(path: &Path, state: &mut H) {
     }
 }
 
-/// How a program reads a [`ReadPath`], which says what a caller checks on
+/// How a program reads a [`ReadPath`], which tells what a caller checks on
 /// the disk.
 ///
 /// This enum is exhaustive on purpose. A way of reading the caller does not
@@ -282,7 +282,7 @@ pub(super) fn resolve(
 /// applied (`read.folded`). A program opens `link/../x` by following `link`
 /// first.
 fn opened(read: &Landed, resolver: &ShellResolver) -> Option<PathBuf> {
-    // A folder a search hands on whole is read as the folder.
+    // A folder a search passes on whole is read as the folder.
     let text = read.text.as_str();
     let (text, shell) = (crate::path::whole_folder(text).unwrap_or(text), read.shell);
     match read.folded {

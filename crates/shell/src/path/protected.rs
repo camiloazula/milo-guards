@@ -89,7 +89,7 @@ impl ShellResolver {
     ///
     /// The answer is `None` for a dynamic folder. It is `None` too for one the
     /// shell reads another way: a brace list, a device, a registry or other
-    /// provider path. That folder's own place says what it is.
+    /// provider path. That folder's own place tells what it is.
     pub(crate) fn holds_protected(
         &self,
         dir: Option<&Arg>,
@@ -155,7 +155,7 @@ impl ShellResolver {
         self.holds_protected_picked(text, self.spelling_shell(text, shell), dotglob, None)
     }
 
-    /// Says whether a search's pick holds a protected path, as
+    /// Tells whether a search's pick holds a protected path, as
     /// [`Self::holds_protected_of`] does.
     ///
     /// `picks` is as for [`place_picked`](Self::place_picked).

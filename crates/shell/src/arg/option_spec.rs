@@ -1,6 +1,6 @@
 //! The one reader of a program's options.
 //!
-//! An [`OptionSpec`] says how the program reads them. [`OptionArgs`] answers
+//! An [`OptionSpec`] tells how the program reads them. [`OptionArgs`] answers
 //! what an argument list gives.
 //!
 //! Every question about options goes through it: whether a flag is given,
@@ -51,7 +51,7 @@ pub(crate) struct OptionSpec<'a> {
     ///
     /// The program then reads an option by any prefix of its name that no other
     /// option starts with, as GNU programs do. When this is empty, a long
-    /// option is read as written.
+    /// option is taken as written.
     abbreviable: &'a [&'a str],
     /// Whether `--` ends the options.
     dashes_end: bool,
@@ -232,7 +232,7 @@ struct Reader<'a, 's> {
 }
 
 impl<'a, 's> OptionArgs<'a, 's> {
-    /// Returns the options and operands of `args`, read as `spec` says.
+    /// Returns the options and operands of `args`, read as `spec` sets.
     pub(crate) fn read(args: &'a [Arg], spec: OptionSpec<'s>) -> Self {
         let mut reader = Reader {
             parsed: Self {

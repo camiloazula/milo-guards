@@ -452,7 +452,7 @@ impl PowerShellWalker<'_> {
         found
     }
 
-    /// Says whether `node` starts at `name`, as [`variables::root_is`] does.
+    /// Whether `node` starts at `name`, as [`variables::root_is`] does.
     ///
     /// The variable each link starts at is kept for the line.
     ///

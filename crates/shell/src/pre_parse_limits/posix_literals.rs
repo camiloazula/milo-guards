@@ -12,7 +12,7 @@ use super::{Counted, Kind};
 enum Bracket {
     /// A plain `(`: a subshell, a function's `()`, a pattern.
     Plain,
-    /// `$(`; `string` says it is in a double-quoted string, which goes on
+    /// `$(`; `string` is set inside a double-quoted string, which goes on
     /// after the `)`.
     Substitution { string: bool },
     /// The outer `(` of `((` or `$((`.
@@ -52,7 +52,7 @@ impl Brackets {
 
     /// Opens `$(` at `at` (just past the `$`), or `$((`.
     ///
-    /// `string` says it is in a double-quoted string. Returns where the walk
+    /// `string` marks that it is in a double-quoted string. Returns where the walk
     /// goes on.
     fn substitution(
         &mut self,
@@ -316,7 +316,7 @@ pub(super) fn code_lines(body: &[u8]) -> usize {
 
 /// Finds where the single-quoted string whose text starts at `from` closes.
 ///
-/// `ansi` says it is a `$'…'` string, in which a backslash escapes the next
+/// `ansi` marks that it is a `$'…'` string, in which a backslash escapes the next
 /// byte.
 fn single_closed(bytes: &[u8], from: usize, ansi: bool) -> Option<usize> {
     let mut at = from;

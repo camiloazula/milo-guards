@@ -65,11 +65,11 @@ const DECLARERS: [&str; 5] = ["declare", "typeset", "local", "export", "readonly
 /// The attributes a `declare` gives the variables it names.
 #[derive(Default, Clone, Copy)]
 struct DeclaredAttributes {
-    /// Says whether `-i` reads each value as arithmetic.
+    /// Whether `-i` reads each value as arithmetic.
     integer: bool,
-    /// Says whether `-A` makes the keys of the array text.
+    /// Whether `-A` makes the keys of the array text.
     associative: bool,
-    /// Says whether `-n` makes the value name another variable.
+    /// Whether `-n` makes the value name another variable.
     reference: bool,
 }
 

@@ -27,7 +27,7 @@ pub(crate) struct Platform {
     /// The words the line writes with one `/`.
     ///
     /// Git Bash hands them to a Windows program as a path: `/d` is `D:/`, and
-    /// `/etc` is a folder of Git. Cygwin hands them on as written, as an
+    /// `/etc` is a folder of Git. Cygwin passes them on as written, as an
     /// option or a path (see [`crate::git_bash`]). The words written `//`
     /// are not here, as they are options.
     pub(in crate::unit) slashed: HashSet<String>,

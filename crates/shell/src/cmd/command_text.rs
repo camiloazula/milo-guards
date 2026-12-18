@@ -169,7 +169,7 @@ pub(super) fn expand(text: &str, split: &Split) -> Option<String> {
 
 /// Returns `text` with known places put in and its carets left as they are.
 ///
-/// The variables put in are those that name a known place, as [`expand`] says.
+/// The variables put in are those that name a known place, as [`expand`] gives.
 pub(super) fn expand_variables(text: &str, split: &Split) -> Option<String> {
     if text.matches('!').count() >= 2 {
         return None;

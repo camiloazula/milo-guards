@@ -1,6 +1,6 @@
 //! Which reading of a command the units being added are.
 //!
-//! A command is read as written, with its brace lists spelled out, or with the
+//! A command is taken as written, with its brace lists spelled out, or with the
 //! values of variables.
 
 use crate::unit::Split;
@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 /// Which reading of a command the units being added are.
 ///
-/// A command is read as written, with its brace lists spelled out, or with the
+/// A command is taken as written, with its brace lists spelled out, or with the
 /// values of variables.
 #[derive(Debug, Default)]
 pub(crate) struct Readings {

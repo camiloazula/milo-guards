@@ -189,7 +189,7 @@ pub(super) fn share_root(dir: &str) -> Option<Root> {
     Some(share.map_or(Root::Unknown, Root::Share))
 }
 
-/// How a listing hands on what it finds, as [`listed`] reads it.
+/// How a listing passes on what it finds, as [`listed`] reads it.
 #[derive(Clone, Copy)]
 pub(crate) struct ListingShape {
     /// The listing is narrowed to files inside its folders (a filter or
@@ -197,24 +197,24 @@ pub(crate) struct ListingShape {
     pub(crate) filtered: bool,
     /// The listing goes through every folder below the ones it is given.
     pub(crate) recurses: bool,
-    /// Whether the listing hands on everything in a folder, the folder itself
+    /// Whether the listing passes on everything in a folder, the folder itself
     /// too.
     ///
-    /// `Get-Item` does not: it hands on the item as itself.
+    /// `Get-Item` does not: it passes on the item as itself.
     pub(crate) whole: bool,
 }
 
-/// Returns what a listing of `text` hands on, as paths the resolver reads.
+/// Returns what a listing of `text` passes on, as paths the resolver reads.
 ///
-/// - A pattern is handed on as written. So the resolver judges it as it
+/// - A pattern is passed on as written. So the resolver judges it as it
 ///   would judge a delete of it: `..` applied, then what it can match. With
-///   `recurses` it is also handed on as what it finds at any depth below the
+///   `recurses` it is also passed on as what it finds at any depth below the
 ///   folder it starts in. Its last part then matches in every folder below
 ///   (`Get-ChildItem *.yaml -Recurse`).
 /// - A filtered listing hands files inside its folder.
 /// - A folder listed whole (`.`, `~`) hands everything in it: the folder
 ///   itself and what it holds (see [`WHOLE`]). The exception is an item
-///   handed on as itself (`Get-Item`, not `whole`).
+///   passed on as itself (`Get-Item`, not `whole`).
 pub(crate) fn listed(text: &str, found: ListingShape) -> Vec<String> {
     let ListingShape {
         filtered,

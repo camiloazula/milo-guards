@@ -122,8 +122,8 @@ fn unread_target(arg: &Arg, shell: Shell) -> Option<Arg> {
 /// Returns the files a unit writes, for matching a script the line then runs.
 ///
 /// Only the files it names count. Whether it also writes files it does not name
-/// (a copy past [`MAX_LANDING_BYTES`], an item handed on) is read separately.
-/// For every unit of the line, `Checker::note_writes` in `detect/judge.rs`
+/// (a copy past [`MAX_LANDING_BYTES`], an item passed on) is read separately.
+/// For every unit in the line, `Checker::note_writes` in `detect/judge.rs`
 /// reads it from [`written_with`]. That makes a later run of any file risky,
 /// wherever the line may be.
 pub(crate) fn written_by(unit: &Unit) -> Vec<Arg> {
@@ -136,7 +136,7 @@ pub(crate) struct WrittenFiles {
     pub(crate) files: Vec<Arg>,
     /// Whether it may also write a file it does not name.
     ///
-    /// Examples are an item handed on that the guard cannot name, or a copy
+    /// Examples are an item passed on that the guard cannot name, or a copy
     /// into a folder whose paths are too long to read.
     pub(crate) unnamed: bool,
 }
@@ -151,7 +151,7 @@ impl WrittenFiles {
     }
 }
 
-/// Returns what [`written_by`] reads, with what the stage before hands on.
+/// Returns what [`written_by`] reads, with what the stage before passes on.
 ///
 /// `handed` gives what the stage before hands to `unit`. A `Copy-Item` or
 /// `Move-Item` given no path copies those items. Without `handed`, the items
@@ -208,7 +208,7 @@ fn copy_written(unit: &Unit, handed: Option<&dyn Fn() -> Vec<Arg>>) -> WrittenFi
     if sources.is_empty() {
         sources.extend(positional.next().unwrap_or_default());
     }
-    // With no path, the items the stage before hands on.
+    // With no path, the items the stage before passes on.
     let piped: Vec<Arg> = if sources.is_empty() && unit.stage.is_some_and(|stage| stage.index > 0) {
         handed.map_or_else(
             || vec![Arg::Unknown("<input>".to_string())],
@@ -343,7 +343,7 @@ fn new_item_files(args: &[Arg]) -> Vec<Arg> {
         return folders.into_iter().cloned().collect();
     }
     // With `-Name` the first operand is the folder, or the first of a list
-    // of names: it is read as both when no `-Path` says which.
+    // of names: it is read as both when no `-Path` tells which.
     let here = Arg::Known(".".to_string());
     if folders.is_empty() {
         folders.push(&here);

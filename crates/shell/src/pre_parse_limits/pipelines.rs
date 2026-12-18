@@ -105,7 +105,7 @@ impl Pipelines {
     ///
     /// Returns whether the pipeline it is in now has too many pipes.
     ///
-    /// A line break is the last byte. `counted` says whether a pipe here counts
+    /// A line break is the last byte. `counted` tells whether a pipe here counts
     /// for the whole line too.
     pub(super) fn too_many(&mut self, bytes: &[u8], at: usize, counted: bool) -> bool {
         let byte = bytes.get(at).copied().unwrap_or(b'\n');

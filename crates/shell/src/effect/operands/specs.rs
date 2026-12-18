@@ -1,11 +1,11 @@
 //! The options of the programs that read files, one table row each.
 //!
-//! Each row says which options take a value or a file.
+//! Each row tells which options take a value or a file.
 
 /// How a program's arguments divide.
 ///
-/// It says which options take a value that is not a place, and which take a
-/// file. It also says whether the first operand is a pattern.
+/// It tells which options take a value that is not a place, and which take a
+/// file. It also tells whether the first operand is a pattern.
 #[derive(Default)]
 pub(super) struct OperandSpec {
     /// Short options whose value is not a place.
@@ -251,7 +251,7 @@ pub(super) const NONE: OperandSpec = none();
 
 // Programs that show or pass on what is in the files they open, for the
 // rule that reports a read of a secret. They are not reads-only: they may
-// write, or `effect` has not been taught them. Each entry says what the
+// write, or `effect` has not been taught them. Each entry tells what the
 // program's own options take, so a value is not mistaken for a file.
 
 pub(super) const NL: OperandSpec = OperandSpec {

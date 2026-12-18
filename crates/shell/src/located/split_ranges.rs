@@ -13,7 +13,7 @@ use crate::unit::Unit;
 use crate::Covers;
 
 impl KeptRanges {
-    /// Says that the code about to be read is what `source` says of `unit`'s arguments.
+    /// Notes that the code about to be read is what `source` says of `unit`'s arguments.
     ///
     /// It lasts until [`KeptRanges::launch_done`] (see [`FindingRanges::launched`]).
     #[inline(never)]
@@ -49,7 +49,7 @@ impl KeptRanges {
         });
     }
 
-    /// Says that the script about to be read is part of an argument of `unit`.
+    /// Notes that the script about to be read is part of an argument of `unit`.
     ///
     /// The part is the argument at index `arg`, from its byte `byte` on (see
     /// [`FindingRanges::launched`]).

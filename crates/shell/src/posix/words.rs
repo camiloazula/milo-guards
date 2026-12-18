@@ -376,7 +376,7 @@ impl PosixWalker<'_> {
                         .collect(),
                 )
             }
-            // The command is read as written, and a word the guard cannot
+            // The command is taken as written, and a word the guard cannot
             // read is no word it can call safe.
             BraceSpelling::Unknown => {
                 self.split.unspelled(Some(source));
@@ -385,7 +385,7 @@ impl PosixWalker<'_> {
         }
     }
 
-    /// Returns one word of a spelled-out brace word, read as a word of the line.
+    /// Returns one word of a spelled-out brace word, read as a word in the line.
     ///
     /// A dynamic part makes it a template. A `~+` is `$PWD`. A `~` is dynamic
     /// once the line sets `HOME`.
@@ -421,7 +421,7 @@ impl PosixWalker<'_> {
 
     /// Returns where the word that starts at `start` ends.
     ///
-    /// It also says how many nodes `after` it take part.
+    /// It also tells how many nodes `after` it take part.
     ///
     /// So far the word ends at `end`. While it holds a bare `{` that is not
     /// closed, the nodes that touch it are the rest of it. The grammar cuts a

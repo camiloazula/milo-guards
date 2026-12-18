@@ -205,7 +205,7 @@ fn zero_length(part: &str) -> bool {
 /// starts the next where the `%` that closed it is. The text is read with
 /// each pair taken for a variable. The flag `uncertain` is true when another
 /// way would read a quote, a caret or an operator that this one does not.
-/// The value `variables` says whether the variables cmd defines itself are
+/// The value `variables` tells whether the variables cmd defines itself are
 /// defined.
 pub(super) fn read_pairs(text: &str, found: &[char], variables: CmdVariables) -> Phase {
     let dynamic = variables == CmdVariables::Defined;
@@ -343,7 +343,7 @@ fn caret(phase: &mut Phase, items: &[PercentItem], at: usize, found: &[char]) ->
         );
     // A part that is nothing right after the caret, or after the
     // line break it joins, and then a quote, a caret, an operator
-    // or a line break. Such text is read as written only where the
+    // or a line break. Such text is taken as written only where the
     // variable is defined. Command extensions off make that not
     // so. The registry sets them, and no line shows it.
     for place in [first, at] {

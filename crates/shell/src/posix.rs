@@ -395,7 +395,7 @@ fn gap_has_escaped_blank(gap: &str) -> bool {
 impl PosixWalker<'_> {
     /// Keeps the word at `range`, read as `arg`, for the ranges of findings.
     ///
-    /// The ranges are those of the line's findings (see [`crate::located`]).
+    /// The ranges are where the line's findings are (see [`crate::located`]).
     fn spot(&mut self, range: Range<usize>, arg: &Arg, span: WordSpan) -> Option<usize> {
         if self.split.is_locating() {
             let end = range.end;
@@ -424,7 +424,7 @@ impl PosixWalker<'_> {
         self.walk_in(node, stage, level, Job::Foreground);
     }
 
-    /// Walks `node`, run as `job` says.
+    /// Walks `node`, run as `job` sets.
     fn walk_in(&mut self, node: Node<'_>, stage: Option<Stage>, level: usize, job: Job) {
         if !self.enter(node, level, job) {
             return;
@@ -837,7 +837,7 @@ pub(crate) fn msys_switch(text: &str) -> Option<String> {
 
 /// Returns the path a word `//C:/x` or `//./C:/x` is, on a Windows machine.
 ///
-/// Git Bash and MSYS2 open it and hand it on as the drive's `C:/x`. The answer
+/// Git Bash and MSYS2 open it and pass it on as the drive's `C:/x`. The answer
 /// is `None` for any other word.
 fn msys_drive(text: &str) -> Option<String> {
     let path = text

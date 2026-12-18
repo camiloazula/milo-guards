@@ -1,6 +1,6 @@
 //! Where in the caller's line each finding is.
 //!
-//! This is what [`locate`](crate::locate) reads. The walk of the line keeps
+//! This is what [`locate`](crate::locate) reads. The walk over the line keeps
 //! it only when it is asked for. A finding's range is worked out from it.
 //!
 //! The walk reads several texts: the line, as its grammar is handed it, and
@@ -12,7 +12,7 @@
 //! - a word that is a variable and a path is put in quotes;
 //! - a line break is put at the end of a cmd line.
 //!
-//! A [`Map`] says where each byte of such a text is in the caller's line. It
+//! A [`Map`] tells where each byte of such a text is in the caller's line. It
 //! is exact where it is the same byte there, and only as a whole where it is
 //! not. Each word the walk reads for a program, an argument or a redirect's
 //! file is kept as a [`Spot`]. Each unit keeps the spots of its program and
@@ -159,7 +159,7 @@ impl FindingRanges {
         Map::whole(len, self.here().range)
     }
 
-    /// Returns the map of `text`, a script or code the unit being launched hands on.
+    /// Returns the map of `text`, a script or code the unit being launched passes on.
     ///
     /// It comes from the words its launcher says it was made of (see
     /// [`From`]). It maps to one of:

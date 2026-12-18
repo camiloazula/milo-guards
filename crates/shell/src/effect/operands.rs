@@ -1,10 +1,10 @@
 //! Which arguments of a reader are places it opens, for [`super::of`].
 //!
-//! It also says whether the guard can name each place. A reader of a dynamic
+//! It also tells whether the guard can name each place. A reader of a dynamic
 //! place may read a network device or a share, so it is not reads-only. But
 //! only what the program opens as a file is a place. A pattern, a count or an
 //! author is not one (`grep "$P" .`, `head -n "$N" x`). Each reader's table
-//! entry says which arguments are places.
+//! entry tells which arguments are places.
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -36,7 +36,7 @@ pub(super) struct Context<'a> {
     pub(super) resolver: &'a ShellResolver,
     /// The first unit at each pipeline stage, for what a stage is handed.
     pub(super) producers: HashMap<(usize, usize), &'a Unit>,
-    /// Whether a read of the line landed beyond the workspace so far, for
+    /// Whether a pass over the line landed beyond the workspace so far, for
     /// [`super::Reach`].
     pub(super) beyond: Cell<bool>,
     /// Whether a read was lost on its way.
@@ -257,7 +257,7 @@ pub(super) fn operands(unit: &Unit, key: &str, context: &Context<'_>) -> RawEffe
     }
     for arg in &opened.places {
         let own = match arg.as_ref() {
-            // What a listing hands on is read where it was listed, which is
+            // What a listing passes on is read where it was listed, which is
             // judged there.
             Arg::Input if fed_by_listing(unit, context, Handed::Names) => RawEffect::Reads,
             Arg::Input => RawEffect::Unknown,
@@ -359,7 +359,7 @@ pub(super) fn takes_no_paths(shell: Shell, key: &str) -> bool {
     }
 }
 
-// What a pipeline hands on.
+// What a pipeline passes on.
 
 /// Whether the unit's output is the names of what is in known places.
 ///
@@ -385,7 +385,7 @@ pub(crate) fn lists(unit: &Unit) -> bool {
 
 /// Whether the unit only selects, orders or shows part of what it is handed.
 ///
-/// Then what it hands on is still what the stage before it listed. It reads
+/// Then what it passes on is still what the stage before it listed. It reads
 /// no file of its own.
 pub(crate) fn passes(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {

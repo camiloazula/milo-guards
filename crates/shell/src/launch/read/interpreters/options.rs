@@ -1,6 +1,6 @@
 //! The options of each interpreter, from a table per program.
 //!
-//! The table says which options take a value, which give code and which load
+//! The table tells which options take a value, which give code and which load
 //! files.
 
 use super::{is_ipython, is_jruby, is_node, is_python, is_ruby, is_ts_node, loads_ruby_libraries};

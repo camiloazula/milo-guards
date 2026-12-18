@@ -212,7 +212,7 @@ impl ArgumentVariables {
 
     /// Notes one more value, after the others.
     ///
-    /// The `certainty` says whether the line surely gives it.
+    /// The `certainty` tells whether the line surely gives it.
     pub(in crate::unit) fn push(&mut self, name: String, value: Arg, certainty: Certainty) {
         let sure = certainty.is_sure();
         let before = self.0.take();
@@ -306,7 +306,7 @@ impl ArgumentVariables {
     /// Returns each value as [`Self::newest_sure_first`] gives it, with its overflow
     /// bits ([`OVERFLOW_MAIN`], [`OVERFLOW_OTHER`]).
     ///
-    /// The bits say which classes of names the line set more of than are noted,
+    /// The bits tell which classes of names the line set more of than are noted,
     /// up to this value. They are what a mark with no name stands for.
     pub(in crate::unit) fn newest_marked_first(&self) -> impl Iterator<Item = (&String, &Arg, u8)> {
         std::iter::successors(self.0.as_deref(), |value| value.before.as_deref())
@@ -390,7 +390,7 @@ impl ArgumentVariables {
 
     /// Returns the last `most` values of [`SETTINGS_VARIABLES`], in the order given.
     ///
-    /// It also says whether there were more. The order is the one the line gave
+    /// It also tells whether there were more. The order is the one the line gave
     /// them in.
     ///
     /// The cost of asking is `most`, not the length of the list.

@@ -88,7 +88,7 @@ impl ShellResolver {
         self.secret_of_path(arg.known()?, shell, dotglob)
     }
 
-    /// Returns the secret `text` names, as [`Self::secret`] says.
+    /// Returns the secret `text` names, as [`Self::secret`] gives.
     ///
     /// The path is already joined to where the line runs. It is read by the
     /// place core gives it, then by what a pattern in it picks, then by what

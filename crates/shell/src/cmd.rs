@@ -116,7 +116,7 @@ fn read_cmd_text(split: &mut Split, text: &str, depth: usize) {
     );
 }
 
-/// Says what a first phase read of the text leaves open.
+/// Reports what a first phase read of the text leaves open.
 ///
 /// Two things are left open:
 /// - a `%…%` whose value is dynamic. It may bring a quote or an operator in, or

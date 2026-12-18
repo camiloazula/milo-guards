@@ -284,7 +284,7 @@ pub(super) fn ssh_libraries(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// Returns the commands `sshfs -o` names in its comma-separated options.
 ///
 /// They are `ssh_command=CMD`, which it runs in place of ssh, and the ssh
-/// settings it hands on (`ProxyCommand=CMD`).
+/// settings it passes on (`ProxyCommand=CMD`).
 pub(super) fn sshfs_options(args: &[Arg]) -> Vec<Arg> {
     let mut commands = Vec::new();
     for options in values_of(args, Some('o'), |_| false, "pF", &[]) {

@@ -221,7 +221,7 @@ fn misplaced_one(shell: Shell, paths: &Paths, line: &str, at: &Located) -> Optio
 /// Whether `text`, the range of a finding of `shell`, reads as `target`.
 ///
 /// It does when its bytes are the target: a word with nothing to read in it, or
-/// a part of the line the guard handed on as it is. It also does when the guard
+/// a part of the line the guard passed on as it is. It also does when the guard
 /// reads the text as one word, as it reads every word, and reads it as that one
 /// word and nothing else.
 ///
@@ -230,7 +230,7 @@ fn misplaced_one(shell: Shell, paths: &Paths, line: &str, at: &Located) -> Optio
 ///   `Write-Output`, a program cmd hands its line to);
 /// - as a line of its own, for a program or a wrapper.
 ///
-/// It is read in the shell of the line and in the other two. A word of a script
+/// It is read in the line's shell and in the other two. A word of a script
 /// the line runs (`pwsh -c '…'`) is read in that script's shell.
 pub fn reads_as(text: &str, target: &str, shell: Shell, paths: &Paths) -> bool {
     if text == target {

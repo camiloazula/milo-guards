@@ -31,7 +31,7 @@ pub(super) enum CommandValueKind {
     Program,
     /// Marks `less`'s input preprocessor, a command line after a mark.
     ///
-    /// The mark is the `|`, `||` or `-` that says how less reads its output
+    /// The mark is the `|`, `||` or `-` that tells how less reads its output
     /// (`LESSOPEN='|lesspipe %s'`).
     Preprocessor,
 }

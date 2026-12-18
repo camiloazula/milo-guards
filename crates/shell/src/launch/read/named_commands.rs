@@ -304,7 +304,7 @@ fn given_values<'u>(
 ///
 /// - A line is as it is.
 /// - A program is a line of that one word.
-/// - A preprocessor's line comes after the marks that say how less reads it.
+/// - A preprocessor's line comes after the marks that tell how less reads it.
 ///
 /// A dynamic value stays one.
 fn read_value(value: &Arg, kind: CommandValueKind) -> Arg {

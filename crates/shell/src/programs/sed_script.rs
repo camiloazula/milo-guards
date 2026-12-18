@@ -106,7 +106,7 @@ pub(crate) fn read(args: &[Arg]) -> SedActs<'_> {
     acts
 }
 
-/// Reads the long option `arg` of `sed`, and says whether it gives a script.
+/// Reads the long option `arg` of `sed`, and tells whether it gives a script.
 ///
 /// `long` is what follows its `--`. Its value is taken from `iter` when it is
 /// not attached.
@@ -144,7 +144,7 @@ fn read_long<'a>(
     given
 }
 
-/// Reads a bundle of one-letter `sed` options, and says whether it gives a
+/// Reads a bundle of one-letter `sed` options, and tells whether it gives a
 /// script.
 ///
 /// The bundle is `arg`, whose text is `text`. A value is taken from `iter` when

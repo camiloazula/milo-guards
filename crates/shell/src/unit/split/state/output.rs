@@ -35,7 +35,7 @@ pub(crate) struct RedirectRead {
     pub(crate) target: Arg,
     /// Gives the folder the write runs in, as [`Unit::dir`] does.
     pub(crate) dir: Dir,
-    /// Whether dotglob is on for it, as [`Unit::standing`] says for a unit.
+    /// Whether dotglob is on for it, as [`Unit::standing`] gives for a unit.
     pub(crate) dotglob: bool,
     /// Gives where the write is in the line, as [`Write::line_part`] does.
     pub(crate) place: LinePart,
@@ -89,7 +89,7 @@ pub(crate) struct InlineCodeRuns {
     pub(crate) late: bool,
 }
 
-/// What the walk collects of the line.
+/// What the walk collects from the line.
 ///
 /// It holds its units, the files they write and read, and what it found.
 #[derive(Debug, Default)]

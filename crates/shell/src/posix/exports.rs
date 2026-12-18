@@ -91,7 +91,7 @@ impl PosixWalker<'_> {
     fn exported_value(&mut self, name: &str, appends: bool, value: Arg, source: &str) -> bool {
         if unit::read_as_arguments(name) {
             // A value of a variable Ruby reads, written with the folder
-            // the line is in, is judged against every move of the line.
+            // the line is in, is judged against every folder the line moves to.
             self.split.note_ruby_pwd(name, source);
             let sure = self.split.sure_named(name);
             if appends {
@@ -493,7 +493,7 @@ impl PosixWalker<'_> {
     /// Keeps the value `assignment` gives its variable, for the ranges of
     /// findings.
     ///
-    /// The ranges are those of the line's findings (see [`crate::located`]).
+    /// The ranges are where the line's findings are (see [`crate::located`]).
     pub(super) fn value_spot(&mut self, assignment: Node<'_>) {
         if self.split.is_locating() {
             if let Some(value) = assignment.child_by_field_name("value") {
@@ -538,7 +538,7 @@ impl PosixWalker<'_> {
         // value it is given is one more it may hold.
         let locked = self.split.is_variable_locked(name);
         // A value of a variable Ruby reads, written with the folder the line
-        // is in, is judged against every move of the line, once it is read.
+        // is in, is judged against every folder the line moves to, once it is read.
         if terraform {
             let written = unit::text(&assignment, self.source);
             self.split.note_ruby_pwd(name, written);
@@ -636,7 +636,7 @@ impl PosixWalker<'_> {
     /// Notes a value given `ZIPOPT` or `ZIP`.
     ///
     /// With `appends`, it is added to the value the line gave it with `+=`.
-    /// The `certainty` says whether the value surely takes the place of the
+    /// The `certainty` tells whether the value surely takes the place of the
     /// one before.
     fn note_zip_env(&mut self, name: &str, value: &Arg, appends: bool, certainty: Certainty) {
         if appends {

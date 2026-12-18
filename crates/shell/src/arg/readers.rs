@@ -115,7 +115,7 @@ pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
 
 /// Returns the value of a long option, attached with `=` to a dynamic argument.
 ///
-/// The function `long` says which option is the one. An example is
+/// The function `long` tells which option is the one. An example is
 /// `--pre="$X"`. The value is what is after the `=`, as written, and it is
 /// dynamic too.
 pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {

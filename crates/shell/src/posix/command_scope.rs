@@ -21,7 +21,7 @@ pub(super) enum UnitReading {
 /// What a command takes of the split while it is added.
 ///
 /// It takes the environment its assignments give it, the values its wrappers
-/// note, the `(D)` qualifier of its words, and the glob option it hands on. The
+/// note, the `(D)` qualifier of its words, and the glob option it passes on. The
 /// method [`Self::close`] puts all of it back, at one place, so that none is
 /// missed.
 pub(super) struct CommandScope {
@@ -131,7 +131,7 @@ impl PosixWalker<'_> {
     /// Runs `body` reading from where the commands in `units` start.
     ///
     /// The line is put back after it (see [`Split::enter_start`]). The `read`
-    /// flag says whether what `body` reads holds anything that runs.
+    /// flag tells whether what `body` reads holds anything that runs.
     pub(super) fn with_start<R>(
         &mut self,
         units: &Range<usize>,

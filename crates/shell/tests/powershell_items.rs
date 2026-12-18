@@ -3,13 +3,13 @@
 //! A registry key is `SystemSettings`, as `Remove-Item` on it is. An item
 //! beyond the workspace is a delete or an overwrite. The tests also cover:
 //! - every path of a list, and every positional, counts;
-//! - what `Get-Item` or a listing hands on down a pipeline is the item, and a
-//!   listing that shows hidden files hands those on too;
+//! - what `Get-Item` or a listing passes on down a pipeline is the item, and a
+//!   listing that shows hidden files passes those on too;
 //! - a `-LiteralPath` alias, a splat, a common parameter or a switch never
 //!   hides which argument is the item;
 //! - `Start-Process` reads its program under every alias of `-FilePath`;
 //! - a write cmdlet reads its parameters by its own names, and `--` ends them;
-//! - a stage that only narrows hands on what the stage before lists;
+//! - a stage that only narrows passes on what the stage before lists;
 //! - `Remove-Item`'s own `-Include` narrows a wildcard;
 //! - cmd's renames are not provider paths.
 //!

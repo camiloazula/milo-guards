@@ -12,7 +12,7 @@
 //!
 //! An action that may run on `.git` as a folder, or on an ordinary entry, hands
 //! on the whole folder searched. One that may run on `.git` as a file, or on an
-//! entry inside it, hands on `.git`.
+//! entry inside it, passes on `.git`.
 //!
 //! A `-prune` sure to run on `.git` as a folder keeps the search out of it. It
 //! does not when the search goes depth first: `-depth`, `-d`, or `-delete`,
@@ -167,13 +167,13 @@ enum Node {
     /// Holds `-path` and its kin: the pattern, as written and as read.
     ///
     /// The pattern as `find`'s matching reads it is `None` when it is not read.
-    /// It also says whether it compares without case.
+    /// It also tells whether it compares without case.
     Path {
         raw: Option<String>,
         read: Option<String>,
         fold: bool,
     },
-    /// An action that hands on or deletes what it is run on, and its answer.
+    /// An action that passes on or deletes what it is run on, and its answer.
     HandOn(Tri),
     /// Marks `-prune`.
     Prune,
@@ -186,7 +186,7 @@ enum Node {
 /// What one walk of the expression found.
 #[derive(Debug, Default)]
 struct ExpressionFound {
-    /// An action that hands on may run.
+    /// An action that passes on may run.
     hands_on: bool,
     /// A `-prune` is sure to run.
     prunes: bool,
@@ -217,7 +217,7 @@ pub(super) struct Search {
     whole: bool,
     /// It goes depth first, so a `-prune` keeps nothing out.
     depth_first: bool,
-    /// Whether it has an action that hands on.
+    /// Whether it has an action that passes on.
     ///
     /// Without one, `find` prints what the whole expression is true for.
     acts: bool,
@@ -361,7 +361,7 @@ impl Search {
 
     /// Returns the answer of the node `at` for `place`.
     ///
-    /// It notes in `walk` what the node may run. `reached` says whether the
+    /// It notes in `walk` what the node may run. `reached` tells whether the
     /// node is sure to be reached.
     fn eval(
         &self,

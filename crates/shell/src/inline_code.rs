@@ -140,14 +140,14 @@ pub(crate) struct Code {
 }
 
 impl Code {
-    /// Adds `piece`, which `source` says where it is.
+    /// Adds `piece`, which `source` tells where it is.
     fn add(&mut self, piece: Arg, source: Source) {
         self.pieces.push(piece);
         self.sources.push(source);
     }
 }
 
-/// Returns the inline code an interpreter's own arguments hold, when they say where it is.
+/// Returns the inline code an interpreter's own arguments hold, when they tell where it is.
 ///
 /// Examples are `python3 -c CODE`, `node -e CODE`, `bun -e CODE` and `deno
 /// eval CODE`. It is `None` when they do not say. It is `None` too when what
@@ -612,7 +612,7 @@ enum CodeAfter {
 
 /// Adds to `found` the code that the next word of `iter` is.
 ///
-/// It is taken as `after` says. The answer is `None` when an `-e` has no word
+/// It is taken as `after` sets. The answer is `None` when an `-e` has no word
 /// after it.
 fn take_code(
     found: &mut Code,

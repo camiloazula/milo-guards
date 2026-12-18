@@ -62,7 +62,7 @@ impl Split {
 
     /// Moves the line by a `cd` to `target`, read as a `shell` path.
     ///
-    /// The value `ran` says whether the `cd` may not have run. Then the line
+    /// The value `ran` tells whether the `cd` may not have run. Then the line
     /// may still be where it was.
     pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, ran: CdRan) {
         self.cds.count();
@@ -302,7 +302,7 @@ impl Split {
         }
     }
 
-    /// Says a plain `cd` that failed may have left the line in each of `folders`.
+    /// Notes that a failed plain `cd` may have left the line in each of `folders`.
     ///
     /// See [`Locations::stayed`]. Each folder is kept once, and not where the
     /// walk has the line. Past [`MAX_ELSEWHERE`], the files written so far

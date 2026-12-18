@@ -2,12 +2,12 @@
 //!
 //! The tests cover:
 //! - a ``
-//!   `u{…} `` that makes a space PowerShell splits on, in a script or one handed on through `cmd
+//!   `u{…} `` that makes a space PowerShell splits on, in a script or one passed on through `cmd
 //!   /c` or `bash -c`;
 //! - the same escape in a path, which is still the place it names;
 //! - the character a backtick names in an expandable string;
 //! - each argument of `Write-Output` sent as a line;
-//! - a value piped into a client, which says what it is;
+//! - a value piped into a client, which tells what it is;
 //! - the text after `--%`, and an unquoted `$null`;
 //! - the spaces, quotes and dashes PowerShell reads as ASCII ones;
 //! - the parameters and `-ArgumentList` of `Start-Process`.

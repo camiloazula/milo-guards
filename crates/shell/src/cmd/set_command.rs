@@ -259,7 +259,7 @@ struct SetTarget {
     terraform: Option<String>,
     /// A file a bash the line starts runs first.
     startup: bool,
-    /// Says whether `set "BASH_FUNC_f%%=() { … }"` defines a function.
+    /// Whether `set "BASH_FUNC_f%%=() { … }"` defines a function.
     ///
     /// The function is for a bash the line starts.
     function: bool,

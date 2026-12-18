@@ -655,7 +655,7 @@ impl PowerShellWalker<'_> {
         sends
     }
 
-    /// Says what dynamic thing a call reaches.
+    /// Reports the dynamic thing a call reaches.
     ///
     /// The thing is a member of the session, a hook named as text, or a block
     /// `.Where` or `.ForEach` is given.

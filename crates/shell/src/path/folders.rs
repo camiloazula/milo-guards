@@ -117,7 +117,7 @@ fn unknown_folder_text(arg: &Arg, shell: Shell) -> Option<String> {
 /// is a drive of this machine is read where the path is placed. A dynamic share
 /// may be the drive of this machine. So what is below it is read as below any
 /// dynamic folder. A POSIX line has no share unless it runs on Windows.
-/// Elsewhere `//` is a folder of the root. `shares` says whether the line may
+/// Elsewhere `//` is a folder of the root. `shares` tells whether the line may
 /// name one.
 fn on_unknown_server(text: &str, separators: &[char], shares: bool) -> bool {
     let mut start = text.splitn(5, separators);

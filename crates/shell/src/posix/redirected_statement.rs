@@ -348,7 +348,7 @@ impl PosixWalker<'_> {
     /// Gives the statement's body what the redirect `part` opens, feeds and
     /// holds.
     ///
-    /// The `held` value says what it is held on.
+    /// The `held` value tells what it is held on.
     fn hold_redirect(&mut self, part: PartUnits<'_>, held: &HeldOn<'_>) {
         let PartUnits {
             node: child,

@@ -41,7 +41,7 @@ impl Change {
         Self { bash, zsh }
     }
 
-    /// Returns a change that sets zsh's flag, as `zsh_on` says.
+    /// Returns a change that sets zsh's flag, as `zsh_on` sets.
     const fn zsh(on: bool) -> Self {
         Self::new(None, Some(on))
     }

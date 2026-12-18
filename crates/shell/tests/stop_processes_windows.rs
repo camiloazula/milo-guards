@@ -109,7 +109,7 @@ fn every_form_of_a_dotnet_match_pattern_is_judged_alike() {
     // `[.`, `[=` and `[:` that does not close with `word:]` are a plain `[`
     // to .NET, which closes the set at the next `]`; `[a-z-[0]]` is a set
     // minus another. The POSIX reading skips or splits them differently, so
-    // the guard cannot say which processes they pick.
+    // the guard cannot tell which processes they pick.
     all_risky(
         &[
             "zz[[.]|.|.]]",

@@ -8,7 +8,7 @@
 //! `if`s each. The `just timing` recipe runs this in an optimized build too,
 //! where the thread has 1 MiB.
 //!
-//! The same holds of the walk of the line itself. A script the line starts
+//! The same holds of the walk over the line itself. A script the line starts
 //! walks again on top of the frames of the line around it. Such scripts are
 //! `sh -c '…'`, `eval`, `trap`, a command a variable sets, `iex` and `cmd /c`.
 //! The levels of both count against one budget.
@@ -39,7 +39,7 @@ mod tables;
 ///
 /// They are `milo_guards_code::MAX_TREE_DEPTH` and `MAX_LEN`, 64 KiB, which is
 /// the line's own limit too. The code here is held 64 bytes within the limit,
-/// for the words of the line around it.
+/// for the words in the line around it.
 const MAX_TREE_DEPTH: usize = 400;
 const MAX_LEN: usize = 64 * 1024 - 64;
 

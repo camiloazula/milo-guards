@@ -32,7 +32,7 @@ pub(super) enum PathStart<'a> {
     /// working folder. The variant holds the drive letter, and the path
     /// after it.
     DriveRelative(char, &'a str),
-    /// Another user's home (`~user`): the spelling does not say which folder
+    /// Another user's home (`~user`): the spelling does not tell which folder
     /// it is (see [`user_homes`](super::user_homes)).
     Unknown,
 }

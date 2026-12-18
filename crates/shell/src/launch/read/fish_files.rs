@@ -101,7 +101,7 @@ fn long_of(spec: &[FishOption], name: &str) -> Option<FishOption> {
     starts.next().is_none().then_some(*first)
 }
 
-/// Reads `args` by `spec`, with options where `places` says.
+/// Reads `args` by `spec`, with options where `places` sets.
 ///
 /// An option `spec` does not hold is skipped, and a dynamic word is an operand.
 fn read<'a>(args: &'a [Arg], spec: &[FishOption], places: OptionPlaces) -> Read<'a> {
