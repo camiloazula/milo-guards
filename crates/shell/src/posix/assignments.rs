@@ -251,40 +251,12 @@ pub(super) fn plain_name(name: &str) -> Option<String> {
 /// What the declaration `program` (one of [`DECLARERS`]) given `words`
 /// does to the variables it names (see [`Declared`]).
 pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
-    let mut flags = String::new();
-    let mut unflags = String::new();
-    // A word only known when it runs, before the names, may be an option or
-    // a name.
-    let mut unsure = false;
-    let mut at = 0;
-    while let Some(word) = words.get(at) {
-        match word.known() {
-            Some("--") => {
-                at += 1;
-                break;
-            }
-            Some(option) if option.len() > 1 && option.starts_with(['-', '+']) => {
-                if let Some(letters) = option
-                    .strip_prefix('-')
-                    .filter(|rest| !rest.starts_with('-'))
-                {
-                    flags.push_str(letters);
-                } else if let Some(letters) = option.strip_prefix('+') {
-                    unflags.push_str(letters);
-                }
-                at += 1;
-            }
-            Some(_) => break,
-            // A word only known when it runs, before the names, may be an
-            // option.
-            None if word.text().contains('=') || plain_name(word.text()).is_some() => break,
-            None => {
-                flags.push_str("rluA");
-                unsure = true;
-                at += 1;
-            }
-        }
-    }
+    let DeclarationOptions {
+        flags,
+        unflags,
+        unsure,
+        at,
+    } = declaration_options(words);
     // `-f`, `-F` and `-p` name functions or print.
     if flags.contains(['f', 'F', 'p']) && program != "readonly" {
         return Declared::default();
@@ -322,6 +294,61 @@ pub(super) fn effects_of_declaration(program: &str, words: &[Arg]) -> Declared {
         } else {
             Vec::new()
         },
+    }
+}
+
+/// The options of a declaration, read by [`declaration_options`].
+struct DeclarationOptions {
+    /// The letters of its `-` options.
+    flags: String,
+    /// The letters of its `+` options.
+    unflags: String,
+    /// Whether a word only known when it runs, before the names, may be an
+    /// option or a name.
+    unsure: bool,
+    /// Where the names start among its words.
+    at: usize,
+}
+
+/// Read the options of a declaration given `words`, up to its names.
+fn declaration_options(words: &[Arg]) -> DeclarationOptions {
+    let mut flags = String::new();
+    let mut unflags = String::new();
+    let mut unsure = false;
+    let mut at = 0;
+    while let Some(word) = words.get(at) {
+        match word.known() {
+            Some("--") => {
+                at += 1;
+                break;
+            }
+            Some(option) if option.len() > 1 && option.starts_with(['-', '+']) => {
+                if let Some(letters) = option
+                    .strip_prefix('-')
+                    .filter(|rest| !rest.starts_with('-'))
+                {
+                    flags.push_str(letters);
+                } else if let Some(letters) = option.strip_prefix('+') {
+                    unflags.push_str(letters);
+                }
+                at += 1;
+            }
+            Some(_) => break,
+            // A word only known when it runs, before the names, may be an
+            // option.
+            None if word.text().contains('=') || plain_name(word.text()).is_some() => break,
+            None => {
+                flags.push_str("rluA");
+                unsure = true;
+                at += 1;
+            }
+        }
+    }
+    DeclarationOptions {
+        flags,
+        unflags,
+        unsure,
+        at,
     }
 }
 
