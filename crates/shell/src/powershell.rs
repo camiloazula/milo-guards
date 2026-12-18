@@ -104,25 +104,35 @@ pub(crate) fn split(split: &mut Split, text: &str, depth: usize) {
         (text, first)
     };
     if split.placing.is_some() {
-        // The quotes are put in only when the line is read again with them.
-        let quotes = if std::ptr::eq(text, lowered.as_ref()) {
-            Vec::new()
-        } else {
-            crate::located::verified(&lowered, text, inserted(&quoted))
-        };
-        let spelled = crate::located::diffed(original, &lowered);
-        let steps = [
-            (
-                lowered.as_ref(),
-                crate::located::verified(original, &lowered, spelled),
-            ),
-            (text, quotes),
-        ];
-        split.placing.begin_text(original, &steps);
-        split.placing.text_read(!tree.root_node().has_error());
+        begin_placing(split, [original, lowered.as_ref(), text], &quoted, &tree);
     }
     walk(split, text, &tree, depth);
     split.placing.end_text();
+}
+
+/// Begin placing the findings of a line in the text it was written as.
+///
+/// The `texts` are the line as written, with its numbers lowered, and as
+/// read: with quotes put in at `quoted` when it was read again with them.
+/// The `tree` says whether it was read whole.
+fn begin_placing(split: &mut Split, texts: [&str; 3], quoted: &[usize], tree: &tree_sitter::Tree) {
+    let [original, lowered, text] = texts;
+    // The quotes are put in only when the line is read again with them.
+    let quotes = if std::ptr::eq(text, lowered) {
+        Vec::new()
+    } else {
+        crate::located::verified(lowered, text, inserted(quoted))
+    };
+    let spelled = crate::located::diffed(original, lowered);
+    let steps = [
+        (
+            lowered,
+            crate::located::verified(original, lowered, spelled),
+        ),
+        (text, quotes),
+    ];
+    split.placing.begin_text(original, &steps);
+    split.placing.text_read(!tree.root_node().has_error());
 }
 
 /// The edits that put a quote at each of `quoted`, the places in the text
