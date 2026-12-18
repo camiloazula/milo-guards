@@ -1,14 +1,16 @@
-//! The options of `aria2c` that name a file, run a program or say where a download goes.
+//! The options of `aria2c` that name a file, run a program or place a download.
 
 use super::attached_value;
 use crate::arg::{option_values, Arg};
 
-/// The short options of aria2c that take a value, so that a value's letters
-/// in a cluster are not read as options.
+/// The short options of aria2c that take a value.
+///
+/// So a value's letters in a cluster are not read as options.
 pub(crate) const ARIA2C_VALUED: &str = "dilojsxkmtUMTOu";
 
-/// The long options of aria2c that run a program when a download starts,
-/// stops, pauses, fails or completes.
+/// The long options of aria2c that run a program on a download event.
+///
+/// The events are a download that starts, stops, pauses, fails or completes.
 const ARIA2C_HOOKS: [&str; 6] = [
     "on-bt-download-complete",
     "on-download-complete",
@@ -18,9 +20,10 @@ const ARIA2C_HOOKS: [&str; 6] = [
     "on-download-stop",
 ];
 
-/// The long options of aria2c that name a file it takes options from: its
-/// configuration (`--conf-path`), and the file of addresses (`--input-file`),
-/// whose lines may carry options of their own.
+/// The long options of aria2c that name a file it takes options from.
+///
+/// They are its configuration (`--conf-path`), and the file of addresses
+/// (`--input-file`), whose lines may carry options of their own.
 const ARIA2C_OPTION_FILES: [&str; 2] = ["conf-path", "input-file"];
 
 /// The long options of aria2c that name a file it writes besides the download:
@@ -38,13 +41,16 @@ const ARIA2C_LONG: [&str; 6] = [
     "dht-file-path6",
 ];
 
-/// The long options of aria2c that name where the download goes: the folder,
-/// the name, and the names of the files of a torrent by their place in it.
+/// The long options of aria2c that name where the download goes.
+///
+/// They name the folder, the name, and the names of the files of a torrent by
+/// their place in it.
 const ARIA2C_WHERE: [&str; 3] = ["dir", "out", "index-out"];
 
-/// The long options of aria2c that name a file it reads besides those it
-/// takes options from: the cookies, the `netrc` and the keys and
-/// certificates it presents.
+/// The long options of aria2c that name other files it reads.
+///
+/// These are besides those it takes options from. They name the cookies, the
+/// `netrc`, and the keys and certificates it presents.
 const ARIA2C_READ: [&str; 6] = [
     "load-cookies",
     "netrc-path",
@@ -89,8 +95,8 @@ pub(super) fn aria2c_expanded(args: &[Arg]) -> Vec<Arg> {
             break;
         }
         let Some(text) = arg.known().and_then(|text| text.strip_prefix("--")) else {
-            // An option and a value only known when it runs, written as one
-            // word (`--dir="$D"`, `-d"$D"`), is the option and its value.
+            // An option and a dynamic value written as one word (`--dir="$D"`,
+            // `-d"$D"`) is the option and its value.
             match attached_value("aria2c", arg) {
                 Some((option, value)) => {
                     let full = option
@@ -118,9 +124,10 @@ pub(super) fn aria2c_expanded(args: &[Arg]) -> Vec<Arg> {
     out
 }
 
-/// The option of `names` that `name` is the whole or the start of. `name` is a
-/// long option written without its `--` and its value. It matches exactly, or
-/// as the first of those it starts.
+/// The option of `names` that `name` is the whole or the start of.
+///
+/// `name` is a long option written without its `--` and its value. It matches
+/// exactly, or as the first of those it starts.
 fn aria2c_full<'a>(name: &str, names: &[&'a str]) -> Option<&'a str> {
     names
         .iter()
@@ -134,10 +141,11 @@ fn aria2c_full<'a>(name: &str, names: &[&'a str]) -> Option<&'a str> {
         })
 }
 
-/// The programs `aria2c` runs when a download starts, stops, pauses, fails or
-/// completes (`--on-download-complete` and the others). They are read by the
-/// value of each of those options. The downloader runs the program with the
-/// download's number and files as its arguments.
+/// The programs `aria2c` runs when a download starts, stops, pauses or ends.
+///
+/// Ending is failing or completing (`--on-download-complete` and the others).
+/// They are read by the value of each of those options. The downloader runs the
+/// program with the download's number and files as its arguments.
 pub(crate) fn aria2c_hooks(args: &[Arg]) -> Vec<Arg> {
     let args = aria2c_expanded(args);
     option_values(&args, "", &ARIA2C_HOOKS, ARIA2C_VALUED)
@@ -146,15 +154,18 @@ pub(crate) fn aria2c_hooks(args: &[Arg]) -> Vec<Arg> {
         .collect()
 }
 
-/// The files `aria2c` takes options from that the line does not show: its
-/// `--conf-path` and `-i` (`--input-file`), `-` the input.
+/// The files `aria2c` takes options from that the line does not show.
+///
+/// They are its `--conf-path` and `-i` (`--input-file`). `-` is the input.
 pub(crate) fn aria2c_option_files(args: &[Arg]) -> Vec<Arg> {
     let args = aria2c_expanded(args);
     option_values(&args, "i", &ARIA2C_OPTION_FILES, ARIA2C_VALUED)
 }
 
-/// The files `aria2c` reads: those it takes options from, the cookies, the
-/// `netrc` and the keys and certificates it presents; `-` is the input.
+/// The files `aria2c` reads.
+///
+/// They are those it takes options from, the cookies, the `netrc`, and the keys
+/// and certificates it presents. `-` is the input.
 pub(crate) fn aria2c_read_files(args: &[Arg]) -> Vec<Arg> {
     let args = aria2c_expanded(args);
     let mut files = option_values(&args, "i", &ARIA2C_OPTION_FILES, ARIA2C_VALUED);
@@ -187,9 +198,11 @@ pub(crate) fn aria2c_logged_to(args: &[Arg]) -> Vec<Arg> {
     files
 }
 
-/// The folder, the name and the names by place in a torrent (`INDEX=PATH`)
-/// aria2c saves the download as. Each of `--dir`, `--out` and `--index-out`
-/// counts by the last value it is given, read as its option reads it.
+/// Where aria2c saves the download: the folder, the name, the torrent names.
+///
+/// The torrent names are by place in the torrent (`INDEX=PATH`). Each of
+/// `--dir`, `--out` and `--index-out` counts by the last value it is given,
+/// read as its option reads it.
 pub(crate) fn aria2c_where(args: &[Arg]) -> (Option<Arg>, Option<Arg>, Vec<Arg>) {
     let args = aria2c_expanded(args);
     let last = |short: &str, long: &str| option_values(&args, short, &[long], ARIA2C_VALUED).pop();
