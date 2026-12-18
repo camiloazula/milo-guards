@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use super::device::device;
-use super::matching::{climbing, picks};
+use super::matching::{climbing, picks, Reach};
 use super::windows::known_when_run;
 use super::{above, below, respell, Flavour, Loc, Resolver, Spelling};
 use crate::spelling::glob::Dotglob;
@@ -172,9 +172,13 @@ impl Resolver {
                 let names = &protected.parts[folder.parts.len()..];
                 let windows = protected.windows();
                 let matches = self.matcher();
-                picks(tail, names, false, *is_folder, &|part, name| {
-                    matches(part, name, flavour, hidden, windows)
-                })
+                picks(
+                    tail,
+                    names,
+                    Reach::OrAFolderAbove,
+                    *is_folder,
+                    &|part, name| matches(part, name, flavour, hidden, windows),
+                )
                 .then_some(words.clone())
             })
     }

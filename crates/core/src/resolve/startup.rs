@@ -1,7 +1,7 @@
 //! The files a tool runs on its own (the `STARTUP` list) and the test of
 //! whether a path or a pattern is one.
 
-use super::matching::{fold, pattern_matches, picks, picks_from_each, same_name};
+use super::matching::{fold, pattern_matches, picks, picks_from_each, same_name, Reach};
 use super::{Flavour, Loc};
 use crate::spelling::glob::Dotglob;
 
@@ -209,10 +209,15 @@ pub(super) fn runs_on_its_own(
                         // Every start is read from one table (see
                         // [`picks_from_each`]), so a long pattern costs time
                         // in its length, not in its square.
+                        let reach = if below {
+                            Reach::OrAFolderAbove
+                        } else {
+                            Reach::AllNames
+                        };
                         if k > 0 {
-                            return picks(&tail, &rest, !below, *is_folder, &matches);
+                            return picks(&tail, &rest, reach, *is_folder, &matches);
                         }
-                        let each = picks_from_each(&tail, &rest, !below, *is_folder, &matches);
+                        let each = picks_from_each(&tail, &rest, reach, *is_folder, &matches);
                         let mut all_bare = true;
                         (0..tail.len()).rev().any(|from| {
                             all_bare &= bare(tail[from]);

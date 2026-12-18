@@ -81,6 +81,16 @@ impl Flavour {
     }
 }
 
+/// What a walk does with a `..` in a path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dots {
+    /// It climbs to the folder above, as a path's text reads.
+    Applied,
+    /// It stays where it was written, as the system opens a path: what it
+    /// names depends on the link before it.
+    Kept,
+}
+
 /// A path as the caller spells it out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Spelling<'a> {
@@ -212,16 +222,16 @@ impl Loc {
 
     /// Apply `rest`, split at the separators of `flavour`, to this location.
     fn walk(self, rest: &str, flavour: Flavour) -> Self {
-        self.walk_dots(rest, flavour, false)
+        self.walk_dots(rest, flavour, Dots::Applied)
     }
 
-    /// Apply `rest` like [`walk`](Self::walk), but with `keep` a `..` is not
-    /// applied.
+    /// Apply `rest` like [`walk`](Self::walk), but with [`Dots::Kept`] a
+    /// `..` is not applied.
     ///
     /// The `..` stays in the parts where it was written. What it names depends
     /// on the link before it, which only the disk can say. Above the root
     /// there is nothing to climb to, so a `..` there is dropped either way.
-    fn walk_dots(mut self, rest: &str, flavour: Flavour, keep: bool) -> Self {
+    fn walk_dots(mut self, rest: &str, flavour: Flavour, dots: Dots) -> Self {
         let names: Vec<&str> = rest.split(flavour.separators()).collect();
         for (at, part) in names.iter().enumerate() {
             let part = if flavour == Flavour::Windows {
@@ -231,7 +241,9 @@ impl Loc {
             };
             match part {
                 "" | "." => {}
-                ".." if keep && !self.parts.is_empty() => self.parts.push("..".to_string()),
+                ".." if dots == Dots::Kept && !self.parts.is_empty() => {
+                    self.parts.push("..".to_string())
+                }
                 ".." => {
                     self.parts.pop();
                 }

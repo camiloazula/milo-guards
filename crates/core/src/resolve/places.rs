@@ -12,7 +12,9 @@ use super::startup::{runs_on_its_own, STARTUP_WORDS};
 use super::windows::{
     disk_share, known_when_run, share_disk, share_drive, share_of, without_stream,
 };
-use super::{respell, Cut, Flavour, Follow, Holding, Loc, Resolver, Root, Spelling, Touch, Writes};
+use super::{
+    respell, Cut, Dots, Flavour, Follow, Holding, Loc, Resolver, Root, Spelling, Touch, Writes,
+};
 use crate::spelling::glob::Dotglob;
 use crate::spelling::glob::{self, WILDCARDS};
 use crate::{Place, Sensitivity, TopKind};
@@ -69,7 +71,14 @@ impl Resolver {
     /// (`x.txt:stream`, `.git::$INDEX_ALLOCATION`) lands where its path does.
     #[must_use]
     pub fn place(&self, path: Spelling<'_>, flavour: Flavour) -> Place {
-        self.place_hidden(path, flavour, false)
+        self.place_dotglob(path, flavour, Dotglob::Off)
+    }
+
+    /// [`place`](Self::place), for a pattern that matches hidden names when
+    /// `hidden` is [`Dotglob::On`].
+    fn place_dotglob(&self, path: Spelling<'_>, flavour: Flavour, hidden: Dotglob) -> Place {
+        self.place_as(path, flavour, hidden, Holding::Judged, Writes::No)
+            .0
     }
 
     /// As [`place`](Self::place), for a pattern that may match hidden names
@@ -81,9 +90,7 @@ impl Resolver {
     /// wildcards always do, and nothing for a path without a wildcard.
     #[must_use]
     pub fn place_hidden(&self, path: Spelling<'_>, flavour: Flavour, hidden: bool) -> Place {
-        let hidden = Dotglob::from(hidden);
-        self.place_as(path, flavour, hidden, Holding::Judged, Writes::No)
-            .0
+        self.place_dotglob(path, flavour, Dotglob::from(hidden))
     }
 
     /// As [`place_hidden`](Self::place_hidden), for a path something is
@@ -496,10 +503,15 @@ impl Resolver {
             .filter(|part| part.contains(WILDCARDS))
             .collect();
         let mut cuts: Vec<Option<Cut>> = Vec::new();
-        let mut seen: HashSet<(String, Option<Vec<String>>, bool)> = HashSet::new();
+        let mut seen: HashSet<CutKey> = HashSet::new();
         let mut push = |cut: Option<Cut>, cuts: &mut Vec<Option<Cut>>| match cut {
             Some(cut) => {
-                if seen.insert((cut.loc.key(), cut.tail.clone(), cut.lent)) {
+                let key = CutKey {
+                    loc: cut.loc.key(),
+                    tail: cut.tail.clone(),
+                    lent: cut.lent,
+                };
+                if seen.insert(key) {
                     cuts.push(Some(cut));
                 }
             }
@@ -514,28 +526,28 @@ impl Resolver {
         // the path its text spells.
         let literal =
             marked.is_some() && self.links.as_ref().is_some_and(|links| links.tree().wild());
-        for (landings, marks) in [(self.landings(spelled, flavour), true)]
+        for (landings, read) in [(self.landings(spelled, flavour), Wildcards::Marked)]
             .into_iter()
-            .chain(literal.then(|| (self.landings(path, flavour), false)))
+            .chain(literal.then(|| (self.landings(path, flavour), Wildcards::Literal)))
         {
             for landed in landings {
                 let Some(landed) = landed else {
                     push(None, &mut cuts);
                     continue;
                 };
-                let mut first = cut_of(landed.loc, &wildcards, marks);
+                let mut first = cut_of(landed.loc, &wildcards, read);
                 first.moved = landed.hopped;
                 if first.tail.is_none() {
                     first.itself = landed.itself;
                 }
                 push(Some(first), &mut cuts);
                 for name in landed.names {
-                    let mut cut = cut_of(name, &wildcards, marks);
+                    let mut cut = cut_of(name, &wildcards, read);
                     cut.moved = true;
                     push(Some(cut), &mut cuts);
                 }
                 for name in landed.lent {
-                    let mut cut = cut_of(name, &wildcards, marks);
+                    let mut cut = cut_of(name, &wildcards, read);
                     cut.moved = true;
                     cut.lent = true;
                     push(Some(cut), &mut cuts);
@@ -567,7 +579,7 @@ impl Resolver {
     /// Without a mount or a link named, it is only the path as spelled, its
     /// `..` applied. `None` among them is a landing that cannot be finished.
     pub(super) fn landings(&self, path: Spelling<'_>, flavour: Flavour) -> Vec<Option<Landed>> {
-        let spelled = self.locate_dots(path, flavour, false);
+        let spelled = self.locate_dots(path, flavour, Dots::Applied);
         if !self.landing {
             return vec![Some(Landed::plain(spelled))];
         }
@@ -578,7 +590,7 @@ impl Resolver {
         let Some(links) = self.links.as_ref().map(|links| links.tree()) else {
             return self.landings_without_links(path, flavour, spelled, mapping, git_bash);
         };
-        let kept = self.locate_dots(path, flavour, true);
+        let kept = self.locate_dots(path, flavour, Dots::Kept);
         let walked = links.land(
             &self.tree,
             kept.clone(),
@@ -649,7 +661,7 @@ impl Resolver {
                 landings.extend(
                     self.tree
                         .lands(
-                            self.locate_dots(path, flavour, true),
+                            self.locate_dots(path, flavour, Dots::Kept),
                             None,
                             Some((folder.clone(), self.cwd.root.clone())),
                             &self.budget,
@@ -780,10 +792,31 @@ pub(super) fn meant_by_name(found: &(Place, Option<Cow<'static, str>>)) -> bool 
     matches!(found.0, Place::Sensitive(..) | Place::Protected(_)) || found.1.is_some()
 }
 
+/// What makes two cuts the same, for [`Resolver::cuts`] to keep one.
+#[derive(PartialEq, Eq, Hash)]
+struct CutKey {
+    /// Where the path lands, up to its first wildcard part.
+    loc: String,
+    /// The text of each part from the first wildcard part on.
+    tail: Option<Vec<String>>,
+    /// Whether it is a name a link lends the place.
+    lent: bool,
+}
+
+/// How [`cut_of`] reads the parts of a path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Wildcards {
+    /// Each part [`mark_wildcards`] marked is a wildcard part.
+    Marked,
+    /// The path is its text: no part is a wildcard part.
+    Literal,
+}
+
 /// `loc` cut at its first wildcard part (see [`Resolver::cuts`]): each part
-/// [`mark_wildcards`] marked is one, and `wildcards` gives its text back.
-pub(super) fn cut_of(mut loc: Loc, wildcards: &[&str], marks: bool) -> Cut {
-    let first = marks
+/// [`mark_wildcards`] marked is one, when they are read so, and `wildcards`
+/// gives its text back.
+pub(super) fn cut_of(mut loc: Loc, wildcards: &[&str], read: Wildcards) -> Cut {
+    let first = (read == Wildcards::Marked)
         .then(|| loc.parts.iter().position(|part| part.starts_with(WILDCARD)))
         .flatten();
     let tail = first.map(|at| {

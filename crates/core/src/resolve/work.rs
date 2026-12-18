@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use super::{Flavour, Follow, Holding, Resolver, Spelling, Touch, Writes};
 use crate::spelling::glob::Dotglob;
+use crate::testing::{LinkWork, MountWork};
 use crate::{Paths, Place};
 use std::sync::Arc;
 
@@ -11,15 +12,14 @@ impl Resolver {
     /// The work of placing `path` once (see `testing::mount_work`): what
     /// [`place`](Self::place) spends of a fresh resolver's budget, and the
     /// place.
-    pub(crate) fn mount_work(
-        paths: &Paths,
-        path: Spelling<'_>,
-        flavour: Flavour,
-    ) -> (usize, Place) {
+    pub(crate) fn mount_work(paths: &Paths, path: Spelling<'_>, flavour: Flavour) -> MountWork {
         let resolver = Self::new(paths);
         let before = resolver.budget.left();
         let place = resolver.place(path, flavour);
-        (before - resolver.budget.left(), place)
+        MountWork {
+            work: before - resolver.budget.left(),
+            place,
+        }
     }
 
     /// The work of placing `path` once (see `testing::link_work`).
@@ -28,11 +28,7 @@ impl Resolver {
     /// many places it reads the path as. It also says whether the tree of
     /// links this resolver reads is the one kept with the links, not one
     /// built for the call.
-    pub(crate) fn link_work(
-        paths: &Paths,
-        path: Spelling<'_>,
-        flavour: Flavour,
-    ) -> (usize, usize, bool) {
+    pub(crate) fn link_work(paths: &Paths, path: Spelling<'_>, flavour: Flavour) -> LinkWork {
         let resolver = Self::new(paths);
         let kept = match (paths.links.kept(), &resolver.links) {
             (Some(kept), Some(used)) => Arc::ptr_eq(kept, used),
@@ -51,7 +47,11 @@ impl Resolver {
                 },
             )
             .len();
-        (before - resolver.budget.left(), readings, kept)
+        LinkWork {
+            work: before - resolver.budget.left(),
+            readings,
+            kept,
+        }
     }
 
     /// The work each call of `place` on one resolver spends, in turn: the

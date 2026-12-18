@@ -3,7 +3,7 @@
 use super::device::device;
 use super::windows::verbatim;
 use super::windows::{drive, windows_root};
-use super::{Flavour, Loc, Resolver, Root, Spelling};
+use super::{Dots, Flavour, Loc, Resolver, Root, Spelling};
 use crate::spelling::glob::{self};
 use std::path::PathBuf;
 
@@ -35,7 +35,7 @@ impl Resolver {
     /// the caller says the folder it expands in.
     #[must_use]
     pub fn absolute(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
-        self.render_absolute(path, flavour, false)
+        self.render_absolute(path, flavour, Dots::Applied)
     }
 
     /// The absolute path the system opens when it is handed `path`.
@@ -51,14 +51,14 @@ impl Resolver {
     /// does. `None` in the same cases as `absolute`.
     #[must_use]
     pub fn opened(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
-        self.render_absolute(path, flavour, true)
+        self.render_absolute(path, flavour, Dots::Kept)
     }
 
     pub(super) fn render_absolute(
         &self,
         path: Spelling<'_>,
         flavour: Flavour,
-        keep: bool,
+        dots: Dots,
     ) -> Option<PathBuf> {
         let device = matches!(path, Spelling::Plain(text) if device(text, flavour).is_some());
         let long = self.plain(path, flavour);
@@ -67,7 +67,7 @@ impl Resolver {
             return None;
         }
         Some(PathBuf::from(
-            self.locate_dots(path, flavour, keep).render(),
+            self.locate_dots(path, flavour, dots).render(),
         ))
     }
 

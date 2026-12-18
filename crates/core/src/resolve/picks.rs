@@ -2,7 +2,9 @@
 
 use std::borrow::Cow;
 
-use super::matching::{climbing, is_globstar, named_matches, pattern_matches, picks, same_name};
+use super::matching::{
+    climbing, is_globstar, named_matches, pattern_matches, picks, same_name, Reach,
+};
 use super::tables::SENSITIVE;
 use super::windows::known_when_run;
 use super::{above, respell, Flavour, Loc, Resolver, Spelling};
@@ -117,7 +119,10 @@ impl Resolver {
         // whole table from being walked for each pattern.
         let first = *tail.first()?;
         let starts = |name: &str| is_globstar(first) || matches(first, name);
-        let reaches = |names: &[String]| picks(&tail, names, true, true, &matches);
+        // Core's own secret places are folders: a pattern may go below one.
+        let last_is_folder = true;
+        let reaches =
+            |names: &[String]| picks(&tail, names, Reach::AllNames, last_is_folder, &matches);
         // The secrets the caller named, read as a protected path is. Only a
         // folder has something below its name for the pattern to go into. A
         // part also picks the name spelled out (see `named_matches`).
@@ -159,7 +164,7 @@ impl Resolver {
             {
                 continue;
             }
-            if picks(tail, names, true, *is_folder, named) {
+            if picks(tail, names, Reach::AllNames, *is_folder, named) {
                 return Some(words.clone());
             }
         }
@@ -202,61 +207,27 @@ impl Resolver {
         let homes = self
             .neighbours
             .iter()
-            .map(|folder| (folder, true))
-            .chain(self.root_homes.iter().map(|home| (home, false)));
-        for (home, with_user) in homes {
-            // The folder must lead into the home (and the user's name).
-            let depth = home.parts.len() + usize::from(with_user);
-            let lead_ok = folder.root.same(&home.root)
-                && folder
-                    .parts
-                    .iter()
-                    .take(depth)
-                    .enumerate()
-                    .all(|(at, spelled)| {
-                        home.parts
-                            .get(at)
-                            .is_none_or(|name| same_name(spelled, name, windows))
-                    });
-            if !lead_ok {
+            .map(OtherHome::Holder)
+            .chain(self.root_homes.iter().map(OtherHome::Root));
+        for home in homes {
+            if !home.leads_from(folder, windows) {
                 continue;
             }
             for (entry, words, kind) in &SENSITIVE {
                 if *kind != Sensitivity::Secret {
                     continue;
                 }
-                // The names of home, user and place, from the folder down.
-                let total = depth + entry.len();
-                if folder.parts.len() > total {
+                let Some(names) = home.names_below(folder, entry, windows) else {
                     continue;
-                }
-                let name_at = |at: usize| -> &str {
-                    match at.checked_sub(home.parts.len()) {
-                        None => &home.parts[at],
-                        Some(0) if with_user => USER,
-                        Some(rest) => entry[rest - usize::from(with_user)],
-                    }
                 };
-                // What the folder spells beyond the home must be the place's.
-                let spelled_ok = folder
-                    .parts
-                    .iter()
-                    .enumerate()
-                    .skip(depth)
-                    .all(|(at, spelled)| same_name(spelled, name_at(at), windows));
-                if !spelled_ok {
-                    continue;
-                }
                 // A pattern in the secret folder itself goes below it.
-                if folder.parts.len() == total {
+                let Some(first) = names.first() else {
                     return Some(Cow::Borrowed(*words));
-                }
-                if !starts(name_at(folder.parts.len())) {
+                };
+                if !starts(first) {
                     continue;
                 }
-                let names: Vec<String> = (folder.parts.len()..total)
-                    .map(|at| name_at(at).to_string())
-                    .collect();
+                let names: Vec<String> = names.iter().map(|name| (*name).to_string()).collect();
                 if reaches(&names) {
                     return Some(Cow::Borrowed(*words));
                 }
@@ -310,3 +281,90 @@ impl Resolver {
 
 /// What a pattern that can match `.git` is called in a reason.
 pub(super) const HIDDEN: &str = "a hidden file such as the repository's history";
+
+/// A place other users' secrets are under, for
+/// [`Resolver::picks_in_other_homes`].
+#[derive(Clone, Copy)]
+enum OtherHome<'a> {
+    /// A folder whose entries are users' home directories: a user's name
+    /// comes below it, then the place.
+    Holder(&'a Loc),
+    /// The root user's home directory: the place comes right below it.
+    Root(&'a Loc),
+}
+
+impl<'a> OtherHome<'a> {
+    /// The folder.
+    fn loc(self) -> &'a Loc {
+        match self {
+            Self::Holder(loc) | Self::Root(loc) => loc,
+        }
+    }
+
+    /// How many parts lead into the home: the folder's, and the user's name
+    /// below a holder.
+    fn depth(self) -> usize {
+        match self {
+            Self::Holder(loc) => loc.parts.len() + 1,
+            Self::Root(loc) => loc.parts.len(),
+        }
+    }
+
+    /// Whether `folder` leads into the home: every part it has, up to the
+    /// home's depth, is the home's (any name stands for the user's).
+    fn leads_from(self, folder: &Loc, windows: bool) -> bool {
+        let home = self.loc();
+        folder.root.same(&home.root)
+            && folder
+                .parts
+                .iter()
+                .take(self.depth())
+                .enumerate()
+                .all(|(at, spelled)| {
+                    home.parts
+                        .get(at)
+                        .is_none_or(|name| same_name(spelled, name, windows))
+                })
+    }
+
+    /// The name at `at` of the path from the root to the place `entry`
+    /// under this home: the home's, a user's, then the place's.
+    fn name_at(self, at: usize, entry: &[&'static str]) -> &'a str {
+        let home = self.loc();
+        match (self, at.checked_sub(home.parts.len())) {
+            (_, None) => &home.parts[at],
+            (Self::Holder(_), Some(0)) => USER,
+            (Self::Holder(_), Some(rest)) => entry[rest - 1],
+            (Self::Root(_), Some(rest)) => entry[rest],
+        }
+    }
+
+    /// The names from `folder` down to the place `entry` under this home.
+    ///
+    /// It is `None` when the folder is below the place, or when what it
+    /// spells beyond the home is not the place's. It is empty when the
+    /// folder is the place.
+    fn names_below(
+        self,
+        folder: &Loc,
+        entry: &[&'static str],
+        windows: bool,
+    ) -> Option<Vec<&'a str>> {
+        let depth = self.depth();
+        let total = depth + entry.len();
+        if folder.parts.len() > total {
+            return None;
+        }
+        let spelled_ok = folder
+            .parts
+            .iter()
+            .enumerate()
+            .skip(depth)
+            .all(|(at, spelled)| same_name(spelled, self.name_at(at, entry), windows));
+        spelled_ok.then(|| {
+            (folder.parts.len()..total)
+                .map(|at| self.name_at(at, entry))
+                .collect()
+        })
+    }
+}

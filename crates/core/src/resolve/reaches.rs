@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use super::matching::{picks, same_name};
+use super::matching::{picks, same_name, Reach};
 use super::places::NameRules;
 use super::windows::known_when_run;
 use super::{above, below, Cut, Depth, Flavour, Holding, Loc, Resolver, Root, Spelling};
@@ -148,7 +148,12 @@ impl Resolver {
                 above(from, entry) && {
                     let names = &entry.parts[from.parts.len()..];
                     let matches = self.matcher();
-                    picks(&tail, names, !deep.is_deep(), is_folder, &|part, name| {
+                    let reach = if deep.is_deep() {
+                        Reach::OrAFolderAbove
+                    } else {
+                        Reach::AllNames
+                    };
+                    picks(&tail, names, reach, is_folder, &|part, name| {
                         matches(part, name, flavour, hidden, windows)
                     })
                 }
@@ -223,13 +228,14 @@ impl Resolver {
             let names = &path.parts[folder.parts.len()..];
             let windows = path.windows();
             let matches = self.matcher();
-            let reach = |whole: bool| {
+            let reach = |reach: Reach| {
                 let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-                picks(&tail, names, whole, *is_folder, &|part, name| {
+                picks(&tail, names, reach, *is_folder, &|part, name| {
                     matches(part, name, flavour, hidden, windows)
                 })
             };
-            (reach(true) || (folders && reach(false))).then_some(words.clone())
+            (reach(Reach::AllNames) || (folders && reach(Reach::OrAFolderAbove)))
+                .then_some(words.clone())
         })
     }
 }
