@@ -492,7 +492,7 @@ const VERBLESS_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 372),
+    ("shell", 0),
     ("url", 0),
 ];
 
