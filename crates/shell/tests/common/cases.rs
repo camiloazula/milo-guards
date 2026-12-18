@@ -63,7 +63,7 @@ use super::{disagreements, macos, posix, windows};
 #[derive(Debug, Clone)]
 pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
-    pub at: String,
+    pub origin: String,
     pub shell: Shell,
     /// The name of the paths it is judged on: `posix`, `macos`, `windows` or
     /// the name of a `paths` line, as the dump prints it.
@@ -227,7 +227,7 @@ pub fn key(case: &Case) -> (Shell, String, String, Expect) {
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{:?}\t{}\t{}\t{:?}",
-        case.at,
+        case.origin,
         case.shell,
         case.machine,
         case.expect.spelled(),
@@ -239,7 +239,7 @@ pub fn dumped(case: &Case) -> String {
 /// and for each answer that disagrees with `judge`.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case {
-        at,
+        origin,
         shell,
         paths,
         expect,
@@ -248,7 +248,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     } = case;
     let mut wrong: Vec<String> = disagreements(*shell, paths, [line.as_str()])
         .into_iter()
-        .map(|why| format!("{at}: {why}"))
+        .map(|why| format!("{origin}: {why}"))
         .collect();
     let assessment = judge(line, *shell, paths);
     let findings = assessment.findings();
@@ -256,7 +256,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         findings
             .iter()
             .flat_map(unsaid)
-            .map(|why| format!("{at}: {why}: {line:?}")),
+            .map(|why| format!("{origin}: {why}: {line:?}")),
     );
     let found: Vec<Rule> = findings.iter().map(|finding| finding.rule).collect();
     let mut missed = Vec::new();
@@ -304,7 +304,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     }
     if !missed.is_empty() {
         wrong.push(format!(
-            "{at}: expected {}: {line:?}\n    got {findings:?}",
+            "{origin}: expected {}: {line:?}\n    got {findings:?}",
             missed.join(", ")
         ));
     }
@@ -420,7 +420,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
         machines,
         |record, line, machines| {
             case(&record.words, machines).map(|(shell, (machine, paths), expect)| Case {
-                at: record.at.clone(),
+                origin: record.origin.clone(),
                 shell,
                 machine,
                 paths,
@@ -428,7 +428,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
                 line: line.to_string(),
             })
         },
-        |case| (case.at.clone(), key(case)),
+        |case| (case.origin.clone(), key(case)),
     )
 }
 

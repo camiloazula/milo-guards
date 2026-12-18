@@ -27,7 +27,7 @@ fn everyday_lines_are_safe_through_the_front_door() {
         .map(|case| {
             format!(
                 "{}: not safe through the front door: {:?}",
-                case.at, case.line
+                case.origin, case.line
             )
         })
         .collect();

@@ -175,7 +175,7 @@ fn every_range_moves_with_what_is_put_in_front_of_its_line() {
                 }
                 moved += 1;
                 if let Some(why) = moved_wrong_of(&at, &shifted, front, case.line.len(), *all) {
-                    wrong.push(format!("{}: {front:?} in front: {why}", case.at));
+                    wrong.push(format!("{}: {front:?} in front: {why}", case.origin));
                 }
             }
         }

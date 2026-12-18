@@ -45,7 +45,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
-    pub at: String,
+    pub origin: String,
     /// The words before the `|`, in order.
     pub words: Vec<Word>,
     /// The text after the `|`, decoded; `None` for a declaration.
@@ -105,11 +105,15 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
     let mut records = Vec::new();
     let mut refused = Vec::new();
     for (index, line) in source.split('\n').enumerate() {
-        let at = format!("{file}:{}", index + 1);
+        let origin = format!("{file}:{}", index + 1);
         match record(line) {
-            Ok(Some((words, text))) => records.push(Record { at, words, text }),
+            Ok(Some((words, text))) => records.push(Record {
+                origin,
+                words,
+                text,
+            }),
             Ok(None) => {}
-            Err(why) => refused.push(format!("{at}: {why}")),
+            Err(why) => refused.push(format!("{origin}: {why}")),
         }
     }
     if refused.is_empty() {
@@ -465,16 +469,18 @@ fn read_field(
     Ok(())
 }
 
-/// The cases that repeat an earlier one: each `(at, key)` whose key an
-/// earlier item has, named with where the first one is.
+/// Returns the cases that repeat an earlier one, each with where the first one is.
+///
+/// Each item is `(origin, key)`. A case repeats an earlier one when an
+/// earlier item has its key.
 pub fn repeated<K: Eq + Hash>(items: impl IntoIterator<Item = (String, K)>) -> Vec<String> {
     let mut seen: HashMap<K, String> = HashMap::new();
     let mut repeats = Vec::new();
-    for (at, key) in items {
+    for (origin, key) in items {
         match seen.get(&key) {
-            Some(first) => repeats.push(format!("{at}: repeats the case at {first}")),
+            Some(first) => repeats.push(format!("{origin}: repeats the case at {first}")),
             None => {
-                seen.insert(key, at);
+                seen.insert(key, origin);
             }
         }
     }

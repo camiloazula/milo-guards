@@ -100,7 +100,7 @@ fn every_address_a_url_case_fetches_gets_the_finding_judge_gives() {
             if got.findings() != expected {
                 wrong.push(format!(
                     "{}: {:?} is the address {text:?}\n    judge found {expected:?}\n    judge_address {got:?}",
-                    case.at, case.url
+                    case.origin, case.url
                 ));
             }
             checked += 1;
@@ -125,7 +125,7 @@ fn every_address_a_url_case_spells_is_read_as_judge_reads_it() {
         if address_of(&url).as_ref() != Some(&host) {
             wrong.push(format!(
                 "{}: {:?} spells {written:?}, which is not the host of {url:?}",
-                case.at, case.url
+                case.origin, case.url
             ));
             continue;
         }
@@ -133,7 +133,7 @@ fn every_address_a_url_case_spells_is_read_as_judge_reads_it() {
         if got != expected {
             wrong.push(format!(
                 "{}: {written:?}\n    judge({url:?}) is {expected:?}\n    judge_address is {got:?}",
-                case.at
+                case.origin
             ));
         }
         checked += 1;
@@ -188,14 +188,14 @@ fn an_address_case_is_judged_as_the_host_of_a_url_with_it() {
                 } else {
                     wrong.push(format!(
                         "{}: {:?}\n    judge({url:?}) is {expected:?}\n    judge_address is {got:?}",
-                        case.at, case.url
+                        case.origin, case.url
                     ));
                 }
             }
             // What no URL holds as an address is never safe.
             None if got.is_safe() => wrong.push(format!(
                 "{}: {:?} is safe, and no URL's host",
-                case.at, case.url
+                case.origin, case.url
             )),
             None => {}
         }

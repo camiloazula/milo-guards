@@ -100,7 +100,7 @@ fn of_record(record: Record) -> Option<(Family, String, String)> {
         "powershell" => Family::PowerShell,
         _ => return None,
     };
-    Some((family, record.text?, record.at))
+    Some((family, record.text?, record.origin))
 }
 
 /// The seed of the generated set: fixed, so every run makes the same lines.

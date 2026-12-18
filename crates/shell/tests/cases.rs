@@ -52,9 +52,9 @@ fn a_case_says_its_shell_paths_answer_and_line() {
         "posix@macos effect=reads_beyond |\n",
     ));
     assert_eq!(cases.len(), 6);
-    let at: Vec<&str> = cases.iter().map(|case| case.at.as_str()).collect();
+    let origins: Vec<&str> = cases.iter().map(|case| case.origin.as_str()).collect();
     assert_eq!(
-        at,
+        origins,
         [
             "t.cases:2",
             "t.cases:3",
@@ -445,7 +445,7 @@ fn no_case_repeats_another_across_files() {
         .collect();
     let repeats = format::repeated(
         all.iter()
-            .map(|(build, case)| (case.at.clone(), (build.clone(), cases::key(case)))),
+            .map(|(build, case)| (case.origin.clone(), (build.clone(), cases::key(case)))),
     );
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }

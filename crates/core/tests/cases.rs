@@ -67,7 +67,7 @@ fn refused(source: &str) -> String {
 #[test]
 fn a_line_is_words_then_the_text_after_the_bar() {
     let record = one("posix finds=delete reason=\"deletes a file\" | rm -rf x | cat");
-    assert_eq!(record.at, "t.cases:1");
+    assert_eq!(record.origin, "t.cases:1");
     assert_eq!(
         record.words,
         [
@@ -100,8 +100,11 @@ fn blank_lines_and_comments_are_skipped_and_lines_are_counted() {
         "# a comment\n\nposix safe | ls\n#posix safe | rm\nposix safe | pwd\n",
     )
     .expect("read");
-    let at: Vec<&str> = records.iter().map(|record| record.at.as_str()).collect();
-    assert_eq!(at, ["t.cases:3", "t.cases:5"]);
+    let origins: Vec<&str> = records
+        .iter()
+        .map(|record| record.origin.as_str())
+        .collect();
+    assert_eq!(origins, ["t.cases:3", "t.cases:5"]);
 }
 
 #[test]
@@ -275,9 +278,9 @@ fn a_case_says_its_flavour_paths_spelling_questions_and_path() {
         "windows network=yes | \\\\\\\\server\\\\share\n",
     ));
     assert_eq!(cases.len(), 5);
-    let at: Vec<&str> = cases.iter().map(|case| case.at.as_str()).collect();
+    let origins: Vec<&str> = cases.iter().map(|case| case.origin.as_str()).collect();
     assert_eq!(
-        at,
+        origins,
         [
             "t.cases:2",
             "t.cases:3",
@@ -592,7 +595,10 @@ fn no_case_repeats_another_across_files() {
         .iter()
         .flat_map(|name| runner::load(name))
         .collect();
-    let repeats = format::repeated(all.iter().map(|case| (case.at.clone(), runner::key(case))));
+    let repeats = format::repeated(
+        all.iter()
+            .map(|case| (case.origin.clone(), runner::key(case))),
+    );
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }
 

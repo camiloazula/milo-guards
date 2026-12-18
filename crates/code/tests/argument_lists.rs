@@ -43,9 +43,9 @@ const LISTED_BASE: usize = 256 * 1024;
 const UNKNOWN_BYTES: usize = 64;
 
 /// The lists the reader finds in `code`, each as its words.
-fn programs(language: Language, code: &str, at: &str) -> Vec<Vec<milo_guards_code::Arg>> {
+fn programs(language: Language, code: &str, label: &str) -> Vec<Vec<milo_guards_code::Arg>> {
     let (reading, work) = testing::read(language, code);
-    assert!(!work.stopped, "{at}: {work:?}");
+    assert!(!work.stopped, "{label}: {work:?}");
     reading
         .acts
         .into_iter()

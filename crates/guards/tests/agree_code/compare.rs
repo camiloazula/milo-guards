@@ -190,7 +190,7 @@ pub(crate) fn compare(case: &Code) -> Compared {
     }
     Compared::Disagree(format!(
         "{} on {machine}: {} {code:?}: {}\n    script: {}\n    shell:  {}{}",
-        case.at,
+        case.origin,
         language_name(*language),
         why.join(", "),
         answer(&script),
@@ -298,7 +298,7 @@ pub(crate) fn windows_programs(
     }
     Compared::Disagree(format!(
         "{} on {}: {} {:?}: {}\n    script: {}\n    shell:  {}{}",
-        case.at,
+        case.origin,
         case.machine,
         language_name(case.language),
         case.code,

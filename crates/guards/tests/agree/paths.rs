@@ -210,14 +210,14 @@ pub(crate) fn declared_in(name: &str) -> Result<Vec<Paths>, String> {
             continue;
         }
         let made = format::declaration(&record.words[1..])
-            .map_err(|why| format!("{}: {why}", record.at))?;
+            .map_err(|why| format!("{}: {why}", record.origin))?;
         let mut paths = match (&made.base, made.cwd, made.home) {
             (Some(base), ..) => known
                 .get(base)
                 .cloned()
-                .ok_or_else(|| format!("{}: no paths named `{base}`", record.at))?,
+                .ok_or_else(|| format!("{}: no paths named `{base}`", record.origin))?,
             (None, Some(cwd), Some(home)) => Paths::new(cwd, home, Vec::<PathBuf>::new()),
-            _ => return Err(format!("{}: no base, cwd or home", record.at)),
+            _ => return Err(format!("{}: no base, cwd or home", record.origin)),
         };
         paths.workspaces.extend(made.workspaces);
         for named in made.named {

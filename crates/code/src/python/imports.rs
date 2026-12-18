@@ -275,11 +275,11 @@ impl<'s> PythonReader<'s> {
     /// is written. A name may be bound again to something else (`import os`,
     /// then `if 0: import json as os`; a binding in a function that is never
     /// called). When either of the two is one the reader looks for, it cannot
-    /// follow the name, and the line is unread.
-    pub(super) fn bind(&mut self, name: &str, value: String, at: Node<'_>) {
+    /// follow the name, and `node`, where it is bound, is unread.
+    pub(super) fn bind(&mut self, name: &str, value: String, node: Node<'_>) {
         if let Some(before) = self.cache.aliases.get(name) {
             if *before != value && (self.followed(before) || self.followed(&value)) {
-                self.reading.unread(self.text(at));
+                self.reading.unread(self.text(node));
             }
         }
         self.cache.alias(name.to_string(), value);

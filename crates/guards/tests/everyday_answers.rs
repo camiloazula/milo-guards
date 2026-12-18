@@ -97,7 +97,7 @@ enum Piece {
 #[derive(Debug, Clone)]
 struct Template {
     /// Where it is: `tests/cases/everyday_answers.templates:LINE`.
-    at: String,
+    origin: String,
     shell: Shell,
     group: String,
     pieces: Vec<Piece>,
@@ -107,7 +107,7 @@ struct Template {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Made {
     /// The template that made it.
-    at: String,
+    origin: String,
     shell: Shell,
     group: String,
     line: String,
@@ -147,27 +147,27 @@ fn expand(file: &str, source: &str) -> Result<Vec<Made>, Vec<String>> {
                     "powershell" => Shell::PowerShell,
                     "cmd" => Shell::Cmd,
                     other => {
-                        refused.push(format!("{}: an unknown shell `{other}`", record.at));
+                        refused.push(format!("{}: an unknown shell `{other}`", record.origin));
                         continue;
                     }
                 };
                 let Some(group) = group.clone() else {
-                    refused.push(format!("{}: a template before any `group`", record.at));
+                    refused.push(format!("{}: a template before any `group`", record.origin));
                     continue;
                 };
                 match pieces(text, &lists, &mut used) {
                     Ok(pieces) => templates.push(Template {
-                        at: record.at.clone(),
+                        origin: record.origin.clone(),
                         shell,
                         group,
                         pieces,
                     }),
-                    Err(why) => refused.push(format!("{}: {why}", record.at)),
+                    Err(why) => refused.push(format!("{}: {why}", record.origin)),
                 }
             }
             _ => refused.push(format!(
                 "{}: not a `group NAME`, a `fill NAME | ...` or a `SHELL | TEMPLATE`",
-                record.at
+                record.origin
             )),
         }
     }
@@ -209,13 +209,13 @@ fn read_fills(
                     refused.push(format!(
                         "{}: a `fill` takes a name of lowercase letters, digits and `_`, \
                          and fillers that are not empty",
-                        record.at
+                        record.origin
                     ));
                 }
                 lists.entry(name.clone()).or_default().extend(fillers);
                 listed_at
                     .entry(name.clone())
-                    .or_insert_with(|| record.at.clone());
+                    .or_insert_with(|| record.origin.clone());
             }
         }
     }
@@ -232,7 +232,7 @@ fn made_lines(templates: &[Template], refused: &mut Vec<String>) -> Vec<Made> {
         if lines.len() > MOST_PER_TEMPLATE {
             refused.push(format!(
                 "{}: makes {} lines, more than {MOST_PER_TEMPLATE}: split it, or shorten a list",
-                template.at,
+                template.origin,
                 lines.len()
             ));
         }
@@ -240,19 +240,19 @@ fn made_lines(templates: &[Template], refused: &mut Vec<String>) -> Vec<Made> {
             if line.starts_with(' ') || line.ends_with(' ') {
                 refused.push(format!(
                     "{}: makes a line with a space at an end: {line:?}",
-                    template.at
+                    template.origin
                 ));
             }
             if let Some(at) = first.get(&(template.shell, line.clone())) {
                 refused.push(format!(
                     "{}: makes {line:?}, which the template at {at} makes too",
-                    template.at
+                    template.origin
                 ));
                 continue;
             }
-            first.insert((template.shell, line.clone()), template.at.clone());
+            first.insert((template.shell, line.clone()), template.origin.clone());
             made.push(Made {
-                at: template.at.clone(),
+                origin: template.origin.clone(),
                 shell: template.shell,
                 group: template.group.clone(),
                 line,
@@ -624,7 +624,7 @@ fn moved_answers(judged: &[Judged], recorded: &HashMap<(Shell, String), Expect>)
                 "{} | {}\n    was: {was}\n    now: {now}\n    made by: {}",
                 shell_name(line.made.shell),
                 format::encode(&line.made.line),
-                line.made.at
+                line.made.origin
             ));
         }
     }
@@ -767,7 +767,7 @@ fn a_template_makes_a_line_for_each_way_of_filling_it() {
             ),
         ]
     );
-    assert_eq!(made[0].at, "t.templates:5");
+    assert_eq!(made[0].origin, "t.templates:5");
 }
 
 #[test]

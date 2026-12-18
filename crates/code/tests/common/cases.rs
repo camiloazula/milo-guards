@@ -102,7 +102,7 @@ impl What {
 #[derive(Debug, Clone)]
 pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
-    pub at: String,
+    pub origin: String,
     pub what: What,
     /// Each question asked, and the answer it must give, as a case writes it.
     pub expect: BTreeMap<&'static str, String>,
@@ -217,7 +217,7 @@ pub fn key(case: &Case) -> (What, String, BTreeMap<&'static str, String>) {
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{}\t{}\t{:?}",
-        case.at,
+        case.origin,
         case.what.name(),
         case.spelled(),
         case.code
@@ -233,7 +233,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
             (got != *want).then(|| {
                 format!(
                     "{}: expected {field}={want:?}: {:?}\n    got {got:?}",
-                    case.at, case.code
+                    case.origin, case.code
                 )
             })
         })
@@ -252,7 +252,7 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
             None => Err(vec!["a case with no `| CODE`".to_string()]),
             Some(code) => case(&record.words).map(|(what, expect)| {
                 cases.push(Case {
-                    at: record.at.clone(),
+                    origin: record.origin.clone(),
                     what,
                     expect,
                     code: code.clone(),
@@ -260,11 +260,14 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
             }),
         };
         if let Err(whys) = result {
-            refused.extend(whys.into_iter().map(|why| format!("{}: {why}", record.at)));
+            refused.extend(
+                whys.into_iter()
+                    .map(|why| format!("{}: {why}", record.origin)),
+            );
         }
     }
     refused.extend(format::repeated(
-        cases.iter().map(|case| (case.at.clone(), key(case))),
+        cases.iter().map(|case| (case.origin.clone(), key(case))),
     ));
     if refused.is_empty() {
         Ok(cases)

@@ -53,9 +53,9 @@ fn a_case_says_its_access_paths_answer_and_path() {
         "read finds=unreadable |\n",
     ));
     assert_eq!(cases.len(), 6);
-    let at: Vec<&str> = cases.iter().map(|case| case.at.as_str()).collect();
+    let origins: Vec<&str> = cases.iter().map(|case| case.origin.as_str()).collect();
     assert_eq!(
-        at,
+        origins,
         [
             "t.cases:2",
             "t.cases:3",
@@ -350,7 +350,10 @@ fn no_case_repeats_another_across_files() {
         .iter()
         .flat_map(|name| cases::load(name))
         .collect();
-    let repeats = format::repeated(all.iter().map(|case| (case.at.clone(), cases::key(case))));
+    let repeats = format::repeated(
+        all.iter()
+            .map(|case| (case.origin.clone(), cases::key(case))),
+    );
     assert!(repeats.is_empty(), "{}", repeats.join("\n"));
 }
 

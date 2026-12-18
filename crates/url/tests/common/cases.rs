@@ -55,7 +55,7 @@ use super::{macos, posix, windows};
 #[derive(Debug, Clone)]
 pub struct Case {
     /// Where it is: `tests/cases/NAME.cases:LINE`.
-    pub at: String,
+    pub origin: String,
     pub paths: Paths,
     pub expect: Expect,
     /// The URL judged, decoded; for an address case, the address.
@@ -178,7 +178,7 @@ fn judged_on(case: &Case) -> String {
 pub fn dumped(case: &Case) -> String {
     format!(
         "{}\t{}\t{}\t{:?}",
-        case.at,
+        case.origin,
         judged_on(case),
         case.expect.spelled(),
         case.url
@@ -191,7 +191,10 @@ pub fn dumped(case: &Case) -> String {
 /// that the URL is unreadable carries a target.
 pub fn wrong(case: &Case) -> Vec<String> {
     let Case {
-        at, expect, url, ..
+        origin,
+        expect,
+        url,
+        ..
     } = case;
     let assessment = case.judged();
     let findings = assessment.findings();
@@ -201,7 +204,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
         .any(|finding| finding.rule == Rule::Unreadable && finding.target.is_some())
     {
         wrong.push(format!(
-            "{at}: an unreadable finding carries a target: {url:?}\n    got {findings:?}"
+            "{origin}: an unreadable finding carries a target: {url:?}\n    got {findings:?}"
         ));
     }
     let found: Vec<Rule> = findings.iter().map(|finding| finding.rule).collect();
@@ -250,7 +253,7 @@ pub fn wrong(case: &Case) -> Vec<String> {
     }
     if !missed.is_empty() {
         wrong.push(format!(
-            "{at}: expected {}: {url:?}\n    got {findings:?}",
+            "{origin}: expected {}: {url:?}\n    got {findings:?}",
             missed.join(", ")
         ));
     }
@@ -275,14 +278,14 @@ fn cases(records: &[Record]) -> Result<Vec<Case>, Vec<String>> {
         machines,
         |record, url, machines| {
             case(&record.words, machines).map(|(paths, expect, address)| Case {
-                at: record.at.clone(),
+                origin: record.origin.clone(),
                 paths,
                 expect,
                 url: url.to_string(),
                 address,
             })
         },
-        |case| (case.at.clone(), key(case)),
+        |case| (case.origin.clone(), key(case)),
     )
 }
 

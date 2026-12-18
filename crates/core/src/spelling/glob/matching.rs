@@ -86,10 +86,10 @@ pub(super) fn matches_cmd(tokens: &[Token], optional: &[bool], name: &str) -> bo
 
 /// Whether `tokens` can match a name of `len` characters.
 ///
-/// The closure `takes(at, token)` says whether the token (not a `*`) takes the
-/// character at position `at`. A token marked in `optional` can also match
-/// nothing. The name is read position by position. So a position that can be
-/// any of several characters is asked once.
+/// The closure `takes(position, token)` says whether the token (not a `*`)
+/// takes the character at `position`. A token marked in `optional` can also
+/// match nothing. The name is read position by position. So a position that
+/// can be any of several characters is asked once.
 pub(super) fn matches_by(
     tokens: &[Token],
     optional: &[bool],
@@ -111,17 +111,17 @@ pub(super) fn run(
     len: usize,
     takes: &dyn Fn(usize, &Token) -> bool,
 ) -> Vec<bool> {
-    run_at(tokens, optional, marks, len, |position, at| {
-        takes(position, &tokens[at])
+    run_at(tokens, optional, marks, len, |position, state| {
+        takes(position, &tokens[state])
     })
 }
 
 /// Runs the pattern as [`run`] does, visiting only the live positions.
 ///
-/// The closure `takes(position, at)` says whether the token at `at` (not a `*`)
-/// takes the character at `position`. Only the positions that are live are
-/// visited. So a long pattern of which little is live costs little for each
-/// character.
+/// The closure `takes(position, state)` says whether the token at index
+/// `state` (not a `*`) takes the character at `position`. Only the positions
+/// that are live are visited. So a long pattern of which little is live costs
+/// little for each character.
 pub(super) fn run_at(
     tokens: &[Token],
     optional: &[bool],
@@ -129,19 +129,19 @@ pub(super) fn run_at(
     len: usize,
     takes: impl Fn(usize, usize) -> bool,
 ) -> Vec<bool> {
-    let mut live: Vec<usize> = (0..marks.len()).filter(|at| marks[*at]).collect();
+    let mut live: Vec<usize> = (0..marks.len()).filter(|state| marks[*state]).collect();
     settle(tokens, optional, &mut marks, &mut live);
     let mut next_marks = vec![false; marks.len()];
     let mut next_live = Vec::new();
     for position in 0..len {
-        for &at in &live {
-            let Some(token) = tokens.get(at) else {
+        for &state in &live {
+            let Some(token) = tokens.get(state) else {
                 continue;
             };
             let to = if *token == Token::Star {
-                at
-            } else if takes(position, at) {
-                at + 1
+                state
+            } else if takes(position, state) {
+                state + 1
             } else {
                 continue;
             };
@@ -151,8 +151,8 @@ pub(super) fn run_at(
             }
         }
         settle(tokens, optional, &mut next_marks, &mut next_live);
-        for &at in &live {
-            marks[at] = false;
+        for &state in &live {
+            marks[state] = false;
         }
         std::mem::swap(&mut marks, &mut next_marks);
         std::mem::swap(&mut live, &mut next_live);

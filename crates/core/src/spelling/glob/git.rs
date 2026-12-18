@@ -384,10 +384,10 @@ pub(super) fn matches_short_git(part: &str, flavour: Flavour) -> bool {
             };
             let allowed = form.get(taken).copied().unwrap_or(digits);
             let next = (taken + 1).min(last);
-            let mut go = |at: usize, taken: usize| {
-                if !seen[at][taken] {
-                    seen[at][taken] = true;
-                    todo.push((at, taken));
+            let mut go = |state: usize, taken: usize| {
+                if !seen[state][taken] {
+                    seen[state][taken] = true;
+                    todo.push((state, taken));
                 }
             };
             if *token == Token::Star {

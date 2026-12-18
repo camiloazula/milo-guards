@@ -172,7 +172,10 @@ pub fn cases_of<C, K: Eq + Hash>(
             (Some(text), _) => case(record, text, &machines).map(|one| cases.push(one)),
         };
         if let Err(whys) = result {
-            refused.extend(whys.into_iter().map(|why| format!("{}: {why}", record.at)));
+            refused.extend(
+                whys.into_iter()
+                    .map(|why| format!("{}: {why}", record.origin)),
+            );
         }
     }
     refused.extend(repeated(cases.iter().map(&key)));

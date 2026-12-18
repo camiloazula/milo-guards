@@ -17,7 +17,7 @@ use std::hash::Hash;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     /// Where it is: `FILE:LINE`.
-    pub at: String,
+    pub origin: String,
     /// The words before the `|`, in order.
     pub words: Vec<Word>,
     /// The text after the `|`, decoded; `None` for a declaration.
@@ -39,11 +39,11 @@ pub fn parse(file: &str, source: &str) -> Result<Vec<Record>, Vec<String>> {
     let mut records = Vec::new();
     let mut refused = Vec::new();
     for (index, line) in source.split('\n').enumerate() {
-        let at = format!("{file}:{}", index + 1);
+        let origin = format!("{file}:{}", index + 1);
         match record(line) {
-            Ok(Some((words, text))) => records.push(Record { at, words, text }),
+            Ok(Some((words, text))) => records.push(Record { origin, words, text }),
             Ok(None) => {}
-            Err(why) => refused.push(format!("{at}: {why}")),
+            Err(why) => refused.push(format!("{origin}: {why}")),
         }
     }
     if refused.is_empty() {
@@ -244,7 +244,7 @@ mod tests {
         let source = "# comment\n\nposix@home finds=delete reason=\"deletes your \\\"home\\\"\" | rm -rf ~ | x\\n\\s\\u{0}\nparts a=1 b";
         let records = parse("f.cases", source).unwrap();
         assert_eq!(records.len(), 2);
-        assert_eq!(records[0].at, "f.cases:3");
+        assert_eq!(records[0].origin, "f.cases:3");
         assert_eq!(
             records[0].words,
             [
