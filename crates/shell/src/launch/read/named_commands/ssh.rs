@@ -48,9 +48,8 @@ pub(super) fn ssh_stretches<'a>(key: &str, args: &'a [Arg]) -> Option<Vec<&'a [A
 
 /// The place after the options OpenSSH's programs read as `getopt` does.
 ///
-/// There a word only known when it runs that starts as an option (`-F$X`,
-/// `-oInclude="$X"`) is an option, whose value is attached to it. It is not
-/// the host or an operand.
+/// There a dynamic word that starts as an option (`-F$X`, `-oInclude="$X"`) is
+/// an option, whose value is attached to it. It is not the host or an operand.
 pub(super) fn after_ssh_options(args: &[Arg], valued: &str) -> Option<usize> {
     // Whether the word is the value of the option before it.
     let mut value = false;
@@ -85,9 +84,10 @@ pub(super) fn ssh_values(key: &str, args: &[Arg], short: &str) -> Vec<Arg> {
         .collect()
 }
 
-/// The configuration file `-F` gives OpenSSH's programs, the last one given
-/// (`/dev/null` and `none`, which hold none, apart), or a file an `-o
-/// Include` reads.
+/// The configuration file OpenSSH's programs read.
+///
+/// It is the last one `-F` gives, setting apart `/dev/null` and `none`, which
+/// hold none. Or it is a file an `-o Include` reads.
 pub(crate) fn ssh_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
     let file = ssh_values(key, args, "F")
         .into_iter()
@@ -106,11 +106,12 @@ pub(crate) fn ssh_config_file(key: &str, args: &[Arg]) -> Option<Arg> {
     })
 }
 
-/// The values of the settings `keys` that the `-o` option `setting` of
-/// OpenSSH's programs gives (`sshfs`'s is a list of them). A setting only known
-/// when it runs may be one. Then its value counts when its key is written out
-/// and is one of `keys`. The whole of it counts when its key is not written
-/// out.
+/// The values of the settings `keys` that an `-o` option gives.
+///
+/// The option is `setting`, of OpenSSH's programs (`sshfs`'s is a list of
+/// them). A dynamic setting may be one. Then its value counts when its key is
+/// written out and is one of `keys`. The whole of it counts when its key is not
+/// written out.
 pub(super) fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg> {
     let list = |text: &str| -> Vec<String> {
         if key == "sshfs" {
@@ -155,9 +156,11 @@ pub(super) fn setting_values(key: &str, setting: &Arg, keys: &[&str]) -> Vec<Arg
     values
 }
 
-/// The files OpenSSH's programs write: the log `ssh -E` appends to, and the
-/// known hosts files a host is added to. Those are named by `-o
-/// UserKnownHostsFile`, a list of files in white space, where `none` is none.
+/// The files OpenSSH's programs write.
+///
+/// They are the log `ssh -E` appends to, and the known hosts files a host is
+/// added to. Those are named by `-o UserKnownHostsFile`, a list of files in
+/// white space, where `none` is none.
 pub(crate) fn ssh_written_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     let mut files = Vec::new();
     if matches!(key, "ssh" | "slogin" | "autossh") {
@@ -166,8 +169,8 @@ pub(crate) fn ssh_written_files(key: &str, args: &[Arg]) -> Vec<Arg> {
     for setting in ssh_values(key, args, "o") {
         for value in setting_values(key, &setting, &["UserKnownHostsFile"]) {
             let known = value.known().is_some();
-            // A list of files in white space; one only known when it runs
-            // may be any number of them, so it is read as one.
+            // A list of files in white space. A dynamic one may be any number
+            // of them, so it is read as one.
             let words: Vec<&str> = if known {
                 value.text().split_whitespace().collect()
             } else {
@@ -209,8 +212,8 @@ pub(super) fn ssh_options(key: &str, args: &[Arg]) -> Vec<Arg> {
             if let Some(text) = setting.known() {
                 return ssh_setting(text).map(|command| Arg::Known(command.to_string()));
             }
-            // A setting only known when it runs is a command only known when
-            // it runs, unless its key is written out and is none of them.
+            // A dynamic setting is a dynamic command, unless its key is written
+            // out and is none of them.
             let text = match setting {
                 Arg::Template { text, .. } => text.as_str(),
                 other => other.text(),
@@ -244,7 +247,7 @@ pub(super) fn ssh_options(key: &str, args: &[Arg]) -> Vec<Arg> {
 /// - the `PKCS11Provider` and `SecurityKeyProvider` settings of `-o`, the key
 ///   in any case (`none` loads none)
 ///
-/// A setting only known when it runs may be one.
+/// A dynamic setting may be one.
 pub(super) fn ssh_libraries(key: &str, args: &[Arg]) -> Vec<Arg> {
     let valued = if key == "ssh" || key == "slogin" || key == "autossh" {
         "BbcDEeFIiJLlmMOoPpQRSWw"
@@ -276,9 +279,10 @@ pub(super) fn ssh_libraries(key: &str, args: &[Arg]) -> Vec<Arg> {
     found
 }
 
-/// The commands `sshfs -o` names in its comma-separated options:
-/// `ssh_command=CMD`, which it runs in place of ssh, and the ssh settings
-/// it hands on (`ProxyCommand=CMD`).
+/// The commands `sshfs -o` names in its comma-separated options.
+///
+/// They are `ssh_command=CMD`, which it runs in place of ssh, and the ssh
+/// settings it hands on (`ProxyCommand=CMD`).
 pub(super) fn sshfs_options(args: &[Arg]) -> Vec<Arg> {
     let mut commands = Vec::new();
     for options in values_of(args, Some('o'), |_| false, "pF", &[]) {
@@ -297,14 +301,17 @@ pub(super) fn sshfs_options(args: &[Arg]) -> Vec<Arg> {
     commands
 }
 
-/// The command an ssh setting `KEY=VALUE` (or `KEY VALUE`) runs, when its
-/// key is one that names a command.
+/// The command an ssh setting runs, when its key names a command.
+///
+/// The setting is `KEY=VALUE` or `KEY VALUE`.
 pub(super) fn ssh_setting(text: &str) -> Option<&str> {
     setting_of(text, &["ProxyCommand", "LocalCommand", "KnownHostsCommand"])
 }
 
-/// The value of an ssh setting `KEY=VALUE` (or `KEY VALUE`) whose key is one
-/// of `keys`, in any case, unless it is empty or `none`.
+/// The value of an ssh setting whose key is one of `keys`, in any case.
+///
+/// The setting is `KEY=VALUE` or `KEY VALUE`. It is `None` when the value is
+/// empty or `none`.
 pub(super) fn setting_of<'a>(text: &'a str, keys: &[&str]) -> Option<&'a str> {
     let text = text.trim_start();
     let end = text
