@@ -408,6 +408,16 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
     if unit.read_as.autocd {
         return Some(Arg::Known(program.to_string()));
     }
+    if let Some(moved) = moved_by_name(unit, program) {
+        return Some(moved);
+    }
+    let key = unit.key()?;
+    builtin_target(unit, key)
+}
+
+/// Where a program name that is itself a move goes: a drive (`D:`), or a
+/// `cd` joined to its folder (`cd..`, `cd\`).
+fn moved_by_name(unit: &Unit, program: &str) -> Option<Arg> {
     let lower = program.to_ascii_lowercase();
     // `D:` moves to another drive, whose current folder the line does not
     // show: cmd reads it as the program `D` given `:`, PowerShell as a
@@ -439,7 +449,12 @@ pub(crate) fn moves_to(unit: &Unit) -> Option<Arg> {
             }
         }
     }
-    let key = unit.key()?;
+    None
+}
+
+/// Where the builtin or cmdlet `key` of `unit` moves to, when it is one
+/// that moves.
+fn builtin_target(unit: &Unit, key: String) -> Option<Arg> {
     match (unit.shell, key.as_str()) {
         (Shell::Posix, "cd" | "chdir") => match operands(&unit.args, &[]).first() {
             Some(Arg::Known(dash)) if dash == "-" => Some(Arg::Unknown(dash.clone())),

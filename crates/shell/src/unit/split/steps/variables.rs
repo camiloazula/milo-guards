@@ -181,7 +181,6 @@ impl Split {
         added: Added,
         sure: bool,
     ) {
-        let list = added == Added::Word;
         if names_one_path(name) {
             self.note_argument_variable_as(
                 name.to_string(),
@@ -190,6 +189,37 @@ impl Split {
             );
             return;
         }
+        let Held { held, more, given } = self.held_values(name);
+        let mut values: Vec<Arg> = Vec::new();
+        // What the variable holds when none of the values the line gave it
+        // is the one it has. The append is to what the environment gave it,
+        // which the guard cannot read for a command line.
+        if !given && holds_command_line(name) {
+            values.push(Arg::Unknown(source.to_string()));
+        }
+        values.extend(
+            held.iter()
+                .map(|before| joined(before, &appended, added, source)),
+        );
+        if more {
+            values.push(Arg::Unknown(source.to_string()));
+        }
+        if !given {
+            values.push(appended);
+        }
+        // What an append that surely runs makes replaces the values before
+        // it. So the first of them is the one the line surely gives. The
+        // others are one more the variable may hold. The next append looks
+        // back to the first and no further.
+        for (at, value) in values.into_iter().enumerate() {
+            let certainty = Certainty::of(sure && at == 0);
+            self.note_argument_variable_as(name.to_string(), value, certainty);
+        }
+    }
+
+    /// The values the line gave `name` that an append joins, newest first,
+    /// back to the newest it surely gave (see [`Self::note_append`]).
+    fn held_values(&mut self, name: &str) -> Held {
         let mut held: Vec<&Arg> = Vec::new();
         let mut more = false;
         let mut given = false;
@@ -223,42 +253,10 @@ impl Split {
             }
         }
         self.work.scan_credit = credit;
-        let mut values: Vec<Arg> = Vec::new();
-        // What the variable holds when none of the values the line gave it
-        // is the one it has. The append is to what the environment gave it,
-        // which the guard cannot read for a command line.
-        if !given && holds_command_line(name) {
-            values.push(Arg::Unknown(source.to_string()));
-        }
-        values.extend(held.into_iter().map(|before| {
-            match (before.known(), appended.known()) {
-                // A fish list is joined by a space when it is exported.
-                (Some(before), Some(after))
-                    if before.len() + after.len() + usize::from(list) <= MOST_OTHER_BYTES =>
-                {
-                    let space = if list { " " } else { "" };
-                    Arg::Known(format!("{before}{space}{after}"))
-                }
-                // A value joined past the bytes a line may hold in one is
-                // only known when it runs, as the values the line gave. Each
-                // append of a line of them joins the ones before it. So the
-                // work would grow with the square of the line.
-                _ => Arg::Unknown(source.to_string()),
-            }
-        }));
-        if more {
-            values.push(Arg::Unknown(source.to_string()));
-        }
-        if !given {
-            values.push(appended);
-        }
-        // What an append that surely runs makes replaces the values before
-        // it. So the first of them is the one the line surely gives. The
-        // others are one more the variable may hold. The next append looks
-        // back to the first and no further.
-        for (at, value) in values.into_iter().enumerate() {
-            let certainty = Certainty::of(sure && at == 0);
-            self.note_argument_variable_as(name.to_string(), value, certainty);
+        Held {
+            held: held.into_iter().cloned().collect(),
+            more,
+            given,
         }
     }
 
@@ -354,4 +352,34 @@ pub(crate) enum Added {
     Text,
     /// A word of a fish list (`set -a`), joined by a space when exported.
     Word,
+}
+
+/// What [`Split::held_values`] finds of a variable an append joins.
+struct Held {
+    /// The values it may hold, newest first.
+    held: Vec<Arg>,
+    /// Whether it may hold more than these.
+    more: bool,
+    /// Whether the line surely gave it one of them.
+    given: bool,
+}
+
+/// What an append of `appended`, written `source`, makes of the value
+/// `before`: the two joined, by a space when `added` is a word.
+fn joined(before: &Arg, appended: &Arg, added: Added, source: &str) -> Arg {
+    let list = added == Added::Word;
+    match (before.known(), appended.known()) {
+        // A fish list is joined by a space when it is exported.
+        (Some(before), Some(after))
+            if before.len() + after.len() + usize::from(list) <= MOST_OTHER_BYTES =>
+        {
+            let space = if list { " " } else { "" };
+            Arg::Known(format!("{before}{space}{after}"))
+        }
+        // A value joined past the bytes a line may hold in one is
+        // only known when it runs, as the values the line gave. Each
+        // append of a line of them joins the ones before it. So the
+        // work would grow with the square of the line.
+        _ => Arg::Unknown(source.to_string()),
+    }
 }

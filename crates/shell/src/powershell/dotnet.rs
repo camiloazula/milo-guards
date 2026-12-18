@@ -200,6 +200,14 @@ fn file_like(object: &str) -> bool {
     .any(|kind| object.contains(kind))
 }
 
+/// Whether the .NET method `method`, called on the type `type_name` (empty
+/// when it is no type), makes a request.
+fn requests(method: &str, type_name: &str) -> bool {
+    REQUESTS.contains(&method)
+        || (matches!(method, "create" | "createhttp" | "createdefault")
+            && type_name.ends_with("webrequest"))
+}
+
 /// The units a .NET call stands for, as [`Walker::secret_call`] reads it.
 struct CallUnits {
     /// The variables the call's arguments name.
@@ -292,7 +300,6 @@ impl Walker<'_> {
                 .unwrap_or_default(),
             stage,
         };
-        // The type a static method is called on (`[IO.File]`), as written.
         let type_name = self.static_type(children);
         let opens_file = method == "new"
             && ["streamreader", "filestream", "fileinfo"]
@@ -309,10 +316,7 @@ impl Walker<'_> {
                 return false;
             }
         }
-        let requests = !arguments.is_empty()
-            && (REQUESTS.contains(&method)
-                || (matches!(method, "create" | "createhttp" | "createdefault")
-                    && type_name.ends_with("webrequest")));
+        let requests = !arguments.is_empty() && requests(method, &type_name);
         let parameter = self.upload_parameter(method, children);
         match method {
             // One variable is what `Get-ChildItem env:NAME` lists; a name
