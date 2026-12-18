@@ -218,7 +218,7 @@ pub(super) fn kubectl(args: &[Arg], shell: Shell) -> Say<'_> {
     kubectl_command(name, rest, shell)
 }
 
-/// OpenShift's `oc adm`: its `drain` is kubectl's, and `prune` deletes old
+/// The `oc adm` of `OpenShift`: its `drain` is kubectl's, and `prune` deletes old
 /// images, builds or deployments once `--confirm` is given (without it, the
 /// command only lists them). `Ok` holds the arguments after a `drain`, and
 /// `Err` the answer for every other command.

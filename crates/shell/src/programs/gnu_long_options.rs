@@ -590,7 +590,7 @@ fn whole_template(
     let source = lengthened_source(source, name, &full[name.len()..]).or_else(|| {
         let value = value?;
         let written = crate::words::expansions::as_written(value, &text, source);
-        (written != source.as_ref()).then(|| format!("--{full}={written}"))
+        (written != source).then(|| format!("--{full}={written}"))
     });
     Some(match source {
         Some(source) => Arg::Template {
