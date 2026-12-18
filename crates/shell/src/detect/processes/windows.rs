@@ -410,7 +410,7 @@ impl Checker<'_> {
     /// out once for the whole pipeline, so a long one is read in linear time.
     fn process_pipeline(&mut self, id: usize) -> Option<Rc<Pipeline>> {
         if let Some(known) = self.pipeline_index.kept_get_process(id) {
-            return known;
+            return known.clone();
         }
         let at = |index: usize| {
             self.pipeline_index

@@ -220,7 +220,7 @@ impl Checker<'_> {
         for place in places {
             match place.as_ref() {
                 Arg::Input => {
-                    let Handed {
+                    let ListingHanded {
                         places: handed,
                         down,
                     } = self.handed_by_stage_before(unit);
@@ -433,7 +433,7 @@ impl Checker<'_> {
     /// It is the places a listing found, through any stage that only selects
     /// or orders them. It is empty when the stage is not one of those, since
     /// a pipeline of text is not a list of paths.
-    fn handed_by_stage_before(&self, unit: &Unit) -> Handed {
+    fn handed_by_stage_before(&self, unit: &Unit) -> ListingHanded {
         let mut at = unit.stage;
         while let Some(stage) = at.filter(|stage| stage.index > 0) {
             let Some(producer) = self
@@ -441,26 +441,26 @@ impl Checker<'_> {
                 .first_unit_at((stage.pipeline, stage.index - 1))
                 .and_then(|index| self.split.unit(index))
             else {
-                return Handed::default();
+                return ListingHanded::default();
             };
             if let Some(found) = lister(producer) {
-                return Handed {
+                return ListingHanded {
                     places: found,
                     down: lists_down(producer),
                 };
             }
             if !table::passes(producer) {
-                return Handed::default();
+                return ListingHanded::default();
             }
             at = producer.stage;
         }
-        Handed::default()
+        ListingHanded::default()
     }
 }
 
 /// The places a listing in an earlier stage hands to a command.
 #[derive(Default)]
-struct Handed {
+struct ListingHanded {
     /// The places the listing found.
     places: Vec<Arg>,
     /// Whether the listing went all the way down.

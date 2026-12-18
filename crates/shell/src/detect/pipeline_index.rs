@@ -147,8 +147,8 @@ impl PipelineIndex {
     }
 
     /// Returns the `Get-Process` kept for `pipeline`, if a rule asked before.
-    pub(super) fn kept_get_process(&self, pipeline: usize) -> Option<Option<Rc<Pipeline>>> {
-        self.get_process.get(&pipeline).cloned()
+    pub(super) fn kept_get_process(&self, pipeline: usize) -> Option<&Option<Rc<Pipeline>>> {
+        self.get_process.get(&pipeline)
     }
 
     /// Keeps the `Get-Process` that starts `pipeline`, or `None` for none.
