@@ -66,12 +66,11 @@ impl CmdState {
             return Some(target);
         };
         // `/dD:\x` written together is read by cmd as `/d` and a path.
-        let glued = unit.args.iter().filter_map(Arg::known).any(|arg| {
-            arg.get(..2)
-                .is_some_and(|start| start.eq_ignore_ascii_case("/d"))
-                && arg.len() > 2
-                && !is_switch(arg)
-        });
+        let glued = unit
+            .args
+            .iter()
+            .filter_map(Arg::known)
+            .any(glued_drive_switch);
         if glued {
             self.change_drive(None);
             return Some(Arg::Unknown(text.to_string()));
@@ -81,17 +80,7 @@ impl CmdState {
             .first()
             .and_then(Arg::known)
             .is_some_and(|arg| arg.eq_ignore_ascii_case("/d"));
-        // The drive a path names: its own letter, or home's for `~`.
-        let named = if let Some(letter) = crate::path::drive_of(text) {
-            Some(Some(letter))
-        } else if text
-            .strip_prefix('~')
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
-        {
-            Some(self.home)
-        } else {
-            None
-        };
+        let named = self.drive_named(text);
         if switch || key == "pushd" {
             // A network path is mapped to a drive letter the line does not
             // name.
@@ -112,10 +101,33 @@ impl CmdState {
         }
     }
 
+    /// The drive a path `text` names: its own letter, or home's for `~`.
+    /// `None` when it names none, `Some(None)` when it names one not known.
+    fn drive_named(&self, text: &str) -> Option<Option<char>> {
+        if let Some(letter) = crate::path::drive_of(text) {
+            Some(Some(letter))
+        } else if text
+            .strip_prefix('~')
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['\\', '/']))
+        {
+            Some(self.home)
+        } else {
+            None
+        }
+    }
+
     /// The line is now on `to` (`None`: not known). It is surely there only
     /// when it surely was, and the move did not change the drive.
     pub(in crate::unit::split) fn change_drive(&mut self, to: Option<char>) {
         self.guess = !(to.is_some() && to == self.current && !self.guess);
         self.current = to;
     }
+}
+
+/// Whether `arg` is `/d` written together with a path (`/dD:\x`).
+fn glued_drive_switch(arg: &str) -> bool {
+    arg.get(..2)
+        .is_some_and(|start| start.eq_ignore_ascii_case("/d"))
+        && arg.len() > 2
+        && !is_switch(arg)
 }
