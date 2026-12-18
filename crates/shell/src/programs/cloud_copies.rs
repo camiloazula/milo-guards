@@ -1,6 +1,7 @@
-//! How the cloud copy tools name a place: `rclone`'s `:local:` backend,
-//! the `file://` of `gsutil` and `gcloud storage`, and gcloud's release
-//! track.
+//! How the cloud copy tools name a place.
+//!
+//! The forms are `rclone`'s `:local:` backend, the `file://` of `gsutil` and
+//! `gcloud storage`, and gcloud's release track.
 
 use crate::arg::Arg;
 
@@ -15,7 +16,7 @@ pub(crate) fn gcloud_track(key: &str, first: Option<&str>) -> usize {
     usize::from(key == "gcloud" && matches!(first, Some("alpha" | "beta" | "preview")))
 }
 
-/// A word of a copy tool that names a place of this machine as a remote one.
+/// A copy tool's word that names a place of this machine as a remote one.
 ///
 /// The answer is that place. Two forms do this:
 /// - rclone's `:local:PATH`, the `local` backend, with or without options
@@ -24,7 +25,7 @@ pub(crate) fn gcloud_track(key: &str, first: Option<&str>) -> usize {
 /// - the `file://PATH` of `gsutil` and `gcloud storage`, whose path is what
 ///   follows the scheme. A `localhost` host is this machine's.
 ///
-/// `None` for any other word.
+/// It is `None` for any other word.
 pub(crate) fn local_form(key: &str, arg: &Arg) -> Option<Arg> {
     let text = arg.known()?;
     let path = match key {
