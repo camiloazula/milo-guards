@@ -98,8 +98,7 @@ pub(super) fn file_system_folder(dir: &Arg) -> bool {
     }
 }
 
-/// Whether `text` is a path rooted at the current drive, with no drive of its
-/// own.
+/// Whether `text` is rooted at the current drive, with no drive of its own.
 ///
 /// Examples are `\x` and `/x`, but not a UNC path (`\\server\share`).
 pub(super) fn rooted(text: &str) -> bool {

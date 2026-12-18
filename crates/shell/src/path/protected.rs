@@ -20,7 +20,8 @@ pub(crate) enum Replaces {
 }
 
 impl ShellResolver {
-    /// The words for a file a tool runs on its own that a write to `arg` is.
+    /// The words for a file a tool runs on its own, when a write to `arg` is
+    /// one.
     ///
     /// The file is in a workspace folder at any depth (`.envrc`,
     /// `.github/workflows/ci.yml`). With `Replaces::Below`, it is one a
