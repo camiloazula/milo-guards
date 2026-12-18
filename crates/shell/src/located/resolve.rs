@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use super::{Here, Kind, Placing};
+use super::{Here, Placing, WordKind};
 use crate::unit::Split;
 use crate::{Finding, Reading};
 
@@ -183,8 +183,8 @@ pub(super) fn resolve(
         return (range.clone(), covers);
     }
     match here.kind {
-        Kind::Line => (0..line.len(), Covers::Line),
-        Kind::Part => (here.range.clone(), Covers::Part),
+        WordKind::Line => (0..line.len(), Covers::Line),
+        WordKind::Part => (here.range.clone(), Covers::Part),
     }
 }
 
@@ -266,7 +266,7 @@ pub(super) fn unit_here(split: &Split, held: &[Option<Range<usize>>], at: usize)
     Some(match held.get(at).cloned().flatten() {
         Some(redirect) => Here {
             range: place.range.start.min(redirect.start)..place.range.end.max(redirect.end),
-            kind: Kind::Part,
+            kind: WordKind::Part,
             target_range: None,
         },
         None => Here {

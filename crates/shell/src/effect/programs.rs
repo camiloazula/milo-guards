@@ -4,27 +4,27 @@
 use super::operands::inert;
 use crate::arg::dashed;
 
-use super::{gnu, guarded, Kind, TOOLS, WRITERS};
+use super::{gnu, guarded, OptionKind, TOOLS, WRITERS};
 use crate::launch::FIND_VALUED;
 use crate::unit::{has_flag, Arg, Unit};
 
 /// The table for a POSIX shell.
 #[allow(clippy::too_many_lines, reason = "a table of programs, one arm each")]
-pub(super) fn posix(key: &str, unit: &Unit) -> Kind {
+pub(super) fn posix(key: &str, unit: &Unit) -> OptionKind {
     let args = unit.args.as_slice();
     match key {
         // No flag of these writes or runs anything.
         "ls" | "cat" | "head" | "tail" | "wc" | "stat" | "pwd" | "echo" | "grep" | "egrep"
         | "fgrep" | "diff" | "du" | "df" | "which" | "realpath" | "basename" | "dirname"
-        | "true" | "false" | "test" | "[" => Kind::Reads,
+        | "true" | "false" | "test" | "[" => OptionKind::Reads,
         // A `pushd` that moves is read by `moves_to`; one that does not
         // (`-n`) only changes the stack of folders.
-        "pushd" => Kind::Reads,
+        "pushd" => OptionKind::Reads,
         // `printf -v NAME` sets a variable.
         "printf" => match args.first().map(Arg::known) {
-            Some(Some(first)) if first.starts_with("-v") => Kind::Unknown,
-            Some(None) => Kind::Unknown,
-            _ => Kind::Reads,
+            Some(Some(first)) if first.starts_with("-v") => OptionKind::Unknown,
+            Some(None) => OptionKind::Unknown,
+            _ => OptionKind::Reads,
         },
         // GNU `sort`, `file` and `less` take any unambiguous prefix of a long
         // option. So only the long options named here read (see
@@ -92,7 +92,7 @@ pub(super) fn posix(key: &str, unit: &Unit) -> Kind {
                 ],
                 &["log-file"],
             ) {
-                Kind::Reads if command => Kind::Unknown,
+                OptionKind::Reads if command => OptionKind::Unknown,
                 other => other,
             }
         }
@@ -118,7 +118,7 @@ pub(super) fn posix(key: &str, unit: &Unit) -> Kind {
                 !name.is_empty() && ("exec".starts_with(name) || "exec-batch".starts_with(name))
             });
             if abbreviated {
-                Kind::Unknown
+                OptionKind::Unknown
             } else {
                 guarded(
                     args,
@@ -129,26 +129,26 @@ pub(super) fn posix(key: &str, unit: &Unit) -> Kind {
         }
         "find" => find(args),
         "git" => git(args),
-        key if WRITERS.contains(&key) || TOOLS.contains(&key) => Kind::Changes,
-        _ => Kind::Unknown,
+        key if WRITERS.contains(&key) || TOOLS.contains(&key) => OptionKind::Changes,
+        _ => OptionKind::Unknown,
     }
 }
 
 /// `find`: the actions that write; what `-exec` and `-ok` run are units of
 /// their own. An argument known only when it runs could be `-delete`, unless
 /// it is the value of a test that takes one (`-name "$p"`) and is quoted.
-pub(super) fn find(args: &[Arg]) -> Kind {
+pub(super) fn find(args: &[Arg]) -> OptionKind {
     const WRITES: [&str; 5] = ["-delete", "-fprint", "-fprint0", "-fprintf", "-fls"];
     if args
         .iter()
         .filter_map(Arg::known)
         .any(|text| WRITES.contains(&text))
     {
-        return Kind::Changes;
+        return OptionKind::Changes;
     }
     // The start points are read from a file, which the guard never sees.
     if args.iter().any(|arg| arg.known() == Some("-files0-from")) {
-        return Kind::Unknown;
+        return OptionKind::Unknown;
     }
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -158,14 +158,14 @@ pub(super) fn find(args: &[Arg]) -> Kind {
                     .next()
                     .is_some_and(|value| dashed(value) || !inert(value))
                 {
-                    return Kind::Unknown;
+                    return OptionKind::Unknown;
                 }
             }
             Some(_) => {}
-            None => return Kind::Unknown,
+            None => return OptionKind::Unknown,
         }
     }
-    Kind::Reads
+    OptionKind::Reads
 }
 
 /// The subcommands of git that change the repository or the work tree.
@@ -213,16 +213,16 @@ pub(crate) fn git_subcommand(args: &[Arg]) -> Option<&str> {
 ///
 /// The option `-c`, and every other option before the subcommand, can make
 /// git run a command. So they are not read.
-pub(super) fn git(args: &[Arg]) -> Kind {
+pub(super) fn git(args: &[Arg]) -> OptionKind {
     let mut at = 0;
     let subcommand = loop {
         let Some(text) = args.get(at).and_then(Arg::known) else {
-            return Kind::Unknown;
+            return OptionKind::Unknown;
         };
         match text {
             "-C" => at += 2,
             "--no-pager" | "-P" | "--no-optional-locks" => at += 1,
-            other if other.starts_with('-') => return Kind::Unknown,
+            other if other.starts_with('-') => return OptionKind::Unknown,
             other => break other,
         }
     };
@@ -231,13 +231,13 @@ pub(super) fn git(args: &[Arg]) -> Kind {
         // Each knows the options that read; any other is `Unknown`, and
         // `--output` writes a file (see [`git`]).
         "status" | "log" | "diff" | "show" | "blame" | "rev-parse" | "ls-files" => {
-            super::git::read(subcommand, rest).map_or(Kind::Unknown, |reading| reading.effect)
+            super::git::read(subcommand, rest).map_or(OptionKind::Unknown, |reading| reading.effect)
         }
         "branch" => listing(rest, &BRANCH),
         "tag" => listing(rest, &TAG),
         "remote" => match rest {
-            [] => Kind::Reads,
-            [only] if matches!(only.known(), Some("-v" | "--verbose")) => Kind::Reads,
+            [] => OptionKind::Reads,
+            [only] if matches!(only.known(), Some("-v" | "--verbose")) => OptionKind::Reads,
             [first, ..]
                 if matches!(
                     first.known(),
@@ -254,12 +254,12 @@ pub(super) fn git(args: &[Arg]) -> Kind {
                     )
                 ) =>
             {
-                Kind::Changes
+                OptionKind::Changes
             }
-            _ => Kind::Unknown,
+            _ => OptionKind::Unknown,
         },
-        other if GIT_WRITERS.contains(&other) => Kind::Changes,
-        _ => Kind::Unknown,
+        other if GIT_WRITERS.contains(&other) => OptionKind::Changes,
+        _ => OptionKind::Unknown,
     }
 }
 
@@ -353,7 +353,7 @@ pub(super) const TAG: Listing = Listing {
 /// `git branch` and `git tag`: reading only when every flag is one that
 /// lists and there is no operand to create (`git branch topic` makes one),
 /// except patterns after `--list`.
-pub(super) fn listing(args: &[Arg], spec: &Listing) -> Kind {
+pub(super) fn listing(args: &[Arg], spec: &Listing) -> OptionKind {
     let (mut changes, mut unknown, mut operand, mut list) = (false, false, false, false);
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
@@ -396,22 +396,22 @@ pub(super) fn listing(args: &[Arg], spec: &Listing) -> Kind {
         }
     }
     if changes || (operand && !list && !unknown) {
-        Kind::Changes
+        OptionKind::Changes
     } else if unknown {
-        Kind::Unknown
+        OptionKind::Unknown
     } else {
-        Kind::Reads
+        OptionKind::Reads
     }
 }
 
 /// The table for PowerShell, by the cmdlet's name (an alias the guard knows
 /// is already its cmdlet).
-pub(super) fn powershell(key: &str, unit: &Unit) -> Kind {
+pub(super) fn powershell(key: &str, unit: &Unit) -> OptionKind {
     match key {
         "get-childitem" | "get-content" | "select-string" | "get-item" | "get-location"
         | "test-path" | "resolve-path" | "write-output" | "write-host" | "where-object"
         | "select-object" | "sort-object" | "measure-object" | "cat" | "gc" | "type" | "sls"
-        | "echo" | "pwd" => Kind::Reads,
+        | "echo" | "pwd" => OptionKind::Reads,
         "remove-item"
         | "copy-item"
         | "move-item"
@@ -429,22 +429,22 @@ pub(super) fn powershell(key: &str, unit: &Unit) -> Kind {
         | "stop-process"
         | "mkdir"
         | "md"
-        | "ren" => Kind::Changes,
+        | "ren" => OptionKind::Changes,
         "git" => git(&unit.args),
-        key if TOOLS.contains(&key) => Kind::Changes,
-        _ => Kind::Unknown,
+        key if TOOLS.contains(&key) => OptionKind::Changes,
+        _ => OptionKind::Unknown,
     }
 }
 
 /// The table for cmd.
-pub(super) fn cmd(key: &str, unit: &Unit) -> Kind {
+pub(super) fn cmd(key: &str, unit: &Unit) -> OptionKind {
     match key {
-        "dir" | "type" | "findstr" | "echo" | "cd" | "chdir" => Kind::Reads,
+        "dir" | "type" | "findstr" | "echo" | "cd" | "chdir" => OptionKind::Reads,
         "del" | "erase" | "rd" | "rmdir" | "md" | "mkdir" | "copy" | "xcopy" | "move" | "ren"
         | "rename" | "robocopy" | "attrib" | "icacls" | "takeown" | "format" | "diskpart"
-        | "reg" | "taskkill" | "tskill" | "shutdown" => Kind::Changes,
+        | "reg" | "taskkill" | "tskill" | "shutdown" => OptionKind::Changes,
         "git" => git(&unit.args),
-        key if TOOLS.contains(&key) => Kind::Changes,
-        _ => Kind::Unknown,
+        key if TOOLS.contains(&key) => OptionKind::Changes,
+        _ => OptionKind::Unknown,
     }
 }

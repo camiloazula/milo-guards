@@ -1,4 +1,4 @@
-//! Whether a program's options make it read or change: a [`Kind`].
+//! Whether a program's options make it read or change: a [`OptionKind`].
 //!
 //! It reads the options of a wrapper program (`env`, `nice`, `sudo`) and of
 //! a program with options that write. The split records what a wrapper's
@@ -9,7 +9,7 @@ use crate::arg::{dashed, has_flag, Arg};
 /// What one unit or one line does, before a line that only reads is given its
 /// reach: the answer the tables give.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub(crate) enum OptionKind {
     Reads,
     Changes,
     Unknown,
@@ -22,7 +22,7 @@ pub(crate) enum Kind {
 /// these. An option the guard does not know could do anything: `sudo -e`
 /// edits a file, and `env -P` changes where programs are found. Even a
 /// known one may write: `time -o FILE` writes a file.
-pub(crate) fn wrapper(key: &str, own: &[Arg]) -> Kind {
+pub(crate) fn wrapper(key: &str, own: &[Arg]) -> OptionKind {
     let none = Options::default();
     let spec = match key {
         "sudo" | "doas" | "gsudo" | "pkexec" => Options {
@@ -103,7 +103,7 @@ pub(crate) fn wrapper(key: &str, own: &[Arg]) -> Kind {
             ..none
         },
         "command" => Options { flags: "p", ..none },
-        _ => return Kind::Reads,
+        _ => return OptionKind::Reads,
     };
     options(own, &spec)
 }
@@ -123,7 +123,7 @@ pub(super) struct Options {
 
 /// `Changes` when a writing option is given, `Unknown` when one the spec
 /// does not name is, or one known only when it runs.
-pub(super) fn options(own: &[Arg], spec: &Options) -> Kind {
+pub(super) fn options(own: &[Arg], spec: &Options) -> OptionKind {
     let (mut changes, mut unknown) = (false, false);
     let mut iter = own.iter();
     while let Some(arg) = iter.next() {
@@ -169,11 +169,11 @@ pub(super) fn options(own: &[Arg], spec: &Options) -> Kind {
         }
     }
     if changes {
-        Kind::Changes
+        OptionKind::Changes
     } else if unknown {
-        Kind::Unknown
+        OptionKind::Unknown
     } else {
-        Kind::Reads
+        OptionKind::Reads
     }
 }
 
@@ -183,7 +183,7 @@ pub(super) fn options(own: &[Arg], spec: &Options) -> Kind {
 /// it is exactly one of `reads`. A prefix of a writing option is a write.
 /// Anything else is not known, a prefix of a program-running one included.
 /// Names compare without case, as `less` does.
-pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> Kind {
+pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> OptionKind {
     let (mut changes, mut unknown) = (false, false);
     for text in args.iter().filter_map(Arg::known) {
         if text == "--" {
@@ -205,26 +205,26 @@ pub(super) fn abbreviated(args: &[Arg], reads: &[&str], writes: &[&str]) -> Kind
         }
     }
     if changes {
-        Kind::Changes
+        OptionKind::Changes
     } else if unknown {
-        Kind::Unknown
+        OptionKind::Unknown
     } else {
-        Kind::Reads
+        OptionKind::Reads
     }
 }
 
 /// Both the long options by prefix and the short ones for a program.
-pub(crate) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]) -> Kind {
+pub(crate) fn gnu(args: &[Arg], shorts: &[char], reads: &[&str], writes: &[&str]) -> OptionKind {
     let short = shorts
         .iter()
         .any(|&letter| has_flag(args, Some(letter), None));
     let long = abbreviated(args, reads, writes);
-    if short || long == Kind::Changes {
-        Kind::Changes
-    } else if long == Kind::Unknown {
-        Kind::Unknown
+    if short || long == OptionKind::Changes {
+        OptionKind::Changes
+    } else if long == OptionKind::Unknown {
+        OptionKind::Unknown
     } else {
-        Kind::Reads
+        OptionKind::Reads
     }
 }
 
@@ -256,12 +256,12 @@ pub(super) fn given(args: &[Arg], flags: &[Flag]) -> bool {
 /// A reader some of whose flags write or run something. An argument known
 /// only when it runs is judged with the places the program opens (see
 /// `effect`'s `operands`), where it is not a value or a pattern.
-pub(crate) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> Kind {
+pub(crate) fn guarded(args: &[Arg], writes: &[Flag], runs: &[Flag]) -> OptionKind {
     if given(args, writes) {
-        Kind::Changes
+        OptionKind::Changes
     } else if given(args, runs) {
-        Kind::Unknown
+        OptionKind::Unknown
     } else {
-        Kind::Reads
+        OptionKind::Reads
     }
 }

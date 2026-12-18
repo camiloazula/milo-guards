@@ -128,7 +128,7 @@ says what they start, run or write. It judges nothing: the rules in
 | `programs/editors.rs` | `EDITORS`; how `ex`, `vim` and their kin read their command line |
 | `programs/gnu_long_options.rs` | GNU long options, and the starts of them that GNU accepts |
 | `programs/item_cmdlets.rs` | which arguments of a PowerShell cmdlet name its items |
-| `programs/option_effects.rs` | `Kind`: whether a program's options make it read or change; what a wrapper's own options do |
+| `programs/option_effects.rs` | `OptionKind`: whether a program's options make it read or change; what a wrapper's own options do |
 | `programs/sed_script.rs` | what a `sed` script runs, writes and reads |
 | `programs/written_files.rs` | `written_by`: the files a program names as the ones it writes |
 | `programs/zip_env_options.rs` | the options `zip` reads from `ZIPOPT` and `ZIP` |

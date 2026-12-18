@@ -36,7 +36,7 @@ const DELIMITERS: &str = "/|,#:;@%!_-+=~^.?*<>&'\"";
 
 /// What the script of a `sed` line does besides editing its text.
 #[derive(Debug, Default)]
-pub(crate) struct Acts<'a> {
+pub(crate) struct SedActs<'a> {
     /// The script that runs a command (`e`), when one does.
     pub(crate) runs: Option<&'a Arg>,
     /// The script that is not read: one the guard cannot split, one only
@@ -67,8 +67,8 @@ struct SedEffects {
 }
 
 /// The script of the `sed` that is given `args`, and what it does.
-pub(crate) fn read(args: &[Arg]) -> Acts<'_> {
-    let mut acts = Acts::default();
+pub(crate) fn read(args: &[Arg]) -> SedActs<'_> {
+    let mut acts = SedActs::default();
     // Each script with how many bytes of its word are the option it is
     // joined to.
     let mut scripts: Vec<(&Arg, usize)> = Vec::new();
@@ -149,7 +149,7 @@ fn read_long<'a>(
     long: &str,
     iter: &mut std::iter::Peekable<std::slice::Iter<'a, Arg>>,
     scripts: &mut Vec<(&'a Arg, usize)>,
-    acts: &mut Acts<'a>,
+    acts: &mut SedActs<'a>,
 ) -> bool {
     let mut given = false;
     let (name, value) = long
@@ -179,7 +179,7 @@ fn read_long<'a>(
 }
 
 /// Read the scripts, joined in the order they were given, one to a line.
-fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut Acts<'a>) {
+fn read_scripts<'a>(scripts: &[(&'a Arg, usize)], acts: &mut SedActs<'a>) {
     let mut pieces = Vec::with_capacity(scripts.len());
     for &(arg, skip) in scripts {
         let Some(piece) = piece(arg, skip) else {

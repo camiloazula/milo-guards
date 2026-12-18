@@ -31,9 +31,9 @@ use milo_guards_core::Sensitivity;
 
 use super::operands::{takes_no_paths, Context, Opened};
 use super::paths::Landed;
-use super::Kind;
+use super::OptionKind;
 use crate::arg::shape;
-use crate::path::{self, Place, Reads};
+use crate::path::{self, PathReads, Place};
 use crate::unit::{moves_to, Arg, Unit};
 use crate::Shell;
 
@@ -160,9 +160,9 @@ impl Context<'_> {
                     shell,
                     how.hidden,
                     if how.deep {
-                        Reads::Folder
+                        PathReads::Folder
                     } else {
-                        Reads::Pattern
+                        PathReads::Pattern
                     },
                 ))
             // A PowerShell or cmd wildcard is the program's own: with a recursion it
@@ -174,7 +174,7 @@ impl Context<'_> {
                     &Arg::Known(path::pattern_folder(from.text())),
                     shell,
                     how.hidden,
-                    Reads::Folder,
+                    PathReads::Folder,
                 ));
         // Past the work the line may spend, a pattern or a deep read may
         // reach anything: not beyond, not known.
@@ -289,7 +289,7 @@ impl Context<'_> {
     }
 
     /// Record a read of the text `text`, written from where `unit` runs.
-    fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> Kind {
+    fn land_text(&self, unit: &Unit, text: &str, how: Manner) -> OptionKind {
         let from = path::within(
             unit.dir.as_deref(),
             &Arg::Known(text.to_string()),
@@ -302,7 +302,7 @@ impl Context<'_> {
     /// Record a read of `from`, a path already joined to where the line
     /// runs (`joined` as in [`record`](Self::record)): the place it lands, and
     /// `Unknown` when that cannot be said.
-    fn land_arg(&self, shell: Shell, from: &Arg, joined: bool, how: Manner) -> Kind {
+    fn land_arg(&self, shell: Shell, from: &Arg, joined: bool, how: Manner) -> OptionKind {
         let mut place = self.resolver.place_joined(from, shell, how.hidden);
         // Another user's home is read as the places it may be, but it is not
         // one that can be named as a path: it stays only known when it runs.
@@ -314,9 +314,9 @@ impl Context<'_> {
         }
         self.record(shell, from, joined, place.clone(), how);
         if matches!(place, Place::Unknown) {
-            Kind::Unknown
+            OptionKind::Unknown
         } else {
-            Kind::Reads
+            OptionKind::Reads
         }
     }
 }
@@ -443,12 +443,12 @@ pub(super) fn reads(
     opened: &Opened<'_>,
     how: Manner,
     context: &Context<'_>,
-) -> Kind {
+) -> OptionKind {
     // A `cd` reads its target, which `judge_unit` placed.
     if moves_to(unit).is_some() {
-        return Kind::Reads;
+        return OptionKind::Reads;
     }
-    let mut kind = Kind::Reads;
+    let mut kind = OptionKind::Reads;
     if key == "git" {
         // `git -C a -C b` reads the repository at `a/b`: each folder is
         // relative to the one before it, and an absolute one starts over.

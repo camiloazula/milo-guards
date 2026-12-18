@@ -331,7 +331,7 @@ const LONGEST_PLACED: usize = 1_024;
 
 /// What a read of a path reaches.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Reads {
+pub(crate) enum PathReads {
     /// The files a pattern picks, or the one the path names.
     Pattern,
     /// A folder and everything below it.
@@ -534,9 +534,9 @@ impl ShellResolver {
         arg: &Arg,
         shell: Shell,
         hidden: bool,
-        reads: Reads,
+        reads: PathReads,
     ) -> bool {
-        let deep = reads == Reads::Folder;
+        let deep = reads == PathReads::Folder;
         let Some(text) = arg.known() else {
             return true;
         };
