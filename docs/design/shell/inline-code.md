@@ -749,8 +749,7 @@ Its long options are read by any prefix of their name that no other starts
 with (`--co`). A dynamic word among its options makes the
 line unknown.
 
-The program a `-c` string starts is its first word with the quotes off. That
-is after any assignments, and after `exec`, `command` and the like.
+The program a `-c` string starts is its first word with the quotes off. The first word is taken after any assignments, and after `exec`, `command` and the like.
 
 ## Ruby
 

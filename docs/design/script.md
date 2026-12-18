@@ -185,8 +185,7 @@ guard's.
     itself or as a pattern. Those are letters, digits and
     `/ . _ - ~ * ? [ ] { } , = : @ % + ^`.
   - Any other word is single-quoted (`git commit -m 'a message'`).
-  - A word is single-quoted, too, when the shell reads it as its own. That
-    is `{`, `}`, `!`, `if`, `while` and the other reserved words, or a
+  - A word is single-quoted, too, when the shell reads it as its own. Such a word is `{`, `}`, `!`, `if`, `while` and the other reserved words, or a
     program's name that holds a `=`.
   - A `~`, a wildcard and a brace list are left bare on purpose. The code
     reader reads `~` as the home directory wherever it comes. The shell
@@ -608,8 +607,7 @@ paths a case declares.
 
 The whole answers are compared, every rule with its reason and `instead`.
 This guard's answer is taken as a caller combines it. Each `run_program` is
-replaced by the shell guard's answer for its target (cmd on Windows). That
-is compared against the shell guard's answer for the whole code.
+replaced by the shell guard's answer for its target (cmd on Windows). The result is compared against the shell guard's answer for the whole code.
 
 What differs by design is listed in the test with why. A case is held to
 differ only so:
@@ -633,8 +631,7 @@ A program on a Windows machine is compared on what matters to a caller:
 - or this guard has no target for the program and says so
   (`starts a program the guard cannot write as a command line`).
 
-What the two say of the program beyond its file acts is not compared. That
-is `elevated` as root or as administrator, `stop_system`, and the reason of
+What the two say of the program beyond its file acts is not compared. The parts left out are `elevated` as root or as administrator, `stop_system`, and the reason of
 an `unknown`. The shell guard's inline reading judges a POSIX unit where
 cmd runs the line. No Windows shape is mapped away from that rule today.
 

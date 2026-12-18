@@ -526,8 +526,7 @@ destination that may be a file or a folder is read both ways. So
 `cp x.yaml conf/app/` writes the protected `conf/app/x.yaml`, and
 `cp *.yaml conf/app/` can.
 
-A recursive copy or mirror can replace anything below its destination. That
-is `cp -r`, `-R`, `-a`, `rsync -a`, `Copy-Item -Recurse`, `robocopy /E` and
+A recursive copy or mirror can replace anything below its destination. Such a copy is `cp -r`, `-R`, `-a`, `rsync -a`, `Copy-Item -Recurse`, `robocopy /E` and
 `xcopy /s`. There the full `place` is used, holding rule included.
 
 - What other rules own stays theirs: `rsync --delete` and `robocopy /MIR`

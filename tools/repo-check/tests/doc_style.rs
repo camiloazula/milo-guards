@@ -17,7 +17,8 @@
 //!   [`REVIEW_ALLOWED`] lists is a process or a GitHub object instead.
 //! - No page holds more compressed sentences than its ceiling in
 //!   [`COMPRESSED_CEILINGS`]. A compressed sentence is a link followed by at
-//!   most five words, or a sentence that holds "is that one".
+//!   most five words, a sentence that holds "is that one", or one that opens
+//!   with "That is" or "It is when".
 //! - No table cell holds more than [`MOST_CELL_WORDS`] words. A longer cell
 //!   is prose, and goes below its table.
 //!
@@ -411,6 +412,8 @@ fn review_words(page: &str, allowed: &[&str]) -> Vec<String> {
 ///   to the page that explains a rule, is navigation, not a sentence.
 /// - It holds "is that one", but not between quotes, as a page that names
 ///   the check quotes it.
+/// - It opens with "That is" or "It is when", which name no subject. A list
+///   item's mark is read past.
 ///
 /// A link reference definition, `[name]: target`, is not a sentence.
 fn is_compressed(sentence: &str) -> bool {
@@ -422,7 +425,15 @@ fn is_compressed(sentence: &str) -> bool {
         && sentence.split_whitespace().count() <= MOST_LINK_WORDS;
     let lower = sentence.to_lowercase();
     let points_back = lower.contains("is that one") && !lower.contains("\"is that one\"");
-    short_link || points_back
+    let text = sentence.trim_start();
+    let text = ["- ", "* ", "+ "]
+        .iter()
+        .find_map(|mark| text.strip_prefix(mark))
+        .unwrap_or(text);
+    let no_subject = ["That is ", "That is,", "It is when "]
+        .iter()
+        .any(|opener| text.starts_with(opener));
+    short_link || points_back || no_subject
 }
 
 /// Returns how many sentences of `page`'s prose are compressed.
@@ -552,6 +563,9 @@ fn a_short_sentence_that_opens_with_a_link_or_points_back_is_compressed() {
     assert!(!is_compressed(
         "A sentence that points back with \"is that one\"."
     ));
+    assert!(is_compressed("That is the folder it starts in."));
+    assert!(is_compressed("- It is when the path goes up."));
+    assert!(!is_compressed("That one is the folder it starts in."));
 }
 
 /// The most words a table cell holds before it is prose.

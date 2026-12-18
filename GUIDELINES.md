@@ -266,7 +266,7 @@ crates depend on each other and how that is enforced is in
   twice. Write "The cwd is the folder it starts in", not "That is the folder
   it starts in". The same test counts these sentences in each crate and in
   each test or tool folder. Every count is 0 but the shell's, which only go
-  down.
+  down. On a page, such a sentence is a compressed one.
 - **Frozen files keep their code, not their docs.** A frozen file holds a
   hand-written quote or heredoc lexer, whose code is never changed:
   - `crates/code/src/pre_parse_scan/` and every file under it;

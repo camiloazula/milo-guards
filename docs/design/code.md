@@ -872,8 +872,7 @@ bound a caller holds code to. The measures behind 64 KiB, and the smaller
 limits they replaced, are in the [0.4.0 release notes](../releases/0.4.0.md#how-the-code-readers-length-limit-came-to-64-kib).
 
 The reader's own tests of its budget (`tests/parse_budget.rs`,
-`tests/argument_lists.rs`) read code at every size from 1 KiB to 64 KiB. That
-is the length the budget was measured to (`MEASURED_LEN`). The limit may not
+`tests/argument_lists.rs`) read code at every size from 1 KiB to 64 KiB. The limit is the length the budget was measured to (`MEASURED_LEN`). The limit may not
 fall below it: a check as the crate builds holds that. So the budget stays
 held to every shape it stops, at every length it was measured at.
 
