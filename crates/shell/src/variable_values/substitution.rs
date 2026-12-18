@@ -3,7 +3,7 @@
 
 use crate::unit::{Arg, Binding, Unit};
 use crate::variable_values::Splits;
-use crate::words::expansions::expansions;
+use crate::words::expansions::{expansions, Expansion};
 use crate::Shell;
 
 // A `for` loop over words written out.
@@ -37,8 +37,8 @@ pub(crate) fn substituted(unit: &Unit, enclosing: &[&Binding]) -> Option<Vec<Uni
     let mut chosen = vec![0_usize; enclosing.len()];
     loop {
         let ifs = sets.get(set).copied().flatten();
-        let pairs = chosen_pairs(enclosing, &chosen);
-        let args = substituted_args(unit, &pairs, ifs)?;
+        let words = chosen_words(enclosing, &chosen);
+        let args = substituted_args(unit, &words, ifs)?;
         // A value with blanks, expanded unquoted, is more words: the words
         // of the unit are no longer in step with its arguments.
         let split = args.len() != unit.args.len();
@@ -97,27 +97,52 @@ fn ifs_values<'a>(enclosing: &[&'a Binding]) -> Vec<Option<&'a str>> {
     sets
 }
 
+/// A loop's variable and the word it holds in one combination.
+#[derive(Clone, Copy)]
+struct LoopWord<'a> {
+    /// The variable's name.
+    variable: &'a str,
+    /// The word it holds.
+    word: &'a str,
+}
+
 /// Each loop's variable, with the word `chosen` picks for it.
-fn chosen_pairs<'a>(enclosing: &[&'a Binding], chosen: &[usize]) -> Vec<(&'a str, &'a str)> {
+fn chosen_words<'a>(enclosing: &[&'a Binding], chosen: &[usize]) -> Vec<LoopWord<'a>> {
     enclosing
         .iter()
         .zip(chosen)
         .filter_map(|(binding, &word)| {
-            Some((binding.variable.as_str(), binding.words.get(word)?.as_str()))
+            Some(LoopWord {
+                variable: binding.variable.as_str(),
+                word: binding.words.get(word)?.as_str(),
+            })
         })
         .collect()
 }
 
-/// The arguments of `unit` with each variable of `pairs` put in, split at
+/// Whether a word expanded outside quotes is split at its blanks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Splitting {
+    /// It is, as a POSIX shell splits it at the characters of `IFS`.
+    AtIfs,
+    /// It is not, as in PowerShell and cmd.
+    Never,
+}
+
+/// The arguments of `unit` with each loop word of `words` put in, split at
 /// `ifs`; `None` when no argument refers to one.
-fn substituted_args(unit: &Unit, pairs: &[(&str, &str)], ifs: Option<&str>) -> Option<Vec<Arg>> {
+fn substituted_args(unit: &Unit, words: &[LoopWord<'_>], ifs: Option<&str>) -> Option<Vec<Arg>> {
     let mut changed = false;
-    let posix = unit.shell == Shell::Posix;
+    let splitting = if unit.shell == Shell::Posix {
+        Splitting::AtIfs
+    } else {
+        Splitting::Never
+    };
     let args: Vec<Arg> = unit
         .args
         .iter()
         .flat_map(|arg| {
-            substitute(arg, pairs, posix, ifs).map_or_else(
+            substitute(arg, words, splitting, ifs).map_or_else(
                 || vec![arg.clone()],
                 |words| {
                     changed = true;
@@ -194,102 +219,141 @@ pub(crate) fn most_bytes(arg: &Arg, group: &[Binding], readings: usize) -> usize
     bytes
 }
 
-/// `arg` with the loop variables in `pairs` replaced by their words.
+/// `arg` with the loop variables in `words` replaced by their words.
 ///
 /// The rest is its text. It is `None` when it holds none of them, or an
 /// expansion that is no variable. An expansion of another variable stays
 /// one, only known when it runs. So the word is a template (`-T$Y/…` once
-/// `$X` is `-T`). In a POSIX shell (`posix`), a word with blanks in it,
-/// expanded outside quotes, is split at them. It becomes the words the shell
-/// makes of it, so the word is more than one, or none. A word is split at
-/// the characters of `ifs`. For `None` that is a space, a tab and a newline.
-pub(super) fn substitute(
+/// `$X` is `-T`). In a POSIX shell ([`Splitting::AtIfs`]), a word with blanks
+/// in it, expanded outside quotes, is split at them. It becomes the words the
+/// shell makes of it, so the word is more than one, or none. A word is split
+/// at the characters of `ifs`. For `None` that is a space, a tab and a
+/// newline.
+fn substitute(
     arg: &Arg,
-    pairs: &[(&str, &str)],
-    posix: bool,
+    words: &[LoopWord<'_>],
+    splitting: Splitting,
     ifs: Option<&str>,
 ) -> Option<Vec<Arg>> {
-    let splits = |c: char| Splits::splits_at(ifs, c);
-    let word = |name: &str| {
-        pairs
-            .iter()
-            .find(|(variable, _)| *variable == name)
-            .map(|(_, word)| *word)
+    let substitution = Substitution {
+        words,
+        splitting,
+        ifs,
     };
     match arg {
-        Arg::Unknown(source) => {
-            let found = expansions(source);
-            let [only] = found.as_slice() else {
-                return None;
-            };
-            let name = only.name.as_deref()?;
-            let alone = only.written.as_deref() == Some(source.as_str());
-            let word = word(name).filter(|_| alone)?;
-            Some(if posix && word.contains(splits) {
+        Arg::Unknown(source) => substitution.alone(source),
+        Arg::Template { text, source, runs } => substitution.template(text, source, *runs),
+        Arg::Known(_) | Arg::Input | Arg::Null => None,
+    }
+}
+
+/// The loop words a word is read with, and how it is split (see [`substitute`]).
+struct Substitution<'w, 'a> {
+    words: &'w [LoopWord<'a>],
+    splitting: Splitting,
+    ifs: Option<&'w str>,
+}
+
+impl Substitution<'_, '_> {
+    /// Whether `c` is a character a word is split at.
+    fn splits(&self, c: char) -> bool {
+        Splits::splits_at(self.ifs, c)
+    }
+
+    /// The word the loop variable `name` holds, when it is one.
+    fn word(&self, name: &str) -> Option<&str> {
+        self.words
+            .iter()
+            .find(|loop_word| loop_word.variable == name)
+            .map(|loop_word| loop_word.word)
+    }
+
+    /// A word that is one expansion and nothing else, written `source`.
+    fn alone(&self, source: &str) -> Option<Vec<Arg>> {
+        let found = expansions(source);
+        let [only] = found.as_slice() else {
+            return None;
+        };
+        let name = only.name.as_deref()?;
+        let alone = only.written.as_deref() == Some(source);
+        let word = self.word(name).filter(|_| alone)?;
+        let splits = |c: char| self.splits(c);
+        Some(
+            if self.splitting == Splitting::AtIfs && word.contains(splits) {
                 word.split(splits)
                     .filter(|part| !part.is_empty())
                     .map(|part| Arg::Known(part.to_string()))
                     .collect()
             } else {
                 vec![Arg::Known(word.to_string())]
-            })
+            },
+        )
+    }
+
+    /// A template `text` written `source`, with the loop words put in its
+    /// expansions.
+    fn template(&self, text: &str, source: &str, runs: bool) -> Option<Vec<Arg>> {
+        let found = expansions(source);
+        let pieces: Vec<&str> = text.split(crate::arg::OPAQUE).collect();
+        if found.is_empty() || pieces.len() != found.len() + 1 {
+            return None;
         }
-        Arg::Template { text, source, runs } => {
-            let found = expansions(source);
-            let pieces: Vec<&str> = text.split(crate::arg::OPAQUE).collect();
-            if found.is_empty() || pieces.len() != found.len() + 1 {
-                return None;
-            }
-            // The words the text makes, the first of them the one being
-            // written. An expansion of a variable that is not one of `pairs`
-            // stays one, only known when it runs.
-            let mut made: Vec<String> = vec![String::new()];
-            let mut split = false;
-            let mut put = false;
-            for (piece, expansion) in pieces.iter().zip(&found) {
-                made.last_mut()?.push_str(piece);
-                let Some(value) = word(expansion.name.as_deref()?) else {
-                    made.last_mut()?.push_str(crate::arg::OPAQUE);
-                    continue;
-                };
-                put = true;
-                if posix && !expansion.quoted && value.contains(splits) {
-                    split = true;
-                    for (at, part) in value.split(splits).enumerate() {
-                        if at > 0 {
-                            made.push(String::new());
+        let made = self.made_words(&pieces, &found)?;
+        // A word that still holds an expansion is a template, the word as
+        // it was written its source.
+        Some(
+            made.into_iter()
+                .map(|text| {
+                    if text.contains(crate::arg::OPAQUE) {
+                        Arg::Template {
+                            text,
+                            source: source.into(),
+                            runs,
                         }
-                        made.last_mut()?.push_str(part);
+                    } else {
+                        Arg::Known(text)
                     }
-                } else {
-                    made.last_mut()?.push_str(value);
+                })
+                .collect(),
+        )
+    }
+
+    /// The words the text of `pieces`, between the expansions `found`, makes.
+    /// `None` when no expansion is of a loop variable.
+    fn made_words(&self, pieces: &[&str], found: &[Expansion]) -> Option<Vec<String>> {
+        let splits = |c: char| self.splits(c);
+        // The words the text makes, the first of them the one being
+        // written. An expansion of a variable that is not a loop's stays
+        // one, only known when it runs.
+        let mut made: Vec<String> = vec![String::new()];
+        let mut split = false;
+        let mut put = false;
+        for (piece, expansion) in pieces.iter().zip(found) {
+            made.last_mut()?.push_str(piece);
+            let Some(value) = self.word(expansion.name.as_deref()?) else {
+                made.last_mut()?.push_str(crate::arg::OPAQUE);
+                continue;
+            };
+            put = true;
+            if self.splitting == Splitting::AtIfs && !expansion.quoted && value.contains(splits) {
+                split = true;
+                for (at, part) in value.split(splits).enumerate() {
+                    if at > 0 {
+                        made.push(String::new());
+                    }
+                    made.last_mut()?.push_str(part);
                 }
+            } else {
+                made.last_mut()?.push_str(value);
             }
-            if !put {
-                return None;
-            }
-            made.last_mut()?.push_str(pieces.last()?);
-            if split {
-                made.retain(|word| !word.is_empty());
-            }
-            // A word that still holds an expansion is a template, the word as
-            // it was written its source.
-            Some(
-                made.into_iter()
-                    .map(|text| {
-                        if text.contains(crate::arg::OPAQUE) {
-                            Arg::Template {
-                                text,
-                                source: source.clone(),
-                                runs: *runs,
-                            }
-                        } else {
-                            Arg::Known(text)
-                        }
-                    })
-                    .collect(),
-            )
         }
-        Arg::Known(_) | Arg::Input | Arg::Null => None,
+        if !put {
+            return None;
+        }
+        made.last_mut()?.push_str(pieces.last()?);
+        if split {
+            made.retain(|word| !word.is_empty());
+        }
+        Some(made)
     }
 }

@@ -649,69 +649,105 @@ fn fill(
     grouping: bool,
     budget: usize,
 ) -> Result<String, &'static str> {
-    let values = |values: &[&JobValue], transform: &str| {
-        values
-            .iter()
-            .map(|value| match value {
-                JobValue::Known(text) => shell_word(&transformed(text, transform)),
-                JobValue::Later(_) | JobValue::Input => "\"$1\"".to_string(),
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
+    let mut filling = Filling {
+        job,
+        replace,
+        grouping,
+        budget,
+        line: String::with_capacity(budget.min(words.iter().map(|word| word.len() + 1).sum())),
+        replaced: false,
     };
-    let all = |transform: &str| {
-        let every: Vec<&JobValue> = job.iter().flatten().copied().collect();
-        values(&every, transform)
-    };
-    let mut line = String::with_capacity(budget.min(words.iter().map(|word| word.len() + 1).sum()));
-    let mut replaced = false;
     for (index, word) in words.iter().enumerate() {
         if index > 0 {
-            line.push(' ');
+            filling.line.push(' ');
         }
-        // The text of a word between its values, quoted when the word is.
-        let quote = index >= quote;
+        // The text of a word between its values is quoted when the word is.
+        filling.word(word, index >= quote)?;
+    }
+    if !filling.replaced {
+        let all = filling.all("");
+        filling.line.push(' ');
+        filling.line.push_str(&all);
+    }
+    if filling.line.len() > budget {
+        return Err(TOO_LONG);
+    }
+    Ok(filling.line)
+}
+
+/// The words of `values`, each through `transform`, as shell words. A value
+/// only known when it runs is `"$1"`.
+fn job_words(values: &[&JobValue], transform: &str) -> String {
+    values
+        .iter()
+        .map(|value| match value {
+            JobValue::Known(text) => shell_word(&transformed(text, transform)),
+            JobValue::Later(_) | JobValue::Input => "\"$1\"".to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The line of one job as [`fill`] fills it in.
+struct Filling<'j> {
+    /// The values of each source, by number.
+    job: &'j [Vec<&'j JobValue>],
+    /// The string that stands for every value.
+    replace: &'j str,
+    /// Whether the values are paired in a way the guard does not read.
+    grouping: bool,
+    /// The longest the line may be.
+    budget: usize,
+    /// The line so far.
+    line: String,
+    /// Whether a replacement string was filled in.
+    replaced: bool,
+}
+
+impl Filling<'_> {
+    /// Every value of the job, each through `transform`.
+    fn all(&self, transform: &str) -> String {
+        let every: Vec<&JobValue> = self.job.iter().flatten().copied().collect();
+        job_words(&every, transform)
+    }
+
+    /// Add `text`, a word's text between its values, quoted when `quote`,
+    /// and clear it.
+    fn flush(&mut self, text: &mut String, quote: bool) {
+        if quote && !text.is_empty() {
+            self.line.push_str(&shell_word(text));
+        } else {
+            self.line.push_str(text);
+        }
+        text.clear();
+    }
+
+    /// Fill in `word`, its text quoted around its values when `quote`.
+    fn word(&mut self, word: &str, quote: bool) -> Result<(), &'static str> {
         let mut text = String::new();
-        let flush = |line: &mut String, text: &mut String| {
-            if quote && !text.is_empty() {
-                line.push_str(&shell_word(text));
-            } else {
-                line.push_str(text);
-            }
-            text.clear();
-        };
-        let mut rest = *word;
+        let mut rest = word;
         if quote && rest.is_empty() {
-            line.push_str("''");
+            self.line.push_str("''");
         }
         while !rest.is_empty() {
-            if line.len() + text.len() > budget {
+            if self.line.len() + text.len() > self.budget {
                 return Err(TOO_LONG);
             }
             if rest.starts_with("{=") {
                 return Err(UNREAD);
             }
-            if let Some(after) = rest.strip_prefix(replace) {
-                flush(&mut line, &mut text);
-                line.push_str(&all(""));
-                replaced = true;
+            if let Some(after) = rest.strip_prefix(self.replace) {
+                self.flush(&mut text, quote);
+                let all = self.all("");
+                self.line.push_str(&all);
+                self.replaced = true;
                 rest = after;
                 continue;
             }
             if let Some((number, transform, after)) = token(rest) {
-                flush(&mut line, &mut text);
-                match number {
-                    Some(_) if grouping => return Err(UNREAD),
-                    Some(number) => match job.get(number - 1) {
-                        Some(given) if !given.is_empty() => {
-                            line.push_str(&values(given, transform));
-                        }
-                        _ => line.push_str("''"),
-                    },
-                    None if matches!(transform, "#" | "%") => line.push('1'),
-                    None => line.push_str(&all(transform)),
-                }
-                replaced = true;
+                self.flush(&mut text, quote);
+                self.replacement(number, transform)?;
+                self.replaced = true;
                 rest = after;
                 continue;
             }
@@ -719,16 +755,30 @@ fn fill(
             text.extend(chars.next());
             rest = chars.as_str();
         }
-        flush(&mut line, &mut text);
+        self.flush(&mut text, quote);
+        Ok(())
     }
-    if !replaced {
-        line.push(' ');
-        line.push_str(&all(""));
+
+    /// Fill in the replacement string of source `number` (`None`: every
+    /// source) and `transform`.
+    fn replacement(&mut self, number: Option<usize>, transform: &str) -> Result<(), &'static str> {
+        match number {
+            Some(_) if self.grouping => return Err(UNREAD),
+            Some(number) => match self.job.get(number - 1) {
+                Some(given) if !given.is_empty() => {
+                    let words = job_words(given, transform);
+                    self.line.push_str(&words);
+                }
+                _ => self.line.push_str("''"),
+            },
+            None if matches!(transform, "#" | "%") => self.line.push('1'),
+            None => {
+                let all = self.all(transform);
+                self.line.push_str(&all);
+            }
+        }
+        Ok(())
     }
-    if line.len() > budget {
-        return Err(TOO_LONG);
-    }
-    Ok(line)
 }
 
 /// A replacement string at the start of `text` other than the whole value:
