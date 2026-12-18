@@ -17,7 +17,7 @@ use crate::launch::read::option_readers::runs_users_shell;
 use crate::launch::Launch;
 use crate::located::Source;
 use crate::unit::{
-    Arg, Began, Hidden, ReadingShell, Reads, SavedLocation, Split, Stage, Unit, VariablesMark,
+    Arg, Began, Hidden, InputReader, ReadingShell, SavedLocation, Split, Stage, Unit, VariablesMark,
 };
 use crate::words::fish_words::Spelling;
 use crate::{unit, words::dotglob, words::extended_glob, words::fish_words, Rule, Shell};
@@ -39,8 +39,8 @@ pub(super) fn fish_launch(key: &str, unit: &Unit, launched: Launch) -> Launch {
                 _ => args,
             };
             match rest.first() {
-                None => Launch::Reads(Reads::Shell),
-                Some(Arg::Known(file)) if is_stdin(file) => Launch::Reads(Reads::Shell),
+                None => Launch::Reads(InputReader::Shell),
+                Some(Arg::Known(file)) if is_stdin(file) => Launch::Reads(InputReader::Shell),
                 Some(script) if rest.len() < args.len() && script.known().is_none() => {
                     Launch::Script(Shell::Posix, script.clone(), Source::arg(script))
                 }

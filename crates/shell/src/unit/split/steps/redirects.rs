@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use crate::unit::cd_target::Dir;
-use crate::unit::split::{Binding, Read, Split};
+use crate::unit::split::{Binding, RedirectRead, Split};
 use crate::unit::walk_types::{Opening, OpensFrom, Redirect, RedirectForm};
 use crate::unit::{Arg, Write};
 use crate::Shell;
@@ -207,7 +207,7 @@ impl Split {
             if self.depth.bodies > 0 {
                 self.bodies.read_in_body.push(self.output.reads.len());
             }
-            self.output.reads.push(Read {
+            self.output.reads.push(RedirectRead {
                 shell,
                 target: target.clone(),
                 dir,

@@ -451,7 +451,7 @@ pub(crate) fn mshta(args: &[Arg]) -> Launch {
     if remote {
         Launch::Downloaded
     } else if scheme || target.is_empty() {
-        Launch::Reads(crate::unit::Reads::Interpreter)
+        Launch::Reads(crate::unit::InputReader::Interpreter)
     } else {
         Launch::Itself
     }

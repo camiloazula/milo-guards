@@ -2,7 +2,7 @@
 
 use super::{after_options, packages, Launch, GEM_EXEC_VALUES};
 use crate::located::Source;
-use crate::unit::{Arg, Reads, Unit};
+use crate::unit::{Arg, InputReader, Unit};
 use crate::Shell;
 
 /// `rvm-shell VERSION -c TEXT` runs TEXT in a shell, with the Ruby the version
@@ -19,7 +19,7 @@ pub(crate) fn rvm_shell(args: &[Arg]) -> Launch {
     match command.and_then(|at| args.get(at + 1)) {
         Some(text) => Launch::Script(Shell::Posix, text.clone(), Source::arg(text)),
         None if command.is_some() => Launch::Itself,
-        None => Launch::Reads(Reads::Shell),
+        None => Launch::Reads(InputReader::Shell),
     }
 }
 

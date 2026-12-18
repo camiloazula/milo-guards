@@ -5,7 +5,7 @@
 use super::{in_folder, is_stdin, join, Launch};
 use crate::located::Source;
 use crate::powershell::{native, Params};
-use crate::unit::{Arg, Reads, Unit};
+use crate::unit::{Arg, InputReader, Unit};
 use crate::{unit, Shell};
 use std::rc::Rc;
 
@@ -61,7 +61,7 @@ pub(crate) fn cmd(args: &[Arg], shell: Shell) -> Launch {
         }
     }
     if unit::plain(args).is_empty() {
-        Launch::Reads(Reads::Shell)
+        Launch::Reads(InputReader::Shell)
     } else {
         Launch::Itself
     }
@@ -226,7 +226,7 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
         }
         let name = name.trim_end_matches(':').to_ascii_lowercase();
         if name.is_empty() {
-            return Entry::Launch(Launch::Reads(Reads::Shell));
+            return Entry::Launch(Launch::Reads(InputReader::Shell));
         }
         if matches!(name.as_str(), "help" | "h" | "?") {
             return Entry::Launch(Launch::Itself);
@@ -265,14 +265,14 @@ pub(super) fn powershell_entry_in<'a>(args: &'a [Arg], folder: &mut Option<Arg>)
             at += 1;
         }
     }
-    Entry::Launch(Launch::Reads(Reads::Shell))
+    Entry::Launch(Launch::Reads(InputReader::Shell))
 }
 
 /// What PowerShell runs for `-Command` and the words `rest` after it.
 fn command_entry(rest: &[Arg]) -> Entry<'_> {
     Entry::Launch(match rest {
         [] => Launch::Itself,
-        [only] if only.known() == Some("-") => Launch::Reads(Reads::Shell),
+        [only] if only.known() == Some("-") => Launch::Reads(InputReader::Shell),
         rest => Launch::Script(Shell::PowerShell, join(rest), Source::joined(rest)),
     })
 }
@@ -281,7 +281,9 @@ fn command_entry(rest: &[Arg]) -> Entry<'_> {
 /// says `-WorkingDirectory` moved the folder the file is read from.
 fn file_entry<'a>(next: Option<&Arg>, moved: bool) -> Entry<'a> {
     match next {
-        Some(Arg::Known(stdin)) if is_stdin(stdin) => Entry::Launch(Launch::Reads(Reads::Shell)),
+        Some(Arg::Known(stdin)) if is_stdin(stdin) => {
+            Entry::Launch(Launch::Reads(InputReader::Shell))
+        }
         Some(Arg::Known(file)) => Entry::File(file_arg(file, moved)),
         None => Entry::Launch(Launch::Itself),
         Some(script) => Entry::Launch(Launch::Script(

@@ -5,7 +5,7 @@
 
 use super::{bash_long, cluster, fish, is_stdin, long_option, Launch, ShellFamily};
 use crate::located::Source;
-use crate::unit::{Arg, Reads};
+use crate::unit::{Arg, InputReader};
 use crate::Shell;
 
 /// A POSIX shell.
@@ -143,7 +143,7 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
                 return if command {
                     Launch::Script(Shell::Posix, arg.clone(), Source::arg(arg))
                 } else if stdin || is_stdin(text) {
-                    Launch::Reads(Reads::Shell)
+                    Launch::Reads(InputReader::Shell)
                 } else {
                     *script = Some(arg.clone());
                     Launch::Itself
@@ -163,7 +163,7 @@ pub(super) fn generic_script(key: &str, args: &[Arg], script: &mut Option<Arg>) 
         (false, Some(operand)) if !stdin && operand.known().is_none() => {
             Launch::Script(Shell::Posix, operand.clone(), Source::arg(operand))
         }
-        _ => Launch::Reads(Reads::Shell),
+        _ => Launch::Reads(InputReader::Shell),
     }
 }
 
@@ -240,7 +240,7 @@ pub(super) fn csh(key: &str, args: &[Arg], line: Shell) -> Launch {
             }
             if codes.is_empty() && !flags.command {
                 return if flags.stdin || is_stdin(text) {
-                    Launch::Reads(Reads::Shell)
+                    Launch::Reads(InputReader::Shell)
                 } else {
                     Launch::Itself
                 };
@@ -339,7 +339,7 @@ fn csh_cluster(
 fn csh_launch(mut codes: Vec<Arg>, command: bool, reads_input: bool) -> Launch {
     match codes.len() {
         0 if command => Launch::Itself,
-        0 if reads_input => Launch::Reads(Reads::Shell),
+        0 if reads_input => Launch::Reads(InputReader::Shell),
         0 => Launch::Itself,
         1 => {
             let code = codes.remove(0);

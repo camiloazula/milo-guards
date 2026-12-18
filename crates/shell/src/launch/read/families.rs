@@ -34,7 +34,7 @@ use super::wrappers::{
 };
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, ArgMarks, Form, OptionArgs, OptionSpec, Reads, Unit};
+use crate::unit::{has_flag, Arg, ArgMarks, Form, InputReader, OptionArgs, OptionSpec, Unit};
 use crate::{unit, Shell};
 
 /// What a wrapper hands the program it runs, besides its arguments.
@@ -516,7 +516,7 @@ fn given_commands(call: &Call<'_>) -> Option<Launch> {
         "fzf" => fzf(args),
         "tmux" => tmux(args),
         // `at`/`batch` run the commands piped into them through a shell.
-        "at" | "batch" => Launch::Reads(Reads::Shell),
+        "at" | "batch" => Launch::Reads(InputReader::Shell),
         "watch" => {
             let start = after_options(args, &["-n", "--interval"]);
             match start {
@@ -545,7 +545,7 @@ fn shell_builtins(call: &Call<'_>) -> Option<Launch> {
         "trap" => trap(args),
         "source" | "." => match sourced(args).first() {
             Some(script) => match script.as_ref() {
-                Arg::Known(script) if is_stdin(script) => Launch::Reads(Reads::Shell),
+                Arg::Known(script) if is_stdin(script) => Launch::Reads(InputReader::Shell),
                 Arg::Known(_) => Launch::Itself,
                 script => Launch::Script(Shell::Posix, script.clone(), Source::arg(script)),
             },
@@ -642,7 +642,7 @@ fn windows_shells(call: &Call<'_>) -> Option<Launch> {
         "invoke-expression" if powershell_line && unit.acts.downloaded => Launch::Downloaded,
         "invoke-expression" if powershell_line => match expression_script(args) {
             Some(script) => Launch::Script(Shell::PowerShell, script.clone(), Source::arg(script)),
-            None => Launch::Reads(Reads::Shell),
+            None => Launch::Reads(InputReader::Shell),
         },
         _ => return None,
     })
@@ -656,7 +656,7 @@ fn editor(call: &Call<'_>) -> Option<Launch> {
     }
     Some(
         if crate::programs::editors::reads_input(call.unit, call.key) {
-            Launch::Reads(Reads::Interpreter)
+            Launch::Reads(InputReader::Interpreter)
         } else {
             Launch::Itself
         },

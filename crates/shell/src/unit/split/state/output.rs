@@ -28,7 +28,7 @@ pub(crate) struct Binding {
 
 /// A read a redirect makes: `< file`.
 #[derive(Debug, Clone)]
-pub(crate) struct Read {
+pub(crate) struct RedirectRead {
     pub(crate) shell: Shell,
     pub(crate) target: Arg,
     /// As [`Unit::dir`].
@@ -98,7 +98,7 @@ pub(crate) struct Output {
     /// that judgement reads these.
     pub(in crate::unit) unsure_writes: Vec<Write>,
     /// The files redirected from (`< file`), where the line was.
-    pub(in crate::unit) reads: Vec<Read>,
+    pub(in crate::unit) reads: Vec<RedirectRead>,
     /// What runs for a command inside its own arguments.
     pub(in crate::unit) nested: Vec<Nested>,
     /// The variables set from a substitution.
@@ -171,7 +171,7 @@ impl Output {
     }
 
     /// The files redirected from (`< file`).
-    pub(crate) fn reads(&self) -> &[Read] {
+    pub(crate) fn reads(&self) -> &[RedirectRead] {
         &self.reads
     }
 

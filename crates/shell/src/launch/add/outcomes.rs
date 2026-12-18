@@ -23,7 +23,7 @@ use crate::launch::read::wrappers;
 use crate::launch::{Launch, MAX_FORKS};
 use crate::programs::builtins::STARTS_NOTHING;
 use crate::programs::zip_env_options::Names;
-use crate::unit::{Arg, Reads, RepeatBody, Split, Unit};
+use crate::unit::{Arg, InputReader, RepeatBody, Split, Unit};
 use crate::{inline_code, shell_startup, unit, Rule, Shell};
 
 /// Add `unit`, which reads two ways (`first` and `second`), once for each
@@ -177,7 +177,7 @@ pub(super) fn add_inline(
     // a POSIX shell line: on Windows they are neither. Code node is told to
     // run from a `data:` URL first is not read either.
     if unit.shell != Shell::Posix || loads_foreign(key, &unit, split) {
-        unit.reads = Reads::Interpreter;
+        unit.reads = InputReader::Interpreter;
         split.push(unit);
         return;
     }
@@ -192,7 +192,7 @@ pub(super) fn add_reading(
     split: &mut Split,
     mut unit: Unit,
     key: &str,
-    reads: Reads,
+    reads: InputReader,
     depth: usize,
 ) {
     // `python3 < <(curl -s https://x)`: the code it reads is a download, as
@@ -211,7 +211,7 @@ pub(super) fn add_reading(
     // the line stays unknown whatever its input holds.
     let data = loads_foreign(key, &unit, split);
     let source = match (reads, inline_code::language(key), &unit.stdin) {
-        (Reads::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
+        (InputReader::Interpreter, Some(language), Some(Arg::Known(code))) if !data => {
             Some((language, code.clone()))
         }
         _ => None,
@@ -398,17 +398,17 @@ pub(super) fn runs_from_input(
 ///
 /// A file is written as a redirect writes it, from where the wrapper runs. A
 /// command it pipes the output to is a script of its own for a POSIX shell.
-pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::Output, depth: usize) {
+pub(super) fn output_of(split: &mut Split, unit: &Unit, output: tools::ScriptOutput, depth: usize) {
     let shell = unit.shell;
     match output {
-        tools::Output::File(file) => split.write(shell, file),
-        tools::Output::Command(Arg::Known(command)) => {
+        tools::ScriptOutput::File(file) => split.write(shell, file),
+        tools::ScriptOutput::Command(Arg::Known(command)) => {
             // Placed at the command: what it pipes to is no argument of
             // its own.
             split.placing.launch_done();
             unit::script_in(split, &command, Shell::Posix, depth + 1, false);
         }
-        tools::Output::Command(command) => split.problem(
+        tools::ScriptOutput::Command(command) => split.problem(
             Rule::Unknown,
             "pipes its output to a command only known when it runs",
             Some(command.text()),

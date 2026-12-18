@@ -13,7 +13,7 @@
 
 use crate::inline_code::{Code, Language};
 use crate::located::Source;
-use crate::unit::{Arg, Reads, Split, Unit};
+use crate::unit::{Arg, InputReader, Split, Unit};
 use crate::{Rule, Shell};
 
 mod add;
@@ -92,7 +92,7 @@ pub(super) enum Launch {
     /// It runs a script given encoded.
     Encoded,
     /// It reads its commands from its input.
-    Reads(Reads),
+    Reads(InputReader),
     /// It is the program the rules judge. Besides, it runs each of these
     /// commands through `shell` (`tar --to-command`, `zip -TT`). It runs them
     /// from a folder only known when it runs when `moves` (`tar -C`).

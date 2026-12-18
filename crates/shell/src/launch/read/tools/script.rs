@@ -161,7 +161,7 @@ pub(super) const SCRIPT_WRITES: [&str; 6] = [
 
 /// What a tracer, a recorder or a timer writes its own output to, beside
 /// the command it runs.
-pub(crate) enum Output {
+pub(crate) enum ScriptOutput {
     /// A file, written as a redirect writes it.
     File(Arg),
     /// A command a shell runs, given the output on its input: `strace -o
@@ -175,7 +175,7 @@ pub(crate) enum Output {
 /// - `time -o` and `gtime -o` (`--output`, with or without `-a`);
 /// - `script`'s file (`typescript` when it names none), and the files of its
 ///   `-B`, `-I`, `-O`, `-T` and `-t` (see [`script_outputs`]).
-pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<Output> {
+pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<ScriptOutput> {
     match key {
         "strace" => written(args, false, strace_option)
             .into_iter()
@@ -185,15 +185,18 @@ pub(crate) fn outputs(key: &str, args: &[Arg]) -> Vec<Output> {
             named(getopt(text, next, &LTRACE_OPTIONS), &["output"])
         })
         .into_iter()
-        .map(Output::File)
+        .map(ScriptOutput::File)
         .collect(),
         "time" | "gtime" => written(args, false, |text, next| {
             named(getopt(text, next, &TIME_OPTIONS), &["output"])
         })
         .into_iter()
-        .map(Output::File)
+        .map(ScriptOutput::File)
         .collect(),
-        "script" => script_outputs(args).into_iter().map(Output::File).collect(),
+        "script" => script_outputs(args)
+            .into_iter()
+            .map(ScriptOutput::File)
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -267,14 +270,14 @@ pub(super) fn strace_option(text: &str, next: Option<&Arg>) -> (Word, Option<Arg
 
 /// The output `file` of `strace -o`: a name that starts with `|` or `!` is
 /// a command strace pipes its output to, run by a shell.
-pub(super) fn strace_output(file: Arg) -> Output {
+pub(super) fn strace_output(file: Arg) -> ScriptOutput {
     match &file {
         Arg::Known(text) => match text.strip_prefix(['|', '!']) {
-            Some(command) => Output::Command(Arg::Known(command.to_string())),
-            None => Output::File(file),
+            Some(command) => ScriptOutput::Command(Arg::Known(command.to_string())),
+            None => ScriptOutput::File(file),
         },
-        Arg::Template { text, .. } if text.starts_with(['|', '!']) => Output::Command(file),
-        _ => Output::File(file),
+        Arg::Template { text, .. } if text.starts_with(['|', '!']) => ScriptOutput::Command(file),
+        _ => ScriptOutput::File(file),
     }
 }
 

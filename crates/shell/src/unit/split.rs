@@ -52,9 +52,9 @@ mod steps;
 pub(crate) use state::{
     Autocd, Began, Binding, Bodies, Body, BodyStart, Cds, CmdState, Definitions, Depth, EffectOnly,
     Exit, ExtendedGlob, FunctionRun, Importing, Later, Link, List, Lists, LocationStacks,
-    Locations, Moved, Notice, Notices, Output, Platform, PowerShellState, ProgramEnv, Pwd, Read,
-    ReadingShell, Readings, Redirections, RepeatBody, Repeating, Repeats, Runs, Saved,
-    SavedLocation, ShellOptions, Stack, Variables, Work, ZshRepeat,
+    Locations, Moved, Notice, Notices, Output, Platform, PowerShellState, ProgramEnv, Pwd,
+    ReadingShell, Readings, RedirectRead, Redirections, RepeatBody, Repeating, Repeats, Runs,
+    Saved, SavedLocation, ShellOptions, Stack, Variables, Work, ZshRepeat,
 };
 pub(crate) use steps::{Added, LoopStart, OpensBefore};
 

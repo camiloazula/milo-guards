@@ -8,7 +8,7 @@ use super::{
     Launch, Word, DELETERS,
 };
 use crate::located::Source;
-use crate::unit::{Arg, Reads, Unit};
+use crate::unit::{Arg, InputReader, Unit};
 use crate::{inline_code, Shell};
 
 /// The options of `bun` before its subcommand that take the next argument.
@@ -183,7 +183,7 @@ pub(crate) fn bun(unit: &Unit, input: bool) -> Launch {
 /// reads it.
 pub(super) fn with_code(key: &str, args: &[Arg], launch: Launch) -> Launch {
     match (&launch, inline_code::code(key, args)) {
-        (Launch::Reads(Reads::Interpreter), Some(code)) => {
+        (Launch::Reads(InputReader::Interpreter), Some(code)) => {
             Launch::Inline(inline_code::Language::JavaScript, code)
         }
         _ => launch,
@@ -197,7 +197,7 @@ pub(super) fn with_code(key: &str, args: &[Arg], launch: Launch) -> Launch {
 /// redirected onto it.
 pub(super) fn repl(unit: &Unit, input: bool) -> Launch {
     if unit.shell == Shell::Posix || input {
-        Launch::Reads(Reads::Interpreter)
+        Launch::Reads(InputReader::Interpreter)
     } else {
         Launch::Itself
     }
@@ -252,7 +252,7 @@ pub(super) fn bun_launch(unit: &Unit, input: bool) -> Launch {
     let first = after_options(args, &BUN_VALUES);
     let before = args.get(..first.unwrap_or(args.len())).unwrap_or_default();
     if before.iter().filter_map(Arg::known).any(bun_evals) {
-        return Launch::Reads(Reads::Interpreter);
+        return Launch::Reads(InputReader::Interpreter);
     }
     let by_value = first.map_or(Launch::Itself, |at| bun_subcommand(unit, at, input));
     // Bun itself takes the first word that does not start with a dash as the
@@ -321,9 +321,9 @@ pub(super) fn bun_subcommand(unit: &Unit, first: usize, input: bool) -> Launch {
                 .filter_map(Arg::known)
                 .any(bun_evals) =>
             {
-                Launch::Reads(Reads::Interpreter)
+                Launch::Reads(InputReader::Interpreter)
             }
-            Some(at) if reads_input(&args[at]) => Launch::Reads(Reads::Interpreter),
+            Some(at) if reads_input(&args[at]) => Launch::Reads(InputReader::Interpreter),
             Some(at) if !is_file(&args[at], unit.shell) => runner_in(
                 "bun",
                 args,
@@ -332,7 +332,7 @@ pub(super) fn bun_subcommand(unit: &Unit, first: usize, input: bool) -> Launch {
             ),
             _ => Launch::Itself,
         },
-        _ if is_stdin(word) => Launch::Reads(Reads::Interpreter),
+        _ if is_stdin(word) => Launch::Reads(InputReader::Interpreter),
         _ => Launch::Itself,
     }
 }
@@ -388,11 +388,11 @@ pub(super) fn deno_launch(unit: &Unit, input: bool) -> Launch {
         return launch;
     }
     let Some(word) = args[first].known() else {
-        return Launch::Reads(Reads::Interpreter);
+        return Launch::Reads(InputReader::Interpreter);
     };
     let rest = &args[first + 1..];
     match word {
-        "eval" => Launch::Reads(Reads::Interpreter),
+        "eval" => Launch::Reads(InputReader::Interpreter),
         "repl" => deno_loads(rest).unwrap_or_else(|| repl(unit, input)),
         "x" => runner("deno", unit),
         // `deno task --eval 'cmd'` runs its words as a line of deno's own
@@ -539,7 +539,7 @@ pub(super) const DENO_TASK_VALUES: [&str; 5] = ["--cwd", "-c", "--config", "-f",
 pub(super) fn deno_target(unit: &Unit, at: usize) -> Launch {
     let arg = &unit.args[at];
     match arg.known() {
-        _ if reads_input(arg) => Launch::Reads(Reads::Interpreter),
+        _ if reads_input(arg) => Launch::Reads(InputReader::Interpreter),
         Some(spec) if spec.starts_with("npm:") => {
             Launch::Replace(Box::new(running_package(unit, "deno", at)))
         }

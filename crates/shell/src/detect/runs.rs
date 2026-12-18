@@ -18,7 +18,7 @@ use crate::path::{Access, Place};
 use crate::powershell::Params;
 use crate::programs::builtins::STARTS_NOTHING;
 use crate::programs::downloaders::separators;
-use crate::unit::{Arg, Dir, Reads, Scope, Unit};
+use crate::unit::{Arg, Dir, InputReader, Scope, Unit};
 use crate::{path, shell_startup, Rule, Shell};
 
 /// The script a shell or interpreter runs from a file: its first operand
@@ -525,9 +525,9 @@ impl Checker<'_> {
                 .filter(|number| *number != 0)
             {
                 let reads = if is_shell(key) || matches!(key, "source" | ".") {
-                    Reads::Shell
+                    InputReader::Shell
                 } else {
-                    Reads::Interpreter
+                    InputReader::Interpreter
                 };
                 self.runs_descriptor(at, unit, script, number, reads);
                 continue;
@@ -564,7 +564,14 @@ impl Checker<'_> {
     ///
     /// What it holds is also only known when it runs when its file is. It is
     /// a download when the redirect is a process substitution that downloads.
-    fn runs_descriptor(&mut self, at: usize, unit: &Unit, script: &Arg, number: u64, reads: Reads) {
+    fn runs_descriptor(
+        &mut self,
+        at: usize,
+        unit: &Unit,
+        script: &Arg,
+        number: u64,
+        reads: InputReader,
+    ) {
         let split = self.split;
         let index = self.descriptors.get_or_insert_with(|| {
             let mut last: HashMap<u64, HashMap<(usize, usize, usize), usize>> = HashMap::new();
@@ -869,7 +876,7 @@ impl Checker<'_> {
             // `BASH_ENV=/dev/stdin` is the shell's input run as a script, as
             // `bash /dev/stdin` is.
             if entry.file.known().is_some_and(is_stdin) {
-                self.runs_its_input(unit, Reads::Shell);
+                self.runs_its_input(unit, InputReader::Shell);
                 continue;
             }
             // `BASH_ENV=/dev/fd/3 bash -c true 3< x` runs the file the line
@@ -879,7 +886,7 @@ impl Checker<'_> {
                 .known()
                 .and_then(|file| path::descriptor(file, unit.shell))
             {
-                self.runs_descriptor(at, unit, &entry.file, number, Reads::Shell);
+                self.runs_descriptor(at, unit, &entry.file, number, InputReader::Shell);
                 continue;
             }
             if entry

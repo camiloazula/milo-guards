@@ -9,7 +9,7 @@ use super::interpreters::{interpreter, is_interpreter, is_shell, shell, Input};
 use super::option_readers::{join, shell_word};
 use crate::launch::Launch;
 use crate::located::Source;
-use crate::unit::{self, Arg, Reads, MAX_LEN};
+use crate::unit::{self, Arg, InputReader, MAX_LEN};
 use crate::Shell;
 
 /// How many jobs the values of a line may make before it runs too many to
@@ -373,10 +373,10 @@ fn read(args: &[Arg], mode: Mode) -> Launch {
 /// known value is read as the program. One only known when it runs, or read
 /// from a file, is read as any. A word after it that holds a replacement
 /// string, or that is only known when it runs, may be any ([`reads_input`]).
-fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> Option<Reads> {
+fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> Option<InputReader> {
     // A program only known when it runs may be any.
     if command.first()?.known().is_none() {
-        return Some(Reads::Shell);
+        return Some(InputReader::Shell);
     }
     let holds = |text: &str| text.contains(options.replace.as_str()) || text.contains(['{', '}']);
     // Each word's text, or `None` for one that may be any.
@@ -399,9 +399,9 @@ fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> O
         for value in sources.iter().flatten() {
             let reads = match value {
                 JobValue::Known(name) => reads_input(name, &rest),
-                JobValue::Later(_) | JobValue::Input => Some(Reads::Shell),
+                JobValue::Later(_) | JobValue::Input => Some(InputReader::Shell),
             };
-            if reads == Some(Reads::Shell) {
+            if reads == Some(InputReader::Shell) {
                 return reads;
             }
             found = found.or(reads);
@@ -419,11 +419,11 @@ fn job_reads(command: &[Arg], options: &Options, sources: &[Vec<JobValue>]) -> O
 /// that may be any (`None`) is read two ways. One is `-`, the word that has a
 /// shell or an interpreter read its input where it stands. The other is a word
 /// only known when it runs.
-fn reads_input(name: &str, args: &[Option<&str>]) -> Option<Reads> {
+fn reads_input(name: &str, args: &[Option<&str>]) -> Option<InputReader> {
     let key = unit::key(name, Shell::Posix);
     let shell_reads = is_shell(&key);
     if !shell_reads && matches!(key.as_str(), "pwsh" | "powershell") {
-        return Some(Reads::Shell);
+        return Some(InputReader::Shell);
     }
     if !shell_reads && !is_interpreter(&key) {
         return None;
@@ -446,9 +446,9 @@ fn reads_input(name: &str, args: &[Option<&str>]) -> Option<Reads> {
         reads(&launch)
     });
     let kind = if shell_reads {
-        Reads::Shell
+        InputReader::Shell
     } else {
-        Reads::Interpreter
+        InputReader::Interpreter
     };
     reads.then_some(kind)
 }
@@ -556,7 +556,7 @@ fn values_as_lines(sources: &[Vec<JobValue>]) -> Launch {
                 JobValue::Later(text) => {
                     return Launch::Script(Shell::Posix, Arg::Unknown(text.clone()), Source::NONE);
                 }
-                JobValue::Input => return Launch::Reads(Reads::Shell),
+                JobValue::Input => return Launch::Reads(InputReader::Shell),
             }
         }
         let line = words.join(" ");

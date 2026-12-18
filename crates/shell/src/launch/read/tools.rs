@@ -23,7 +23,7 @@ mod secrets;
 mod trace;
 
 pub(super) use guests::{lima, limactl, wsl};
-pub(in crate::launch) use script::{outputs, script, Output};
+pub(in crate::launch) use script::{outputs, script, ScriptOutput};
 pub(super) use secrets::{aws_vault, direnv, dotenv, secrets_run};
 pub(super) use trace::{ltrace, nsenter, strace};
 use trace::{LTRACE_OPTIONS, STRACE_LONG, STRACE_SHORT};

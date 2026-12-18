@@ -9,7 +9,7 @@ use std::rc::Rc;
 use crate::unit::cd_target::{add_folder, same_folder, spread, Dir, AGAIN};
 use crate::unit::limits::MAX_ELSEWHERE;
 use crate::unit::split::{
-    Began, Body, BodyStart, FunctionRun, Later, Read, RepeatBody, Repeating, Repeats, Split,
+    Began, Body, BodyStart, FunctionRun, Later, RedirectRead, RepeatBody, Repeating, Repeats, Split,
 };
 use crate::unit::variables::RubyValue;
 use crate::unit::{key, Arg, Write};
@@ -354,7 +354,7 @@ impl Split {
                             folder.clone(),
                         ))
                     {
-                        reads.push(Read {
+                        reads.push(RedirectRead {
                             dir: folder.clone(),
                             ..read.clone()
                         });

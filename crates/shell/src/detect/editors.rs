@@ -6,7 +6,7 @@
 
 use super::Checker;
 use crate::programs::editors::editor_line;
-use crate::unit::Reads;
+use crate::unit::InputReader;
 use crate::unit::{Arg, Unit};
 use crate::Rule;
 
@@ -27,7 +27,7 @@ impl Checker<'_> {
     pub(super) fn editor(&mut self, unit: &Unit, key: &str) {
         let shell = unit.shell;
         let mut line = editor_line(unit, key);
-        if line.ex && unit.reads == Reads::Nothing {
+        if line.ex && unit.reads == InputReader::Nothing {
             if let Some(Arg::Known(text)) = &unit.stdin {
                 line.commands.push(Ok(text));
             }

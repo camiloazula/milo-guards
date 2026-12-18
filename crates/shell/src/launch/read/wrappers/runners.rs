@@ -7,7 +7,7 @@ use super::{
     GEM_EXEC_VALUES, MAX_FORKS, NPM_VALUES, PNPM_RECURSIVE, PNPM_VALUES, UV_VALUES, YARN_VALUES,
 };
 use crate::located::Source;
-use crate::unit::{has_flag, Arg, Reads, Unit};
+use crate::unit::{has_flag, Arg, InputReader, Unit};
 use crate::Shell;
 
 /// How `pnpm` reads one word that starts with a dash: the options it lists,
@@ -183,7 +183,7 @@ pub(super) fn package_runner(key: &str, unit: &Unit) -> Launch {
         "rvm" => unread_before_do(args).or_else(|| unread_subcommand(key, args)),
         "bundle" | "bundler" => unread_subcommand(key, args).or_else(|| {
             // `bundle console` reads its input as irb does.
-            bundle_console(args).then_some(Launch::Reads(Reads::Interpreter))
+            bundle_console(args).then_some(Launch::Reads(InputReader::Interpreter))
         }),
         "rbenv" | "gem" | "asdf" => unread_subcommand(key, args),
         "rvm-exec" => return rvm_exec(key, unit),
@@ -469,7 +469,7 @@ impl RunnerProgram<'_> {
             return Some(Launch::Itself);
         }
         (reads_input(&args[program]) && uv_run(args).is_some())
-            .then(|| self.in_project(Launch::Reads(Reads::Interpreter)))
+            .then(|| self.in_project(Launch::Reads(InputReader::Interpreter)))
     }
 
     /// The program the runner names, run in its place. Also each of the words
