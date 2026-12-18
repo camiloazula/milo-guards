@@ -131,8 +131,9 @@ impl Words {
     }
 
     /// A character that is part of a word is about to be spelled at `at`,
-    /// `plain` when it is a plain one.
-    fn touch(&mut self, at: usize, plain: bool) {
+    /// as `char` says.
+    fn touch(&mut self, at: usize, char: WordChar) {
+        let plain = char == WordChar::Plain;
         match &mut self.word {
             Some(word) => word.plain &= plain,
             None => {
@@ -168,12 +169,51 @@ type Scan<'a> = Peekable<Chars<'a>>;
 /// The POSIX spelling of `code`, with its blocks of `begin;` spelled as
 /// groups, or, when they cannot be, without.
 fn spell(code: &str) -> Option<String> {
-    scan(code, true).or_else(|_| scan(code, false)).ok()
+    scan(code, BlockSpelling::AsGroups)
+        .or_else(|_| scan(code, BlockSpelling::AsWritten))
+        .ok()
 }
 
-/// Spell `code` the POSIX way, with its blocks of `begin;` as groups when
-/// `blocks` says so.
-fn scan(code: &str, blocks: bool) -> Result<String, Fail> {
+/// How a pass spells fish's blocks of `begin;`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BlockSpelling {
+    /// As POSIX groups.
+    AsGroups,
+    /// As written.
+    AsWritten,
+}
+
+/// Which character of a word is about to be spelled.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WordChar {
+    /// A plain one.
+    Plain,
+    /// A quote, an escape or a substitution.
+    Special,
+}
+
+/// What a separator of commands is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Separator {
+    /// A plain `|`.
+    PlainPipe,
+    /// Anything else: `;`, `&`, a line break, `||` or a comment's end.
+    Other,
+}
+
+impl Separator {
+    /// [`Self::PlainPipe`] when `plain`, otherwise [`Self::Other`].
+    fn plain_pipe_if(plain: bool) -> Self {
+        if plain {
+            Self::PlainPipe
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// Spell `code` the POSIX way, with its blocks of `begin;` as `blocks` says.
+fn scan(code: &str, blocks: BlockSpelling) -> Result<String, Fail> {
     Speller::new(code, blocks).run()
 }
 
@@ -187,11 +227,11 @@ struct Speller<'a> {
     starts: bool,
     /// Whether the character being read started one.
     was: bool,
-    blocks: bool,
+    blocks: BlockSpelling,
 }
 
 impl<'a> Speller<'a> {
-    fn new(code: &'a str, blocks: bool) -> Self {
+    fn new(code: &'a str, blocks: BlockSpelling) -> Self {
         Self {
             out: String::with_capacity(code.len()),
             frames: vec![Frame::Code {
@@ -282,22 +322,22 @@ impl<'a> Speller<'a> {
         match c {
             '\\' => self.escaped()?,
             '\'' => {
-                self.words.touch(self.out.len(), false);
+                self.words.touch(self.out.len(), WordChar::Special);
                 single(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?;
             }
             '"' => {
-                self.words.touch(self.out.len(), false);
+                self.words.touch(self.out.len(), WordChar::Special);
                 nest(&mut self.frames, Frame::Double)?;
                 self.out.push(c);
             }
             '$' if self.chars.peek() == Some(&'(') => {
                 self.chars.next();
-                self.words.touch(self.out.len(), false);
+                self.words.touch(self.out.len(), WordChar::Special);
                 open(&mut self.frames, &mut self.out, &mut self.words)?;
                 self.starts = true;
             }
             '(' => {
-                self.words.touch(self.out.len(), false);
+                self.words.touch(self.out.len(), WordChar::Special);
                 open(&mut self.frames, &mut self.out, &mut self.words)?;
                 self.starts = true;
             }
@@ -324,7 +364,7 @@ impl<'a> Speller<'a> {
             '#' => self.hash(c)?,
             '|' | '&' | ';' | '\n' => {
                 let plain = c == '|' && !self.out.ends_with(['|', '&']);
-                self.set_last(self.out.len(), plain);
+                self.set_last(self.out.len(), Separator::plain_pipe_if(plain));
                 self.out.push(c);
                 self.words.separate();
                 self.starts = true;
@@ -332,7 +372,7 @@ impl<'a> Speller<'a> {
             _ => {
                 self.starts = c == ' ' || c == '\t';
                 if !self.starts {
-                    self.words.touch(self.out.len(), true);
+                    self.words.touch(self.out.len(), WordChar::Plain);
                 }
                 self.out.push(c);
             }
@@ -341,16 +381,16 @@ impl<'a> Speller<'a> {
     }
 
     /// Record where the last stage of the commands in the innermost frame
-    /// ends, and whether it is a plain one.
-    fn set_last(&mut self, at: usize, plain: bool) {
+    /// ends, and what `separator` ends it.
+    fn set_last(&mut self, at: usize, separator: Separator) {
         if let Some(Frame::Code { last, .. }) = self.frames.last_mut() {
-            *last = Some((at, plain));
+            *last = Some((at, separator == Separator::PlainPipe));
         }
     }
 
     /// A backslash and the character after it.
     fn escaped(&mut self) -> Result<(), Fail> {
-        self.words.touch(self.out.len(), false);
+        self.words.touch(self.out.len(), WordChar::Special);
         let next = self.chars.next().ok_or(Fail::Unsure)?;
         if next == '\n' || next.is_ascii_punctuation() || next == ' ' {
             self.out.push('\\');
@@ -408,7 +448,7 @@ impl<'a> Speller<'a> {
         if let Redirect::Pipe(at, plain) =
             redirect_out(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?
         {
-            self.set_last(at, plain);
+            self.set_last(at, Separator::plain_pipe_if(plain));
             self.words.separate();
             self.starts = true;
         }
@@ -424,7 +464,7 @@ impl<'a> Speller<'a> {
             if before == '<' || before == '>' || !before.is_ascii_graphic() {
                 return Err(Fail::Unsure);
             }
-            self.words.touch(self.out.len(), false);
+            self.words.touch(self.out.len(), WordChar::Special);
             self.out.push(c);
             return Ok(());
         }
@@ -437,7 +477,7 @@ impl<'a> Speller<'a> {
                 break;
             }
         }
-        self.set_last(self.out.len(), false);
+        self.set_last(self.out.len(), Separator::Other);
         Ok(())
     }
 }
@@ -453,7 +493,7 @@ fn end_word(
     chars: &mut Scan<'_>,
     frames: &mut [Frame],
     by: Option<char>,
-    blocks: bool,
+    blocks: BlockSpelling,
 ) -> Result<Ended, Fail> {
     let Some(word) = words.word.take() else {
         return Ok(Ended::Nothing);
@@ -474,7 +514,7 @@ fn end_word(
             return Err(Fail::Unsure);
         }
     }
-    if !blocks || !word.plain || !word.command {
+    if blocks == BlockSpelling::AsWritten || !word.plain || !word.command {
         return Ok(Ended::Nothing);
     }
     let Some(Frame::Code { groups, .. }) = frames.last_mut() else {

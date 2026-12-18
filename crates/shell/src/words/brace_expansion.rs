@@ -110,7 +110,7 @@ impl Room {
 /// What the shell makes of `source`, a word as the line writes it, quotes and
 /// all, in the words of a command.
 pub(crate) fn spell(source: &str, split: &mut Split) -> BraceSpelling {
-    spell_as(source, split, false)
+    spell_as(source, split, SpellAs::Words)
 }
 
 /// What the shell makes of `source`, each element of each list alone.
@@ -118,17 +118,27 @@ pub(crate) fn spell(source: &str, split: &mut Split) -> BraceSpelling {
 /// The other lists may be any. This is read when the words themselves are
 /// not, as for a word zsh reads another way. It spends no room.
 pub(crate) fn elements(source: &str, split: &mut Split) -> BraceSpelling {
-    spell_as(source, split, true)
+    spell_as(source, split, SpellAs::Elements)
 }
 
-fn spell_as(source: &str, split: &mut Split, alone: bool) -> BraceSpelling {
+/// What [`spell_as`] makes of a word's brace lists.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpellAs {
+    /// The words the shell makes of them.
+    Words,
+    /// Each element of each list alone.
+    Elements,
+}
+
+fn spell_as(source: &str, split: &mut Split, spelled: SpellAs) -> BraceSpelling {
+    let alone = spelled == SpellAs::Elements;
     if !may_list(source) {
         return BraceSpelling::Plain;
     }
     if source.contains([EMPTY, HOLE, HOLE_RUNS]) {
         return BraceSpelling::Unknown;
     }
-    let Some(scanned) = scan(source, split, true) else {
+    let Some(scanned) = scan(source, split, ScanFor::Words) else {
         return BraceSpelling::Unknown;
     };
     let chars = &scanned.chars;
@@ -289,17 +299,26 @@ fn known_variable(name: &str, split: &Split) -> Option<&'static str> {
     (!split.variables.reassigned(name)).then_some(value)
 }
 
+/// What [`scan`] reads a word for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScanFor {
+    /// For the words it makes: an expansion is one [`HOLE`], and an empty
+    /// quoted word is an [`EMPTY`].
+    Words,
+    /// As a path operand reads it.
+    Path,
+}
+
 /// Read `source` as the shell reads a word.
 ///
 /// Quotes and escapes are taken off as the shell takes them. An ANSI-C
 /// string, and the places a few variables name, are read as their values.
 /// Any other expansion is left as written, not bare, with the word marked.
 ///
-/// With `spelling`, an expansion is one [`HOLE`] and an empty quoted word is
-/// an [`EMPTY`], for a word that is read as its words. Without it, the word
-/// is read as a path operand reads it. `None` for a string that does not
-/// close.
-fn scan(source: &str, split: &Split, spelling: bool) -> Option<Scanned> {
+/// `scan_for` says what the word is read for. `None` for a string that does
+/// not close.
+fn scan(source: &str, split: &Split, scan_for: ScanFor) -> Option<Scanned> {
+    let spelling = scan_for == ScanFor::Words;
     // Each character, and whether it is bare.
     let mut chars: Vec<(char, bool)> = Vec::with_capacity(source.len());
     let mut quote: Option<char> = None;
@@ -479,7 +498,7 @@ fn skip_balanced(
 /// An ANSI-C string is a value known when the line is read, so it is read; a
 /// `~` it makes is a plain character, not the home directory.
 pub(crate) fn braces(source: &str, split: &Split) -> Option<Vec<Arg>> {
-    let mut scanned = scan(source, split, false)?;
+    let mut scanned = scan(source, split, ScanFor::Path)?;
     if scanned.opaque {
         return None;
     }
