@@ -6,7 +6,7 @@ use crate::file_ops::FileOp;
 
 /// What a call to a qualified name does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(super) enum PythonCallKind {
     /// A call that acts on a path or two, and does nothing else with them.
     File(FileOp),
     /// The destination (second argument) is written.
@@ -142,7 +142,7 @@ pub(super) fn extend(object: &str, attribute: &str) -> String {
 }
 
 #[allow(clippy::too_many_lines, reason = "a table of call names, one arm each")]
-pub(super) fn kind(name: &str) -> Option<Kind> {
+pub(super) fn kind(name: &str) -> Option<PythonCallKind> {
     Some(match name {
         "os.remove"
         | "os.unlink"
@@ -150,7 +150,7 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
         | "os.removedirs"
         | "shutil.rmtree"
         | "send2trash.send2trash"
-        | "distutils.dir_util.remove_tree" => Kind::File(FileOp::Remove),
+        | "distutils.dir_util.remove_tree" => PythonCallKind::File(FileOp::Remove),
         "shutil.copy"
         | "shutil.copy2"
         | "shutil.copyfile"
@@ -159,31 +159,31 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
         | "distutils.dir_util.copy_tree"
         | "distutils.file_util.copy_file"
         | "urllib.request.urlretrieve"
-        | "wget.download" => Kind::Copy,
+        | "wget.download" => PythonCallKind::Copy,
         "shutil.move"
         | "os.rename"
         | "os.replace"
         | "os.renames"
-        | "distutils.file_util.move_file" => Kind::File(FileOp::Move),
-        "os.symlink" | "os.link" => Kind::File(FileOp::Link),
+        | "distutils.file_util.move_file" => PythonCallKind::File(FileOp::Move),
+        "os.symlink" | "os.link" => PythonCallKind::File(FileOp::Link),
         "os.truncate"
         | "os.mkdir"
         | "os.makedirs"
         | "os.mkfifo"
-        | "sqlite3.connect" => Kind::Write,
-        "shutil.make_archive" => Kind::Archive,
-        "linecache.getline" | "linecache.getlines" => Kind::ReadFile,
-        "netrc.netrc" => Kind::NetRc,
-        "os.chmod" | "os.lchmod" => Kind::Chmod,
-        "shutil.copymode" | "shutil.copystat" => Kind::CopyMode,
-        "fileinput.input" | "fileinput.FileInput" => Kind::FileInput,
-        "os.kill" | "os.killpg" => Kind::Kill,
-        "os.chown" | "os.lchown" | "shutil.chown" => Kind::File(FileOp::Chown),
-        "os.chdir" | "contextlib.chdir" => Kind::File(FileOp::Chdir),
-        "os.fchdir" => Kind::Fchdir,
+        | "sqlite3.connect" => PythonCallKind::Write,
+        "shutil.make_archive" => PythonCallKind::Archive,
+        "linecache.getline" | "linecache.getlines" => PythonCallKind::ReadFile,
+        "netrc.netrc" => PythonCallKind::NetRc,
+        "os.chmod" | "os.lchmod" => PythonCallKind::Chmod,
+        "shutil.copymode" | "shutil.copystat" => PythonCallKind::CopyMode,
+        "fileinput.input" | "fileinput.FileInput" => PythonCallKind::FileInput,
+        "os.kill" | "os.killpg" => PythonCallKind::Kill,
+        "os.chown" | "os.lchown" | "shutil.chown" => PythonCallKind::File(FileOp::Chown),
+        "os.chdir" | "contextlib.chdir" => PythonCallKind::File(FileOp::Chdir),
+        "os.fchdir" => PythonCallKind::Fchdir,
         "open" | "builtins.open" | "io.open" | "io.FileIO" | "codecs.open" | "gzip.open"
-        | "bz2.open" | "lzma.open" | "tarfile.open" | "zipfile.ZipFile" => Kind::Open,
-        "os.open" => Kind::OsOpen,
+        | "bz2.open" | "lzma.open" | "tarfile.open" | "zipfile.ZipFile" => PythonCallKind::Open,
+        "os.open" => PythonCallKind::OsOpen,
         "os.system"
         | "os.popen"
         | "subprocess.getoutput"
@@ -195,13 +195,13 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
         | "commands.getoutput"
         | "commands.getstatusoutput"
         | "pexpect.run"
-        | "pexpect.spawn" => Kind::Script,
+        | "pexpect.spawn" => PythonCallKind::Script,
         "subprocess.run"
         | "subprocess.call"
         | "subprocess.check_call"
         | "subprocess.check_output"
-        | "subprocess.Popen" => Kind::Subprocess,
-        "asyncio.create_subprocess_exec" | "subprocess.create_subprocess_exec" => Kind::Exec,
+        | "subprocess.Popen" => PythonCallKind::Subprocess,
+        "asyncio.create_subprocess_exec" | "subprocess.create_subprocess_exec" => PythonCallKind::Exec,
         "pty.spawn"
         | "sys.modules"
         // Read commands, and run what they say, from the input.
@@ -228,12 +228,12 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
         | "imp.load_source"
         | "imp.load_module"
         | "imp.load_compiled"
-        | "imp.load_dynamic" => Kind::Unread,
+        | "imp.load_dynamic" => PythonCallKind::Unread,
         "timeit.timeit" | "timeit.repeat" | "timeit.Timer" | "cProfile.run" | "cProfile.runctx"
-        | "profile.run" | "profile.runctx" => Kind::Code,
-        "eval" | "exec" => Kind::Eval,
-        "__import__" | "importlib.import_module" | "importlib.__import__" => Kind::Import,
-        "getattr" => Kind::Getattr,
+        | "profile.run" | "profile.runctx" => PythonCallKind::Code,
+        "eval" | "exec" => PythonCallKind::Eval,
+        "__import__" | "importlib.import_module" | "importlib.__import__" => PythonCallKind::Import,
+        "getattr" => PythonCallKind::Getattr,
         name if name.starts_with("os.exec")
             || name.starts_with("os.spawn")
             || name.starts_with("os.posix_spawn")
@@ -248,7 +248,7 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
             || name.starts_with("keyring.")
             || name.starts_with("keyrings.") =>
         {
-            Kind::Unread
+            PythonCallKind::Unread
         }
         _ => return None,
     })

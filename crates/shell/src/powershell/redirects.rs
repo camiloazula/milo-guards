@@ -7,13 +7,13 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::words::unescape;
-use super::{is_script_block, Walker};
+use super::{is_script_block, PowerShellWalker};
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, FileNaming, OpensFrom, WordSpan};
 use crate::{Rule, Shell};
 
 /// Where the redirects of one command are opened from (see
-/// [`Walker::command_children`]).
+/// [`PowerShellWalker::command_children`]).
 pub(super) struct Redirects {
     /// The command's own units.
     pub(super) own: Range<usize>,
@@ -28,7 +28,7 @@ pub(super) struct Redirects {
     /// For `Start-Job`, the script blocks it is given.
     ///
     /// They are read after the rest of the command, in the job's own process
-    /// (see [`Walker::job`]). It is `None` for any other command.
+    /// (see [`PowerShellWalker::job`]). It is `None` for any other command.
     pub(super) job: Option<Vec<usize>>,
     /// Whether the arguments are still read from where the command starts.
     ///
@@ -134,7 +134,7 @@ pub(super) fn bare_redirect(text: &str) -> Bare<'_> {
     Bare::Redirect { word, target }
 }
 
-impl<'a> Walker<'a> {
+impl<'a> PowerShellWalker<'a> {
     /// A redirect. An arm of [`Self::walk`], kept out of its frame.
     #[inline(never)]
     pub(super) fn redirection_node(&mut self, node: Node<'_>, level: usize) {

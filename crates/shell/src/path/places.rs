@@ -5,7 +5,7 @@ use milo_guards_core::{Flavour, Place, Spelling};
 use super::Scope;
 use super::{
     brace_list, device, device_in_any_folder, flavour, in_temp, marked_folder, session, start,
-    user_homes, within, Access, Hold, LocateMode, PlacedKey, ShellResolver, Start, FOUND,
+    user_homes, within, Access, Hold, LocateMode, PathStart, PlacedKey, ShellResolver, FOUND,
     LONGEST_PLACED, MOST_PLACED, REGISTRY, WHOLE,
 };
 use crate::arg::Arg;
@@ -220,7 +220,7 @@ impl ShellResolver {
         if brace_list(text) {
             // A link the caller named may be named with braces (`{a,b}`),
             // and a quoted word is that name: where it lands is a place too.
-            if self.wild_links() && matches!(start(text, shell), Start::Plain) {
+            if self.wild_links() && matches!(start(text, shell), PathStart::Plain) {
                 let place = place_core(Spelling::Plain(text), flavour(shell));
                 if !place.harmless() {
                     return place;
@@ -243,25 +243,25 @@ impl ShellResolver {
         }
         let flavour = flavour(shell);
         match start(text, shell) {
-            Start::Plain => place_core(Spelling::Plain(text), flavour),
-            Start::Home(rest) => place_core(Spelling::Home(rest), flavour),
-            Start::Temp(rest) => place_core(Spelling::Home(&in_temp(rest)), flavour),
-            Start::Provider(name, _) if REGISTRY.contains(&name.as_str()) => Place::Registry,
+            PathStart::Plain => place_core(Spelling::Plain(text), flavour),
+            PathStart::Home(rest) => place_core(Spelling::Home(rest), flavour),
+            PathStart::Temp(rest) => place_core(Spelling::Home(&in_temp(rest)), flavour),
+            PathStart::Provider(name, _) if REGISTRY.contains(&name.as_str()) => Place::Registry,
             // `Env:` and `Variable:` are the session's own; `Alias:` and
             // `Function:` change what a later command runs, and any other
             // provider's items are beyond the workspace.
-            Start::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
+            PathStart::Provider(name, _) => session(&name).unwrap_or(Place::Outside),
             // cmd keeps a working directory for every drive, and the line never
             // shows where each is. So `C:x` is a dynamic place, whichever drive
             // the line is on. Read from the line's own folder it may land
             // somewhere that matters (`C:..\..\.ssh`). Then that is what it is
             // judged as.
-            Start::DriveRelative(letter, rest) if shell == Shell::Cmd => self
+            PathStart::DriveRelative(letter, rest) if shell == Shell::Cmd => self
                 .on_cwd_drive(letter, rest)
                 .map(|rest| place_core(Spelling::Plain(rest), flavour))
                 .filter(|place| !place.harmless())
                 .unwrap_or(Place::Unknown),
-            Start::DriveRelative(letter, rest) => match self.on_cwd_drive(letter, rest) {
+            PathStart::DriveRelative(letter, rest) => match self.on_cwd_drive(letter, rest) {
                 Some(rest) => place_core(Spelling::Plain(rest), flavour),
                 None => Place::Outside,
             },
@@ -271,7 +271,7 @@ impl ShellResolver {
             // read as each place it may be, and lands where the most serious
             // of them does. It is never read as a path of the workspace, as
             // the home of another user is not one.
-            Start::Unknown => match self.own_home(text, shell) {
+            PathStart::Unknown => match self.own_home(text, shell) {
                 Some(rest) => place_core(Spelling::Home(rest), flavour),
                 None if shell == Shell::Posix => self.other_home_place(text, hidden, holding),
                 None => Place::Unknown,

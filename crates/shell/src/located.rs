@@ -26,7 +26,7 @@
 //! word is ever found by what it reads as.
 //!
 //! None of it is kept when no range is asked for. Then the split's
-//! `placing`, a [`Ranges`], holds `None`. The functions `judge`, `effect`
+//! `placing`, a [`KeptRanges`], holds `None`. The functions `judge`, `effect`
 //! and `explain` read the line as before. A finding never depends on it, so
 //! `locate` gives `judge`'s findings.
 
@@ -41,7 +41,7 @@ mod words;
 
 use self::map::Piece;
 pub(crate) use self::map::{diffed, verified, Edit, Fit, Map};
-pub(crate) use self::ranges::Ranges;
+pub(crate) use self::ranges::KeptRanges;
 #[cfg(feature = "__testing")]
 pub(crate) use self::resolve::counted;
 pub use self::resolve::Covers;
@@ -90,7 +90,7 @@ pub(crate) struct Placing {
     /// read.
     ///
     /// The second range is the part of the line the redirect is read in (see
-    /// `Ranges::hold_redirect`).
+    /// `KeptRanges::hold_redirect`).
     holds: Vec<(Range<usize>, Range<usize>)>,
     /// The work done to place the line, counted in steps.
     ///

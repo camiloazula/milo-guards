@@ -26,7 +26,7 @@ use read::wrappers::start_process;
 // What the rules and the walkers read of a program's arguments. Each name is
 // defined in `read/`; this list is the only way in from outside `launch`.
 pub(super) use read::commands::{coproc, is_stdin, sourced};
-pub(crate) use read::commands::{coproc_name, is_assignment, opens_group, Operands};
+pub(crate) use read::commands::{coproc_name, is_assignment, opens_group, CommandPrefixArgs};
 pub(crate) use read::find::{
     find_may_act_on, find_outputs, find_starts, find_targets, find_unread_primary, FIND_VALUED,
 };

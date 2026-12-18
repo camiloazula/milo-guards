@@ -5,12 +5,12 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::params::{parameter, Params};
-use super::Walker;
+use super::PowerShellWalker;
 use crate::powershell::node_kinds;
 use crate::unit::Arg;
 use crate::{unit, Shell};
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// The folder a `Start-Job` among `own` starts its job in.
     ///
     /// It is its `-WorkingDirectory`, or where the line is when it names none.

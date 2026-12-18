@@ -12,12 +12,12 @@ use crate::launch;
 use crate::posix::arguments::{Arguments, ZshReading};
 use crate::posix::command_scope::UnitReading;
 use crate::posix::words::{spelled_arguments, SpelledArguments};
-use crate::posix::Walker;
+use crate::posix::PosixWalker;
 use crate::unit::{self, Arg, Unit};
 use crate::words::extended_glob::{self, ExtglobMeaning};
 use crate::Shell;
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Add the unit that `parts` make, with its readings by zsh and brace
     /// lists.
     pub(super) fn add_command(&mut self, parts: CommandParts) {

@@ -6,17 +6,22 @@ use crate::act_sink::ActSink;
 use crate::parse_budget::{Arg, MAX_TREE_DEPTH};
 use crate::{environment, join, path, read_path, Expansion, Holds, Parts};
 
-use super::args::Args;
-use super::call_kinds::{extend, kind, rebase, Kind, PATHS};
+use super::args::PythonArgs;
+use super::call_kinds::{extend, kind, rebase, PythonCallKind, PATHS};
 use super::node_kinds;
 use super::walk::unescape;
-use super::Reader;
+use super::PythonReader;
 
-impl Reader<'_> {
+impl PythonReader<'_> {
     /// The paths the argument at `at` of a call that reads a file may name.
     ///
     /// A name the code sets to a string is read as each string it is set to.
-    pub(super) fn read_target(&mut self, args: &Args<'_>, at: usize, names: &[&str]) -> Vec<Arg> {
+    pub(super) fn read_target(
+        &mut self,
+        args: &PythonArgs<'_>,
+        at: usize,
+        names: &[&str],
+    ) -> Vec<Arg> {
         match args.get(at, names) {
             Some(node) if !args.dir_fd => self.read_arg(node),
             _ => self.target(args, at, names).into_iter().collect(),
@@ -240,9 +245,9 @@ impl Reader<'_> {
     pub(super) fn qualified_call(&mut self, call: Node<'_>, level: usize) -> Option<String> {
         let function = call.child_by_field_name("function")?;
         let name = self.qualified(function, level + 1)?;
-        let args = Args::read(call, self.src);
+        let args = PythonArgs::read(call, self.src);
         match kind(&name)? {
-            Kind::Import => {
+            PythonCallKind::Import => {
                 let module = args.get(0, &["name"])?;
                 let mut module = self.value(module, level + 1)?;
                 // `__import__('os.path')` is `os`, the top package, unless a
@@ -274,7 +279,7 @@ impl Reader<'_> {
                 self.modules.insert(module.clone());
                 Some(module)
             }
-            Kind::Getattr => {
+            PythonCallKind::Getattr => {
                 let object = args.positional.first().copied()?;
                 let attribute = args.get(1, &["name"])?;
                 let object = self.qualified(object, level + 1)?;
@@ -442,7 +447,12 @@ impl Reader<'_> {
     /// `first`, then the positional arguments of a call, joined as
     /// `os.path.join` does. A `*args` or `**kwargs` among them may add any
     /// parts, so the path is known only up to it.
-    pub(super) fn joined_args(&mut self, first: String, args: &Args<'_>, level: usize) -> Parts {
+    pub(super) fn joined_args(
+        &mut self,
+        first: String,
+        args: &PythonArgs<'_>,
+        level: usize,
+    ) -> Parts {
         let known = args.splat_at.unwrap_or(args.positional.len());
         let parts = self.joined(first, args.positional.get(..known).unwrap_or(&[]), level);
         if args.splat_at.is_some() && parts.whole {
@@ -517,7 +527,7 @@ impl Reader<'_> {
         let Some(function) = call.child_by_field_name("function") else {
             return Parts::unknown();
         };
-        let args = Args::read(call, self.src);
+        let args = PythonArgs::read(call, self.src);
         let name = self.qualified(function, level + 1);
         let first = |reader: &mut Self| match args.positional.first().copied() {
             Some(node) => reader.parts(node, level + 1),
@@ -560,7 +570,12 @@ impl Reader<'_> {
     }
 
     /// The text of a call of a method of a value (`base.joinpath(x)`).
-    fn parts_of_method(&mut self, function: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+    fn parts_of_method(
+        &mut self,
+        function: Node<'_>,
+        args: &PythonArgs<'_>,
+        level: usize,
+    ) -> Parts {
         let (Some(attribute), Some(receiver)) = (
             function.child_by_field_name("attribute"),
             function.child_by_field_name("object"),
@@ -600,7 +615,12 @@ impl Reader<'_> {
     }
 
     /// `path.with_name(name)`: the parent of `receiver`, then the name.
-    fn parts_of_with_name(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+    fn parts_of_with_name(
+        &mut self,
+        receiver: Node<'_>,
+        args: &PythonArgs<'_>,
+        level: usize,
+    ) -> Parts {
         let Some(parent) = self.value(receiver, level + 1) else {
             return Parts::unknown();
         };
@@ -618,7 +638,7 @@ impl Reader<'_> {
     }
 
     /// `separator.join([a, b])` over a list or tuple written out.
-    fn parts_of_join(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+    fn parts_of_join(&mut self, receiver: Node<'_>, args: &PythonArgs<'_>, level: usize) -> Parts {
         let separator = self.parts(receiver, level + 1);
         let list = args
             .positional
@@ -662,7 +682,12 @@ impl Reader<'_> {
     ///
     /// It is unknown when `*args` may hold it, and `None` when the call has
     /// none.
-    pub(super) fn target(&mut self, args: &Args<'_>, at: usize, names: &[&str]) -> Option<Arg> {
+    pub(super) fn target(
+        &mut self,
+        args: &PythonArgs<'_>,
+        at: usize,
+        names: &[&str],
+    ) -> Option<Arg> {
         match args.get(at, names) {
             // A path counted from a directory handle is dynamic.
             Some(node) if args.dir_fd => Some(Arg::Unknown(crate::shorten(self.text(node)))),

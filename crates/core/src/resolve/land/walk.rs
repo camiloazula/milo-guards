@@ -1,7 +1,7 @@
 //! Walking a path through the link tree and the mount tree, part by part.
 
 use super::held::Lending;
-use super::{Landed, Picked, Start, Target, Tree, MOST_HOPS, NONE};
+use super::{Landed, LinkPicked, Start, Target, Tree, MOST_HOPS, NONE};
 use crate::canonical;
 use crate::resolve::matching::{fold, is_globstar};
 use crate::resolve::mount::{letter, Budget, Mounts, Pattern};
@@ -265,7 +265,7 @@ impl Tree {
         pattern: &Pattern<'_>,
         matches: &dyn Fn(&str, &str, bool) -> bool,
         budget: &Budget,
-    ) -> Vec<Picked> {
+    ) -> Vec<LinkPicked> {
         let mut readings = Vec::new();
         let letters = pattern.letters;
         let mut patterns: Vec<(Loc, Vec<String>, Option<Root>, usize)> = vec![(
@@ -299,7 +299,7 @@ impl Tree {
         pattern: &Pattern<'_>,
         matches: &dyn Fn(&str, &str, bool) -> bool,
         budget: &Budget,
-    ) -> Vec<(Picked, Option<Root>)> {
+    ) -> Vec<(LinkPicked, Option<Root>)> {
         let Pattern {
             folder,
             tail,
@@ -360,7 +360,7 @@ impl Tree {
         mapping: Option<&Root>,
         budget: &Budget,
     ) -> Option<PickStep> {
-        let start = Walk::of(self, mounts, folder, budget);
+        let start = LinkWalk::of(self, mounts, folder, budget);
         let (link, mount) = (start.link(), start.mount());
         if link.is_none() && mount.is_none() {
             return None;
@@ -383,7 +383,7 @@ impl Tree {
         walk: &PickWalk<'_>,
         step: &PickStep,
         stack: &mut Vec<PickStep>,
-        readings: &mut Vec<(Picked, Option<Root>)>,
+        readings: &mut Vec<(LinkPicked, Option<Root>)>,
     ) -> bool {
         let PickWalk {
             resources,
@@ -436,7 +436,7 @@ impl Tree {
         letters: &[char],
         part: &PartAt<'_>,
         picked: &mut std::collections::HashSet<(char, usize)>,
-        readings: &mut Vec<(Picked, Option<Root>)>,
+        readings: &mut Vec<(LinkPicked, Option<Root>)>,
     ) -> bool {
         for &letter in letters {
             if !resources.budget.spend(1) {
@@ -475,7 +475,7 @@ impl Tree {
         target: &Target,
         rest: &[String],
         mapping: Option<&Root>,
-    ) -> (Picked, Option<Root>) {
+    ) -> (LinkPicked, Option<Root>) {
         let mapping = match &target.start {
             Start::Root(root) => target.posix.then(|| root.clone()),
             _ => mapping.cloned(),
@@ -549,7 +549,7 @@ impl Tree {
         target: &Target,
         rest: &[String],
         mapping: Option<Root>,
-    ) -> Picked {
+    ) -> LinkPicked {
         let (from, mapping) = match &target.start {
             Start::Lost => return None,
             Start::Parent => (at.clone(), mapping),
@@ -570,7 +570,7 @@ impl Tree {
         mut raw: Loc,
         rest: &[String],
         mapping: Option<Root>,
-    ) -> Picked {
+    ) -> LinkPicked {
         let WalkResources { mounts, budget } = resources;
         if !budget.spend(rest.len()) {
             return None;
@@ -605,7 +605,7 @@ struct Following<'t> {
     budget: &'t Budget,
     /// Where the walk is so far.
     out: Loc,
-    walk: Walk,
+    walk: LinkWalk,
     /// The parts still to walk, the targets of the links met put in front.
     queue: VecDeque<String>,
     /// How many of the path's own parts are still to walk.
@@ -639,7 +639,7 @@ impl<'t> Following<'t> {
             tree,
             mounts,
             budget,
-            walk: Walk::of(tree, mounts, &out, budget),
+            walk: LinkWalk::of(tree, mounts, &out, budget),
             out,
             queue: raw.parts.into(),
             raw_left: raw_len,
@@ -697,7 +697,7 @@ impl<'t> Following<'t> {
             if !self.budget.spend(folder.parts.len()) {
                 return None;
             }
-            self.walk = Walk::of(self.tree, self.mounts, &folder, self.budget);
+            self.walk = LinkWalk::of(self.tree, self.mounts, &folder, self.budget);
             self.out = folder;
             self.mapping = Some(root);
         }
@@ -724,7 +724,7 @@ impl<'t> Following<'t> {
         };
         let from = std::mem::replace(&mut self.out, Loc::at(Root::Drive(letter)));
         self.entered = Some((from, root));
-        self.walk = Walk::of(self.tree, self.mounts, &self.out, self.budget);
+        self.walk = LinkWalk::of(self.tree, self.mounts, &self.out, self.budget);
         self.hopped = true;
         true
     }
@@ -772,7 +772,7 @@ impl<'t> Following<'t> {
             }
             Start::Root(root) => {
                 self.out = Loc::at(root.clone());
-                self.walk = Walk::of(tree, self.mounts, &self.out, self.budget);
+                self.walk = LinkWalk::of(tree, self.mounts, &self.out, self.budget);
                 self.mapping = target.posix.then(|| root.clone());
                 self.entered = None;
             }
@@ -788,14 +788,14 @@ impl<'t> Following<'t> {
 ///
 /// That is the link tree's node of each part of the path so far, and the mount
 /// tree's.
-pub(super) struct Walk {
+pub(super) struct LinkWalk {
     link_base: Option<u32>,
     links: Vec<Option<u32>>,
     mount_base: Option<usize>,
     mounts: Vec<Option<usize>>,
 }
 
-impl Walk {
+impl LinkWalk {
     /// The nodes of `loc` in both trees.
     pub(super) fn of(tree: &Tree, mounts: &Mounts, loc: &Loc, budget: &Budget) -> Self {
         let LocNodes {

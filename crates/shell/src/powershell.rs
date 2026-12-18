@@ -201,13 +201,13 @@ fn walk(split: &mut Split, text: &str, tree: &tree_sitter::Tree, depth: usize) {
             }
         }
     });
-    let mut walker = Walker {
+    let mut walker = PowerShellWalker {
         source: text,
         depth,
         split,
         item: None,
         holds: HashSet::new(),
-        variables: variables::Variables::read(tree.root_node(), text),
+        variables: variables::LineVariables::read(tree.root_node(), text),
         streams: HashSet::new(),
         env_location: false,
         variable_location: false,
@@ -369,7 +369,7 @@ fn plain(node: Node<'_>) -> bool {
     plain
 }
 
-struct Walker<'a> {
+struct PowerShellWalker<'a> {
     source: &'a str,
     depth: usize,
     split: &'a mut Split,
@@ -381,7 +381,7 @@ struct Walker<'a> {
     /// reads only the nodes that lead to a listing.
     holds: HashSet<usize>,
     /// What the line sets its variables to, where it shows it for certain.
-    variables: variables::Variables,
+    variables: variables::LineVariables,
     /// The variables set from a network stream (`$s = $tcp.GetStream()`).
     ///
     /// Their `Write` sends what it is given.
@@ -397,15 +397,15 @@ struct Walker<'a> {
     /// Whether each link of a chain read so far names a hook as text.
     ///
     /// A chain is of members, items and calls. It is kept by node id (see
-    /// [`Walker::names_hook`]).
+    /// [`PowerShellWalker::names_hook`]).
     hooks_named: HashMap<usize, bool>,
     /// The variable each link of a chain read so far starts at, by node id.
     ///
-    /// See [`Walker::root_is`].
+    /// See [`PowerShellWalker::root_is`].
     roots: HashMap<usize, Option<String>>,
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Run `body` with `count` more branches the line may not take.
     pub(super) fn with_branches<R>(
         &mut self,

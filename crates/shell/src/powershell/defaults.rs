@@ -22,7 +22,7 @@ use milo_guards_core::Flavour;
 use tree_sitter::Node;
 
 use super::session::{session_drive, Session};
-use super::{blocks, canonical, is_cmdlet, variables, Param, Params, Walker};
+use super::{blocks, canonical, is_cmdlet, variables, Param, Params, PowerShellWalker};
 use crate::path::WILDCARD_MATCHES_DOT;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg};
@@ -247,7 +247,7 @@ fn chain(kind: &str) -> bool {
     ) || blocks::WRAPPERS.contains(&kind)
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Read the defaults the tree under `root` sets, and add them to the
     /// session's.
     ///
@@ -682,7 +682,7 @@ impl Walker<'_> {
 
 /// The defaults that `defaults` gives the cmdlet `name`, after its own `args`.
 ///
-/// Each comes with the shape of its word (see [`Walker::give_defaults`]).
+/// Each comes with the shape of its word (see [`PowerShellWalker::give_defaults`]).
 fn defaults_for(defaults: &Defaults, name: &str, args: &[Arg]) -> Vec<(blocks::Shape, Arg)> {
     let named = |parameter: &str| {
         args.iter().any(|arg| {

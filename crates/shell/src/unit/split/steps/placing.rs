@@ -3,7 +3,7 @@
 //! They cover how the rest of the crate reaches the group, and the steps that
 //! join it with `output`.
 //!
-//! The group's type, [`Ranges`], is in `located/`, with the code that
+//! The group's type, [`KeptRanges`], is in `located/`, with the code that
 //! measures ranges. The four steps that need `output` hand it a unit or a
 //! count from there (`located/split_ranges.rs`).
 

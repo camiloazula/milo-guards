@@ -505,7 +505,7 @@ fn stalled_rows() -> Vec<(Shell, Time, Grown)> {
         // Whether a unit read so far renames a builtin, asked at each `||` that
         // ends the shell. It must not read every unit each time, which costs
         // half a second at the length limit (`Split::renames_builtins` in
-        // `unit/split/flags.rs`).
+        // `unit/split/state/definitions.rs`).
         (
             Shell::Posix,
             Grows,

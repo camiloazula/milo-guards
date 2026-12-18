@@ -6,15 +6,15 @@ use super::blocks;
 use tree_sitter::Node;
 
 use super::{
-    is_script_block, is_splat, named_variables, sets_by_name, variables, variables_set, Walker,
-    GET_VARIABLE_VALUES,
+    is_script_block, is_splat, named_variables, sets_by_name, variables, variables_set,
+    PowerShellWalker, GET_VARIABLE_VALUES,
 };
 use crate::powershell::node_kinds;
 use crate::programs::downloaders::DOWNLOADERS;
 use crate::unit::{Arg, RunsIn, Stage};
 use crate::{unit, Shell};
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// The units `node` runs, as their keys.
     ///
     /// The units are the program it names, and each command an alias the line

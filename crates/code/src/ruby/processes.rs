@@ -8,9 +8,9 @@ use crate::{Act, Language};
 
 use super::node_kinds;
 use super::strings::key_name;
-use super::Reader;
+use super::RubyReader;
 
-impl Reader<'_, '_> {
+impl RubyReader<'_, '_> {
     /// Whether `call` ran a command through a class method of `IO`.
     ///
     /// `IO.read("|cmd")` and the other class methods of `IO` (`piped`) run a

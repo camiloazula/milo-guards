@@ -138,7 +138,7 @@ impl Later {
 ///
 /// It also holds what each added.
 #[derive(Debug, Default)]
-pub(crate) struct Bodies {
+pub(crate) struct BodyRecords {
     /// The units and redirect writes added inside a function body or a loop.
     pub(in crate::unit) in_body: Vec<usize>,
     pub(in crate::unit) write_in_body: Vec<usize>,
@@ -161,7 +161,7 @@ pub(crate) struct Bodies {
     /// Whether the line has an action that runs later, kept once those are
     /// settled.
     ///
-    /// See [`Bodies::later`].
+    /// See [`BodyRecords::later`].
     pub(in crate::unit) ever_later: bool,
     /// The values each loop body gave the variables Ruby loads code through.
     ///

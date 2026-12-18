@@ -2,7 +2,7 @@
 //!
 //! A block is a `begin` that opens one and the `end` that closes it.
 
-use super::{BlockSpelling, Ended, Fail, FishChars, FishWord, FishWords, Frame};
+use super::{BlockSpelling, Ended, Fail, FishChars, FishFrame, FishWord, FishWords};
 
 /// The word `words` is in ends at `by`, which is not yet spelled.
 ///
@@ -14,7 +14,7 @@ pub(super) fn end_word(
     words: &mut FishWords,
     out: &mut String,
     chars: &mut FishChars<'_>,
-    frames: &mut [Frame],
+    frames: &mut [FishFrame],
     by: Option<char>,
     blocks: BlockSpelling,
 ) -> Result<Ended, Fail> {
@@ -29,7 +29,7 @@ pub(super) fn end_word(
     if blocks == BlockSpelling::AsWritten || !word.plain || !word.command {
         return Ok(Ended::Nothing);
     }
-    let Some(Frame::Code { groups, .. }) = frames.last_mut() else {
+    let Some(FishFrame::Code { groups, .. }) = frames.last_mut() else {
         return Ok(Ended::Nothing);
     };
     let text = out.get(word.start..).ok_or(Fail::Unsure)?;

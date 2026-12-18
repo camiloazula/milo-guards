@@ -7,7 +7,7 @@ use crate::file_ops::FileOp;
 
 /// What a call to a qualified name does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind {
+pub(super) enum JavaScriptCallKind {
     /// A call that acts on a path or two, and does nothing else with them.
     File(FileOp),
     /// The first argument is written, made or truncated.
@@ -78,7 +78,7 @@ enum FsModule {
 }
 
 /// What the call `name` is, when the reader knows it.
-pub(super) fn kind(name: &str) -> Option<Kind> {
+pub(super) fn kind(name: &str) -> Option<JavaScriptCallKind> {
     if let Some(kind) = whole(name) {
         return Some(kind);
     }
@@ -91,38 +91,38 @@ pub(super) fn kind(name: &str) -> Option<Kind> {
     let call = call.strip_prefix("promises.").unwrap_or(call);
     let call = call.strip_suffix("Sync").unwrap_or(call);
     Some(match (module, call) {
-        (FsModule::Extra, "remove" | "emptyDir") => Kind::File(FileOp::Remove),
+        (FsModule::Extra, "remove" | "emptyDir") => JavaScriptCallKind::File(FileOp::Remove),
         (
             FsModule::Extra,
             "outputFile" | "ensureFile" | "ensureDir" | "mkdirs" | "mkdirp" | "outputJson"
             | "writeJson" | "createFile",
-        ) => Kind::Write,
-        (FsModule::Extra, "copy") => Kind::Copy,
-        (FsModule::Extra, "move") => Kind::File(FileOp::Move),
-        (_, "rm" | "unlink" | "rmdir") => Kind::File(FileOp::Remove),
+        ) => JavaScriptCallKind::Write,
+        (FsModule::Extra, "copy") => JavaScriptCallKind::Copy,
+        (FsModule::Extra, "move") => JavaScriptCallKind::File(FileOp::Move),
+        (_, "rm" | "unlink" | "rmdir") => JavaScriptCallKind::File(FileOp::Remove),
         (
             _,
             "writeFile" | "appendFile" | "createWriteStream" | "WriteStream" | "truncate" | "mkdir"
             | "mkdtemp",
-        ) => Kind::Write,
-        (_, "copyFile" | "cp") => Kind::Copy,
-        (_, "rename") => Kind::File(FileOp::Move),
-        (_, "symlink" | "link") => Kind::File(FileOp::Link),
-        (_, "chmod" | "lchmod") => Kind::Chmod,
-        (_, "chown" | "lchown") => Kind::File(FileOp::Chown),
-        (_, "open") => Kind::Open,
-        (_, "readFile" | "createReadStream" | "ReadStream") => Kind::ReadFile,
-        (FsModule::Extra, "readJson" | "readJSON") => Kind::ReadFile,
+        ) => JavaScriptCallKind::Write,
+        (_, "copyFile" | "cp") => JavaScriptCallKind::Copy,
+        (_, "rename") => JavaScriptCallKind::File(FileOp::Move),
+        (_, "symlink" | "link") => JavaScriptCallKind::File(FileOp::Link),
+        (_, "chmod" | "lchmod") => JavaScriptCallKind::Chmod,
+        (_, "chown" | "lchown") => JavaScriptCallKind::File(FileOp::Chown),
+        (_, "open") => JavaScriptCallKind::Open,
+        (_, "readFile" | "createReadStream" | "ReadStream") => JavaScriptCallKind::ReadFile,
+        (FsModule::Extra, "readJson" | "readJSON") => JavaScriptCallKind::ReadFile,
         _ => return None,
     })
 }
 
 /// The calls known by their whole name.
 #[allow(clippy::too_many_lines, reason = "a table of call names, one arm each")]
-pub(super) fn whole(name: &str) -> Option<Kind> {
+pub(super) fn whole(name: &str) -> Option<JavaScriptCallKind> {
     Some(match name {
         "rimraf" | "rimraf.sync" | "rimraf.rimraf" | "rimraf.rimrafSync" | "Deno.remove"
-        | "Deno.removeSync" => Kind::File(FileOp::Remove),
+        | "Deno.removeSync" => JavaScriptCallKind::File(FileOp::Remove),
         "Deno.writeTextFile"
         | "Deno.writeTextFileSync"
         | "Deno.writeFile"
@@ -132,22 +132,22 @@ pub(super) fn whole(name: &str) -> Option<Kind> {
         | "Deno.mkdir"
         | "Deno.mkdirSync"
         | "Deno.create"
-        | "Deno.createSync" => Kind::Write,
-        "Deno.copyFile" | "Deno.copyFileSync" => Kind::Copy,
-        "Deno.rename" | "Deno.renameSync" => Kind::File(FileOp::Move),
-        "Deno.symlink" | "Deno.symlinkSync" | "Deno.link" | "Deno.linkSync" => Kind::File(FileOp::Link),
-        "Deno.chmod" | "Deno.chmodSync" => Kind::Chmod,
-        "Deno.chown" | "Deno.chownSync" => Kind::File(FileOp::Chown),
-        "Deno.chdir" | "process.chdir" => Kind::File(FileOp::Chdir),
-        "process.kill" | "Deno.kill" => Kind::Kill,
-        "Deno.open" | "Deno.openSync" => Kind::DenoOpen,
+        | "Deno.createSync" => JavaScriptCallKind::Write,
+        "Deno.copyFile" | "Deno.copyFileSync" => JavaScriptCallKind::Copy,
+        "Deno.rename" | "Deno.renameSync" => JavaScriptCallKind::File(FileOp::Move),
+        "Deno.symlink" | "Deno.symlinkSync" | "Deno.link" | "Deno.linkSync" => JavaScriptCallKind::File(FileOp::Link),
+        "Deno.chmod" | "Deno.chmodSync" => JavaScriptCallKind::Chmod,
+        "Deno.chown" | "Deno.chownSync" => JavaScriptCallKind::File(FileOp::Chown),
+        "Deno.chdir" | "process.chdir" => JavaScriptCallKind::File(FileOp::Chdir),
+        "process.kill" | "Deno.kill" => JavaScriptCallKind::Kill,
+        "Deno.open" | "Deno.openSync" => JavaScriptCallKind::DenoOpen,
         "Deno.readTextFile" | "Deno.readTextFileSync" | "Deno.readFile" | "Deno.readFileSync" => {
-            Kind::ReadFile
+            JavaScriptCallKind::ReadFile
         }
-        "Deno.run" | "Bun.spawn" | "Bun.spawnSync" => Kind::Argv,
-        "Deno.Command" => Kind::DenoCommand,
-        "Bun.write" => Kind::BunWrite,
-        "Bun.file" => Kind::BunFile,
+        "Deno.run" | "Bun.spawn" | "Bun.spawnSync" => JavaScriptCallKind::Argv,
+        "Deno.Command" => JavaScriptCallKind::DenoCommand,
+        "Bun.write" => JavaScriptCallKind::BunWrite,
+        "Bun.file" => JavaScriptCallKind::BunFile,
         "Bun.$"
         | "zx.$"
         | "child_process.exec"
@@ -162,7 +162,7 @@ pub(super) fn whole(name: &str) -> Option<Kind> {
         | "execa.commandSync"
         | "execa.$"
         | "execa.$.sync"
-        | "execa.$.s" => Kind::Script,
+        | "execa.$.s" => JavaScriptCallKind::Script,
         "child_process.spawn"
         | "child_process.spawnSync"
         | "child_process.execFile"
@@ -174,11 +174,11 @@ pub(super) fn whole(name: &str) -> Option<Kind> {
         | "execa"
         | "execa.execa"
         | "execa.execaSync"
-        | "execa.sync" => Kind::Spawn,
-        "child_process.fork" => Kind::Fork,
+        | "execa.sync" => JavaScriptCallKind::Spawn,
+        "child_process.fork" => JavaScriptCallKind::Fork,
         "shelljs.rm" | "shelljs.mv" | "shelljs.cp" | "shelljs.ln" | "shelljs.chmod"
-        | "shelljs.mkdir" | "shelljs.touch" => Kind::Shelljs,
-        "eval" => Kind::Eval,
+        | "shelljs.mkdir" | "shelljs.touch" => JavaScriptCallKind::Shelljs,
+        "eval" => JavaScriptCallKind::Eval,
         "Function"
         | "vm.runInThisContext"
         | "vm.runInNewContext"
@@ -206,13 +206,13 @@ pub(super) fn whole(name: &str) -> Option<Kind> {
         | "cluster.setupMaster"
         | "cluster.settings"
         | "Deno.dlopen"
-        | "Deno.core" => Kind::Unread,
+        | "Deno.core" => JavaScriptCallKind::Unread,
         // The system's store of secrets, which is no file the reader names.
-        name if name.starts_with("keytar.") => Kind::Unread,
-        "require" | "process.getBuiltinModule" | "import.meta.require" => Kind::Require,
+        name if name.starts_with("keytar.") => JavaScriptCallKind::Unread,
+        "require" | "process.getBuiltinModule" | "import.meta.require" => JavaScriptCallKind::Require,
         // The members of `child_process` the reader does not read start a
         // program or a process (`ChildProcess`, `_forkChild`).
-        name if name.starts_with("child_process.") => Kind::Unread,
+        name if name.starts_with("child_process.") => JavaScriptCallKind::Unread,
         // So are the members of `module` that load or run code (`_compile`,
         // `register`, `runMain`, `_load`, `require`, `createRequire`): only
         // its plain data is not.
@@ -221,7 +221,7 @@ pub(super) fn whole(name: &str) -> Option<Kind> {
             !MODULE_DATA.contains(&member)
         }) =>
         {
-            Kind::Unread
+            JavaScriptCallKind::Unread
         }
         _ => return None,
     })

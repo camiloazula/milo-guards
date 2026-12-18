@@ -15,7 +15,7 @@ pub(super) const REM_ENDS: &[char] = &['.', '\\', ':', '+', '/', '[', ']', ',', 
 
 /// The characters that may make a line more than a label or comment.
 ///
-/// The comment may be a `::` comment or a `rem` (see [`Walker::skipped`]). The
+/// The comment may be a `::` comment or a `rem` (see [`CmdWalker::skipped`]). The
 /// characters are a quote, a variable, an operator, a parenthesis and a `'VBS`
 /// marker.
 pub(super) const MORE_THAN_SKIPPED: [char; 9] = ['"', '%', '&', '|', '<', '>', '(', ')', '\''];

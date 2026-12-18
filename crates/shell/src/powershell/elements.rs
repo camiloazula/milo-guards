@@ -12,7 +12,7 @@ use super::verbs::is_cmdlet;
 use super::words::{
     attach_colon, attached_path, comma_item, comma_items, ends_in_dollar, joined_dollar, unescape,
 };
-use super::Walker;
+use super::PowerShellWalker;
 use crate::powershell::node_kinds;
 use crate::unit::{self, Arg, WordSpan};
 use crate::Shell;
@@ -30,7 +30,7 @@ struct Dangling {
 }
 
 /// The program an element reader reads the elements of.
-struct Program<'k> {
+struct ElementProgram<'k> {
     /// The key of the program, when it is known.
     key: Option<&'k str>,
     /// Whether this is the first reading of the name.
@@ -45,7 +45,7 @@ struct Program<'k> {
 ///
 /// It also holds what the next one needs to know of the ones before it.
 pub(super) struct ElementReader<'k> {
-    program: Program<'k>,
+    program: ElementProgram<'k>,
     pub(super) args: Vec<Arg>,
     pub(super) shapes: Vec<blocks::Shape>,
     /// Whether an argument is a download, as `iex (iwr url)` runs one.
@@ -68,7 +68,7 @@ pub(super) struct ElementReader<'k> {
 impl<'k> ElementReader<'k> {
     pub(super) fn new(program_key: Option<&'k str>, first: bool) -> Self {
         Self {
-            program: Program {
+            program: ElementProgram {
                 key: program_key,
                 first,
                 native: !program_key.is_some_and(is_cmdlet),
@@ -109,7 +109,7 @@ impl<'k> ElementReader<'k> {
     }
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Read the elements of the command at `node` into `reader`. With `keep`,
     /// the word of each argument, in step with `reader.args`.
     pub(super) fn read_elements(

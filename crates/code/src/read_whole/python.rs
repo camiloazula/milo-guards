@@ -184,6 +184,9 @@ pub(super) struct KnownNames<'a> {
     version: PythonVersion,
 }
 
+/// Whether `node` of Python code is in the subset that is read whole.
+///
+/// The table holds one arm for each kind of node.
 #[allow(clippy::too_many_lines, reason = "a table of node kinds, one arm each")]
 pub(super) fn python_node(
     node: Node<'_>,

@@ -10,7 +10,7 @@ use milo_guards_core::{Place, Sensitivity, Spelling};
 
 use super::{
     brace_list, device, flavour, in_temp, in_unknown_folders, plain_relative,
-    share_on_unknown_server, start, within, without_streams, Clear, Hold, ShellResolver, Start,
+    share_on_unknown_server, start, within, without_streams, Clear, Hold, PathStart, ShellResolver,
     SYSTEM_SECRETS, WILDCARD_MATCHES_DOT,
 };
 use crate::arg::Arg;
@@ -376,13 +376,13 @@ impl ShellResolver {
         let flavour = flavour(shell);
         let ask = |spelling| self.core.named_secret(spelling, flavour);
         match start(text, shell) {
-            Start::Plain => ask(Spelling::Plain(text)),
-            Start::Home(rest) => ask(Spelling::Home(rest)),
-            Start::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
-            Start::DriveRelative(letter, rest) => {
+            PathStart::Plain => ask(Spelling::Plain(text)),
+            PathStart::Home(rest) => ask(Spelling::Home(rest)),
+            PathStart::Temp(rest) => ask(Spelling::Home(&in_temp(rest))),
+            PathStart::DriveRelative(letter, rest) => {
                 ask(Spelling::Plain(self.on_cwd_drive(letter, rest)?))
             }
-            Start::Provider(..) | Start::Unknown => None,
+            PathStart::Provider(..) | PathStart::Unknown => None,
         }
     }
 
@@ -414,14 +414,16 @@ impl ShellResolver {
         }
         let temp;
         let spelling = match start(text, shell) {
-            Start::Plain => Spelling::Plain(text),
-            Start::Home(rest) => Spelling::Home(rest),
-            Start::Temp(rest) => {
+            PathStart::Plain => Spelling::Plain(text),
+            PathStart::Home(rest) => Spelling::Home(rest),
+            PathStart::Temp(rest) => {
                 temp = in_temp(rest);
                 Spelling::Home(&temp)
             }
-            Start::DriveRelative(letter, rest) => Spelling::Plain(self.on_cwd_drive(letter, rest)?),
-            Start::Provider(..) | Start::Unknown => return None,
+            PathStart::DriveRelative(letter, rest) => {
+                Spelling::Plain(self.on_cwd_drive(letter, rest)?)
+            }
+            PathStart::Provider(..) | PathStart::Unknown => return None,
         };
         self.core.picks_secret(spelling, flavour, hidden)
     }

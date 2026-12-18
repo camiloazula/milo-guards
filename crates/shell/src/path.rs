@@ -81,7 +81,7 @@ fn flavour(shell: Shell) -> Flavour {
 const REGISTRY: [&str; 6] = ["hklm", "hkcu", "hkcr", "hku", "hkcc", "registry"];
 
 /// What a path starts from, once the shell's own syntax is read.
-enum Start<'a> {
+enum PathStart<'a> {
     /// The path as written: absolute, or from the working directory.
     Plain,
     /// The part below `~`.
@@ -157,40 +157,40 @@ fn is_letter(name: &str) -> bool {
 
 /// Read what `text` starts from. The drive is read first; then a first part
 /// holding a wildcard is a pattern, not a `~`, so it is left as written.
-fn start(text: &str, shell: Shell) -> Start<'_> {
+fn start(text: &str, shell: Shell) -> PathStart<'_> {
     let separators = flavour(shell).separators();
     if let Some((name, rest)) = qualifier(text, shell) {
         if name.eq_ignore_ascii_case("temp") {
-            return Start::Temp(rest);
+            return PathStart::Temp(rest);
         }
         if !is_letter(name) {
-            return Start::Provider(name.to_ascii_lowercase(), rest);
+            return PathStart::Provider(name.to_ascii_lowercase(), rest);
         }
         let letter = name.chars().next().unwrap_or_default();
         // `C:` alone is the drive's working directory.
         if rest.is_empty() {
-            return Start::DriveRelative(letter, ".");
+            return PathStart::DriveRelative(letter, ".");
         }
         if !rest.starts_with(separators) {
-            return Start::DriveRelative(letter, rest);
+            return PathStart::DriveRelative(letter, rest);
         }
-        return Start::Plain;
+        return PathStart::Plain;
     }
     let first = text.split(separators).next().unwrap_or_default();
     if glob::has_wildcard(first) {
-        return Start::Plain;
+        return PathStart::Plain;
     }
     if let Some(rest) = text.strip_prefix('~') {
         // `~:x` is the home folder and a colon. A variable that names it,
         // glued to a stream (PowerShell's `${HOME}:x`), is the home folder's.
         // In a line of any shell it is read there, not as another user's.
         return if rest.is_empty() || rest.starts_with(separators) || rest.starts_with(':') {
-            Start::Home(rest)
+            PathStart::Home(rest)
         } else {
-            Start::Unknown
+            PathStart::Unknown
         };
     }
-    Start::Plain
+    PathStart::Plain
 }
 
 /// Whether a name after a `~` is a bash directory stack entry, not a user.
@@ -415,7 +415,7 @@ impl ShellResolver {
     /// user's home in `/dev`.
     pub(crate) fn other_home(&self, text: &str, shell: Shell) -> bool {
         shell == Shell::Posix
-            && matches!(start(text, shell), Start::Unknown)
+            && matches!(start(text, shell), PathStart::Unknown)
             && user_homes(text, Flavour::Posix).is_some()
             && self.own_home(text, shell).is_none()
     }
@@ -541,9 +541,9 @@ impl ShellResolver {
         let folder = pattern_folder(text);
         let temp;
         let spelling = match start(&folder, shell) {
-            Start::Plain => Spelling::Plain(&folder),
-            Start::Home(rest) => Spelling::Home(rest),
-            Start::Temp(rest) => {
+            PathStart::Plain => Spelling::Plain(&folder),
+            PathStart::Home(rest) => Spelling::Home(rest),
+            PathStart::Temp(rest) => {
                 temp = in_temp(rest);
                 Spelling::Home(&temp)
             }
@@ -603,25 +603,26 @@ impl ShellResolver {
             }
         }
         match start(text, shell) {
-            Start::Plain => self
-                .core
-                .reaches_secret(Spelling::Plain(text), flavour, hidden, deep),
-            Start::Home(rest) => {
+            PathStart::Plain => {
+                self.core
+                    .reaches_secret(Spelling::Plain(text), flavour, hidden, deep)
+            }
+            PathStart::Home(rest) => {
                 self.core
                     .reaches_secret(Spelling::Home(rest), flavour, hidden, deep)
             }
-            Start::Temp(rest) => {
+            PathStart::Temp(rest) => {
                 self.core
                     .reaches_secret(Spelling::Home(&in_temp(rest)), flavour, hidden, deep)
             }
-            Start::Provider(..) => false,
-            Start::DriveRelative(letter, rest) => {
+            PathStart::Provider(..) => false,
+            PathStart::DriveRelative(letter, rest) => {
                 self.on_cwd_drive(letter, rest).is_some_and(|rest| {
                     self.core
                         .reaches_secret(Spelling::Plain(rest), flavour, hidden, deep)
                 })
             }
-            Start::Unknown => true,
+            PathStart::Unknown => true,
         }
     }
 
@@ -697,14 +698,14 @@ impl ShellResolver {
         }
         let flavour = flavour(shell);
         match start(text, shell) {
-            Start::Plain => self.core.key(Spelling::Plain(text), flavour),
-            Start::Home(rest) => self.core.key(Spelling::Home(rest), flavour),
-            Start::Temp(rest) => self.core.key(Spelling::Home(&in_temp(rest)), flavour),
-            Start::Provider(name, rest) => {
+            PathStart::Plain => self.core.key(Spelling::Plain(text), flavour),
+            PathStart::Home(rest) => self.core.key(Spelling::Home(rest), flavour),
+            PathStart::Temp(rest) => self.core.key(Spelling::Home(&in_temp(rest)), flavour),
+            PathStart::Provider(name, rest) => {
                 let parts = milo_guards_core::spelling::parts(rest, flavour).join("/");
                 Some(format!("{name}:|{}", parts.to_ascii_lowercase()))
             }
-            Start::DriveRelative(letter, rest) => {
+            PathStart::DriveRelative(letter, rest) => {
                 if let Some(rest) = self.on_cwd_drive(letter, rest) {
                     return self.core.key(Spelling::Plain(rest), flavour);
                 }
@@ -712,7 +713,7 @@ impl ShellResolver {
                 let letter = letter.to_ascii_uppercase();
                 Some(format!("{letter}:~|{}", parts.to_ascii_lowercase()))
             }
-            Start::Unknown => None,
+            PathStart::Unknown => None,
         }
     }
 
@@ -759,8 +760,8 @@ impl ShellResolver {
             return None;
         }
         let spelling = match start(text, shell) {
-            Start::Plain => Spelling::Plain(text),
-            Start::Home(rest) => Spelling::Home(rest),
+            PathStart::Plain => Spelling::Plain(text),
+            PathStart::Home(rest) => Spelling::Home(rest),
             _ => return None,
         };
         self.core
@@ -792,10 +793,10 @@ impl ShellResolver {
             return None;
         }
         match start(text, shell) {
-            Start::Plain => self
+            PathStart::Plain => self
                 .core
                 .linked_holder(Spelling::Plain(text), flavour(shell)),
-            Start::Home(rest) => self
+            PathStart::Home(rest) => self
                 .core
                 .linked_holder(Spelling::Home(rest), flavour(shell)),
             _ => None,
@@ -809,8 +810,8 @@ impl ShellResolver {
             return None;
         }
         let spelling = match start(text, shell) {
-            Start::Plain => Spelling::Plain(text),
-            Start::Home(rest) => Spelling::Home(rest),
+            PathStart::Plain => Spelling::Plain(text),
+            PathStart::Home(rest) => Spelling::Home(rest),
             _ => return None,
         };
         self.core

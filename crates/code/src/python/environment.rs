@@ -5,19 +5,19 @@ use tree_sitter::Node;
 use crate::parse_budget::MAX_TREE_DEPTH;
 use crate::Act;
 
-use super::args::Args;
-use super::call_kinds::{kind, Kind};
+use super::args::PythonArgs;
+use super::call_kinds::{kind, PythonCallKind};
 use super::methods::Entries;
 use super::node_kinds;
 use super::tables::BUILTIN_CLASSES;
-use super::Reader;
+use super::PythonReader;
 
-impl Reader<'_> {
+impl PythonReader<'_> {
     /// A call that starts a program with an `env` the code sets is `unknown`.
     ///
     /// It is not when the environment is written out whole: every name and
     /// value known, and no name the shell side judges.
-    pub(super) fn environed(&mut self, args: &Args<'_>, before: usize) {
+    pub(super) fn environed(&mut self, args: &PythonArgs<'_>, before: usize) {
         let Some(node) = args
             .keywords
             .iter()
@@ -191,7 +191,9 @@ impl Reader<'_> {
                 .and_then(|function| self.qualified(function, 0))
                 .as_deref()
                 .and_then(kind)
-                .is_some_and(|kind| matches!(kind, Kind::Import | Kind::Getattr)),
+                .is_some_and(|kind| {
+                    matches!(kind, PythonCallKind::Import | PythonCallKind::Getattr)
+                }),
             _ => false,
         }
     }

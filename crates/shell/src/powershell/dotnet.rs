@@ -6,7 +6,7 @@
 use tree_sitter::Node;
 
 use super::blocks;
-use super::{variable_name, variables, Walker};
+use super::{variable_name, variables, PowerShellWalker};
 use crate::finding_message::Message;
 use crate::powershell::node_kinds;
 use crate::programs::zip_env_options::Names;
@@ -62,7 +62,7 @@ const REQUESTS: [&str; 22] = [
 
 /// The methods that write what they are given to a stream.
 ///
-/// On a network stream (see [`Walker::is_stream`]), they send it.
+/// On a network stream (see [`PowerShellWalker::is_stream`]), they send it.
 const WRITES: [&str; 5] = [
     "write",
     "writeasync",
@@ -221,7 +221,7 @@ fn requests(method: &str, type_name: &str) -> bool {
             && type_name.ends_with("webrequest"))
 }
 
-/// The units a .NET call stands for, as [`Walker::secret_call`] reads it.
+/// The units a .NET call stands for, as [`PowerShellWalker::secret_call`] reads it.
 struct CallUnits {
     /// The variables the call's arguments name.
     names: Vec<String>,
@@ -243,7 +243,7 @@ impl CallUnits {
     }
 }
 
-impl Walker<'_> {
+impl PowerShellWalker<'_> {
     /// Whether `node` opens a network stream.
     ///
     /// It does when it calls `GetStream()` somewhere (`$tcp.GetStream()`,
@@ -774,7 +774,7 @@ impl Walker<'_> {
     }
 }
 
-/// A .NET call that writes an archive, by [`Walker::archive_parts`].
+/// A .NET call that writes an archive, by [`PowerShellWalker::archive_parts`].
 struct ArchiveCall<'n> {
     /// Whether it is an `Open` of `ZipFile` written out.
     ///

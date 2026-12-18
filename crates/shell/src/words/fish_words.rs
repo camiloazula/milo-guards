@@ -79,7 +79,7 @@ pub(crate) fn to_posix(code: &str) -> Spelling {
 ///
 /// It is in the commands (the top of the code and each substitution) or in a
 /// double quote.
-enum Frame {
+enum FishFrame {
     /// The commands.
     ///
     /// A substitution has:
@@ -234,7 +234,7 @@ fn scan(code: &str, blocks: BlockSpelling) -> Result<String, Fail> {
 /// The state of one pass of [`scan`], with a method per kind of character.
 struct Speller<'a> {
     out: String,
-    frames: Vec<Frame>,
+    frames: Vec<FishFrame>,
     words: FishWords,
     chars: FishChars<'a>,
     /// Whether the next character starts a word: where a `#` is a comment.
@@ -248,7 +248,7 @@ impl<'a> Speller<'a> {
     fn new(code: &'a str, blocks: BlockSpelling) -> Self {
         Self {
             out: String::with_capacity(code.len()),
-            frames: vec![Frame::Code {
+            frames: vec![FishFrame::Code {
                 open: None,
                 last: None,
                 groups: 0,
@@ -265,7 +265,7 @@ impl<'a> Speller<'a> {
     fn run(mut self) -> Result<String, Fail> {
         while let Some(c) = self.chars.next() {
             self.was = std::mem::replace(&mut self.starts, false);
-            if matches!(self.frames.last().ok_or(Fail::Unsure)?, Frame::Double) {
+            if matches!(self.frames.last().ok_or(Fail::Unsure)?, FishFrame::Double) {
                 self.double(c)?;
                 continue;
             }
@@ -294,12 +294,12 @@ impl<'a> Speller<'a> {
             self.blocks,
         )?;
         match self.frames.as_slice() {
-            [Frame::Code {
+            [FishFrame::Code {
                 open: None,
                 groups: 0,
                 ..
             }] => Ok(self.out),
-            [Frame::Code { open: None, .. }] => Err(Fail::Blocks),
+            [FishFrame::Code { open: None, .. }] => Err(Fail::Blocks),
             _ => Err(Fail::Unsure),
         }
     }
@@ -341,7 +341,7 @@ impl<'a> Speller<'a> {
             }
             '"' => {
                 self.words.touch(self.out.len(), WordChar::Special);
-                nest(&mut self.frames, Frame::Double)?;
+                nest(&mut self.frames, FishFrame::Double)?;
                 self.out.push(c);
             }
             '$' if self.chars.peek() == Some(&'(') => {
@@ -398,7 +398,7 @@ impl<'a> Speller<'a> {
     ///
     /// It also records what `separator` ends it.
     fn set_last(&mut self, at: usize, separator: Separator) {
-        if let Some(Frame::Code { last, .. }) = self.frames.last_mut() {
+        if let Some(FishFrame::Code { last, .. }) = self.frames.last_mut() {
             *last = Some((at, separator == Separator::PlainPipe));
         }
     }
@@ -440,7 +440,7 @@ impl<'a> Speller<'a> {
 
     /// The `)` that ends a substitution.
     fn close_substitution(&mut self) -> Result<(), Fail> {
-        let Some(Frame::Code {
+        let Some(FishFrame::Code {
             open: Some(at),
             last,
             groups: 0,
@@ -453,14 +453,14 @@ impl<'a> Speller<'a> {
         self.words = outer.unwrap_or_default();
         // A process substitution is one only among commands: in a
         // double quote POSIX reads `<(` as text.
-        let among_commands = matches!(self.frames.last(), Some(Frame::Code { .. }));
+        let among_commands = matches!(self.frames.last(), Some(FishFrame::Code { .. }));
         close(&mut self.out, at, last, among_commands).ok_or(Fail::Unsure)?;
         Ok(())
     }
 
     /// A `>` and what makes it a redirect or a pipe.
     fn redirect_out(&mut self) -> Result<(), Fail> {
-        if let Redirect::Pipe { at, plain } =
+        if let FishRedirect::Pipe { at, plain } =
             redirect_out(&mut self.chars, &mut self.out).ok_or(Fail::Unsure)?
         {
             self.set_last(at, Separator::plain_pipe_if(plain));
@@ -498,7 +498,7 @@ impl<'a> Speller<'a> {
 }
 
 /// Push `frame` on the scan, unless it is nested too deep.
-fn nest(frames: &mut Vec<Frame>, frame: Frame) -> Result<(), Fail> {
+fn nest(frames: &mut Vec<FishFrame>, frame: FishFrame) -> Result<(), Fail> {
     if frames.len() >= MAX_NESTING {
         return Err(Fail::Unsure);
     }
@@ -509,11 +509,11 @@ fn nest(frames: &mut Vec<Frame>, frame: Frame) -> Result<(), Fail> {
 /// A command substitution starts: `$(` in the POSIX spelling. Its commands
 /// start with words of their own, and the word it is in is kept for when it
 /// ends.
-fn open(frames: &mut Vec<Frame>, out: &mut String, words: &mut FishWords) -> Result<(), Fail> {
+fn open(frames: &mut Vec<FishFrame>, out: &mut String, words: &mut FishWords) -> Result<(), Fail> {
     let outer = std::mem::replace(words, FishWords::commands());
     nest(
         frames,
-        Frame::Code {
+        FishFrame::Code {
             open: Some(out.len()),
             last: None,
             groups: 0,
@@ -606,7 +606,7 @@ fn in_word(c: char) -> bool {
 }
 
 /// What a `>` outside quotes is, as it is spelled.
-enum Redirect {
+enum FishRedirect {
     /// A write.
     Write,
     /// A pipe.
@@ -626,7 +626,7 @@ enum Redirect {
 /// - other pipes (`>>|`, `&>|`, a descriptor past 2) cannot be spelled.
 ///
 /// For a pipe, its place is given, with whether it is a plain `|`.
-fn redirect_out(chars: &mut FishChars<'_>, out: &mut String) -> Option<Redirect> {
+fn redirect_out(chars: &mut FishChars<'_>, out: &mut String) -> Option<FishRedirect> {
     let appends = chars.next_if_eq(&'>').is_some();
     if chars.next_if_eq(&'|').is_none() {
         chars.next_if_eq(&'?');
@@ -634,7 +634,7 @@ fn redirect_out(chars: &mut FishChars<'_>, out: &mut String) -> Option<Redirect>
         if appends {
             out.push('>');
         }
-        return Some(Redirect::Write);
+        return Some(FishRedirect::Write);
     }
     if appends || out.ends_with('&') {
         return None;
@@ -658,7 +658,7 @@ fn redirect_out(chars: &mut FishChars<'_>, out: &mut String) -> Option<Redirect>
     let plain = !out.ends_with(['|', '&']);
     let at = out.len();
     out.push('|');
-    Some(Redirect::Pipe { at, plain })
+    Some(FishRedirect::Pipe { at, plain })
 }
 
 /// A single-quoted word of fish, after its opening quote, in POSIX.

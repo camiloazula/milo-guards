@@ -7,15 +7,15 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::{
-    expand, find_unquoted, is_built_in, is_drive, names_program, span, touches, CmdProgram, Walker,
-    DELIMITERS,
+    expand, find_unquoted, is_built_in, is_drive, names_program, span, touches, CmdProgram,
+    CmdWalker, DELIMITERS,
 };
 use crate::cmd::node_kinds;
 use crate::unit;
 use crate::unit::Arg;
 use crate::words::source_text;
 
-impl Walker<'_> {
+impl CmdWalker<'_> {
     /// How cmd reads a command's first word.
     ///
     /// The word is made of the touching `pieces`. The answer is each program it

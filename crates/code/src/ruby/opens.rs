@@ -9,7 +9,7 @@ use crate::{mode, named_path, path, read_path, writes, Act, Parts};
 use super::node_kinds;
 use super::processes::option_pairs;
 use super::strings::key_name;
-use super::Reader;
+use super::RubyReader;
 
 /// Which `open` a call is.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,7 +30,7 @@ fn is_url(text: &str) -> bool {
         .any(|scheme| lower.starts_with(scheme))
 }
 
-impl Reader<'_, '_> {
+impl RubyReader<'_, '_> {
     /// Whether the options a read is given open the file for writing, or may.
     ///
     /// The reads are `File.read`, `readlines` and `foreach`. Such options are a

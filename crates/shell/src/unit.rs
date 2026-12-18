@@ -49,7 +49,7 @@ pub(crate) use limits::{Recovery, MAX_ALIAS_WORDS, MAX_DEPTH, MAX_LEN, MAX_TREE_
 #[cfg(feature = "__testing")]
 pub(crate) use limits::{LEXED_PIECE, MAX_LEXED, MAX_LEXED_BASE};
 pub(crate) use split::{
-    ActionCopied, Added, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
+    ActionCopied, Appended, Began, Binding, Exit, FileNaming, Importing, Link, List, LoopStart,
     OpensBefore, ReadingShell, RepeatBody, SavedLocation, Split, StartRead,
 };
 pub(crate) use variables::{
@@ -61,7 +61,7 @@ pub(crate) use variables::{
 };
 use walk_types::referenced_in;
 pub(crate) use walk_types::{
-    referenced, AliasCommands, Certainty, Defining, Hidden, Nested, OpensFrom, RedirectForm,
+    referenced, AliasCommands, Certainty, Defining, Hidden, NestedUnits, OpensFrom, RedirectForm,
     WordSpan,
 };
 
@@ -502,7 +502,7 @@ impl Unit {
 /// its path ends in it. The key is in lower case, so a function whose name
 /// differs only in case counts too.
 #[derive(Debug, Default)]
-struct Names {
+struct FunctionNames {
     /// The functions of each name as written.
     ///
     /// A later definition that surely runs in the line's own shell replaces
@@ -520,7 +520,7 @@ struct Names {
     first_key: HashMap<String, usize>,
 }
 
-impl Names {
+impl FunctionNames {
     /// Note that the function `name` is `at` in [`Definitions::reaching`]. When
     /// `replaces`, the definition surely runs in the line's own shell, so it
     /// takes the place of the earlier functions of the same name; otherwise

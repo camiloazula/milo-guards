@@ -164,7 +164,7 @@ impl Split {
     /// The variable is `name`. The text joins the end of each value the line
     /// gave the variable. So what the two make is read, not the text alone. The
     /// value the line did not give is not known: an append to the one path a
-    /// variable holds is dynamic. An `added` of `Added::Word` (fish's `set -a`)
+    /// variable holds is dynamic. An `added` of `Appended::Word` (fish's `set -a`)
     /// adds a word: the two are joined by a space.
     ///
     /// The line may not surely give the variable a value before the append.
@@ -181,7 +181,7 @@ impl Split {
         name: &str,
         appended: Arg,
         source: &str,
-        added: Added,
+        added: Appended,
         sure: bool,
     ) {
         if names_one_path(name) {
@@ -353,7 +353,7 @@ impl Split {
 
 /// What an append to a variable adds.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Added {
+pub(crate) enum Appended {
     /// Text on the end of the value.
     Text,
     /// A word of a fish list (`set -a`), joined by a space when exported.
@@ -373,8 +373,8 @@ struct AppendHeld {
 /// What an append of `appended`, written `source`, makes of `before`.
 ///
 /// It is the two joined, by a space when `added` is a word.
-fn joined(before: &Arg, appended: &Arg, added: Added, source: &str) -> Arg {
-    let list = added == Added::Word;
+fn joined(before: &Arg, appended: &Arg, added: Appended, source: &str) -> Arg {
+    let list = added == Appended::Word;
     match (before.known(), appended.known()) {
         // A fish list is joined by a space when it is exported.
         (Some(before), Some(after))

@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use super::{gap_has_escaped_blank, Walker};
+use super::{gap_has_escaped_blank, PosixWalker};
 use crate::launch;
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg};
@@ -325,7 +325,7 @@ pub(super) fn names_by_pattern(name: Node<'_>, source: &str) -> bool {
     unit::pattern(&String::from_utf8_lossy(&unquoted))
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Whether the command at `node` holds a word the grammar cut apart.
     ///
     /// See [`Self::cut_in`]. The command counts with the words after the

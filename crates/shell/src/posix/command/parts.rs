@@ -11,11 +11,11 @@ use tree_sitter::Node;
 use super::{Called, PREFIXED_WORDS};
 use crate::launch;
 use crate::posix::assignments::bare_word;
-use crate::posix::exports::Assigned;
+use crate::posix::exports::AssignmentPlace;
 use crate::posix::grammar_cuts::{cut_before, cut_chain, names_by_pattern};
 use crate::posix::lists::dashes_before_heredoc;
 use crate::posix::node_kinds;
-use crate::posix::Walker;
+use crate::posix::PosixWalker;
 use crate::shell_startup::{self, Startup};
 use crate::unit::{self, Arg};
 use crate::words::dotglob;
@@ -64,7 +64,7 @@ fn sets_globignore(program: &Arg, args: &[Arg]) -> bool {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// The program of the command at `node`, and where its name is.
     ///
     /// `name` is the command's first word. `nodes` are its arguments. The words
@@ -272,9 +272,9 @@ impl Walker<'_> {
             (name == "git" || name.starts_with("git-")) && !self.split.defines_function(name)
         });
         let assigned = if before_git {
-            Assigned::InFrontOfGit
+            AssignmentPlace::InFrontOfGit
         } else {
-            Assigned::InFront
+            AssignmentPlace::InFront
         };
         for assignment in assignments {
             self.value_spot(*assignment);
@@ -289,7 +289,7 @@ impl Walker<'_> {
     pub(super) fn add_outliving_values(&mut self, assignments: &[Node<'_>]) {
         self.with_failing(1, |walker| {
             for assignment in assignments {
-                walker.node_options(*assignment, Assigned::Alone);
+                walker.node_options(*assignment, AssignmentPlace::Alone);
             }
         });
     }

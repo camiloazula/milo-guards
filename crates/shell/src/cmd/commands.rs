@@ -8,7 +8,7 @@ use tree_sitter::Node;
 
 use super::{
     blank_after_join, expand_variables, is_built_in, parts, raw_arguments, span, uncaret,
-    CmdProgram, Recorded, Walker, DELIMITERS,
+    CmdProgram, CmdWalker, Recorded, DELIMITERS,
 };
 use crate::cmd::node_kinds;
 use crate::powershell::native;
@@ -16,7 +16,7 @@ use crate::unit::{Arg, Stage, Unit, WordSpan};
 use crate::words::source_text;
 use crate::{launch, unit, Rule, Shell};
 
-impl Walker<'_> {
+impl CmdWalker<'_> {
     /// A command as the program its first word names.
     ///
     /// A `call`, `if` or `for` read here is one [`Self::statement`] did not

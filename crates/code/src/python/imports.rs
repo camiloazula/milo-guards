@@ -8,7 +8,7 @@ use crate::{parse_budget, walk, Act, Language};
 use super::call_kinds::{kind, module_named, rebase, PATHS};
 use super::node_kinds;
 use super::tables::{fresh, HOLDERS};
-use super::{parse, translate_newlines, Reader};
+use super::{parse, translate_newlines, PythonReader};
 
 /// The modules whose `import *` the reader follows.
 const STAR_MODULES: [&str; 8] = [
@@ -74,7 +74,7 @@ const STAR_NAMES: [&str; 46] = [
     "FileInput",
 ];
 
-impl<'s> Reader<'s> {
+impl<'s> PythonReader<'s> {
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
         parse_budget::text(&node, self.src)
     }
@@ -115,7 +115,7 @@ impl<'s> Reader<'s> {
             Parsed::Error | Parsed::Failed => return false,
         };
         let root = tree.root_node();
-        let mut inner = Reader::new(
+        let mut inner = PythonReader::new(
             &translated,
             self.budget,
             self.cache.aliases.clone(),

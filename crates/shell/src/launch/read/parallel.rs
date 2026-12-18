@@ -5,7 +5,7 @@
 //! replacement string stands (`{}`, `{.}`, `{1}`), or after the words when none
 //! does. `sem` (`parallel --semaphore`) runs its command once, with no value.
 
-use super::interpreters::{interpreter, is_interpreter, is_shell, shell, Input};
+use super::interpreters::{interpreter, is_interpreter, is_shell, shell, InterpreterInput};
 use super::option_readers::{join, shell_word};
 use crate::launch::Launch;
 use crate::located::Source;
@@ -14,7 +14,7 @@ use crate::Shell;
 
 mod fill;
 
-use fill::{fill, jobs, trimmed, Job};
+use fill::{fill, jobs, trimmed, ParallelJob};
 
 /// How many jobs the values of a line may make.
 ///
@@ -462,7 +462,7 @@ fn reads_input(name: &str, args: &[Option<&str>]) -> Option<InputReader> {
         let launch = if shell_reads {
             shell(&key, &args, Shell::Posix)
         } else {
-            interpreter(&key, &args, Shell::Posix, Input::Handed)
+            interpreter(&key, &args, Shell::Posix, InterpreterInput::Handed)
         };
         reads(&launch)
     });
@@ -560,7 +560,7 @@ fn run(
 /// The lines are one script, which is not read past the longest line:
 /// building them stops there.
 fn jobs_script(
-    jobs: &[Job<'_>],
+    jobs: &[ParallelJob<'_>],
     template: &[&str],
     quote: usize,
     replace: &str,

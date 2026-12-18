@@ -7,9 +7,9 @@ use crate::{parse_budget, walk};
 
 use super::call_kinds::{fresh, kind, member, module, ROOTS};
 use super::node_kinds;
-use super::{end_hashbang, parse, Reader};
+use super::{end_hashbang, parse, JavaScriptReader};
 
-impl<'s> Reader<'s> {
+impl<'s> JavaScriptReader<'s> {
     pub(super) fn text(&self, node: Node<'_>) -> &'s str {
         parse_budget::text(&node, self.src)
     }
@@ -58,7 +58,7 @@ impl<'s> Reader<'s> {
             Parsed::Error | Parsed::Failed => return false,
         };
         let root = tree.root_node();
-        let mut inner = Reader::new(
+        let mut inner = JavaScriptReader::new(
             &ended,
             self.budget,
             self.cache.aliases.clone(),

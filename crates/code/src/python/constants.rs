@@ -8,26 +8,26 @@ use crate::constants::{Bindings, CodeScope};
 use crate::parse_budget::Parsed;
 use crate::{parse_budget, MAX_ROUNDS};
 
-use super::args::Args;
-use super::call_kinds::{kind, Kind};
+use super::args::PythonArgs;
+use super::call_kinds::{kind, PythonCallKind};
 use super::node_kinds;
 use super::tables::{CONFIG, PATH, TAR, ZIP};
-use super::{parse, translate_newlines, Reader};
+use super::{parse, translate_newlines, PythonReader};
 
-/// The names one node binds, for [`Reader::bindings`].
+/// The names one node binds, for [`PythonReader::bindings`].
 #[derive(Default)]
 struct NamesBound {
     /// The names.
     names: Vec<String>,
-    /// Whether [`Reader::note_round`] reads what these names are set to.
+    /// Whether [`PythonReader::note_round`] reads what these names are set to.
     ///
     /// It does when they are one identifier, set by a plain assignment, a
     /// walrus or a `for`.
     read: bool,
 }
 
-/// What an assignment or a loop sets a name to, for [`Reader::note_round`].
-struct ValuesSet {
+/// What an assignment or a loop sets a name to, for [`PythonReader::note_round`].
+struct PythonValuesSet {
     /// The strings, each in turn for a loop.
     values: Vec<String>,
     /// The folder the name stands for a path below.
@@ -39,7 +39,7 @@ struct ValuesSet {
     whole: bool,
 }
 
-impl Reader<'_> {
+impl PythonReader<'_> {
     /// Note each string a name is set to anywhere in the code.
     ///
     /// This is for the reads of files ([`Self::read_target`]). A name is set
@@ -169,8 +169,8 @@ impl Reader<'_> {
 
     /// The strings `value` sets a name to. For a loop (`for f in ['a',
     /// 'b']`) these are each in turn.
-    fn values_set(&mut self, value: Node<'_>, looped: bool) -> ValuesSet {
-        let mut set = ValuesSet {
+    fn values_set(&mut self, value: Node<'_>, looped: bool) -> PythonValuesSet {
+        let mut set = PythonValuesSet {
             values: Vec::new(),
             folder: None,
             whole: true,
@@ -405,7 +405,7 @@ impl Reader<'_> {
                 // Code that does not parse raises before it runs a thing.
                 Parsed::Error | Parsed::Failed => continue,
             };
-            let mut inner = Reader::new(
+            let mut inner = PythonReader::new(
                 &translated,
                 self.budget,
                 self.cache.aliases.clone(),
@@ -433,11 +433,11 @@ impl Reader<'_> {
         let Some(function) = node.child_by_field_name("function") else {
             return code;
         };
-        let args = Args::read(node, self.src);
+        let args = PythonArgs::read(node, self.src);
         let name = self.qualified(function, 0);
         match name.as_deref().and_then(kind) {
-            Some(Kind::Eval) => code.extend(args.get(0, &["source", "object"])),
-            Some(Kind::Code) => {
+            Some(PythonCallKind::Eval) => code.extend(args.get(0, &["source", "object"])),
+            Some(PythonCallKind::Code) => {
                 code.extend(args.get(0, &["stmt", "statement", "command", "expression"]));
                 code.extend(args.get(1, &["setup"]));
             }
@@ -579,7 +579,7 @@ impl Reader<'_> {
             return None;
         }
         let function = node.child_by_field_name("function")?;
-        let args = Args::read(node, self.src);
+        let args = PythonArgs::read(node, self.src);
         let name = self.qualified(function, 0);
         match name.as_deref() {
             Some("sorted" | "list" | "tuple" | "set" | "reversed" | "iter" | "enumerate") => {

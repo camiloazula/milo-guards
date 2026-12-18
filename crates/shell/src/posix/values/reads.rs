@@ -4,12 +4,12 @@ use tree_sitter::Node;
 
 use super::{DECLARERS, SETTERS};
 use crate::posix::node_kinds;
-use crate::posix::Walker;
+use crate::posix::PosixWalker;
 use crate::unit::Arg;
 use crate::variable_values::VariableValue;
 use crate::{unit, variable_values, Rule};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Find the places `node` reads a value again as code, before the walk
     /// reads it.
     ///

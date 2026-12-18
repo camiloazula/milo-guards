@@ -92,7 +92,7 @@ fn read(split: &mut Split, text: &str, depth: usize) {
     split.located_text_read(!tree.root_node().has_error());
     assigned(split, tree.root_node(), text);
     phase_problems(split, &phase);
-    let mut walker = Walker {
+    let mut walker = CmdWalker {
         source: text,
         depth,
         uncertain: phase.uncertain,
@@ -219,7 +219,7 @@ fn assigned(split: &mut Split, root: Node<'_>, text: &str) {
 ///
 /// They are with command extensions on. The line does not say. So a line
 /// that reads another way where they are not is read both ways, once each,
-/// from its top (see [`Walker::read_other_ways`]). The texts read again
+/// from its top (see [`CmdWalker::read_other_ways`]). The texts read again
 /// inside it are read as the line is read, not both ways again each.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Itself {
@@ -245,7 +245,7 @@ impl Itself {
     }
 }
 
-struct Walker<'a> {
+struct CmdWalker<'a> {
     source: &'a str,
     depth: usize,
     /// Whether the text holds a `%…%` whose value may bring in a quote or
@@ -264,7 +264,7 @@ struct Walker<'a> {
     input: bool,
     /// The `for` loops whose command goes on past where the grammar ends it.
     ///
-    /// Each comes with the node it ends with (see [`Walker::open_loop`]). It
+    /// Each comes with the node it ends with (see [`CmdWalker::open_loop`]). It
     /// is `None` for one that ends with the statement this text was split
     /// from.
     loops: Vec<Option<usize>>,
@@ -278,7 +278,7 @@ struct Walker<'a> {
     /// block only.
     ///
     /// It is the one statement in a block that no line of the block comes
-    /// before (see [`Walker::label`]).
+    /// before (see [`CmdWalker::label`]).
     block_head: Option<usize>,
     /// The command a statement with redirects runs (`ssh host < .env`).
     ///
@@ -289,7 +289,7 @@ struct Walker<'a> {
     split: &'a mut Split,
 }
 
-impl Walker<'_> {
+impl CmdWalker<'_> {
     /// Run `body` with `count` more branches the line may not take.
     fn with_branches<R>(&mut self, count: usize, body: impl FnOnce(&mut Self) -> R) -> R {
         self.split.enter_branches(count);
@@ -868,7 +868,7 @@ fn parts<'t>(node: Node<'t>, source: &str) -> Option<(Vec<Node<'t>>, Vec<Node<'t
     Some((word, after))
 }
 
-/// The words [`Walker::spots`] kept for a command's first reading.
+/// The words [`CmdWalker::spots`] kept for a command's first reading.
 ///
 /// They are its program and how much of its word it leaves as arguments.
 /// They are also the words of its program and of each argument.

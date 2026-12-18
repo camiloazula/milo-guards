@@ -15,9 +15,9 @@ use crate::unit::Arg;
 /// It is kept when [`crate::locate`] asks for the ranges. Otherwise it is
 /// `None`, and the walk keeps nothing.
 #[derive(Debug, Default)]
-pub(crate) struct Ranges(pub(crate) Option<Box<Placing>>);
+pub(crate) struct KeptRanges(pub(crate) Option<Box<Placing>>);
 
-impl Ranges {
+impl KeptRanges {
     /// Whether the walk keeps the ranges: [`crate::locate`] asked for them.
     pub(crate) fn is_some(&self) -> bool {
         self.0.is_some()

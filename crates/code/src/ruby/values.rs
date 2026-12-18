@@ -9,9 +9,9 @@ use crate::{environment, Parts, Reading};
 use super::node_kinds;
 use super::strings::{arguments, closing, unescape, unescape_single, Escape};
 use super::tables::MAX_PATH_CHAIN;
-use super::Reader;
+use super::RubyReader;
 
-impl Reader<'_, '_> {
+impl RubyReader<'_, '_> {
     /// The path a `Pathname` value names.
     ///
     /// That is `Pathname.new(p)`, `Pathname(p)`, and one joined to it (`/`,
@@ -232,7 +232,7 @@ impl Reader<'_, '_> {
     }
 }
 
-impl<'s> ScriptReader<'s> for Reader<'s, '_> {
+impl<'s> ScriptReader<'s> for RubyReader<'s, '_> {
     fn src(&self) -> &'s str {
         self.src
     }

@@ -8,7 +8,7 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::grammar_cuts::{after_name, cut_after, cut_chain};
-use super::{bare_balance, Walker};
+use super::{bare_balance, PosixWalker};
 use crate::arg::OPAQUE;
 use crate::launch;
 use crate::posix::node_kinds;
@@ -318,7 +318,7 @@ pub(super) fn quoted_time(value: &Arg, written: &str) -> bool {
     matches!(value, Arg::Known(text) if text == "time") && written != "time"
 }
 
-/// How the walk reads the brace lists of a word (see [`Walker::spelled_words`]).
+/// How the walk reads the brace lists of a word (see [`PosixWalker::spelled_words`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum BraceReading {
     /// Spelled out into words, as bash and zsh do.
@@ -329,7 +329,7 @@ pub(super) enum BraceReading {
     ZshElements,
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// The words the shell makes of the word at `range` with a brace list.
     ///
     /// The list or sequence is outside quotes (`x.{a,b}`, `{1..3}`). Each word

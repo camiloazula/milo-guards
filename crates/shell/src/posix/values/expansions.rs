@@ -6,7 +6,7 @@ use tree_sitter::Node;
 
 use crate::posix::line_continuations::backtick_codes;
 use crate::posix::node_kinds;
-use crate::posix::Walker;
+use crate::posix::PosixWalker;
 use crate::{shell_startup, unit, variable_values, Rule, Shell};
 
 /// The `strips` argument of `backtick_codes` outside a `<<-` body.
@@ -14,7 +14,7 @@ use crate::{shell_startup, unit, variable_values, Rule, Shell};
 /// Only a `<<-` body has the tabs at the start of its lines taken off.
 const NO_TAB_STRIPPING: bool = false;
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Whether a `${!…}` lists names or keys, rather than reading a named
     /// variable.
     ///

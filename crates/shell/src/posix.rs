@@ -62,7 +62,7 @@ fn read(split: &mut Split, joined: &Joined, depth: usize) {
     let Some(tree) = parse_joined(split, text, near, open, depth) else {
         return;
     };
-    let mut walker = Walker::new(text, marks, depth, split);
+    let mut walker = PosixWalker::new(text, marks, depth, split);
     // One walk of the tree finds the variables the line sets and the values
     // it gives them.
     let assigned = assigned_names(tree.root_node(), text, |node| walker.note_value(node));
@@ -143,7 +143,7 @@ fn parse_joined(
 /// such input as code runs what it downloads.
 pub(crate) const DOWNLOADED_INPUT: &str = "<downloaded input>";
 
-struct Walker<'a> {
+struct PosixWalker<'a> {
     source: &'a str,
     /// Where `source` had a `(D)` glob qualifier taken out (see
     /// [`join_continuations`]).
@@ -190,16 +190,16 @@ struct Walker<'a> {
     /// The assignments in `(( ))` of each chain read whole, by node id.
     ///
     /// Each comes with whether the chain gives `GLOBIGNORE` a value (see
-    /// [`Walker::assigns_in_chain`]).
+    /// [`PosixWalker::assigns_in_chain`]).
     chained: std::collections::HashMap<usize, bool>,
     /// Whether each list down a chain's left side holds a negated command.
     ///
-    /// It is kept by node id (see [`Walker::negates`]).
+    /// It is kept by node id (see [`PosixWalker::negates`]).
     negations: std::collections::HashMap<usize, bool>,
     /// Whether each expression passed on the way up from an operand is in
     /// arithmetic.
     ///
-    /// It is kept by node id (see [`Walker::in_arithmetic`]).
+    /// It is kept by node id (see [`PosixWalker::in_arithmetic`]).
     arithmetic: std::collections::HashMap<usize, bool>,
     /// The chain of `&&`, `||` and `|` being walked.
     ///
@@ -216,7 +216,7 @@ struct Walker<'a> {
     contexts: Vec<(usize, Option<usize>)>,
     /// Whether a zsh `repeat N` with nothing after its count was read last.
     ///
-    /// Then the next statement is its body (see [`Walker::repeat_body`]).
+    /// Then the next statement is its body (see [`PosixWalker::repeat_body`]).
     awaiting: bool,
     /// The word kept for the file of each redirect read.
     ///
@@ -243,14 +243,14 @@ struct Walker<'a> {
     /// Which counters the line names only where it reads them.
     ///
     /// A counter is `$RANDOM` and the like. This is worked out once, when the
-    /// first is asked about (see [`Walker::only_read`]).
+    /// first is asked about (see [`PosixWalker::only_read`]).
     counters: std::cell::OnceCell<[bool; values::COUNTERS.len()]>,
 }
 
-impl<'a> Walker<'a> {
+impl<'a> PosixWalker<'a> {
     /// A walker of `source`, a line read at `depth`, into `split`.
     fn new(source: &'a str, marks: &'a [usize], depth: usize, split: &'a mut Split) -> Self {
-        Walker {
+        PosixWalker {
             source,
             marks,
             depth,
@@ -398,7 +398,7 @@ fn gap_has_escaped_blank(gap: &str) -> bool {
         .any(|pair| pair[0] == b'\\' && matches!(pair[1], b' ' | b'\t' | 0x0b | 0x0c))
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Keep the word at `range`, read as `arg`, for the ranges of findings.
     ///
     /// The ranges are those of the line's findings (see [`crate::located`]).
@@ -524,7 +524,7 @@ impl Walker<'_> {
         }
     }
 
-    /// After the walk read `node`, which [`Walker::enter`] let it read.
+    /// After the walk read `node`, which [`PosixWalker::enter`] let it read.
     #[inline(never)]
     fn leave(&mut self, node: Node<'_>, job: Job) {
         if self.contexts.last().is_some_and(|(id, _)| *id == node.id()) {

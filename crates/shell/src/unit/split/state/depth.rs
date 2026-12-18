@@ -22,7 +22,7 @@ pub(crate) struct Depth {
     pub(in crate::unit) branches: usize,
     /// How many of [`Depth::branches`] are an `if true; then …; fi`.
     ///
-    /// See `Walker::always_taken`. It still counts as a branch for everything
+    /// See `PosixWalker::always_taken`. It still counts as a branch for everything
     /// else. It is left out only for whether a `cd` in it may not have run.
     pub(in crate::unit) always_taken: usize,
     /// How many of [`Depth::branches`] are the right side of `&&` or `||` in a list.

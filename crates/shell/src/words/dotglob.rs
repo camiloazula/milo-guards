@@ -12,7 +12,7 @@ use crate::arg::Arg;
 
 /// One of the two options a [`Change`] turns on or off: bash's or zsh's.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Flag {
+pub(crate) enum DotglobOption {
     Bash,
     Zsh,
 }
@@ -84,21 +84,21 @@ const ZSH_MODIFIERS: [&str; 3] = ["noglob", "nocorrect", "-"];
 /// So like `time` it counts only in front: first, or after a leading `time`
 /// or `nocorrect`. After any other wrapper zsh looks it up as a command and
 /// fails.
-pub(crate) fn in_shell(wrappers: &[String], flag: Flag) -> bool {
+pub(crate) fn in_shell(wrappers: &[String], flag: DotglobOption) -> bool {
     wrappers
         .iter()
         .enumerate()
         .all(|(at, wrapper)| match wrapper.as_str() {
             "time" => at == 0,
-            "command" => !matches!(flag, Flag::Zsh),
+            "command" => !matches!(flag, DotglobOption::Zsh),
             "builtin" => true,
             "nocorrect" => {
-                matches!(flag, Flag::Zsh)
+                matches!(flag, DotglobOption::Zsh)
                     && wrappers[..at]
                         .iter()
                         .all(|before| matches!(before.as_str(), "time" | "nocorrect"))
             }
-            modifier => matches!(flag, Flag::Zsh) && ZSH_MODIFIERS.contains(&modifier),
+            modifier => matches!(flag, DotglobOption::Zsh) && ZSH_MODIFIERS.contains(&modifier),
         })
 }
 
@@ -619,7 +619,7 @@ mod tests {
         let wrappers = |names: &[&str]| -> Vec<String> {
             names.iter().map(|name| (*name).to_string()).collect()
         };
-        for flag in [Flag::Bash, Flag::Zsh] {
+        for flag in [DotglobOption::Bash, DotglobOption::Zsh] {
             assert!(in_shell(&[], flag));
             assert!(in_shell(&wrappers(&["time", "builtin"]), flag));
             assert!(in_shell(&wrappers(&["builtin"]), flag));
@@ -643,25 +643,25 @@ mod tests {
     fn zsh_modifiers_run_the_builtin_in_zsh_only() {
         for name in ["noglob", "nocorrect", "-"] {
             let wrappers = vec![name.to_string()];
-            assert!(in_shell(&wrappers, Flag::Zsh), "{name}");
-            assert!(!in_shell(&wrappers, Flag::Bash), "{name}");
+            assert!(in_shell(&wrappers, DotglobOption::Zsh), "{name}");
+            assert!(!in_shell(&wrappers, DotglobOption::Bash), "{name}");
             let mixed = vec!["command".to_string(), name.to_string()];
-            assert!(!in_shell(&mixed, Flag::Zsh), "command {name}");
-            assert!(!in_shell(&mixed, Flag::Bash), "command {name}");
+            assert!(!in_shell(&mixed, DotglobOption::Zsh), "command {name}");
+            assert!(!in_shell(&mixed, DotglobOption::Bash), "command {name}");
             let before = vec![name.to_string(), "command".to_string()];
-            assert!(!in_shell(&before, Flag::Zsh), "{name} command");
+            assert!(!in_shell(&before, DotglobOption::Zsh), "{name} command");
             let timed = vec!["time".to_string(), name.to_string()];
-            assert!(in_shell(&timed, Flag::Zsh), "time {name}");
+            assert!(in_shell(&timed, DotglobOption::Zsh), "time {name}");
             // `nocorrect` is a reserved word, found only in front; the
             // other two are looked up as commands and work after `builtin`.
             let built = vec!["builtin".to_string(), name.to_string()];
             assert_eq!(
-                in_shell(&built, Flag::Zsh),
+                in_shell(&built, DotglobOption::Zsh),
                 name != "nocorrect",
                 "builtin {name}"
             );
             let after = vec![name.to_string(), "time".to_string()];
-            assert!(!in_shell(&after, Flag::Zsh), "{name} time");
+            assert!(!in_shell(&after, DotglobOption::Zsh), "{name} time");
         }
     }
 
@@ -678,8 +678,8 @@ mod tests {
             &["nocorrect", "nocorrect"],
             &["time", "nocorrect", "nocorrect"],
         ] {
-            assert!(in_shell(&wrappers(ok), Flag::Zsh), "{ok:?}");
-            assert!(!in_shell(&wrappers(ok), Flag::Bash), "{ok:?}");
+            assert!(in_shell(&wrappers(ok), DotglobOption::Zsh), "{ok:?}");
+            assert!(!in_shell(&wrappers(ok), DotglobOption::Bash), "{ok:?}");
         }
         for bad in [
             &["noglob", "nocorrect"][..],
@@ -688,7 +688,7 @@ mod tests {
             &["builtin", "-", "nocorrect"],
             &["time", "builtin", "nocorrect"],
         ] {
-            assert!(!in_shell(&wrappers(bad), Flag::Zsh), "{bad:?}");
+            assert!(!in_shell(&wrappers(bad), DotglobOption::Zsh), "{bad:?}");
         }
         // `noglob` and `-` still count behind `builtin`, `noglob` or `-`.
         for ok in [
@@ -697,7 +697,7 @@ mod tests {
             &["-", "noglob"],
             &["builtin", "-"],
         ] {
-            assert!(in_shell(&wrappers(ok), Flag::Zsh), "{ok:?}");
+            assert!(in_shell(&wrappers(ok), DotglobOption::Zsh), "{ok:?}");
         }
     }
 
@@ -705,7 +705,7 @@ mod tests {
     #[test]
     fn command_runs_the_builtin_in_bash_only() {
         let wrappers = vec!["command".to_string()];
-        assert!(in_shell(&wrappers, Flag::Bash));
-        assert!(!in_shell(&wrappers, Flag::Zsh));
+        assert!(in_shell(&wrappers, DotglobOption::Bash));
+        assert!(!in_shell(&wrappers, DotglobOption::Zsh));
     }
 }

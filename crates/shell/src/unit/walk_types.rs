@@ -261,7 +261,7 @@ pub(crate) struct RedirectForm {
 /// That is what runs in its `$(…)` and `<(…)`, in its here-document, and in the
 /// value of an argument.
 #[derive(Debug, Clone)]
-pub(crate) struct Nested {
+pub(crate) struct NestedUnits {
     /// The command's own units, by index in [`Output::units`].
     pub(crate) command: Range<usize>,
     /// The units that run for it.

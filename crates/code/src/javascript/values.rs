@@ -6,10 +6,10 @@ use crate::act_sink::ActSink;
 use crate::parse_budget::{Arg, MAX_TREE_DEPTH};
 use crate::{environment, join, path, read_path, Act, Expansion, Holds, Parts};
 
-use super::args::{require_source, Args};
-use super::call_kinds::{kind, member, module, Kind, GLOBAL, THIS};
+use super::args::{require_source, JavaScriptArgs};
+use super::call_kinds::{kind, member, module, JavaScriptCallKind, GLOBAL, THIS};
 use super::node_kinds;
-use super::Reader;
+use super::JavaScriptReader;
 
 /// A JavaScript escape sequence's character.
 ///
@@ -64,9 +64,9 @@ pub(super) fn unescape(escape: &str) -> Option<String> {
     }
 }
 
-impl Reader<'_> {
+impl JavaScriptReader<'_> {
     /// The file the first argument names, written or read.
-    pub(super) fn open_file(&mut self, args: &Args<'_>, writes_file: bool) {
+    pub(super) fn open_file(&mut self, args: &JavaScriptArgs<'_>, writes_file: bool) {
         if writes_file {
             let target = self.target(args, 0);
             self.act(target.map(Act::Write));
@@ -80,7 +80,7 @@ impl Reader<'_> {
     /// The paths the argument at `at` of a call that reads a file may name.
     ///
     /// A name the code sets to a string is read as each string it is set to.
-    pub(super) fn read_target(&mut self, args: &Args<'_>, at: usize) -> Vec<Arg> {
+    pub(super) fn read_target(&mut self, args: &JavaScriptArgs<'_>, at: usize) -> Vec<Arg> {
         let Some(node) = args.get(at) else {
             return self.target(args, at).into_iter().collect();
         };
@@ -279,11 +279,12 @@ impl Reader<'_> {
                     .as_deref()
                     .and_then(|name| name.strip_suffix(".bind"))
                 {
-                    return (kind(bound) == Some(Kind::Require)).then(|| bound.to_string());
+                    return (kind(bound) == Some(JavaScriptCallKind::Require))
+                        .then(|| bound.to_string());
                 }
                 // `require('fs')`, `require.call(null, 'fs')`, `import('fs')`,
                 // `process.getBuiltinModule('fs')` are the module.
-                let args = Args::read(node);
+                let args = JavaScriptArgs::read(node);
                 let source = if self.text(function) == "import" {
                     args.get(0)
                 } else {
@@ -442,7 +443,7 @@ impl Reader<'_> {
     /// The positional arguments of a call joined as `path.join` does.
     ///
     /// They are joined up to a spread (`...args`), which may add any parts.
-    pub(super) fn joined_args(&mut self, args: &Args<'_>, level: usize) -> Parts {
+    pub(super) fn joined_args(&mut self, args: &JavaScriptArgs<'_>, level: usize) -> Parts {
         let known = args.splat_at.unwrap_or(args.positional.len());
         let parts = self.joined(
             String::new(),
@@ -476,7 +477,7 @@ impl Reader<'_> {
         let Some(function) = call.child_by_field_name("function") else {
             return Parts::unknown();
         };
-        let args = Args::read(call);
+        let args = JavaScriptArgs::read(call);
         let name = self.qualified(function, level + 1);
         let first = |reader: &mut Self| match args.positional.first().copied() {
             Some(node) => reader.parts(node, level + 1),
@@ -511,7 +512,12 @@ impl Reader<'_> {
     /// `join`.
     ///
     /// Any other method is unknown.
-    fn method_parts(&mut self, function: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+    fn method_parts(
+        &mut self,
+        function: Node<'_>,
+        args: &JavaScriptArgs<'_>,
+        level: usize,
+    ) -> Parts {
         let Some(property) = function.child_by_field_name("property") else {
             return Parts::unknown();
         };
@@ -538,7 +544,12 @@ impl Reader<'_> {
     }
 
     /// `'/home/me/.ssh/'.concat(name)`: the string, then each argument.
-    fn string_concat(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+    fn string_concat(
+        &mut self,
+        receiver: Node<'_>,
+        args: &JavaScriptArgs<'_>,
+        level: usize,
+    ) -> Parts {
         let mut parts = self.parts(receiver, level + 1);
         let known = args.splat_at.unwrap_or(args.positional.len());
         for node in args.positional.iter().take(known) {
@@ -564,7 +575,7 @@ impl Reader<'_> {
     /// `['/home/me/.ssh', name].join('/')`: the items joined by the separator.
     ///
     /// The separator is `,` when it is given none.
-    fn array_join(&mut self, receiver: Node<'_>, args: &Args<'_>, level: usize) -> Parts {
+    fn array_join(&mut self, receiver: Node<'_>, args: &JavaScriptArgs<'_>, level: usize) -> Parts {
         let separator = match args.positional.first().copied() {
             Some(node) => self.parts(node, level + 1).value(),
             None => Some(",".to_string()),
@@ -606,7 +617,7 @@ impl Reader<'_> {
     ///
     /// It is unknown when a spread may hold it, and `None` when the call has
     /// none.
-    pub(super) fn target(&mut self, args: &Args<'_>, at: usize) -> Option<Arg> {
+    pub(super) fn target(&mut self, args: &JavaScriptArgs<'_>, at: usize) -> Option<Arg> {
         match args.get(at) {
             Some(node) => Some(self.arg(node)),
             None if args.splat => Some(Arg::Unknown("...args".to_string())),
@@ -617,7 +628,11 @@ impl Reader<'_> {
     /// The operand of a call to `new Deno.Command(…)` or `Bun.file(…)`.
     ///
     /// That is what `node` is when it is such a call, with its first argument.
-    pub(super) fn constructed<'t>(&mut self, node: Node<'t>, name: &str) -> Option<Args<'t>> {
+    pub(super) fn constructed<'t>(
+        &mut self,
+        node: Node<'t>,
+        name: &str,
+    ) -> Option<JavaScriptArgs<'t>> {
         let node = if node.kind() == node_kinds::PARENTHESIZED_EXPRESSION {
             node.named_child(0)?
         } else {
@@ -628,6 +643,6 @@ impl Reader<'_> {
             node_kinds::NEW_EXPRESSION => node.child_by_field_name("constructor")?,
             _ => return None,
         };
-        (self.qualified(function, 0).as_deref() == Some(name)).then(|| Args::read(node))
+        (self.qualified(function, 0).as_deref() == Some(name)).then(|| JavaScriptArgs::read(node))
     }
 }

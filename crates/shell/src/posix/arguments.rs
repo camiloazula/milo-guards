@@ -13,7 +13,7 @@ use super::words::{
     literal_tilde, literal_user_tilde, only_reads_as_assignment, quoted_time, Alt, BraceReading,
     WordEnd,
 };
-use super::{bare_balance, Walker};
+use super::{bare_balance, PosixWalker};
 use crate::launch;
 use crate::posix::node_kinds;
 use crate::unit::{self, Arg, WordSpan};
@@ -40,7 +40,7 @@ pub(super) struct Arguments {
     pub(super) words: Vec<Option<usize>>,
     /// The words zsh reads another way with `extendedglob` on.
     pub(super) readings: Vec<ZshReading>,
-    /// The brace words among them, spelled out (see [`Walker::spelled`]).
+    /// The brace words among them, spelled out (see [`PosixWalker::spelled`]).
     pub(super) alts: Vec<Alt>,
     /// The arguments that read as an assignment but are not written as one.
     ///
@@ -93,7 +93,7 @@ pub(super) struct LostWords {
     pub(super) alts: Vec<Option<Alt>>,
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// The arguments the nodes of a command are.
     ///
     /// - `exec {fd}>out` names a descriptor, not an argument.

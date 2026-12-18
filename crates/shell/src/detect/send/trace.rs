@@ -8,7 +8,7 @@ use super::secrets::{mentions, text_mentions, Lookup};
 use super::tables::{COPIERS, NAMES_ONLY, NETWORK, SINKS};
 use super::{Copy, Flow, Hit, SendingCall};
 use crate::detect::Checker;
-use crate::unit::{operands, referenced, Arg, Nested, OptionArgs, OptionSpec, Split, Unit};
+use crate::unit::{operands, referenced, Arg, NestedUnits, OptionArgs, OptionSpec, Split, Unit};
 use crate::Shell;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -632,7 +632,7 @@ fn spread_held(flow: &mut Flow, units: &[Unit], held: &HashMap<String, Hit>) {
 /// process substitution or script in a command runs with the command's input:
 /// `cat .env | curl -d "$(cat)" url`. So the command is handed what the stages
 /// before its own read.
-fn hand_input_to_nested(flow: &mut Flow, nested: &[Nested]) {
+fn hand_input_to_nested(flow: &mut Flow, nested: &[NestedUnits]) {
     for nested in nested {
         for at in nested.command.clone() {
             let Some(hit) = flow.stage_of(at).and_then(|stage| flow.piped(stage)) else {
@@ -648,7 +648,7 @@ fn hand_input_to_nested(flow: &mut Flow, nested: &[Nested]) {
 
 /// Hands a command what runs for it reads. That is a substitution, or a script
 /// it starts (see [`Split::nested_runs`]).
-fn handed(flow: &mut Flow, nested: &[Nested]) {
+fn handed(flow: &mut Flow, nested: &[NestedUnits]) {
     for nested in nested {
         let hit = nested.inside.clone().find_map(|at| flow.own(at).cloned());
         if let Some(hit) = hit {

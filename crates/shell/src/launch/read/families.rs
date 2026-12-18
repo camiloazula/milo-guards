@@ -6,11 +6,14 @@
 
 use super::alias_words::{aliases, unread_alias};
 use super::commands::{
-    command_after, coproc, is_stdin, opens_group, sourced, Operands, StartedBy, BODY, COMPOUND,
+    command_after, coproc, is_stdin, opens_group, sourced, CommandPrefixArgs, StartedBy, BODY,
+    COMPOUND,
 };
 use super::git;
 use super::interpreters;
-use super::interpreters::{bun, deno, interpreter, is_interpreter, is_shell, shell, trap, Input};
+use super::interpreters::{
+    bun, deno, interpreter, is_interpreter, is_shell, shell, trap, InterpreterInput,
+};
 use super::launchers;
 use super::named_commands;
 use super::nix;
@@ -152,8 +155,8 @@ impl<'a> ProgramCall<'a> {
     }
 
     /// The operands of the words that start a command of their own.
-    fn operands(&self) -> Operands<'a> {
-        Operands::of(self.unit, self.fish)
+    fn operands(&self) -> CommandPrefixArgs<'a> {
+        CommandPrefixArgs::of(self.unit, self.fish)
     }
 }
 
@@ -656,7 +659,7 @@ fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
         // anywhere when something is piped into it or a file is redirected onto
         // it.
         key if is_interpreter(key) => {
-            interpreter(key, args, call.unit.shell, Input::of(call.input))
+            interpreter(key, args, call.unit.shell, InterpreterInput::of(call.input))
         }
         _ => return None,
     })

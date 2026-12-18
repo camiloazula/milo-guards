@@ -421,7 +421,7 @@ impl NpmReader {
 }
 
 /// What reading one word that starts with a dash came to.
-struct Read {
+struct DashWordRead {
     word: WrapperWord,
     /// The value of the setting asked for, when the word is or stands for it.
     ///
@@ -481,7 +481,7 @@ fn setting_values(words: &[Arg], reader: NpmReader, wanted: &str) -> Vec<Arg> {
 /// The word `next` after it is given too. When `reader` says, it is read as
 /// `npx` hands it. It keeps the value of the setting `wanted` when the word
 /// gives it one.
-fn read_npm(text: &str, next: Option<&Arg>, reader: NpmReader, wanted: &str) -> Read {
+fn read_npm(text: &str, next: Option<&Arg>, reader: NpmReader, wanted: &str) -> DashWordRead {
     let mut read = NpmRead {
         queue: VecDeque::from([text.to_string()]),
         used: false,
@@ -554,8 +554,8 @@ struct NpmRead<'n> {
 
 impl NpmRead<'_> {
     /// What was read, as the `word` it is.
-    fn of(self, word: WrapperWord) -> Read {
-        Read {
+    fn of(self, word: WrapperWord) -> DashWordRead {
+        DashWordRead {
             word,
             call: self.call,
         }

@@ -5,7 +5,7 @@
 
 use tree_sitter::Node;
 
-use super::{Tail, Walker};
+use super::{PosixWalker, Tail};
 use crate::posix::node_kinds;
 use crate::unit::{self, Stage};
 
@@ -78,7 +78,7 @@ pub(super) fn plain(node: Node<'_>) -> bool {
 /// - a list a redirect on its last command wraps (`a && b > log && c` is
 ///   `(a && b > log) && c`, the redirect on `b`);
 /// - a pipeline whose first stage is such a list (`a && b 2>&1 | c && d`,
-///   see [`Walker::unstaged`]).
+///   see [`PosixWalker::unstaged`]).
 ///
 /// Its commands are then part of the same list, whose body is walked first.
 fn heads_list(node: Node<'_>) -> bool {
@@ -235,14 +235,14 @@ pub(super) fn dashes_before_heredoc(rest: &str) -> usize {
     }
 }
 
-/// The command [`Walker::list_next`] gives the walk, and where to walk it.
+/// The command [`PosixWalker::list_next`] gives the walk, and where to walk it.
 struct NextCommand<'tree> {
     node: Node<'tree>,
     stage: Option<Stage>,
     level: usize,
 }
 
-/// A list [`Walker::list`] is reading: the list and where its commands are.
+/// A list [`PosixWalker::list`] is reading: the list and where its commands are.
 struct Listed<'tree> {
     node: Node<'tree>,
     children: Vec<Node<'tree>>,
@@ -294,7 +294,7 @@ impl<'t> Cursor<'t> {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Read a list of commands joined by `&&` and `||`.
     ///
     /// The right side of either may not run.
@@ -335,7 +335,7 @@ impl Walker<'_> {
             .then(|| last_child(node).map(|last| last.id()))
             .flatten();
         // The first stage of a pipeline that the grammar made of the list
-        // before it (see [`Walker::unstaged`]): only the last command is in
+        // before it (see [`PosixWalker::unstaged`]): only the last command is in
         // the pipeline.
         let staged = match self.unstaged.take() {
             Some((id, outer)) if id == node.id() => last_child(node).map(|last| (last.id(), outer)),
@@ -469,7 +469,7 @@ impl Walker<'_> {
         Some((stage, reading.level + 1))
     }
 
-    /// Finish the command that [`Walker::list_next`] gave the walk.
+    /// Finish the command that [`PosixWalker::list_next`] gave the walk.
     ///
     /// It is a command of the list on top of `open`, and the walk has read it.
     #[inline(never)]

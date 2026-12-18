@@ -3,15 +3,15 @@
 use tree_sitter::Node;
 
 use super::{
-    expand, unescape, unquoted_any, unquoted_operator, without_substitutions, CommandTextScan,
-    Walker,
+    expand, unescape, unquoted_any, unquoted_operator, without_substitutions, CmdWalker,
+    CommandTextScan,
 };
 use crate::cmd::node_kinds;
 use crate::programs::zip_env_options::Names;
 use crate::unit::{Arg, Certainty};
 use crate::{shell_startup, unit};
 
-impl Walker<'_> {
+impl CmdWalker<'_> {
     /// Read `call set NAME=value`, which sets the variable as `set` does.
     ///
     /// The `call` runs the line it is given in this cmd. So `call call set` is
@@ -120,7 +120,7 @@ impl Walker<'_> {
         else {
             return;
         };
-        let Some(target) = Target::of(written_name) else {
+        let Some(target) = SetTarget::of(written_name) else {
             return;
         };
         let value = self.written_value(&children, source, target.terraform.as_deref());
@@ -218,7 +218,7 @@ impl Walker<'_> {
 
     /// Give the variable `target` names its value, where the line's state
     /// keeps it.
-    fn store(&mut self, target: &Target, written_name: &str, source: &str, value: Arg) {
+    fn store(&mut self, target: &SetTarget, written_name: &str, source: &str, value: Arg) {
         // `set BASH_ENV=x.sh`: a bash the line starts runs the file first.
         if target.startup || target.function {
             // The grammar reads a name up to a `%`: the `%%` that ends the
@@ -253,7 +253,7 @@ impl Walker<'_> {
 }
 
 /// What a variable a `set` writes is read for.
-struct Target {
+struct SetTarget {
     node_options: bool,
     /// The name of a variable terraform reads as arguments.
     terraform: Option<String>,
@@ -264,7 +264,7 @@ struct Target {
     function: bool,
 }
 
-impl Target {
+impl SetTarget {
     /// What the variable `name` is read for.
     ///
     /// The answer is `None` when the guard does not read it at all.

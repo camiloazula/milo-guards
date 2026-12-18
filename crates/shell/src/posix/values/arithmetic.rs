@@ -4,10 +4,10 @@ use tree_sitter::Node;
 
 use super::ARITHMETIC_TESTS;
 use crate::posix::node_kinds;
-use crate::posix::Walker;
+use crate::posix::PosixWalker;
 use crate::{unit, variable_values, Rule};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// `$((x))` in the body of a here-document.
     ///
     /// The grammar reads it as a command substitution of a subshell. It is

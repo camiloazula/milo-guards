@@ -544,7 +544,7 @@ the others (`dropped_dashes`). So `curl … | python3 - 2>/dev/null foo` is
 `RunDownloaded`, as `python3 - foo` is. And `cat a | sort - 2>/dev/null` is
 as safe as without the redirect.
 
-The guard does not rebuild other words. `Walker::unreadable_number` makes
+The guard does not rebuild other words. `PosixWalker::unreadable_number` makes
 the line `unreadable` in two cases:
 
 - for a descriptor field that is no `int`: `timeout 99999999999>x bash -c

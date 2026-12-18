@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     assigned, ended_at, escaped_quotes_as_letters, find_unquoted, parts, percent_expansion,
-    phase_problems, span, unescape, CmdVariables, Itself, LineBreaks, Walker, DELIMITERS,
+    phase_problems, span, unescape, CmdVariables, CmdWalker, Itself, LineBreaks, DELIMITERS,
 };
 use crate::cmd::node_kinds;
 use crate::unit;
@@ -26,7 +26,7 @@ pub(super) struct Reread<'a> {
     pub(super) phase: Option<&'a percent_expansion::Phase>,
 }
 
-impl Walker<'_> {
+impl CmdWalker<'_> {
     /// Split again a statement the grammar misreads as a plain command.
     ///
     /// cmd reads each of these as the statement it is:
@@ -215,7 +215,7 @@ impl Walker<'_> {
             if let Some(phase) = phase {
                 phase_problems(self.split, phase);
             }
-            let mut walker = Walker {
+            let mut walker = CmdWalker {
                 source: text,
                 depth: self.depth,
                 uncertain: phase.is_some_and(|phase| phase.uncertain),
@@ -246,7 +246,7 @@ impl Walker<'_> {
 /// The name a command's word `whole` starts with, and the rest of it.
 ///
 /// The shell skips the `,`, `;` and `=` before the name. It ends the name at
-/// the first one after, as at a space (see `Walker::word`). So `ca^ll,,rd`
+/// the first one after, as at a space (see `CmdWalker::word`). So `ca^ll,,rd`
 /// is `call rd`.
 fn name_and_rest(whole: &str) -> (&str, &str) {
     let raw = whole.trim_start_matches(DELIMITERS);

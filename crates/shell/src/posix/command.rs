@@ -1,7 +1,7 @@
 //! One command of the POSIX walk: from its node to the units it adds.
 //!
-//! The entry point is [`Walker::command_node`]. It reads a command node, then
-//! walks the nodes inside it. [`Walker::command`] reads the program, its
+//! The entry point is [`PosixWalker::command_node`]. It reads a command node, then
+//! walks the nodes inside it. [`PosixWalker::command`] reads the program, its
 //! arguments and its assignments, and adds the unit they make.
 //!
 //! The work is split by job:
@@ -23,7 +23,7 @@ use super::arguments::{Arguments, LostWords};
 use super::command_scope::CommandScope;
 use super::lists::plain;
 use super::words::quoted_time;
-use super::Walker;
+use super::PosixWalker;
 use crate::posix::node_kinds;
 use crate::shell_startup::{self, Startup};
 use crate::unit::{self, Arg, Stage, StartRead, Unit, WordSpan};
@@ -65,7 +65,7 @@ mod readings;
 
 use parts::{argument_nodes, variable_assignments};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Read the command at `node` into the units it runs, and add them.
     pub(super) fn command(&mut self, node: Node<'_>, stage: Option<Stage>) {
         let Some(name) = node.child_by_field_name("name") else {

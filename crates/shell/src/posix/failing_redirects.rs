@@ -7,12 +7,12 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::grammar_cuts::{is_descriptor, lost_in};
-use super::Walker;
+use super::PosixWalker;
 use crate::posix::node_kinds;
 use crate::unit::{Arg, FileNaming};
 use crate::{unit, Rule};
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Whether a redirect of the statement `node` may fail, so the shell skips its body.
     ///
     /// Only three kinds are relied on not to fail:
@@ -123,7 +123,7 @@ impl Walker<'_> {
 
     /// Note a redirect, or words after its file, that cannot be read.
     ///
-    /// The redirect is one [`Walker::unreadable_number`] refuses. The words
+    /// The redirect is one [`PosixWalker::unreadable_number`] refuses. The words
     /// are those after the file of `redirect` that are no command's arguments
     /// (see [`Lost`]). The shell refuses such a line (`{ ls; } > out rm -rf ~`),
     /// or reads it in a way the grammar does not show. So they cannot be read.
@@ -185,7 +185,7 @@ impl Walker<'_> {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Whether `last` is a descriptor number written right against a redirect.
     ///
     /// The `last` word is the last argument of `command`, and the redirect

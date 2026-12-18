@@ -19,7 +19,7 @@ pub const MAX_LEXED: usize = crate::unit::MAX_LEXED;
 
 /// The bytes the grammars' lexers may be handed for any line.
 ///
-/// This is beside [`MAX_LEXED`] times its text.
+/// A line may be handed this many bytes plus [`MAX_LEXED`] times its text.
 pub const MAX_LEXED_BASE: usize = crate::unit::MAX_LEXED_BASE;
 
 /// The most bytes a grammar is handed at once.

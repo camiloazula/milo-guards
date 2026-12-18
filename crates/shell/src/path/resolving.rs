@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use milo_guards_core::Spelling;
 
 use super::{
-    brace_list, device, flavour, in_temp, is_device, start, within, Dots, Linked, ShellResolver,
-    Start,
+    brace_list, device, flavour, in_temp, is_device, start, within, Dots, Linked, PathStart,
+    ShellResolver,
 };
 use crate::arg::Arg;
 use crate::Shell;
@@ -60,15 +60,15 @@ impl ShellResolver {
             }
         }
         match start(text, shell) {
-            Start::Plain => make(Spelling::Plain(text)),
-            Start::Home(rest) => make(Spelling::Home(rest)),
-            Start::Temp(rest) => make(Spelling::Home(&in_temp(rest))),
+            PathStart::Plain => make(Spelling::Plain(text)),
+            PathStart::Home(rest) => make(Spelling::Home(rest)),
+            PathStart::Temp(rest) => make(Spelling::Home(&in_temp(rest))),
             // cmd's working directory for that drive is not shown.
-            Start::DriveRelative(..) if shell == Shell::Cmd => None,
-            Start::DriveRelative(letter, rest) => self
+            PathStart::DriveRelative(..) if shell == Shell::Cmd => None,
+            PathStart::DriveRelative(letter, rest) => self
                 .on_cwd_drive(letter, rest)
                 .and_then(|rest| make(Spelling::Plain(rest))),
-            Start::Provider(..) | Start::Unknown => None,
+            PathStart::Provider(..) | PathStart::Unknown => None,
         }
     }
 
@@ -114,13 +114,13 @@ impl ShellResolver {
         }
         let flavour = flavour(shell);
         match start(text, shell) {
-            Start::Plain => self.core.lost(Spelling::Plain(text), flavour),
-            Start::Home(rest) => self.core.lost(Spelling::Home(rest), flavour),
-            Start::Temp(rest) => self.core.lost(Spelling::Home(&in_temp(rest)), flavour),
-            Start::DriveRelative(letter, rest) => self
+            PathStart::Plain => self.core.lost(Spelling::Plain(text), flavour),
+            PathStart::Home(rest) => self.core.lost(Spelling::Home(rest), flavour),
+            PathStart::Temp(rest) => self.core.lost(Spelling::Home(&in_temp(rest)), flavour),
+            PathStart::DriveRelative(letter, rest) => self
                 .on_cwd_drive(letter, rest)
                 .is_some_and(|rest| self.core.lost(Spelling::Plain(rest), flavour)),
-            Start::Provider(..) | Start::Unknown => false,
+            PathStart::Provider(..) | PathStart::Unknown => false,
         }
     }
 
@@ -156,8 +156,8 @@ impl ShellResolver {
     pub(super) fn lands_on_share(&self, text: &str, shell: Shell) -> bool {
         let flavour = flavour(shell);
         match start(text, shell) {
-            Start::Plain => self.core.lands_on_share(Spelling::Plain(text), flavour),
-            Start::Home(rest) => self.core.lands_on_share(Spelling::Home(rest), flavour),
+            PathStart::Plain => self.core.lands_on_share(Spelling::Plain(text), flavour),
+            PathStart::Home(rest) => self.core.lands_on_share(Spelling::Home(rest), flavour),
             _ => false,
         }
     }

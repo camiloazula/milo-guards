@@ -27,12 +27,12 @@ mod tables;
 mod values;
 mod walk;
 
-use self::args::Args;
+use self::args::JavaScriptArgs;
 
 pub(super) fn read(code: &str, budget: &Budget) -> Reading {
     let ended = end_hashbang(code);
     let code = ended.as_str();
-    let mut reader = Reader::new(code, budget, HashMap::new(), HashSet::new(), 0);
+    let mut reader = JavaScriptReader::new(code, budget, HashMap::new(), HashSet::new(), 0);
     // Code with an error is not read through it, and code whose parse is
     // stopped is not read.
     let Parsed::Tree(tree) = parse(reader.budget, code) else {
@@ -195,7 +195,7 @@ pub(crate) fn end_hashbang(code: &str) -> String {
     code.to_string()
 }
 
-struct Reader<'s> {
+struct JavaScriptReader<'s> {
     src: &'s str,
     /// The work the parses of this code's reading call may do.
     ///
@@ -243,19 +243,24 @@ struct Reader<'s> {
     methods: HashSet<String>,
 }
 
-impl ActSink for Reader<'_> {
+impl ActSink for JavaScriptReader<'_> {
     fn sink(&mut self) -> (&mut Reading, &mut Collapsed) {
         (&mut self.reading, &mut self.collapsed)
     }
 }
 
-impl PathArgs<Args<'_>> for Reader<'_> {
-    fn path_target(&mut self, args: &Args<'_>, at: usize, _names: &[&str]) -> Option<Arg> {
+impl PathArgs<JavaScriptArgs<'_>> for JavaScriptReader<'_> {
+    fn path_target(
+        &mut self,
+        args: &JavaScriptArgs<'_>,
+        at: usize,
+        _names: &[&str],
+    ) -> Option<Arg> {
         self.target(args, at)
     }
 }
 
-impl<'s> Reader<'s> {
+impl<'s> JavaScriptReader<'s> {
     fn new(
         src: &'s str,
         budget: &'s Budget,

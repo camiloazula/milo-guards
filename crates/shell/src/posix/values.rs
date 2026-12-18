@@ -11,7 +11,7 @@
 
 use tree_sitter::Node;
 
-use super::Walker;
+use super::PosixWalker;
 use crate::arg::OPAQUE;
 use crate::posix::node_kinds;
 use crate::shell_startup;
@@ -64,7 +64,7 @@ const DECLARERS: [&str; 5] = ["declare", "typeset", "local", "export", "readonly
 
 /// The attributes a `declare` gives the variables it names.
 #[derive(Default, Clone, Copy)]
-struct Attributes {
+struct DeclaredAttributes {
     /// `-i`: each value is read as arithmetic.
     integer: bool,
     /// `-A`: the keys of the array are text.
@@ -73,7 +73,7 @@ struct Attributes {
     reference: bool,
 }
 
-impl Attributes {
+impl DeclaredAttributes {
     /// The attributes that the option words `words` of `program` give.
     ///
     /// The `program` is one of [`DECLARERS`]. The option `export -n` takes the
@@ -91,7 +91,7 @@ impl Attributes {
     }
 }
 
-impl Walker<'_> {
+impl PosixWalker<'_> {
     /// Note the value `node` gives a variable, if it gives one.
     ///
     /// Values come from:
@@ -491,7 +491,7 @@ impl Walker<'_> {
         let program = node
             .child(0)
             .map_or("", |keyword| unit::text(&keyword, self.source));
-        let attributes = Attributes::of(
+        let attributes = DeclaredAttributes::of(
             program,
             children.iter().map(|child| unit::text(child, self.source)),
         );
@@ -511,7 +511,7 @@ impl Walker<'_> {
     }
 
     /// Give `name` the attributes `attributes` say.
-    fn attribute(&mut self, name: &str, attributes: Attributes) {
+    fn attribute(&mut self, name: &str, attributes: DeclaredAttributes) {
         if attributes.integer {
             self.split.variable_values_mut().integer(name);
         }
@@ -528,7 +528,7 @@ impl Walker<'_> {
     ///
     /// That is `"x=…"`, or every word of a `declare` behind `builtin` or
     /// `command`.
-    fn declared_word(&mut self, node: Node<'_>, arg: &Arg, attributes: Attributes) {
+    fn declared_word(&mut self, node: Node<'_>, arg: &Arg, attributes: DeclaredAttributes) {
         if let Some(name) = arg.known().filter(|word| !word.starts_with(['-', '+'])) {
             let name = name.split('[').next().unwrap_or_default().to_string();
             if !name.contains('=') {
@@ -652,7 +652,7 @@ impl Walker<'_> {
             }
         } else if DECLARERS.contains(&program.as_str()) {
             let words: Vec<Arg> = args.iter().map(|arg| self.arg(*arg)).collect();
-            let attributes = Attributes::of(&program, words.iter().filter_map(Arg::known));
+            let attributes = DeclaredAttributes::of(&program, words.iter().filter_map(Arg::known));
             for word in &words {
                 self.declared_word(node, word, attributes);
             }
