@@ -80,7 +80,7 @@ fn first_pass(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Spli
     if purpose == Purpose::Locate {
         split.placing = Ranges(Some(Box::new(Placing::new(command.len()))));
     }
-    start(&mut split, false, host);
+    start(&mut split, LineDrives::Unread, host);
     split.work.line_len = command.len();
     split.cmd.extensions_off = crate::cmd::extensions_off(command);
     split.effect_only.on = purpose == Purpose::Effect;
@@ -93,7 +93,7 @@ fn first_pass(command: &str, shell: Shell, host: Host, purpose: Purpose) -> Spli
 /// A drive the line makes may be entered before the text that makes it (a
 /// function body, a loop). So the line is read again knowing it.
 fn again_for_psdrives(split: &mut Split, command: &str, shell: Shell, host: Host) {
-    start(split, true, host);
+    start(split, LineDrives::Known, host);
     split.work.line_len = command.len();
     script(split, command, shell, 0);
 }
@@ -202,14 +202,23 @@ pub(super) fn sets_environment(unit: &Unit) -> bool {
     })
 }
 
+/// Whether a read of the line knows the PowerShell drives it makes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LineDrives {
+    /// The first read, which finds them.
+    Unread,
+    /// A read again, knowing them.
+    Known,
+}
+
 /// Start `split` afresh for a read of the line on `host`.
 ///
-/// The flag `psdrive` says the read knows the drives the line makes. This is
+/// `drives` says whether the read knows the drives the line makes. This is
 /// a function of its own, as [`start_again_extended`] is. So the `Split` it
 /// builds is not held on the stack while [`split`] reads the line. The walk
 /// of a deeply nested line needs all of it.
 #[inline(never)]
-pub(super) fn start(split: &mut Split, psdrive: bool, host: Host) {
+pub(super) fn start(split: &mut Split, drives: LineDrives, host: Host) {
     let placing = split
         .placing
         .as_deref()
@@ -226,7 +235,7 @@ pub(super) fn start(split: &mut Split, psdrive: bool, host: Host) {
             ..Platform::default()
         },
         powershell: PowerShellState {
-            psdrive,
+            psdrive: drives == LineDrives::Known,
             ..PowerShellState::default()
         },
         placing: Ranges(placing),
@@ -528,7 +537,7 @@ pub(crate) fn parse(
     language: &tree_sitter::Language,
     recovery: Recovery,
 ) -> Option<tree_sitter::Tree> {
-    parse_reporting(split, text, language, recovery, true)
+    parse_reporting(split, text, language, recovery, TreeError::Report)
 }
 
 /// [`parse`] that leaves the finding for an error in the tree to its caller.
@@ -541,7 +550,7 @@ pub(crate) fn parse_unreported(
     language: &tree_sitter::Language,
     recovery: Recovery,
 ) -> Option<tree_sitter::Tree> {
-    parse_reporting(split, text, language, recovery, false)
+    parse_reporting(split, text, language, recovery, TreeError::LeaveToCaller)
 }
 
 /// How the grammar read a line itself, as `testing::grammar` gives it.
@@ -563,13 +572,65 @@ pub(crate) fn not_read_in_full(split: &mut Split) {
     split.problem(Rule::Unreadable, "cannot be read in full", None);
 }
 
+/// Whether a parse reports an error in the tree itself, or leaves that to
+/// its caller.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TreeError {
+    /// The parse makes the finding (see [`not_read_in_full`]).
+    Report,
+    /// The caller makes it, when the tree is not read in full another way.
+    LeaveToCaller,
+}
+
+/// What the line's parse budgets allow, given every byte it has parsed.
+struct Budgets {
+    /// The bytes the grammar may lex.
+    lexed: usize,
+    /// The characters its scanner may read.
+    scanned: usize,
+}
+
+/// What a quiet run of the grammar (see [`parse`]) came to.
+enum QuietRun {
+    /// It read the text whole, with no error.
+    Whole(tree_sitter::Tree),
+    /// It spent the budget: the finding is made.
+    Over,
+    /// The text is to be read again with the log kept.
+    Again,
+}
+
 fn parse_reporting(
     split: &mut Split,
     text: &str,
     language: &tree_sitter::Language,
     recovery: Recovery,
-    report: bool,
+    errors: TreeError,
 ) -> Option<tree_sitter::Tree> {
+    let text = grammar_text(split, text, language);
+    let text = text.as_ref();
+    let budgets = budgets_left(split, text.len())?;
+    let mut parser = tree_sitter::Parser::new();
+    if parser.set_language(language).is_err() {
+        split.problem(Rule::Unreadable, "cannot be read", None);
+        return None;
+    }
+    if recovery == Recovery::Counted {
+        match quiet_parse(split, &mut parser, text, &budgets) {
+            QuietRun::Whole(tree) => return Some(tree),
+            QuietRun::Over => return None,
+            QuietRun::Again => {}
+        }
+    }
+    logged_parse(split, &mut parser, text, &budgets, recovery, errors)
+}
+
+/// The text the grammar is handed for `text`.
+fn grammar_text<'a>(
+    split: &mut Split,
+    text: &'a str,
+    language: &tree_sitter::Language,
+) -> Cow<'a, str> {
     // A grammar's scanner reads a NUL as the end of its input, and stops
     // there inside quotes. A line with one is unreadable already
     // (`controlled`). The grammar is handed another character in its place,
@@ -577,68 +638,91 @@ fn parse_reporting(
     // NUL. So one that starts or ends a word, or stands by a space, is a
     // space. One inside a word is a `,`, which keeps the word whole. The
     // walk reads the text as written.
-    let stood;
-    let text = if text.contains('\0') {
-        stood = without_nul(text);
-        stood.as_str()
+    if text.contains('\0') {
+        let stood = without_nul(text);
+        Cow::Owned(host_safe_text(split, &stood, language).into_owned())
     } else {
-        text
-    };
-    let hosted = host_safe_text(split, text, language);
-    let text = hosted.as_ref();
-    let bytes = text.as_bytes();
+        host_safe_text(split, text, language)
+    }
+}
+
+/// Add the `len` bytes about to be parsed to the line's count, and say what
+/// the budgets allow: `None`, with the finding made, once one is spent.
+fn budgets_left(split: &mut Split, len: usize) -> Option<Budgets> {
     // The budgets are the line's, shared by every script and piece of code
     // in it, so a line that starts many cannot spend them many times over.
-    split.work.parsed_bytes = split.work.parsed_bytes.saturating_add(bytes.len());
-    let allowed = MAX_LEXED
-        .saturating_mul(split.work.parsed_bytes)
-        .saturating_add(MAX_LEXED_BASE);
-    let scan_allowed = MAX_SCANNED
-        .saturating_mul(split.work.parsed_bytes)
-        .saturating_add(MAX_SCANNED_BASE);
+    split.work.parsed_bytes = split.work.parsed_bytes.saturating_add(len);
+    let budgets = Budgets {
+        lexed: MAX_LEXED
+            .saturating_mul(split.work.parsed_bytes)
+            .saturating_add(MAX_LEXED_BASE),
+        scanned: MAX_SCANNED
+            .saturating_mul(split.work.parsed_bytes)
+            .saturating_add(MAX_SCANNED_BASE),
+    };
     // A budget an earlier parse of the line spent is checked only as the
     // grammar reads. A grammar starts its first recovery from an error in
     // full before it reads again. So each later script with an error would
     // pay for one recovery, with no limit but the length of the line. So a
     // parse starts only while every budget is left.
-    if split.work.lexed_bytes > allowed
-        || split.work.scanned_chars > scan_allowed
+    if split.work.lexed_bytes > budgets.lexed
+        || split.work.scanned_chars > budgets.scanned
         || split.work.recoveries > MAX_RECOVERIES
     {
         split.problem(Rule::Unreadable, TAKES_TOO_LONG, None);
         return None;
     }
-    let mut parser = tree_sitter::Parser::new();
-    if parser.set_language(language).is_err() {
-        split.problem(Rule::Unreadable, "cannot be read", None);
-        return None;
-    }
+    Some(budgets)
+}
+
+/// Run the grammar on `text` without its log, for as many steps as
+/// [`MAX_QUIET`] leaves.
+fn quiet_parse(
+    split: &mut Split,
+    parser: &mut tree_sitter::Parser,
+    text: &str,
+    budgets: &Budgets,
+) -> QuietRun {
     let quiet = MAX_QUIET.saturating_sub(split.work.quiet_reports);
-    if recovery == Recovery::Counted && quiet > 0 {
-        let budget = allowed.saturating_sub(split.work.lexed_bytes);
-        let run = parse_once(&mut parser, text, budget, Log::Quiet(quiet));
-        split.work.quiet_reports = split.work.quiet_reports.saturating_add(run.steps);
-        split.work.lexed_bytes = split.work.lexed_bytes.saturating_add(run.lexed);
-        match run.tree {
-            Some(tree) if !tree.root_node().has_error() => return Some(tree),
-            _ if run.over => {
-                split.problem(Rule::Unreadable, TAKES_TOO_LONG, None);
-                return None;
-            }
-            _ => {}
-        }
-        // Read again from the start, not from where the quiet run stopped.
-        parser.reset();
+    if quiet == 0 {
+        return QuietRun::Again;
     }
+    let budget = budgets.lexed.saturating_sub(split.work.lexed_bytes);
+    let run = parse_once(parser, text, budget, Log::Quiet(quiet));
+    split.work.quiet_reports = split.work.quiet_reports.saturating_add(run.steps);
+    split.work.lexed_bytes = split.work.lexed_bytes.saturating_add(run.lexed);
+    match run.tree {
+        Some(tree) if !tree.root_node().has_error() => return QuietRun::Whole(tree),
+        _ if run.over => {
+            split.problem(Rule::Unreadable, TAKES_TOO_LONG, None);
+            return QuietRun::Over;
+        }
+        _ => {}
+    }
+    // Read again from the start, not from where the quiet run stopped.
+    parser.reset();
+    QuietRun::Again
+}
+
+/// Run the grammar on `text` with the log `recovery` asks for, and count
+/// what it spent.
+fn logged_parse(
+    split: &mut Split,
+    parser: &mut tree_sitter::Parser,
+    text: &str,
+    budgets: &Budgets,
+    recovery: Recovery,
+    errors: TreeError,
+) -> Option<tree_sitter::Tree> {
     let logged = match recovery {
         Recovery::Counted => Log::Counted {
-            scan: scan_allowed.saturating_sub(split.work.scanned_chars),
+            scan: budgets.scanned.saturating_sub(split.work.scanned_chars),
             recoveries: MAX_RECOVERIES.saturating_sub(split.work.recoveries),
         },
         Recovery::Cheap => Log::Off,
     };
-    let budget = allowed.saturating_sub(split.work.lexed_bytes);
-    let run = parse_once(&mut parser, text, budget, logged);
+    let budget = budgets.lexed.saturating_sub(split.work.lexed_bytes);
+    let run = parse_once(parser, text, budget, logged);
     split.work.lexed_bytes = split.work.lexed_bytes.saturating_add(run.lexed);
     split.work.scanned_chars = split.work.scanned_chars.saturating_add(run.scanned);
     split.work.recoveries = split.work.recoveries.saturating_add(run.recoveries);
@@ -647,7 +731,7 @@ fn parse_reporting(
         return None;
     }
     if let Some(tree) = run.tree {
-        if report && tree.root_node().has_error() {
+        if errors == TreeError::Report && tree.root_node().has_error() {
             not_read_in_full(split);
         }
         Some(tree)

@@ -1,6 +1,7 @@
 //! How a unit is added to the walk: stamped with where the line is, then the
 //! shell options, folders and environment it changes are noted.
 
+use super::folders::CdRan;
 use crate::unit::cd_target::{by_cdpath, cdable, makes_physical, moves_to, names_defaults};
 use crate::unit::driver::sets_environment;
 use crate::unit::split::Split;
@@ -197,7 +198,8 @@ impl Split {
             self.locations.set_elsewhere(saved.elsewhere);
             self.set_stayed(saved.stayed);
         } else if let Some(target) = moved {
-            self.move_line(&target, unit.shell, unsure);
+            let ran = if unsure { CdRan::Maybe } else { CdRan::Surely };
+            self.move_line(&target, unit.shell, ran);
         }
     }
 

@@ -11,6 +11,15 @@ use crate::unit::split::{Saved, SavedLocation, Split, Stack};
 use crate::unit::{Arg, Unit, Write};
 use crate::{Rule, Shell};
 
+/// Whether a `cd` that moves the line is sure to have run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CdRan {
+    /// It ran, so the line is where it went.
+    Surely,
+    /// It may not have run, so the line may still be where it was.
+    Maybe,
+}
+
 impl Split {
     /// Whether `$PWD` is plain text here.
     ///
@@ -48,9 +57,11 @@ impl Split {
         }
     }
 
-    /// Move the line by a `cd` to `target`, read as a `shell` path; `unsure`
-    /// says the `cd` may not have run, so the line may still be where it was.
-    pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, unsure: bool) {
+    /// Move the line by a `cd` to `target`, read as a `shell` path. `ran`
+    /// says whether the `cd` may not have run, so the line may still be where
+    /// it was.
+    pub(super) fn move_line(&mut self, target: &Arg, shell: Shell, ran: CdRan) {
+        let unsure = ran == CdRan::Maybe;
         self.cds.count();
         self.note_moved();
         self.cds.relative += usize::from(!whole_path(target, shell));

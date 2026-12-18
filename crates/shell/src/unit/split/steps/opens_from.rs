@@ -4,6 +4,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use super::folders::CdRan;
 use crate::unit::cd_target::{moves_to, Dir};
 use crate::unit::limits::MAX_CALL_STARTS;
 use crate::unit::split::{Moved, Split};
@@ -387,7 +388,7 @@ impl Split {
     /// [`Self::step_out`] gave back; it may fail and leave the line there.
     pub(crate) fn move_on(&mut self, mover: usize) {
         if let Some((target, shell)) = self.output.moved_on_to(mover) {
-            self.move_line(&target, shell, true);
+            self.move_line(&target, shell, CdRan::Maybe);
         }
     }
 

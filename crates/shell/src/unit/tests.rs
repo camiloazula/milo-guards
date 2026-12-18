@@ -8,6 +8,7 @@ use super::{
     names_one_path, parse, read_variable_command, ruby_loader, split, split_on, Arg, Dir, Host,
     Recovery, Split, MAX_LEN,
 };
+use crate::programs::zip_env_options::Names;
 use crate::{Purpose, Shell};
 use std::rc::Rc;
 
@@ -113,7 +114,7 @@ fn a_loader_holds_options_or_one_path() {
         "JAVA_TOOL_OPTIONS",
         "JAVA_OPTS",
     ] {
-        let loader = ruby_loader(name, false).expect(name);
+        let loader = ruby_loader(name, Names::Exact).expect(name);
         assert!(is_option_loader(loader), "{name}");
         assert!(!names_one_path(name), "{name}");
     }
@@ -128,7 +129,7 @@ fn a_loader_holds_options_or_one_path() {
         "BUNDLE_GEMFILE",
         "RBENV_HOOK_PATH",
     ] {
-        let loader = ruby_loader(name, false);
+        let loader = ruby_loader(name, Names::Exact);
         assert!(
             loader.is_none_or(|loader| !is_option_loader(loader)),
             "{name}"

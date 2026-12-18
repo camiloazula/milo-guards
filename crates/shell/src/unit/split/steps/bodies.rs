@@ -16,6 +16,15 @@ use crate::unit::variables::RubyValue;
 use crate::unit::{key, Arg, Write};
 use crate::{Rule, Shell};
 
+/// How the script reached the end of a zsh `repeat` body.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RepeatEnd {
+    /// Its body closed in the script.
+    Closed,
+    /// The script ended with it still open.
+    LeftOpen,
+}
+
 impl Split {
     /// Note where an action that runs later begins, which the walk is about
     /// to read in place.
@@ -150,20 +159,21 @@ impl Split {
                 break;
             }
             if let Some(repeating) = self.zsh_repeat.repeating.pop() {
-                self.end_repeat(&repeating, true);
+                self.end_repeat(&repeating, RepeatEnd::Closed);
             }
         }
     }
 
-    /// End the body of `repeating`, as a loop's when it `closes` where it began.
+    /// End the body of `repeating`, as a loop's when `end` says it closes
+    /// where it began.
     ///
     /// It closes where it began when no loop or function body the grammar
     /// read has begun since and is still open. Nor has a body that began
     /// before it ended since, as in `while …; do repeat 3 do …; done; …;
     /// done`, where the grammar's `done` closes the `while`. A body that
     /// does not close where it began cannot be read.
-    fn end_repeat(&mut self, repeating: &Repeating, closes: bool) {
-        if closes && self.bodies.began.len() == repeating.body + 1 {
+    fn end_repeat(&mut self, repeating: &Repeating, end: RepeatEnd) {
+        if end == RepeatEnd::Closed && self.bodies.began.len() == repeating.body + 1 {
             self.end_body(None);
         } else {
             if repeating.body < self.bodies.began.len() {
@@ -202,7 +212,7 @@ impl Split {
         }
         let left = std::mem::replace(&mut self.zsh_repeat.repeating, repeating);
         for repeating in left.iter().rev() {
-            self.end_repeat(repeating, false);
+            self.end_repeat(repeating, RepeatEnd::LeftOpen);
         }
     }
 
