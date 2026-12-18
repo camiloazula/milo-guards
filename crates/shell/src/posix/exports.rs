@@ -89,12 +89,8 @@ impl Walker<'_> {
             self.split.program_env.note_ruby_pwd(name, source);
             let sure = self.split.sure_named(name);
             if appends {
-                let added = if self.split.reading_shell.is_fish() {
-                    Added::Word
-                } else {
-                    Added::Text
-                };
-                self.split.note_append(name, value, source, added, sure);
+                self.split
+                    .note_append(name, value, source, self.appended(), sure);
             } else {
                 self.split
                     .note_argument_variable_as(name.to_string(), value, Certainty::of(sure));
@@ -311,73 +307,76 @@ impl Walker<'_> {
                 _ => return,
             }
         }
-        let mut appends = false;
-        let at = match (dialect, program) {
-            (ShellFamily::Csh | ShellFamily::Tcsh, Some("setenv")) => 0,
+        let (at, op) = match (dialect, program) {
+            (ShellFamily::Csh | ShellFamily::Tcsh, Some("setenv")) => (0, AssignOp::Set),
             (ShellFamily::Csh | ShellFamily::Tcsh, Some("set")) => {
                 self.tied_set(args);
                 return;
             }
-            (ShellFamily::Fish, Some("set")) => {
-                let mut at = 0;
-                let (mut exports, mut unexports, mut reads) = (false, false, false);
-                while let Some(arg) = args.get(at) {
-                    let Some(text) = arg.known() else {
-                        // An option only known when it runs may export.
-                        self.split.problem(
-                            Rule::Unknown,
-                            "exports a variable only known when it runs",
-                            Some(arg.text()),
-                        );
-                        return;
-                    };
-                    if text == "--" {
-                        at += 1;
-                        break;
-                    }
-                    let Some(flags) = text.strip_prefix('-').filter(|flags| !flags.is_empty())
-                    else {
-                        break;
-                    };
-                    if let Some(long) = flags.strip_prefix('-') {
-                        let is = |name: &str, least: usize| {
-                            long.len() >= least && name.starts_with(long)
-                        };
-                        exports |= is("export", 2);
-                        unexports |= is("unexport", 4);
-                        appends |= is("append", 1) || is("prepend", 2);
-                        reads |= is("erase", 2)
-                            || is("query", 1)
-                            || is("names", 1)
-                            || is("show", 1)
-                            || is("help", 1);
-                    } else {
-                        exports |= flags.contains('x');
-                        unexports |= flags.contains('u');
-                        appends |= flags.contains(['a', 'p']);
-                        reads |= flags.contains(['e', 'q', 'n', 'S', 'h']);
-                    }
-                    at += 1;
-                }
-                // Erasing, querying, naming, showing and listing set
-                // nothing, and `-u` takes the variable out of the
-                // environment.
-                if reads || (unexports && !exports) {
-                    return;
-                }
-                at
-            }
+            (ShellFamily::Fish, Some("set")) => match self.fish_set(args) {
+                Some(found) => found,
+                None => return,
+            },
             _ => return,
         };
         let Some(name) = args.get(at) else {
             return;
         };
+        self.exported_pair(name, &args[at + 1..], op);
+    }
+
+    /// Where the name is among the words of fish's `set`, after its options,
+    /// and whether it sets or appends. `None` when the `set` exports nothing.
+    fn fish_set(&mut self, args: &[Arg]) -> Option<(usize, AssignOp)> {
+        let mut at = 0;
+        let (mut exports, mut unexports, mut reads, mut appends) = (false, false, false, false);
+        while let Some(arg) = args.get(at) {
+            let Some(text) = arg.known() else {
+                // An option only known when it runs may export.
+                self.split.problem(
+                    Rule::Unknown,
+                    "exports a variable only known when it runs",
+                    Some(arg.text()),
+                );
+                return None;
+            };
+            if text == "--" {
+                at += 1;
+                break;
+            }
+            let Some(flags) = text.strip_prefix('-').filter(|flags| !flags.is_empty()) else {
+                break;
+            };
+            if let Some(long) = flags.strip_prefix('-') {
+                let is = |name: &str, least: usize| long.len() >= least && name.starts_with(long);
+                exports |= is("export", 2);
+                unexports |= is("unexport", 4);
+                appends |= is("append", 1) || is("prepend", 2);
+                reads |= is("erase", 2)
+                    || is("query", 1)
+                    || is("names", 1)
+                    || is("show", 1)
+                    || is("help", 1);
+            } else {
+                exports |= flags.contains('x');
+                unexports |= flags.contains('u');
+                appends |= flags.contains(['a', 'p']);
+                reads |= flags.contains(['e', 'q', 'n', 'S', 'h']);
+            }
+            at += 1;
+        }
+        // Erasing, querying, naming, showing and listing set
+        // nothing, and `-u` takes the variable out of the
+        // environment.
+        if reads || (unexports && !exports) {
+            return None;
+        }
         let op = if appends {
             AssignOp::Append
         } else {
             AssignOp::Set
         };
-        self.exported_pair(name, &args[at + 1..], op);
+        Some((at, op))
     }
 
     /// `set NAME=VALUE`, `set NAME = VALUE` and several of them in one `set`, in csh and tcsh.
@@ -518,7 +517,6 @@ impl Walker<'_> {
     /// Then it is that folder (see [`unit::from_pwd`]).
     pub(super) fn node_options(&mut self, assignment: Node<'_>, assigned: Assigned) {
         let scoped = assigned != Assigned::Alone;
-        let before_git = assigned == Assigned::InFrontOfGit;
         let Some(name) = assignment.child_by_field_name("name") else {
             return;
         };
@@ -552,34 +550,7 @@ impl Walker<'_> {
         let written = unit::text(&assignment, self.source);
         for value in self.split.variables.attributed(name, value, written) {
             if terraform {
-                let appends = unit::text(&assignment, self.source)
-                    .get(name.len()..)
-                    .is_some_and(|rest| rest.starts_with("+="));
-                // A command's own value is not what the variable holds after it.
-                let sure = !scoped && self.split.depth.sure() && !locked;
-                if appends {
-                    let source = unit::text(&assignment, self.source);
-                    let added = if self.split.reading_shell.is_fish() {
-                        Added::Word
-                    } else {
-                        Added::Text
-                    };
-                    self.split.note_append(name, value, source, added, sure);
-                } else {
-                    // A command's own value in front of git, written from the
-                    // folder the command runs in, is that folder as an
-                    // absolute path (see [`unit::from_pwd`]).
-                    let value = if before_git {
-                        unit::from_pwd(name, value, written)
-                    } else {
-                        value
-                    };
-                    self.split.note_argument_variable_as(
-                        name.to_string(),
-                        value,
-                        Certainty::of(sure),
-                    );
-                }
+                self.note_argument_value(assignment, name, value, assigned, locked);
             } else if name == "PYTHONPATH" {
                 self.split.program_env.add_python_path(value);
             } else if name == "NODE_OPTIONS" {
@@ -592,6 +563,51 @@ impl Walker<'_> {
                 let sure = !locked && (scoped || self.split.depth.sure());
                 self.note_zip_env(name, &value, appends, sure);
             }
+        }
+    }
+
+    /// Note a `value` `assignment` gives `name`, a variable a program reads as
+    /// arguments (see [`Self::node_options`]). A variable the line made
+    /// read-only (`locked`) keeps what it held.
+    fn note_argument_value(
+        &mut self,
+        assignment: Node<'_>,
+        name: &str,
+        value: Arg,
+        assigned: Assigned,
+        locked: bool,
+    ) {
+        let scoped = assigned != Assigned::Alone;
+        let written = unit::text(&assignment, self.source);
+        let appends = written
+            .get(name.len()..)
+            .is_some_and(|rest| rest.starts_with("+="));
+        // A command's own value is not what the variable holds after it.
+        let sure = !scoped && self.split.depth.sure() && !locked;
+        if appends {
+            self.split
+                .note_append(name, value, written, self.appended(), sure);
+        } else {
+            // A command's own value in front of git, written from the
+            // folder the command runs in, is that folder as an
+            // absolute path (see [`unit::from_pwd`]).
+            let value = if assigned == Assigned::InFrontOfGit {
+                unit::from_pwd(name, value, written)
+            } else {
+                value
+            };
+            self.split
+                .note_argument_variable_as(name.to_string(), value, Certainty::of(sure));
+        }
+    }
+
+    /// What an append adds in the shell the line is read in: a word of a
+    /// list in fish, text elsewhere.
+    fn appended(&self) -> Added {
+        if self.split.reading_shell.is_fish() {
+            Added::Word
+        } else {
+            Added::Text
         }
     }
 
@@ -703,22 +719,7 @@ impl Walker<'_> {
                     self.forget(name.0.as_deref());
                 }
             }
-            Some("printf") => {
-                if let Some((variable, from)) = printf_variable(words) {
-                    let value = printf_value(words.get(from..).unwrap_or_default());
-                    self.set_by_reading(&variable, value);
-                }
-                // A word that is only known when it runs, before the format,
-                // may be `-v`: the variable after it is set to what the line
-                // does not show.
-                if let Some(word) = printf_option_unknown(words) {
-                    self.split.problem(
-                        Rule::Unknown,
-                        "sets a variable only known when it runs",
-                        Some(word.text()),
-                    );
-                }
-            }
+            Some("printf") => self.set_by_printf(words),
             // bash 5.1's `wait -p NAME` sets `NAME` to the process id of the
             // job it waited for, and zsh's `print -v NAME` to what it prints.
             Some("wait") => self.set_by_options(words, "p", 'p'),
@@ -739,6 +740,25 @@ impl Walker<'_> {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// `printf -v NAME FORMAT …`: the variable is set to what it prints, when
+    /// the guard can tell.
+    fn set_by_printf(&mut self, words: &[Arg]) {
+        if let Some((variable, from)) = printf_variable(words) {
+            let value = printf_value(words.get(from..).unwrap_or_default());
+            self.set_by_reading(&variable, value);
+        }
+        // A word that is only known when it runs, before the format,
+        // may be `-v`: the variable after it is set to what the line
+        // does not show.
+        if let Some(word) = printf_option_unknown(words) {
+            self.split.problem(
+                Rule::Unknown,
+                "sets a variable only known when it runs",
+                Some(word.text()),
+            );
         }
     }
 
