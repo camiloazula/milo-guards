@@ -3,6 +3,7 @@
 
 use super::clients::ClientLanguage;
 use super::echoed_text::{
+    Said,
     echo_said, output_said, printf_said, together, unique, MAX_PRODUCERS, NOTHING_KNOWN, READINGS,
     TEXT_LIMIT,
 };
@@ -306,6 +307,39 @@ fn cat_reads(unit: &Unit) -> CatReads {
     }
 }
 
+/// What `unit`, a program of a stage that says text, says, as far as `left`
+/// of the stage's text allows.
+fn producer_said(unit: &Unit, left: usize) -> Said {
+    match unit.key().as_deref() {
+        Some("echo") if unit.shell == Shell::Posix => echo_said(unit),
+        Some("printf") => printf_said(unit, left),
+        _ => output_said(unit),
+    }
+}
+
+/// The texts the programs of a stage say, each as it says them, and the
+/// texts they say together.
+///
+/// What they say one after the other can be a statement that none says alone,
+/// in each reading the same way.
+fn said_texts(said: &[Said]) -> Vec<Arg> {
+    let mut found = Vec::new();
+    for each in said {
+        found.extend(unique(each.texts.iter()).into_iter().cloned());
+    }
+    if said.len() > 1 {
+        let whole: Vec<Arg> = (0..READINGS)
+            .map(|reading| {
+                together(said.iter().filter_map(|each| {
+                    each.texts.get(reading).map(|text| (text, each.newline))
+                }))
+            })
+            .collect();
+        found.extend(unique(whole.iter()).into_iter().cloned());
+    }
+    found
+}
+
 impl Checker<'_> {
     /// The text a stage says to the stage after it.
     ///
@@ -333,7 +367,6 @@ impl Checker<'_> {
             let Some(unit) = self.split.output.unit(producer) else {
                 continue;
             };
-            let key = unit.key();
             match stage_kind(unit) {
                 Producer::Says => {}
                 Producer::Silent => continue,
@@ -353,11 +386,7 @@ impl Checker<'_> {
             if over {
                 continue;
             }
-            let each = match key.as_deref() {
-                Some("echo") if unit.shell == Shell::Posix => echo_said(unit),
-                Some("printf") => printf_said(unit, left),
-                _ => output_said(unit),
-            };
+            let each = producer_said(unit, left);
             let size: usize = unique(each.texts.iter())
                 .iter()
                 .map(|text| text.text().len())
@@ -380,21 +409,7 @@ impl Checker<'_> {
         if over {
             return (found, unseen);
         }
-        for each in &said {
-            found.extend(unique(each.texts.iter()).into_iter().cloned());
-        }
-        // What they say one after the other can be a statement that none says
-        // alone, in each reading the same way.
-        if said.len() > 1 {
-            let whole: Vec<Arg> = (0..READINGS)
-                .map(|reading| {
-                    together(said.iter().filter_map(|each| {
-                        each.texts.get(reading).map(|text| (text, each.newline))
-                    }))
-                })
-                .collect();
-            found.extend(unique(whole.iter()).into_iter().cloned());
-        }
+        found.extend(said_texts(&said));
         (found, unseen)
     }
 

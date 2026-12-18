@@ -48,7 +48,7 @@ use clients::{Client, ClientLanguage, CLICKHOUSE, CLIENTS, CQLSH, MONGO, MYSQL, 
 use embedded::{embedded, DUCKDB, SQLITE};
 pub(crate) use feed::Nest;
 pub(super) use feed::{feeding, Cache};
-use feed::{is_stdin, runs_file, Upstream};
+use feed::{is_stdin, runs_file, StageKey, Upstream};
 use options::{given_programs, program_split, read_text, Asked, ClientStatements};
 use tools::{asks_help, invoke_sqlcmd_queries};
 
@@ -384,10 +384,24 @@ impl Checker<'_> {
                 DatabaseOwner::Other,
             );
         }
-        // What the stage before it says is judged once: every client of the
-        // same language finds the same. What it writes and runs is judged
-        // where each client runs.
-        for key in up.stages {
+        self.judge_stages(unit, &up.stages, language, &mut acts);
+        self.judge_acts(unit, &acts);
+    }
+
+    /// Judges what the stages before a client, at `stages`, feed it as
+    /// statements in `language`, and adds what they write and run to `acts`.
+    ///
+    /// What the stage before it says is judged once: every client of the same
+    /// language finds the same. What it writes and runs is judged where each
+    /// client runs.
+    fn judge_stages(
+        &mut self,
+        unit: &Unit,
+        stages: &[StageKey],
+        language: ClientLanguage,
+        acts: &mut SqlFindings,
+    ) {
+        for &key in stages {
             let readings = self.stage_readings(key, language);
             for reading in readings.iter() {
                 acts.add_acts(reading.acts.clone());
@@ -407,7 +421,6 @@ impl Checker<'_> {
                 );
             }
         }
-        self.judge_acts(unit, &acts);
     }
 
     /// Judge what a client's statements write and run beside the database.

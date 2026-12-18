@@ -220,17 +220,7 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
     while let Some(arg) = options.get(at) {
         at += 1;
         let Some(text) = arg.known() else {
-            // `--ssh="$X"` and `--file="$F"`: the option and the value written
-            // with it. Any other option written so is a mount's to read.
-            match spelled_long(arg, unit.shell) {
-                Some(("ssh", _)) => sent.push(Sent::Ssh(arg.clone())),
-                Some(("file", Some(value))) => {
-                    sent.push(Sent::Dockerfile(Arg::Unknown(value.to_string())));
-                }
-                Some(_) => {}
-                None if starts_as_option(arg, unit.shell) => {}
-                None => sent.push(Sent::Context(arg.clone())),
-            }
+            sent.extend(unknown_sent(unit, arg));
             continue;
         };
         if text == "--" {
@@ -238,53 +228,82 @@ fn sent_to_build(unit: &Unit, options: &[Arg]) -> Vec<Sent> {
             break;
         }
         if let Some(long) = text.strip_prefix("--") {
-            let (name, attached) = long
-                .split_once('=')
-                .map_or((long, None), |(name, value)| (name, Some(value)));
-            if name == "ssh" {
-                sent.push(Sent::Ssh(arg.clone()));
-            }
-            if BUILD_VALUED.contains(&name) {
-                let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
-                at += used - 1;
-                match (name, value) {
-                    ("file", Some(value)) => sent.push(Sent::Dockerfile(value)),
-                    ("build-context", Some(value)) => sent.extend(build_context(value)),
-                    // A value that may be several words when it runs may be
-                    // options too, any of them: read as a context is.
-                    // (The mounts read their own.)
-                    ("volume" | "mount" | "secret" | "ssh", _) | (_, None) => {}
-                    (_, Some(value)) => sent.extend(split_value(unit, value)),
-                }
-            }
+            at += long_sent(unit, options, at - 1, long, &mut sent);
             continue;
         }
         let Some(bundle) = text.strip_prefix('-').filter(|bundle| !bundle.is_empty()) else {
             sent.push(Sent::Context(arg.clone()));
             continue;
         };
-        // `-v` first, as the mounts read a cluster: its value is theirs.
-        let valued = bundle
-            .char_indices()
-            .find(|(_, letter)| *letter == 'v')
-            .or_else(|| {
-                bundle
-                    .char_indices()
-                    .find(|(_, letter)| BUILD_VALUED_SHORT.contains(*letter))
-            });
-        if let Some((index, letter)) = valued {
-            let rest = &bundle[index + letter.len_utf8()..];
-            let attached = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest));
-            let (value, used) = value_of(unit, options, at - 1, attached.map(str::to_string));
-            at += used - 1;
-            match (letter, value) {
-                ('f', Some(value)) => sent.push(Sent::Dockerfile(value)),
-                ('v', _) | (_, None) => {}
-                (_, Some(value)) => sent.extend(split_value(unit, value)),
-            }
-        }
+        at += bundle_sent(unit, options, at - 1, bundle, &mut sent);
     }
     sent
+}
+
+/// What the word `arg`, only known when it runs, sends to the builder.
+///
+/// `--ssh="$X"` and `--file="$F"` are the option and the value written with
+/// it. Any other option written so is a mount's to read.
+fn unknown_sent(unit: &Unit, arg: &Arg) -> Option<Sent> {
+    match spelled_long(arg, unit.shell) {
+        Some(("ssh", _)) => Some(Sent::Ssh(arg.clone())),
+        Some(("file", Some(value))) => Some(Sent::Dockerfile(Arg::Unknown(value.to_string()))),
+        Some(_) => None,
+        None if starts_as_option(arg, unit.shell) => None,
+        None => Some(Sent::Context(arg.clone())),
+    }
+}
+
+/// Adds to `sent` what the long option `long` (its `--` taken off), the word
+/// at `at` of `options`, sends. Gives how many words after it its value took.
+fn long_sent(unit: &Unit, options: &[Arg], at: usize, long: &str, sent: &mut Vec<Sent>) -> usize {
+    let (name, attached) = long
+        .split_once('=')
+        .map_or((long, None), |(name, value)| (name, Some(value)));
+    if name == "ssh" {
+        sent.push(Sent::Ssh(options[at].clone()));
+    }
+    if !BUILD_VALUED.contains(&name) {
+        return 0;
+    }
+    let (value, used) = value_of(unit, options, at, attached.map(str::to_string));
+    match (name, value) {
+        ("file", Some(value)) => sent.push(Sent::Dockerfile(value)),
+        ("build-context", Some(value)) => sent.extend(build_context(value)),
+        // A value that may be several words when it runs may be
+        // options too, any of them: read as a context is.
+        // (The mounts read their own.)
+        ("volume" | "mount" | "secret" | "ssh", _) | (_, None) => {}
+        (_, Some(value)) => sent.extend(split_value(unit, value)),
+    }
+    used - 1
+}
+
+/// Adds to `sent` what the bundle of short options `bundle` (its `-` taken
+/// off), the word at `at` of `options`, sends. Gives how many words after it
+/// its value took.
+fn bundle_sent(unit: &Unit, options: &[Arg], at: usize, bundle: &str, sent: &mut Vec<Sent>) -> usize {
+    // `-v` first, as the mounts read a cluster: its value is theirs.
+    let valued = bundle
+        .char_indices()
+        .find(|(_, letter)| *letter == 'v')
+        .or_else(|| {
+            bundle
+                .char_indices()
+                .find(|(_, letter)| BUILD_VALUED_SHORT.contains(*letter))
+        });
+    let Some((index, letter)) = valued else {
+        return 0;
+    };
+    let rest = &bundle[index + letter.len_utf8()..];
+    let attached = (!rest.is_empty()).then(|| rest.strip_prefix('=').unwrap_or(rest));
+    let (value, used) = value_of(unit, options, at, attached.map(str::to_string));
+    match (letter, value) {
+        ('f', Some(value)) => sent.push(Sent::Dockerfile(value)),
+        ('v', _) | (_, None) => {}
+        (_, Some(value)) => sent.extend(split_value(unit, value)),
+    }
+    used - 1
 }
 
 /// The folder `--build-context NAME=PATH` sends as a second context, judged

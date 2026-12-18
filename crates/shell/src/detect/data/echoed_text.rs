@@ -69,7 +69,7 @@ pub(super) const TEXT_LIMIT: usize = 1 << 18;
 
 /// What an escape is, as a program reads it.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Reads {
+enum EscapeReads {
     /// A `printf` format: `\NNN` is one to three octal digits, the 0 in front
     /// counting as one, and an escape it does not know is not read.
     Format,
@@ -97,32 +97,20 @@ enum Escape {
 fn escape(
     chars: &mut std::str::Chars<'_>,
     out: &mut String,
-    reads: Reads,
+    reads: EscapeReads,
     shell: Quirks,
 ) -> Escape {
     let not_read = match reads {
-        Reads::Format => Escape::Unknown,
-        Reads::Echo => Escape::Literal,
+        EscapeReads::Format => Escape::Unknown,
+        EscapeReads::Echo => Escape::Literal,
     };
     let mut ahead = chars.clone();
     let Some(c) = ahead.next() else {
         return not_read;
     };
-    let digits = |ahead: &mut std::str::Chars<'_>, radix: u32, most: usize, mut value: u32| {
-        let mut count = 0;
-        while count < most {
-            let Some(digit) = ahead.clone().next().and_then(|d| d.to_digit(radix)) else {
-                break;
-            };
-            value = value * radix + digit;
-            ahead.next();
-            count += 1;
-        }
-        (value, count)
-    };
     let value = match c {
         '\\' => u32::from(c),
-        '"' | '\'' | '?' if reads == Reads::Format => {
+        '"' | '\'' | '?' if reads == EscapeReads::Format => {
             if shell.quotes {
                 u32::from(c)
             } else {
@@ -136,7 +124,7 @@ fn escape(
         'b' => 8,
         'f' => 12,
         'v' => 11,
-        'c' if reads == Reads::Echo => {
+        'c' if reads == EscapeReads::Echo => {
             *chars = ahead;
             return Escape::Ends;
         }
@@ -150,10 +138,10 @@ fn escape(
                 return not_read;
             };
             match reads {
-                Reads::Format => digits(&mut ahead, 8, 2, first).0,
-                Reads::Echo if c == '0' => digits(&mut ahead, 8, 3, first).0,
-                Reads::Echo if shell.bare => digits(&mut ahead, 8, 2, first).0,
-                Reads::Echo => return Escape::Literal,
+                EscapeReads::Format => digits(&mut ahead, 8, 2, first).0,
+                EscapeReads::Echo if c == '0' => digits(&mut ahead, 8, 3, first).0,
+                EscapeReads::Echo if shell.bare => digits(&mut ahead, 8, 2, first).0,
+                EscapeReads::Echo => return Escape::Literal,
             }
         }
         _ => return not_read,
@@ -167,6 +155,21 @@ fn escape(
     Escape::Decoded
 }
 
+/// EscapeReads up to `most` digits in `radix` from the front of `ahead`, after
+/// `value`, the digits already read. Gives the value and how many it read.
+fn digits(ahead: &mut std::str::Chars<'_>, radix: u32, most: usize, mut value: u32) -> (u32, usize) {
+    let mut count = 0;
+    while count < most {
+        let Some(digit) = ahead.clone().next().and_then(|d| d.to_digit(radix)) else {
+            break;
+        };
+        value = value * radix + digit;
+        ahead.next();
+        count += 1;
+    }
+    (value, count)
+}
+
 /// What `echo -e` prints for `text` in `shell`: its escapes decoded, and one
 /// that is not an escape left as written. Also whether a `\c` ended it.
 fn echoed(text: &str, shell: Quirks) -> (String, bool) {
@@ -174,7 +177,7 @@ fn echoed(text: &str, shell: Quirks) -> (String, bool) {
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
         if c == '\\' {
-            match escape(&mut chars, &mut out, Reads::Echo, shell) {
+            match escape(&mut chars, &mut out, EscapeReads::Echo, shell) {
                 Escape::Ends => return (out, true),
                 Escape::Decoded => {}
                 Escape::Literal | Escape::Unknown => out.push('\\'),
@@ -212,7 +215,7 @@ fn printed(format: &str, args: &[&str], shell: Quirks, left: usize) -> Printed {
         let mut chars = format.chars();
         while let Some(c) = chars.next() {
             match c {
-                '\\' => match escape(&mut chars, &mut out, Reads::Format, shell) {
+                '\\' => match escape(&mut chars, &mut out, EscapeReads::Format, shell) {
                     Escape::Decoded => {}
                     Escape::Literal => out.push('\\'),
                     Escape::Ends | Escape::Unknown => return Printed::Unknown,
@@ -341,23 +344,7 @@ pub(super) fn echo_said(unit: &Unit) -> Said {
 /// as `left` of the stage's text allows.
 pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
     let mut rest = unit.args.iter();
-    let mut format = None;
-    while let Some(arg) = rest.next() {
-        match arg.known() {
-            Some("--") => {
-                format = rest.next();
-                break;
-            }
-            Some("-v") => {
-                rest.next();
-            }
-            Some(text) if text.starts_with('-') && text.len() > 1 => {}
-            _ => {
-                format = Some(arg);
-                break;
-            }
-        }
-    }
+    let format = printf_format(&mut rest);
     let rest: Vec<&Arg> = rest.collect();
     let mut over = false;
     let said = format.and_then(|format| {
@@ -401,6 +388,22 @@ pub(super) fn printf_said(unit: &Unit, left: usize) -> Said {
         over,
         runs: unit.args.iter().any(runs),
     }
+}
+
+/// The format of a `printf` given the arguments `rest`, which are left at the
+/// first argument after it. `-v NAME` and any other option come before it.
+fn printf_format<'a>(rest: &mut std::slice::Iter<'a, Arg>) -> Option<&'a Arg> {
+    while let Some(arg) = rest.next() {
+        match arg.known() {
+            Some("--") => return rest.next(),
+            Some("-v") => {
+                rest.next();
+            }
+            Some(text) if text.starts_with('-') && text.len() > 1 => {}
+            _ => return Some(arg),
+        }
+    }
+    None
 }
 
 /// What a piped `Write-Output` says: its words, as written. PowerShell sends

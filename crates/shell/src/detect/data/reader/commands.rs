@@ -249,6 +249,26 @@ pub(super) struct Command<'a> {
     pub(super) holes: bool,
 }
 
+/// Whether the client command `name`, given `words`, runs a program.
+/// `piped` says it writes to a program after a `|`.
+fn runs_program(name: &str, words: &[String], piped: bool) -> bool {
+    match name {
+        "\\copy" => words
+            .iter()
+            .any(|word| word.eq_ignore_ascii_case("program")),
+        // A library loaded into the client, and the program that opens a
+        // spreadsheet or the editor (`.once -x`, `.once -e`).
+        ".load" | ".excel" => true,
+        ".output" | ".once" => {
+            piped
+                || words
+                    .iter()
+                    .any(|word| matches!(word.as_str(), "-e" | "-x"))
+        }
+        _ => piped,
+    }
+}
+
 /// What the client command `name`, written as `command`, does.
 fn meta_command(name: &str, command: &Command<'_>) -> SqlFindings {
     let words = &command.words.words;
@@ -269,21 +289,7 @@ fn meta_command(name: &str, command: &Command<'_>) -> SqlFindings {
             | ".once"
             | ".import"
     );
-    reading.program = match name {
-        "\\copy" => words
-            .iter()
-            .any(|word| word.eq_ignore_ascii_case("program")),
-        // A library loaded into the client, and the program that opens a
-        // spreadsheet or the editor (`.once -x`, `.once -e`).
-        ".load" | ".excel" => true,
-        ".output" | ".once" => {
-            pipes
-                || words
-                    .iter()
-                    .any(|word| matches!(word.as_str(), "-e" | "-x"))
-        }
-        _ => writes && pipes,
-    };
+    reading.program = runs_program(name, words, writes && pipes);
     // A backtick in a `psql` command runs a program; `\!` hands its line to
     // the shell as it is, backticks too.
     reading.program |= command.words.backtick && name.starts_with('\\') && name != "\\!";
@@ -417,40 +423,24 @@ fn write_shown(reading: &mut SqlFindings, name: &str, command: &Command<'_>) {
     let at = match name {
         "\\o" | "\\out" | "\\w" | "\\write" | "\\s" => (!words.is_empty()).then_some(0),
         // `\g (format=csv) FILE`: the options in parentheses come first.
-        "\\g" | "\\gx" => {
-            let mut depth = 0usize;
-            words.iter().position(|word| {
-                let outside = depth == 0 && !word.starts_with('(');
-                depth += word.matches('(').count();
-                depth = depth.saturating_sub(word.matches(')').count());
-                outside
-            })
-        }
+        "\\g" | "\\gx" => first_outside_parentheses(words),
         "\\lo_export" => (words.len() > 1).then_some(1),
         "\\copy" => copy_target(words),
         ".output" | ".once" => last_file(),
         // `.log FILE` and `.trace ?OPTIONS? FILE` write their file, but not
         // the client's own output, or none.
-        ".log" | ".trace" => last_file().filter(|&at| {
-            !["stdout", "stderr", "off", "on"].iter().any(|stream| {
-                words
-                    .get(at)
-                    .is_some_and(|word| word.eq_ignore_ascii_case(stream))
-            })
-        }),
+        ".log" | ".trace" => {
+            last_file().filter(|&at| !is_any_of(words, at, &["stdout", "stderr", "off", "on"]))
+        }
         ".backup" | ".save" if is_backup(command.written) => {
             database = true;
             words.len().checked_sub(1)
         }
         ".clone" => words.len().checked_sub(1),
         "tee" => (!words.is_empty()).then_some(0),
-        ":out" | ":error" | ":perftrace" => (!words.is_empty()).then_some(0).filter(|&at| {
-            !["stdout", "stderr"].iter().any(|stream| {
-                words
-                    .get(at)
-                    .is_some_and(|word| word.eq_ignore_ascii_case(stream))
-            })
-        }),
+        ":out" | ":error" | ":perftrace" => (!words.is_empty())
+            .then_some(0)
+            .filter(|&at| !is_any_of(words, at, &["stdout", "stderr"])),
         _ => None,
     };
     let Some((at, file)) = at.and_then(|at| words.get(at).map(|file| (at, file))) else {
@@ -474,6 +464,27 @@ fn write_shown(reading: &mut SqlFindings, name: &str, command: &Command<'_>) {
             database,
         });
     }
+}
+
+/// The index of the first of `words` outside parentheses: the file of
+/// `\g (format=csv) FILE`, whose options in parentheses come first.
+fn first_outside_parentheses(words: &[String]) -> Option<usize> {
+    let mut depth = 0usize;
+    words.iter().position(|word| {
+        let outside = depth == 0 && !word.starts_with('(');
+        depth += word.matches('(').count();
+        depth = depth.saturating_sub(word.matches(')').count());
+        outside
+    })
+}
+
+/// Whether the word at `at` of `words` is one of `names`, in any case.
+fn is_any_of(words: &[String], at: usize, names: &[&str]) -> bool {
+    names.iter().any(|name| {
+        words
+            .get(at)
+            .is_some_and(|word| word.eq_ignore_ascii_case(name))
+    })
 }
 
 /// The index of the file `\copy … to FILE` writes. It is the word after the

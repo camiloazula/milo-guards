@@ -214,6 +214,22 @@ impl Checker<'_> {
         }
     }
 
+    /// Whether the file the client opens is the agent's own: none, run on this
+    /// machine, is a database in memory; a client behind another runs
+    /// elsewhere.
+    fn opens_own_file(&self, unit: &Unit, found: &Embedded<'_>) -> bool {
+        match found.file {
+            None => self.data.behind == 0,
+            Some(_) if self.data.behind > 0 => false,
+            Some(file) => match file.known() {
+                Some(name) => self.is_own_database(unit, name),
+                None => self
+                    .place(unit.shell, unit.scope(), file, Access::Content)
+                    .harmless(),
+            },
+        }
+    }
+
     /// `sqlite3` and `duckdb`: a database in a file is the agent's own when
     /// the file is in the workspace, judged like any file.
     pub(super) fn embedded_client(
@@ -229,16 +245,7 @@ impl Checker<'_> {
             .map(|statement| self.template(unit, statement))
             .collect();
         let up = self.fed(at, &mut statements);
-        let own_file = match found.file {
-            None => self.data.behind == 0,
-            Some(_) if self.data.behind > 0 => false,
-            Some(file) => match file.known() {
-                Some(name) => self.is_own_database(unit, name),
-                None => self
-                    .place(unit.shell, unit.scope(), file, Access::Content)
-                    .harmless(),
-            },
-        };
+        let own_file = self.opens_own_file(unit, found);
         let language = ClientLanguage::Sql(dialect);
         let readings: Vec<SqlFindings> = statements
             .iter()

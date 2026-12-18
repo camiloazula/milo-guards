@@ -733,34 +733,7 @@ impl Checker<'_> {
         let shell = unit.shell;
         let scope = unit.scope();
         let stdin = |arg: &Arg| arg.known() == Some("-");
-        // A file `-o` names is written whatever else the line says. So `zstd
-        // -c -o x` and `brotli -o x -c` write `x`, and so does one that reads
-        // its input (`zstd -o x < y`). Then `-c` deletes nothing only when no
-        // `-o` names a file.
-        let named = !run.outputs.is_empty();
-        for output in run.outputs.iter().filter(|arg| !stdin(arg)) {
-            self.write(shell, scope, output, "writes to");
-        }
-        // `pixz -o x y` writes `y.xz` all the same.
-        if spec.operand_overrides_output {
-            run.outputs.clear();
-        }
-        // `lz4 in out` writes `out`; `-` is the input or the screen. `bzip3
-        // -c in out` writes `out` too.
-        let positional = spec.positional_output
-            && !run.multiple
-            && !run.recursive
-            && !named
-            && (spec.positional_wins || !run.screen);
-        let mut kept = false;
-        if positional && run.operands.len() >= 2 {
-            let outputs: Vec<Arg> = run.operands.drain(1..).collect();
-            for output in outputs.iter().filter(|arg| !stdin(arg)) {
-                self.write(shell, scope, output, "writes to");
-            }
-            run.outputs.extend(outputs);
-            kept = spec.positional_keeps;
-        }
+        let kept = self.outputs_written(unit, spec, run);
         if run.screen && run.outputs.is_empty() {
             return;
         }
@@ -805,6 +778,44 @@ impl Checker<'_> {
                 self.write(shell, scope, name, "writes to");
             }
         }
+    }
+
+    /// Writes the files a compressor's `-o` and its operands name, as `run`
+    /// says. Gives whether its operands name an output, which keeps the input
+    /// for a compressor that does so (`lz4 in out`).
+    fn outputs_written(&mut self, unit: &Unit, spec: &Spec, run: &mut Run) -> bool {
+        let shell = unit.shell;
+        let scope = unit.scope();
+        let stdin = |arg: &Arg| arg.known() == Some("-");
+        // A file `-o` names is written whatever else the line says. So `zstd
+        // -c -o x` and `brotli -o x -c` write `x`, and so does one that reads
+        // its input (`zstd -o x < y`). Then `-c` deletes nothing only when no
+        // `-o` names a file.
+        let named = !run.outputs.is_empty();
+        for output in run.outputs.iter().filter(|arg| !stdin(arg)) {
+            self.write(shell, scope, output, "writes to");
+        }
+        // `pixz -o x y` writes `y.xz` all the same.
+        if spec.operand_overrides_output {
+            run.outputs.clear();
+        }
+        // `lz4 in out` writes `out`; `-` is the input or the screen. `bzip3
+        // -c in out` writes `out` too.
+        let positional = spec.positional_output
+            && !run.multiple
+            && !run.recursive
+            && !named
+            && (spec.positional_wins || !run.screen);
+        let mut kept = false;
+        if positional && run.operands.len() >= 2 {
+            let outputs: Vec<Arg> = run.operands.drain(1..).collect();
+            for output in outputs.iter().filter(|arg| !stdin(arg)) {
+                self.write(shell, scope, output, "writes to");
+            }
+            run.outputs.extend(outputs);
+            kept = spec.positional_keeps;
+        }
+        kept
     }
 
     /// The files a compressor writes beside each of its `inputs`: each name

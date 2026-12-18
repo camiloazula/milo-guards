@@ -195,48 +195,9 @@ impl Cpio {
 }
 
 fn cpio(args: &[Arg], shell: Shell, key: &str) -> Archiving {
-    let mut read = Cpio::default();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else {
-            if let Some((name, value)) = unknown_long(arg) {
-                read.long(name, Some(value), &mut iter);
-            } else {
-                read.unknown |= arg.is_unknown();
-                read.operands.push(arg.clone());
-            }
-            continue;
-        };
-        if text == "--" {
-            read.operands.extend(iter.by_ref().cloned());
-            break;
-        }
-        if let Some(long) = text.strip_prefix("--") {
-            let (name, attached) = match long.split_once('=') {
-                Some((name, value)) => (name, Some(Arg::Known(value.to_string()))),
-                None => (long, None),
-            };
-            read.long(name, attached, &mut iter);
-        } else if let Some(letters) = text.strip_prefix('-').filter(|rest| !rest.is_empty()) {
-            read.short(letters, &mut iter);
-        } else {
-            read.operands.push(arg.clone());
-        }
-    }
+    let mut read = Cpio::read(args);
     if read.pass && !read.extract && !read.other_mode {
-        // GNU cpio moves to `-D` first, so the folder is under it.
-        let Some(target) = read.operands.first() else {
-            return Archiving::default();
-        };
-        let folders = if read.folders.is_empty() {
-            vec![target.clone()]
-        } else {
-            read.folders
-                .iter()
-                .map(|folder| within(Some(folder), target, shell))
-                .collect()
-        };
-        return Archiving::unpacking(Some(copies(folders)));
+        return read.pass_through(shell);
     }
     let mode_unknown = read.unknown && !read.extract && !read.pass && !read.other_mode;
     // Copy-out writes the archive `-F` or `-O` names; `-F` is the archive
@@ -265,6 +226,58 @@ fn cpio(args: &[Arg], shell: Shell, key: &str) -> Archiving {
         written,
         may_write,
         ..Archiving::default()
+    }
+}
+
+impl Cpio {
+    /// What the arguments of `cpio` say.
+    fn read(args: &[Arg]) -> Self {
+        let mut read = Self::default();
+        let mut iter = args.iter();
+        while let Some(arg) = iter.next() {
+            let Some(text) = arg.known() else {
+                if let Some((name, value)) = unknown_long(arg) {
+                    read.long(name, Some(value), &mut iter);
+                } else {
+                    read.unknown |= arg.is_unknown();
+                    read.operands.push(arg.clone());
+                }
+                continue;
+            };
+            if text == "--" {
+                read.operands.extend(iter.by_ref().cloned());
+                break;
+            }
+            if let Some(long) = text.strip_prefix("--") {
+                let (name, attached) = match long.split_once('=') {
+                    Some((name, value)) => (name, Some(Arg::Known(value.to_string()))),
+                    None => (long, None),
+                };
+                read.long(name, attached, &mut iter);
+            } else if let Some(letters) = text.strip_prefix('-').filter(|rest| !rest.is_empty()) {
+                read.short(letters, &mut iter);
+            } else {
+                read.operands.push(arg.clone());
+            }
+        }
+        read
+    }
+
+    /// Pass-through (`-p`): it copies into the folder its first operand
+    /// names. GNU cpio moves to `-D` first, so the folder is under it.
+    fn pass_through(&self, shell: Shell) -> Archiving {
+        let Some(target) = self.operands.first() else {
+            return Archiving::default();
+        };
+        let folders = if self.folders.is_empty() {
+            vec![target.clone()]
+        } else {
+            self.folders
+                .iter()
+                .map(|folder| within(Some(folder), target, shell))
+                .collect()
+        };
+        Archiving::unpacking(Some(copies(folders)))
     }
 }
 
@@ -330,47 +343,14 @@ fn ditto(args: &[Arg]) -> Archiving {
 /// runs, so they land anywhere. A mode only known when it runs may be `-r`,
 /// `-rw` or `-w`.
 fn pax(args: &[Arg]) -> Archiving {
-    // The letters that take a value, which ends the bundle.
-    const VALUES: &str = "bfopsxBEGTU";
-    let mut reads = false;
-    let mut writes = false;
-    let mut renames = false;
-    let mut unknown = false;
-    let mut operands = Vec::new();
-    let mut archives = Vec::new();
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        let Some(text) = arg.known() else {
-            unknown |= arg.is_unknown();
-            operands.push(arg);
-            continue;
-        };
-        if text == "--" {
-            operands.extend(iter.by_ref());
-            break;
-        }
-        let Some(letters) = text.strip_prefix('-').filter(|rest| !rest.is_empty()) else {
-            operands.push(arg);
-            continue;
-        };
-        for (at, letter) in letters.char_indices() {
-            if VALUES.contains(letter) {
-                let rest = &letters[at + letter.len_utf8()..];
-                let value = if rest.is_empty() {
-                    iter.next().cloned()
-                } else {
-                    Some(Arg::Known(rest.to_string()))
-                };
-                if letter == 'f' {
-                    archives.extend(value);
-                }
-                renames |= letter == 's';
-                break;
-            }
-            reads |= letter == 'r';
-            writes |= letter == 'w';
-        }
-    }
+    let Pax {
+        reads,
+        writes,
+        renames,
+        unknown,
+        operands,
+        archives,
+    } = Pax::read(args);
     let mode_unknown = unknown && !reads && !writes;
     let written = if (writes && !reads) || mode_unknown {
         archives
@@ -409,6 +389,74 @@ fn pax(args: &[Arg]) -> Archiving {
         written,
         may_write,
         ..Archiving::default()
+    }
+}
+
+/// What the arguments of `pax` say.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each is one thing an argument of pax may say, read in any order"
+)]
+struct Pax<'a> {
+    /// `-r`.
+    reads: bool,
+    /// `-w`.
+    writes: bool,
+    /// `-s`, which renames each path by a rule.
+    renames: bool,
+    /// An argument only known when it runs, which may be a mode.
+    unknown: bool,
+    operands: Vec<&'a Arg>,
+    /// The archives `-f` names.
+    archives: Vec<Arg>,
+}
+
+impl<'a> Pax<'a> {
+    fn read(args: &'a [Arg]) -> Self {
+        // The letters that take a value, which ends the bundle.
+        const VALUES: &str = "bfopsxBEGTU";
+        let mut read = Self {
+            reads: false,
+            writes: false,
+            renames: false,
+            unknown: false,
+            operands: Vec::new(),
+            archives: Vec::new(),
+        };
+        let mut iter = args.iter();
+        while let Some(arg) = iter.next() {
+            let Some(text) = arg.known() else {
+                read.unknown |= arg.is_unknown();
+                read.operands.push(arg);
+                continue;
+            };
+            if text == "--" {
+                read.operands.extend(iter.by_ref());
+                break;
+            }
+            let Some(letters) = text.strip_prefix('-').filter(|rest| !rest.is_empty()) else {
+                read.operands.push(arg);
+                continue;
+            };
+            for (at, letter) in letters.char_indices() {
+                if VALUES.contains(letter) {
+                    let rest = &letters[at + letter.len_utf8()..];
+                    let value = if rest.is_empty() {
+                        iter.next().cloned()
+                    } else {
+                        Some(Arg::Known(rest.to_string()))
+                    };
+                    if letter == 'f' {
+                        read.archives.extend(value);
+                    }
+                    read.renames |= letter == 's';
+                    break;
+                }
+                read.reads |= letter == 'r';
+                read.writes |= letter == 'w';
+            }
+        }
+        read
     }
 }
 
@@ -743,17 +791,6 @@ fn python_module(args: &[Arg], unpack: fn(ModuleArgs) -> Option<Unpack>) -> Arch
 /// makes (`-l`, `-t`, `-c`, `--list`, `--test`, `--create`), the archive it
 /// writes, if any.
 fn module_args(args: &[Arg]) -> Result<ModuleArgs, Vec<Arg>> {
-    let long = |text: &str, full: &str| {
-        text.strip_prefix("--")
-            .is_some_and(|name| long_option(name.split('=').next().unwrap_or(name), full, 1))
-    };
-    // The archive `-c` makes: the rest of its word, or the next one.
-    let created = |rest: Option<&str>, next: Option<&Arg>| -> Vec<Arg> {
-        match rest.filter(|rest| !rest.is_empty()) {
-            Some(rest) => vec![Arg::Known(rest.to_string())],
-            None => next.cloned().into_iter().collect(),
-        }
-    };
     let mut read = ModuleArgs {
         extract: None,
         unknown: false,
@@ -768,26 +805,12 @@ fn module_args(args: &[Arg]) -> Result<ModuleArgs, Vec<Arg>> {
         };
         // What follows `-e` or `--extract`: `None` for a word that is
         // neither, a value attached to it, or nothing.
-        let extract = if long(text, "extract") {
+        let extract = if module_long(text, "extract") {
             Some(text.split_once('=').map(|(_, value)| value))
         } else if text.starts_with("--") {
             None
         } else if let Some(letters) = text.strip_prefix('-') {
-            let mut found = None;
-            for (at, letter) in letters.char_indices() {
-                match letter {
-                    'e' => {
-                        let rest = &letters[at + 1..];
-                        found = Some((!rest.is_empty()).then_some(rest));
-                        break;
-                    }
-                    'c' => return Err(created(Some(&letters[at + 1..]), iter.next())),
-                    'l' | 't' => return Err(Vec::new()),
-                    'v' => {}
-                    _ => break,
-                }
-            }
-            found
+            module_bundle(letters, &mut iter)?
         } else {
             None
         };
@@ -804,29 +827,72 @@ fn module_args(args: &[Arg]) -> Result<ModuleArgs, Vec<Arg>> {
                 values.push(next.clone());
             }
             read.extract = Some((attached.is_some(), values));
-        } else if long(text, "create") {
-            return Err(created(
+        } else if module_long(text, "create") {
+            return Err(created_archive(
                 text.split_once('=').map(|(_, value)| value),
                 iter.next(),
             ));
-        } else if ["list", "test"].iter().any(|mode| long(text, mode)) {
+        } else if ["list", "test"].iter().any(|mode| module_long(text, mode)) {
             return Err(Vec::new());
-        } else if long(text, "filter") {
-            read.filtered = true;
-            let filter = match text.split_once('=') {
-                Some((_, value)) => Some(Arg::Known(value.to_string())),
-                None => iter.next().cloned(),
-            };
-            read.trusted |= filter.is_none_or(|filter| {
-                filter
-                    .known()
-                    .is_none_or(|filter| long_option(filter, "fully_trusted", 1))
-            });
-        } else if long(text, "metadata-encoding") && !text.contains('=') {
+        } else if module_long(text, "filter") {
+            read.filter(text, &mut iter);
+        } else if module_long(text, "metadata-encoding") && !text.contains('=') {
             iter.next();
         }
     }
     Ok(read)
+}
+
+/// Whether `text` is the long option `full` of a module, or a prefix of it.
+fn module_long(text: &str, full: &str) -> bool {
+    text.strip_prefix("--")
+        .is_some_and(|name| long_option(name.split('=').next().unwrap_or(name), full, 1))
+}
+
+/// The archive `-c` makes: the rest of its word, or the next one.
+fn created_archive(rest: Option<&str>, next: Option<&Arg>) -> Vec<Arg> {
+    match rest.filter(|rest| !rest.is_empty()) {
+        Some(rest) => vec![Arg::Known(rest.to_string())],
+        None => next.cloned().into_iter().collect(),
+    }
+}
+
+/// What follows `-e` in the bundle `letters` (its `-` taken off): `None` for
+/// a bundle without it, a value attached to it, or nothing. A bundle that
+/// lists, tests or makes an archive is the archive it writes, if any.
+fn module_bundle<'t>(
+    letters: &'t str,
+    iter: &mut impl Iterator<Item = &'t Arg>,
+) -> Result<Option<Option<&'t str>>, Vec<Arg>> {
+    for (at, letter) in letters.char_indices() {
+        match letter {
+            'e' => {
+                let rest = &letters[at + 1..];
+                return Ok(Some((!rest.is_empty()).then_some(rest)));
+            }
+            'c' => return Err(created_archive(Some(&letters[at + 1..]), iter.next())),
+            'l' | 't' => return Err(Vec::new()),
+            'v' => {}
+            _ => break,
+        }
+    }
+    Ok(None)
+}
+
+impl ModuleArgs {
+    /// `--filter`, its value attached to `text` or the next word.
+    fn filter<'a>(&mut self, text: &str, iter: &mut impl Iterator<Item = &'a Arg>) {
+        self.filtered = true;
+        let filter = match text.split_once('=') {
+            Some((_, value)) => Some(Arg::Known(value.to_string())),
+            None => iter.next().cloned(),
+        };
+        self.trusted |= filter.is_none_or(|filter| {
+            filter
+                .known()
+                .is_none_or(|filter| long_option(filter, "fully_trusted", 1))
+        });
+    }
 }
 
 /// The folder `python -m zipfile -e ARCHIVE FOLDER` (`--extract`) unpacks

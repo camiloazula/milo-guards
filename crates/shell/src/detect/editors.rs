@@ -230,29 +230,7 @@ fn ex_writes(text: &str, nesting: ExNesting, current: Option<&str>) -> Option<Wr
             rest = comment.split_once('\n').map_or("", |(_, next)| next);
             continue;
         }
-        let length = match rest.as_bytes()[0] {
-            byte if byte.is_ascii_alphabetic() => {
-                rest.bytes().take_while(u8::is_ascii_alphabetic).count()
-            }
-            b'&' if rest.starts_with("&&") => 2,
-            b'&' | b'~' | b'#' | b'=' => 1,
-            byte @ (b'<' | b'>') => rest.bytes().take_while(|&b| b == byte).count(),
-            b'|' | b'\n' => 0,
-            _ => return None,
-        };
-        let (name, after) = rest.split_at(length);
-        let after = after.strip_prefix('!').unwrap_or(after);
-        let kind = match name {
-            "" | "<" | ">" | "#" | "=" => Ex::Plain,
-            "&" | "&&" | "~" => Ex::Substitute,
-            name if name.starts_with(['<', '>']) => Ex::Plain,
-            name => {
-                EX_COMMANDS
-                    .iter()
-                    .find(|(full, least, _)| name.len() >= *least && full.starts_with(name))?
-                    .2
-            }
-        };
+        let (kind, after) = ex_command(rest)?;
         if kind == Ex::Global {
             if nesting == ExNesting::InGlobal {
                 return None;
@@ -285,6 +263,34 @@ fn ex_writes(text: &str, nesting: ExNesting, current: Option<&str>) -> Option<Wr
         }
         rest = next;
     }
+}
+
+/// The kind of the ex command at the front of `rest`, and what follows its
+/// name (a `!` after it taken off). `None` for a command the guard does not
+/// read.
+fn ex_command(rest: &str) -> Option<(Ex, &str)> {
+    let length = match rest.as_bytes()[0] {
+        byte if byte.is_ascii_alphabetic() => rest.bytes().take_while(u8::is_ascii_alphabetic).count(),
+        b'&' if rest.starts_with("&&") => 2,
+        b'&' | b'~' | b'#' | b'=' => 1,
+        byte @ (b'<' | b'>') => rest.bytes().take_while(|&b| b == byte).count(),
+        b'|' | b'\n' => 0,
+        _ => return None,
+    };
+    let (name, after) = rest.split_at(length);
+    let after = after.strip_prefix('!').unwrap_or(after);
+    let kind = match name {
+        "" | "<" | ">" | "#" | "=" => Ex::Plain,
+        "&" | "&&" | "~" => Ex::Substitute,
+        name if name.starts_with(['<', '>']) => Ex::Plain,
+        name => {
+            EX_COMMANDS
+                .iter()
+                .find(|(full, least, _)| name.len() >= *least && full.starts_with(name))?
+                .2
+        }
+    };
+    Some((kind, after))
 }
 
 /// Where a write command writes.
