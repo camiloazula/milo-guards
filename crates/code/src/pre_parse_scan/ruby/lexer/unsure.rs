@@ -10,9 +10,10 @@ use crate::pre_parse_scan::ruby::{
 use crate::pre_parse_scan::{name_byte, Next};
 
 impl RubyLexer<'_> {
-    /// Read `byte` where the scan is unsure what the text is: to the end of
-    /// the line, or to the end of the code. Every opener counts and no
-    /// closer closes.
+    /// Reads `byte` where the scan is unsure what the text is.
+    ///
+    /// The scan is unsure to the end of the line, or to the end of the code. Every
+    /// opener counts, and no closer closes.
     pub(super) fn in_unsure(&mut self, byte: u8) {
         // Where the scan is unsure what the text is, every character past
         // ASCII may be one the scanner asks of.
@@ -54,8 +55,9 @@ impl RubyLexer<'_> {
         self.at += 1;
     }
 
-    /// An opener, or a `<`, in text the scan is unsure of: it may be the
-    /// delimiter of a `%` literal, or start a heredoc.
+    /// Reads an opener, or a `<`, in text the scan is unsure of.
+    ///
+    /// It may be the delimiter of a `%` literal, or start a heredoc.
     fn unsure_opener(&mut self, byte: u8) {
         if byte != b'<' {
             self.scan.push(Rb::Bracket(byte));

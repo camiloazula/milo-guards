@@ -121,8 +121,10 @@ fn raw_name_at(code: &str, at: usize) -> bool {
 pub(crate) enum CommentStyle {
     /// Python's: a `#` opens a comment to the line's end.
     Hash,
-    /// JavaScript's: `//`, `<!--` and `-->` open one to the line's end, and
-    /// `/*` one to the next `*/`. The Perl scan counts with these too.
+    /// JavaScript's comments, which the Perl scan counts with too.
+    ///
+    /// A `//`, `<!--` or `-->` opens one to the line's end, and a `/*` opens
+    /// one to the next `*/`.
     Slashes,
 }
 

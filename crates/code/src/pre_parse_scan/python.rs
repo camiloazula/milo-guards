@@ -1,6 +1,7 @@
-//! The scan of Python code: how deep its brackets, strings and replacement
-//! fields nest, and how many stars stand after an operator, counted in one
-//! pass over its bytes before a grammar reads it.
+//! The scan of Python code, one pass over its bytes before a grammar reads it.
+//!
+//! It counts how deep its brackets, strings and replacement fields nest, and
+//! how many stars stand after an operator.
 
 use super::{
     name_byte, odd_at, opening, raw_depth, raw_stars, CommentStyle, Frame, Scanned, Stack,
@@ -9,21 +10,27 @@ use super::{
 
 /// What a scan of Python `code` finds.
 ///
-/// Its depth counts the brackets of code left open, and each string and
-/// replacement field of a format string a field holds, as Python's own
-/// tokenizer reads them: a string ends at its quote (in a raw string too, a
-/// backslash keeps the character after it from ending it), a format string's
-/// fields are code (`{{` is text), and a comment runs to the end of its
-/// line.
+/// Its depth counts the brackets of code left open. It also counts each string
+/// and replacement field of a format string that a field holds. It reads them
+/// as Python's own tokenizer does:
+/// - a string ends at its quote, and in a raw string too a backslash keeps the
+///   character after it from ending it;
+/// - a format string's fields are code (`{{` is text);
+/// - a comment runs to the end of its line.
 ///
-/// Its marks are the stars (`*`, not `**`) that stand directly after an
-/// operator (`+ - * / % @ & | ^ ~ < > ! =`, and `**`, but not after an
-/// assignment, plain or augmented, which may unpack) or after a keyword of
-/// [`STARLESS_KEYWORDS`]: `+*a`, `a == *b`, `not *a`, `@*a`. A starred
-/// expression stands after an opening bracket, a comma, a colon, an
-/// assignment (`x = *a, b`, `x += *a,`) or `in`, `for`, `return`, `yield`,
-/// `lambda`, `import` or `except`, and those are not counted, nor is a star
-/// in a string or a comment (but one in a replacement field is).
+/// Its marks are the stars (`*`, not `**`) that stand directly after one of
+/// these:
+/// - an operator: `+ - * / % @ & | ^ ~ < > ! =`, and `**`, but not an
+///   assignment, plain or augmented, which may unpack;
+/// - a keyword of [`STARLESS_KEYWORDS`].
+///
+/// Examples are `+*a`, `a == *b`, `not *a` and `@*a`.
+///
+/// A starred expression stands after an opening bracket, a comma, a colon or an
+/// assignment (`x = *a, b`, `x += *a,`). It also stands after `in`, `for`,
+/// `return`, `yield`, `lambda`, `import` or `except`. Those stars are not
+/// counted. Nor is a star in a string or a comment, but one in a replacement
+/// field is.
 pub(crate) fn python(code: &str) -> Scanned {
     PythonLexer::new(code).run()
 }
@@ -45,7 +52,7 @@ enum PythonLast<'t> {
     Byte(u8),
 }
 
-/// The scan of Python code: where it is in the code, and what it has met.
+/// The scan of Python code: where it is in the code, and what it met.
 struct PythonLexer<'t> {
     code: &'t str,
     text: &'t [u8],
@@ -77,7 +84,7 @@ impl<'t> PythonLexer<'t> {
         }
     }
 
-    /// Walk the whole code, and what the scan found in it.
+    /// Walks the whole code, and returns what the scan found in it.
     fn run(mut self) -> Scanned {
         while self.at < self.text.len()
             && !self.stack.too_deep()
@@ -113,8 +120,9 @@ impl<'t> PythonLexer<'t> {
         self.last = PythonLast::Byte(b'{');
     }
 
-    /// Read `byte` in a string of the quote `quote`, a triple one or not,
-    /// and a format string or not.
+    /// Reads `byte` in a string of the quote `quote`.
+    ///
+    /// The string may have a triple quote or not, and be a format string or not.
     #[expect(
         clippy::fn_params_excessive_bools,
         reason = "frozen lexer: its signature stays as it is"
@@ -152,7 +160,7 @@ impl<'t> PythonLexer<'t> {
         self.at += 1;
     }
 
-    /// Read `byte` in the format specification of a replacement field.
+    /// Reads `byte` in the format specification of a replacement field.
     fn in_spec(&mut self, byte: u8) {
         match byte {
             b'{' => self.open_field(),
@@ -168,7 +176,7 @@ impl<'t> PythonLexer<'t> {
         self.at += 1;
     }
 
-    /// Read `byte` in code.
+    /// Reads `byte` in code.
     fn in_code(&mut self, byte: u8) {
         let (text, code, at) = (self.text, self.code, self.at);
         self.code_at[at] = true;
@@ -212,10 +220,10 @@ impl<'t> PythonLexer<'t> {
         self.at += 1;
     }
 
-    /// A string starts with the quote `byte`: as tree-sitter-python reads a
-    /// string's start, any run of the letters `f`, `t`, `r`, `b` and `u`, in
-    /// any case, directly before its quote, and a format string if `f` or
-    /// `t` is among them.
+    /// Starts a string with the quote `byte`, as tree-sitter-python reads its start.
+    ///
+    /// Any run of the letters `f`, `t`, `r`, `b` and `u`, in any case, may stand
+    /// directly before its quote. It is a format string if `f` or `t` is among them.
     fn string_start(&mut self, byte: u8) {
         let prefix = match self.last {
             PythonLast::Name { word, end }
@@ -250,8 +258,10 @@ impl<'t> PythonLexer<'t> {
         };
     }
 
-    /// Whether the `=` at the cursor is an assignment, not `==`, `!=`, `:=`,
-    /// `<=` or `>=` (but `<<=` and `>>=` are).
+    /// Whether the `=` at the cursor is an assignment.
+    ///
+    /// It is not one in `==`, `!=`, `:=`, `<=` or `>=`, but it is in `<<=` and
+    /// `>>=`.
     fn assigns(&self) -> bool {
         let (text, at) = (self.text, self.at);
         let before = at.checked_sub(1).map(|i| text[i]);
@@ -265,9 +275,11 @@ impl<'t> PythonLexer<'t> {
             }
     }
 
-    /// A byte that is none of the above: a star, a bracket, a colon of a
-    /// replacement field. Whether the scan goes on by remembering it: not
-    /// when it read more than the byte.
+    /// Reads any other byte, and returns whether the scan goes on.
+    ///
+    /// Such a byte is none of the above: a star, a bracket, or a colon of a
+    /// replacement field. The scan goes on by remembering it, but not when it
+    /// read more than the byte.
     fn punctuation(&mut self, byte: u8) -> bool {
         match byte {
             b'*' if self.text.get(self.at + 1) == Some(&b'*') => {

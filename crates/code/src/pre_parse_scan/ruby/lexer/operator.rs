@@ -1,5 +1,7 @@
-//! The walk over what is not a name: operators, brackets, and the starts of
-//! literals, symbols and heredocs.
+//! The walk over what is not a name.
+//!
+//! That is operators, brackets, and the starts of literals, symbols and
+//! heredocs.
 
 use super::{Before, LastToken, Range, RubyFlow, RubyLexer};
 use crate::pre_parse_scan::ruby::heredoc::{restart_heredoc, ruby_heredoc};
@@ -19,14 +21,14 @@ const RUBY_OPERATOR_SYMBOLS: [&str; 30] = [
 /// The kinds a `%` may be followed by that make a literal (`%q(…)`).
 const PERCENT_KINDS: &[u8] = b"qQwWiIsrx";
 
-/// What the scan knows of the token it is at, from what came before and
-/// after it.
+/// What the scan knows of the token it is at, from the text around it.
 struct Context {
     before: Before,
     /// The byte after the token.
     after: Option<u8>,
-    /// What may start a literal after a name and a space, with no space after
-    /// it, may be its argument or an operator.
+    /// Whether what may start a literal may be an argument or an operator.
+    ///
+    /// That holds after a name and a space, with no space after the token.
     either: bool,
     /// Whether a space, a line end, an `=` or the end of the code follows.
     spaced_after: bool,
@@ -35,20 +37,23 @@ struct Context {
 }
 
 impl Context {
-    /// Whether the token before was `last`: `.`, `&.` or `::` for a member,
-    /// `class`, or a symbol.
+    /// Whether the token before was `last`.
+    ///
+    /// `last` is `.`, `&.` or `::` for a member, `class`, or a symbol.
     fn was(&self, last: LastToken) -> bool {
         self.before.last == last
     }
 
-    /// Whether the token may start a literal as a call's argument, after a
-    /// name and a space with no space after it.
+    /// Whether the token may start a literal as a call's argument.
+    ///
+    /// That holds after a name and a space, with no space after the token.
     fn argument_start(&self) -> bool {
         self.either && !self.spaced_after
     }
 
-    /// Whether `after` is a byte that makes a colon one of a conditional or
-    /// of a symbol: not a second colon and no space.
+    /// Whether `after` is a byte that makes a colon a conditional's or a symbol's.
+    ///
+    /// Such a byte is not a second colon, and not a space.
     fn colon_follows(&self) -> bool {
         self.after
             .is_some_and(|b| b != b':' && !b.is_ascii_whitespace())
@@ -202,12 +207,16 @@ impl RubyLexer<'_> {
         }
     }
 
-    /// Whether a `/` or a `%` after a name and a space, with no space after
-    /// it, is read as the start of a literal where it may divide or take a
-    /// modulo, and then a name past ASCII that a `!` or a `:` ends, in what
-    /// the scan reads as the literal's text, is code the scanner asks of the
-    /// host about (`p %x(é!)`): unsure when the rest of the code holds one,
-    /// to its end, as a literal may go on to there.
+    /// Whether a literal the scan reads may hold a late name past ASCII.
+    ///
+    /// A `/` or a `%` after a name and a space, with no space after it, may divide
+    /// or take a modulo. The scan reads it as the start of a literal. A name past
+    /// ASCII that a `!` or a `:` ends may follow in what the scan reads as the
+    /// literal's text. That name is code the scanner asks the host about
+    /// (`p %x(é!)`).
+    ///
+    /// The scan is unsure to the end of the code when the rest of the code holds
+    /// such a name. A literal may go on to there.
     fn literal_may_hold_late_name(&self) -> bool {
         let text = self.text;
         let at = self.at;
@@ -230,8 +239,9 @@ impl RubyLexer<'_> {
         RubyFlow::Onward
     }
 
-    /// The cases where the scan cannot tell a `/` or a `%` that starts a
-    /// literal from an operator, in the order they are asked.
+    /// Returns the flow of a `/` or `%` the scan cannot tell from an operator.
+    ///
+    /// It asks the cases in order, and returns `None` when none holds.
     fn doubted_slash_or_percent(&mut self, cx: &Context) -> Option<RubyFlow> {
         // After `.. x` the grammar reads the `/` or the `%` as an operator,
         // where it reads a name and a space and a `/` as a literal elsewhere.
@@ -246,12 +256,15 @@ impl RubyLexer<'_> {
         None
     }
 
-    /// The case after the ones of [`Self::doubted_slash_or_percent`] shared
-    /// by the `/` and the `%`: after a name and a space, the grammar reads a
-    /// `/` or a `%` with no space after it as a literal's start, as Ruby
-    /// reads a call's argument (`p /a/`): where Ruby reads a division of a
-    /// local (`x = 1; x /2`) the grammar reads more as literal than Ruby
-    /// does, and this scan reads it as the grammar does.
+    /// Whether the case shared by the `/` and the `%` holds.
+    ///
+    /// It is asked after the cases of [`Self::doubted_slash_or_percent`]. After a
+    /// name and a space, the grammar reads a `/` or a `%` with no space after it as
+    /// a literal's start. Ruby reads it that way too, as a call's argument
+    /// (`p /a/`).
+    ///
+    /// Where Ruby reads a division of a local (`x = 1; x /2`), the grammar still
+    /// reads a literal. This scan reads it as the grammar does.
     fn doubted_after_colon(&mut self, cx: &Context) -> bool {
         let doubted = self.scan.conditionals.colon && cx.argument_start();
         if doubted {
@@ -333,7 +346,9 @@ impl RubyLexer<'_> {
         RubyFlow::Next
     }
 
-    /// A `?`: a character literal, the `?` of a conditional, or the end of a
+    /// Reads a `?`.
+    ///
+    /// It is a character literal, the `?` of a conditional, or the end of a
     /// method's name the scan could not tell.
     fn question(&mut self, cx: &Context) -> RubyFlow {
         if !(self.scan.next == Next::Operand || cx.argument_start()) {
@@ -371,8 +386,10 @@ impl RubyLexer<'_> {
         RubyFlow::Next
     }
 
-    /// A `:`: the colon of a conditional or of a key, a `::`, a symbol, or
-    /// the start of a string symbol.
+    /// Reads a `:`.
+    ///
+    /// It is the colon of a conditional or of a key, a `::`, a symbol, or the
+    /// start of a string symbol.
     fn colon(&mut self, cx: &Context) -> RubyFlow {
         let after = cx.after;
         // After a value, as a string or a number or a `)`, no symbol starts:
@@ -450,9 +467,10 @@ impl RubyLexer<'_> {
         RubyFlow::Next
     }
 
-    /// A symbol named by an operator (`:/`, `:<=>`, `:[]=`). After a symbol
-    /// (`alias :a :<<`) it is another, and after a name and a space
-    /// (`wont_be :<, 1`) the grammar reads it as a call's argument.
+    /// Reads a symbol named by an operator (`:/`, `:<=>`, `:[]=`).
+    ///
+    /// After a symbol (`alias :a :<<`) it is another symbol. After a name and a
+    /// space (`wont_be :<, 1`) the grammar reads it as a call's argument.
     fn operator_symbol(&mut self, cx: &Context) -> RubyFlow {
         let text = self.text;
         let at = self.at;

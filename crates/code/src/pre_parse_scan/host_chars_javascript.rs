@@ -1,37 +1,45 @@
-//! Where JavaScript holds a character its grammar's scanner reads by the C
-//! library of the host.
+//! Where JavaScript holds a character its grammar's scanner reads by the host's C library.
 //!
-//! tree-sitter-javascript's scanner asks the C library about some characters.
-//! It asks whether a character is a space (`iswspace`) at the start of a token,
-//! after a statement, in the text of JSX, and in the lookahead of an automatic
-//! semicolon. It asks whether it is a letter (`iswalpha`) in that lookahead
-//! right after `in` and `instanceof`. It asks whether it is a digit
-//! (`iswdigit`) right after a `.` there and after a `?.`. The libraries
-//! disagree past ASCII: glibc's and Apple's C locale class no other character,
-//! musl's and Microsoft's class Unicode's, each by its own table, and
-//! Microsoft's reads a character past U+FFFF by its low 16 bits. The same code
-//! could then be read one way on one host and another way on the next. So code
-//! is not read when it holds a blank where the scanner may ask, or a character
-//! past ASCII where it asks about a letter or a digit. The reader's answer is
-//! then the same on every host. A letter, an identifier, an emoji or a word of
-//! another script anywhere else is read as its ASCII twin is.
+//! tree-sitter-javascript's scanner asks the C library about some characters:
+//! - whether a character is a space (`iswspace`): at the start of a token,
+//!   after a statement, in the text of JSX, and in the lookahead of an
+//!   automatic semicolon;
+//! - whether it is a letter (`iswalpha`): in that lookahead, right after `in`
+//!   and `instanceof`;
+//! - whether it is a digit (`iswdigit`): right after a `.` there, and after a
+//!   `?.`.
 //!
-//! The scanner asks nothing inside the token of a string, of a template's text,
-//! of a regular expression or of a comment: those are the places a character
-//! past ASCII may stand. Anything else counts. The scan cannot always tell code
-//! from a regular expression: a `/` after a `)`, a `]`, a `}`, `++`, `--` or a
-//! keyword that may end a value. Nor can it always tell code from JSX: a `<`
-//! where an operand goes. After such a place, and where an HTML-like comment
-//! may start, every character that counts does. A string, a template and a
-//! regular expression end where the grammar ends them. An escape is read as the
-//! grammar reads it: a backslash and a line break of `\r\n` is one. A regular
-//! expression ends at a `\n` and no other line break.
+//! The libraries disagree past ASCII. glibc's and Apple's C locale class no
+//! other character. musl's and Microsoft's class Unicode's, each by its own
+//! table. Microsoft's reads a character past U+FFFF by its low 16 bits. The
+//! same code could then be read one way on one host and another way on the
+//! next.
+//!
+//! So code is not read when it holds a blank where the scanner may ask, or a
+//! character past ASCII where it asks about a letter or a digit. The reader's
+//! answer is then the same on every host. A letter, an identifier, an emoji or
+//! a word of another script anywhere else is read as its ASCII twin is.
+//!
+//! The scanner asks nothing inside the token of a string, of a template's
+//! text, of a regular expression or of a comment. Those are the places a
+//! character past ASCII may stand. Anything else counts.
+//!
+//! The scan cannot always tell code from a regular expression: a `/` after a
+//! `)`, a `]`, a `}`, `++`, `--` or a keyword that may end a value. Nor can it
+//! always tell code from JSX: a `<` where an operand goes. After such a place,
+//! and where an HTML-like comment may start, every character that counts does.
+//!
+//! A string, a template and a regular expression end where the grammar ends
+//! them. An escape is read as the grammar reads it: a backslash and a line
+//! break of `\r\n` is one. A regular expression ends at a `\n` and no other
+//! line break.
 
 /// What the last token that is not white space was.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BeforeSlash {
-    /// Nothing, or an operator or a keyword after which an operand goes: a
-    /// `/` starts a regular expression.
+    /// Nothing, or an operator or a keyword after which an operand goes.
+    ///
+    /// A `/` there starts a regular expression.
     Operand,
     /// A name, a number, a string, a template or a regular expression: a `/`
     /// divides.
@@ -60,8 +68,9 @@ fn line_end(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// The keywords after which JavaScript reads an operand: a `/` after one
-/// starts a regular expression.
+/// The keywords after which JavaScript reads an operand.
+///
+/// A `/` after one starts a regular expression.
 const OPERAND_KEYWORDS: [&str; 14] = [
     "return",
     "typeof",
@@ -79,11 +88,13 @@ const OPERAND_KEYWORDS: [&str; 14] = [
     "default",
 ];
 
-/// How many characters past ASCII JavaScript `code` holds where the grammar's
-/// scanner may ask the C library about them (see the module's documentation):
-/// outside strings, templates' text, regular expressions and comments, and
-/// everywhere after a place the scan cannot tell code from them. Linear in the
-/// length of the code, with no recursion.
+/// Returns how many characters past ASCII the scanner may ask the C library about.
+///
+/// They are the characters of JavaScript `code` where the grammar's scanner may
+/// ask (see the module's documentation). That is outside strings, templates'
+/// text, regular expressions and comments. It is also everywhere after a place
+/// the scan cannot tell code from them. The count is linear in the length of
+/// the code, with no recursion.
 pub(crate) fn javascript(code: &str) -> usize {
     if code.is_ascii() && !code.bytes().any(|byte| matches!(byte, 0x1c..=0x1f)) {
         return 0;
@@ -101,8 +112,9 @@ enum Cursor {
     Stay,
 }
 
-/// The scan of the characters a JavaScript code holds where the grammar's
-/// scanner asks the host's C library about them.
+/// The scan of the characters where the grammar's scanner asks the C library.
+///
+/// The characters are those of JavaScript code, and the library is the host's.
 struct HostScan {
     chars: Vec<char>,
     /// Where the cursor is.
@@ -117,8 +129,9 @@ struct HostScan {
     word: String,
     /// Whether only white space came since the line began.
     first: bool,
-    /// Whether only white space and comments came since the code began,
-    /// where a hashbang may stand.
+    /// Whether only white space and comments came since the code began.
+    ///
+    /// A hashbang may stand there.
     head: bool,
 }
 
@@ -137,8 +150,7 @@ impl HostScan {
         }
     }
 
-    /// Walk the whole code, and how many characters it holds where the
-    /// scanner asks.
+    /// Walks the whole code, and returns how many characters the scanner asks about.
     fn run(mut self) -> usize {
         while let Some(&c) = self.chars.get(self.i) {
             let next = self.chars.get(self.i + 1).copied();
@@ -187,7 +199,7 @@ impl HostScan {
         self.last = last;
     }
 
-    /// Read `c` in a string quoted with `open`.
+    /// Reads `c` in a string quoted with `open`.
     fn in_quote(&mut self, c: char, open: char) {
         match c {
             '\\' => self.i += escape(&self.chars, self.i),
@@ -201,7 +213,7 @@ impl HostScan {
         }
     }
 
-    /// Read `c` in a template's text.
+    /// Reads `c` in a template's text.
     fn in_template(&mut self, c: char, next: Option<char>) {
         match c {
             '\\' => self.i += escape(&self.chars, self.i),
@@ -215,7 +227,7 @@ impl HostScan {
         }
     }
 
-    /// Read `c` in a line comment.
+    /// Reads `c` in a line comment.
     fn in_line(&mut self, c: char) {
         if line_end(c) {
             self.stack.pop();
@@ -224,7 +236,7 @@ impl HostScan {
         }
     }
 
-    /// Read `c` in a regular expression, in a class (`[…]`) or not.
+    /// Reads `c` in a regular expression, in a class (`[…]`) or not.
     fn in_regex(&mut self, c: char, class: bool) {
         match c {
             '\\' => self.i += 1,
@@ -246,7 +258,7 @@ impl HostScan {
         }
     }
 
-    /// Read `c` in code inside `depth` braces of a template's `${`.
+    /// Reads `c` in code inside `depth` braces of a template's `${`.
     fn in_code(&mut self, c: char, next: Option<char>, depth: usize) -> Cursor {
         if self.i == 0 && c == '\u{feff}' && !comment_follows(&self.chars, 1) {
             // A byte-order mark at the very start: the scanner asks about it
@@ -281,9 +293,10 @@ impl HostScan {
         Cursor::Advance
     }
 
-    /// Whether `c` starts a hashbang at the start of the code, as the grammar
-    /// reads one after the white space and comments that start it: then it
-    /// is a line comment.
+    /// Whether `c` starts a hashbang at the start of the code.
+    ///
+    /// The grammar reads one after the white space and comments that start the
+    /// code. A hashbang is then a line comment.
     fn hashbang(&mut self, c: char, next: Option<char>) -> bool {
         if c == '#' && next == Some('!') {
             self.head = false;
@@ -296,8 +309,10 @@ impl HostScan {
         false
     }
 
-    /// Read the ASCII character `c` in code: it starts a string, a comment,
-    /// a template, JSX, or is a name, a bracket or an operator.
+    /// Reads the ASCII character `c` in code.
+    ///
+    /// It starts a string, a comment, a template or JSX, or it is a name, a
+    /// bracket or an operator.
     fn ascii(&mut self, c: char, next: Option<char>, depth: usize, at_line_start: bool) {
         match c {
             '\'' | '"' => self.stack.push(State::Quote(c)),
@@ -350,8 +365,9 @@ impl HostScan {
         }
     }
 
-    /// A character of a name; at its end, what the name makes of the `/`
-    /// after it.
+    /// Reads a character of a name.
+    ///
+    /// At the name's end, it notes what the name makes of the `/` after it.
     fn name_char(&mut self, c: char, next: Option<char>) {
         self.word.push(c);
         let ends = next.is_none_or(|n| !(n.is_ascii_alphanumeric() || n == '_' || n == '$'));
@@ -367,10 +383,11 @@ impl HostScan {
     }
 }
 
-/// How many characters after a backslash in a string or a template the grammar
-/// reads as its escape: the one, or two when it is a line break written with
-/// a carriage return (`\r\n`, `\r` and U+2028, `?` and `\n`, as its escape
-/// sequence is written).
+/// Returns how many characters after a backslash the grammar reads as its escape.
+///
+/// The backslash is in a string or a template. The escape is one character, or
+/// two when it is a line break written with a carriage return. These are
+/// `\r\n`, `\r` and U+2028, `?` and `\n`, as its escape sequence is written.
 fn escape(chars: &[char], at: usize) -> usize {
     let long = matches!(chars.get(at + 1), Some('\r' | '?'))
         && matches!(chars.get(at + 2), Some('\n' | '\u{2028}' | '\u{2029}'));
@@ -381,14 +398,19 @@ fn escape(chars: &[char], at: usize) -> usize {
     }
 }
 
-/// A character past ASCII that some C library reads as a space or a blank:
-/// Unicode's white space (U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
-/// U+2029, U+202F, U+205F, U+3000) and U+180E, U+200B to U+200D, U+2060 and
-/// U+FEFF, the ASCII controls U+001C to U+001F, and a character past U+FFFF
-/// whose low 16 bits are one or an ASCII white space (U+10009 to U+1000D, U+1001C to U+1001F and U+10020 are;
-/// Microsoft's library reads it so). Unicode's properties are the same on
-/// every host; the libraries' tables are not, so this is a fixed one that
-/// holds all of them.
+/// Whether `c` is a character past ASCII that some C library reads as a blank.
+///
+/// A blank is a space or a character read as one. These count:
+/// - Unicode's white space: U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028,
+///   U+2029, U+202F, U+205F and U+3000;
+/// - U+180E, U+200B to U+200D, U+2060 and U+FEFF;
+/// - the ASCII controls U+001C to U+001F;
+/// - a character past U+FFFF whose low 16 bits are one of these or an ASCII
+///   white space, as Microsoft's library reads it. U+10009 to U+1000D, U+1001C
+///   to U+1001F and U+10020 are such characters.
+///
+/// Unicode's properties are the same on every host, and the libraries' tables
+/// are not. So this is a fixed table that holds all of them.
 pub(super) fn blank(c: char) -> bool {
     let low = |c: char| {
         if c.is_ascii() {
@@ -412,11 +434,15 @@ pub(super) fn blank(c: char) -> bool {
     }
 }
 
-/// Whether the character at `at` is one the scanner may ask the C library
-/// about where it stands in code: a blank, or any character past ASCII right
-/// after a `?.` (where `iswdigit` is asked of the next character), or right
-/// after a `.` or the word `in` or `instanceof` that starts a line (where
-/// the lookahead of an automatic semicolon asks `iswdigit` and `iswalpha`).
+/// Whether the scanner may ask the C library about the character at `at` in code.
+///
+/// It may ask about these:
+/// - a blank;
+/// - any character past ASCII right after a `?.`, where `iswdigit` is asked
+///   of the next character;
+/// - any character past ASCII right after a `.`, or the word `in` or
+///   `instanceof`, that starts a line. There the lookahead of an automatic
+///   semicolon asks `iswdigit` and `iswalpha`.
 fn asked(chars: &[char], at: usize) -> bool {
     let Some(&c) = chars.get(at) else {
         return false;
@@ -445,9 +471,10 @@ fn asked(chars: &[char], at: usize) -> bool {
         && starts_line(before.get(..before.len() - word.len()).unwrap_or_default())
 }
 
-/// Whether nothing but white space, or a block comment, stands in `before`
-/// since the last line break: what follows starts a line, where an automatic
-/// semicolon may be looked for.
+/// Whether only white space or a block comment stands in `before` since the line break.
+///
+/// Then what follows starts a line, where an automatic semicolon may be looked
+/// for.
 fn starts_line(before: &[char]) -> bool {
     for (at, &c) in before.iter().enumerate().rev() {
         if line_end(c) {
@@ -460,9 +487,10 @@ fn starts_line(before: &[char]) -> bool {
     true
 }
 
-/// Whether an HTML-like comment (`<!--` or `-->`) starts at `at` or after the
-/// white space from there: what the scanner looks for at the start of the
-/// code, after it has skipped white space.
+/// Whether an HTML-like comment (`<!--` or `-->`) starts at `at`, or after white space.
+///
+/// The scanner looks for one at the start of the code, after it has skipped
+/// white space.
 fn comment_follows(chars: &[char], at: usize) -> bool {
     let rest = chars.get(at..).unwrap_or_default();
     let start = rest

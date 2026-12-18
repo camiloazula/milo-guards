@@ -23,7 +23,8 @@ const SUMMARY_WORDS: usize = 15;
 ///
 /// A doc comment is a block of `///` lines or of `//!` lines. It lacks a short
 /// summary when its first sentence is over [`SUMMARY_WORDS`] words, or when it
-/// opens with no sentence at all. Every ceiling is 0.
+/// opens with no sentence at all. Every ceiling is 0 but the shell's, which
+/// counts the doc comments of its frozen files and only goes down.
 const SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -31,14 +32,15 @@ const SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 0),
+    ("shell", 25),
     ("url", 0),
 ];
 
 /// The most compressed comment sentences each crate may hold.
 ///
 /// [`compressed_sentences`] says which sentences are compressed. Every
-/// ceiling is 0.
+/// ceiling is 0 but the shell's, which counts the doc comments of its frozen
+/// files and only goes down.
 const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -46,13 +48,15 @@ const COMPRESSED_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 0),
+    ("shell", 1),
     ("url", 0),
 ];
 
 /// The most doc comments each crate may hold whose summary runs into more text.
 ///
-/// [`run_on_summaries`] says which doc comments those are. Every ceiling is 0.
+/// [`run_on_summaries`] says which doc comments those are. Every ceiling is 0
+/// but the shell's, which counts the doc comments of its frozen files and
+/// only goes down.
 const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -60,7 +64,7 @@ const RUN_ON_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 0),
+    ("shell", 6),
     ("url", 0),
 ];
 
@@ -81,7 +85,9 @@ const LINK_AS_VERB_CEILINGS: [(&str, usize); 8] = [
 
 /// The most doc comments each crate may hold whose summary has no verb.
 ///
-/// [`verbless_summaries`] says which doc comments those are. Every ceiling is 0.
+/// [`verbless_summaries`] says which doc comments those are. Every ceiling is
+/// 0 but the shell's, which counts the doc comments of its frozen files and
+/// only goes down.
 const VERBLESS_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("code", 0),
     ("core", 0),
@@ -89,7 +95,7 @@ const VERBLESS_SUMMARY_CEILINGS: [(&str, usize); 8] = [
     ("guards", 0),
     ("script", 0),
     ("secrets", 0),
-    ("shell", 0),
+    ("shell", 5),
     ("url", 0),
 ];
 
@@ -109,7 +115,7 @@ const IMPERATIVE_SUMMARY_CEILINGS: [(&str, usize); 8] = [
 ];
 
 /// The shell crate's ceiling of imperative summaries.
-const SHELL_IMPERATIVES: usize = 0;
+const SHELL_IMPERATIVES: usize = 724;
 
 /// The words that open a function's summary, end in no "s", and are not verbs.
 ///

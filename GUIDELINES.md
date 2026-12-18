@@ -223,9 +223,9 @@ crates depend on each other and how that is enforced is in
   - a code span, on a function, such as "`text` single-quoted".
 - **A function's summary is in the third person**: "Returns", "Judges",
   "Notes", never "Return", "Judge", "Note". The same test counts the
-  function summaries that open with a bare verb: a capitalised first word
-  that does not end in "s" and is not on its short list of other words
-  ("The", "Whether", "Python"). Every crate's count is 0.
+  function summaries that open with a bare verb. That is a capitalised first
+  word that does not end in "s" and is not on the test's short list of other
+  words, such as "The", "Whether" and "Python". Every crate's count is 0.
 - **One idea per sentence, 30 words at most.**
   `tools/repo-check/tests/comment_style/` counts the sentences over 30
   words in each crate, and every crate's count is 0. A sentence with a

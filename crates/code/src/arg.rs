@@ -1,4 +1,4 @@
-//! Holds [`Arg`], one value the code hands to a call, as far as the reader knows it.
+//! Holds [`Arg`], one value the code hands to a call, as the reader knows it.
 
 /// One value the code hands to a call, as far as the reader knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -10,9 +10,11 @@ use crate::pre_parse_scan::ruby::MAX_RUBY_NESTING;
 use crate::pre_parse_scan::{host_chars_ruby as host_ruby, Next};
 
 impl RubyLexer<'_> {
-    /// Read `byte` inside the literal `quote`. The scanner looks for the
-    /// delimiters first, so a literal whose delimiter is a backslash or a `#`
-    /// ends at it (`%q\a\`, `%#a#{`), and no escape or field starts there.
+    /// Reads `byte` inside the literal `quote`.
+    ///
+    /// The scanner looks for the delimiters first. So a literal whose delimiter is
+    /// a backslash or a `#` ends at it (`%q\a\`, `%#a#{`), and no escape or field
+    /// starts there.
     pub(super) fn in_literal(&mut self, byte: u8, quote: Quote) {
         let Quote {
             close,
@@ -85,8 +87,9 @@ impl RubyLexer<'_> {
         self.scan.command = false;
     }
 
-    /// Read `byte` in the body of the heredoc at `index`, at the start of a
-    /// line of it or not.
+    /// Reads `byte` in the body of the heredoc at `index`.
+    ///
+    /// `start` says whether the byte is at the start of one of its lines.
     pub(super) fn in_heredoc(&mut self, byte: u8, index: usize, start: bool) -> RubyFlow {
         let Some(heredoc) = self.scan.heredocs.get(index) else {
             return RubyFlow::End;
@@ -141,8 +144,9 @@ impl RubyLexer<'_> {
         RubyFlow::Next
     }
 
-    /// A line of a heredoc's body starts: its end is read here, past spaces
-    /// and tabs for `<<-` and `<<~`.
+    /// Starts a line of a heredoc's body, and reads the heredoc's end there.
+    ///
+    /// For `<<-` and `<<~` the end is read past spaces and tabs.
     fn heredoc_line_start(&mut self, index: usize) {
         let text = self.text;
         let at = self.at;
