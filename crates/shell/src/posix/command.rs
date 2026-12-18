@@ -104,15 +104,7 @@ impl Walker<'_> {
         self.declared(program, &arguments.args);
         self.set_by_builtin(program, &arguments.args);
         self.foreign_export(program, &arguments.args);
-        // `GLOBIGNORE=x bash -c '…'`: the shell it starts has the option.
-        let prefixed = assignments
-            .iter()
-            .any(|assignment| self.sets_hiding(*assignment));
-        // In front of a call to a function the line defines, it is set while
-        // the body runs.
-        if prefixed && program.is_some_and(|name| self.split.definitions.defines_function(name)) {
-            self.split.options.hide_functions();
-        }
+        let prefixed = self.prefixed_hiding(&assignments, program);
         let mut scope = CommandScope::open(self.split, prefixed, assignments.len());
         self.enter_assignments(&assignments, &called.program, &arguments.args);
         scope.enter_words(self.split, arguments.qualified);
@@ -131,6 +123,20 @@ impl Walker<'_> {
         if outlives {
             self.add_outliving_values(&assignments);
         }
+    }
+
+    /// Whether the `assignments` in front of `program` set an option that
+    /// hides files (`GLOBIGNORE=x bash -c '…'`): the shell it starts has the
+    /// option. In front of a call to a function the line defines, it is set
+    /// while the body runs.
+    fn prefixed_hiding(&mut self, assignments: &[Node<'_>], program: Option<&str>) -> bool {
+        let prefixed = assignments
+            .iter()
+            .any(|assignment| self.sets_hiding(*assignment));
+        if prefixed && program.is_some_and(|name| self.split.definitions.defines_function(name)) {
+            self.split.options.hide_functions();
+        }
+        prefixed
     }
 
     /// Read a command node, and walk what it holds.
