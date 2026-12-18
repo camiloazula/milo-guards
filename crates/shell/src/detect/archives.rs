@@ -24,8 +24,8 @@ mod unpackers;
 
 use super::Checker;
 use crate::programs::archives::tar::tar;
-use crate::programs::archives::Removed;
 use crate::programs::archives::zip::{unzip, zip};
+use crate::programs::archives::Removed;
 use crate::unit::{Arg, Unit};
 use crate::{Rule, Shell};
 use std::collections::HashSet;

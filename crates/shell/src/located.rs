@@ -381,7 +381,8 @@ mod tests {
         let Some(value) = args[0].known() else {
             unreachable!("a known argument");
         };
-        let Uncompared(Some(Cut::Arg { address, byte })) = Source::part(&args[0], &value[7..]) else {
+        let Uncompared(Some(Cut::Arg { address, byte })) = Source::part(&args[0], &value[7..])
+        else {
             unreachable!("a part of the argument");
         };
         assert_eq!((Source::index(address, &args), byte), (Some(0), 7));

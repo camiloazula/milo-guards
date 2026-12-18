@@ -743,7 +743,11 @@ pub fn effect_paths(command: &str, shell: Shell, paths: &Paths) -> Option<Vec<Re
     if !matches!(judged_line.effect(), Effect::ReadsOnly(_)) {
         return None;
     }
-    effect::paths(&judged_line.split, &judged_line.judged.found, &judged_line.resolver)
+    effect::paths(
+        &judged_line.split,
+        &judged_line.judged.found,
+        &judged_line.resolver,
+    )
 }
 
 /// The README's example, compiled and run with the doctests.

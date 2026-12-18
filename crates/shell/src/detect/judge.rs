@@ -10,7 +10,7 @@ use super::writes::writes_by_cmdlet;
 use super::{data, Checker, WrittenRuns};
 use crate::located::{Ident, Origin};
 use crate::path::ShellResolver;
-use crate::programs::written_files::{Written, written_with};
+use crate::programs::written_files::{written_with, Written};
 use crate::unit::{Arg, Split, Unit, Write};
 use crate::{Finding, Shell};
 

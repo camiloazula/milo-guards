@@ -3,8 +3,8 @@
 //! That is its mode, the folders it unpacks into, the files it packs and the
 //! commands it runs.
 
-use super::{long_option, Removed};
 use super::zip::readable;
+use super::{long_option, Removed};
 use crate::arg::{could_be, may_be_option, may_split, option_start, Arg, Flagged};
 use crate::path::within;
 use crate::Shell;

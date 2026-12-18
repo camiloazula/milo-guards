@@ -10,6 +10,7 @@ use super::reach::FolderWalk;
 use crate::path::ShellResolver;
 use crate::unit::Stage;
 use crate::Shell;
+use milo_guards_core::Flavour;
 
 /// One place a line that only reads reads, and how it is read.
 ///
@@ -102,15 +103,22 @@ fn windows_spelled(text: &str) -> bool {
     matches!(bytes, [letter, b':', ..] if letter.is_ascii_alphabetic()) || text.starts_with('\\')
 }
 
-/// The parts of `text`, split as [`PartsPath`] says, after whether it is a
-/// Windows path.
-fn parts(text: &str) -> (bool, impl Iterator<Item = &str>) {
-    let windows = windows_spelled(text);
-    let separators: &[char] = if windows { &['\\', '/'] } else { &['/'] };
+/// Returns the flavour of `text` and its parts, split as [`PartsPath`] says.
+fn parts(text: &str) -> (Flavour, impl Iterator<Item = &str>) {
+    let flavour = if windows_spelled(text) {
+        Flavour::Windows
+    } else {
+        Flavour::Posix
+    };
+    let separators: &[char] = if flavour == Flavour::Windows {
+        &['\\', '/']
+    } else {
+        &['/']
+    };
     let parts = text
         .split(separators)
         .filter(|part| !part.is_empty() && *part != ".");
-    (windows, parts)
+    (flavour, parts)
 }
 
 /// The order of two paths by their parts (see [`PartsPath`]).
@@ -119,8 +127,11 @@ fn parts(text: &str) -> (bool, impl Iterator<Item = &str>) {
 /// part.
 fn compare(a: &Path, b: &Path) -> Ordering {
     let (a, b) = (a.to_string_lossy(), b.to_string_lossy());
-    let ((a_windows, a_parts), (b_windows, b_parts)) = (parts(&a), parts(&b));
-    a_windows.cmp(&b_windows).then_with(|| a_parts.cmp(b_parts))
+    let ((a_flavour, a_parts), (b_flavour, b_parts)) = (parts(&a), parts(&b));
+    let windows = |flavour| flavour == Flavour::Windows;
+    windows(a_flavour)
+        .cmp(&windows(b_flavour))
+        .then_with(|| a_parts.cmp(b_parts))
 }
 
 /// Hash `path` by its parts, so two paths [`compare`] calls the same hash

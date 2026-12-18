@@ -116,12 +116,9 @@ pub(crate) fn views(unit: &Unit, raw: &HashSet<String>, resolver: &ShellResolver
             *arg = read;
         }
     }
-    if let Some(read) = view
-        .dir
-        .as_deref()
-        .and_then(Arg::known)
-        .and_then(|text| tilde(text, resolver).or_else(|| rewritten_word(text, OptionSign::AsWritten)))
-    {
+    if let Some(read) = view.dir.as_deref().and_then(Arg::known).and_then(|text| {
+        tilde(text, resolver).or_else(|| rewritten_word(text, OptionSign::AsWritten))
+    }) {
         view.dir = Some(std::rc::Rc::new(read));
     }
     // The words that are paths for Git Bash.

@@ -8,7 +8,7 @@
 use super::interpreters::ShellFamily;
 use super::option_readers::runs;
 use crate::launch::Launch;
-use crate::unit::{self, Arg, Unit};
+use crate::unit::{self, Arg, RepeatBody, Unit};
 use std::borrow::Cow;
 
 /// Whether another program's output is piped into the unit.
@@ -59,11 +59,12 @@ pub(in crate::launch) fn coproc_opens_only(args: &[Arg]) -> Option<usize> {
         .then(|| coproc_groups(rest))
 }
 
-/// The groups `args` open for a zsh `repeat`, and whether a list follows `do`.
+/// Returns how many groups `args` open for a zsh `repeat`, and the body they start.
 ///
-/// This holds only when nothing comes after them: `repeat 3 {` and `repeat 3
-/// do` with the body on the lines after them.
-pub(in crate::launch) fn repeat_opens_only(args: &[Arg]) -> Option<(usize, bool)> {
+/// The body is a list after `do`, or else a group. This holds only when
+/// nothing comes after them: `repeat 3 {` and `repeat 3 do` with the body on
+/// the lines after them.
+pub(in crate::launch) fn repeat_opens_only(args: &[Arg]) -> Option<(usize, RepeatBody)> {
     let rest = args.get(1..).unwrap_or_default();
     let mut opens_do = false;
     for arg in rest {
@@ -73,7 +74,12 @@ pub(in crate::launch) fn repeat_opens_only(args: &[Arg]) -> Option<(usize, bool)
             _ => return None,
         }
     }
-    (!rest.is_empty()).then(|| (coproc_groups(rest), opens_do))
+    let body = if opens_do {
+        RepeatBody::Do
+    } else {
+        RepeatBody::Group
+    };
+    (!rest.is_empty()).then(|| (coproc_groups(rest), body))
 }
 
 /// Which word started a command of its own, for [`command_after`].

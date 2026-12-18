@@ -28,7 +28,7 @@ use self::specs::{
     GPG, GREP, HEAD, HEXDUMP, LESS, LS, NL, NONE, OD, PASTE, REALPATH, RG, SED, SORT, STAT,
     STRINGS, TAC, TAIL, TAR, UNIQ, WC, XXD, ZIP,
 };
-use crate::arg::{dashed, shape};
+use crate::arg::{dashed, shape, Shape};
 use crate::words::expansions::expansions;
 
 /// What judging a unit needs besides the unit.
@@ -93,7 +93,12 @@ pub(super) fn entered(
     target: &Arg,
     hidden: bool,
 ) -> Place {
-    let key = (shell, dir.cloned(), target.clone(), hidden);
+    let key = PlaceKey {
+        shell,
+        dir: dir.cloned(),
+        arg: target.clone(),
+        hidden,
+    };
     if let Some(place) = context.entered.borrow().get(&key) {
         return place.clone();
     }
@@ -111,9 +116,18 @@ pub(super) fn entered(
     place
 }
 
-/// A place [`place_kind`] reads: the shell, the folder, the argument and
-/// whether hidden names match.
-pub(super) type PlaceKey = (Shell, Option<Arg>, Arg, bool);
+/// Names a place [`place_kind`] reads, to ask for it once.
+#[derive(PartialEq, Eq, Hash)]
+pub(super) struct PlaceKey {
+    /// The shell that reads the argument.
+    shell: Shell,
+    /// The folder the argument is written from, when it is known.
+    dir: Option<Arg>,
+    /// The argument.
+    arg: Arg,
+    /// Whether a wildcard in it matches names that start with a dot.
+    hidden: bool,
+}
 
 /// Whether reading `arg`, written from `dir`, reads a nameable place on this
 /// machine.
@@ -149,7 +163,12 @@ fn placed(
     arg: &Arg,
     hidden: bool,
 ) -> (OptionKind, Option<Place>) {
-    let key = (shell, dir.cloned(), arg.clone(), hidden);
+    let key = PlaceKey {
+        shell,
+        dir: dir.cloned(),
+        arg: arg.clone(),
+        hidden,
+    };
     if let Some(found) = context.placed.borrow().get(&key) {
         return found.clone();
     }
@@ -571,8 +590,12 @@ fn paths_of<'a>(args: &'a [Arg], spec: &OperandSpec) -> Opened<'a> {
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let flag =
-            shape(arg).filter(|(head, _)| options && head.starts_with('-') && head.len() > 1);
-        let Some((head, tail)) = flag else {
+            shape(arg).filter(|flag| options && flag.head.starts_with('-') && flag.head.len() > 1);
+        let Some(Shape {
+            head,
+            dynamic_tail: tail,
+        }) = flag
+        else {
             operands.push(arg);
             continue;
         };
