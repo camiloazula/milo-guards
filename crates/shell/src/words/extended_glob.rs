@@ -418,7 +418,7 @@ fn closes(chars: &[(char, bool)]) -> Vec<Option<usize>> {
 /// - `^x` is any name but `x`, to the end of its part: read as `*`.
 /// - A group (`(a|b)`) with any of them is [`ExtglobMeaning::Unknown`].
 pub(crate) fn meaning(chars: &[(char, bool)]) -> Option<ExtglobMeaning> {
-    read(chars, EitherReading::Allowed)
+    meaning_while(chars, EitherReading::Allowed)
 }
 
 /// Whether a word may still be read as [`ExtglobMeaning::Either`].
@@ -436,7 +436,7 @@ enum EitherReading {
 ///
 /// `either` says whether the word may still be read as
 /// [`ExtglobMeaning::Either`].
-fn read(chars: &[(char, bool)], either: EitherReading) -> Option<ExtglobMeaning> {
+fn meaning_while(chars: &[(char, bool)], either: EitherReading) -> Option<ExtglobMeaning> {
     let elements = elements(chars);
     // What a `~` past the first character leaves out is not read.
     let cut = elements
@@ -685,7 +685,7 @@ fn end_part_with_star(out: &mut String, part: usize) {
 fn dotted_names(chars: &[(char, bool)], part_chars: usize, dot: usize) -> Option<String> {
     let mut rest = chars[..part_chars].to_vec();
     rest.extend_from_slice(&chars[dot..]);
-    match read(&rest, EitherReading::Spent) {
+    match meaning_while(&rest, EitherReading::Spent) {
         None => Some(rest.iter().map(|(c, _)| c).collect()),
         Some(ExtglobMeaning::Pattern(text)) => Some(text),
         Some(_) => None,

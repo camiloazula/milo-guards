@@ -286,12 +286,12 @@ fn opened(read: &Landed, resolver: &ShellResolver) -> Option<PathBuf> {
     let text = read.text.as_str();
     let (text, shell) = (crate::path::whole_folder(text).unwrap_or(text), read.shell);
     match read.folded {
-        0 => resolver.opened(text, shell),
+        0 => resolver.opened_path(text, shell),
         at if at >= text.len() => resolver.absolute(text, shell),
         at => {
             let folder = resolver.absolute(&text[..at], shell)?;
             let joined = format!("{}/{}", folder.to_string_lossy(), &text[at + 1..]);
-            resolver.opened(&joined, shell)
+            resolver.opened_path(&joined, shell)
         }
     }
 }

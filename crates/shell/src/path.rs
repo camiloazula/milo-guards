@@ -556,11 +556,11 @@ impl ShellResolver {
         }
     }
 
-    /// The words for a place that holds keys without being one.
+    /// Returns the words for a place that holds keys without being one.
     ///
     /// Such a place is the home directory, a folder holding it, or the root of
     /// the disk. Reading a folder all the way down reads what is in it.
-    pub(crate) fn holder(
+    pub(crate) fn key_holder(
         &self,
         dir: Option<&Arg>,
         arg: &Arg,
@@ -642,9 +642,10 @@ impl ShellResolver {
         }
     }
 
-    /// What the kernel serves that `text` names, in a POSIX shell: see
-    /// [`milo_guards_core::Resolver::kernel`].
-    fn kernel(&self, text: &str, shell: Shell) -> Option<Cow<'static, str>> {
+    /// Returns what the kernel serves that `text` names, in a POSIX shell.
+    ///
+    /// See [`milo_guards_core::Resolver::kernel`].
+    fn kernel_served(&self, text: &str, shell: Shell) -> Option<Cow<'static, str>> {
         if shell != Shell::Posix || brace_list(text) {
             return None;
         }

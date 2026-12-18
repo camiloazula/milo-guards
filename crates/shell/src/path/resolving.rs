@@ -24,7 +24,7 @@ impl ShellResolver {
     /// - a path on another drive's own working directory;
     /// - what cannot be spelled out (`~user`).
     pub(crate) fn absolute(&self, text: &str, shell: Shell) -> Option<PathBuf> {
-        self.resolved(text, shell, Dots::Applied)
+        self.absolute_with(text, shell, Dots::Applied)
     }
 
     /// The absolute path the system opens for `text`.
@@ -32,11 +32,12 @@ impl ShellResolver {
     /// It is as [`absolute`](Self::absolute), but every `..` stays where it was
     /// written. The system applies it after the link before it (core's
     /// `ShellResolver::opened`).
-    pub(crate) fn opened(&self, text: &str, shell: Shell) -> Option<PathBuf> {
-        self.resolved(text, shell, Dots::Kept)
+    pub(crate) fn opened_path(&self, text: &str, shell: Shell) -> Option<PathBuf> {
+        self.absolute_with(text, shell, Dots::Kept)
     }
 
-    pub(super) fn resolved(&self, text: &str, shell: Shell, dots: Dots) -> Option<PathBuf> {
+    /// Returns the absolute path for `text`, with each `..` handled as `dots` says.
+    pub(super) fn absolute_with(&self, text: &str, shell: Shell, dots: Dots) -> Option<PathBuf> {
         let shell = self.spelling_shell(text, shell);
         if brace_list(text)
             || device(text, shell).is_some()
@@ -55,7 +56,7 @@ impl ShellResolver {
                 let provider = qualifier.rsplit('\\').next().unwrap_or(qualifier);
                 return provider
                     .eq_ignore_ascii_case("filesystem")
-                    .then(|| self.resolved(rest, shell, dots))
+                    .then(|| self.absolute_with(rest, shell, dots))
                     .flatten();
             }
         }

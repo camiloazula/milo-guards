@@ -145,7 +145,7 @@ impl ShellResolver {
             // places that are none of them. To core, `/dev/fd/3` is the null
             // device, and a path in another case is outside.
             if matches!(place, Place::Top(_) | Place::Outside | Place::Null) {
-                self.kernel(text, shell)
+                self.kernel_served(text, shell)
             } else {
                 None
             }

@@ -291,7 +291,7 @@ struct ParallelOptions {
 /// not given its code (`sh`, `python3 x.py`, not `sh -c '…'`). That reading
 /// is judged beside the jobs.
 pub(super) fn parallel(args: &[Arg], input: InterpreterInput) -> Launch {
-    read(args, ParallelMode::Parallel { input })
+    read_parallel(args, ParallelMode::Parallel { input })
 }
 
 /// Reads `sem`, GNU parallel's `parallel --semaphore`.
@@ -300,7 +300,7 @@ pub(super) fn parallel(args: &[Arg], input: InterpreterInput) -> Launch {
 /// once, with no value and without reading its input. With no command (`sem
 /// --wait`) it runs nothing.
 pub(super) fn sem(args: &[Arg]) -> Launch {
-    read(args, ParallelMode::Semaphore)
+    read_parallel(args, ParallelMode::Semaphore)
 }
 
 /// Which program is read: `parallel` or `sem`.
@@ -314,7 +314,7 @@ enum ParallelMode {
 }
 
 /// Reads `args` as [`parallel`] does, or as [`sem`] does when `mode` says so.
-fn read(args: &[Arg], mode: ParallelMode) -> Launch {
+fn read_parallel(args: &[Arg], mode: ParallelMode) -> Launch {
     let (semaphore, input) = match mode {
         ParallelMode::Parallel { input } => (false, input == InterpreterInput::Handed),
         ParallelMode::Semaphore => (true, false),
