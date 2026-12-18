@@ -45,80 +45,91 @@ pub(crate) struct Unread<'a> {
 /// when it runs (`--git-dir="$D"`, `--work-tree=$W`). It is one of them all the
 /// same, and the subcommand comes after it.
 pub(crate) fn global(args: &[Arg]) -> Global<'_> {
-    let mut at = 0;
-    let mut repository = None;
-    let mut folders = Vec::new();
-    let mut places = Vec::new();
-    let mut exec_paths = Vec::new();
-    let mut configs = Vec::new();
-    let mut unread = Vec::new();
-    while let Some(arg) = args.get(at) {
+    let mut global = Global {
+        at: 0,
+        repository: None,
+        folders: Vec::new(),
+        places: Vec::new(),
+        exec_paths: Vec::new(),
+        configs: Vec::new(),
+        unread: Vec::new(),
+    };
+    while let Some(arg) = args.get(global.at) {
         let Some(text) = arg.known() else {
             if joined_option(arg.text()) {
-                read_unknown_joined(arg, &mut exec_paths, &mut places, &mut unread);
-                at += 1;
+                read_unknown_joined(
+                    arg,
+                    &mut global.exec_paths,
+                    &mut global.places,
+                    &mut global.unread,
+                );
+                global.at += 1;
                 continue;
             }
             break;
         };
+        if !global.option(args, arg, text) {
+            break;
+        }
+    }
+    global
+}
+
+impl<'a> Global<'a> {
+    /// Read the option `arg`, written out as `text`, at `self.at` in `args`:
+    /// false when it is no option, and so git's subcommand.
+    fn option(&mut self, args: &'a [Arg], arg: &'a Arg, text: &'a str) -> bool {
         match text {
             "-C" => {
-                repository = args.get(at + 1);
-                folders.extend(repository);
-                at += 2;
+                self.repository = args.get(self.at + 1);
+                self.folders.extend(self.repository);
+                self.at += 2;
             }
             "-c" => {
-                if let Some(value) = args.get(at + 1) {
+                if let Some(value) = args.get(self.at + 1) {
                     match value.known() {
-                        Some(config) => configs.push(config),
-                        None => unread.push(Unread {
+                        Some(config) => self.configs.push(config),
+                        None => self.unread.push(Unread {
                             arg: value,
                             prefix: "",
                         }),
                     }
                 }
-                at += 2;
+                self.at += 2;
             }
             "--config-env" => {
-                unread.extend(args.get(at + 1).map(|arg| Unread { arg, prefix: "" }));
-                at += 2;
+                self.unread
+                    .extend(args.get(self.at + 1).map(|arg| Unread { arg, prefix: "" }));
+                self.at += 2;
             }
             text if text.starts_with(CONFIG_ENV) => {
-                unread.push(Unread {
+                self.unread.push(Unread {
                     arg,
                     prefix: CONFIG_ENV,
                 });
-                at += 1;
+                self.at += 1;
             }
             "--git-dir" | "--work-tree" => {
-                places.extend(args.get(at + 1).cloned());
-                at += 2;
+                self.places.extend(args.get(self.at + 1).cloned());
+                self.at += 2;
             }
             "--namespace" | "--super-prefix" | "--attr-source" => {
-                at += 2;
+                self.at += 2;
             }
             text if text.starts_with('-') => {
                 if let Some(value) = text.strip_prefix("--exec-path=") {
-                    exec_paths.push(Arg::Known(value.to_string()));
+                    self.exec_paths.push(Arg::Known(value.to_string()));
                 } else if let Some(value) = text
                     .strip_prefix("--git-dir=")
                     .or_else(|| text.strip_prefix("--work-tree="))
                 {
-                    places.push(Arg::Known(value.to_string()));
+                    self.places.push(Arg::Known(value.to_string()));
                 }
-                at += 1;
+                self.at += 1;
             }
-            _ => break,
+            _ => return false,
         }
-    }
-    Global {
-        at,
-        repository,
-        folders,
-        places,
-        exec_paths,
-        configs,
-        unread,
+        true
     }
 }
 
