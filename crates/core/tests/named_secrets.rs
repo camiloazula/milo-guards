@@ -283,7 +283,7 @@ fn a_name_from_an_unknown_folder_is_read_as_a_home_a_drive_or_a_spelled_wildcard
 
 /// Checks that a plain name may be the named secret its workspace holds.
 ///
-/// So the working directory is not clear. A secret outside the workspace leaves
+/// So the working folder is not clear. A secret outside the workspace leaves
 /// it clear.
 #[test]
 fn a_workspace_holding_a_named_secret_is_not_clear() {
@@ -297,7 +297,7 @@ fn a_workspace_holding_a_named_secret_is_not_clear() {
     assert!(held(Secret::file("/home/me/work/other/.env", "x")));
     // Core's own keys are told apart from the named ones.
     //
-    // With only a named secret in the workspace, the working directory is clear
+    // With only a named secret in the workspace, the working folder is clear
     // but for it. With a key of core's own, it is not, named or not.
     let named = Paths::with_secrets(
         common::cases::posix(),

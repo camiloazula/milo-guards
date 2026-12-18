@@ -25,12 +25,12 @@ impl Resolver {
 
     /// Returns the absolute path `path` names, as it is spelled.
     ///
-    /// `~` and `..` are applied, and the working directory is put in front
+    /// `~` and `..` are applied, and the working folder is put in front
     /// of a relative one. Nothing else is read. So a symbolic link is not
     /// followed, and a name is not folded to the case the disk keeps. A
     /// Windows long path is written as the plain path it names (`\\?\C:\x` is
     /// `C:\x`). It is `None` when the path is not one definite place on a
-    /// disk: a device, or a path on another drive's own working directory
+    /// disk: a device, or a path on another drive's own working folder
     /// (`D:x` from `C:`). A wildcard is not read: it is a part of the name, so
     /// the caller says the folder it expands in.
     #[must_use]
@@ -41,7 +41,7 @@ impl Resolver {
     /// Returns the absolute path the system opens when it is handed `path`.
     ///
     /// It is like [`absolute`](Self::absolute), with `~` expanded, `.`
-    /// dropped and the working directory put in front of a relative one. But
+    /// dropped and the working folder put in front of a relative one. But
     /// a `..` is kept where it was written. The system applies a `..` after
     /// it has followed the link before it. So `link/../x` is the parent of
     /// what `link` points to, not the folder `link` is in. Only a caller that
@@ -89,10 +89,10 @@ impl Resolver {
         }
     }
 
-    /// Whether `path` is on a drive's own working directory, off the working
+    /// Whether `path` is on a drive's own working folder, off the working
     /// drive.
     ///
-    /// Examples are `C:x` and `C:`. The working directory is not on that drive.
+    /// Examples are `C:x` and `C:`. The working folder is not on that drive.
     ///
     /// Then which folder it is depends on the process: it is dynamic.
     pub(super) fn elsewhere(&self, path: Spelling<'_>, flavour: Flavour) -> bool {

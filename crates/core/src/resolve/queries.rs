@@ -66,7 +66,7 @@ impl Resolver {
     /// Whether `share` is one of the caller's own.
     ///
     /// The share is written `server/share`, in lower case. It is the caller's
-    /// own when its working directory, home directory, a workspace folder, a
+    /// own when its working folder, home directory, a workspace folder, a
     /// protected path or a secret it names is on it. A path spelled from it is
     /// the caller's own place, not a disk that may be this machine's.
     pub(super) fn on_callers_share(&self, share: &str) -> bool {

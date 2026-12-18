@@ -261,7 +261,7 @@ import is on a short list that only computes, and `open`. These are safe:
 Python looks for a module in the folder it runs in first, even with no
 `import`. An uncaught exception imports `traceback`. The reader says so
 with `Understood { imports: true }`. So Python is safe only when the
-working directory is the workspace's own: inside a workspace folder, or the
+working folder is the workspace's own: inside a workspace folder, or the
 folder itself. The shell guard holds the code of a line the same way.
 JavaScript read whole imports nothing.
 
@@ -324,7 +324,7 @@ is `overwrite`, outside the workspace.
 A read of a path that cannot be placed is `unknown`:
 `opens a file whose path is only known when the code runs`. Such a path is on
 another drive's
-own working directory (`D:x`), or in another user's home directory that
+own working folder (`D:x`), or in another user's home directory that
 holds no key. So is a read of a path the code knows only in part, unless
 the part it knows is in a folder of keys. For example,
 `open('/home/me/.ssh/id_' + n)` is a read of a key.

@@ -23,7 +23,7 @@ a reason a prompt can show, and the path as written.
 
 The guard never touches the disk. The path is resolved by its spelling
 alone, with core's path model (see [Core](core.md)):
-- relative to the working directory;
+- relative to the working folder;
 - `~` as the home directory;
 - `.` and `..` applied;
 - Windows spellings read as Windows reads them, whatever host the guard runs
@@ -177,7 +177,7 @@ A write to a workspace's own file that a tool runs on its own is
 - The rule is read for the workspace's own paths only. Beyond it the place
   already says so. The repository's history, a protected path and a key
   keep their own words.
-- `~/.envrc` is also read as a folder named `~` in the working directory,
+- `~/.envrc` is also read as a folder named `~` in the working folder,
   as every `~` path is. That reading is the workspace's own.
 
 A file API names the file itself. So the path is judged by core's full rule,
@@ -190,7 +190,7 @@ write to a name that is a folder, which fails anyway.
 
 - **`~` at the start is the home directory.** Most file APIs do not expand
   it, but agents write it meaning home, so it is read as home. An API that
-  does not expand it would use a folder named `~` in the working directory.
+  does not expand it would use a folder named `~` in the working folder.
   So that reading is judged too, and either one is a finding. `~user` is
   another user's home directory, which the spelling does not name. So it is
   `unreadable` (`~$x.docx` and `~foo.tmp` are accepted false alarms).
@@ -314,7 +314,7 @@ A file API takes one literal path, so these are `unreadable`, never judged:
   - a Windows stream before the last part of the path;
   - a name of dots and spaces;
   - a folder name that ends in a space;
-  - a drive-relative path on a drive other than the working directory's
+  - a drive-relative path on a drive other than the working folder's
     (`D:x`).
 
   A stream of the last part is judged where its path is. The exception is
@@ -495,7 +495,7 @@ Not covered, on purpose, and what to do:
   the workspace. The caller spells the two alike.
 - **Windows reserved names** (`COM1`, `PRN`, `AUX`, `LPT1`) are not devices
   here: a write to one in the workspace is judged as a file.
-- **A relative working directory** puts every relative path outside the
+- **A relative working folder** puts every relative path outside the
   workspace, as core says; the caller passes absolute directories.
 
 ## The tests

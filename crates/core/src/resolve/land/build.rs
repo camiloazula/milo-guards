@@ -24,7 +24,7 @@ struct LinkReading {
     ///
     /// It is read from the home directory when there is none.
     ///
-    /// It is never read from the working directory, which the caller may
+    /// It is never read from the working folder, which the caller may
     /// change from call to call.
     base: Loc,
     flavour: Flavour,
@@ -563,7 +563,7 @@ fn windows_target(text: String, link: &Loc) -> Target {
         return Target::lost();
     }
     if let Some((root, rest)) = windows_root(&text) {
-        // `C:x` is from that drive's own working directory, which no link
+        // `C:x` is from that drive's own working folder, which no link
         // shows.
         if matches!(root, Root::Drive(_))
             && !rest.is_empty()

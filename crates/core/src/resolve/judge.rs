@@ -44,8 +44,8 @@ impl Resolver {
         };
         if flavour == Flavour::Windows {
             if let Some((letter, rest)) = drive(text) {
-                // `C:x` is from the drive's own working directory, which is
-                // the working directory when it is on that drive (`elsewhere`
+                // `C:x` is from the drive's own working folder, which is
+                // the working folder when it is on that drive (`elsewhere`
                 // says it is not).
                 if !rest.starts_with(separators) {
                     return self.cwd.clone().walk_dots(rest, flavour, dots);

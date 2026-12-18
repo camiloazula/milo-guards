@@ -90,7 +90,7 @@ fn a_path_costs_the_same_whatever_the_number_of_links() {
             assert_eq!(place(&many_links(count), &path), Place::Inside);
         }
         // Each landing reads each part once: the path as walked and with
-        // its `..` applied first, from the working directory's four parts.
+        // its `..` applied first, from the working folder's four parts.
         assert!(alone.work <= 3 * (4 + parts), "{parts} parts: {alone:?}");
     }
 }
@@ -102,7 +102,7 @@ fn the_tree_is_built_once_and_kept_whatever_the_working_directory() {
     assert_eq!(paths.links.as_slice().len(), 50_000);
     let _ = link_work(&paths, "src/main.rs", Flavour::Posix);
     assert!(link_work(&paths, "src/main.rs", Flavour::Posix).kept);
-    // A working directory changed by hand reads the same tree.
+    // A working folder changed by hand reads the same tree.
     let mut moved = paths.clone();
     moved.cwd = "/home/me/work/repo/src".into();
     assert!(link_work(&moved, "main.rs", Flavour::Posix).kept);

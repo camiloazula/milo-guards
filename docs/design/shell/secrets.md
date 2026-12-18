@@ -181,7 +181,7 @@ A folder read all the way down that holds a named secret is judged as one that h
   `Reach::Beyond`, since core's `reaches_secret` reaches the secret below the folder.
 
 That holds for every walk of a folder that holds it, the workspace included.
-Once a secret is named inside the workspace, every reader that walks the working directory is `Reach::Beyond`.
+Once a secret is named inside the workspace, every reader that walks the working folder is `Reach::Beyond`.
 These readers are `grep -r KEY .`, `rg`, `fd`,
 `ls -R`, `find .` and `Get-ChildItem -Recurse`.
 They also include git, which reads the work tree and the repository.
@@ -835,7 +835,7 @@ Examples are these:
 - PowerShell's
   `Copy-Item -Recurse`, and `Get-ChildItem -Recurse ~ | Get-Content`.
 
-A search given no place is of the working directory (`cd ~ && rg token`), unless a pipeline gives it text.
+A search given no place is of the working folder (`cd ~ && rg token`), unless a pipeline gives it text.
 The reason says it: `reads your home directory, and the keys in it`.
 Another folder that holds a key without being one (`~/.config`,
 `/etc`) is not told apart from any other.

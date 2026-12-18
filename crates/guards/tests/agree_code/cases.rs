@@ -318,7 +318,7 @@ fn kernel_cases(found: &mut Vec<Code>) {
         "/etc/shadow",
         // Another user's home directory, and the Windows spellings a file API
         // reads for the file they name, and a path on another drive's own
-        // working directory.
+        // working folder.
         "~root/.ssh/id_rsa",
         "~alice/.ssh/id_rsa",
         "~alice/notes.txt",

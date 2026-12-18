@@ -234,7 +234,7 @@ policy, follow from no I/O and from an API that only reports. How is in
 
 ## How to use
 
-Build the `Paths` once: the agent's working directory, the user's home and the
+Build the `Paths` once: the agent's working folder, the user's home and the
 folders the agent may change. Then ask a guard about each thing the agent is
 about to do. This example is compiled and run with the tests, so it is as
 current as the code.

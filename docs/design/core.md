@@ -89,7 +89,7 @@ kind: a link to a file and a link to a folder are followed the same way.
 - One that starts with `~` is read from the home directory.
 - Any other relative one is read from the first workspace folder, or from the
   home directory when there is none.
-- It is never read from the working directory, which a caller may change from
+- It is never read from the working folder, which a caller may change from
   call to call.
 - An empty `path` names nothing.
 
@@ -108,7 +108,7 @@ paths:
 
 - The tree is built the first time a guard judges with the directories. It is
   kept with the list for every later call and every copy.
-- It is built from every field of `Paths` but the working directory. So a
+- It is built from every field of `Paths` but the working folder. So a
   caller that changes `cwd` from call to call reads the same tree.
 - A builder (`with_protected`, `with_secrets`, `with_drive_mounts`,
   `with_windows_home`, `with_links`) builds it again on first use.
@@ -322,7 +322,7 @@ The flavour follows the system the path will be used on, not the host the
 guard runs on. That is why a Windows line is judged the same on every host.
 
 **A `Spelling`** says where the text starts. `Plain(text)` is a path as
-written, absolute or from the working directory. `Home(rest)` is the part
+written, absolute or from the working folder. `Home(rest)` is the part
 below the home directory, however it starts. A guard whose input has a way to
 say "my home" (`~` in a shell) gives core `Home` and keeps the syntax to
 itself.
@@ -720,9 +720,9 @@ not say which name it is.
   - A stream of nothing, of dots and spaces, or of a device is known only
     when it runs. So is a name with a wildcard before its first colon, which
     may be the pattern of a PowerShell drive's name, not a stream.
-- **A drive's own working directory**, on a drive other than the working
+- **A drive's own working folder**, on a drive other than the working
   directory's: `D:x`, `D:` (a letter, a colon and no separator). Which folder
-  that is depends on the process. On the drive the working directory is on,
+  that is depends on the process. On the drive the working folder is on,
   it is relative to it: `C:..\..\.ssh` from `C:\Users\me\dev\repo` is the
   home directory's `.ssh`. `C:\x`, with its separator, is the drive's root.
 - **Nothing but dots and spaces**, and not exactly `.` or `..` (`...`, `. `,
@@ -981,8 +981,8 @@ shell guard with `Shell::Posix`.
   `cd /c/Users/me/dev/repo && rm -rf build` stays a delete beyond it, and
   `effect_paths` lists the Windows reading.
 
-On WSL, spell the working directory and the workspace alike. A workspace
-spelled `C:\Users\me\repo` is not, as spelled, that of a working directory
+On WSL, spell the working folder and the workspace alike. A workspace
+spelled `C:\Users\me\repo` is not, as spelled, that of a working folder
 spelled `/mnt/c/Users/me/repo`. So a change there stays beyond it.
 
 #### Naming one never makes an answer less serious
@@ -1007,10 +1007,10 @@ a key or a system folder.
 case, is that drive. A `..` above the drive's root is the mount's folder
 again: `/mnt/c/../../etc/shadow` is `/etc/shadow`.
 
-- On a POSIX machine every POSIX path is read so: the working directory's,
+- On a POSIX machine every POSIX path is read so: the working folder's,
   the home directory's and each workspace folder's included.
 - On Windows, a POSIX path written from `/` is read so, from the root of the
-  working directory's drive. That is a POSIX shell's line, as Git Bash runs
+  working folder's drive. That is a POSIX shell's line, as Git Bash runs
   it.
 - On Windows, a relative POSIX path that climbs above its drive's root is also
   read from each mount's folder, where a letter is a drive again. For
@@ -1126,7 +1126,7 @@ one a program does:
   `cd p/lnk/../.. && cat p/lnk/../id_rsa` reads `p/lnk/../id_rsa` from the
   workspace, through the link.
 
-The working directory is walked the same way. So one that is itself through a
+The working folder is walked the same way. So one that is itself through a
 link (`repo/p/lnk`) climbs from where the link points too.
 
 Through a drive mount, the walk reads a drive as [Drive mounts](#drive-mounts)
@@ -1195,7 +1195,7 @@ Other questions read links as links:
   deletes the link, not the system folder.
 
 **The workspace** is the workspace by both names when a workspace folder is
-itself a link. A working directory is not one whose plain names are all the
+itself a link. A working folder is not one whose plain names are all the
 agent's (`cwd_is_clear`) in two cases:
 
 - when it is in a workspace with a link in it;
@@ -1215,7 +1215,7 @@ These paths are `Unknown`, never a place:
   - `Link::unknown`;
   - an empty target, or a target longer than the 4,096 bytes any system
     keeps;
-  - a volume or a device name, or a drive's own working directory;
+  - a volume or a device name, or a drive's own working folder;
   - a link named twice with two targets;
 - a path through a link the build could not place;
 - a path past the work one resolver may spend.
@@ -1372,7 +1372,7 @@ The `glob` module holds these:
 ### The resolver's other questions
 
 These questions are `Resolver` methods, since a guard needs them resolved. The
-path is made absolute, with the working directory and `~` applied. None of
+path is made absolute, with the working folder and `~` applied. None of
 them changes `place`, so the shell guard's verdicts stay what they were.
 
 #### What a path is
@@ -1404,7 +1404,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   - a path in no workspace folder;
   - a device;
   - a wildcard;
-  - a path on another drive's own working directory.
+  - a path on another drive's own working folder.
 
 #### Secrets and protected paths
 
@@ -1519,11 +1519,11 @@ them changes `place`, so the shell guard's verdicts stay what they were.
     wildcards match a leading dot; Windows ones always do.
   - A dynamic path may reach any secret, so it does.
 
-#### The working directory
+#### The working folder
 
-- `cwd_is_clear()` says whether a plain path from the working directory can
+- `cwd_is_clear()` says whether a plain path from the working folder can
   only land in the agent's own workspace. A plain path has no `..`, `~`,
-  drive or variable in it. It is true when the working directory:
+  drive or variable in it. It is true when the working folder:
   - is in a workspace folder;
   - is in no folder, and holds none, with a key, a startup file, another
     sensitive place or a secret the caller names;
@@ -1534,7 +1534,7 @@ them changes `place`, so the shell guard's verdicts stay what they were.
   key does.
 - `cwd_is_clear_but_for_named()` is `cwd_is_clear` with no secret named. It
   says whether the secrets the caller names are the only ones a plain path
-  from the working directory can be. A guard can then look such a path up
+  from the working folder can be. A guard can then look such a path up
   among them alone.
 
 #### Files a tool runs on its own
@@ -1570,16 +1570,16 @@ Both are spelling alone, like everything here.
 - `absolute(path, flavour)` is the absolute path a spelling names, as
   spelled:
   - `~` and `..` are applied.
-  - The working directory is put in front of a relative path.
+  - The working folder is put in front of a relative path.
   - The links and the case are left alone.
   - A Windows long path is written as the plain path it names.
 
   It is `None` for what is not one place on a disk: a device, or a path on
-  another drive's own working directory. A wildcard is not read; the caller
+  another drive's own working folder. A wildcard is not read; the caller
   says the folder a pattern expands in.
 - `opened(path, flavour)` is the absolute path the system opens when it is
   handed the spelling. It is `absolute` with every `..` kept where it was
-  written: `~` is expanded, `.` dropped, and the working directory put in
+  written: `~` is expanded, `.` dropped, and the working folder put in
   front of a relative path.
   - The system applies a `..` after it has followed the link before it. So
     `link/../x` is the parent of what `link` points to, not the folder `link`
@@ -1681,7 +1681,7 @@ What is made in a loop or asks the API itself stays in Rust:
 |---|---|
 | `sensitive.rs` | The folds NTFS does not make, and the flavour. |
 | `opened.rs` | That applying the `..` of what is opened gives the absolute path. |
-| `named_secrets.rs` | That each `with_secrets` adds, that none named changes nothing, and when the working directory is clear. |
+| `named_secrets.rs` | That each `with_secrets` adds, that none named changes nothing, and when the working folder is clear. |
 | `mount_work.rs` | The work of the walk through the mounts, held to a count. |
 | `resolved_links.rs` | That each `with_links` adds, and what is handed back spelled. |
 | `link_work.rs` | The work and the bounds of the links, held to counts. |

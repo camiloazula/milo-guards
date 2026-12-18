@@ -98,7 +98,7 @@ pub(crate) enum Dots {
 /// A path as the caller spells it out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Spelling<'a> {
-    /// A path as written: absolute, or relative to the working directory.
+    /// A path as written: absolute, or relative to the working folder.
     Plain(&'a str),
     /// The part of a path below the home directory (`.ssh/id_rsa` for
     /// `~/.ssh/id_rsa`).
@@ -486,7 +486,7 @@ struct Cut {
     lent: bool,
 }
 
-/// Whether a path written from the working directory can be a secret (see
+/// Whether a path written from the working folder can be a secret (see
 /// [`Resolver::cwd_is_clear`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CwdClear {
@@ -523,7 +523,7 @@ struct NamedPlace {
 /// Judges paths against the caller's directories.
 #[derive(Debug, Clone)]
 pub struct Resolver {
-    /// The working directory as the caller spelled it.
+    /// The working folder as the caller spelled it.
     ///
     /// A path is walked from it, and lands where `mount` says.
     cwd: Loc,
@@ -581,7 +581,7 @@ pub struct Resolver {
     /// Each path the caller named a secret (`Paths::secrets`).
     secrets: Vec<NamedPlace>,
     system: Vec<Loc>,
-    /// Whether the working directory is in a clear workspace folder.
+    /// Whether the working folder is in a clear workspace folder.
     ///
     /// A clear folder holds no sensitive place, and is not the kernel's. See
     /// [`Resolver::cwd_is_clear`] and [`Resolver::cwd_is_clear_but_for_named`].

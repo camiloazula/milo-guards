@@ -95,7 +95,7 @@ struct MountNode {
 ///
 /// There is one tree from each root a POSIX `/` is read on.
 ///
-/// The roots are the POSIX root and, on Windows, the working directory's
+/// The roots are the POSIX root and, on Windows, the working folder's
 /// drive. Git Bash's `/` is in the folder it is installed in, which the
 /// guard reads as the root of that drive.
 #[derive(Debug, Clone, Default)]

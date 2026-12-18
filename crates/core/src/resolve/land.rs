@@ -4,7 +4,7 @@
 //! system follows them, through the drive mounts it names too (see `mount`).
 //!
 //! Nothing here reads the disk. The links are a tree of names. It is built
-//! once for the directories a `Paths` holds (all but the working directory),
+//! once for the directories a `Paths` holds (all but the working folder),
 //! the first time a guard judges with them. So each part of a path costs one
 //! lookup, whatever the number of links.
 //!
@@ -205,7 +205,7 @@ struct Machine {
 }
 
 /// What a tree was built for: every field of the directories but the
-/// working directory.
+/// working folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Key {
     home: PathBuf,

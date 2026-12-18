@@ -1,4 +1,4 @@
-//! Whether the working directory is clear, and which sensitive place a location is.
+//! Whether the working folder is clear, and which sensitive place a location is.
 
 use std::borrow::Cow;
 
@@ -8,13 +8,13 @@ use super::{above, below, lead, CwdClear, Flavour, Loc, Resolver};
 use crate::Sensitivity;
 
 impl Resolver {
-    /// Whether a path written from the working directory stays in the
+    /// Whether a path written from the working folder stays in the
     /// workspace.
     ///
     /// It can only land in the agent's own workspace.
     ///
     /// The path has nothing in it that climbs (no `..`), no `~`, no drive and
-    /// no variable. It can only land in the working directory's folder. That
+    /// no variable. It can only land in the working folder's folder. That
     /// folder is in a workspace folder that holds no key, startup file or
     /// other sensitive place, and is not under `/dev` or `/proc`. Such a path
     /// is not a secret. A guard that asks of many paths may skip resolving
@@ -26,7 +26,7 @@ impl Resolver {
 
     /// Answers [`cwd_is_clear`](Self::cwd_is_clear) as if `Paths::secrets` named none.
     ///
-    /// It says whether a plain path from the working directory can land on no
+    /// It says whether a plain path from the working folder can land on no
     /// key of core's own. Then the secrets the caller names are the only ones
     /// it can be. Some guards skip resolving such a path when the working
     /// directory is clear. When only this is true, they look it up among the

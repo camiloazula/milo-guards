@@ -43,7 +43,7 @@
 //! `console.log(1)`, `open('out.txt', 'w')` inside the workspace. Python
 //! looks for a module in the folder it runs in first, even with no `import`,
 //! since an uncaught exception imports `traceback`. So Python is safe only
-//! when the working directory is the workspace's own.
+//! when the working folder is the workspace's own.
 //!
 //! The guard only judges. What to do about each rule is the caller's policy.
 //!
@@ -279,7 +279,7 @@ pub fn target_shell(paths: &Paths) -> TargetShell {
 /// Longer code is [`Rule::Unreadable`], `is too long to read`.
 pub const MAX_LEN: usize = milo_guards_code::MAX_LEN;
 
-/// Judges `code`, written in `language`, run from the working directory of
+/// Judges `code`, written in `language`, run from the working folder of
 /// `paths`.
 ///
 /// The directories in `paths` say where each path lands.

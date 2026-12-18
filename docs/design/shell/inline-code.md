@@ -213,14 +213,14 @@ imports `traceback`, and the `idna` codec imports `stringprep`. This is
 `Understood { imports: true }`.
 
 So Python code is read whole only when that folder is inside a workspace
-folder, the workspace's own code. The folder is the working directory, or
+folder, the workspace's own code. The folder is the working folder, or
 where the line has moved to by `cd`. The code is not read whole in these
 cases:
 
 - after a `cd` out of the workspace: `cd /tmp/x && python3 -c 'import json'`,
   `cd ..`;
 - after a `cd` to a place the guard cannot tell: `cd "$X"`, `pushd`, `popd`;
-- with a working directory outside the workspace;
+- with a working folder outside the workspace;
 - when the code is in a function body, a loop or a `trap`, and the line
   moves anywhere, since the code runs again after the `cd`.
 
@@ -388,7 +388,7 @@ written from the folder the line is in: `bash ~/.ssh/x`, `python3 /opt/x.py`,
 `bash ../other/x.sh`, `powershell -File C:\Users\me\x.ps1`. It
 is `unknown`, "runs a script outside the workspace".
 
-The folder is the working directory, or where a `cd` has moved the line to.
+The folder is the working folder, or where a `cd` has moved the line to.
 So a relative name is judged as the path it is there:
 
 - `cd /home/me && ruby x.rb` and `cd ../other && python3 x.py` are

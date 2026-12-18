@@ -17,7 +17,7 @@ impl Resolver {
     /// program such as `git am` changes when it runs anywhere below it. It is
     /// `None` when `path` is in no workspace folder. It is `None` too when it
     /// is not one definite place on a disk: a device, a wildcard, a path on
-    /// another drive's own working directory.
+    /// another drive's own working folder.
     #[must_use]
     pub fn workspace_of(&self, path: Spelling<'_>, flavour: Flavour) -> Option<PathBuf> {
         let device = matches!(path, Spelling::Plain(text) if device(text, flavour).is_some());

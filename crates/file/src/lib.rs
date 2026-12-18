@@ -9,7 +9,7 @@
 //! The path is one literal path. It is resolved by its spelling alone, by
 //! core's path model, against the [`Paths`] the caller passes:
 //!
-//! - relative to the working directory;
+//! - relative to the working folder;
 //! - `~` as the home directory;
 //! - `..` applied;
 //! - the Windows spellings (drives, shares, long paths, short names, any
@@ -459,7 +459,7 @@ fn of_place(access: Access, place: &Place) -> Option<(Rule, String)> {
 /// first.
 ///
 /// A `~` at the start is the home directory, since agents write it meaning
-/// home. It is also a folder named `~` in the working directory, since a
+/// home. It is also a folder named `~` in the working folder, since a
 /// file API may not expand it. `Err` says why the path is not one literal
 /// path.
 fn readings(path: &str, flavour: Flavour) -> Result<Vec<Spelling<'_>>, &'static str> {

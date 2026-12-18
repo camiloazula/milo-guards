@@ -154,7 +154,7 @@ pub enum ParsedWord {
     Parameter(String),
     /// A string's value (`C:\x`, `a b` for `'a b'`).
     Value(String),
-    /// Anything only known when it runs.
+    /// Anything dynamic, such as a variable.
     Unknown,
 }
 

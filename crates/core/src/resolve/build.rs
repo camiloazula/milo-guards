@@ -387,7 +387,7 @@ impl NamedPaths {
     }
 }
 
-/// Whether `cwd`, where the working directory lands, is the kernel's.
+/// Whether `cwd`, where the working folder lands, is the kernel's.
 ///
 /// The kernel's folders are under `/dev` or `/proc`, where a plain name is no
 /// workspace file.
@@ -408,7 +408,7 @@ impl Resolver {
     pub fn new(paths: &Paths) -> Self {
         // The home directory, protected paths and secrets are looked up with a
         // Mac's links dropped on every system (see `Loc::firm`). The
-        // workspace, the working directory and the temporary folders are only
+        // workspace, the working folder and the temporary folders are only
         // on a Mac: its home is under `/Users` (or root's, `/var/root`).
         let home = Loc::absolute(&paths.home.to_string_lossy()).firm();
         let mac = is_mac(&home);
@@ -488,9 +488,9 @@ impl Resolver {
             .collect()
     }
 
-    /// Whether the working directory is in a clear workspace folder.
+    /// Whether the working folder is in a clear workspace folder.
     ///
-    /// The working directory lands at `landed_cwd`. A clear folder holds no
+    /// The working folder lands at `landed_cwd`. A clear folder holds no
     /// sensitive place, and is not the kernel's.
     ///
     /// A workspace that holds a secret the caller named, or is under one, is

@@ -630,7 +630,7 @@ fn a_windows_stream_suffix_lands_where_its_path_does() {
     }
     // A drive or a share is no stream, and a device name keeps its colon.
     // One letter and a colon is a drive, as Windows reads it; with no
-    // separator after it, the drive's own working directory.
+    // separator after it, the drive's own working folder.
     for (path, place) in [
         ("x:stream", Place::Unknown),
         (r"C:\Users\me\dev\repo\x", Place::Inside),
@@ -689,7 +689,7 @@ fn a_windows_part_that_cannot_be_read_is_known_only_when_it_runs() {
     ] {
         assert_eq!(at(&paths, path, WINDOWS), place, "{path:?}");
     }
-    // From a working directory inside `.git`.
+    // From a working folder inside `.git`.
     let inside = Paths::new(
         r"C:\Users\me\dev\repo\.git\hooks",
         r"C:\Users\me",

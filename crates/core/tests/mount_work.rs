@@ -46,7 +46,7 @@ fn a_path_costs_the_same_whatever_the_number_of_mounts() {
             assert_eq!(work, alone, "{count} mounts, {parts} parts");
             assert_eq!(place, Place::Inside);
         }
-        // The walk reads each part once, from the working directory's four.
+        // The walk reads each part once, from the working folder's four.
         assert!(alone <= 4 + parts, "{parts} parts: {alone}");
     }
 }

@@ -260,7 +260,7 @@ enum Moved {
 /// A directory the code is in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Dir {
-    /// Where it starts: the working directory of the `Paths`.
+    /// Where it starts: the working folder of the `Paths`.
     Start,
     /// A directory the code moved to, as the code spells it.
     ///

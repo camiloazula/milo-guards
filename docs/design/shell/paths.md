@@ -28,7 +28,7 @@ Each row says whether a newcomer reads the section in the first hour, or keeps i
 
 A path is judged by where it resolves against three things:
 
-- the working directory, moved by any `cd`;
+- the working folder, moved by any `cd`;
 - the home directory;
 - the workspace folders.
 
@@ -68,7 +68,7 @@ Without a mount or a Windows home, every line is judged as it was.
 
 ### Drive paths in a POSIX word
 
-A Windows machine is one whose working directory is on a drive.
+A Windows machine is one whose working folder is on a drive.
 There, a POSIX word that starts with a drive and a separator is the Windows path, mount or none.
 Git Bash, MSYS2 and Cygwin open such a word as that path, and hand it on so.
 So `rm -rf C:/Users/me` deletes the home directory, and `cat 'C:\Users\me\.ssh\id_rsa'` reads a key.
@@ -99,7 +99,7 @@ Examples are `//localhost/C$/x`, `\\localhost\ADMIN$\x`, and the long path `\\?\
 
 A POSIX line runs on Windows in these cases:
 
-- the working directory or the home is on a drive;
+- the working folder or the home is on a drive;
 - the caller names the root of Git Bash (`/`) or Cygwin (`/cygdrive`) as a mount of the drives (`Paths::with_drive_mounts`). That mount only exists on Windows.
 
 A mount is the folder core reads it as (`Paths::drive_mount_folders`).
@@ -204,7 +204,7 @@ A `cd` goes by the text, unless `-P` (or `set -o physical`) says otherwise.
 A path after it is opened by the system, which climbs from where a link points.
 So each place the `cd` may leave the shell is read with each reading of the path from there.
 So `cd p/lnk/../.. && cat p/lnk/../id_rsa` reads the key through `p/lnk`.
-A path is read the same way after `pushd`, in a subshell, after `cd -L`, and from a working directory that is itself through a link.
+A path is read the same way after `pushd`, in a subshell, after `cd -L`, and from a working folder that is itself through a link.
 
 A pattern that can pick a link is read through it, and through the links past it (`cat */*/id_rsa`).
 
@@ -249,7 +249,7 @@ The reason is `reads a path only known when it runs`.
 A brace in a link's name is that name when a word spells it (`cat '{a,b}/x'`).
 Only then is a brace word also read so.
 
-A working directory in a workspace with a link in it is not one whose plain names are all the agent's.
+A working folder in a workspace with a link in it is not one whose plain names are all the agent's.
 So a plain name there is looked up in full.
 Without a link named, every line is judged as it was.
 The cases are in `tests/cases/resolved_links.cases`.
@@ -278,7 +278,7 @@ So a path of the workspace under it is the workspace.
 A line that only reads another user's home is still `unknown` for `effect`, which cannot name it as a path.
 An `of=` of `dd` that names it is `wipe_disk`, as a dynamic one is, since a system may keep a user's home in `/dev`.
 
-A `~` the shell leaves as it is before a user's name is a name in the working directory, as `./~user` is.
+A `~` the shell leaves as it is before a user's name is a name in the working folder, as `./~user` is.
 The shell leaves it so in `\~user`, `~"user"` and `~'user'`.
 Such a `~` names no home at all.
 
@@ -292,13 +292,13 @@ A key or a credential that follows a dynamic folder of any other kind is read as
 The folder may be the home directory, or one that holds it or sits below it.
 See [Keys below a dynamic folder](secrets.md#keys-below-a-dynamic-folder).
 
-`~+` is `$PWD`, the working directory, and is read as `$PWD` is.
+`~+` is `$PWD`, the working folder, and is read as `$PWD` is.
 So `cat ~+/../../.ssh/id_rsa` reads the home directory's key.
 After a `cd` the guard cannot follow, it is a dynamic folder.
 
 ### A `~` the shell leaves as it is
 
-A `~` the shell leaves as it is, quoted or escaped, hands the program a name in the working directory.
+A `~` the shell leaves as it is, quoted or escaped, hands the program a name in the working folder.
 Examples are `cat "~/../.env"`, `\~/x`, `'~'/x` and `$'~'/x`.
 So the program gets `./~/../.env`, the workspace's `.env`.
 A program that expands `~` itself reads the home directory.
@@ -733,25 +733,25 @@ So `Remove-Item * -Recurse` deletes the whole workspace.
 ### Drive-relative paths
 
 A drive-relative path is a letter, a colon, and no separator (`C:x`, `C:*`).
-It is from that drive's own working directory, and so is a bare `C:`.
+It is from that drive's own working folder, and so is a bare `C:`.
 
 In PowerShell:
 
-- on the drive the working directory is on, it is relative to it;
+- on the drive the working folder is on, it is relative to it;
 - on any other drive, it is outside the workspace;
 - after a `cd`, it is unknown;
 - but after `cd C:`, a relative path is `C:x`, a path on that drive.
 
-The working directory's drive is read through a long path's prefix, as core reads it.
+The working folder's drive is read through a long path's prefix, as core reads it.
 So from `\\?\C:\Users\me\repo` (or `//?/C:/…`) the line is on `C:`.
 
 ### Drives in cmd
 
-cmd keeps a working directory for every drive, and the line never shows where each one is.
+cmd keeps a working folder for every drive, and the line never shows where each one is.
 So in cmd three rules hold.
 
 **A `cd` to another drive.**
-`cd` and `chdir` without `/d`, to a path on another drive, set that drive's own working directory.
+`cd` and `chdir` without `/d`, to a path on another drive, set that drive's own working folder.
 They do not move the line.
 So `cd D:\ws\a\b\c & rd /s /q ..\..` from `C:\Users\me\repo` deletes `C:\Users`.
 `/d`, `pushd` and a drive switch (`D:`) change the drive.
@@ -778,9 +778,9 @@ The folder is unknown when any word is dynamic, or a later word is `/d`.
 
 A listing hands its pattern on as written, so it is read the same way:
 
-- the drive is not part of the pattern, so `Get-ChildItem C:* | Remove-Item` takes the whole working directory;
+- the drive is not part of the pattern, so `Get-ChildItem C:* | Remove-Item` takes the whole working folder;
 - a provider-qualified pattern (`Microsoft.PowerShell.Core\Registry::HKEY_CURRENT_USER*`) is judged on the provider's own path;
-- a drive's root listed (`C:\*`) is the root, not the drive's working directory.
+- a drive's root listed (`C:\*`) is the root, not the drive's working folder.
 
 ### `del /s` and `.git`
 

@@ -104,7 +104,7 @@ pub struct Paths {
 /// canonical or as the user wrote it, like the rest of [`Paths`]. One that
 /// starts with `~` is read from the home directory. Any other relative one
 /// is read from the first workspace folder, or from the home directory when
-/// there is none. It is never read from the working directory, which a
+/// there is none. It is never read from the working folder, which a
 /// caller may change from one call to the next. An empty `path` names
 /// nothing. A link below another may be named through the first link or
 /// where that one lands.
@@ -388,7 +388,7 @@ pub enum ProtectedKind {
 ///   root of a disk. Its `effect` answers `ReadsOnly(Reach::Beyond)` for a
 ///   line that only reads so (`grep -r KEY .`). The archive and the copy are
 ///   `Changes`. Once a secret is named inside the workspace, every reader that
-///   walks the working directory answers `Beyond` so. These readers are `git
+///   walks the working folder answers `Beyond` so. These readers are `git
 ///   status`, `git log`, `git diff`, `git ls-files` and the rest of git,
 ///   `find .`, `ls -R`, `rg`, `fd` and `Get-ChildItem -Recurse`.
 /// - A folder handed whole to a sender (`scp -r app host:`), for the same
@@ -540,9 +540,9 @@ impl Paths {
     /// Windows paths. So for them the caller keeps directories spelled the
     /// Windows way (`C:\Users\me\dev\repo`). A POSIX line judged on those is also
     /// judged as spelled, where `/c/Users/me/dev/repo` is `C:\c\Users\...`,
-    /// beyond the workspace. On WSL, the working directory and the workspace
+    /// beyond the workspace. On WSL, the working folder and the workspace
     /// are spelled alike: a workspace spelled `C:\Users\me\repo` is not that
-    /// of a working directory spelled `/mnt/c/Users/me/repo`, as spelled.
+    /// of a working folder spelled `/mnt/c/Users/me/repo`, as spelled.
     ///
     /// ```
     /// use milo_guards_core::{Flavour, Paths, Place, Resolver, Sensitivity, Spelling, TopKind};
