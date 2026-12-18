@@ -1,5 +1,5 @@
-//! The shapes of code that cost most at the length limit, as the review of
-//! `MAX_LEN` found them.
+//! The shapes of code that cost the reader most at the length limit,
+//! `MAX_LEN`.
 //!
 //! The timing, the memory and the counts of the reader's tests read them at the
 //! same lengths. They are:
@@ -144,8 +144,7 @@ pub fn two_way_calls(language: Language, calls: usize, tail: &str) -> String {
     }
 }
 
-/// The costly shapes of the review at `size` bytes: `(what, language,
-/// code)`.
+/// The costliest shapes at `size` bytes, as `(what, language, code)`.
 pub fn costly(size: usize) -> Vec<(String, Language, String)> {
     let args = ".b(a,a,a,a,a,a,a,a,a,a)";
     let mut shapes = vec![

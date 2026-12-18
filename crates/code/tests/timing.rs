@@ -309,7 +309,7 @@ fn least_of_three(language: milo_guards_code::Language, code: &str) -> (Duration
     any(coverage, debug_assertions),
     ignore = "timing: `just timing` runs it in an optimized build"
 )]
-fn the_costly_shapes_of_the_review_are_read_in_a_few_times_plain_code() {
+fn the_costliest_shapes_are_read_in_a_few_times_plain_code() {
     use milo_guards_code::Language::{JavaScript, Python};
     use milo_guards_code::MAX_LEN;
     for (language, plain) in [(JavaScript, "x = 1;\n"), (Python, "x = 1\n")] {

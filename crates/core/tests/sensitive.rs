@@ -4,7 +4,7 @@
 //! It covers the kind of a sensitive place, names without case, Windows short
 //! names, other users' homes, long paths and drive-relative paths.
 //!
-//! The cases, each a spelling a review could try, are in
+//! The cases, each a way to spell a path, are in
 //! `tests/cases/sensitive.cases`. What is left here is made in a loop, or asks
 //! the API itself.
 
