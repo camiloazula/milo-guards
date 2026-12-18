@@ -47,8 +47,9 @@ pub(in crate::launch) enum Hands {
 }
 
 impl Hands {
-    /// Hand the input to the `args` of the program a wrapper runs, with a
-    /// mark in `lookalikes` for an argument it adds.
+    /// Hand the input to the `args` of the program a wrapper runs.
+    ///
+    /// Each argument it adds gets a mark in `lookalikes`.
     fn hand(&self, args: &mut Vec<Arg>, lookalikes: &mut Vec<bool>) {
         match self {
             Hands::Where(replace) => {
@@ -120,15 +121,19 @@ pub(in crate::launch) fn inner(unit: Unit, key: String, start: usize, hands: &Ha
     }
 }
 
-/// What a program is called with: its word, the unit, and what the line says
-/// about its input.
+/// What a program is called with.
+///
+/// It holds the program's word, the unit, and what the line says about its
+/// input.
 #[derive(Clone, Copy)]
 struct ProgramCall<'a> {
     key: &'a str,
     unit: &'a Unit,
     args: &'a [Arg],
-    /// Whether the program is handed an input of its own: a pipe, a file, or
-    /// what the shell whose script runs it was handed (see [`fed`]).
+    /// Whether the program is handed an input of its own.
+    ///
+    /// The input is a pipe, a file, or what the shell whose script runs it was
+    /// handed (see [`fed`]).
     input: bool,
     fish: bool,
 }
@@ -155,8 +160,10 @@ impl<'a> ProgramCall<'a> {
 /// What the walk knows of where a program is launched.
 #[derive(Clone, Copy)]
 pub(in crate::launch) struct Launched {
-    /// Whether the program is handed an input of its own: a pipe, a file, or
-    /// what the shell whose script runs it was handed (see [`fed`]).
+    /// Whether the program is handed an input of its own.
+    ///
+    /// The input is a pipe, a file, or what the shell whose script runs it was
+    /// handed (see [`fed`]).
     pub(in crate::launch) input: bool,
     /// Whether the commands are fish's.
     pub(in crate::launch) fish: bool,
@@ -205,8 +212,9 @@ const FAMILIES: &[fn(&ProgramCall<'_>) -> Option<Launch>] = &[
     file_finders,
 ];
 
-/// `rails`, `rake`, `spring rails`, `ruby bin/rails`: what they run, and the
-/// template `LOCATION` of the environment names.
+/// What `rails`, `rake`, `spring rails` and `ruby bin/rails` run.
+///
+/// It also gives the template `LOCATION` of the environment names.
 fn rails_or_rake(call: &ProgramCall<'_>) -> Option<Launch> {
     let (rails, rest) = match interpreters::rails_or_rake(call.key, call.args)? {
         Err(word) => return Some(Launch::Unread(word.clone())),
@@ -254,8 +262,10 @@ fn options_only_wrappers(call: &ProgramCall<'_>) -> Option<Launch> {
     SimpleWrapper::named(call.key, call.unit.shell).map(|wrapper| wrapper.launch(call.args))
 }
 
-/// `sudo` and its relatives that start the command in a folder or as
-/// another user, from any shell that has them.
+/// `sudo` and its relatives, which start the command in a folder or as another
+/// user.
+///
+/// They are read from any shell that has them.
 fn privilege(call: &ProgramCall<'_>) -> Option<Launch> {
     let args = call.args;
     Some(match call.key {
@@ -277,8 +287,9 @@ fn privilege(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The programs that run a script given in one of their options: `rsync -e`,
-/// zsh's `emulate -c` and `su -c`.
+/// The programs that run a script given in one of their options.
+///
+/// They are `rsync -e`, zsh's `emulate -c` and `su -c`.
 fn script_options(call: &ProgramCall<'_>) -> Option<Launch> {
     let args = call.args;
     let script = |script: Option<Arg>| {
@@ -296,8 +307,9 @@ fn script_options(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// `env` and the words that run the program after their own options:
-/// `time`, `exec` and `command`.
+/// `env`, and the words that run the program after their own options.
+///
+/// Those words are `time`, `exec` and `command`.
 fn command_words(call: &ProgramCall<'_>) -> Option<Launch> {
     let ProgramCall { unit, args, .. } = *call;
     let not_cmd = call.not_cmd();
@@ -351,8 +363,9 @@ fn spawners(call: &ProgramCall<'_>) -> Option<Launch> {
     }
 }
 
-/// Tracers, runners of a command in a guest or with secrets, and other
-/// tools that run the program after their own options.
+/// Tracers, runners in a guest or with secrets, and similar tools.
+///
+/// Each runs the program after its own options.
 fn tool_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     let ProgramCall {
         key, unit, args, ..
@@ -392,10 +405,10 @@ fn tool_runners(call: &ProgramCall<'_>) -> Option<Launch> {
 /// script where it is defined, as a function's body is. Each `NAME=VALUE` is
 /// read apart where the script is.
 ///
-/// A word only known when it runs (`alias x="$CMD"`) may define any alias with
-/// any value. So a later call of it runs a script the guard does not see, and
-/// the definition is that script. The aliases it defines in full are read as
-/// well, so a call of one is judged by what it runs.
+/// A dynamic word (`alias x="$CMD"`) may define any alias with any value. So a
+/// later call of it runs a script the guard does not see, and the definition is
+/// that script. The aliases it defines in full are read as well, so a call of
+/// one is judged by what it runs.
 fn alias_definition(call: &ProgramCall<'_>) -> Option<Launch> {
     if call.key != "alias" || !call.posix() {
         return None;
@@ -483,8 +496,9 @@ fn command_starts(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// Sandboxes and fakers that map the file system or the clock for the
-/// program they run.
+/// Sandboxes and fakers, which map the file system or the clock.
+///
+/// They do so for the program they run.
 fn sandboxes(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
@@ -500,9 +514,9 @@ fn sandboxes(call: &ProgramCall<'_>) -> Option<Launch> {
     }
 }
 
-/// The programs that run a command they are given as an argument or an
-/// option, or read from their input: `entr`, `man`, `fzf`, `tmux`, `at` and
-/// `watch`.
+/// The programs that run a command given as an argument, an option or input.
+///
+/// They are `entr`, `man`, `fzf`, `tmux`, `at` and `watch`.
 fn given_commands(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
@@ -567,8 +581,9 @@ fn shell_builtins(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The package runners and the packages that run a command, which start the
-/// program they name.
+/// The package runners, and the packages that run a command.
+///
+/// Each starts the program it names.
 fn package_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     let ProgramCall {
         key, unit, args, ..
@@ -600,8 +615,9 @@ fn package_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The programs that run commands through a shell besides their own work:
-/// archivers, `aria2c`, `mapfile`, `install --strip-program`, `split
+/// The programs that run commands through a shell besides their own work.
+///
+/// They are archivers, `aria2c`, `mapfile`, `install --strip-program`, `split
 /// --filter` and `git`.
 fn commands_in_options(call: &ProgramCall<'_>) -> Option<Launch> {
     let ProgramCall {
@@ -620,8 +636,9 @@ fn commands_in_options(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// The shells and the interpreters, which run a script or code given to
-/// them, or read it from their input.
+/// The shells and the interpreters.
+///
+/// They run a script or code given to them, or read it from their input.
 fn scripting_programs(call: &ProgramCall<'_>) -> Option<Launch> {
     let ProgramCall {
         key, unit, args, ..
@@ -662,8 +679,9 @@ fn windows_shells(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// An editor handed an input reads its commands, or the keys it is typed,
-/// from there.
+/// An editor handed an input, which reads its commands or keys from there.
+///
+/// The keys are the ones it is typed.
 fn editor(call: &ProgramCall<'_>) -> Option<Launch> {
     if !(call.input && crate::programs::editors::EDITORS.contains(&call.key)) {
         return None;
@@ -692,8 +710,9 @@ fn windows_starts(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// Windows' console hosts and runners, which hand the command after their
-/// own options on, from any shell of Windows.
+/// Windows' console hosts and runners, from any shell of Windows.
+///
+/// They hand the command after their own options on.
 fn windows_launchers(call: &ProgramCall<'_>) -> Option<Launch> {
     let ProgramCall {
         key, unit, args, ..
@@ -710,8 +729,9 @@ fn windows_launchers(call: &ProgramCall<'_>) -> Option<Launch> {
     })
 }
 
-/// Queues, session and display runners, and the programs that run a command
-/// as another user, with other limits or in a toolbox.
+/// Queues, session and display runners, and other programs that run a command.
+///
+/// The others run it as another user, with other limits, or in a toolbox.
 fn session_runners(call: &ProgramCall<'_>) -> Option<Launch> {
     if !call.not_cmd() {
         return None;
