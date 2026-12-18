@@ -1,5 +1,6 @@
-//! What the walk keeps of a loop, a function body or an action that runs later,
-//! to read again from another folder.
+//! What the walk keeps of a body, to read it again from another folder.
+//!
+//! A body is a loop, a function body or an action that runs later.
 
 use std::ops::Range;
 
@@ -49,14 +50,17 @@ pub(crate) struct BodyStart {
     pub(in crate::unit::split) reads: usize,
     pub(in crate::unit::split) moves: usize,
     pub(in crate::unit::split) moved: usize,
-    /// Where the body's own redirects end and the ones written on a
-    /// function's definition begin, once the walk is there.
+    /// Where the body's own redirects end and its definition's redirects begin.
+    ///
+    /// The second ones are written on a function's definition. It is set once
+    /// the walk is there.
     pub(in crate::unit::split) redirects: Option<(usize, usize)>,
-    /// Where the walk had the line, then each other folder it may have
-    /// been in ([`Locations::elsewhere`], [`Locations::stayed`]).
+    /// Where the walk had the line, then each other folder it may have been in.
+    ///
+    /// See [`Locations::elsewhere`] and [`Locations::stayed`].
     pub(in crate::unit::split) places: Vec<Dir>,
     pub(in crate::unit::split) adrift: bool,
-    /// [`Cds::relative`] then.
+    /// The count of [`Cds::relative`] at that time.
     pub(in crate::unit::split) relative_moves: usize,
     /// How many values of [`ProgramEnv::argument_variables`] there were.
     pub(in crate::unit::split) variables: usize,
@@ -74,12 +78,14 @@ pub(crate) struct Body {
     pub(in crate::unit::split) writes: Range<usize>,
     pub(in crate::unit::split) reads: Range<usize>,
     pub(in crate::unit::split) from: Vec<Dir>,
-    /// Whether it may also run again from a folder only known when it runs.
+    /// Whether it may also run again from a dynamic folder.
     pub(in crate::unit::split) again: bool,
 }
 
-/// A function body read (see [`Split::end_body`]): how many `cd`s the walk
-/// had read when it began, and the function's name as a call names it.
+/// A function body read (see [`Split::end_body`]).
+///
+/// It holds how many `cd`s the walk had read when it began, and the function's
+/// name as a call names it.
 #[derive(Debug)]
 pub(crate) struct FunctionRun {
     pub(in crate::unit::split) body: Body,
@@ -101,8 +107,9 @@ pub(crate) struct Later {
     /// The `cd`s this shell had run, and all the `cd`s read, when it ended.
     pub(in crate::unit::split) moves: usize,
     pub(in crate::unit::split) moved: usize,
-    /// Whether a subshell copies it (`ERR`, `DEBUG`, `RETURN`): then it also
-    /// runs from where a subshell moved to, so any `cd` counts.
+    /// Whether a subshell copies it (`ERR`, `DEBUG`, `RETURN`).
+    ///
+    /// Then it also runs from where a subshell moved to, so any `cd` counts.
     pub(in crate::unit::split) inherited: bool,
     /// The values the action gave the variables Ruby loads code through.
     ///
@@ -114,8 +121,10 @@ pub(crate) struct Later {
 }
 
 impl Later {
-    /// Whether a `cd` has come since, given how many the shell has run and
-    /// how many the walk has read.
+    /// Whether a `cd` has come since.
+    ///
+    /// It is told how many `cd`s the shell has run and how many the walk has
+    /// read.
     pub(in crate::unit::split) fn moved_since(&self, moves: usize, moved: usize) -> bool {
         if self.inherited {
             self.moved != moved
@@ -125,8 +134,9 @@ impl Later {
     }
 }
 
-/// The loops, function bodies and actions that run later that the walk has
-/// read, and what each added.
+/// The loops, function bodies and later actions the walk has read.
+///
+/// It also holds what each added.
 #[derive(Debug, Default)]
 pub(crate) struct Bodies {
     /// The units and redirect writes added inside a function body or a loop.
@@ -138,19 +148,23 @@ pub(crate) struct Bodies {
     pub(in crate::unit) began: Vec<BodyStart>,
     /// Each function body read.
     ///
-    /// Once the line is read, a body a `cd` came after runs from a folder only
-    /// known when it runs. It also runs from where each call is made (see
+    /// Once the line is read, a body a `cd` came after runs from a dynamic
+    /// folder. It also runs from where each call is made (see
     /// [`Split::settle_bodies`]).
     pub(in crate::unit) function_runs: Vec<FunctionRun>,
-    /// The loops and function bodies that may run again from a folder only
-    /// known when it runs (see [`Split::settle_bodies`]).
+    /// The loops and function bodies that may run again from a dynamic folder.
+    ///
+    /// See [`Split::settle_bodies`].
     pub(in crate::unit) reruns: Vec<Body>,
     /// The actions that run later in this shell (a `trap`'s script).
     pub(in crate::unit) later: Vec<Later>,
-    /// Whether the line has an action that runs later (see [`Bodies::later`]),
-    /// kept once those are settled.
+    /// Whether the line has an action that runs later, kept once those are
+    /// settled.
+    ///
+    /// See [`Bodies::later`].
     pub(in crate::unit) ever_later: bool,
-    /// The values of the variables Ruby loads code through that each loop
-    /// body gave, with the units of the body (see [`Split::settle_later`]).
+    /// The values each loop body gave the variables Ruby loads code through.
+    ///
+    /// They come with the units of the body (see [`Split::settle_later`]).
     pub(in crate::unit) loop_values: Vec<(Range<usize>, Vec<RubyValue>)>,
 }

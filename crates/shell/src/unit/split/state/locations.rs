@@ -1,5 +1,7 @@
-//! Where the line is: the folder the `cd`s read so far moved it to, and the
-//! others it may be in.
+//! Where the line is.
+//!
+//! That is the folder the `cd`s read so far moved it to, and the others it may
+//! be in.
 
 use std::rc::Rc;
 
@@ -11,17 +13,19 @@ use crate::unit::Arg;
 use crate::unit::Split;
 use crate::Shell;
 
-/// Where the line is: the folder the `cd`s read so far moved it to, and the
-/// others it may be in.
+/// Where the line is.
+///
+/// That is the folder the `cd`s read so far moved it to, and the others it may
+/// be in.
 #[derive(Debug, Default)]
 pub(crate) struct Locations {
     /// Where the `cd`s read so far moved to.
     pub(in crate::unit) dir: Dir,
     /// Whether `dir` is a place the line moved to that may hold code.
     ///
-    /// It may when its name may hold code (see [`holds_code`]), or when it
-    /// is only known when it runs. It is kept as the `cd`s are read, so the
-    /// folder's whole name is not read again after each one.
+    /// It may when its name may hold code (see [`holds_code`]), or when it is
+    /// dynamic. It is kept as the `cd`s are read, so the folder's whole name is
+    /// not read again after each one.
     pub(in crate::unit) dir_holds_code: bool,
     /// Whether a `cd` read so far may not have moved the line.
     ///
@@ -32,10 +36,9 @@ pub(crate) struct Locations {
     /// Whether a failed plain `cd` once left more than [`MAX_ELSEWHERE`] folders.
     ///
     /// These are the folders a plain `cd` that failed may have left the line
-    /// in. From then on a later command's paths are also judged from a
-    /// folder only known when it runs (see [`Unit::others`]). That folder
-    /// stands for every folder such a `cd` may leave the line in. So none is
-    /// kept (see `Split::set_stayed`).
+    /// in. From then on a later command's paths are also judged from a dynamic
+    /// folder (see [`Unit::others`]). That folder stands for every folder such
+    /// a `cd` may leave the line in. So none is kept (see `Split::set_stayed`).
     pub(in crate::unit) adrift: bool,
     /// The other folders the line may be in now, besides [`Locations::dir`].
     ///
@@ -52,9 +55,9 @@ pub(crate) struct Locations {
     ///
     /// A later command's paths and redirects are judged from each of them as
     /// well (see [`Unit::others`]). So is a run of a file the line wrote (see
-    /// [`Unit::elsewhere`]). A file written before such a `cd` and run after
-    /// it may be the one the line runs. At most [`MAX_ELSEWHERE`]; past
-    /// that, one folder only known when it runs.
+    /// [`Unit::elsewhere`]). A file written before such a `cd` and run after it
+    /// may be the one the line runs. At most [`MAX_ELSEWHERE`] are kept. Past
+    /// that, they are one dynamic folder.
     pub(in crate::unit) elsewhere: Vec<Dir>,
     /// The folders the line is still in when a plain `cd` failed.
     ///
@@ -76,23 +79,31 @@ pub(crate) struct Locations {
     /// `Split::written_by_name`). None are kept, and the line is
     /// [`Locations::adrift`].
     pub(in crate::unit) stayed: Vec<Dir>,
-    /// The folders the last unit added to [`Locations::stayed`], when it is a
-    /// plain `cd`: the right side of `&&` after it runs only when it ran.
+    /// The folders the last unit added to [`Locations::stayed`], if a plain
+    /// `cd`.
+    ///
+    /// The right side of `&&` after such a `cd` runs only when it ran.
     pub(in crate::unit) last_cd_stayed: Vec<Dir>,
-    /// How many of `writes`, and of `units`, have been judged by their name
-    /// when the folders in [`Locations::stayed`] were too many.
+    /// How many of `writes`, and of `units`, have been judged by their name.
+    ///
+    /// They were judged so when the folders in [`Locations::stayed`] were too
+    /// many.
     pub(in crate::unit) named_writes: usize,
     pub(in crate::unit) named_units: usize,
-    /// The shell of the last unit the walk added, whose spelling of a folder
-    /// [`Self::distinct`] folds; `None` before the first.
+    /// The shell of the last unit the walk added.
+    ///
+    /// [`Self::distinct`] folds a folder as this shell spells it. It is `None`
+    /// before the first unit.
     pub(in crate::unit) last_unit_shell: Option<Shell>,
     /// What the line does to `PWD` (see [`Pwd`]).
     pub(in crate::unit) pwd: Pwd,
-    /// Every folder the line may be in when it ends (see
-    /// [`Self::note_end`]): where zsh runs a `TRAPEXIT` function.
+    /// Every folder the line may be in when it ends.
+    ///
+    /// See [`Self::note_end`]. It is where zsh runs a `TRAPEXIT` function.
     pub(in crate::unit) at_end: Vec<Dir>,
-    /// Where the line was before each folder a wrapper started its program
-    /// in (see `Split::start_in`), to put it back once that program is
+    /// Where the line was before each folder a wrapper started its program in.
+    ///
+    /// See `Split::start_in`. The line is put back there once that program is
     /// read.
     pub(in crate::unit) wrapped_from: Vec<SavedLocation>,
 }
@@ -103,8 +114,10 @@ impl Locations {
         self.dir.clone()
     }
 
-    /// Whether the line makes the shell keep the physical path (`cd -P`,
-    /// `set -P`), which follows a link before it applies a `..`.
+    /// Whether the line makes the shell keep the physical path.
+    ///
+    /// Examples are `cd -P` and `set -P`. The physical path follows a link
+    /// before it applies a `..`.
     pub(in crate::unit) fn physical(&self) -> bool {
         self.pwd.physical
     }
@@ -112,9 +125,9 @@ impl Locations {
     /// Whether a loop that began at `start` may end in a folder new to it.
     ///
     /// The folder is one the line may not have been in when the loop began,
-    /// once its body has run. The answer also gives each such folder the
-    /// walk knows, which is where the next pass starts. And it says whether
-    /// one of them is only known when it runs.
+    /// once its body has run. The answer also gives each such folder the walk
+    /// knows, which is where the next pass starts. And it says whether one of
+    /// them is dynamic.
     pub(in crate::unit::split) fn ends_elsewhere(
         &self,
         start: &BodyStart,
@@ -143,9 +156,10 @@ impl Locations {
         (new, from, unknown)
     }
 
-    /// Note where the line ends, once the line itself is read and before
-    /// the walk puts it back where it began: every folder it may be in then
-    /// (see [`Locations::at_end`]).
+    /// Note where the line ends: every folder it may be in then.
+    ///
+    /// This is done once the line itself is read, and before the walk puts it
+    /// back where it began (see [`Locations::at_end`]).
     pub(in crate::unit) fn note_end(&mut self) {
         self.at_end = std::iter::once(&self.dir)
             .chain(&self.elsewhere)
@@ -154,8 +168,9 @@ impl Locations {
             .collect();
     }
 
-    /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it, which the
-    /// shell expands again where it runs, not where it is written.
+    /// Note a `PS4` or `BASH_ENV` value written with `$PWD` in it.
+    ///
+    /// The shell expands it again where it runs, not where it is written.
     pub(in crate::unit) fn pwd_used(&mut self, value: &str) {
         if self.pwd.used.is_none() {
             self.pwd.used = Some(value.to_string());
@@ -166,7 +181,7 @@ impl Locations {
     /// [`Locations::elsewhere`]).
     ///
     /// Each is kept once, and not where the walk has the line. More than
-    /// [`MAX_ELSEWHERE`] is one folder only known when it runs.
+    /// [`MAX_ELSEWHERE`] is one dynamic folder.
     pub(in crate::unit::split) fn set_elsewhere(&mut self, folders: Vec<Dir>) {
         let mut kept = self.distinct(folders);
         if kept.len() > MAX_ELSEWHERE {
@@ -206,16 +221,18 @@ impl Locations {
             .collect()
     }
 
-    /// The shell whose spelling of a folder [`folder_key`] folds, `None`
-    /// when a `cd` may have followed a link physically (see
+    /// The shell whose spelling of a folder [`folder_key`] folds.
+    ///
+    /// It is `None` when a `cd` may have followed a link physically (see
     /// `Split::moved_to`).
     pub(in crate::unit::split) fn folds(&self) -> Option<Shell> {
         self.last_unit_shell
             .filter(|shell| *shell != Shell::Posix || !(self.pwd.physical || self.pwd.climbed))
     }
 
-    /// How many folders wrappers have started their programs in and the
-    /// line is still in, to give to `Split::leave_folders`.
+    /// How many folders the line is still in that wrappers started programs in.
+    ///
+    /// The count is given to `Split::leave_folders`.
     pub(in crate::unit) fn folders_mark(&self) -> usize {
         self.wrapped_from.len()
     }
@@ -232,8 +249,9 @@ impl Locations {
         self.last_cd_stayed.clear();
     }
 
-    /// The other folders the line may be in now, besides where the walk has
-    /// it, as [`Unit::others`] says them for a unit added now.
+    /// The other folders the line may be in now, besides where the walk has it.
+    ///
+    /// They are what [`Unit::others`] says for a unit added now.
     pub(in crate::unit::split) fn others(&self) -> Vec<Dir> {
         others(
             self.dir.as_deref(),
@@ -243,8 +261,10 @@ impl Locations {
         )
     }
 
-    /// Every folder the line may be in now: where the walk has it, then the
-    /// others (see [`Locations::elsewhere`]).
+    /// Every folder the line may be in now.
+    ///
+    /// That is where the walk has it, then the others (see
+    /// [`Locations::elsewhere`]).
     pub(in crate::unit::split) fn places(&self) -> Vec<Dir> {
         std::iter::once(self.dir.clone())
             .chain(self.elsewhere.iter().cloned())

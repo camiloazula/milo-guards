@@ -75,8 +75,10 @@ pub(crate) fn to_posix(code: &str) -> Spelling {
     }
 }
 
-/// Where the scan of fish's code is: in the commands (the top of the code
-/// and each substitution) or in a double quote.
+/// Where the scan of fish's code is.
+///
+/// It is in the commands (the top of the code and each substitution) or in a
+/// double quote.
 enum Frame {
     /// The commands.
     ///
@@ -102,17 +104,22 @@ enum Fail {
     Blocks,
 }
 
-/// The word of fish's commands the scan is in, to see the `begin` and `end`
-/// of a block.
+/// The word of fish's commands the scan is in.
+///
+/// It is kept to see the `begin` and `end` of a block.
 #[derive(Default)]
 struct FishWords {
-    /// The word being read, if any: where it starts in the text spelled, and
-    /// whether it is plain characters only (no quote, escape or substitution).
+    /// The word being read, if any.
+    ///
+    /// It holds where the word starts in the text spelled, and whether it is
+    /// plain characters only (no quote, escape or substitution).
     word: Option<FishWord>,
     /// Whether the next word is the first of a command.
     command: bool,
-    /// Whether a command's first word is after `and`, `or`, `not`, `time` or
-    /// `!`, which take the command that follows.
+    /// Whether a command's first word is after a prefix keyword.
+    ///
+    /// The keywords are `and`, `or`, `not`, `time` and `!`, which take the
+    /// command that follows.
     modified: bool,
 }
 
@@ -134,8 +141,9 @@ impl FishWords {
         }
     }
 
-    /// A character that is part of a word is about to be spelled at `at`,
-    /// as `char` says.
+    /// A character that is part of a word is about to be spelled at `at`.
+    ///
+    /// The `char` says what kind it is.
     fn touch(&mut self, at: usize, char: WordChar) {
         let plain = char == WordChar::Plain;
         match &mut self.word {
@@ -163,15 +171,17 @@ impl FishWords {
 enum Ended {
     /// Nothing: the character that ended it is spelled as it is.
     Nothing,
-    /// It was the `begin` of a block, and the separator after it is spelled
-    /// with it.
+    /// It was the `begin` of a block.
+    ///
+    /// The separator after it is spelled with it.
     Block,
 }
 
 type FishChars<'a> = Peekable<Chars<'a>>;
 
-/// The POSIX spelling of `code`, with its blocks of `begin;` spelled as
-/// groups, or, when they cannot be, without.
+/// The POSIX spelling of `code`, with its `begin;` blocks spelled as groups.
+///
+/// When they cannot be spelled so, it is the spelling without them.
 fn spell(code: &str) -> Option<String> {
     scan(code, BlockSpelling::AsGroups)
         .or_else(|_| scan(code, BlockSpelling::AsWritten))
@@ -206,7 +216,7 @@ enum Separator {
 }
 
 impl Separator {
-    /// [`Self::PlainPipe`] when `plain`, otherwise [`Self::Other`].
+    /// Gives [`Self::PlainPipe`] when `plain`, otherwise [`Self::Other`].
     fn plain_pipe_if(plain: bool) -> Self {
         if plain {
             Self::PlainPipe
@@ -384,8 +394,9 @@ impl<'a> Speller<'a> {
         Ok(())
     }
 
-    /// Record where the last stage of the commands in the innermost frame
-    /// ends, and what `separator` ends it.
+    /// Record where the last stage of the innermost frame's commands ends.
+    ///
+    /// It also records what `separator` ends it.
     fn set_last(&mut self, at: usize, separator: Separator) {
         if let Some(Frame::Code { last, .. }) = self.frames.last_mut() {
             *last = Some((at, separator == Separator::PlainPipe));
@@ -550,8 +561,9 @@ fn close(
     Some(())
 }
 
-/// Whether `stage` is `psub` and plain options of it: `-f`, `-F`, and `-s`
-/// with a value that is a plain literal.
+/// Whether `stage` is `psub` with plain options only.
+///
+/// Plain options are `-f`, `-F`, and `-s` with a value that is a plain literal.
 fn plain_psub(stage: &str) -> bool {
     let plain = |value: &str| {
         !value.is_empty()
@@ -574,8 +586,10 @@ fn plain_psub(stage: &str) -> bool {
     true
 }
 
-/// Whether an `=` stands in the rest of the word that `chars` is in, which
-/// ends at a blank, a separator, a redirect or the end of a substitution.
+/// Whether an `=` stands in the rest of the word that `chars` is in.
+///
+/// The word ends at a blank, a separator, a redirect or the end of a
+/// substitution.
 fn equals_ahead(chars: &FishChars<'_>) -> bool {
     chars
         .clone()
@@ -583,8 +597,10 @@ fn equals_ahead(chars: &FishChars<'_>) -> bool {
         .any(|next| next == '=')
 }
 
-/// Whether `c` goes on a word: not a space, a separator, a redirect or the
-/// end of a substitution.
+/// Whether `c` goes on a word.
+///
+/// It does unless it is a space, a separator, a redirect or the end of a
+/// substitution.
 fn in_word(c: char) -> bool {
     !c.is_whitespace() && !matches!(c, ';' | '|' | '&' | '<' | '>' | ')')
 }
@@ -640,8 +656,9 @@ fn redirect_out(chars: &mut FishChars<'_>, out: &mut String) -> Option<Redirect>
     Some(Redirect::Pipe(at, plain))
 }
 
-/// A single-quoted word of fish, after its opening quote, in POSIX: `\'`
-/// is a quote and `\\` a backslash in fish.
+/// A single-quoted word of fish, after its opening quote, in POSIX.
+///
+/// In fish, `\'` is a quote and `\\` a backslash.
 fn single(chars: &mut FishChars<'_>, out: &mut String) -> Option<()> {
     out.push('\'');
     loop {
@@ -666,8 +683,9 @@ fn single(chars: &mut FishChars<'_>, out: &mut String) -> Option<()> {
     }
 }
 
-/// The character the escape `\` `first` … is, when it is one that is read
-/// as itself.
+/// The character the escape `\` `first` … is.
+///
+/// It is set when it is one that is read as itself.
 fn escape(first: char, chars: &mut FishChars<'_>) -> Option<char> {
     let (radix, most) = match first {
         'x' | 'X' => (16, 2),
@@ -714,7 +732,7 @@ mod tests {
         }
     }
 
-    /// [`spelled`], or `"unsure"`.
+    /// Gives [`spelled`], or `"unsure"` when that is `None`.
     fn said(code: &str) -> String {
         spelled(code).unwrap_or_else(|| "unsure".to_string())
     }

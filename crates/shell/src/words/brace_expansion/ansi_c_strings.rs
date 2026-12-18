@@ -1,10 +1,15 @@
-//! ANSI-C strings (`$'…'`): the text bash and zsh read in one, for brace
-//! expansion and for the code or script a word hands its program.
+//! ANSI-C strings (`$'…'`): the text bash and zsh read in one.
+//!
+//! The text is read for brace expansion and for the code or script a word hands
+//! its program.
 
 use crate::arg::Arg;
 
-/// The text of `source`, one ANSI-C string written whole (`$'a\nb'`), as the
-/// shell reads it; `None` for anything else, or a string that does not close.
+/// The text of `source`, one ANSI-C string written whole, as the shell reads
+/// it.
+///
+/// An example is `$'a\nb'`. It is `None` for anything else, or a string that
+/// does not close.
 pub(crate) fn ansi_text(source: &str) -> Option<String> {
     let mut iter = source.strip_prefix("$'")?.chars().peekable();
     let decoded = ansi_c(&mut iter)?;
@@ -13,12 +18,11 @@ pub(crate) fn ansi_text(source: &str) -> Option<String> {
 
 /// The code or script text an argument written as one ANSI-C word hands its program.
 ///
-/// An example is `$'print(1)\\nx'`. The reader keeps such a word as only
-/// known when it runs, since a `~` it makes is no home directory. Code and a
-/// script have no such reading, so they are read as the text the word is.
-/// It is `None` for any other argument, and for a word only partly ANSI-C
-/// (`$'a'"$b"`). Only bash and zsh read `$'…'` so
-/// (`Split::reads_ansi_c_words`).
+/// An example is `$'print(1)\\nx'`. The reader keeps such a word as dynamic,
+/// since a `~` it makes is no home directory. Code and a script have no such
+/// reading, so they are read as the text the word is. It is `None` for any
+/// other argument, and for a word only partly ANSI-C (`$'a'"$b"`). Only bash
+/// and zsh read `$'…'` so (`Split::reads_ansi_c_words`).
 pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
     match arg {
         Arg::Unknown(written) => ansi_text(written),
@@ -26,8 +30,9 @@ pub(crate) fn ansi_word(arg: &Arg) -> Option<String> {
     }
 }
 
-/// The characters of an ANSI-C string (`$'…'`) whose opening quote has been
-/// read, up to the closing one.
+/// The characters of an ANSI-C string (`$'…'`), up to its closing quote.
+///
+/// The reading starts after its opening quote has been read.
 ///
 /// It reads `\n`, `\t`, `\xHH`, `\nnn`, `\uHHHH`, `\e` and the rest as bash
 /// reads them. It is `None` when the string does not close.
@@ -108,8 +113,10 @@ fn escape(iter: &mut std::iter::Peekable<std::str::Chars<'_>>, e: char) -> Escap
     Escape::Decoded(decoded)
 }
 
-/// The number in `radix` that the digits next in `iter` write, at most `most`
-/// of them counting a `first` already read, with how many there were.
+/// The number in `radix` that the digits next in `iter` write.
+///
+/// At most `most` digits are read, counting a `first` already read. It also
+/// gives how many there were.
 fn number(
     iter: &mut std::iter::Peekable<std::str::Chars<'_>>,
     radix: u32,

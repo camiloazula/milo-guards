@@ -11,17 +11,20 @@ use crate::unit::Split;
 /// The functions and aliases the line defines, and the calls of them.
 #[derive(Debug, Default)]
 pub(crate) struct Definitions {
-    /// Each function the line defines, by name, with the units of its body:
-    /// a call runs them, handed the call's input.
+    /// Each function the line defines, by name, with the units of its body.
+    ///
+    /// A call runs those units, handed the call's input.
     pub(in crate::unit) function_bodies: Vec<(String, Range<usize>)>,
     /// The functions the line defines, for a `GLOBIGNORE=x f` in front of a
     /// call.
     pub(in crate::unit) functions: Vec<String>,
-    /// The units of each function body and alias the line defines, by name:
-    /// what a call of the name runs (see [`Self::bodies_of`]).
+    /// The units of each function body and alias the line defines, by name.
+    ///
+    /// They are what a call of the name runs (see [`Self::bodies_of`]).
     pub(in crate::unit) called_bodies: HashMap<String, Vec<Range<usize>>>,
-    /// The names among [`Definitions::bodies`] an `alias` defines, whose
-    /// call is its value followed by the call's words (see
+    /// The names among [`Definitions::bodies`] that an `alias` defines.
+    ///
+    /// A call of such a name is its value followed by the call's words (see
     /// [`Self::is_alias`]).
     pub(in crate::unit) aliases: HashSet<String>,
     /// For each name an `alias` defines, the last command of each value, by its unit.
@@ -30,23 +33,27 @@ pub(crate) struct Definitions {
     /// after its own words. It is `None` once the name is defined more times
     /// than [`MAX_BODIES`] (see [`Split::alias_command`]).
     pub(in crate::unit) alias_commands: HashMap<String, Option<Vec<usize>>>,
-    /// How many words the uses of aliases have taken from the aliases'
-    /// commands so far (see [`MAX_ALIAS_WORDS`]).
+    /// How many words alias uses have taken from the aliases' commands so far.
+    ///
+    /// See [`MAX_ALIAS_WORDS`].
     pub(in crate::unit) alias_words: usize,
-    /// The units of the last command the last POSIX script read ran, its
-    /// own and not those of its substitutions: an alias's value's last
-    /// command (see [`Split::alias_command`]).
+    /// The units of the last command the last POSIX script read ran.
+    ///
+    /// They are its own units, not those of its substitutions. They are an
+    /// alias's value's last command (see [`Split::alias_command`]).
     pub(in crate::unit) last_read: Range<usize>,
-    /// The functions whose body moves the line, or whose definition is
-    /// redirected, which a call reaches from a folder the walk cannot always
-    /// name.
+    /// The functions a call reaches from a folder the walk cannot always name.
+    ///
+    /// These are functions whose body moves the line, or whose definition is
+    /// redirected.
     pub(in crate::unit) reaching: Vec<Reaching>,
     /// Where each of them is by name, and where each name is first called.
     pub(in crate::unit) names: Names,
     /// How many definitions of them have a body that moves the line.
     pub(in crate::unit) moving_definitions: usize,
-    /// Whether a unit added so far may change what a builtin's name stands
-    /// for (see [`Self::renames_builtins`]), noted as each is added.
+    /// Whether a unit added so far may change what a builtin's name stands for.
+    ///
+    /// See [`Self::renames_builtins`]. It is noted as each unit is added.
     pub(in crate::unit) renaming: bool,
     /// The first words of each command that has an assignment in front of it.
     ///
@@ -55,8 +62,9 @@ pub(crate) struct Definitions {
     /// set for.
     pub(in crate::unit) prefix_words: Vec<String>,
     /// Whether one of [`Definitions::prefix_words`] is a function the line
-    /// defines,
-    /// worked out once the line is read.
+    /// defines.
+    ///
+    /// It is worked out once the line is read.
     pub(in crate::unit) prefix_calls_function: std::cell::Cell<Option<bool>>,
 }
 
@@ -66,8 +74,9 @@ impl Definitions {
         &self.function_bodies
     }
 
-    /// Count `words` more that the uses of aliases took from the aliases'
-    /// commands; `false` once past `most`.
+    /// Count `words` more that alias uses took from the aliases' commands.
+    ///
+    /// It returns `false` once past `most`.
     pub(in crate::unit) fn count_alias_words(&mut self, words: usize, most: usize) -> bool {
         self.alias_words += words;
         self.alias_words <= most
@@ -78,8 +87,9 @@ impl Definitions {
         self.last_read = units;
     }
 
-    /// Take the units of the last command the last POSIX script read ran,
-    /// and forget them.
+    /// Take the units of the last command the last POSIX script read ran.
+    ///
+    /// It also forgets them.
     pub(in crate::unit) fn take_last_read(&mut self) -> Range<usize> {
         std::mem::take(&mut self.last_read)
     }
@@ -104,15 +114,17 @@ impl Definitions {
         bodies.push(units);
     }
 
-    /// Note that `units` are the value of `alias name=…`: a call of `name`
-    /// runs it, with the call's words after its last command.
+    /// Note that `units` are the value of `alias name=…`.
+    ///
+    /// A call of `name` runs it, with the call's words after its last command.
     pub(in crate::unit) fn alias_body(&mut self, name: &str, units: Range<usize>) {
         self.body(name, units);
         self.aliases.insert(name.to_string());
     }
 
-    /// The units of the last commands of the values an `alias` gives
-    /// `name`, or `None` when no `alias` on the line defines it.
+    /// The units of the last commands of the values an `alias` gives `name`.
+    ///
+    /// It is `None` when no `alias` on the line defines `name`.
     pub(in crate::unit) fn alias_commands(&self, name: &str) -> Option<AliasCommands<'_>> {
         self.alias_commands
             .get(name)
@@ -127,8 +139,9 @@ impl Definitions {
         self.aliases.contains(name)
     }
 
-    /// The units of the bodies a unit that runs the program `name` may run:
-    /// the functions and aliases of that name the line defines.
+    /// The units of the bodies a unit that runs the program `name` may run.
+    ///
+    /// They are the functions and aliases of that name the line defines.
     pub(in crate::unit) fn bodies_of(&self, name: &str) -> &[Range<usize>] {
         self.called_bodies.get(name).map_or(&[], Vec::as_slice)
     }

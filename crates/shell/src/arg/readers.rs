@@ -1,5 +1,7 @@
-//! Readers of a unit's arguments: its flags, the values of its options, its
-//! operands and its switches.
+//! Readers of a unit's arguments.
+//!
+//! They read its flags, the values of its options, its operands and its
+//! switches.
 
 use std::borrow::Cow;
 
@@ -7,7 +9,7 @@ use super::option_spec::{has_flag, OptionArgs, OptionSpec};
 use super::Arg;
 use crate::Shell;
 
-/// The text a program reads its options from, for a word only known when it runs.
+/// The text a program reads its options from, for a dynamic word.
 ///
 /// For a template it is the template's text, which has no quotes. For any
 /// other word it is the source as written (PowerShell's and cmd's
@@ -52,7 +54,7 @@ fn escapes_letter(next: Option<char>) -> bool {
     next.is_some_and(|c| c.is_ascii_alphabetic() && !"abefnrtuv".contains(c))
 }
 
-/// Whether a word only known when it runs starts as an option.
+/// Whether a dynamic word starts as an option.
 ///
 /// An option starts with a dash and a letter or a digit (`-F$X`, `"-o$X"`,
 /// `-4F$X`, as OpenSSH has `-4` and `-6`). The program reads such a word as
@@ -66,7 +68,7 @@ pub(crate) fn starts_as_option(arg: &Arg) -> bool {
         .unwrap_or(false)
 }
 
-/// What a word only known when it runs holds after its first `before` bytes of text.
+/// What a dynamic word holds after its first `before` bytes of text.
 ///
 /// The answer is as written, with these rules:
 /// - the quotes the word is written with, and the backslashes that escape
@@ -111,12 +113,11 @@ pub(crate) fn written_after(arg: &Arg, before: usize) -> Arg {
     )
 }
 
-/// The value of a long option, attached with `=` to an argument only known
-/// when it runs.
+/// The value of a long option, attached with `=` to a dynamic argument.
 ///
 /// The function `long` says which option is the one. An example is
-/// `--pre="$X"`. The value is what is after the `=`, as written, only known
-/// when it runs too.
+/// `--pre="$X"`. The value is what is after the `=`, as written, and it is
+/// dynamic too.
 pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<Arg> {
     let text = unknown_text(arg)?;
     let (name, _) = text.strip_prefix("--")?.split_once('=')?;
@@ -126,10 +127,9 @@ pub(crate) fn unknown_joined(arg: &Arg, long: impl Fn(&str) -> bool) -> Option<A
 /// The value of the option `letter`, attached to it in a bundle of short
 /// options.
 ///
-/// The end of the bundle is only known when it runs (`-x$CMD`,
-/// `-ix"$CMD"`). The value is what follows the letter, as written, only known
-/// when it runs too. A letter of `short` before it takes the rest of the
-/// word as its value.
+/// The end of the bundle is dynamic (`-x$CMD`, `-ix"$CMD"`). The value is what
+/// follows the letter, as written, and it is dynamic too. A letter of `short`
+/// before it takes the rest of the word as its value.
 pub(crate) fn unknown_attached(
     arg: &Arg,
     letter: impl Fn(char) -> bool,
@@ -177,8 +177,10 @@ pub(crate) fn operands_clustered<'a>(
     OptionArgs::read(args, spec).operands().collect()
 }
 
-/// The long option of `all` that `name`, written without its `--` and with
-/// no `=`, names: exactly, or by the one option it is a prefix of.
+/// The long option of `all` that `name` names.
+///
+/// The `name` is written without its `--` and with no `=`. It names an option
+/// exactly, or as a prefix of only that one option.
 pub(crate) fn long_named<'a>(name: &str, all: &[&'a str]) -> Option<&'a str> {
     if let Some(exact) = all.iter().find(|full| **full == name) {
         return Some(exact);
@@ -190,7 +192,7 @@ pub(crate) fn long_named<'a>(name: &str, all: &[&'a str]) -> Option<&'a str> {
     starts.next().is_none().then_some(*first)
 }
 
-/// Whether `arg`, a value only known when it runs, may be several words when it does.
+/// Whether `arg`, a dynamic value, may be several words when it runs.
 ///
 /// Any of those words may be an option or another operand. A value may
 /// split when it is:
@@ -236,8 +238,10 @@ pub(crate) fn may_split(arg: &Arg, shell: Shell) -> bool {
     }
 }
 
-/// Whether a POSIX word holds a `$` or a backtick outside quotes: an
-/// expansion the shell splits into words. `$'…'` and `$"…"` are quotes.
+/// Whether a POSIX word holds a `$` or a backtick outside quotes.
+///
+/// Such an expansion is one the shell splits into words. `$'…'` and `$"…"` are
+/// quotes.
 fn unquoted_expansion(text: &str) -> bool {
     let mut quote = None;
     let mut chars = text.chars().peekable();
@@ -261,17 +265,16 @@ fn unquoted_expansion(text: &str) -> bool {
 
 /// The start of an unknown argument, when that start makes it an option.
 ///
-/// The argument is only known when it runs, and is one word. Its start is
-/// its text up to the first expansion, quotes taken off. It counts when it
-/// starts with `-`, or with `/` (a switch) in cmd: `"-$F"`, `-"$F"`,
-/// `"--remove-$X"`.
+/// The argument is dynamic, and is one word. Its start is its text up to the
+/// first expansion, quotes taken off. It counts when it starts with `-`, or
+/// with `/` (a switch) in cmd: `"-$F"`, `-"$F"`, `"--remove-$X"`.
 ///
 /// In a POSIX shell the start also takes in:
 /// - the start of the value a default or an alternate writes out. That is
 ///   what the word is when the variable is unset or empty
 ///   (`"${X:---force}"`, `"${X:+--force}"`).
-/// - the text of an ANSI-C or locale quote, which the reader keeps as only
-///   known when it runs (`$'--force'`, `$"-f"`).
+/// - the text of an ANSI-C or locale quote, which the reader keeps as dynamic
+///   (`$'--force'`, `$"-f"`).
 ///
 /// An escape that starts an ANSI-C quote may be any character, a `-` among
 /// them. So it gives the empty start: any option.
@@ -288,7 +291,7 @@ pub(crate) fn option_start(arg: &Arg, shell: Shell) -> Option<String> {
     (start.is_empty() || start.starts_with(dashes)).then_some(start)
 }
 
-/// The text an argument only known when it runs is sure to start with.
+/// The text a dynamic argument is sure to start with.
 ///
 /// It may be any text (see [`option_start`]): `+` for `"+$B"`. The answer is
 /// `None` for a known value, and when nothing is written before the first
@@ -306,7 +309,7 @@ pub(crate) fn unknown_start(arg: &Arg, shell: Shell) -> Option<String> {
     }
 }
 
-/// The text of a word only known when it runs that is an option, as written.
+/// The text of a dynamic word that is an option, as written.
 ///
 /// It is an option when it starts with a dash. It is one too when it is all
 /// in one pair of double quotes and starts with a dash inside them
@@ -325,9 +328,10 @@ pub(crate) fn written_option(arg: &Arg) -> Option<&str> {
     (text.len() > 1 && text.starts_with('-')).then_some(text)
 }
 
-/// The start of a POSIX word up to its first expansion, quotes taken off
-/// (see [`option_start`]). `None` when nothing is written before it and no
-/// default writes it out.
+/// The start of a POSIX word up to its first expansion, quotes taken off.
+///
+/// See [`option_start`]. It is `None` when nothing is written before the
+/// expansion and no default writes it out.
 fn posix_start(text: &str) -> Option<String> {
     let mut start = String::new();
     let mut quote: Option<char> = None;
@@ -378,8 +382,9 @@ fn posix_start(text: &str) -> Option<String> {
     (!start.is_empty()).then_some(start)
 }
 
-/// What a `${…}` holds, read from `chars` after its `{` up to the `}` that
-/// closes it.
+/// What a `${…}` holds, read from `chars` up to its closing `}`.
+///
+/// The reading starts after its `{`.
 fn braced(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
     let mut depth = 1;
     chars
@@ -395,8 +400,10 @@ fn braced(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
         .collect()
 }
 
-/// The start of the value a `${NAME:-word}`, `${NAME-word}`, `${NAME:=word}`
-/// or `${NAME:+word}` writes out, `inner` being what is between its braces.
+/// The start of the value a `${NAME:-word}` writes out.
+///
+/// The same holds for `${NAME-word}`, `${NAME:=word}` and `${NAME:+word}`. The
+/// `inner` text is what is between the braces.
 fn default_start(inner: &str) -> Option<String> {
     let name = inner
         .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
@@ -410,9 +417,10 @@ fn default_start(inner: &str) -> Option<String> {
     posix_start(word)
 }
 
-/// The start of a PowerShell or cmd word up to its first expansion, quotes
-/// taken off, `escape` keeping the character after it (see
-/// [`option_start`]).
+/// The start of a PowerShell or cmd word up to its first expansion.
+///
+/// Quotes are taken off, and `escape` keeps the character after it. See
+/// [`option_start`].
 fn literal_start(text: &str, escape: char, expansions: &[char]) -> String {
     let mut start = String::new();
     let mut chars = text.chars();
@@ -429,9 +437,9 @@ fn literal_start(text: &str, escape: char, expansions: &[char]) -> String {
 
 /// Whether an unknown argument before `--` may be an option `could` takes.
 ///
-/// The argument is only known when it runs. `could` is given the start of
-/// its text (see [`option_start`]). One that may split into words when it
-/// runs (see [`may_split`]) may be any option.
+/// The argument is dynamic. `could` is given the start of its text (see
+/// [`option_start`]). One that may split into words when it runs (see
+/// [`may_split`]) may be any option.
 pub(crate) fn may_be_option(args: &[Arg], shell: Shell, could: impl Fn(&str) -> bool) -> bool {
     args.iter()
         .take_while(|arg| arg.known() != Some("--"))
@@ -440,8 +448,9 @@ pub(crate) fn may_be_option(args: &[Arg], shell: Shell, could: impl Fn(&str) -> 
         })
 }
 
-/// Whether an argument before `--` that is only known when it runs may be
-/// any option (see [`may_be_option`]).
+/// Whether a dynamic argument before `--` may be any option.
+///
+/// See [`may_be_option`].
 ///
 /// A rule that looks for an option that destroys takes it as given.
 pub(crate) fn unread_option(args: &[Arg], shell: Shell) -> bool {
@@ -471,8 +480,9 @@ pub(crate) fn could_be(start: &str, short: Option<char>, long: Option<&str>) -> 
         .is_some_and(|bundle| short.is_some() && bundle.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
-/// How an option is given: written out, maybe (by an argument only known
-/// when it runs, see [`may_be_option`]), or not at all.
+/// How an option is given: written out, maybe, or not at all.
+///
+/// It is given maybe when a dynamic argument may be it (see [`may_be_option`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Flagged {
     Absent,
@@ -502,9 +512,8 @@ impl Flagged {
 
 /// How the POSIX-style option `-short` or `--long` is given.
 ///
-/// It is written out ([`has_flag`]). Or it may be given by an argument before
-/// `--` that is only known when it runs (see [`may_be_option`] and
-/// [`could_be`]).
+/// It is written out ([`has_flag`]). Or it may be given by a dynamic argument
+/// before `--` (see [`may_be_option`] and [`could_be`]).
 pub(crate) fn flagged(
     args: &[Arg],
     shell: Shell,
@@ -525,8 +534,9 @@ pub(crate) fn operands<'a>(args: &'a [Arg], takes_value: &[&str]) -> Vec<&'a Arg
     operands_where(args, takes_value, |_| false)
 }
 
-/// As [`operands`], with the value of an option in `takes_value` among them
-/// when it may split into words when it runs.
+/// As [`operands`], with some values of the options in `takes_value`.
+///
+/// A value is among them when it may split into words when it runs.
 ///
 /// An example is `shred -n $N f` (see [`may_split`]). A word after the first
 /// is an operand.
@@ -538,8 +548,9 @@ pub(crate) fn operands_split<'a>(
     operands_where(args, takes_value, |value| may_split(value, shell))
 }
 
-/// The operands as [`operands`] reads them, and each value of an option in
-/// `takes_value` that `counts` takes as one.
+/// The operands as [`operands`] reads them, with some option values.
+///
+/// Each value of an option in `takes_value` that `counts` takes is one more.
 fn operands_where<'a>(
     args: &'a [Arg],
     takes_value: &[&str],
@@ -599,8 +610,10 @@ pub(crate) fn is_switch(text: &str) -> bool {
     switch_names(text).is_some()
 }
 
-/// The names of the switches `text` is, in order (`/a:h/s/q` is `a`, `s` and
-/// `q`), when it is one by [`is_switch`]; `None` for a path.
+/// The names of the switches `text` is, in order.
+///
+/// An example: `/a:h/s/q` is `a`, `s` and `q`. The answer is `Some` when `text`
+/// is a switch by [`is_switch`], and `None` for a path.
 pub(crate) fn switch_names(text: &str) -> Option<Vec<&str>> {
     use milo_guards_core::{spelling, Flavour};
     let body = text.strip_prefix('/')?;
@@ -635,13 +648,16 @@ pub(crate) fn switch_names(text: &str) -> Option<Vec<&str>> {
         .collect()
 }
 
-/// The longest name of a switch written in a run of several (`/s/q`,
-/// `/mir/np`): a longer part makes the text a path with folders.
+/// The longest name of a switch written in a run of several.
+///
+/// Examples of a run are `/s/q` and `/mir/np`. A longer part makes the text a
+/// path with folders.
 const RUN_NAME: usize = 3;
 
-/// The value of a `/NAME:value` switch whose name is one of `names`, without
-/// case (`/LOG:C:\x.txt`, `/exclude:list.txt`): a value that is a path, which
-/// [`is_switch`] leaves to be judged as one.
+/// The value of a `/NAME:value` switch whose name is one of `names`.
+///
+/// Names match without case (`/LOG:C:\x.txt`, `/exclude:list.txt`). The value
+/// is a path, which [`is_switch`] leaves to be judged as one.
 pub(crate) fn switch_value<'a>(text: &'a str, names: &[&str]) -> Option<&'a str> {
     let (name, value) = text.strip_prefix('/')?.split_once(':')?;
     names
@@ -657,8 +673,10 @@ pub(crate) fn plain(args: &[Arg]) -> Vec<&Arg> {
         .collect()
 }
 
-/// One argument read for its flag: what is known of it up to the first
-/// expansion, and whether anything after that is unknown.
+/// One argument read for its flag.
+///
+/// It is what is known of it up to the first expansion, and whether anything
+/// after that is unknown.
 pub(crate) fn shape(arg: &Arg) -> Option<(&str, bool)> {
     match arg {
         Arg::Known(text) => Some((text, false)),
@@ -670,9 +688,10 @@ pub(crate) fn shape(arg: &Arg) -> Option<(&str, bool)> {
     }
 }
 
-/// Whether a word that an option would take as its value starts with `-`, so
-/// that a mislisted option could swallow a real one: such a line is `Unknown`.
-/// A number (`head -n -5`) and a lone `-` are values.
+/// Whether a word an option would take as its value starts with `-`.
+///
+/// Then a mislisted option could swallow a real one, so such a line is
+/// `Unknown`. A number (`head -n -5`) and a lone `-` are values.
 pub(crate) fn dashed(arg: &Arg) -> bool {
     shape(arg).is_some_and(|(head, _)| {
         head.starts_with('-') && head != "-" && !head[1..].chars().all(|c| c.is_ascii_digit())

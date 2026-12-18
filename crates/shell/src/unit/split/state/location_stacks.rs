@@ -14,19 +14,21 @@ use crate::unit::cd_target::Dir;
 /// - an action that runs later;
 /// - a command behind a wrapper.
 ///
-/// After such a step every stack holds what is only known when it runs. A
-/// stack the line did not fill held what the session had before the line,
-/// which the line does not show.
+/// After such a step every stack holds what is dynamic. A stack the line did
+/// not fill held what the session had before the line, which the line does not
+/// show.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LocationStacks {
-    /// Each stack the line saved a folder on, by name in lower case, with
-    /// the folders saved, the last on top.
+    /// Each stack the line saved a folder on, by name in lower case.
+    ///
+    /// Each comes with the folders saved, the last on top.
     pub(in crate::unit::split) by_name: Vec<(String, Vec<Saved>)>,
     /// The stack `Push-Location` and `Pop-Location` use when not given one,
     /// which `Set-Location -StackName` picks.
     pub(in crate::unit::split) default: Stack,
-    /// Whether a step the line may or may not have taken came before: no
-    /// stack can be read then.
+    /// Whether a step the line may or may not have taken came before.
+    ///
+    /// No stack can be read then.
     pub(in crate::unit::split) lost: bool,
 }
 
@@ -38,7 +40,7 @@ pub(crate) enum Stack {
     Session,
     /// One the line picked, by name in lower case.
     Named(String),
-    /// One only known when it runs.
+    /// One that is dynamic.
     Unknown,
 }
 

@@ -1,5 +1,7 @@
-//! A Windows program a POSIX line starts on Windows (Git Bash, MSYS2,
-//! Cygwin), read as cmd and PowerShell read it.
+//! A Windows program a POSIX line starts on Windows, read as cmd would.
+//!
+//! Such a line runs in Git Bash, MSYS2 or Cygwin. The program is read as cmd
+//! and PowerShell read it.
 //!
 //! `xcopy`, `robocopy` and `schtasks` are programs on the `PATH`, not
 //! builtins of cmd. A POSIX shell on Windows runs them. They take the words
@@ -14,10 +16,10 @@
 //!   the drive's `C:/Users/me`. A `~` is the home directory to both.
 //! - Where the program takes `-` for `/` in an option (`xcopy -E`, `robocopy
 //!   -MIR`, `schtasks -create`, `findstr -s`), `-E` is the option `/E`.
-//! - A word that is a brace list is only known when it runs.
+//! - A word that is a brace list is dynamic.
 //! - A word `//E` is `/E` already: the walk took the extra `/` off.
 //! - A word `~name` is the home directory of the user it names: the caller's
-//!   own is `~`, another's is only known when it runs.
+//!   own is `~`, another's is dynamic.
 //! - The value of a switch that is a path of a drive (`-d:/c/Users/me`) is
 //!   `C:/Users/me`.
 //! - A word written with one `/` is read both ways, and every finding of
@@ -42,8 +44,9 @@ use crate::unit::{Arg, Unit};
 use crate::Shell;
 use std::collections::HashSet;
 
-/// The Windows programs on the `PATH` that cmd and PowerShell judge and a
-/// POSIX line does not.
+/// The Windows programs on the `PATH` that cmd and PowerShell judge.
+///
+/// A POSIX line does not judge them.
 ///
 /// The list leaves out the ones a POSIX shell has its own of: `find`,
 /// `sort`, `tar`, `curl`, `kill`, and `fc`, a builtin of bash. It also
@@ -58,12 +61,16 @@ const DASHED: &[&str] = &[
     "xcopy", "robocopy", "schtasks", "format", "forfiles", "cipher", "findstr",
 ];
 
-/// The folder Git for Windows is installed in, which a word `/etc` or
-/// `/usr/bin` is below when it is handed to a Windows program.
+/// The folder Git for Windows is installed in.
+///
+/// A word `/etc` or `/usr/bin` is below it when it is handed to a Windows
+/// program.
 const GIT_ROOT: &str = "C:/Program Files/Git";
 
-/// Whether `text` is a word written with one `/`, which Git Bash hands a
-/// Windows program as a path and Cygwin as written.
+/// Whether `text` is a word written with one `/`.
+///
+/// Git Bash hands such a word to a Windows program as a path, and Cygwin hands
+/// it as written.
 pub(crate) fn slashed(text: &str) -> bool {
     text.len() > 1 && text.starts_with('/') && !text.starts_with("//") && !text.starts_with("/\\")
 }
@@ -77,7 +84,9 @@ enum OptionSign {
     AsWritten,
 }
 
-/// The units cmd's rules read in place of `unit`, a POSIX command that runs a Windows program.
+/// The units cmd's rules read in place of `unit`.
+///
+/// The `unit` is a POSIX command that runs a Windows program.
 ///
 /// The first has the words as the program is given them. When `raw` holds
 /// a word of it that is read two ways, another unit has those words as
@@ -162,8 +171,9 @@ pub(crate) fn switches(unit: &Unit) -> Option<Unit> {
     changed.then_some(read)
 }
 
-/// Whether `unit` starts a Windows program of [`PROGRAMS`] and not a script of
-/// the project that is called so.
+/// Whether `unit` starts a Windows program of [`PROGRAMS`].
+///
+/// A script of the project that has the same name is not one.
 fn runs_windows_program(unit: &Unit) -> bool {
     let Some(key) = unit.key() else {
         return false;
@@ -185,8 +195,9 @@ fn runs_windows_program(unit: &Unit) -> bool {
         && !script
 }
 
-/// Whether `text` names a drive as `format` takes it: a letter and a colon
-/// (`D:`), with a separator or nothing after it.
+/// Whether `text` names a drive as `format` takes it.
+///
+/// That is a letter and a colon (`D:`), with a separator or nothing after it.
 fn names_drive(text: &str) -> bool {
     let mut chars = text.chars();
     matches!(
@@ -239,9 +250,10 @@ fn tilde(text: &str, resolver: &ShellResolver) -> Option<Arg> {
     )
 }
 
-/// The word `text` as the program is given it, when that is not the text:
-/// `None` when it is. The home directory, `~`, is the same word to cmd's
-/// rules (they read `%USERPROFILE%` as it).
+/// The word `text` as the program is given it, when that is not the text.
+///
+/// It is `None` when the program is given the text itself. The home directory,
+/// `~`, is the same word to cmd's rules, which read `%USERPROFILE%` as it.
 fn reading(text: &str, sign: OptionSign) -> Option<Arg> {
     // The shell spells a brace list out into words: one only the line's other
     // reading, with those words, knows.
@@ -272,8 +284,10 @@ fn slashed_option(text: &str) -> Option<String> {
         .then(|| format!("/{name}"))
 }
 
-/// The Windows programs cmd and PowerShell run that take `-` for the `/` that
-/// starts an option, as `robocopy -E -MOVE` and `schtasks -delete` do.
+/// The Windows programs that take `-` for the `/` that starts an option.
+///
+/// These are programs cmd and PowerShell run, as in `robocopy -E -MOVE` and
+/// `schtasks -delete`.
 const DASHED_NATIVE: &[&str] = &["robocopy", "schtasks"];
 
 /// The unit cmd's and PowerShell's rules read in place of a dashed `unit`.
@@ -300,8 +314,7 @@ pub(crate) fn dashes(unit: &Unit) -> Option<Unit> {
     changed.then_some(read)
 }
 
-/// A switch with a value that is a path of a drive, as the program is given
-/// it.
+/// A switch with a drive path as its value, as the program is given it.
 ///
 /// Examples are `-d:/c/Users/me`, `/f:/cygdrive/c/x` and `/LOG+:/c/x`. The
 /// value becomes `C:/…`. The switch becomes `/` where the program takes
@@ -322,7 +335,9 @@ fn switch_value(text: &str, sign: OptionSign) -> Option<String> {
     Some(format!("{written}{name}:{path}"))
 }
 
-/// The path Git Bash hands a Windows program for a word `text` written with one `/`.
+/// The path Git Bash hands a Windows program for a word `text`.
+///
+/// The word is written with one `/`.
 ///
 /// That is the drive's root for `/d`, and below Git for Windows's folder for
 /// any other name (`/etc`). It is `None` for a word that is an option with a

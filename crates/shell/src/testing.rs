@@ -9,15 +9,17 @@
 use crate::unit::Parsed;
 use crate::{Assessment, Paths, Purpose, Reading, Shell};
 
-/// How many times the bytes of text the grammars parse for a line their
-/// lexers may be handed.
+/// How many times its parsed text a line's lexers may be handed.
+///
+/// The parsed text is the bytes the grammars parse for the line.
 ///
 /// It comes on top of [`MAX_LEXED_BASE`]. Past it the line is stopped and
 /// unreadable ("takes too long to read").
 pub const MAX_LEXED: usize = crate::unit::MAX_LEXED;
 
-/// The bytes the grammars' lexers may be handed for any line, beside
-/// [`MAX_LEXED`] times its text.
+/// The bytes the grammars' lexers may be handed for any line.
+///
+/// This is beside [`MAX_LEXED`] times its text.
 pub const MAX_LEXED_BASE: usize = crate::unit::MAX_LEXED_BASE;
 
 /// The most bytes a grammar is handed at once.
@@ -30,25 +32,30 @@ pub const LEXED_PIECE: usize = crate::unit::LEXED_PIECE;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Lexed {
-    /// The bytes the grammars' lexers were handed for the line, again or
-    /// for the first time: the count [`MAX_LEXED`] holds a line to. It
-    /// depends on the line, the shell and the paths only, so it is the same
-    /// number on every machine.
+    /// The bytes the grammars' lexers were handed for the line.
+    ///
+    /// It counts bytes handed again or for the first time. It is the count
+    /// [`MAX_LEXED`] holds a line to. It depends on the line, the shell and the
+    /// paths only, so it is the same number on every machine.
     pub handed: usize,
-    /// The bytes of text the grammars parsed for the line: the line, and
-    /// the scripts and inline code in it.
+    /// The bytes of text the grammars parsed for the line.
+    ///
+    /// They are the line, and the scripts and inline code in it.
     pub parsed: usize,
     /// What [`crate::judge`] answers for the line, from the same read.
     pub answer: Assessment,
-    /// What the reader of the line's inline code did, within the one budget
-    /// every reading of it shares: `None` when the line holds no code it
-    /// read.
+    /// What the reader of the line's inline code did.
+    ///
+    /// The reader works within the one budget every reading of it shares. It is
+    /// `None` when the line holds no code it read.
     #[cfg(feature = "inline")]
     pub reader: Option<milo_guards_code::testing::Work>,
 }
 
-/// How the grammar read a line itself, before any rule: what the tool in
-/// `tools/grammar-check` holds against how the real shells parse it.
+/// How the grammar read a line itself, before any rule.
+///
+/// The tool in `tools/grammar-check` holds this against how the real shells
+/// parse the line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Grammar {
@@ -62,19 +69,23 @@ pub enum Grammar {
     /// quoted is an argument of a command. So the guard reads the line in
     /// full, and does not answer `unreadable` for it.
     Quoted,
-    /// The grammar read it with an error, so the guard answers
-    /// `unreadable` ("cannot be read in full").
+    /// The grammar read it with an error.
+    ///
+    /// So the guard answers `unreadable` ("cannot be read in full").
     Error,
-    /// The line was never handed to its grammar: too long, too tangled, or
-    /// past a budget. The guard answers `unreadable` (or `unknown`).
+    /// The line was never handed to its grammar.
+    ///
+    /// It was too long, too tangled, or past a budget. The guard answers
+    /// `unreadable` (or `unknown`).
     NotRead,
 }
 
 impl Grammar {
-    /// Whether the guard read the line in full: the grammar read it with no
-    /// error ([`Grammar::Whole`]), or with its variable paths quoted
-    /// ([`Grammar::Quoted`]). A line it does not read in full is
-    /// `unreadable`, never safe.
+    /// Whether the guard read the line in full.
+    ///
+    /// It did when the grammar read it with no error ([`Grammar::Whole`]), or
+    /// with its variable paths quoted ([`Grammar::Quoted`]). A line it does not
+    /// read in full is `unreadable`, never safe.
     #[must_use]
     pub const fn read_in_full(self) -> bool {
         matches!(self, Self::Whole | Self::Quoted)

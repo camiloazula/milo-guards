@@ -1,20 +1,26 @@
-//! What the walk knows of the shell whose commands it reads, to put back after
-//! a script of another shell.
+//! What the walk knows of the shell whose commands it reads.
+//!
+//! It is put back after a script of another shell.
 
 use crate::launch::ShellFamily;
 use crate::unit::Split;
 
-/// What the walk knows of the shell whose commands it reads, to put back after
-/// a script of another shell.
+/// What the walk knows of the shell whose commands it reads.
+///
+/// It is put back after a script of another shell.
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct ReadingShell {
-    /// The shell whose commands are being read, when the grammar reads them
-    /// as POSIX ones and they are csh's, tcsh's or fish's.
+    /// The shell whose commands are being read, when POSIX reads another
+    /// family.
+    ///
+    /// It is set when the grammar reads them as POSIX ones and they are csh's,
+    /// tcsh's or fish's.
     ///
     /// Its `setenv` and `set -x` export a variable as `export` does.
     pub(in crate::unit) family: Option<ShellFamily>,
-    /// Whether the commands being read are known to be another shell's than
-    /// fish's (`bash -c`, `zsh -c`, csh, tcsh).
+    /// Whether the commands being read are known not to be fish's.
+    ///
+    /// They are known to be another shell's (`bash -c`, `zsh -c`, csh, tcsh).
     ///
     /// Then fish's builtins and functions (`set -U`, `alias -s`, `abbr`) are
     /// not read in them.
@@ -25,8 +31,11 @@ pub(crate) struct ReadingShell {
     /// of a script handed to a `sh` (`sh -c`, the text `watch` hands to
     /// `sh -c`), which may be dash. There `time` is the program.
     pub(in crate::unit) plain: bool,
-    /// Whether the script about to be read is the second reading of one a
-    /// `sh` is given (see [`crate::launch`]): `time` in it is the program.
+    /// Whether the script about to be read is a second reading of a `sh`
+    /// script.
+    ///
+    /// It is the second reading of one a `sh` is given (see [`crate::launch`]).
+    /// In it, `time` is the program.
     pub(in crate::unit) plain_reading: bool,
 }
 
@@ -57,14 +66,17 @@ impl ReadingShell {
         self.plain_reading = true;
     }
 
-    /// Whether the script about to be read is a second reading, which the
-    /// script takes: the flag is off after.
+    /// Whether the script about to be read is a second reading.
+    ///
+    /// The script takes the flag, so it is off after.
     pub(crate) fn take_second_reading(&mut self) -> bool {
         std::mem::take(&mut self.plain_reading)
     }
 
-    /// Read the commands of a shell named on the line: `family` when it is
-    /// csh, tcsh or fish, and `None` for the others.
+    /// Read the commands of a shell named on the line.
+    ///
+    /// The `family` is set when it is csh, tcsh or fish, and `None` for the
+    /// others.
     pub(crate) fn read_named_shell(&mut self, family: Option<ShellFamily>) {
         self.family = family;
         self.other = family != Some(ShellFamily::Fish);
@@ -81,8 +93,9 @@ impl ReadingShell {
         self.plain = plain;
     }
 
-    /// Put back what `outer` knew of the shell, after a script of another
-    /// shell is read.
+    /// Put back what `outer` knew of the shell.
+    ///
+    /// This is done after a script of another shell is read.
     ///
     /// The `plain_reading` flag is left as it is. It is taken by the next
     /// script a `sh` reads, wherever that is, not by this one's end.

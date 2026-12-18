@@ -2,8 +2,10 @@
 
 use crate::unit::Split;
 
-/// The `repeat` bodies, `do` lists and waits a script read in the middle
-/// of them sets aside (see [`ZshRepeat::take_repeats`]).
+/// The open `repeat` bodies, `do` lists and waits, set aside for a script.
+///
+/// A script read in the middle of them sets them aside (see
+/// [`ZshRepeat::take_repeats`]).
 pub(crate) struct Repeats {
     pub(in crate::unit::split) repeating: Vec<Repeating>,
     pub(in crate::unit::split) dos: usize,
@@ -30,8 +32,9 @@ pub(crate) struct Repeating {
     pub(in crate::unit::split) short: bool,
 }
 
-/// What the walk keeps of zsh's `repeat` bodies and the groups and lists the
-/// grammar did not see.
+/// What the walk keeps of zsh's `repeat` bodies.
+///
+/// It also keeps the groups and lists the grammar did not see.
 #[derive(Debug, Default)]
 pub(crate) struct ZshRepeat {
     /// How many groups the grammar did not see a command's first word open.
@@ -64,8 +67,9 @@ pub(crate) struct ZshRepeat {
     /// Examples are `repeat 3; do …; done`, and `repeat 3` with a group on
     /// the line after it. The walk reads the statement after it as its body.
     pub(in crate::unit) bare_count: bool,
-    /// Set when the walk reads a statement that starts with `do` as the list
-    /// of a `repeat N` before it.
+    /// Set when the walk reads a `do` statement as the list of a `repeat N`.
+    ///
+    /// The statement starts with `do`, and the `repeat N` is before it.
     ///
     /// An example is `repeat 3; do …; done`. That `do` runs the command after
     /// it.
@@ -84,8 +88,9 @@ impl ZshRepeat {
         self.open_groups > 0
     }
 
-    /// Note that the walk took off a `}` that closes a group the grammar did
-    /// not see.
+    /// Note that the walk took off a `}` that closes a group.
+    ///
+    /// The grammar did not see that group.
     pub(in crate::unit) fn close_group(&mut self) {
         self.open_groups -= 1;
     }
@@ -95,20 +100,22 @@ impl ZshRepeat {
         self.open_dos > 0
     }
 
-    /// Note that a `repeat N` ends its command, when `bare` is true: the
-    /// statement after it is its body.
+    /// Note, when `bare` is true, that a `repeat N` ends its command.
+    ///
+    /// Then the statement after it is its body.
     pub(in crate::unit) fn note_bare_count(&mut self, bare: bool) {
         self.bare_count |= bare;
     }
 
-    /// Whether the command just read was a `repeat N` that ends its command;
-    /// the flag is off after.
+    /// Whether the command just read was a `repeat N` that ends its command.
+    ///
+    /// The flag is off after.
     pub(in crate::unit) fn take_bare_count(&mut self) -> bool {
         std::mem::take(&mut self.bare_count)
     }
 
-    /// Note that the next statement that starts with `do` is the list of the
-    /// `repeat N` before it.
+    /// Note that the next `do` statement is the list of the `repeat N` before
+    /// it.
     pub(in crate::unit) fn expect_do(&mut self) {
         self.do_next = true;
     }
@@ -144,14 +151,17 @@ impl ZshRepeat {
         self.repeating.len()
     }
 
-    /// Note that the walk took off a `done` that closes a list a `repeat`
-    /// opened; the body closes once its command is read.
+    /// Note that the walk took off a `done` that closes a `repeat` list.
+    ///
+    /// The body closes once its command is read.
     pub(in crate::unit) fn close_do(&mut self) {
         self.open_dos = self.open_dos.saturating_sub(1);
     }
 
-    /// Set aside the `repeat` bodies and `do` lists open, for a script read
-    /// in the middle of them: a body closes in the script it opens in.
+    /// Set aside the open `repeat` bodies and `do` lists, for a script.
+    ///
+    /// The script is read in the middle of them. A body closes in the script it
+    /// opens in.
     pub(in crate::unit) fn take_repeats(&mut self) -> Repeats {
         Repeats {
             repeating: std::mem::take(&mut self.repeating),
@@ -161,16 +171,21 @@ impl ZshRepeat {
     }
 }
 
-/// What the body of a zsh `repeat` is, as the command after its count starts it.
+/// What the body of a zsh `repeat` is.
+///
+/// The command after its count starts it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RepeatBody {
-    /// A group (`repeat 3 { … }`), which is also what `repeat 3` alone opens
-    /// when a group follows it.
+    /// A group (`repeat 3 { … }`).
+    ///
+    /// It is also what `repeat 3` alone opens when a group follows it.
     Group,
     /// A list after `do` (`repeat 3 do …; done`).
     Do,
-    /// The command after the count and the chain of `&&`, `||` and `|` it
-    /// starts, which opens neither (`repeat 3 rm -rf build && cd /`).
+    /// The command after the count and the chain it starts.
+    ///
+    /// The chain is of `&&`, `||` and `|`. It opens neither a group nor a list
+    /// (`repeat 3 rm -rf build && cd /`).
     Short,
 }
 

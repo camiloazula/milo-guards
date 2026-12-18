@@ -61,8 +61,9 @@ mod varies;
 
 pub(crate) use self::varies::{posix_varies, Varies};
 
-/// Why a text with a character a scanner may read by the host's library is
-/// not read whole.
+/// Why a text holding a host-read character is not read whole.
+///
+/// The character is one a scanner may read by the host's library.
 pub(crate) const VARIES: &str = "holds a character that some systems read as a space or a letter";
 
 /// `text` as the bash grammar is handed it.
@@ -156,9 +157,10 @@ pub(crate) fn powershell_stand_in(text: &str) -> Cow<'_, str> {
     )
 }
 
-/// A space a library may class as one: Unicode's white space, the control
-/// characters of ASCII and the few some tables count too (U+180E, U+200B to
-/// U+200F, U+2060, U+FEFF).
+/// A space a library may class as one.
+///
+/// That is Unicode's white space, the control characters of ASCII, and the few
+/// some tables count too (U+180E, U+200B to U+200F, U+2060, U+FEFF).
 fn space(c: char) -> bool {
     c.is_whitespace()
         || c.is_ascii_control()
@@ -168,8 +170,9 @@ fn space(c: char) -> bool {
         )
 }
 
-/// Whether `text` holds an ASCII control some C library reads as a space
-/// (U+001C to U+001F, see [`blank`]).
+/// Whether `text` holds an ASCII control some C library reads as a space.
+///
+/// Those are U+001C to U+001F (see [`blank`]).
 pub(crate) fn holds_control_blank(text: &str) -> bool {
     text.bytes().any(|byte| matches!(byte, 0x1c..=0x1f))
 }

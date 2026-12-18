@@ -8,8 +8,10 @@ use crate::unit::Unit;
 use crate::{Finding, Rule, Shell};
 
 impl Split {
-    /// Note a word the guard reads as two: one the grammar cut apart at an
-    /// escaped blank. Said once for the line.
+    /// Note a word the guard reads as two.
+    ///
+    /// That is one the grammar cut apart at an escaped blank. It is said once
+    /// for the line.
     pub(crate) fn read_as_two(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::TwoWords) {
             self.problem(Rule::Unknown, "has a word the guard reads as two", target);
@@ -18,13 +20,13 @@ impl Split {
 
     /// The command `unit` read with the values the line gives its variables.
     ///
-    /// The values stand in place of the variables the command expands. There
-    /// is one reading for each combination of values. A variable the line
-    /// sets to a text is that text where the command expands it. Every value
-    /// the line gives it is read, wherever in the line it is set. The command
-    /// as written is read as well, as a variable only known when it runs.
-    /// More readings than a line may make are `unknown`. So is a word read
-    /// with fewer values than the line gives.
+    /// The values stand in place of the variables the command expands. There is
+    /// one reading for each combination of values. A variable the line sets to
+    /// a text is that text where the command expands it. Every value the line
+    /// gives it is read, wherever in the line it is set. The command as written
+    /// is read as well, as a dynamic variable. More readings than a line may
+    /// make are `unknown`. So is a word read with fewer values than the line
+    /// gives.
     pub(crate) fn valued_units(&mut self, unit: &Unit) -> Vec<Unit> {
         // A program a variable names (`x=rm; $x -rf ~`) is read with its
         // values too. Its words are put in front of the arguments, and the
@@ -62,8 +64,9 @@ impl Split {
             .collect()
     }
 
-    /// The copies of `unit` [`Self::valued_units`] reads, with the values
-    /// put in place of the variables its arguments expand.
+    /// The copies of `unit` that [`Self::valued_units`] reads.
+    ///
+    /// They have the values put in place of the variables its arguments expand.
     fn valued_copies(&mut self, unit: &Unit) -> Vec<Unit> {
         let held = crate::variable_values::held(&self.variables.values, &unit.args);
         if held.lost {
@@ -94,8 +97,9 @@ impl Split {
         copies
     }
 
-    /// Count what reading `unit` again with the values of `group` costs,
-    /// and say whether the line may still spend it.
+    /// Count what reading `unit` again with the values of `group` costs.
+    ///
+    /// It says whether the line may still spend it.
     fn spend_on_values(&mut self, unit: &Unit, group: &[Binding]) -> bool {
         // What reading the command again costs is in the words it comes
         // to once the values are split. So what a line may spend on it is
@@ -131,8 +135,10 @@ impl Split {
         self.work.valued_words <= MOST_VALUED_WORK
     }
 
-    /// Note that the line gives its commands more readings with the values of
-    /// their variables than the guard makes, once for the line.
+    /// Note that the line gives its commands too many valued readings.
+    ///
+    /// That is more readings with the values of their variables than the guard
+    /// makes. It is noted once for the line.
     pub(crate) fn too_many_values(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::ValuedReadings) {
             self.problem(
@@ -143,8 +149,10 @@ impl Split {
         }
     }
 
-    /// Note a word the guard does not spell out: a brace list it cannot read,
-    /// or one in a command it reads as written only. Said once for the line.
+    /// Note a word the guard does not spell out.
+    ///
+    /// That is a brace list it cannot read, or one in a command it reads as
+    /// written only. It is said once for the line.
     pub(crate) fn unspelled(&mut self, target: Option<&str>) {
         if self.notices.first(Notice::UnspelledBraces) {
             self.problem(

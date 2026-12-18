@@ -1,5 +1,6 @@
-//! What the programs the line starts are given in their environment, which the
-//! code they run does not show.
+//! What the programs the line starts are given in their environment.
+//!
+//! The code they run does not show it.
 
 use std::rc::Rc;
 
@@ -14,22 +15,25 @@ use crate::unit::variables::{
 use crate::unit::Split;
 use crate::unit::{Arg, Certainty};
 
-/// What the programs the line starts are given in their environment, which the
-/// code they run does not show.
+/// What the programs the line starts are given in their environment.
+///
+/// The code they run does not show it.
 #[derive(Debug, Default)]
 pub(crate) struct ProgramEnv {
-    /// The values `NODE_OPTIONS` is given for the program being added: a
-    /// prefix assignment, `env NODE_OPTIONS=…`, an `export` earlier in the
-    /// line. Node reads them as its own options, and a script it starts gets
-    /// them too.
+    /// The values `NODE_OPTIONS` is given for the program being added.
+    ///
+    /// They come from a prefix assignment, `env NODE_OPTIONS=…`, or an `export`
+    /// earlier in the line. Node reads them as its own options, and a script it
+    /// starts gets them too.
     pub(in crate::unit) node_options: NodeOptions,
     /// The values `PYTHONPATH` is given for the program being added, noted
     /// as `node_options` is. Python puts each folder in it where an import
     /// looks, and runs its `sitecustomize` before any code it is given.
     pub(in crate::unit) python_path: Vec<Arg>,
-    /// What `ZIPOPT` and `ZIP` hold for the program being added: `zip`
-    /// reads them as options before its own. Each value the line may give
-    /// either (see [`crate::programs::zip_env_options::ZipEnv`]).
+    /// What `ZIPOPT` and `ZIP` hold for the program being added.
+    ///
+    /// `zip` reads them as options before its own. It holds each value the line
+    /// may give either (see [`crate::programs::zip_env_options::ZipEnv`]).
     pub(in crate::unit) zip_env: ZipEnv,
     /// What a script that runs in this shell (`eval`) set of the variables above.
     ///
@@ -84,8 +88,9 @@ pub(crate) struct ProgramEnv {
     /// reads these, wherever the shell sits. A trap action, the next pass of
     /// a loop or a function body may run after the assignment.
     pub(in crate::unit) startup: Rc<Vec<Startup>>,
-    /// The first value of a variable Ruby's tools read that holds the folder
-    /// the line is in (see [`Self::note_ruby_pwd`]).
+    /// The first value of a Ruby tool variable that holds the line's folder.
+    ///
+    /// Ruby's tools read the variable. See [`Self::note_ruby_pwd`].
     ///
     /// It also counts how many programs the line starts in a folder of their
     /// own.
@@ -93,8 +98,9 @@ pub(crate) struct ProgramEnv {
     pub(in crate::unit) elsewhere_starts: usize,
 }
 
-/// What the rest of the crate reads of [`ProgramEnv`], and the values the
-/// walkers note in it as the line sets them.
+/// What the rest of the crate reads of [`ProgramEnv`].
+///
+/// It also holds the values the walkers note in it as the line sets them.
 impl ProgramEnv {
     /// The values `NODE_OPTIONS` holds for the program being added.
     pub(in crate::unit) fn node_options(&self) -> &NodeOptions {
@@ -170,8 +176,10 @@ impl ProgramEnv {
         self.own_environments
     }
 
-    /// Note `count` more assignments or wrappers that hand the program being
-    /// added an environment of its own.
+    /// Note `count` more assignments or wrappers that give the program its own
+    /// env.
+    ///
+    /// Each hands the program being added an environment of its own.
     pub(in crate::unit) fn enter_own_environments(&mut self, count: usize) {
         self.own_environments += count;
     }
@@ -187,8 +195,10 @@ impl ProgramEnv {
         self.own_environments = count;
     }
 
-    /// Note that an earlier part of the line set or unset a variable on its
-    /// own, or defined a function, when `set` is true.
+    /// Note, when `set` is true, an earlier variable change or function.
+    ///
+    /// An earlier part of the line set or unset a variable on its own, or
+    /// defined a function.
     pub(in crate::unit) fn note_assigned_earlier(&mut self, set: bool) {
         self.assigned_earlier |= set;
     }
@@ -214,8 +224,9 @@ impl ProgramEnv {
         self.own_environments > 0 || self.assigned_earlier || self.sets_environment
     }
 
-    /// Note that a part of the line assigns, reads into or unsets a variable,
-    /// for what comes after it and for code that runs later.
+    /// Note that a part of the line assigns, reads into or unsets a variable.
+    ///
+    /// This is for what comes after it and for code that runs later.
     pub(in crate::unit) fn note_assignment(&mut self) {
         self.assigned_earlier = true;
         self.assigned_anywhere = true;
@@ -228,11 +239,13 @@ impl ProgramEnv {
         }
     }
 
-    /// The values of the variables Ruby loads code through that the line
-    /// gave after its first `from` values, in order.
+    /// The values the line gave Ruby's code-loading variables after its first
+    /// ones.
     ///
-    /// Past what is looked through, a value only known when it runs stands
-    /// in their place.
+    /// These are the variables Ruby loads code through. The values are those
+    /// after its first `from` values, in order.
+    ///
+    /// Past what is looked through, a dynamic value stands in their place.
     pub(in crate::unit) fn ruby_values_since(&self, from: usize) -> Vec<RubyValue> {
         let count = self.argument_variables.len().saturating_sub(from);
         let mut found: Vec<RubyValue> = self
@@ -241,9 +254,9 @@ impl ProgramEnv {
             .take(count.min(MOST_LOOKED_AT))
             // An entry with no name marks a value the line set past what is
             // noted ([`ArgumentVariables::mark_ruby_overflow`]). The value is
-            // not held, so it is a value only known when it runs. It is named
-            // as the class of names that overflowed; the lower case is one a
-            // POSIX machine does not read.
+            // not held, so it is a dynamic value. It is named as the class of
+            // names that overflowed; the lower case is one a POSIX machine
+            // does not read.
             .filter(|(name, _, _)| name.is_empty() || matters_to_ruby(name))
             .map(|(name, value, overflow)| {
                 if name.is_empty() {
@@ -279,7 +292,7 @@ impl ProgramEnv {
     /// cmd's `%CD%` and `%^CD%`. For the commands after it, the value is the
     /// folder it was written in, not where they run. The line may move its
     /// folder anywhere, which is only known once the line is read. Then the
-    /// value is only known when it runs (see `Split::settle_ruby_pwd`).
+    /// value is dynamic (see `Split::settle_ruby_pwd`).
     pub(in crate::unit) fn note_ruby_pwd(&mut self, name: &str, source: &str) {
         if self.ruby_pwd.is_none() && matters_to_ruby(name) && writes_folder(source) {
             self.ruby_pwd = Some(source.to_string());
@@ -290,8 +303,8 @@ impl ProgramEnv {
     ///
     /// Examples are `env RUBYLIB=$PWD` and `export RUBYOPT=-r$PWD/x`. The
     /// `value` is as the shell reads it, and `source` as it was written. Its
-    /// name is the one it is read as (`R\UBYOPT`, `"RUBYLIB"`). A name only
-    /// known when it runs (`RUBY$X`) may be any.
+    /// name is the one it is read as (`R\UBYOPT`, `"RUBYLIB"`). A dynamic name
+    /// (`RUBY$X`) may be any.
     pub(in crate::unit) fn note_ruby_pwd_word(&mut self, value: &Arg, source: &str) {
         if !writes_folder(source) || !source.contains('=') {
             return;
@@ -310,8 +323,10 @@ impl ProgramEnv {
         }
     }
 
-    /// Note that a program starts in a folder of its own (`env -C`, `ruby -C`,
-    /// `find -execdir`), which moves the folder its commands run in.
+    /// Note that a program starts in a folder of its own.
+    ///
+    /// Examples are `env -C`, `ruby -C` and `find -execdir`. That moves the
+    /// folder its commands run in.
     pub(in crate::unit) fn starts_elsewhere(&mut self) {
         self.elsewhere_starts += 1;
     }
@@ -387,11 +402,11 @@ impl ProgramEnv {
 
     /// Note that the variable `name` is no longer what the line set it to.
     ///
-    /// Or it is no longer given to programs (`unset`, `export -n`,
-    /// `env -u`). An example is `zip`, which reads `ZIP` instead of an unset
-    /// `ZIPOPT`. So what either holds is only known when it runs. A name
-    /// only known when it runs (`None`) may be one. `certainty` is
-    /// [`Certainty::Sure`] when the line surely does it, for the program only.
+    /// Or it is no longer given to programs (`unset`, `export -n`, `env -u`).
+    /// An example is `zip`, which reads `ZIP` instead of an unset `ZIPOPT`. So
+    /// what either holds is dynamic. A dynamic name (`None`) may be one.
+    /// `certainty` is [`Certainty::Sure`] when the line surely does it, for the
+    /// program only.
     pub(in crate::unit) fn forget(&mut self, name: Option<&str>, certainty: Certainty) {
         let sure = certainty.is_sure();
         for zip in ["ZIPOPT", "ZIP"] {
@@ -402,8 +417,9 @@ impl ProgramEnv {
         }
     }
 
-    /// How many values each of the lists above holds now, to tell the ones a
-    /// script sets (see [`Self::carry_since`]).
+    /// How many values each of the lists above holds now.
+    ///
+    /// This tells the ones a script sets (see [`Self::carry_since`]).
     pub(in crate::unit) fn variables_mark(&self) -> VariablesMark {
         VariablesMark {
             variables: self.argument_variables.len(),

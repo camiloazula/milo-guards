@@ -1,13 +1,15 @@
-//! The blocks of fish code: a `begin` that opens one and the `end` that
-//! closes it, spelled as the grammar reads a group.
+//! The blocks of fish code, spelled as the grammar reads a group.
+//!
+//! A block is a `begin` that opens one and the `end` that closes it.
 
 use super::{BlockSpelling, Ended, Fail, FishChars, FishWord, FishWords, Frame};
 
-/// The word `words` is in ends, at `by` (`None` at the end of the code),
-/// which is not yet spelled. A `begin` that opens a block (see the module's
-/// docs) is spelled `{`, with the `;` that follows it taken off, an `end`
-/// that closes one `}`. A block of `begin` that is not one of these, while
-/// one is open, is [`Fail::Blocks`].
+/// The word `words` is in ends at `by`, which is not yet spelled.
+///
+/// `by` is `None` at the end of the code. A `begin` that opens a block (see the
+/// module's docs) is spelled `{`, with the `;` that follows it taken off. An
+/// `end` that closes one is spelled `}`. A block of `begin` that is not one of
+/// these, while one is open, is [`Fail::Blocks`].
 pub(super) fn end_word(
     words: &mut FishWords,
     out: &mut String,
@@ -59,8 +61,10 @@ pub(super) fn end_word(
     Ok(Ended::Nothing)
 }
 
-/// Spell the `end` at `start` in `out` as the `}` that closes the last of
-/// the `groups` open. An empty block is no group: [`Fail::Blocks`].
+/// Spell the `end` at `start` in `out` as a closing `}`.
+///
+/// It closes the last of the `groups` open. An empty block is no group:
+/// [`Fail::Blocks`].
 fn close_block(out: &mut String, start: usize, groups: &mut usize) -> Result<(), Fail> {
     if out
         .get(..start)
@@ -74,8 +78,9 @@ fn close_block(out: &mut String, start: usize, groups: &mut usize) -> Result<(),
     Ok(())
 }
 
-/// Fail when the command word `word`, ended at `by`, is a `begin` or an
-/// `end` the grammar may not read as fish does.
+/// Fail when the command word `word`, ended at `by`, is an unsure keyword.
+///
+/// That is a `begin` or an `end` the grammar may not read as fish does.
 fn unsure_keyword(
     word: &FishWord,
     out: &str,
@@ -97,8 +102,9 @@ fn unsure_keyword(
     Ok(())
 }
 
-/// Whether `text`, a word as it is spelled, is `begin` or `end` once its
-/// quotes and escapes are taken away.
+/// Whether `text`, a word as it is spelled, is `begin` or `end`.
+///
+/// It is read once its quotes and escapes are taken away.
 fn is_keyword(text: &str) -> bool {
     let bare: String = text
         .chars()
@@ -107,8 +113,10 @@ fn is_keyword(text: &str) -> bool {
     matches!(bare.as_str(), "begin" | "end")
 }
 
-/// Whether what follows the `begin` that ended at `by`, after its blanks, is
-/// a comment or a backslash and a newline: fish goes on to the block there.
+/// Whether a comment or a line continuation follows the `begin`.
+///
+/// The `begin` ended at `by`. After its blanks comes a comment, or a backslash
+/// and a newline. Fish goes on to the block there.
 fn continues(chars: &FishChars<'_>, by: Option<char>) -> bool {
     if !matches!(by, Some(' ' | '\t')) {
         return false;
@@ -122,8 +130,9 @@ fn continues(chars: &FishChars<'_>, by: Option<char>) -> bool {
     }
 }
 
-/// Whether the `begin` that ended at `by` is followed by a `;` or a newline,
-/// which makes it the start of a block rather than a command's word.
+/// Whether the `begin` that ended at `by` is followed by a `;` or a newline.
+///
+/// That makes it the start of a block rather than a command's word.
 fn opens_block(chars: &FishChars<'_>, by: Option<char>) -> bool {
     match by {
         Some(';' | '\n') => true,

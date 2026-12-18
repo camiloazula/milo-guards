@@ -1,5 +1,6 @@
-//! What the walk knows of a PowerShell line: its location stacks, aliases,
-//! default parameter values and drives.
+//! What the walk knows of a PowerShell line.
+//!
+//! That is its location stacks, aliases, default parameter values and drives.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -8,19 +9,22 @@ use crate::unit::split::LocationStacks;
 use crate::unit::Arg;
 use crate::unit::Split;
 
-/// What the walk knows of a PowerShell line: its location stacks, aliases,
-/// default parameter values and drives.
+/// What the walk knows of a PowerShell line.
+///
+/// That is its location stacks, aliases, default parameter values and drives.
 #[derive(Debug, Default)]
 pub(crate) struct PowerShellState {
     /// The folders PowerShell's `Push-Location` saved (see [`LocationStacks`]).
     pub(in crate::unit) stacks: LocationStacks,
-    /// How many times the line has saved or taken a folder of a location
-    /// stack, or picked the stack.
+    /// How many times the line has used a location stack.
+    ///
+    /// That is each time it saved or took a folder of one, or picked the stack.
     ///
     /// An action that runs later and does either leaves every stack unknown.
     pub(in crate::unit) stack_steps: usize,
-    /// The aliases and functions a PowerShell line sets, which a command of
-    /// that name may run (see [`crate::powershell::Aliases`]).
+    /// The aliases and functions a PowerShell line sets.
+    ///
+    /// A command of that name may run one (see [`crate::powershell::Aliases`]).
     pub(in crate::unit) aliases: crate::powershell::Aliases,
     /// The default parameter values of the PowerShell session the walk is
     /// in (see [`crate::powershell::Defaults`]).
@@ -39,8 +43,9 @@ pub(crate) struct PowerShellState {
     /// A cmdlet it runs may then take a parameter the line does not write for
     /// it (`'Stop-EC2Instance:Terminate'`).
     pub(in crate::unit) sets_defaults: bool,
-    /// Whether the line makes a PowerShell drive anywhere, before or after a
-    /// `cd` in its text.
+    /// Whether the line makes a PowerShell drive anywhere.
+    ///
+    /// That counts before or after a `cd` in its text.
     ///
     /// Drives are made by `New-PSDrive`, `ndr` and `mount`. A single letter
     /// in a `cd` may then be a drive of another provider, not a disk.
@@ -56,11 +61,11 @@ pub(crate) struct PowerShellState {
     pub(in crate::unit) splitting: RefCell<Vec<char>>,
     /// The PowerShell double-quoted strings with unknown expansions, by source.
     ///
-    /// Their expansions are only known when they run. Each holds the text
-    /// with every expansion standing as `${}` (see [`Self::template`]). It is
-    /// `None` for a string that holds a `$` or a backtick that is no
-    /// expansion, since a reader of the text would take it for one. It is
-    /// noted while a string is read, as `splitting` is.
+    /// Their expansions are dynamic. Each holds the text with every expansion
+    /// standing as `${}` (see [`Self::template`]). It is `None` for a string
+    /// that holds a `$` or a backtick that is no expansion, since a reader of
+    /// the text would take it for one. It is noted while a string is read, as
+    /// `splitting` is.
     pub(in crate::unit) templates: RefCell<HashMap<String, Option<(String, bool)>>>,
 }
 
@@ -70,8 +75,10 @@ impl PowerShellState {
         &self.aliases
     }
 
-    /// The aliases and functions a PowerShell line sets, for the PowerShell
-    /// walk to note each it reads and to resolve a name through them.
+    /// The aliases and functions a PowerShell line sets, to change.
+    ///
+    /// The PowerShell walk notes each it reads and resolves a name through
+    /// them.
     pub(in crate::unit) fn aliases_mut(&mut self) -> &mut crate::powershell::Aliases {
         &mut self.aliases
     }
@@ -81,8 +88,9 @@ impl PowerShellState {
         &self.defaults
     }
 
-    /// The default parameter values of the session, for the PowerShell walk
-    /// to add to as the line sets them.
+    /// The default parameter values of the session, to add to.
+    ///
+    /// The PowerShell walk adds to them as the line sets them.
     pub(in crate::unit) fn defaults_mut(&mut self) -> &mut crate::powershell::Defaults {
         &mut self.defaults
     }
@@ -103,8 +111,10 @@ impl PowerShellState {
         &self.drives
     }
 
-    /// Note the characters a backtick `u{…}` made in a PowerShell string that
-    /// PowerShell reads as more than a character when the text runs as code.
+    /// Note the characters a backtick `u{…}` made in a PowerShell string.
+    ///
+    /// These are characters PowerShell reads as more than a character when the
+    /// text runs as code.
     pub(in crate::unit) fn note_splitting(&self, made: &[char]) {
         let mut splitting = self.splitting.borrow_mut();
         for c in made {
@@ -128,11 +138,11 @@ impl PowerShellState {
 
     /// The PowerShell double-quoted string `source` as a template.
     ///
-    /// The string's expansions are only known when it runs. The template is
-    /// the text it holds with each expansion standing as `${}`. A reader of
-    /// a database statement reads it as it reads a POSIX shell's. There an
-    /// expansion is a value, and where a statement starts, a statement only
-    /// known when it runs. `None` when `source` is no such string.
+    /// The string's expansions are dynamic. The template is the text it holds
+    /// with each expansion standing as `${}`. A reader of a database statement
+    /// reads it as it reads a POSIX shell's. There an expansion is a value, and
+    /// where a statement starts, a dynamic statement. It is `None` when
+    /// `source` is no such string.
     pub(in crate::unit) fn template(&self, source: &str) -> Option<Arg> {
         let (text, runs) = self.templates.borrow().get(source).cloned().flatten()?;
         Some(Arg::Template {
@@ -142,10 +152,12 @@ impl PowerShellState {
         })
     }
 
-    /// Whether `script` holds a character noted by [`Self::note_splitting`]:
-    /// run as code, its words are not the ones the guard's reading of the
-    /// text finds. The script need not be a whole noted string: one reached
-    /// through `cmd /c` or `bash -c` is only part of the string that holds it.
+    /// Whether `script` holds a character noted by [`Self::note_splitting`].
+    ///
+    /// Run as code, such a script's words are not the ones the guard's reading
+    /// of the text finds. The script need not be a whole noted string. One
+    /// reached through `cmd /c` or `bash -c` is only part of the string that
+    /// holds it.
     pub(in crate::unit) fn splits_script(&self, script: &str) -> bool {
         let splitting = self.splitting.borrow();
         !splitting.is_empty() && script.chars().any(|c| splitting.contains(&c))

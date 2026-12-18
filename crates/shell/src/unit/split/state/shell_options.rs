@@ -1,5 +1,6 @@
-//! The options of the shell reading the line that change what a word reaches:
-//! `dotglob`, `extendedglob`, `autocd` and `cdablevars`.
+//! The options of the shell reading the line that change what a word reaches.
+//!
+//! They are `dotglob`, `extendedglob`, `autocd` and `cdablevars`.
 
 use crate::unit::walk_types::Hidden;
 use crate::unit::Split;
@@ -15,8 +16,10 @@ pub(crate) struct ShellOptions {
     pub(in crate::unit) extended: ExtendedGlob,
     /// What the line did with `autocd`.
     pub(in crate::unit) autocd: Autocd,
-    /// Whether the shell reading the line has turned on an option that lets a
-    /// wildcard match a leading dot, bash's or zsh's.
+    /// Whether the shell has turned on an option letting a wildcard match a
+    /// dot.
+    ///
+    /// The option is bash's or zsh's, and the dot is a leading one.
     ///
     /// Once on, it stays on. A subshell or a script in a process of its own
     /// gives it back as it was. Only a certain off switch turns it off.
@@ -25,32 +28,40 @@ pub(crate) struct ShellOptions {
     ///
     /// A `cd` to a name that is not a folder then goes to the folder the
     /// variable of that name holds. Like a `cd` by `CDPATH`, it goes to a
-    /// place only known when it runs (see [`by_cdpath`]).
+    /// dynamic place (see [`by_cdpath`]).
     pub(in crate::unit) cdable: bool,
 }
 
 /// What the line did with the option that lets a wildcard match a leading dot.
 #[derive(Debug, Default)]
 pub(crate) struct Dotglob {
-    /// Whether the command being added hands the option to a shell it
-    /// starts, and not to itself: `GLOBIGNORE=x bash -c '…'`. The shell that
-    /// expands the command's own wildcards has run them before it applies.
+    /// Whether the command being added hands the option to a shell it starts.
+    ///
+    /// It does not then hand it to itself: `GLOBIGNORE=x bash -c '…'`. The
+    /// shell that expands the command's own wildcards has run them before it
+    /// applies.
     pub(in crate::unit) scoped: bool,
-    /// Whether the line ever turned the option on, in this shell or in a
-    /// script it ran, even if it turned it off again.
+    /// Whether the line ever turned the option on, even if it turned it off
+    /// again.
+    ///
+    /// It counts in this shell or in a script it ran.
     pub(in crate::unit) ever: bool,
     /// Whether the command being added has a word with zsh's `(D)` glob
-    /// qualifier, which lets that command's wildcards match a leading dot
-    /// without any option on: `rm -rf *git(D)`. It belongs to the command
-    /// alone, so it is not part of [`ShellOptions::hidden`].
+    /// qualifier.
+    ///
+    /// The qualifier lets that command's wildcards match a leading dot without
+    /// any option on: `rm -rf *git(D)`. It belongs to the command alone, so it
+    /// is not part of [`ShellOptions::hidden`].
     pub(in crate::unit) qualified: bool,
 }
 
 /// What the line did with zsh's `extendedglob`.
 #[derive(Debug, Default)]
 pub(crate) struct ExtendedGlob {
-    /// Whether the line ever turned zsh's `extendedglob` on, in this shell or
-    /// in a script it ran, even if it turned it off again.
+    /// Whether the line ever turned zsh's `extendedglob` on, even if then off.
+    ///
+    /// It counts in this shell or in a script it ran, even if it turned it off
+    /// again.
     pub(in crate::unit) ever: bool,
     /// Whether the line is read a second time for `extendedglob`.
     ///
@@ -76,8 +87,10 @@ pub(crate) struct Autocd {
     /// be how the line is given. Turning it off is not read, so once on it
     /// stays on.
     pub(crate) on: bool,
-    /// Whether the line ever turned `autocd` on, in this shell or in a
-    /// script it ran (see [`Self::turn_autocd_on`]).
+    /// Whether the line ever turned `autocd` on.
+    ///
+    /// It counts in this shell or in a script it ran (see
+    /// [`Self::turn_autocd_on`]).
     pub(in crate::unit) ever: bool,
     /// Whether the line is read a second time for `autocd`.
     ///
@@ -105,8 +118,7 @@ impl Autocd {
 }
 
 impl ShellOptions {
-    /// Whether the words of what comes next are read as zsh reads them with
-    /// `extendedglob` on.
+    /// Whether what comes next is read as zsh reads it with `extendedglob` on.
     ///
     /// They are when it is on. They are too when the line turns it on
     /// somewhere and the words are in a body (`in_body`), which may run after.
@@ -119,8 +131,9 @@ impl ShellOptions {
         self.hidden.any() || self.dotglob.qualified
     }
 
-    /// Say the command being added has a word with a `(D)` glob qualifier,
-    /// and say what it was, for the caller to put back after the command.
+    /// Say the command being added has a word with a `(D)` glob qualifier.
+    ///
+    /// It says what it was, for the caller to put back after the command.
     ///
     /// A command that is read while another is being added keeps the outer
     /// one's qualifier. Such a command comes from the words of `eval`,
@@ -171,16 +184,18 @@ impl ShellOptions {
         self.turn_flag_on(Flag::Bash);
     }
 
-    /// Turn the option on for a script started with it, which is not this
-    /// shell's own. The shell is not known, and a function body the line
-    /// exports may run in it, so both flags go on.
+    /// Turn the option on for a script started with it.
+    ///
+    /// That script is not this shell's own. The shell is not known, and a
+    /// function body the line exports may run in it, so both flags go on.
     pub(in crate::unit) fn hide_for_script(&mut self) {
         self.hidden = self.hidden.or(Hidden::ON);
         self.dotglob.ever = true;
     }
 
-    /// Turn zsh's `extendedglob` on for the rest of the shell, or for a
-    /// script started with it (`zsh -o extendedglob -c '…'`).
+    /// Turn zsh's `extendedglob` on for the rest of the shell, or for a script.
+    ///
+    /// The script is one started with it (`zsh -o extendedglob -c '…'`).
     pub(in crate::unit) fn extend_glob(&mut self) {
         self.hidden.extended = true;
         self.extended.ever = true;
@@ -191,8 +206,10 @@ impl ShellOptions {
         self.autocd.turn_on();
     }
 
-    /// Whether `autocd` is on, to put back with [`Self::back_to_autocd`]
-    /// after a script that may turn it on.
+    /// Whether `autocd` is on.
+    ///
+    /// It is put back with [`Self::back_to_autocd`] after a script that may
+    /// turn it on.
     pub(in crate::unit) fn autocd_on(&self) -> bool {
         self.autocd.on
     }
@@ -202,8 +219,9 @@ impl ShellOptions {
         self.autocd.on = on;
     }
 
-    /// Say a function the line defines runs with the option on, as a
-    /// `GLOBIGNORE=x f` in front of its call does.
+    /// Say a function the line defines runs with the option on.
+    ///
+    /// That is what a `GLOBIGNORE=x f` in front of its call does.
     pub(in crate::unit) fn hide_functions(&mut self) {
         self.dotglob.ever = true;
     }
@@ -219,8 +237,9 @@ impl ShellOptions {
         self.dotglob.scoped = true;
     }
 
-    /// Say the command being added hands the option on when `on`, and say
-    /// what it was, for [`Self::unscope_hidden`] to put back.
+    /// Say the command being added hands the option on when `on`.
+    ///
+    /// It says what it was, for [`Self::unscope_hidden`] to put back.
     pub(in crate::unit) fn scope_hidden(&mut self, on: bool) -> bool {
         let outer = self.dotglob.scoped;
         self.dotglob.scoped |= on;
@@ -264,7 +283,9 @@ impl Split {
         self.options.scoped_hidden()
     }
 
-    /// Say the command being added has a `(D)` glob qualifier, and give back the old value.
+    /// Say the command being added has a `(D)` glob qualifier.
+    ///
+    /// It gives back the old value.
     pub(crate) fn qualify_dotglob(&mut self, on: bool) -> bool {
         self.options.qualify(on)
     }

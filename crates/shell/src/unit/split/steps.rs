@@ -1,5 +1,7 @@
-//! The steps of the walk that join two or more groups of
-//! [`Split`](super::Split): `impl Split` blocks, one file to a kind of step.
+//! The steps of the walk that join two or more groups of a split.
+//!
+//! The groups are those of [`Split`](super::Split). The steps are `impl Split`
+//! blocks, one file to a kind of step.
 
 mod add_unit;
 mod bodies;

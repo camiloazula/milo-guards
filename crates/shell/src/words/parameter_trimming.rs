@@ -15,11 +15,12 @@
 //! - a parenthesis (an extended pattern);
 //! - a character class (`[[:alpha:]]`).
 //!
-//! The caller then reads the use as one only known when it runs.
+//! The caller then reads the use as dynamic.
 
-/// The most steps of matching one value against one pattern may take: past
-/// it, what the operator makes is not known. A path is short, and a pattern
-/// that is a literal or one `*` and a literal takes a few steps for each
+/// The most steps matching one value against one pattern may take.
+///
+/// Past it, what the operator makes is not known. A path is short. A pattern
+/// that is a literal, or one `*` and a literal, takes a few steps for each
 /// place in it.
 const MOST_WORK: usize = 1 << 14;
 
@@ -42,9 +43,10 @@ enum Op {
     Suffix { longest: bool },
     /// `#` and `##`: take the shortest, or longest, match off the start.
     Prefix { longest: bool },
-    /// `/`, `//`, `/#` and `/%`: put the word in place of the longest
-    /// match, the first one or each one, anywhere or only at the start or
-    /// the end.
+    /// `/`, `//`, `/#` and `/%`: put the word in place of a match.
+    ///
+    /// The match is the longest one, the first one or each one. It is anywhere,
+    /// or only at the start or the end.
     Replace { all: bool, anchor: Anchor },
 }
 
@@ -118,8 +120,9 @@ enum End {
 }
 
 impl Trimmed<'_> {
-    /// What the operator makes of `value`, the variable's value; `None`
-    /// when it is not known (see the module's page).
+    /// What the operator makes of `value`, the variable's value.
+    ///
+    /// It is `None` when that is not known (see the module's page).
     pub(crate) fn apply(&self, value: &str) -> Option<String> {
         let unread = |text: &str| text.contains(['\'', '"', '\\', '$', '`', '(', ')', '{', '}']);
         if unread(self.pattern) || unread(self.with) {
@@ -188,9 +191,11 @@ enum Part {
     Set(Vec<(char, char)>, bool),
 }
 
-/// The parts of `pattern`; `None` for a character class (`[[:alpha:]]`),
-/// an equivalence class or a collating symbol, which are not read. A `[`
-/// that is not closed is the character itself.
+/// The parts of `pattern`.
+///
+/// It is `None` for a character class (`[[:alpha:]]`), an equivalence class or
+/// a collating symbol, which are not read. A `[` that is not closed is the
+/// character itself.
 fn parse(pattern: &str) -> Option<Vec<Part>> {
     let chars: Vec<char> = pattern.chars().collect();
     let mut parts = Vec::with_capacity(chars.len());
@@ -260,8 +265,10 @@ fn set(chars: &[char], mut at: usize) -> Bracket {
     }
 }
 
-/// Whether `pattern` matches all of `text`, with one `*` taken back at a
-/// time, each step counted against `work`; `None` past it.
+/// Whether `pattern` matches all of `text`.
+///
+/// It takes back one `*` at a time, and each step is counted against `work`. It
+/// is `None` past that.
 fn matches(pattern: &[Part], text: &[char], work: &mut usize) -> Option<bool> {
     let (mut p, mut t) = (0, 0);
     let mut star: Option<(usize, usize)> = None;

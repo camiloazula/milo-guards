@@ -1,5 +1,7 @@
-//! What the walk notes of the inline code a line runs: code it cannot read,
-//! imports, the files it reads and the working directory it sets.
+//! What the walk notes of the inline code a line runs.
+//!
+//! That is code it cannot read, imports, the files it reads and the working
+//! directory it sets.
 
 use std::rc::Rc;
 
@@ -10,8 +12,10 @@ use crate::unit::Arg;
 use crate::{inline_code, Finding, Rule, Shell};
 
 impl Split {
-    /// Note that code is given to an interpreter that the guard does not read
-    /// whole: the line is `unknown` unless it has a finding of its own.
+    /// Note that code is given to an interpreter and not read whole.
+    ///
+    /// The guard does not read that code whole. The line is `unknown` unless it
+    /// has a finding of its own.
     pub(crate) fn unread_code(&mut self, code: &str) {
         if self.output.unread.is_empty() {
             self.place_unread();
@@ -29,8 +33,10 @@ impl Split {
         }
     }
 
-    /// Note inline Python read whole that imports a module, run from the
-    /// folder the line has moved to (see [`Output::importing`]).
+    /// Note inline Python read whole that imports a module.
+    ///
+    /// The code runs from the folder the line has moved to (see
+    /// [`Output::importing`]).
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes an import")
@@ -80,8 +86,9 @@ impl Split {
         });
     }
 
-    /// Note a project a runner sets up from its file in `folder`, whose code
-    /// it runs.
+    /// Note a project a runner sets up from its file in `folder`.
+    ///
+    /// The runner runs the project's code.
     ///
     /// The `folder` is from where the line is. The line is `unknown` when that
     /// folder is not the workspace's. That is judged with the directories, as
@@ -116,10 +123,9 @@ impl Split {
 
     /// Settle the values of Ruby tools' variables that hold the line's folder.
     ///
-    /// This runs after the whole line is read. Such a value is only known
-    /// when it runs if the line moves its folder anywhere. That may be
-    /// before it or after it, in a loop, a function, a wrapper or a script
-    /// it runs.
+    /// This runs after the whole line is read. Such a value is dynamic if the
+    /// line moves its folder anywhere. That may be before it or after it, in a
+    /// loop, a function, a wrapper or a script it runs.
     pub(crate) fn settle_ruby_pwd(&mut self) {
         if self.cds.all > 0 || self.program_env.elsewhere_starts > 0 {
             if let Some(value) = self.program_env.ruby_pwd.take() {

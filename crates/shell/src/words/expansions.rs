@@ -47,8 +47,10 @@ pub(crate) fn expansions(source: &str) -> Vec<Expansion> {
     found
 }
 
-/// The expansion whose `$` is just before `at` in `chars`, `quoted` when it
-/// stands inside double quotes, and where reading goes on after it.
+/// The expansion whose `$` is just before `at` in `chars`.
+///
+/// `quoted` says it stands inside double quotes. It also gives where reading
+/// goes on after it.
 fn dollar(chars: &[char], at: usize, quoted: bool) -> (Option<Expansion>, usize) {
     let word = |from: usize| -> String {
         chars
@@ -123,8 +125,10 @@ pub(super) fn defaulted_end(chars: &[char], start: usize, double: bool) -> Optio
     word_end(chars, operator_end(chars, start)?, double)
 }
 
-/// Where the word of the `${name<op>word}` whose `$` is at `start` in `chars`
-/// starts: after its operator, one that [`defaulted_end`] reads.
+/// Where the word of a `${name<op>word}` starts.
+///
+/// The `$` is at `start` in `chars`. The word starts after its operator, one
+/// that [`defaulted_end`] reads.
 fn operator_end(chars: &[char], start: usize) -> Option<usize> {
     let mut at = start + 2;
     if !chars
@@ -151,8 +155,9 @@ fn operator_end(chars: &[char], start: usize) -> Option<usize> {
     Some(at + 1)
 }
 
-/// Where a `${…}`'s word that starts at `at` in `chars` ends: after the `}`
-/// that closes it (see [`defaulted_end`]).
+/// Where a `${…}`'s word that starts at `at` in `chars` ends.
+///
+/// It ends after the `}` that closes it (see [`defaulted_end`]).
 fn word_end(chars: &[char], at: usize, double: bool) -> Option<usize> {
     let mut at = at;
     let mut depth = 1_usize;

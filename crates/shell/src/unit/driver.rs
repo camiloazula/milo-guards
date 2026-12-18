@@ -1,5 +1,6 @@
-//! The driver of the walk: how a line is split into units, parsed with the
-//! grammar of its shell and walked node by node.
+//! The driver of the walk: how a line is split into units.
+//!
+//! The line is parsed with the grammar of its shell and walked node by node.
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -26,12 +27,11 @@ pub(crate) struct Host {
     pub(crate) cwd_drive: Option<char>,
     /// The drive home is on.
     pub(crate) home_drive: Option<char>,
-    /// Whether the caller names a root of Git Bash or Cygwin as a mount of
-    /// the drives.
+    /// Whether the caller names a Git Bash or Cygwin root as a drive mount.
     pub(crate) drives_mounted: bool,
 }
 
-/// [`split_on`] a host with no drives.
+/// Split `command` as [`split_on`] does, on a host with no drives.
 pub(crate) fn split(command: &str, shell: Shell, purpose: Purpose) -> Split {
     split_on(command, shell, Host::default(), purpose)
 }
@@ -98,8 +98,9 @@ fn again_for_psdrives(split: &mut Split, command: &str, shell: Shell, host: Host
     script(split, command, shell, 0);
 }
 
-/// Whether the line turns `extendedglob` or `autocd` on, and has a function
-/// body or a loop that may run after it does.
+/// Whether the line turns `extendedglob` or `autocd` on before a body may run.
+///
+/// The body is a function body or a loop that may run after the option is on.
 fn bodies_need_extended_options(split: &Split) -> bool {
     (split.options.extended.ever || split.options.autocd.ever)
         && !(split.bodies.in_body.is_empty()
@@ -120,12 +121,13 @@ fn again_for_extended_options(split: &mut Split, command: &str, shell: Shell) {
 }
 
 impl Split {
-    /// Keep whether `tree`, the grammar's first reading of a script `depth`
-    /// levels deep, has an error, when it is the line itself (depth 0) and
-    /// the first reading of it. Only the `__testing` feature keeps it, for
-    /// `testing::grammar`; without it this does nothing.
-    /// It says whether this call kept it (always `false` without the
-    /// feature).
+    /// Keep whether `tree` has an error, when it is the line's first reading.
+    ///
+    /// The `tree` is the grammar's first reading of a script `depth` levels
+    /// deep. It is kept only when it is the line itself (depth 0) and the first
+    /// reading of it. Only the `__testing` feature keeps it, for
+    /// `testing::grammar`. Without it this does nothing. It says whether this
+    /// call kept it (always `false` without the feature).
     pub(crate) fn note_grammar(&mut self, depth: usize, tree: &tree_sitter::Tree) -> bool {
         #[cfg(feature = "__testing")]
         if depth == 0 {
@@ -372,9 +374,10 @@ pub(crate) fn read_again(split: &mut Split, text: &str, why: &str) -> bool {
     true
 }
 
-/// Whether `text`, the value of a variable a program reads as the command
-/// it runs (`npm_config_call='…' npx`), may be read as that command once
-/// more.
+/// Whether `text` may be read once more as the command a program runs.
+///
+/// The `text` is the value of a variable a program reads as the command it runs
+/// (`npm_config_call='…' npx`).
 ///
 /// A line sets the value once and may run it many times (`npx; npx; …`).
 /// Each run is a reading of the whole value. The readings are bounded by
@@ -477,8 +480,9 @@ pub(crate) fn script_in(split: &mut Split, text: &str, shell: Shell, depth: usiz
     }
 }
 
-/// Whether `text`, run by `shell`, `depth` shells deep, is read: it is not
-/// when it is past a limit, with the finding made.
+/// Whether `text`, run by `shell`, `depth` shells deep, is read.
+///
+/// It is not when it is past a limit, and then the finding is made.
 fn may_read_script(split: &mut Split, text: &str, shell: Shell, depth: usize) -> bool {
     if !within_limits(split, text, depth) {
         return false;
@@ -501,8 +505,10 @@ fn may_read_script(split: &mut Split, text: &str, shell: Shell, depth: usize) ->
     true
 }
 
-/// `text` with each NUL written as another character of the same length (see
-/// [`parse`]): a space where it is at a word's edge, a `,` inside one.
+/// `text` with each NUL written as another character of the same length.
+///
+/// See [`parse`]. A NUL at a word's edge becomes a space, and one inside a word
+/// becomes a `,`.
 fn without_nul(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let edge =
@@ -568,21 +574,25 @@ pub(crate) fn parse_unreported(
 pub(crate) enum Parsed {
     /// The first reading had no error.
     Whole,
-    /// The first reading had an error, and the reading again with the
-    /// line's variable paths in double quotes had none, every word quoted
-    /// a command's argument.
+    /// The first reading had an error, and a quoted reading had none.
+    ///
+    /// The reading again put the line's variable paths in double quotes, every
+    /// word quoted a command's argument.
     Quoted,
     /// The first reading had an error, and the line stays unreadable.
     Error,
 }
 
-/// The finding for a tree with an error in it: the line is not read in full.
+/// The finding for a tree with an error in it.
+///
+/// The line is not read in full.
 pub(crate) fn not_read_in_full(split: &mut Split) {
     split.problem(Rule::Unreadable, "cannot be read in full", None);
 }
 
-/// Whether a parse reports an error in the tree itself, or leaves that to
-/// its caller.
+/// Whether a parse reports an error in the tree itself, or leaves it.
+///
+/// It leaves the error to its caller.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TreeError {
     /// The parse makes the finding (see [`not_read_in_full`]).
@@ -655,8 +665,10 @@ fn grammar_text<'a>(
     }
 }
 
-/// Add the `len` bytes about to be parsed to the line's count, and say what
-/// the budgets allow: `None`, with the finding made, once one is spent.
+/// Add the `len` bytes about to be parsed to the line's count.
+///
+/// It says what the budgets allow. Once one is spent it gives `None`, with the
+/// finding made.
 fn budgets_left(split: &mut Split, len: usize) -> Option<Budgets> {
     // The budgets are the line's, shared by every script and piece of code
     // in it, so a line that starts many cannot spend them many times over.
@@ -713,8 +725,9 @@ fn quiet_parse(
     QuietRun::Again
 }
 
-/// Run the grammar on `text` with the log `recovery` asks for, and count
-/// what it spent.
+/// Run the grammar on `text` with the log `recovery` asks for.
+///
+/// It counts what the grammar spent.
 fn logged_parse(
     split: &mut Split,
     parser: &mut tree_sitter::Parser,
@@ -750,8 +763,10 @@ fn logged_parse(
     }
 }
 
-/// The text a grammar is handed for `text`, with no character the host's C
-/// library may class one way on one system and another way on the next.
+/// The text a grammar is handed for `text`, safe from the host's C library.
+///
+/// It holds no character the host's C library may class one way on one system
+/// and another way on the next.
 fn host_safe_text<'a>(
     split: &mut Split,
     text: &'a str,
@@ -797,19 +812,24 @@ fn host_safe_text<'a>(
 enum Log {
     /// No log, and no steps counted: cmd's grammar.
     Off,
-    /// No log, for at most this many of the grammar's reports of its
-    /// progress (see [`MAX_QUIET`]); the run stops at an error.
+    /// No log, for at most this many of the grammar's progress reports.
+    ///
+    /// See [`MAX_QUIET`]. The run stops at an error.
     Quiet(usize),
-    /// The log kept, and the run stopped past this many characters its
-    /// lexer moves over or recoveries it starts.
+    /// The log kept, and the run stopped past these counts.
+    ///
+    /// The counts are of the characters its lexer moves over and of the
+    /// recoveries it starts.
     Counted { scan: usize, recoveries: usize },
 }
 
 /// What one run of a grammar over a text read and found.
 struct GrammarRun {
     tree: Option<tree_sitter::Tree>,
-    /// Whether it read past a budget, the bytes it was handed or what the
-    /// log counted (not the steps of a quiet run, which only end it).
+    /// Whether it read past a budget.
+    ///
+    /// The budget is of the bytes it was handed or of what the log counted. The
+    /// steps of a quiet run are not one, since they only end it.
     over: bool,
     lexed: usize,
     scanned: usize,
@@ -880,8 +900,10 @@ fn parse_once(parser: &mut tree_sitter::Parser, text: &str, budget: usize, log: 
     }
 }
 
-/// Have the grammar's log counted into `logged`: the characters its lexer
-/// moves over, and the recoveries from an error it starts.
+/// Have the grammar's log counted into `logged`.
+///
+/// It counts the characters its lexer moves over, and the recoveries from an
+/// error it starts.
 fn count_log(parser: &mut tree_sitter::Parser, logged: Rc<[std::cell::Cell<usize>; 2]>) {
     parser.set_logger(Some(Box::new(move |kind, message: &str| {
         let at = match kind {
@@ -928,8 +950,9 @@ pub(crate) fn for_each_node<'tree>(
     }
 }
 
-/// Visit the nodes under `root`, without recursion, going into the children
-/// of a node only when `visit` says so.
+/// Visit the nodes under `root`, without recursion.
+///
+/// It goes into the children of a node only when `visit` says so.
 pub(crate) fn for_each_node_until<'tree>(
     root: tree_sitter::Node<'tree>,
     mut visit: impl FnMut(tree_sitter::Node<'tree>) -> bool,

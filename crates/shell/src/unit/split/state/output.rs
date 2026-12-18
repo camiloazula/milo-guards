@@ -1,5 +1,6 @@
-//! What the walk collects of a line besides its units: loops' bindings,
-//! redirects' reads and inline Python that imports.
+//! What the walk collects of a line besides its units.
+//!
+//! That is loops' bindings, redirects' reads and inline Python that imports.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -56,14 +57,17 @@ pub(crate) struct Importing {
     pub(crate) place: LinePart,
     /// The shell the folder is written for.
     pub(crate) shell: Shell,
-    /// Whether the code is only run on a machine that reads the names of
-    /// variables in any case, a Windows one.
+    /// Whether the code runs only on Windows.
+    ///
+    /// A Windows machine reads the names of variables in any case.
     ///
     /// That is when the project is named by a variable written in another
     /// case.
     pub(crate) windows_only: bool,
-    /// Whether the folder the code runs in matters: it does for Python's
-    /// imports and a project file, not for code that imports nothing.
+    /// Whether the folder the code runs in matters.
+    ///
+    /// It does for Python's imports and a project file, not for code that
+    /// imports nothing.
     pub(crate) folder: bool,
 }
 
@@ -71,19 +75,22 @@ pub(crate) struct Importing {
 /// thing, and neither follows from the other.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Runs {
-    /// Whether the code sits in a function body or a loop, which runs again
-    /// after any `cd` of the line.
+    /// Whether the code sits in a function body or a loop.
+    ///
+    /// Such a body runs again after any `cd` of the line.
     pub(crate) repeated: bool,
-    /// Whether the code is in a body that runs later: a loop, a function or a
-    /// trap.
+    /// Whether the code is in a body that runs later.
+    ///
+    /// Such a body is a loop, a function or a trap.
     ///
     /// The environment it is given is then the line's last. So it is read
     /// whole only when the line sets none.
     pub(crate) late: bool,
 }
 
-/// What the walk collects of the line: its units, the files they write and
-/// read, and what it found.
+/// What the walk collects of the line.
+///
+/// That is its units, the files they write and read, and what it found.
 #[derive(Debug, Default)]
 pub(crate) struct Output {
     /// The programs the line runs, in the order the walk read them.
@@ -104,11 +111,13 @@ pub(crate) struct Output {
     pub(in crate::unit) nested: Vec<Nested>,
     /// The variables set from a substitution.
     pub(in crate::unit) assigned: Vec<Assigned>,
-    /// The `for` loops over words written out, whose variable the body does
-    /// not set: a rule reads the body with each word in place.
+    /// The `for` loops over words written out, whose variable the body does not
+    /// set.
+    ///
+    /// A rule reads the body with each word in place.
     pub(in crate::unit) bindings: Vec<Binding>,
-    /// What splitting itself found: what could not be read, scripts known
-    /// only when they run.
+    /// What splitting itself found: what could not be read, and dynamic
+    /// scripts.
     pub(in crate::unit) findings: Vec<Finding>,
     /// The finding for a unit that reads a file whose whole path is unknown.
     ///
@@ -117,8 +126,10 @@ pub(crate) struct Output {
     /// finding stands unless the unit finds a key in the part of the path
     /// that is known. Then `read_secret` says it more exactly.
     pub(in crate::unit) loose_reads: HashMap<usize, Finding>,
-    /// What inline code the guard found nothing in comes to when it is not
-    /// read whole (see [`crate::inline_code`]).
+    /// What inline code the guard found nothing in comes to when not read
+    /// whole.
+    ///
+    /// See [`crate::inline_code`].
     ///
     /// It is `unknown`, said once. It is said only when the line has no
     /// finding of its own, which already asks.
@@ -131,12 +142,16 @@ pub(crate) struct Output {
     /// the line is judged.
     pub(in crate::unit) importing: Vec<Importing>,
     /// The process substitutions of the line whose commands download, as
-    /// written (`<(curl -s https://x)`): run as a script, each is a download.
+    /// written.
+    ///
+    /// An example is `<(curl -s https://x)`. Run as a script, each is a
+    /// download.
     pub(in crate::unit) downloads: HashSet<String>,
     /// How many pipelines the walk has read.
     pub(in crate::unit) pipeline_count: usize,
-    /// The stage of an outer pipeline that a pipeline runs in, when it runs
-    /// in a stage of another.
+    /// The stage of an outer pipeline that a pipeline runs in.
+    ///
+    /// It is set when the pipeline runs in a stage of another.
     ///
     /// So `(a | b) | c` runs `a | b` in the first stage.
     pub(in crate::unit) pipeline_parents: HashMap<usize, Stage>,
@@ -155,8 +170,10 @@ impl Output {
         self.units.get(at)
     }
 
-    /// The place in [`Self::units`] the next unit added takes: a mark taken
-    /// before a walk step, so the units it adds are `mark..next_unit()`.
+    /// The place in [`Self::units`] the next unit added takes.
+    ///
+    /// It is a mark taken before a walk step, so the units the step adds are
+    /// `mark..next_unit()`.
     pub(in crate::unit) fn next_unit(&self) -> usize {
         self.units.len()
     }
@@ -192,8 +209,7 @@ impl Output {
         &self.bindings
     }
 
-    /// What the walk itself found: what could not be read, scripts known
-    /// only when they run.
+    /// What the walk itself found: what could not be read, and dynamic scripts.
     pub(in crate::unit) fn findings(&self) -> &[Finding] {
         &self.findings
     }
@@ -213,8 +229,9 @@ impl Output {
         self.downloads.contains(text)
     }
 
-    /// The finding for the unit at `at` if it reads a file whose whole path
-    /// is unknown.
+    /// The finding for the unit at `at`, when it reads a loosely known file.
+    ///
+    /// The file's whole path is unknown.
     pub(in crate::unit) fn loose_read(&self, at: usize) -> Option<&Finding> {
         self.loose_reads.get(&at)
     }
@@ -233,9 +250,8 @@ impl Output {
 
 /// The distinct values of a list of grants, and the ones each grant holds.
 struct GrantValues {
-    /// The distinct values of every grant, as far as they are kept. The
-    /// first is the value only known when it runs, which a grant of more is
-    /// given.
+    /// The distinct values of every grant, as far as they are kept. The first
+    /// is the dynamic value, which a grant of more is given.
     distinct: Vec<RubyValue>,
     /// For each grant, the places in `distinct` of the values it holds.
     held: Vec<Vec<usize>>,
@@ -244,7 +260,7 @@ struct GrantValues {
 /// The values of `grants`, as [`Output::give_granted`] counts them.
 fn grant_values(grants: &[(Range<usize>, Vec<RubyValue>)]) -> GrantValues {
     // The distinct values of every grant, as far as they are kept; a
-    // grant of more is given the value only known when it runs.
+    // grant of more is given the dynamic value.
     let unknown: RubyValue = (
         "RUBYOPT".to_string(),
         Arg::Unknown("variables set past what is read".to_string()),
@@ -271,8 +287,10 @@ fn grant_values(grants: &[(Range<usize>, Vec<RubyValue>)]) -> GrantValues {
     GrantValues { distinct, held }
 }
 
-/// Where each of `grants` starts and ends among the `end` units, in order:
-/// the place, whether the grant starts there, and which grant it is.
+/// Where each of `grants` starts and ends among the `end` units, in order.
+///
+/// Each entry is the place, whether the grant starts there, and which grant it
+/// is.
 fn grant_events(
     grants: &[(Range<usize>, Vec<RubyValue>)],
     end: usize,
@@ -301,9 +319,10 @@ impl Output {
         self.pipeline_count
     }
 
-    /// An action read from text with its expansions replaced by a
-    /// placeholder shows `source`, as written, wherever the placeholder
-    /// would be the name of what a finding is about.
+    /// Show `source` where a placeholder would name what a finding is about.
+    ///
+    /// This is for an action read from text with its expansions replaced by a
+    /// placeholder. It shows `source`, as written.
     pub(in crate::unit) fn show_source(&mut self, began: Began, source: &str) {
         let shown = |arg: &mut Arg| {
             if arg.text().contains(crate::arg::OPAQUE) {
@@ -358,11 +377,11 @@ impl Output {
 
     /// Give each unit the values of the grants that reach it.
     ///
-    /// A grant is a range of units, and the values each of them holds. They
-    /// are given as values the line may give the unit. A unit is given no
-    /// more than [`MOST_RUBY_VALUES`] of them, and a value only known when it
-    /// runs past that. So the work is that of the units and the grants,
-    /// whatever the number of grants a unit is in.
+    /// A grant is a range of units, and the values each of them holds. They are
+    /// given as values the line may give the unit. A unit is given no more than
+    /// [`MOST_RUBY_VALUES`] of them, and a dynamic value past that. So the work
+    /// is that of the units and the grants, whatever the number of grants a
+    /// unit is in.
     pub(in crate::unit) fn give_granted(&mut self, grants: &[(Range<usize>, Vec<RubyValue>)]) {
         let GrantValues { distinct, held } = grant_values(grants);
         let end = self.units.len();
@@ -423,14 +442,16 @@ impl Output {
             .any(|unit| moves_to(unit).is_some())
     }
 
-    /// Note that the variable `name` is set from what runs in `inside` and
-    /// from the variables `value` names.
+    /// Note that the variable `name` is set from what runs in `inside`.
+    ///
+    /// It is also set from the variables `value` names.
     pub(in crate::unit) fn assign(&mut self, name: &str, inside: Range<usize>, value: &str) {
         self.assign_uses(name, inside, referenced(value));
     }
 
-    /// Note that the variable `name` is set from what runs in `inside` and
-    /// from the variables `uses`.
+    /// Note that the variable `name` is set from what runs in `inside`.
+    ///
+    /// It is also set from the variables `uses`.
     ///
     /// It works as [`Self::assign`] does, with the names already read from
     /// the value, as PowerShell reads them, for example.
@@ -449,8 +470,9 @@ impl Output {
         }
     }
 
-    /// Where `mover`, a unit that moves the line, moves it to from where
-    /// the line is now, as a path of its shell.
+    /// Where `mover`, a unit that moves the line, moves it to.
+    ///
+    /// The move is from where the line is now, as a path of its shell.
     pub(in crate::unit::split) fn moved_on_to(&self, mover: usize) -> Option<(Arg, Shell)> {
         let unit = self.units.get(mover)?;
         let target = moves_to(unit)?;
@@ -467,8 +489,9 @@ impl Output {
         ))
     }
 
-    /// Note that `inside`, a run of units, ran for the command whose own units
-    /// are `command`.
+    /// Note that `inside`, a run of units, ran for one command.
+    ///
+    /// The command's own units are `command`.
     pub(in crate::unit) fn nest(&mut self, command: Range<usize>, inside: Range<usize>) {
         if !inside.is_empty() && !command.is_empty() {
             self.nested.push(Nested { command, inside });
@@ -480,8 +503,9 @@ impl Output {
         self.downloads.insert(text.to_string());
     }
 
-    /// Note `finding` for the unit at `at`, which reads a file whose whole
-    /// path is unknown.
+    /// Note `finding` for the unit at `at`.
+    ///
+    /// That unit reads a file whose whole path is unknown.
     #[cfg_attr(
         not(feature = "inline"),
         allow(dead_code, reason = "only the reader of inline code notes one")

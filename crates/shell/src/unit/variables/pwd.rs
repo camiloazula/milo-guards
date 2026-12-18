@@ -7,8 +7,10 @@
 use super::known_names::SETTINGS_VARIABLES;
 use crate::unit::Arg;
 
-/// The value of the settings variable `name`, kept as a path from the command's
-/// folder when it is written from `$PWD`.
+/// The value of the settings variable `name`, kept as a path when from `$PWD`.
+///
+/// The path is from the command's folder. It is kept so when the value is
+/// written from `$PWD`.
 ///
 /// This is for a command's own assignment in front of git, such as
 /// `HOME=$PWD git` or `GIT_CONFIG_GLOBAL=${PWD}/gitconfig git`; `~+` and
@@ -20,11 +22,12 @@ use crate::unit::Arg;
 /// The shell that starts git expands `$PWD` to the folder the command runs in.
 /// That is an absolute path, wherever git moves to. A relative `.` is not that.
 /// So the value is kept as a template: its text is the path, and its source is
-/// the `$PWD` it was written from. [`written_from_pwd`] tells such a template.
+/// the `$PWD` it was written from. The function [`written_from_pwd`] tells such
+/// a template.
 ///
 /// Only [`SETTINGS_VARIABLES`] are kept so. Any other way a value reaches git
-/// is relative, and only known when it runs, as any relative path is. Examples:
-/// `export`, `env`, `sudo`, an inline shell, cmd's `%CD%`.
+/// is relative, and dynamic, as any relative path is. Examples: `export`,
+/// `env`, `sudo`, an inline shell, cmd's `%CD%`.
 pub(crate) fn from_pwd(name: &str, value: Arg, written: &str) -> Arg {
     let source = written.split_once('=').map_or(written, |(_, value)| value);
     let unquoted = source.trim_matches('"');
