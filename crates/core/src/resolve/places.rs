@@ -373,20 +373,7 @@ impl Resolver {
             // A path that ends at a link is also the link itself, which a
             // delete or a rename acts on: the more serious of the two wins.
             if let Some(itself) = &cut.itself {
-                let link = Cut {
-                    loc: itself.clone(),
-                    tail: None,
-                    moved: false,
-                    itself: None,
-                    lent: false,
-                };
-                places.push(self.place_cut(
-                    &link,
-                    None,
-                    text,
-                    NameRules { flavour, hidden },
-                    touch,
-                ));
+                places.push(self.place_link(itself, text, NameRules { flavour, hidden }, touch));
             }
             // A pattern a program expands for what acts on the names reads
             // the links it meets as names: only a drive in a mount is read
@@ -398,6 +385,25 @@ impl Resolver {
             };
             self.place_picked(picked, NameRules { flavour, hidden }, touch, places);
         }
+    }
+
+    /// The place of the link `itself` a path ends at, as a delete or a
+    /// rename acts on it.
+    fn place_link(
+        &self,
+        itself: &Loc,
+        text: &str,
+        rules: NameRules,
+        touch: Touch,
+    ) -> (Place, Option<Cow<'static, str>>) {
+        let link = Cut {
+            loc: itself.clone(),
+            tail: None,
+            moved: false,
+            itself: None,
+            lent: false,
+        };
+        self.place_cut(&link, None, text, rules, touch)
     }
 
     /// Place each reading a pattern's parts `picked`: the place it lands
@@ -502,25 +508,7 @@ impl Resolver {
             .split(flavour.separators())
             .filter(|part| part.contains(WILDCARDS))
             .collect();
-        let mut cuts: Vec<Option<Cut>> = Vec::new();
-        let mut seen: HashSet<CutKey> = HashSet::new();
-        let mut push = |cut: Option<Cut>, cuts: &mut Vec<Option<Cut>>| match cut {
-            Some(cut) => {
-                let key = CutKey {
-                    loc: cut.loc.key(),
-                    tail: cut.tail.clone(),
-                    lent: cut.lent,
-                };
-                if seen.insert(key) {
-                    cuts.push(Some(cut));
-                }
-            }
-            None => {
-                if !cuts.iter().any(Option::is_none) {
-                    cuts.push(None);
-                }
-            }
-        };
+        let mut cuts = Cuts::default();
         let spelled = path.with(marked.as_deref().unwrap_or(text));
         // Once a link's name holds a wildcard character, a pattern is also
         // the path its text spells.
@@ -531,30 +519,13 @@ impl Resolver {
             .chain(literal.then(|| (self.landings(path, flavour), Wildcards::Literal)))
         {
             for landed in landings {
-                let Some(landed) = landed else {
-                    push(None, &mut cuts);
-                    continue;
-                };
-                let mut first = cut_of(landed.loc, &wildcards, read);
-                first.moved = landed.hopped;
-                if first.tail.is_none() {
-                    first.itself = landed.itself;
-                }
-                push(Some(first), &mut cuts);
-                for name in landed.names {
-                    let mut cut = cut_of(name, &wildcards, read);
-                    cut.moved = true;
-                    push(Some(cut), &mut cuts);
-                }
-                for name in landed.lent {
-                    let mut cut = cut_of(name, &wildcards, read);
-                    cut.moved = true;
-                    cut.lent = true;
-                    push(Some(cut), &mut cuts);
+                match landed {
+                    Some(landed) => cuts.add_landed(landed, &wildcards, read),
+                    None => cuts.push(None),
                 }
             }
         }
-        cuts
+        cuts.cuts
     }
 
     /// Every place `path` lands, each a landing.
@@ -790,6 +761,60 @@ pub(super) fn mark_wildcards(text: &str, flavour: Flavour) -> Option<String> {
 /// place, a protected path, or a file a tool runs on its own.
 pub(super) fn meant_by_name(found: &(Place, Option<Cow<'static, str>>)) -> bool {
     matches!(found.0, Place::Sensitive(..) | Place::Protected(_)) || found.1.is_some()
+}
+
+/// The cuts [`Resolver::cuts`] gathers, each once.
+#[derive(Default)]
+struct Cuts {
+    /// The cuts, `None` for a landing past the budget.
+    cuts: Vec<Option<Cut>>,
+    /// The cuts kept so far.
+    seen: HashSet<CutKey>,
+}
+
+impl Cuts {
+    /// Keep `cut` unless it is kept already; keep one `None` at most.
+    fn push(&mut self, cut: Option<Cut>) {
+        match cut {
+            Some(cut) => {
+                let key = CutKey {
+                    loc: cut.loc.key(),
+                    tail: cut.tail.clone(),
+                    lent: cut.lent,
+                };
+                if self.seen.insert(key) {
+                    self.cuts.push(Some(cut));
+                }
+            }
+            None => {
+                if !self.cuts.iter().any(Option::is_none) {
+                    self.cuts.push(None);
+                }
+            }
+        }
+    }
+
+    /// Keep the cuts of one landing: where it lands, each name of it a link
+    /// gives, and each name a link lends it.
+    fn add_landed(&mut self, landed: Landed, wildcards: &[&str], read: Wildcards) {
+        let mut first = cut_of(landed.loc, wildcards, read);
+        first.moved = landed.hopped;
+        if first.tail.is_none() {
+            first.itself = landed.itself;
+        }
+        self.push(Some(first));
+        for name in landed.names {
+            let mut cut = cut_of(name, wildcards, read);
+            cut.moved = true;
+            self.push(Some(cut));
+        }
+        for name in landed.lent {
+            let mut cut = cut_of(name, wildcards, read);
+            cut.moved = true;
+            cut.lent = true;
+            self.push(Some(cut));
+        }
+    }
 }
 
 /// What makes two cuts the same, for [`Resolver::cuts`] to keep one.

@@ -193,68 +193,98 @@ pub(super) fn runs_on_its_own(
                 !bare(part) && picks_startup_suffix(part, flavour, hidden, windows)
             })
         });
+    let matching = StartupMatch {
+        flavour,
+        hidden,
+        windows,
+        below,
+    };
     suffixed
-        || STARTUP.iter().any(
-            |StartupPlace {
-                 names: entry,
-                 is_folder,
-             }| {
-                // The place is among the names (a pattern is below it, or is it).
-                let spelled = entry.len() <= names.len()
-                    && names.windows(entry.len()).any(|run| {
-                        run.iter()
-                            .zip(*entry)
-                            .all(|(part, name)| same_name(part, name, windows))
-                    });
-                if spelled {
-                    return true;
-                }
-                // The names end in the first `k` names of the place (none, for a
-                // pattern that starts above it), and what is left of it is below.
-                (0..entry.len()).any(|k| {
-                    let held = k <= names.len()
-                        && names[names.len() - k..]
-                            .iter()
-                            .zip(*entry)
-                            .all(|(part, name)| same_name(part, name, windows));
-                    if !held {
-                        return false;
-                    }
-                    match tail {
-                        Some(tail) => {
-                            let rest: Vec<String> =
-                                entry[k..].iter().map(|n| (*n).to_string()).collect();
-                            let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-                            let hidden = hidden.on(flavour);
-                            let matches = |part: &str, name: &str| {
-                                pattern_matches(part, name, flavour, hidden, windows)
-                            };
-                            // The pattern starts where the names end, so it reads the
-                            // rest of the place from its first part. From above the
-                            // place it can go down any number of folders first. A
-                            // pattern of nothing but wildcards (`src/*`) takes
-                            // whatever is there without naming a place.
-                            // Every start is read from one table (see
-                            // [`picks_from_each`]), so a long pattern costs time
-                            // in its length, not in its square.
-                            let reach = if below {
-                                Reach::OrAFolderAbove
-                            } else {
-                                Reach::AllNames
-                            };
-                            if k > 0 {
-                                return picks(&tail, &rest, reach, *is_folder, &matches);
-                            }
-                            let each = picks_from_each(&tail, &rest, reach, *is_folder, &matches);
-                            let mut all_bare = true;
-                            (0..tail.len()).rev().any(|from| {
-                                all_bare &= bare(tail[from]);
-                                each[from] && !all_bare
-                            })
-                        }
-                        None => below && k > 0,
-                    }
-                })
-            },
-        )
+        || STARTUP
+            .iter()
+            .any(|place| place.reached(names, tail, &matching))
+}
+
+/// How [`runs_on_its_own`] matches a path against a place on the list.
+struct StartupMatch {
+    /// How the path is spelled.
+    flavour: Flavour,
+    /// Whether a wildcard matches a leading dot.
+    hidden: Dotglob,
+    /// Whether names compare as on Windows.
+    windows: bool,
+    /// Whether a write can replace anything below the path.
+    below: bool,
+}
+
+impl StartupPlace {
+    /// Whether the path `names`, and the pattern `tail` from there, is this
+    /// place or can pick it (see [`runs_on_its_own`]).
+    fn reached(&self, names: &[String], tail: Option<&[String]>, matching: &StartupMatch) -> bool {
+        let entry = self.names;
+        let windows = matching.windows;
+        // The place is among the names (a pattern is below it, or is it).
+        let spelled = entry.len() <= names.len()
+            && names.windows(entry.len()).any(|run| {
+                run.iter()
+                    .zip(entry)
+                    .all(|(part, name)| same_name(part, name, windows))
+            });
+        if spelled {
+            return true;
+        }
+        // The names end in the first `k` names of the place (none, for a
+        // pattern that starts above it), and what is left of it is below.
+        (0..entry.len()).any(|k| {
+            let held = k <= names.len()
+                && names[names.len() - k..]
+                    .iter()
+                    .zip(entry)
+                    .all(|(part, name)| same_name(part, name, windows));
+            if !held {
+                return false;
+            }
+            match tail {
+                Some(tail) => self.picked_after(k, tail, matching),
+                None => matching.below && k > 0,
+            }
+        })
+    }
+
+    /// Whether the pattern `tail` picks the rest of this place, after its
+    /// first `k` names.
+    ///
+    /// The pattern starts where the names end, so it reads the rest of the
+    /// place from its first part. From above the place it can go down any
+    /// number of folders first. A pattern of nothing but wildcards (`src/*`)
+    /// takes whatever is there without naming a place. Every start is read
+    /// from one table (see [`picks_from_each`]), so a long pattern costs time
+    /// in its length, not in its square.
+    fn picked_after(&self, k: usize, tail: &[String], matching: &StartupMatch) -> bool {
+        let StartupMatch {
+            flavour,
+            hidden,
+            windows,
+            below,
+        } = *matching;
+        let rest: Vec<String> = self.names[k..].iter().map(|n| (*n).to_string()).collect();
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        let hidden = hidden.on(flavour);
+        let matches =
+            |part: &str, name: &str| pattern_matches(part, name, flavour, hidden, windows);
+        let reach = if below {
+            Reach::OrAFolderAbove
+        } else {
+            Reach::AllNames
+        };
+        if k > 0 {
+            return picks(&tail, &rest, reach, self.is_folder, &matches);
+        }
+        let each = picks_from_each(&tail, &rest, reach, self.is_folder, &matches);
+        let mut all_bare = true;
+        (0..tail.len()).rev().any(|from| {
+            all_bare &= bare(tail[from]);
+            each[from] && !all_bare
+        })
+    }
 }

@@ -320,6 +320,28 @@ struct NamedPaths {
 }
 
 impl NamedPaths {
+    /// The protected paths `paths` names.
+    fn protected(paths: &Paths, landing: &Landing) -> Self {
+        Self::of(
+            paths
+                .protected
+                .iter()
+                .map(|entry| (entry.path.as_path(), &entry.words, entry.kind)),
+            landing,
+        )
+    }
+
+    /// The paths `paths` names secrets.
+    fn secrets(paths: &Paths, landing: &Landing) -> Self {
+        Self::of(
+            paths
+                .secrets
+                .iter()
+                .map(|entry| (entry.path.as_path(), &entry.words, entry.kind)),
+            landing,
+        )
+    }
+
     fn of<'a>(
         entries: impl IntoIterator<Item = (&'a Path, &'a Cow<'static, str>, ProtectedKind)>,
         landing: &Landing,
@@ -402,20 +424,8 @@ impl Resolver {
         if !home.windows() && (windows_home.is_some() || landing.tree.any()) {
             folders.add_windows_side(windows_home.as_ref());
         }
-        let protected = NamedPaths::of(
-            paths
-                .protected
-                .iter()
-                .map(|entry| (entry.path.as_path(), &entry.words, entry.kind)),
-            &landing,
-        );
-        let secrets = NamedPaths::of(
-            paths
-                .secrets
-                .iter()
-                .map(|entry| (entry.path.as_path(), &entry.words, entry.kind)),
-            &landing,
-        );
+        let protected = NamedPaths::protected(paths, &landing);
+        let secrets = NamedPaths::secrets(paths, &landing);
         let mounts = mount_folders(paths, &cwd);
         let mut resolver = Self {
             cwd,

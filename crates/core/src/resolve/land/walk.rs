@@ -18,6 +18,70 @@ pub(super) struct WalkResources<'a> {
     pub(super) budget: &'a Budget,
 }
 
+impl<'a> PartAt<'a> {
+    /// The part of `tail` at `depth`, with `**` read as `*` that may also
+    /// take more names: the parts after it start at it again.
+    fn of(
+        tail: &'a [String],
+        depth: usize,
+        windows: bool,
+        matches: &'a dyn Fn(&str, &str, bool) -> bool,
+    ) -> Self {
+        let part = tail[depth].as_str();
+        let globstar = is_globstar(part);
+        let from = if globstar { depth } else { depth + 1 };
+        Self {
+            pattern: if globstar { "*" } else { part },
+            from,
+            rest: &tail[from..],
+            windows,
+            matches,
+        }
+    }
+}
+
+/// One place the walk of [`Tree::picked_once`] has come to.
+struct PickStep {
+    /// The node of the tree of links it is at.
+    link: Option<u32>,
+    /// The node of the tree of mounts it is at.
+    mount: Option<usize>,
+    /// How many parts of the pattern it has read.
+    depth: usize,
+    /// The folder it is in.
+    at: Loc,
+}
+
+/// What makes two [`PickStep`]s the same, so each is walked once.
+#[derive(PartialEq, Eq, Hash)]
+struct PickKey {
+    link: Option<u32>,
+    mount: Option<usize>,
+    depth: usize,
+}
+
+impl PickStep {
+    /// What makes this step the same as another.
+    fn key(&self) -> PickKey {
+        PickKey {
+            link: self.link,
+            mount: self.mount,
+            depth: self.depth,
+        }
+    }
+}
+
+/// What [`Tree::pick_below`] reads with, for one part of a pattern.
+#[derive(Clone, Copy)]
+struct PickWalk<'a> {
+    /// The mounts, and the budget the walk spends.
+    resources: WalkResources<'a>,
+    /// Where a POSIX path is read as a drive's.
+    mapping: Option<&'a Root>,
+    /// The part of the pattern matched.
+    part: &'a PartAt<'a>,
+}
+
 /// One part of a pattern, as a walk matches it at one folder.
 struct PartAt<'a> {
     /// The part, with `**` read as `*`.
@@ -226,79 +290,113 @@ impl Tree {
             letters,
         } = *pattern;
         let mut readings = Vec::new();
-        let start = Walk::of(self, mounts, folder, budget);
-        let (link, mount) = (start.link(), start.mount());
-        if link.is_none() && mount.is_none() {
+        let Some(first) = self.first_pick_step(mounts, folder, mapping, budget) else {
             return readings;
-        }
+        };
         let windows = folder.windows();
-        let on_mapping = mapping.is_some_and(|root| folder.root.same(root));
-        let mut seen: std::collections::HashSet<(Option<u32>, Option<usize>, usize)> =
-            std::collections::HashSet::new();
+        let mut seen: std::collections::HashSet<PickKey> = std::collections::HashSet::new();
         let mut picked: std::collections::HashSet<(char, usize)> = std::collections::HashSet::new();
-        let mut stack: Vec<(Option<u32>, Option<usize>, usize, Loc)> =
-            vec![(link, mount.filter(|_| on_mapping), 0, folder.clone())];
-        while let Some((link, mount, depth, at)) = stack.pop() {
-            if !seen.insert((link, mount, depth)) {
+        let mut stack = vec![first];
+        while let Some(step) = stack.pop() {
+            if !seen.insert(step.key()) {
                 continue;
             }
-            let Some(part) = tail.get(depth) else {
+            let Some(part) = tail.get(step.depth) else {
                 continue;
             };
-            let globstar = is_globstar(part);
-            if globstar {
+            if is_globstar(part) {
                 // The stars may take no name at all.
-                stack.push((link, mount, depth + 1, at.clone()));
+                stack.push(PickStep {
+                    depth: step.depth + 1,
+                    at: step.at.clone(),
+                    ..step
+                });
             }
-            let pattern = if globstar { "*" } else { part.as_str() };
-            let from = if globstar { depth } else { depth + 1 };
-            let rest = &tail[from..];
-            if mount.is_some_and(|node| mounts.is_mount(node)) {
-                let part = PartAt {
-                    pattern,
-                    from,
-                    rest,
-                    windows,
-                    matches,
-                };
-                let resources = WalkResources { mounts, budget };
-                if !self.pick_drive_letters(resources, letters, &part, &mut picked, &mut readings) {
-                    return readings;
-                }
+            let part = PartAt::of(tail, step.depth, windows, matches);
+            let resources = WalkResources { mounts, budget };
+            if step.mount.is_some_and(|node| mounts.is_mount(node))
+                && !self.pick_drive_letters(resources, letters, &part, &mut picked, &mut readings)
+            {
+                return readings;
             }
-            for below in self.names_below(link, mount, mounts, &at.root) {
-                let Below {
-                    name,
-                    link: link_child,
-                    mount: mount_child,
-                } = below;
-                if self.is_harmless_link(link_child, mount_child) {
-                    continue;
-                }
-                if !budget.spend(1) {
-                    readings.push((None, None));
-                    return readings;
-                }
-                if !matches(pattern, name, windows) {
-                    continue;
-                }
-                let mut next = at.clone();
-                next.parts.push(name.to_string());
-                match self.link_target(link_child) {
-                    Some(target) => {
-                        let resources = WalkResources { mounts, budget };
-                        readings.push(self.follow(resources, &at, target, rest, mapping));
-                    }
-                    None => stack.push((
-                        link_child,
-                        mount_child,
-                        if globstar { depth } else { depth + 1 },
-                        next,
-                    )),
-                }
+            let walk = PickWalk {
+                resources,
+                mapping,
+                part: &part,
+            };
+            if !self.pick_below(&walk, &step, &mut stack, &mut readings) {
+                return readings;
             }
         }
         readings
+    }
+
+    /// Where the walk of [`picked_once`](Self::picked_once) starts: the
+    /// folder's nodes in the trees of links and of mounts. A mount counts
+    /// only on the root a POSIX path is read on. `None` when it is in
+    /// neither tree.
+    fn first_pick_step(
+        &self,
+        mounts: &Mounts,
+        folder: &Loc,
+        mapping: Option<&Root>,
+        budget: &Budget,
+    ) -> Option<PickStep> {
+        let start = Walk::of(self, mounts, folder, budget);
+        let (link, mount) = (start.link(), start.mount());
+        if link.is_none() && mount.is_none() {
+            return None;
+        }
+        let on_mapping = mapping.is_some_and(|root| folder.root.same(root));
+        Some(PickStep {
+            link,
+            mount: mount.filter(|_| on_mapping),
+            depth: 0,
+            at: folder.clone(),
+        })
+    }
+
+    /// Match each name below the folder of `step` against the pattern part:
+    /// a link it matches is followed, and any other name it matches is one
+    /// more step on `stack`. It is `false` once the budget is spent.
+    fn pick_below(
+        &self,
+        walk: &PickWalk<'_>,
+        step: &PickStep,
+        stack: &mut Vec<PickStep>,
+        readings: &mut Vec<(Picked, Option<Root>)>,
+    ) -> bool {
+        let PickWalk {
+            resources,
+            mapping,
+            part,
+        } = *walk;
+        for below in self.names_below(step.link, step.mount, resources.mounts, &step.at.root) {
+            let Below { name, link, mount } = below;
+            if self.is_harmless_link(link, mount) {
+                continue;
+            }
+            if !resources.budget.spend(1) {
+                readings.push((None, None));
+                return false;
+            }
+            if !(part.matches)(part.pattern, name, part.windows) {
+                continue;
+            }
+            if let Some(target) = self.link_target(link) {
+                readings.push(self.follow(resources, &step.at, target, part.rest, mapping));
+                continue;
+            }
+            let mut at = step.at.clone();
+            at.parts.push(name.to_string());
+            stack.push(PickStep {
+                link,
+                mount,
+                depth: part.from,
+                at,
+            });
+        }
+        true
     }
 
     /// Where the link node `link` points, when it is a link with a target.

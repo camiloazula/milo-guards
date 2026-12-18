@@ -242,7 +242,7 @@ impl Loc {
             match part {
                 "" | "." => {}
                 ".." if dots == Dots::Kept && !self.parts.is_empty() => {
-                    self.parts.push("..".to_string())
+                    self.parts.push("..".to_string());
                 }
                 ".." => {
                     self.parts.pop();

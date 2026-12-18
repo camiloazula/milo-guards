@@ -252,9 +252,7 @@ pub(super) fn class(
 ) -> Option<(Token, usize)> {
     let negated = !windows && matches!(chars.first(), Some('!' | '^'));
     let mut at = usize::from(negated);
-    let mut ranges = Vec::new();
-    let mut named = Vec::new();
-    let mut any = false;
+    let mut members = Members::default();
     let mut first = true;
     loop {
         let here = at;
@@ -269,16 +267,7 @@ pub(super) fn class(
         let mut low = *chars.get(at)?;
         at += 1;
         if low == ']' && !first {
-            let token = if any {
-                Token::Any
-            } else {
-                Token::Class {
-                    negated,
-                    ranges,
-                    named,
-                }
-            };
-            return Some((token, at));
+            return Some((members.token(negated), at));
         }
         if windows && low == '`' {
             low = *chars.get(at)?;
@@ -286,17 +275,8 @@ pub(super) fn class(
         }
         first = false;
         if !windows {
-            if let Some((kind, inner, end)) = element(chars, here, brackets) {
-                let name: String = inner.iter().collect();
-                match (kind, Named::from_name(&name)) {
-                    (':', Some(class)) => named.push(class),
-                    _ => any = true,
-                }
+            if let Some(end) = members.element(chars, here, brackets) {
                 at = end;
-                // A range that starts on it is not read.
-                if chars.get(at) == Some(&'-') && chars.get(at + 1).is_some_and(|c| *c != ']') {
-                    any = true;
-                }
                 continue;
             }
         }
@@ -304,15 +284,58 @@ pub(super) fn class(
             // A range that ends on one is not read either.
             if !windows {
                 if let Some((_, _, end)) = element(chars, at + 1, brackets) {
-                    any = true;
+                    members.any = true;
                     at = end;
                     continue;
                 }
             }
-            ranges.push((low, chars[at + 1]));
+            members.ranges.push((low, chars[at + 1]));
             at += 2;
         } else {
-            ranges.push((low, low));
+            members.ranges.push((low, low));
+        }
+    }
+}
+
+/// What a bracket holds, as [`class`] reads it.
+#[derive(Default)]
+struct Members {
+    /// Inclusive ranges; a single character is a range of one.
+    ranges: Vec<(char, char)>,
+    /// POSIX classes written as `[:alpha:]`.
+    named: Vec<Named>,
+    /// Whether it holds something not read exactly, so it takes any
+    /// character.
+    any: bool,
+}
+
+impl Members {
+    /// Read the POSIX element that starts at `here`, if one does, and give
+    /// the place after it.
+    fn element(&mut self, chars: &[char], here: usize, brackets: Brackets) -> Option<usize> {
+        let (kind, inner, end) = element(chars, here, brackets)?;
+        let name: String = inner.iter().collect();
+        match (kind, Named::from_name(&name)) {
+            (':', Some(class)) => self.named.push(class),
+            _ => self.any = true,
+        }
+        // A range that starts on it is not read.
+        if chars.get(end) == Some(&'-') && chars.get(end + 1).is_some_and(|c| *c != ']') {
+            self.any = true;
+        }
+        Some(end)
+    }
+
+    /// The token of the bracket, once it closes.
+    fn token(self, negated: bool) -> Token {
+        if self.any {
+            Token::Any
+        } else {
+            Token::Class {
+                negated,
+                ranges: self.ranges,
+                named: self.named,
+            }
         }
     }
 }
