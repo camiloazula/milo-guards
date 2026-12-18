@@ -228,7 +228,7 @@ pub(super) fn launchctl(unit: &Unit) -> Launch {
 /// it is, is not known.
 pub(super) const UNKNOWN_OPTION: &str = "runs a command after an option that cannot be read";
 
-/// The index of the first word of `args`, from `at`, that is not a wrapper option.
+/// The index of the first word of `args`, from `at`, that is no wrapper option.
 ///
 /// `read` gives how many words each option takes, itself among them. A `--`
 /// ends the options. It is `Err` with the index of an option that `read` does
