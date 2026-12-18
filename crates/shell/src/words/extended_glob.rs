@@ -459,15 +459,23 @@ struct Open {
 }
 
 impl Open {
-    /// The part has one more element, which cannot be left out. It is one
-    /// `plain` character or not.
-    fn next(&mut self, plain: bool) {
+    /// The part has one more element, `last`, which cannot be left out.
+    fn next(&mut self, last: LastElement) {
         *self = Open {
             now: false,
             before: self.now,
-            plain,
+            plain: last == LastElement::Plain,
         };
     }
+}
+
+/// What the last element of a part is, for [`Open::next`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LastElement {
+    /// One plain character.
+    Plain,
+    /// Anything else: a wildcard, a bracket, a group's character.
+    Other,
 }
 
 /// A word that cannot be read: [`ExtglobMeaning::Unknown`].
@@ -553,13 +561,17 @@ impl<'a> WordRead<'a> {
                 self.group = true;
                 self.last = Some(self.out.len());
                 self.out.push_str(&text);
-                self.open.next(false);
+                self.open.next(LastElement::Other);
             }
             other => {
                 self.last = Some(self.out.len());
                 self.out.push_str(&text);
                 let wild = matches!(other, None | Some(('*' | '?', true)));
-                self.open.next(!wild);
+                self.open.next(if wild {
+                    LastElement::Other
+                } else {
+                    LastElement::Plain
+                });
             }
         }
         Ok(())
